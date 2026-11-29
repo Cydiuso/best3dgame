@@ -205,6 +205,62 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
         projectChanged();
     }
+    y += rowH + 3 * gap;
+
+    // Settings of a world: what whoever creates one chooses for its matches. The engine brings none
+    overlay_->text(x, y, tr("Settings of a world"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("What whoever creates a world chooses for its matches (menu \"New world\", a server: --setting). "
+                        "The options are short texts with the number the rules get, e.g. \"Easy = 0.75, Normal = 1\" "
+                        "(node \"Setting of the world\")."),
+                     th().textDim, S * 0.9f) + gap;
+    const float wideLabel = 96 * S;
+    int removeSetting = -1;
+    for (size_t i = 0; i < project_.settings.size(); ++i) {
+        ProjectSetting& setting = project_.settings[i];
+        std::string typed;
+        if (nameField(trf("Setting {}", i + 1), setting.name, typed, x, y, w - 28 * S, rowH, wideLabel, kMaxSettingNameBytes)) {
+            if (isSettingName(typed) && !project_.findSetting(typed)) {
+                renameReferences(PinType::Setting, setting.name, typed); // the nodes that ask for it follow along
+                setting.name = typed;
+                projectChanged();
+            } else {
+                say(tr("A setting needs a name of its own, without = , and quotes."));
+            }
+        }
+        if (ui_->button("x", x + w - 24 * S, y, 24 * S, rowH)) removeSetting = (int)i;
+        y += rowH + 2 * S;
+        const std::string options = setting.optionsText();
+        if (nameField(trf("Options {}", i + 1), options, typed, x, y, w - 28 * S, rowH, wideLabel, 240)) {
+            std::string problem;
+            if (setting.setOptions(typed, problem)) projectChanged();
+            else say(tr(problem));
+        }
+        y += rowH + 2 * S;
+        // (a field shows the end of a text that is longer than it: then all of it below, to read)
+        if (Overlay::textWidth(options, S) > w - 28 * S - wideLabel - 16 * S)
+            y += wrappedText(*overlay_, x + wideLabel, y, w - 28 * S - wideLabel, options, th().textDim, S * 0.9f) + 2 * S;
+        const std::string& standard = setting.options[(size_t)std::clamp(setting.standard, 0, (int)setting.options.size() - 1)].label;
+        if (const int step = ui_->choice(tr("Standard"), standard, x, y, w - 28 * S, rowH, setting.standard, (int)setting.options.size())) {
+            setting.standard = std::clamp(setting.standard + step, 0, (int)setting.options.size() - 1);
+            projectChanged();
+        }
+        y += rowH + 2 * gap;
+    }
+    if (removeSetting >= 0) {
+        project_.settings.erase(project_.settings.begin() + removeSetting);
+        projectChanged();
+    }
+    if (project_.settings.size() < kMaxProjectSettings && ui_->button(tr("+ Setting"), x, y, w, rowH)) {
+        ProjectSetting setting;
+        for (size_t n = project_.settings.size() + 1; setting.name.empty() || project_.findSetting(setting.name); ++n)
+            setting.name = trf("Setting {}", n);
+        std::string problem;
+        setting.setOptions("1, 2, 3", problem);
+        project_.settings.push_back(std::move(setting));
+        projectChanged();
+    }
     y += rowH;
     return y;
 }

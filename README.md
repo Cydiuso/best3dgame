@@ -81,16 +81,18 @@ friends, your save state in it stays the same.
 
 ### Defense
 
-When creating a world, **Spielmodus** (game mode) chooses between free play and **Verteidigung** (defense, concept:
-[docs/CONCEPT.md](docs/CONCEPT.md)): all players defend a **nexus** (100 health) together against waves of
-**forest creatures** (Waldwesen). On top of that come
+When creating a world, **Spielmodus** (game mode) chooses between free play and a **Partie** (match) of a
+**Projekt** – the included project **Verteidigung** (defense, concept: [docs/CONCEPT.md](docs/CONCEPT.md)) is the
+default: all players defend a **nexus** (100 health) together against waves of **forest creatures** (Waldwesen).
+On top of that come the size of the area and the settings the chosen project defines for its worlds – other
+projects have others, or none (in the editor: page *Projekt*, "Einstellungen einer Welt"):
 
 | Setting                     | Levels                                         |
 |-----------------------------|------------------------------------------------|
-| Rounds (Runden)             | 5, **10**, 15, 20                              |
-| Difficulty (Schwierigkeit)  | easy, **normal**, hard, very hard              |
-| Area (Gebiet)               | small (150 m), **medium** (250 m), large (400 m), huge (600 m) radius around the center – an invisible border |
-| Preparation (Vorbereitung)  | 2, **3**, 4, 5 min between the rounds          |
+| Area (Gebiet)               | small (150 m), **medium** (250 m), large (400 m), huge (600 m) radius around the center – an invisible border (only in the valley; a map of a project has its own size) |
+| Runden (project)            | 5, **10**, 15, 20                              |
+| Schwierigkeit (project)     | Leicht, **Normal**, Schwer, Sehr schwer        |
+| Vorbereitung (project)      | 2, **3**, 4, 5 min between the rounds          |
 
 You start without equipment. With **E** you pick up branches (wood) and loose stones; from them the first tools are
 made in the character window (**C**, "Herstellen" on the left): **stone axe** (3 wood, 2 stone – fells trees) and
@@ -274,6 +276,9 @@ it. Scenes are saved in the folder of their project (`projects/NAME/scenes`).
 The tabs:
 
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
+  the **Einstellungen einer Welt** (settings of a world: what a player chooses when creating a world for this project
+  – e.g. rounds or difficulty; each has a name and options such as "Leicht = 0.75, Normal = 1", and the rules read the
+  number of the chosen option with the node "Einstellung der Welt"),
   the **runes** every match runs (in this order) and the **templates**. An empty project has nothing of the defense:
   rounds, the "ready" vote and the box at the top of the picture are runes of the example *Verteidigung* (look at its
   runes *GameMode* and *Hud*), and its nexus is a **Bauwerk** (structure) of its template *Nexus*: a thing with health
@@ -374,7 +379,8 @@ points like any object (lift a point and the road climbs to it as a ramp; over a
 beside the road the car is slower.
 
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
-with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included
+with it. When creating a world in the mode Partie you choose the **project** (or `--project NAME`) and what it lets
+you set (or `--setting NAME=NUMBER`); the included
 mode *Verteidigung* is itself such a project and serves as an example – open it in the editor, change it, save it.
 A project is never replaced by an example: if it is missing or one of its runes has errors, the match runs with what
 works and says so in the chat.
@@ -459,6 +465,9 @@ on a request, the chat shows "KI überlegt ..." (AI is thinking).
 - A new world can be set up with `--mountains`, `--valley-mountains`, `--lakes`, `--rivers`, `--trees`, `--weather`
   (each level 0–3 as in the table under [Worlds](#worlds)) and `--day`, `--night` (minutes, 5–720 in steps of 5), e.g.
   `--mountains 3 --lakes 2 --rivers 3 --day 60` for high mountains with lakes, a stream and a day of one hour.
+  A match of a project: `--mode 1 [--project NAME] [--area 0..3]` and one `--setting NAME=NUMBER` per setting the
+  project defines for its worlds (without: its standard), e.g. `--mode 1 --setting Runden=15 --setting
+  Schwierigkeit=1.3` for the example *Verteidigung*; later the server API command `setting NAME NUMBER` changes one.
 - Worlds lie under `worlds/NAME` next to the server program (or a path with `--world`).
   A world contains the seed, felled trees and the save states (position, equipment, bag) as text files.
 - Console commands: `status`, `save`, `kick <id|name>`, `quit`, `ai on|off`, in defense worlds `restart`. Ctrl+C saves
@@ -504,6 +513,7 @@ npm start            # -> http://127.0.0.1:8190/
 --anim NAME             animation there: idle, walk, run, jump, strike, hit, die
 --defense               new worlds (--world, --host) in the game mode defense
 --project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
+--setting NAME=NUMBER   new worlds get this number for a setting of their project (e.g. --setting Runden=5)
 --ready                 tap the first action of the character once ("Verteidigung": the vote "ready")
 --debug-defense N       1 next phase, 2 defeat all, 3 restart
 --gather                defense: pick up everything within reach   --craft N   craft recipe N as soon as possible

@@ -18,14 +18,15 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Game mode (switch at the top of the form); defense (docs/CONCEPT.md): rounds, difficulty, area,
-    // preparation only apply there (defense)
-    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Verteidigung'], standard: 0, mode: true },
-    { key: 'rounds', label: 'Runden', levels: ['5', '10', '15', '20'], standard: 1, defense: true },
-    { key: 'difficulty', label: 'Schwierigkeit', levels: ['Leicht', 'Normal', 'Schwer', 'Sehr schwer'], standard: 1, defense: true },
+    // Game mode (switch at the top of the form): free play or a match of a project. Only a match has an area; what
+    // else there is to choose – rounds, difficulty ... – the project defines (form.matchSettings, --setting)
+    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Partie eines Projekts'], standard: 0, mode: true },
     { key: 'area', label: 'Gebiet', levels: ['Klein (150 m)', 'Mittel (250 m)', 'Groß (400 m)', 'Riesig (600 m)'], standard: 1, defense: true },
-    { key: 'prepare', label: 'Vorbereitung', levels: ['2 min', '3 min', '4 min', '5 min'], standard: 1, defense: true },
 ];
+// "Runden=15, Schwierigkeit=1.3" -> [["Runden", "15"], ...] (only for the preview, the backend checks)
+const matchSettingsOf = (form) =>
+    String(form.matchSettings ?? '').split(',').map((p) => p.trim()).filter((p) => p.lastIndexOf('=') > 0)
+        .map((p) => `${p.slice(0, p.lastIndexOf('=')).trim()}=${p.slice(p.lastIndexOf('=') + 1).trim()}`);
 const kModeSetting = kWorldSettings.find((s) => s.mode);
 const kTerrainSettings = kWorldSettings.filter((s) => !s.mode && !s.defense);
 const kDefenseSettings = kWorldSettings.filter((s) => s.defense);
@@ -47,6 +48,7 @@ function previewCommand(form) {
         args.push('--seed', form.seed.trim() || '<zufällig>');
         for (const s of kWorldSettings)
             if (!s.defense || isDefense(form.settings)) args.push(`--${s.key}`, settingOf(form, s));
+        if (isDefense(form.settings)) for (const setting of matchSettingsOf(form)) args.push('--setting', setting);
     }
     if (form.newWorld && isDefense(form.settings) && (form.project ?? '').trim()) args.push('--project', form.project.trim());
     if (form.name.trim()) args.push('--name', form.name.trim());
@@ -73,7 +75,7 @@ export default function ServerForm({ form, setForm, worlds, state }) {
         try {
             const result = await postJson('/api/start', form);
             // The new world exists now: select it quite normally at the next start
-            setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '', settings: {} }));
+            setForm((f) => ({ ...f, world: result.config.world, newWorld: false, seed: '', settings: {}, matchSettings: '' }));
         } catch (err) {
             setError(err.message);
         } finally {
@@ -189,8 +191,19 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                         </div>
                         {isDefense(form.settings) && (
                             <>
-                                <h3 className="group">Verteidigung</h3>
-                                <div className="row wrap">{kDefenseSettings.map(settingField)}</div>
+                                <h3 className="group">Partie</h3>
+                                <div className="row wrap">
+                                    {kDefenseSettings.map(settingField)}
+                                    <label className="field grow">
+                                        <span>Einstellungen des Projekts (NAME=ZAHL, …)</span>
+                                        <input
+                                            value={form.matchSettings ?? ''}
+                                            maxLength={240}
+                                            placeholder="leer = Standard des Projekts, z. B. Runden=15, Schwierigkeit=1.3"
+                                            onChange={(e) => update({ matchSettings: e.target.value })}
+                                        />
+                                    </label>
+                                </div>
                             </>
                         )}
                         <h3 className="group">Gelände und Wetter</h3>
@@ -202,7 +215,12 @@ export default function ServerForm({ form, setForm, worlds, state }) {
                                 Seed {selected.seed} · {selected.players} Spielstände · angelegt {selected.created || '?'}
                                 <br />
                                 <strong>{modeName(selected.settings)}</strong>
-                                {isDefense(selected.settings) && <> · {describeDefense(selected.settings)}</>}
+                                {isDefense(selected.settings) && (
+                                    <>
+                                        {selected.project ? ` ${selected.project}` : ''} · {describeDefense(selected.settings)}
+                                        {(selected.match ?? []).map((m) => ` · ${m}`)}
+                                    </>
+                                )}
                                 <br />
                                 {describeSettings(selected.settings)}
                             </p>

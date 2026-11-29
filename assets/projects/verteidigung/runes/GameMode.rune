@@ -19,7 +19,8 @@ node 1 event.match_start 40 40
 node 2 variable.set 280 40 "Runde"
 value 2 "value" 1
 node 3 variable.set 520 40 "Runden"
-node 4 match.setting_rounds 280 150
+node 4 match.setting 280 150
+value 4 "setting" "Runden"
 node 5 flow.trigger 760 40
 value 5 "name" "Nexus aufstellen"
 node 7 enemy.remove_all 1240 40
@@ -29,7 +30,7 @@ node 10 match.set_phase 1960 40
 value 10 "phase" "Aufbau"
 flow 1 "out" 2
 flow 2 "out" 3
-data 4 "rounds" 3 "value"
+data 4 "value" 3 "value"
 flow 3 "out" 5
 flow 5 "out" 7
 flow 7 "out" 8
@@ -70,10 +71,11 @@ data 17 "value" 21 "a"
 node 22 math.pow 520 680
 value 22 "a" 1.15
 data 21 "result" 22 "b"
-node 23 match.setting_difficulty 520 800
+node 23 match.setting 520 800
+value 23 "setting" "Schwierigkeit"
 node 24 math.mul 760 720
 data 22 "result" 24 "a"
-data 23 "factor" 24 "b"
+data 23 "value" 24 "b"
 # count = (2 + 1.5 per round) times difficulty times (1 + 0.5 per further player), 1..120
 node 25 math.mul 520 920
 value 25 "b" 1.5
@@ -83,7 +85,7 @@ value 26 "b" 2
 data 25 "result" 26 "a"
 node 27 math.mul 1000 920
 data 26 "result" 27 "a"
-data 23 "factor" 27 "b"
+data 23 "value" 27 "b"
 node 28 player.count 280 1040
 node 29 math.sub 520 1040
 value 29 "b" 1
@@ -175,7 +177,8 @@ value 63 "phase" "Gewonnen"
 node 64 variable.change 1600 1800 "Runde"
 node 65 match.set_phase 1860 1800
 value 65 "phase" "Vorbereitung"
-node 66 match.setting_prepare 1600 1920
+node 66 match.setting 1600 1920
+value 66 "setting" "Vorbereitung"
 flow 50 "out" 55
 flow 51 "out" 52
 flow 52 "true" 55
@@ -191,7 +194,7 @@ data 60 "value" 62 "number"
 flow 62 "out" 63
 flow 59 "false" 64
 flow 64 "out" 65
-data 66 "seconds" 65 "duration"
+data 66 "value" 65 "duration"
 
 # --- Reward: gold of the template, plus one per two rounds ---
 node 67 event.enemy_defeated 40 2100

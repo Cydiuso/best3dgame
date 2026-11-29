@@ -31,6 +31,7 @@ struct LogicContext {
     std::vector<std::string> phases;    // phases of the game mode (index = value)
     std::vector<std::string> templates; // templates of the project (index = value)
     std::vector<std::pair<std::string, int>> items; // items: name and number (rules/Equipment.h)
+    std::vector<std::string> settings;  // settings of the worlds of the project (index = value)
 };
 
 struct LogicError {

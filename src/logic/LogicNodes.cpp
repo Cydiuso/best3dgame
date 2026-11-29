@@ -16,6 +16,7 @@ const char* pinTypeName(PinType type) {
     case PinType::Template: return trKey("Template");
     case PinType::Phase: return trKey("Phase");
     case PinType::Item: return trKey("Item");
+    case PinType::Setting: return trKey("Setting");
     case PinType::Place: return trKey("Place");
     case PinType::Vector: return trKey("Vector");
     }
@@ -310,12 +311,10 @@ std::vector<NodeDef> buildCatalog() {
         value("match.bots", "Number of computer players", "Match", LogicFn::BotCount, {}, {{"count", "Count", T::Number}}, ""),
         action("match.log", "Into the server log", "Match", LogicFn::LogLine,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}}, {}, "Line in the output of the server. {} = the number."),
-        value("match.setting_rounds", "Setting: rounds", "Match", LogicFn::SettingRounds, {},
-              {{"rounds", "Rounds", T::Number}}, "Number of rounds from the world settings (5, 10, 15, 20)."),
-        value("match.setting_difficulty", "Setting: difficulty", "Match", LogicFn::SettingDifficulty, {},
-              {{"factor", "Factor", T::Number}}, "Factor from the world settings (0.75 / 1 / 1.3 / 1.6)."),
-        value("match.setting_prepare", "Setting: preparation time", "Match",
-              LogicFn::SettingPrepareSeconds, {}, {{"seconds", "Seconds", T::Number}}, "From the world settings (120..300 s)."),
+        value("match.setting", "Setting of the world", "Match", LogicFn::Setting, {{"setting", "Setting", T::Setting}},
+              {{"value", "Value", T::Number}},
+              "What was chosen for a setting of the project when the world was created: the number of the chosen "
+              "option (the settings and their options: page \"Project\")."),
 
         // ---------------------------------------------------------------------------------------------- Player
         value("player.count", "Number of players", "Players", LogicFn::PlayerCount, {}, {{"count", "Count", T::Number}}, ""),
@@ -620,6 +619,10 @@ std::vector<NodeDef> buildCatalog() {
         action("enemy.set_speed", "Set speed of the enemy", "Behavior", LogicFn::EnemySetSpeed,
                {{"enemy", "Enemy", T::Enemy}, {"factor", "Factor", T::Number, 1}}, {},
                "Factor on the speed of its template (2 = twice as fast)."),
+        action("enemy.set_strength", "Set strength of the enemy", "Behavior", LogicFn::EnemySetStrength,
+               {{"enemy", "Enemy", T::Enemy}, {"health", "Health", T::Number, 1}, {"damage", "Damage", T::Number, 1}}, {},
+               "Factors on the health and the damage of its template (1.5 = one and a half times); it has its full "
+               "health then. E.g. in \"Enemy appears\": the guards of a map by a setting of the world."),
         action("enemy.remember", "Enemy remembers", "Behavior", LogicFn::EnemyRemember,
                {{"enemy", "Enemy", T::Enemy}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {},
                "Keeps a number per enemy under this name (up to four names): its state, a time, a counter."),
@@ -881,8 +884,16 @@ std::span<const NodeDef> nodeCatalog() {
     return catalog;
 }
 
+const char* oldSettingNode(std::string_view key) {
+    if (key == "match.setting_rounds") return "Rounds";
+    if (key == "match.setting_difficulty") return "Difficulty";
+    if (key == "match.setting_prepare") return "Preparation time";
+    return nullptr;
+}
+
 const NodeDef* findNodeDef(std::string_view key) {
     if (key == "player.all_to_beds") key = "player.all_to_start"; // (its key in older rune files)
+    if (oldSettingNode(key)) key = "match.setting";
     for (const NodeDef& def : nodeCatalog())
         if (key == def.key) return &def;
     return nullptr;

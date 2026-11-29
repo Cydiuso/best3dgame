@@ -139,6 +139,7 @@ void Server::loadProject() {
         serverLog("ERROR: the project \"{}\" has runes that do not run - the rest of it applies", project_.name);
         projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
+    resolveSettings();
     // Items, recipes and gathering spots of the project (a project without such templates has none)
     items_ = Project::itemCatalogOf(project_.templates);
     useItems(items_);
@@ -182,6 +183,63 @@ void Server::loadProject() {
     if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
     wave_ = templateWave(0);
     buildContent(); // the clients get exactly these templates (and the map)
+}
+
+void Server::resolveSettings() {
+    // A world from when the engine had these three settings itself keeps what was chosen then: its level 0..3 goes to
+    // the setting of the project with exactly the four values of then (whatever its name – the example calls them
+    // "Runden", "Schwierigkeit", "Vorbereitung", an older project gets "Rounds" ...: Project.cpp addOldSettings)
+    struct Old {
+        const char* key;
+        double      values[4];
+    };
+    static constexpr Old kOld[] = {{"old:rounds", {5, 10, 15, 20}},
+                                   {"old:difficulty", {0.75, 1.0, 1.3, 1.6}},
+                                   {"old:prepare", {120, 180, 240, 300}}};
+    const std::vector<MatchSetting>& chosen = store_.settings().match;
+    auto named = [&](std::string_view name) {
+        const auto it = std::ranges::find_if(chosen, [&](const MatchSetting& m) { return m.name == name; });
+        return it == chosen.end() ? nullptr : &*it;
+    };
+    settingValues_.clear();
+    std::string line;
+    for (const ProjectSetting& setting : project_.settings) {
+        double value = setting.standardValue();
+        if (const MatchSetting* own = named(setting.name)) {
+            value = own->value;
+        } else {
+            for (const Old& old : kOld) {
+                const MatchSetting* level = named(old.key);
+                bool same = level && setting.options.size() == 4;
+                for (size_t i = 0; same && i < 4; ++i) same = std::abs(setting.options[i].value - old.values[i]) < 1e-6;
+                if (same) value = old.values[(size_t)std::clamp((int)level->value, 0, 3)];
+            }
+        }
+        settingValues_.push_back(value);
+        const int option = setting.optionOf(value);
+        line += std::format("{}{} = {}", line.empty() ? "" : ", ", setting.name, value);
+        if (option >= 0 && setting.options[(size_t)option].label != std::format("{}", value))
+            line += std::format(" ({})", setting.options[(size_t)option].label);
+    }
+    if (!line.empty()) serverLog("Settings of the world: {}", line);
+    for (const MatchSetting& m : chosen)
+        if (!m.name.starts_with("old:") && !project_.findSetting(m.name))
+            serverLog("The world has a number for the setting \"{}\" - the project \"{}\" has no setting of that name", m.name,
+                      project_.name);
+}
+
+bool Server::setSetting(std::string_view name, double value) {
+    const auto it = std::ranges::find_if(project_.settings, [&](const ProjectSetting& s) { return s.name == name; });
+    if (it == project_.settings.end()) return false;
+    settingValues_[(size_t)(it - project_.settings.begin())] = value;
+    // The world keeps it: every setting of the project with its number (and numbers for names the project lacks)
+    std::vector<MatchSetting> match;
+    for (size_t i = 0; i < project_.settings.size(); ++i) match.push_back({project_.settings[i].name, settingValues_[i]});
+    for (const MatchSetting& m : store_.settings().match)
+        if (!m.name.starts_with("old:") && !project_.findSetting(m.name)) match.push_back(m);
+    std::string error;
+    if (!store_.saveMatchSettings(std::move(match), error)) serverLog("ERROR: {}", plainText(error));
+    return true;
 }
 
 Server::WaveValues Server::templateWave(int kind) const {
@@ -404,9 +462,9 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         break;
     }
     case LogicFn::LogLine: serverLog("{}", withNumber(text(in[0]), in[1])); break;
-    case LogicFn::SettingRounds: out[0] = roundCount(world_.settings()); break;
-    case LogicFn::SettingDifficulty: out[0] = difficultyFactor(world_.settings()); break;
-    case LogicFn::SettingPrepareSeconds: out[0] = prepareSeconds(world_.settings()); break;
+    case LogicFn::Setting:
+        out[0] = in[0] >= 0 && in[0] < (double)settingValues_.size() ? settingValues_[(size_t)in[0]] : 0.0;
+        break;
 
     case LogicFn::PlayerCount: out[0] = activeCount(); break;
     case LogicFn::HealAllPlayers:

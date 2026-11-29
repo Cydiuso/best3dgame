@@ -36,12 +36,8 @@ constexpr float kDefenseRespawnSeconds = 10.0f; // players come back after this 
 constexpr float kVillageBeyond = 45.0f;         // m: the enemy village lies this far behind the border
 constexpr int   kMaxMonsters = 60;              // at most this many enemies at once (network, performance)
 
-int   roundCount(const WorldSettings& s);       // 5, 10, 15, 20
-float prepareSeconds(const WorldSettings& s);   // 120..300 s between two rounds
 float areaRadius(const WorldSettings& s);       // radius of the player area around the world center (m)
 const char* defensePhaseName(DefensePhase phase);
-
-float difficultyFactor(const WorldSettings& s); // 0.75 / 1 / 1.3 / 1.6: factor on count, health, damage of the enemies
 
 // Where a match starts as long as its rules do not say otherwise ("Set start place"): at the first spawn point of the
 // map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play.

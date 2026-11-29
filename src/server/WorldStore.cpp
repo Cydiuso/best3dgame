@@ -94,11 +94,24 @@ WorldSettings readSettings(KeyValues& v) {
     const std::pair<const char*, uint8_t*> keys[] = {
         {"mountains", &s.mountains}, {"valleyMountains", &s.valleyMountains}, {"lakes", &s.lakes},
         {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather},
-        {"mode", &s.mode},           {"rounds", &s.rounds},                   {"difficulty", &s.difficulty},
-        {"area", &s.area},           {"prepare", &s.prepare}};
+        {"mode", &s.mode},           {"area", &s.area}};
     for (auto [key, value] : keys) {
         unsigned level = 0;
         if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
+    }
+    // What was chosen for the settings of the project: "setting:NAME=NUMBER"
+    for (const auto& [key, text] : v) {
+        double number = 0;
+        if (key.starts_with("setting:") && key.size() > 8 && parseNumber(text, number) && std::isfinite(number))
+            s.match.push_back({key.substr(8), number});
+    }
+    // A world from when the engine itself had rounds, difficulty and preparation time (levels 0..3): the server makes
+    // them the settings of the project that have the values of then (WorldSettings.h MatchSetting)
+    const bool noneChosen = s.match.empty();
+    for (const char* key : {"rounds", "difficulty", "prepare"}) {
+        unsigned level = 0;
+        if (noneChosen && s.mode == 1 && parseNumber(v[key], level))
+            s.match.push_back({std::string("old:") + key, (double)std::min(level, 3u)});
     }
     // For a short time day/night existed as levels 0..3 ("day", "night"): convert
     unsigned minutes = 0;
@@ -223,6 +236,30 @@ void WorldStore::close() {
     lock_ = -1;
 }
 
+// Content of world.txt
+static std::string worldFileText(const WorldInfo& info) {
+    const WorldSettings& s = info.settings;
+    std::string content = std::format(
+        "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
+        "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
+        "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
+        "(5..720); game mode (0 free play, 1 a match of the project) with the size of its area 0..3 and what was chosen "
+        "for the settings of the project (setting:NAME=NUMBER)\n"
+        "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
+        "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\narea={}\n",
+        kWorldFileVersion, info.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
+        s.dayMinutes, s.nightMinutes, s.mode, s.area);
+    for (const MatchSetting& m : s.match)
+        if (!m.name.starts_with("old:")) content += std::format("setting:{}={}\n", m.name, m.value);
+    content += std::format("project={}\ncreated={}\n", info.project, info.created);
+    return content;
+}
+
+bool WorldStore::saveMatchSettings(std::vector<MatchSetting> match, std::string& error) {
+    info_.settings.match = std::move(match);
+    return writeFileAtomic(info_.dir / "world.txt", worldFileText(info_), error);
+}
+
 bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings& newSettings, std::string& error,
                       const std::string& newProject) {
     std::error_code ec;
@@ -280,19 +317,7 @@ bool WorldStore::open(const fs::path& dir, uint32_t newSeed, const WorldSettings
         info_.created = localTimestamp();
         if (!newProject.empty()) info_.project = newProject;
         isNew_ = true;
-        const WorldSettings& s = info_.settings;
-        std::string content = std::format(
-            "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
-            "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
-            "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
-            "(5..720); game mode (0 free, 1 defense) with rounds, difficulty, area, preparation each 0..3\n"
-            "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
-            "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\nrounds={}\ndifficulty={}\narea={}\nprepare={}\n"
-            "project={}\ncreated={}\n",
-            kWorldFileVersion, info_.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
-            s.dayMinutes, s.nightMinutes, s.mode, s.rounds, s.difficulty, s.area, s.prepare, info_.project,
-            info_.created);
-        if (!writeFileAtomic(worldFile, content, error)) return false;
+        if (!writeFileAtomic(worldFile, worldFileText(info_), error)) return false;
     }
     info_.players = playerCount();
     return true;
@@ -705,6 +730,7 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         parseNumber(v["seed"], info.seed);
         info.settings = readSettings(v);
         info.created = v["created"];
+        if (!v["project"].empty()) info.project = v["project"];
         for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {
             if (p.path().extension() != ".txt") continue;
             ++info.players;

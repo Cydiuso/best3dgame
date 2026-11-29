@@ -73,7 +73,9 @@ struct DefenseRecord {
 struct WorldInfo {
     std::filesystem::path dir;
     uint32_t              seed = 0;
-    WorldSettings         settings;   // mountains, water, forest, weather, day/night (world.txt, missing = default)
+    // mountains, water, forest, weather, day/night, and what was chosen for the settings of its project (world.txt,
+    // missing = default)
+    WorldSettings         settings;
     std::string           created;
     std::string           project = "Verteidigung"; // project with the game mode (logic/Project.h, world.txt)
     int                   players = 0;
@@ -85,7 +87,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 
 // A saved world on disk:
 //
-//   <world folder>/world.txt               seed, world settings and creation date
+//   <world folder>/world.txt               seed, world settings (also those of its project) and creation date
 //   <world folder>/forest.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
 //   <world folder>/defense.txt             match: phase, variables of the rules, start place, structures
@@ -116,6 +118,8 @@ public:
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }
     const WorldSettings&         settings() const { return info_.settings; }
+    // What applies for the settings of the project from now on (WorldSettings::match): written into world.txt
+    bool                         saveMatchSettings(std::vector<MatchSetting> match, std::string& error);
     const std::string&           project() const { return info_.project; }
     const WorldInfo&             info() const { return info_; }
     const std::filesystem::path& dir() const { return info_.dir; }

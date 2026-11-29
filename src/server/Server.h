@@ -458,6 +458,12 @@ private:
     // What is wrong with the project (missing, cannot be loaded, runes with errors that do not run): English texts
     // without values. Nothing replaces a broken project – every player who joins is told instead (chat)
     std::vector<std::string> projectProblems_;
+    // The settings of the project (Project::settings, same index) with the number this world has for each: what was
+    // chosen when it was created or set since (world.txt), otherwise the standard of the project. The rules read
+    // them (node "Setting of the world"); resolveSettings fills it when the project loads
+    std::vector<double> settingValues_;
+    void                resolveSettings();
+    bool                setSetting(std::string_view name, double value); // false: the project has none of that name
     // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn
     // points, patrolling enemies. Every player moves by their own character (sideOf)
     const SideRules* sideRules() const { return defenseMode() ? styles_.character(0).sideRules() : nullptr; }

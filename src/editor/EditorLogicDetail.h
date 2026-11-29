@@ -36,6 +36,7 @@ inline uint32_t pinColor(const EditorTheme& theme, PinType type) {
     case PinType::Template: return 0xE8BE6AFF;
     case PinType::Phase: return 0x7FC8BEFF;
     case PinType::Item: return 0xB0A0E0FF;
+    case PinType::Setting: return 0x8FB0C8FF;
     case PinType::Place: return 0xE6D27AFF;
     case PinType::Vector: return 0x5FD0D8FF;
     }

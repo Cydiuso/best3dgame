@@ -256,14 +256,14 @@ int Editor::vectorRow(const char* const labels[3], float* const values[3], float
 }
 
 bool Editor::nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,
-                       float h, float labelWidth) {
+                       float h, float labelWidth, size_t maxBytes) {
     const std::string key = editKey(label, current);
     bool editing = editLabel_ == key;
     if (editing && editSeen_ + 1 < frameNo_) editLabel_.clear(), editing = false;
     if (editing) editSeen_ = frameNo_;
     std::string text = editing ? editText_ : current;
     const std::string shown = text;
-    const bool enter = ui_->textField(label, text, 60, x, y, w, h, labelWidth);
+    const bool enter = ui_->textField(label, text, maxBytes, x, y, w, h, labelWidth);
     if (text != shown) {
         editLabel_ = key;
         editText_ = text;

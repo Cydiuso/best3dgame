@@ -268,8 +268,10 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         if (w.size() < 5 || !number(1, a) || !number(3, x) || !number(4, y)) return error = "node NO KIND X Y", false;
         if (!findNodeDef(w[2])) return error = std::format("unknown node kind \"{}\"", w[2]), false;
         if (find((uint32_t)a)) return error = std::format("node {} exists twice", a), false;
-        const uint32_t id = add(w[2], (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
+        const char* oldSetting = oldSettingNode(w[2]); // (see there: it is the node "Setting of the world" now)
+        const uint32_t id = add(oldSetting ? "match.setting" : w[2], (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
         nodes.back().id = (uint32_t)a;
+        if (oldSetting) nodes.back().values[0].text = oldSetting;
         (void)id;
         return true;
     }
@@ -297,7 +299,10 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             if (it == outs.end()) return error = std::format("node {} has no flow output \"{}\"", a, w[2]), false;
             link.fromPin = (uint8_t)(it - outs.begin());
         } else {
-            const int out = pinIndex(outputs(*from), w[2]), in = pinIndex(inputs(*to), w[4]);
+            int out = pinIndex(outputs(*from), w[2]);
+            const int in = pinIndex(inputs(*to), w[4]);
+            // (the older nodes of the settings called their output "rounds", "factor", "seconds")
+            if (out < 0 && from->type == "match.setting") out = 0;
             if (out < 0) return error = std::format("node {} has no output \"{}\"", a, w[2]), false;
             if (in < 0) return error = std::format("node {} has no input \"{}\"", b, w[4]), false;
             link.fromPin = (uint8_t)out;

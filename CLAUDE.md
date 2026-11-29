@@ -79,8 +79,10 @@ multilingual: the English text stands in the source and is the key, every furthe
    of its project and no others. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
    built-in looks a template may choose, and the standard items of free play (worlds without a project). There is no
    list of systems a project switches on any more – what a project has follows from its templates and runes; never
-   bring one back. Still open: the settings of a world that only the example reads (rounds, difficulty, preparation
-   time: WorldSettings, nodes "Rounds of the world" ...) are settings of the engine, not of the project.
+   bring one back. The settings of a world that only the example read went the same way afterwards: rounds,
+   difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and
+   options with numbers; the menu "New world" shows those of the chosen project, the node "Setting of the world"
+   reads what was chosen) – the engine has no setting of a world that only one kind of game needs.
 
 ## Building and testing
 
@@ -145,6 +147,8 @@ $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
 # Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready taps the first action of the character
 # once (in the example "Verteidigung" that is "Bereit", the vote: alone the attack begins),
+# --setting NAME=NUMBER gives a new world this number for a setting of its project (the example: Runden 5|10|15|20,
+# Schwierigkeit 0.75|1|1.3|1.6, Vorbereitung 120..300 s – the server names "Settings of the world: Runden = 10 ..."),
 # --debug-defense 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
 # the end names phase, gold/wood/stone/ore, every structure with its health ("Structure 1 (Nexus): 100 of 100 health
 # at ...", of those in the grid the first twelve and how many there are, "Own start: Bett at ..., lying in it") and
@@ -325,7 +329,31 @@ $B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1 --frame
 The server names the project, its building blocks and the size of the program when loading, on errors in a graph every
 error (that rune does not run, the rest of the project does; every player who joins reads it in the chat) and when
 ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
-problems, variables, effort) and `variable NAME VALUE`.
+problems, settings, variables, effort) and `variable NAME VALUE`.
+
+Settings of a world (what whoever creates one chooses for its matches – the engine brings none, a project defines
+them: page "Project" of the editor, section "Settings of a world"; project.txt `setting NAME STANDARD "TEXT = NUMBER,
+..."`, at most 8 with at most 8 options each): script steps `setting NAME "Easy = 0.75, Normal = 1" [STANDARD]`
+(create or change; an option without "=" is a number that is its own text), `rename-setting NAME NEW_NAME` (the nodes
+follow), `delete-setting NAME`, `project-scroll UNITS` (the page Project scrolled down, to look at the section). The
+rules read them with the node "Setting of the world" (`node match.setting X Y`, `value NO setting NAME`; a name the
+project lacks is an error of the rune). The game shows the settings of the chosen project on the page "New world"
+(more than fit beside game mode, project and area: the button "Settings of the match (N) ..." shows them in place of
+the landscape), `--setting NAME=NUMBER` sets one for test worlds and for `best3dgame_server` (any number, also one
+that is no option); the world keeps them in world.txt (`setting:NAME=NUMBER`). Server: "Settings of the world: Runden
+= 10 (10 Runden), ...", API `setting` (all with their options) and `setting NAME NUMBER` (changes and saves it; the
+rules read it when they ask next, the example at the start of a match: `restart`). Older things are taken over: a
+rune with the nodes "match.setting_rounds", "_difficulty", "_prepare" asks for the settings "Rounds", "Difficulty",
+"Preparation time", which its project gets when loaded; a world with the levels rounds/difficulty/prepare in its
+world.txt keeps what they meant if the project has a setting with exactly the values of then. Test of a rule that
+makes guards stronger: "Enemy appears" -> "Set strength of the enemy" with the value of a setting.
+```sh
+$B/best3dgame --world /tmp/s --defense --setting Runden=5 --setting Schwierigkeit=1.6 --ready --frames 400 --novsync
+$B/best3dgame_editor --workspace project --frames 160 --novsync --script 'project Probe; setting Leben \
+  "1 Leben = 1, 3 Leben = 3" 3; node match.setting 100 3000; value 198 setting Leben; project-scroll 400; save-project' \
+  --screenshot /tmp/p.bmp
+$B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Schwierigkeit" --screenshot /tmp/n.bmp
+```
 
 An empty project (no templates: no items, nothing to gather, craft or build; test that a project stands on its own):
 the editor's `new-project NAME` writes it; played, the picture shows only health, bag and minimap, the server names
@@ -732,7 +760,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
                lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
                previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths
-               in the snapshot),
+               in the snapshot. Also: the game mode (free play or a match of a project), the size of the area of
+               a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the
+               world defines (MatchSetting: name and number; only the server needs them, they are not in the
+               Welcome)),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength; the server keeps it;
                weather from the server time), Wind (strength, direction, gust pattern from server time + seed; the
                server keeps the cloud shift in the clock; windGust the same in common.glsl – tree.vert/grass.vert,
@@ -899,6 +930,14 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (one per player, the owner starts at it, lying in it heals); the action "Bett" (B) of the character
                lets the player place it ("Let the player place a structure"), and the rules keep the value "Bett" of
                every player (how many they own) for the hint of the HUD rune.
+               Settings of a world (Project::settings, ProjectSetting: a name, options = a text for the player and
+               the number the rules get, the standard): what a project lets the creator of a world choose. The
+               server resolves them when the project loads (Server::resolveSettings -> settingValues_: the number
+               saved with the world, else the standard), the node "Setting of the world" (pin of the kind
+               PinType::Setting – a name, compiled to its index) reads them, the server API `setting` lists and
+               changes them (WorldStore::saveMatchSettings). The example "Verteidigung" has "Runden",
+               "Schwierigkeit" and "Vorbereitung"; its rules scale the waves with them. Nothing in the engine reads
+               a setting by its name.
                Rounds and the vote are no engine code: the example "Verteidigung" counts its rounds in variables of
                its rune GameMode shown "for a HUD rune" (Runde, Runden, Phase, Bereite, Spieler), the vote is the
                action "Bereit" (V) of its character "Verteidiger" – the rules flip the value "Bereit" of the player

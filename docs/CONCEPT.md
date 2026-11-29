@@ -14,7 +14,8 @@ Cycle: **gather → build → prepare → defend → improve**
 ## 2. Start and preparation
 
 - Settings when creating: number of rounds (5/10/15/20), difficulty, map size (player area), preparation time,
-  game mode (coop, later PvP).
+  game mode (coop, later PvP). (Rounds, difficulty and preparation time are settings the project "Verteidigung"
+  defines for its worlds – the engine itself has none of them.)
 - All players of a match belong to the same faction, the enemies to their own (the faction system stays open for
   PvP).
 - The nexus stands at the spawn point; before the first round the faction may move it **once**.

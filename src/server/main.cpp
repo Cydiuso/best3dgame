@@ -80,8 +80,9 @@ void printUsage() {
     logInfo("  --night MIN    night length in minutes, likewise (5)");
     logInfo("  --mode         game mode: (0 free play), 1 defense (docs/CONCEPT.md); plus levels 0..3:");
     logInfo("  --project      project with the rules of the match (editor, area logic); default: the example Verteidigung");
-    logInfo("  --rounds       rounds: 5, (10), 15, 20      --difficulty  easy, (normal), hard, very hard");
-    logInfo("  --area         area: small, (medium), large, huge   --prepare  preparation 2, (3), 4, 5 min");
+    logInfo("  --area         area of a match in the valley: small, (medium), large, huge");
+    logInfo("  --setting NAME=NUMBER  a setting of the project for this world, e.g. --setting Runden=15 (several: one");
+    logInfo("                 option each; without: the standard of the project; later: server API command setting)");
     logInfo("  --port         UDP port (default {})", kDefaultPort);
     logInfo("  --max-players  1..{} (default 16)", kMaxPlayers);
     logInfo("  --name         name of the server");
@@ -96,13 +97,19 @@ void listWorlds() {
         return;
     }
     logInfo("Worlds in {}:", pathToUtf8(worldsDir()));
+    // (what was chosen for the settings of its project: " (Runden 15, Schwierigkeit 1.3)")
+    auto chosen = [](const WorldInfo& w) {
+        std::string list;
+        for (const MatchSetting& m : w.settings.match)
+            if (!m.name.starts_with("old:")) list += std::format("{}{} {}", list.empty() ? " (" : ", ", m.name, m.value);
+        return list.empty() ? list : list + ")";
+    };
     for (const WorldInfo& w : worlds)
         logInfo("  {:<20} seed {:<11} {} players   created {}   last played {}   {}, {}, forest {}, {}",
                 pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "never" : w.lastPlayed,
                 mountainsName(w.settings.mountains), std::string("lakes ") + lakesName(w.settings.lakes),
                 treesName(w.settings.trees),
-                w.settings.defense() ? std::format("{}, defense {}, {}", weatherName(w.settings.weather),
-                                                   roundsName(w.settings.rounds), difficultyName(w.settings.difficulty))
+                w.settings.defense() ? std::format("{}, project {}{}", weatherName(w.settings.weather), w.project, chosen(w))
                                      : std::string(weatherName(w.settings.weather)));
 }
 
@@ -124,9 +131,7 @@ int main() {
         {"--mountains", &settings.mountains}, {"--valley-mountains", &settings.valleyMountains},
         {"--lakes", &settings.lakes},         {"--rivers", &settings.rivers},
         {"--trees", &settings.trees},         {"--weather", &settings.weather},
-        {"--mode", &settings.mode},           {"--rounds", &settings.rounds},
-        {"--difficulty", &settings.difficulty}, {"--area", &settings.area},
-        {"--prepare", &settings.prepare}};
+        {"--mode", &settings.mode},           {"--area", &settings.area}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
@@ -167,6 +172,22 @@ int main() {
             }
             (strcmp(a, "--day") == 0 ? settings.dayMinutes : settings.nightMinutes) = (uint16_t)minutes;
             settingsGiven = true;
+        } else if (strcmp(a, "--setting") == 0) { // --setting NAME=NUMBER: a setting of the project for a new world
+            const std::string text = arg(++i);
+            const size_t equals = text.rfind('=');
+            char* end = nullptr;
+            const double value = equals == std::string::npos ? 0.0 : strtod(text.c_str() + equals + 1, &end);
+            if (equals == std::string::npos || equals == 0 || end == text.c_str() + equals + 1 || *end != 0) {
+                logInfo("--setting needs NAME=NUMBER, e.g. --setting Runden=15.");
+                return 1;
+            }
+            std::erase_if(settings.match, [&](const MatchSetting& m) { return m.name == text.substr(0, equals); });
+            settings.match.push_back({text.substr(0, equals), value});
+            settingsGiven = true;
+        } else if (strcmp(a, "--rounds") == 0 || strcmp(a, "--difficulty") == 0 || strcmp(a, "--prepare") == 0) {
+            logInfo("{} is gone: rounds, difficulty and preparation time are settings of a project now - "
+                    "--setting NAME=NUMBER (e.g. --setting Runden=15 --setting Schwierigkeit=1.3 --setting Vorbereitung=240).", a);
+            return 1;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
         } else if (strcmp(a, "--project") == 0) {

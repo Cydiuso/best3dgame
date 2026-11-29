@@ -21,7 +21,8 @@
 //
 // Folder per project (userDataDir()/best3dgame/projects/NAME):
 //   project.txt             name of the project, map ("map NAME": scene from the editor, scene/Scene.h), game mode
-//                           ("mode NAME", "phase NAME KIND"), the runes every match runs ("rune PATH", in order), the
+//                           ("mode NAME", "phase NAME KIND"), the settings of its worlds ("setting NAME STANDARD
+//                           OPTIONS" – ProjectSetting), the runes every match runs ("rune PATH", in order), the
 //                           default character and camera ("character PATH", "camera PATH": runes of these kinds) and
 //                           the assets of the project in their folders ("assets 1", "asset PATH KEY [DATA]",
 //                           "template-folder NAME FOLDER", "scene-folder NAME FOLDER" – ProjectAsset)
@@ -113,6 +114,33 @@ struct GameMode {
     std::vector<ModePhase> phases;
 };
 
+// A setting of the worlds of a project: what whoever creates a world chooses for its matches – how many rounds, how
+// hard – among a few options. An option has the text the player reads and the number the rules get (node "Setting of
+// the world"); the world keeps what was chosen by the name of the setting (world.txt, WorldSettings::match). The
+// engine brings no such setting itself: the menu "New world" shows those of the chosen project, a server takes them
+// as --setting NAME=NUMBER.
+struct SettingOption {
+    std::string label; // as the player reads it (content of the project, not translated)
+    double      value = 0;
+};
+struct ProjectSetting {
+    std::string                name;         // unique in the project
+    std::vector<SettingOption> options;      // at least one
+    int                        standard = 0; // the option a new world starts with (index)
+
+    double standardValue() const;
+    int    optionOf(double value) const; // index of the option with this number, -1 = none
+    // The options as one line – the file, the editor and its scripts write them like that: "Easy = 0.75, Normal = 1"
+    // (an option without "=" is a number that is its own text). setOptions keeps the standard by its number; false +
+    // problem (English, core/Text.h trKey) if the text does not work, then nothing changes
+    std::string optionsText() const;
+    bool        setOptions(std::string_view text, std::string& problem);
+};
+inline constexpr size_t kMaxProjectSettings = 8, kMaxSettingOptions = 8; // (the page "New world" shows them all)
+inline constexpr size_t kMaxSettingNameBytes = 24, kMaxSettingLabelBytes = 24;
+// Valid name of a setting: not empty, no '=', ',', '"' or line break, at most kMaxSettingNameBytes
+bool isSettingName(std::string_view name);
+
 // Rune: what the editor develops instead of C++, in folders (the asset browser shows them like files). Four kinds:
 // - Logic: a graph of visual logic – nodes, links and its own variables. The project names the runes every match runs
 //   (Project::projectRunes, e.g. the rules of the game mode), a scene one more as its own (Scene::rune, like the level
@@ -186,6 +214,8 @@ struct Project {
     std::string                problem;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
+    std::vector<ProjectSetting> settings;    // what the creator of a world chooses for its matches
+    const ProjectSetting*      findSetting(std::string_view settingName) const;
     std::vector<Rune>          runes;        // sorted by path
     // All folders of the project (also empty ones), paths as Rune::path, sorted – runes, templates and assets lie in
     // them (saved as directories below runes/)
@@ -251,7 +281,7 @@ struct Project {
     std::string templatesText() const;
     static bool parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error);
 
-    // For the compiler: names of the phases, templates and items
+    // For the compiler: names of the phases, templates, items and settings
     LogicContext context() const;
     // The items of the project by name with their number (LogicContext::items): its templates of the base type "item",
     // in their order from 1

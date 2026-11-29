@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "core/Text.h"
 
@@ -14,6 +15,16 @@
 // welcome), stored in world.txt (WorldStore). Landscape and weather are levels 0..kLevels-1, day and night minutes (5
 // min steps up to 12 h); the defaults give exactly the world as it was before these settings – older worlds without
 // entries thus stay unchanged.
+// What was chosen for a setting of the project when the world was created (logic/Project.h ProjectSetting): its name
+// and the number the rules get. (An entry "old:rounds", "old:difficulty" or "old:prepare" is the level 0..3 of a world
+// from when the engine itself had these three settings: the server makes it the setting of the project that has the
+// values of then, Server::resolveSettings.)
+struct MatchSetting {
+    std::string name;
+    double      value = 0;
+    bool operator==(const MatchSetting&) const = default;
+};
+
 struct WorldSettings {
     static constexpr int kLevels = 4;
     static constexpr int kMinMinutes = 5, kMaxMinutes = 12 * 60, kMinuteStep = 5; // day and night length
@@ -29,9 +40,11 @@ struct WorldSettings {
     // Game mode: 0 = free play (factions, camps, NPC), 1 = a match of a project (its rules; the name "defense" is
     // from when that was the only one, docs/CONCEPT.md)
     uint8_t mode = 0;
-    // Defense only, per level 0..kLevels-1 (values in rules/Defense.h): number of rounds, difficulty, size of the
-    // player area, preparation time between the rounds
-    uint8_t rounds = 1, difficulty = 1, area = 1, prepare = 1;
+    // A match in the valley from the seed: size of the player area, level 0..kLevels-1 (rules/Defense.h areaRadius)
+    uint8_t area = 1;
+    // The settings of the project of the world as chosen for it (only what was chosen: a setting that is missing here
+    // has the standard of the project). Only the server needs them – they do not travel in the welcome
+    std::vector<MatchSetting> match;
 
     bool defense() const { return mode == 1; }
 
@@ -39,8 +52,7 @@ struct WorldSettings {
 
     // Clamp to valid levels (files, network)
     void clamp() {
-        for (uint8_t* v : {&mountains, &valleyMountains, &lakes, &rivers, &trees, &weather, &rounds, &difficulty, &area,
-                           &prepare})
+        for (uint8_t* v : {&mountains, &valleyMountains, &lakes, &rivers, &trees, &weather, &area})
             if (*v >= kLevels) *v = kLevels - 1;
         if (mode > 1) mode = 1;
         for (uint16_t* m : {&dayMinutes, &nightMinutes}) // round to 5 min steps
@@ -77,21 +89,10 @@ inline const char* weatherName(int level) {
     static const char* names[] = {trKey("Changeable"), trKey("Mostly sunny"), trKey("Mostly overcast"), trKey("Stormy")};
     return names[level % WorldSettings::kLevels];
 }
-inline const char* gameModeName(int mode) { return mode == 1 ? trKey("Defense") : trKey("Free play"); }
-inline const char* roundsName(int level) {
-    static const char* names[] = {trKey("5 rounds"), trKey("10 rounds"), trKey("15 rounds"), trKey("20 rounds")};
-    return names[level % WorldSettings::kLevels];
-}
-inline const char* difficultyName(int level) {
-    static const char* names[] = {trKey("Easy"), trKey("Normal"), trKey("Hard"), trKey("Very hard")};
-    return names[level % WorldSettings::kLevels];
-}
+// (1 = a match of a project; which one: the project of the world)
+inline const char* gameModeName(int mode) { return mode == 1 ? trKey("Match##game mode") : trKey("Free play"); }
 inline const char* areaName(int level) {
     static const char* names[] = {trKey("Small"), trKey("Medium"), trKey("Large"), trKey("Huge")};
-    return names[level % WorldSettings::kLevels];
-}
-inline const char* prepareName(int level) {
-    static const char* names[] = {"2 min", "3 min", "4 min", "5 min"};
     return names[level % WorldSettings::kLevels];
 }
 // Duration for humans: "45 min", "2 h", "1 h 30 min"

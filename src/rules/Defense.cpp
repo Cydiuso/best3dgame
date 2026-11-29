@@ -9,14 +9,9 @@
 #include "world/World.h"
 
 namespace {
-constexpr int   kRounds[WorldSettings::kLevels] = {5, 10, 15, 20};
-constexpr float kPrepareMinutes[WorldSettings::kLevels] = {2, 3, 4, 5};
-constexpr float kAreaRadius[WorldSettings::kLevels] = {150, 250, 400, 600};      // m
-constexpr float kDifficulty[WorldSettings::kLevels] = {0.75f, 1.0f, 1.3f, 1.6f}; // factor on count, health, damage
+constexpr float kAreaRadius[WorldSettings::kLevels] = {150, 250, 400, 600}; // m
 } // namespace
 
-int   roundCount(const WorldSettings& s) { return kRounds[s.rounds % WorldSettings::kLevels]; }
-float prepareSeconds(const WorldSettings& s) { return kPrepareMinutes[s.prepare % WorldSettings::kLevels] * 60.0f; }
 float areaRadius(const WorldSettings& s) { return kAreaRadius[s.area % WorldSettings::kLevels]; }
 
 const char* defensePhaseName(DefensePhase phase) {
@@ -29,8 +24,6 @@ const char* defensePhaseName(DefensePhase phase) {
     }
     return "";
 }
-
-float difficultyFactor(const WorldSettings& s) { return kDifficulty[s.difficulty % WorldSettings::kLevels]; }
 
 Vec3 defaultStart(const World& world) {
     const MapPlaces& places = world.places();

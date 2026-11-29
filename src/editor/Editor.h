@@ -226,8 +226,9 @@ private:
     bool        scrubMoved_ = false, scrubCursor_ = false; // dragged far enough; this frame: the mouse is on such a label
     // Name as a text field that keeps what is typed until Enter or until the field is left (so it can be emptied and
     // typed anew); true then, with the new text in typed, if it differs from current. labelWidth: pixels
+    // (maxBytes: how long the text may get)
     bool nameField(std::string_view label, const std::string& current, std::string& typed, float x, float y, float w,
-                   float h, float labelWidth);
+                   float h, float labelWidth, size_t maxBytes = 60);
     // Key of the field being edited (editLabel_): its label and what it belongs to – a field of the same label that
     // shows something else meanwhile (another object selected) must not take the typed text over
     std::string editKey(std::string_view label, std::string_view owner) const;

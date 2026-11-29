@@ -249,7 +249,8 @@ void Server::loadDefense() {
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
         const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
         const float seconds = record.phaseSeconds != DefenseRecord::kSecondsUnknown ? record.phaseSeconds
-                              : record.phase == DefensePhase::Prepare             ? prepareSeconds(world_.settings())
+                              : record.phase == DefensePhase::Prepare             ? 180.0f // (an older save state
+                                                                                   // does not say: three minutes)
                                                                                    : -1.0f;
         enterPhase(phase, seconds, false);
     }
@@ -431,7 +432,6 @@ void Server::spawnMonsterAt(float x, float z, double now) {
 
 void Server::placeGuards() {
     std::erase_if(monsters_, [](const Monster& m) { return m.guard; });
-    const float hard = difficultyFactor(world_.settings()); // as with the waves: health and damage by difficulty
     int placed = 0;
     for (const PlacedEnemy& e : mapGuards_) {
         if (guardsDefeated_.contains(e.entity)) continue;
@@ -448,9 +448,11 @@ void Server::placeGuards() {
             m.state.feet.z = side->laneZ;
             m.state.feet.y = sideStandHeight(p.x, e.position.y + 1.0f);
         }
-        m.maxHealth = std::max(1, (int)std::lround((float)values.health * hard));
+        // (health and damage of its template: rules that want stronger guards – by a setting of the world, say –
+        // do it in "Enemy appears" with "Set strength of the enemy")
+        m.maxHealth = std::max(1, values.health);
         m.life.health = m.maxHealth;
-        m.damage = (int)std::lround((float)values.damage * hard);
+        m.damage = values.damage;
         m.structureDamage = values.structureDamage;
         m.speed = values.speed;
         m.brain.lastFeet = m.state.feet;

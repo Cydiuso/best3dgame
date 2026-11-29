@@ -290,6 +290,33 @@ void addOldRecipes(Project& p) {
     }
 }
 
+// The three settings the engine itself used to bring for every world, for an older project whose runes still ask for
+// them (LogicNodes.h oldSettingNode: its nodes became "Setting of the world" with these names) – with the options of
+// then, so a world created then keeps what was chosen for it (Server::resolveSettings)
+void addOldSettings(Project& p) {
+    struct Old {
+        const char *name, *options;
+        double standard;
+    };
+    static constexpr Old kOld[] = {{"Rounds", "5 rounds = 5, 10 rounds = 10, 15 rounds = 15, 20 rounds = 20", 10},
+                                   {"Difficulty", "Easy = 0.75, Normal = 1, Hard = 1.3, Very hard = 1.6", 1},
+                                   {"Preparation time", "2 min = 120, 3 min = 180, 4 min = 240, 5 min = 300", 180}};
+    for (const Old& old : kOld) {
+        if (p.findSetting(old.name) || p.settings.size() >= kMaxProjectSettings) continue;
+        const bool asked = std::ranges::any_of(p.runes, [&](const Rune& rune) {
+            return std::ranges::any_of(rune.graph.nodes, [&](const LogicNode& node) {
+                return node.type == "match.setting" && !node.values.empty() && node.values[0].text == old.name;
+            });
+        });
+        if (!asked) continue;
+        ProjectSetting setting{.name = old.name};
+        std::string problem;
+        setting.setOptions(old.options, problem);
+        setting.standard = std::max(0, setting.optionOf(old.standard));
+        p.settings.push_back(std::move(setting));
+    }
+}
+
 // legacyGraph: the graph of an older mode.txt (empty if there was none) – the caller makes it a rune
 // legacyPlay: the play style of an older project.txt ("play side", "rule KEY VALUE") – the caller makes it runes
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
@@ -301,6 +328,15 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
             else if (w[0] == "mode" && w.size() > 1) p.mode.name = w[1];
             else if (w[0] == "phase" && w.size() >= 3) return parsePhaseLine(w, p, problem);
+            else if (w[0] == "setting" && w.size() >= 4) { // setting NAME STANDARD OPTIONS
+                ProjectSetting setting{.name = w[1]};
+                double standard = 0;
+                if (!isSettingName(w[1]) || p.findSetting(w[1])) return problem = std::format("setting \"{}\": name twice or not valid", w[1]), false;
+                if (p.settings.size() >= kMaxProjectSettings) return problem = "too many settings", false;
+                if (!setting.setOptions(w[3], problem)) return false;
+                if (parseNumberText(w[2], standard)) setting.standard = std::max(0, setting.optionOf(standard));
+                p.settings.push_back(std::move(setting));
+            }
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
@@ -836,6 +872,7 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         p.projectRunes.insert(p.projectRunes.begin(), path);
     }
     migratePlayStyle(p, legacyPlay);
+    addOldSettings(p);
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
     return p;
@@ -1042,6 +1079,12 @@ static std::string projectFileText(const Project& p) {
     // are templates of the project now. The empty line tells a project of today from one of then)
     projectText += "features\n";
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
+    if (!p.settings.empty())
+        projectText += "# Settings of a world of this project: what whoever creates one chooses (the rules read the number of the\n"
+                       "# chosen option, node \"Setting of the world\"): setting NAME STANDARD \"TEXT = NUMBER, ...\"\n";
+    for (const ProjectSetting& setting : p.settings)
+        projectText += std::format("setting {} {} {}\n", quoteText(setting.name), numberText(setting.standardValue()),
+                                   quoteText(setting.optionsText()));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
@@ -1219,8 +1262,70 @@ std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> temp
     return defs;
 }
 
+double ProjectSetting::standardValue() const {
+    return options.empty() ? 0.0 : options[(size_t)std::clamp(standard, 0, (int)options.size() - 1)].value;
+}
+
+int ProjectSetting::optionOf(double value) const {
+    for (size_t i = 0; i < options.size(); ++i)
+        if (std::abs(options[i].value - value) < 1e-6) return (int)i;
+    return -1;
+}
+
+std::string ProjectSetting::optionsText() const {
+    std::string text;
+    for (const SettingOption& option : options) {
+        if (!text.empty()) text += ", ";
+        const std::string number = numberText(option.value);
+        text += option.label == number ? number : option.label + " = " + number;
+    }
+    return text;
+}
+
+bool ProjectSetting::setOptions(std::string_view text, std::string& problem) {
+    auto trimmed = [](std::string_view part) {
+        while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+        while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+        return part;
+    };
+    std::vector<SettingOption> parsed;
+    for (size_t at = 0; at <= text.size();) {
+        const size_t comma = std::min(text.find(',', at), text.size());
+        const std::string_view part = trimmed(text.substr(at, comma - at));
+        at = comma + 1;
+        if (part.empty()) continue; // (a comma at the end)
+        const size_t equals = part.rfind('=');
+        SettingOption option;
+        option.label = std::string(trimmed(part.substr(0, std::min(equals, part.size()))));
+        const std::string_view number = equals == std::string_view::npos ? part : trimmed(part.substr(equals + 1));
+        if (option.label.empty() || option.label.size() > kMaxSettingLabelBytes || option.label.find('"') != std::string::npos ||
+            !parseNumberText(number, option.value) || !std::isfinite(option.value))
+            return problem = trKey("An option is a short text and its number, e.g. \"Easy = 0.75, Normal = 1\""), false;
+        parsed.push_back(std::move(option));
+    }
+    if (parsed.empty()) return problem = trKey("A setting needs at least one option"), false;
+    if (parsed.size() > kMaxSettingOptions) return problem = trKey("A setting has at most eight options"), false;
+    const double before = standardValue();
+    const bool   had = !options.empty();
+    options = std::move(parsed);
+    const int kept = had ? optionOf(before) : -1;
+    standard = kept >= 0 ? kept : std::clamp(standard, 0, (int)options.size() - 1);
+    return true;
+}
+
+bool isSettingName(std::string_view name) {
+    return !name.empty() && name.size() <= kMaxSettingNameBytes && name.find_first_of("=,\"\r\n") == std::string_view::npos &&
+           name.front() != ' ' && name.back() != ' ';
+}
+
+const ProjectSetting* Project::findSetting(std::string_view settingName) const {
+    const auto it = std::ranges::find_if(settings, [&](const ProjectSetting& s) { return s.name == settingName; });
+    return it == settings.end() ? nullptr : &*it;
+}
+
 LogicContext Project::context() const {
     LogicContext c;
+    for (const ProjectSetting& setting : settings) c.settings.push_back(setting.name);
     for (const ModePhase& phase : mode.phases) c.phases.push_back(phase.name);
     for (const AssetTemplate& t : templates) c.templates.push_back(t.name);
     c.items = itemNames();

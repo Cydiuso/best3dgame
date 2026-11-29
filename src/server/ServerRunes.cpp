@@ -648,6 +648,16 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
     case LogicFn::EnemySetSpeed:
         if (Monster* m = monsterById(in[0])) m->speedFactor = finite(in[1], 0.0, 5.0);
         break;
+    case LogicFn::EnemySetStrength:
+        if (Monster* m = monsterById(in[0])) { // factors on what its template says; full health
+            const WaveValues base = templateWave((int)m->kind);
+            const double damage = finite(in[2], 0.0, 100.0), health = finite(in[1], 0.01, 100.0);
+            m->maxHealth = (int)std::clamp(std::round(base.health * health), 1.0, 60000.0);
+            m->life.health = m->maxHealth;
+            m->damage = (int)std::min(std::round(base.damage * damage), 10000.0);
+            m->structureDamage = (int)std::min(std::round(base.structureDamage * damage), 1000.0);
+        }
+        break;
     case LogicFn::EnemyRemember:
         if (Monster* m = monsterById(in[0])) {
             Monster::Memory* slot = nullptr;

@@ -109,6 +109,7 @@ struct GameOptions {
     bool        fly = false;        // --fly: start flying (F4)
     bool        defense = false;    // --defense: new worlds in the defense game mode
     std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
+    std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
     bool        ready = false;      // --ready: vote "ready" right away in the defense
     bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: these debug commands one after the other to the server
@@ -749,6 +750,14 @@ private:
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
     std::vector<std::string> projectMaps_; // per project its map (scene), empty = valley from seed and settings
+    // ... and the settings of its worlds (logic/Project.h ProjectSetting); for the project chosen on the page the
+    // option chosen per setting (another project: its standards)
+    std::vector<std::vector<ProjectSetting>> projectSettings_;
+    std::vector<int>         newWorldOptions_;
+    std::string              newWorldOptionsOf_;
+    // More settings than fit beside game mode, project and area: the lower part of the page shows them instead of
+    // the landscape while this is set (a button switches)
+    bool                     newWorldMatchPage_ = false;
     // Save state of the local world (only single player in a saved world; locks it for servers)
     std::unique_ptr<WorldStore> localStore_;
     double              localEarlierPlay_ = 0;  // s of play time from earlier sessions

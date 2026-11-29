@@ -166,8 +166,10 @@ private:
                     number = -1;
                 } else if (pin.type == PinType::Text) {
                     number = textIndex(value.text);
-                } else if (pin.type == PinType::Phase || pin.type == PinType::Template) {
-                    const auto& names = pin.type == PinType::Phase ? ctx_.phases : ctx_.templates;
+                } else if (pin.type == PinType::Phase || pin.type == PinType::Template || pin.type == PinType::Setting) {
+                    const auto& names = pin.type == PinType::Phase     ? ctx_.phases
+                                        : pin.type == PinType::Setting ? ctx_.settings
+                                                                       : ctx_.templates;
                     const auto it = std::find(names.begin(), names.end(), value.text);
                     if (it == names.end()) {
                         error(info, value.text.empty()

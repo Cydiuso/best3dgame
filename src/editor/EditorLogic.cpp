@@ -268,6 +268,8 @@ void Editor::logProjectSummary() const {
     logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}{}",
             project_.name, project_.mode.name, project_.mode.phases.size(),
             projectRunes.empty() ? std::string("none") : projectRunes, projectPlayable() ? "" : " - NOT playable");
+    for (const ProjectSetting& setting : project_.settings)
+        logInfo("  Setting \"{}\": {} (standard {})", setting.name, setting.optionsText(), numberText(setting.standardValue()));
     std::string tabs;
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
@@ -329,6 +331,34 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
+    } else if (w[0] == "setting" && w.size() > 2) { // setting NAME "TEXT = NUMBER, ..." [STANDARD]: create or change
+        auto it = std::ranges::find_if(project_.settings, [&](const ProjectSetting& s) { return s.name == w[1]; });
+        if (it == project_.settings.end() && isSettingName(w[1]) && project_.settings.size() < kMaxProjectSettings) {
+            project_.settings.push_back({.name = w[1]});
+            it = project_.settings.end() - 1;
+        }
+        std::string problem;
+        if (it == project_.settings.end()) {
+            logInfo("Editor script: setting \"{}\": no valid name, or the project has {} already", w[1], kMaxProjectSettings);
+        } else if (!it->setOptions(w[2], problem)) {
+            logInfo("Editor script: setting \"{}\": {}", w[1], problem);
+            if (it->options.empty()) project_.settings.erase(it); // (it was new)
+        } else if (w.size() > 3) {
+            it->standard = std::max(0, it->optionOf(number(3)));
+        }
+        projectChanged();
+    } else if (w[0] == "rename-setting" && w.size() > 2) { // rename-setting NAME NEW_NAME (as typing into its field)
+        const auto it = std::ranges::find_if(project_.settings, [&](const ProjectSetting& s) { return s.name == w[1]; });
+        if (it != project_.settings.end() && isSettingName(w[2]) && !project_.findSetting(w[2])) {
+            renameReferences(PinType::Setting, it->name, w[2]);
+            it->name = w[2];
+        }
+        projectChanged();
+    } else if (w[0] == "project-scroll" && w.size() > 1) { // project-scroll UNITS: the page Project, this far down
+        projectPageScroll_ = (float)number(1) * s();
+    } else if (w[0] == "delete-setting" && w.size() > 1) {
+        std::erase_if(project_.settings, [&](const ProjectSetting& s) { return s.name == w[1]; });
+        projectChanged();
     } else if (w[0] == "node" && w.size() >= 4) { // node KIND X Y [VARIABLE]
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
         if (!logicSelected_) logInfo("Editor script: unknown node kind {}", w[1]);
@@ -1001,7 +1031,9 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 if (value.text != before) projectChanged();
                 y += rowH + gap;
             } else {
-                std::vector<std::string> names = pin.type == PinType::Phase ? context.phases : context.templates;
+                std::vector<std::string> names = pin.type == PinType::Phase     ? context.phases
+                                                 : pin.type == PinType::Setting ? context.settings
+                                                                                : context.templates;
                 if (pin.type == PinType::Item) {
                     names.clear();
                     for (const auto& item : context.items) names.push_back(item.first);

@@ -16,6 +16,12 @@ phase "Vorbereitung" prepare
 phase "Angriff" attack
 phase "Gewonnen" won
 phase "Verloren" lost
+# Settings of a world of this project: what whoever creates one chooses (menu "New world", a server: --setting
+# NAME=NUMBER). The rules read the number of the chosen option (node "Setting of the world" in the rune GameMode):
+# setting NAME STANDARD "TEXT = NUMBER, ..."
+setting "Runden" 10 "5 Runden = 5, 10 Runden = 10, 15 Runden = 15, 20 Runden = 20"
+setting "Schwierigkeit" 1 "Leicht = 0.75, Normal = 1, Schwer = 1.3, Sehr schwer = 1.6"
+setting "Vorbereitung" 180 "2 min = 120, 3 min = 180, 4 min = 240, 5 min = 300"
 rune "GameMode"
 # The camera: first person that shakes when the nexus is hit (its graph; the rules send the signal "shake")
 camera "ShakeCamera"

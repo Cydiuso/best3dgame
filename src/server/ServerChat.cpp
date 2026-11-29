@@ -879,8 +879,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
          "running (those of the project, then the one of the map), play style, phases, how many items, recipes and "
          "kinds of gathering spots its templates give, what is "
-         "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
-         "values, effort so far",
+         "wrong with the project (problems: missing, runes with errors that do not run), the settings of the world "
+         "(those of the project with the number this world has for each), variables of all runes with values, effort "
+         "so far",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              std::string variables, phases;
@@ -892,7 +893,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              std::string runes;
              for (const std::string& path : s.logicRunes_)
                  runes += std::format("{}{}", runes.empty() ? "" : ",", jsonString(path));
-             std::string problems;
+             std::string problems, settings;
+             for (size_t i = 0; i < s.project_.settings.size() && i < s.settingValues_.size(); ++i)
+                 settings += std::format("{}{}:{}", settings.empty() ? "" : ",", jsonString(s.project_.settings[i].name),
+                                         s.settingValues_[i]);
              const std::string features = std::format(
                  "\"items\":{},\"recipes\":{},\"gathering_kinds\":{},\"gathering_spots\":{}", s.items_ ? s.items_->items.size() : 0,
                  s.recipes_.size(), std::ranges::count_if(s.gatherDefs_, [](const GatherDef& d) { return d.gather; }),
@@ -906,14 +910,42 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  stats.seconds += vm.stats().seconds;
              }
              return ok(std::format("\"project\":{},\"map\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
-                                   "\"phase\":{},\"phases\":[{}],{},\"problems\":[{}],"
+                                   "\"phase\":{},\"phases\":[{}],{},\"problems\":[{}],\"settings\":{{{}}},"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
                                    runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, features,
-                                   problems, variables,
+                                   problems, settings, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));
+         }},
+        {"setting", "[NAME VALUE]",
+         "The settings of the world its project defines (what was chosen when the world was created): without "
+         "arguments every setting with its number and its options; NAME VALUE sets one (any number - the rules read "
+         "it the next time they ask, usually at the start of a match: command restart) and saves it with the world",
+         [](Server& s, std::string& args, double) {
+             if (!s.defenseMode()) return fail("Only in the defense game mode.");
+             if (!args.empty()) { // (the name may contain spaces: the last word is the value)
+                 const size_t split = args.find_last_of(' ');
+                 double value = 0;
+                 if (split == std::string::npos || !parse(std::string_view(args).substr(split + 1), value) || !std::isfinite(value))
+                     return fail("Expected: NAME VALUE (VALUE is a number).");
+                 std::string name = args.substr(0, split);
+                 while (!name.empty() && name.back() == ' ') name.pop_back();
+                 if (!s.setSetting(name, value)) return fail("The project has no setting of this name (names: command setting).");
+                 serverLog("API: Setting {} = {}", name, value);
+             }
+             std::string list;
+             for (size_t i = 0; i < s.project_.settings.size() && i < s.settingValues_.size(); ++i) {
+                 const ProjectSetting& setting = s.project_.settings[i];
+                 std::string options;
+                 for (const SettingOption& option : setting.options)
+                     options += std::format("{}{{\"label\":{},\"value\":{}}}", options.empty() ? "" : ",",
+                                            jsonString(option.label), option.value);
+                 list += std::format("{}{{\"name\":{},\"value\":{},\"standard\":{},\"options\":[{}]}}", list.empty() ? "" : ",",
+                                     jsonString(setting.name), s.settingValues_[i], setting.standardValue(), options);
+             }
+             return ok(std::format("\"settings\":[{}]", list));
          }},
         {"variable", "NAME VALUE", "Set a logic variable, e.g. Runde 5 (names: command logic)",
          [](Server& s, std::string& args, double) {

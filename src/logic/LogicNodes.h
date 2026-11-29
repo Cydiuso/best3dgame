@@ -34,6 +34,7 @@ enum class PinType : uint8_t {
     Template, // template (asset with properties, Project.h)
     Phase,    // phase of the match
     Item,     // item
+    Setting,  // setting of the worlds of the project (Project.h ProjectSetting)
     Place,    // place on the map (x, z in m)
     Vector,   // point or direction in space (x, y, z in m; y = up)
 };
@@ -44,7 +45,8 @@ constexpr int pinSlots(PinType type) {
 }
 // The value is stored as text in the node (name), the number for it only results when compiling
 constexpr bool pinIsNamed(PinType type) {
-    return type == PinType::Text || type == PinType::Template || type == PinType::Phase || type == PinType::Item;
+    return type == PinType::Text || type == PinType::Template || type == PinType::Phase || type == PinType::Item ||
+           type == PinType::Setting;
 }
 // These types cannot be entered as fixed values: the pin must be connected
 constexpr bool pinNeedsLink(PinType type) {
@@ -153,7 +155,7 @@ enum class LogicFn : uint16_t {
     StartTimer, StopTimer,
     SetPhase, CurrentPhase, PhaseSecondsLeft,
     Announce, LogLine,
-    SettingRounds, SettingDifficulty, SettingPrepareSeconds,
+    Setting,
     PlayerCount, HealAllPlayers, AllPlayersToStart, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
     StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
     SendPlayerToStart, GivePower, TakePowers, HurtPlayer,
@@ -191,7 +193,7 @@ enum class LogicFn : uint16_t {
     // Orders for an enemy (what it does until the next order; the movement itself stays C++)
     EnemyGoTo, EnemyPursue, EnemyFlee, EnemyAttackStructure, EnemyHold, EnemyAsUsual,
     EnemyShoot,       // enemy, player, name, speed, damage
-    EnemySetSpeed, EnemyRemember, EnemyRemembered,
+    EnemySetSpeed, EnemySetStrength, EnemyRemember, EnemyRemembered,
     // Objects of the map the logic moves (server/ServerObjects.cpp)
     ObjectMove, ObjectTurn, ObjectShow, ObjectPosition,
     // Graph of a character rune (rules/CharacterGraph.cpp):
@@ -244,6 +246,10 @@ constexpr bool nodeFits(const NodeDef& def, NodeDomain side) {
 
 std::span<const NodeDef> nodeCatalog();
 const NodeDef*           findNodeDef(std::string_view key);
+// Older rune files had three nodes for settings the engine itself brought (rounds, difficulty, preparation time).
+// They are the node "Setting of the world" now: the name of the setting such a key stands for, otherwise nullptr
+// (LogicGraph::parseLine converts the node, Project::load adds the setting to a project that lacks it)
+const char*              oldSettingNode(std::string_view key);
 
 // Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {

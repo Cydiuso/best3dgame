@@ -51,6 +51,8 @@
 //   --walk                walk stubbornly straight ahead (collision tests)
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //                         the example "Verteidigung"
+//   --setting NAME=NUMBER new worlds have this number for the setting NAME of their project (e.g. --setting
+//                         Runden=5; without: the standard of the project)
 //   --defense             create new worlds (--world, --host) in the defense game mode; --ready taps the first action
 //                         of the character once (the example "Verteidigung": the vote "Bereit" – alone the attack
 //                         begins immediately), --debug-defense N sends the debug command N once (1 as if the time of
@@ -215,6 +217,11 @@ int runGame(const std::vector<std::string>& args) {
             options.walk = true;
         } else if (strcmp(a, "--project") == 0) {
             options.project = arg(++i);
+        } else if (strcmp(a, "--setting") == 0 && i + 1 < argc) { // --setting NAME=NUMBER
+            const std::string text = arg(++i);
+            const size_t equals = text.rfind('=');
+            if (equals != std::string::npos && equals > 0)
+                options.settings.push_back({text.substr(0, equals), atof(text.c_str() + equals + 1)});
         } else if (strcmp(a, "--defense") == 0) {
             options.defense = true;
         } else if (strcmp(a, "--ready") == 0) {

@@ -381,7 +381,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
-                for (uint8_t v : {m.world.mode, m.world.rounds, m.world.difficulty, m.world.area, m.world.prepare}) w.u8(v);
+                for (uint8_t v : {m.world.mode, m.world.area}) w.u8(v);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -678,8 +678,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             *v = r.u8();
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
-        for (uint8_t* v : {&m.world.mode, &m.world.rounds, &m.world.difficulty, &m.world.area, &m.world.prepare})
-            *v = r.u8();
+        for (uint8_t* v : {&m.world.mode, &m.world.area}) *v = r.u8();
         m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();

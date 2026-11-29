@@ -39,6 +39,7 @@ WorldSettings cliWorldSettings(const GameOptions& options) {
         s.mode = 1;
         s.lakes = 1;
         s.rivers = 1;
+        s.match = options.settings; // (what is not named: the standard of the project)
     }
     return s;
 }
@@ -1509,9 +1510,14 @@ void Game::openNewWorld() {
     for (const std::string& name : listProjects())
         if (!isBuiltinProject(name)) projectChoices_.push_back(name);
     projectMaps_.clear(); // if a project brings its own map, the page shows no landscape to choose
+    projectSettings_.clear();
+    newWorldOptionsOf_ = "\n"; // (no project: the page takes the standards of the one chosen)
+    newWorldMatchPage_ = false;
     for (const std::string& name : projectChoices_) {
         std::string note;
-        projectMaps_.push_back(Project::forName(name, note).map);
+        Project project = Project::forName(name, note);
+        projectMaps_.push_back(project.map);
+        projectSettings_.push_back(std::move(project.settings));
     }
     screen_ = Screen::NewWorld;
 }
@@ -1533,6 +1539,14 @@ void Game::createWorld() {
     } else if (!parseSeed(newWorldSeed_, seed)) {
         menuMessage_ = tr("The seed must be a number from 0 to 4294967295 (empty = random).");
     } else {
+        // What was chosen for the settings of the project (the page keeps newWorldOptions_ for the chosen one)
+        newWorldSettings_.match.clear();
+        const auto project = std::ranges::find(projectChoices_, newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
+        if (newWorldSettings_.defense() && project != projectChoices_.end() && newWorldOptionsOf_ == *project) {
+            const std::vector<ProjectSetting>& settings = projectSettings_[(size_t)(project - projectChoices_.begin())];
+            for (size_t i = 0; i < settings.size() && i < newWorldOptions_.size(); ++i)
+                newWorldSettings_.match.push_back({settings[i].name, settings[i].options[(size_t)newWorldOptions_[i]].value});
+        }
         if (worldsPurpose_ == WorldsPurpose::Host) startHosting(dir, seed, newWorldSettings_);
         else startLocal(&dir, seed, newWorldSettings_);
         return;

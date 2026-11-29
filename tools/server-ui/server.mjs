@@ -43,7 +43,21 @@ const kMaxSeed = 0xffffffff;
 // Settings of a new world: server option --<key> with level 0..3 or (day, night) minutes 5..720 in steps of 5
 // (WorldSettings in src/world/WorldSettings.h); the same list in src/components/ServerForm.jsx (there with names)
 const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night',
-    'mode', 'rounds', 'difficulty', 'area', 'prepare'];
+    'mode', 'area'];
+// The settings a project defines for its worlds (rounds, difficulty ... – whatever it has): the form takes them as
+// one line "NAME=NUMBER, NAME=NUMBER" -> one server option --setting NAME=NUMBER each. Throws for the interface
+function parseMatchSettings(text) {
+    const args = [];
+    for (const part of String(text ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+        const equals = part.lastIndexOf('=');
+        const name = equals > 0 ? part.slice(0, equals).trim() : '';
+        const value = equals > 0 ? part.slice(equals + 1).trim() : '';
+        if (!name || /[="\x00-\x1f\x7f]/.test(name) || !/^-?\d+(\.\d+)?$/.test(value))
+            throw new Error(`Einstellungen des Projekts: "${part}" verstehe ich nicht – erwartet NAME=ZAHL, z. B. Runden=15.`);
+        args.push('--setting', `${name}=${value}`);
+    }
+    return args;
+}
 const isMinutes = (key) => key === 'day' || key === 'night';
 const validSetting = (key, v) =>
     Number.isInteger(v) &&
@@ -173,7 +187,10 @@ async function listWorlds(dir) {
             const fileKey = isMinutes(key) ? `${key}Minutes` : key === 'valley-mountains' ? 'valleyMountains' : key;
             if (/^\d+$/.test(values[fileKey] ?? '')) settings[key] = Number(values[fileKey]);
         }
-        worlds.push({ name: entry.name, seed: Number(values.seed), settings, created: values.created ?? '', players, lastPlayed });
+        // What was chosen for the settings of its project: "setting:NAME=NUMBER"
+        const match = Object.entries(values).filter(([key]) => key.startsWith('setting:')).map(([key, value]) => `${key.slice(8)} ${value}`);
+        worlds.push({ name: entry.name, seed: Number(values.seed), settings, match, project: values.project ?? '',
+            created: values.created ?? '', players, lastPlayed });
     }
     worlds.sort((a, b) => (a.lastPlayed !== b.lastPlayed ? (a.lastPlayed < b.lastPlayed ? 1 : -1) : a.name.localeCompare(b.name)));
     return worlds;
@@ -337,6 +354,7 @@ async function buildLaunch(input, binary) {
                                                : `Ungültige Welteinstellung ${key}.`);
             settingArgs.push(`--${key}`, String(level));
         }
+        if (input.settings?.mode === 1) settingArgs.push(...parseMatchSettings(input.matchSettings));
         const error = checkWorldName(world);
         if (error) throw new Error(error);
         if (existing) throw new Error(`Die Welt "${existing.name}" gibt es schon – oben auswählen oder anderen Namen nehmen.`);

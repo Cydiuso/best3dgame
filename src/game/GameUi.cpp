@@ -851,44 +851,82 @@ void Game::drawNewWorldMenu() {
         std::string value;
     };
     const float colW = (w - gap) * 0.5f;
-    // Game mode; with defense also rounds, difficulty, area and preparation (docs/CONCEPT.md)
+    // Game mode: free play or a match of a project (editor: runes, templates, page Project) – then the project, the
+    // size of its area in the valley and the settings the project defines for its worlds (logic/Project.h
+    // ProjectSetting: the rules of the match read what is chosen here)
     cy = sectionTitle(o, x, cy, tr("Game"), s);
+    std::string map; // if the project brings a map (scene from the editor), the landscape comes from there
+    // The settings of the project if they do not fit into this section (three rows: six places): then the lower part
+    // of the page shows them instead of landscape, weather and time, and a button here switches between the two
+    const std::vector<ProjectSetting>* lowerSettings = nullptr;
     {
-        const Setting game[] = {
-            {tr("Game mode"), &n.mode, tr(gameModeName(n.mode))},
-            {tr("Rounds"), &n.rounds, tr(roundsName(n.rounds))},
-            {tr("Difficulty"), &n.difficulty, tr(difficultyName(n.difficulty))},
-            {tr("Area"), &n.area, tr(areaName(n.area))},
-            {tr("Preparation"), &n.prepare, prepareName(n.prepare)},
-        };
-        const size_t shown = n.defense() ? std::size(game) : 1;
+        const auto it = std::find(projectChoices_.begin(), projectChoices_.end(),
+                                  newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
+        const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
+        static const std::vector<ProjectSetting> kNone;
+        const std::vector<ProjectSetting>& own =
+            n.defense() && (size_t)at < projectSettings_.size() ? projectSettings_[(size_t)at] : kNone;
+        if (n.defense() && (size_t)at < projectMaps_.size()) map = projectMaps_[(size_t)at];
+        if (n.defense() && newWorldOptionsOf_ != projectChoices_[(size_t)at]) { // another project: its standards
+            newWorldOptionsOf_ = projectChoices_[(size_t)at];
+            newWorldMatchPage_ = false;
+            newWorldOptions_.clear();
+            for (const ProjectSetting& setting : own) newWorldOptions_.push_back(setting.standard);
+        }
         float labelW = 0;
-        for (const Setting& set : game) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
+        for (const std::string& label : {tr("Game mode"), tr("Project"), tr("Area")}) labelW = std::max(labelW, Overlay::textWidth(label, s));
+        for (const ProjectSetting& setting : own) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
+        labelW = std::min(labelW, colW * 0.45f);
         const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-        for (size_t i = 0; i < shown; ++i) {
-            const Setting& set = game[i];
-            const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
-            const int levels = i == 0 ? 2 : WorldSettings::kLevels;
-            if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, levels, valueW))
-                *set.level = (uint8_t)std::clamp(*set.level + d, 0, levels - 1);
+        size_t slot = 0;
+        // One row of the grid: label, value, where it stands among how many; returns the new place
+        auto row = [&](std::string_view label, std::string_view value, int position, int count) {
+            const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
+            ++slot;
+            const int d = ui_.choice(fitText(std::string(label), labelW, s), fitText(std::string(value), valueW, s), sx, sy, colW, bh, position, count, valueW);
+            return std::clamp(position + d, 0, count - 1);
+        };
+        n.mode = (uint8_t)row(tr("Game mode"), tr(gameModeName(n.mode)), n.mode, 2);
+        if (n.defense()) {
+            const int project = row(tr("Project"), projectChoices_[(size_t)at], at, (int)projectChoices_.size());
+            if (project != at) newWorldProject_ = projectChoices_[(size_t)project];
+            // (a map says how large it is: the area only counts in the valley from the seed)
+            if (map.empty()) n.area = (uint8_t)row(tr("Area"), tr(areaName(n.area)), n.area, WorldSettings::kLevels);
+            for (int& option : newWorldOptions_) option = std::max(option, 0);
+            if (slot + own.size() <= 6) {
+                for (size_t i = 0; i < own.size() && i < newWorldOptions_.size(); ++i) {
+                    int& option = newWorldOptions_[i];
+                    option = std::min(option, (int)own[i].options.size() - 1);
+                    option = row(own[i].name, own[i].options[(size_t)option].label, option, (int)own[i].options.size());
+                }
+            } else {
+                const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
+                ++slot;
+                if (ui_.button(newWorldMatchPage_ ? tr("Landscape and weather ...") : trf("Settings of the match ({}) ...", own.size()),
+                               sx, sy, colW, bh))
+                    newWorldMatchPage_ = !newWorldMatchPage_;
+                if (newWorldMatchPage_) lowerSettings = &own;
+            }
         }
-        // Project with the rules of the match (editor: runes, page Project): only offered if there is one besides the example.
-        // Sits on the free sixth slot of the grid (right of "Preparation") – the page does not get taller
-        if (n.defense() && projectChoices_.size() > 1) {
-            const auto it = std::find(projectChoices_.begin(), projectChoices_.end(), newWorldProject_);
-            const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
-            const float sx = x + (float)(shown % 2) * (colW + gap), sy = cy + (float)(shown / 2) * (bh + 4 * s);
-            if (int d = ui_.choice(tr("Project"), projectChoices_[(size_t)at], sx, sy, colW, bh, at, (int)projectChoices_.size(), valueW))
-                newWorldProject_ = projectChoices_[(size_t)std::clamp(at + d, 0, (int)projectChoices_.size() - 1)];
-        }
-        cy += (float)((shown + 1) / 2) * (bh + 4 * s) + gap;
+        cy += (float)((slot + 1) / 2) * (bh + 4 * s) + gap;
     }
-    // If the project brings a map (scene from the editor), the landscape comes from there: only weather and time
-    std::string map;
-    if (n.defense())
-        for (size_t i = 0; i < projectChoices_.size() && i < projectMaps_.size(); ++i)
-            if (projectChoices_[i] == (newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_))
-                map = projectMaps_[i];
+    if (lowerSettings) { // up to eight in four rows – as high as the landscape with day and night
+        cy = sectionTitle(o, x, cy, tr("Settings of the match"), s);
+        float labelW = 0;
+        for (const ProjectSetting& setting : *lowerSettings) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
+        labelW = std::min(labelW, colW * 0.45f);
+        const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
+        for (size_t i = 0; i < lowerSettings->size() && i < newWorldOptions_.size(); ++i) {
+            const ProjectSetting& setting = (*lowerSettings)[i];
+            const int count = (int)setting.options.size();
+            int& option = newWorldOptions_[i];
+            option = std::min(option, count - 1);
+            const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
+            const int d = ui_.choice(fitText(setting.name, labelW, s), fitText(setting.options[(size_t)option].label, valueW, s), sx,
+                                     sy, colW, bh, option, count, valueW);
+            option = std::clamp(option + d, 0, count - 1);
+        }
+    } else {
     cy = sectionTitle(o, x, cy, map.empty() ? tr("Landscape, weather and time") : tr("Weather and time"), s);
     const Setting settings[] = {
         {tr("Mountains"), &n.mountains, tr(mountainsName(n.mountains))},
@@ -928,6 +966,7 @@ void Game::drawNewWorldMenu() {
                        (float)WorldSettings::kMaxMinutes, durationText(minutes), x + (float)i * (colW + gap), cy, colW,
                        sliderH, (float)WorldSettings::kMinuteStep))
             minutes = (uint16_t)std::lround(value);
+    }
     }
 
     // Bottom: create or back
