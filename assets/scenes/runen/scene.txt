@@ -4,7 +4,6 @@ terrain custom 80 flat 0
 seed 2024
 time 14
 object 1 0 spawn 0 0 24 0 1 0.5 Start
-object 2 0 model.nexus -30 0 30 0 1 0.5 Nexus
 object 3 0 shape.box 0 0 8 0 1 0.5 Tor
 object 4 0 shape.box -7 0 8 0 1 0.5 Mauer links
 object 5 0 shape.box 7 0 8 0 1 0.5 Mauer rechts

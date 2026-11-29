@@ -69,11 +69,12 @@ std::vector<BedView> Server::bedViews() const {
 }
 
 void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
+    if (!has(kFeatureBeds)) return;
     if (defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost || client.life.health <= 0) return;
     // Only nearby (where you stand right now), not anywhere on the map
     if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > kBedDistance + 2.0f) return;
     const uint8_t self = (uint8_t)(&client - clients_.data());
-    const std::string problem = bedSpotProblem(world_, x, z, defense_.nexusX, defense_.nexusZ, bedViews(), self);
+    const std::string problem = bedSpotProblem(world_, x, z, nexusRuleX(), nexusRuleZ(), bedViews(), self);
     if (!problem.empty()) return;
     if (!beds_.contains(client.key) && beds_.size() >= (size_t)kMaxBeds) return;
     const bool moved = beds_.contains(client.key);
@@ -86,7 +87,7 @@ void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
 }
 
 void Server::handleLieDown(Client& client) {
-    if (!client.life.alive() || client.state.lying) return;
+    if (!has(kFeatureBeds) || !client.life.alive() || client.state.lying) return;
     const auto it = beds_.find(client.key);
     if (it == beds_.end()) return;
     const BedView bed{.x = it->second.x, .z = it->second.z, .yaw = bedYawStep(it->second.yaw)};
@@ -108,7 +109,7 @@ void Server::wakeUp(Client& client) {
 }
 
 void Server::handleMoveNexus(Client& client, float x, float z) {
-    if (!nexusAllowed_ || nexusMoved_ || client.life.health <= 0) return; // the logic allows it (node "Nexus versetzbar")
+    if (!has(kFeatureNexus) || !nexusAllowed_ || nexusMoved_ || client.life.health <= 0) return; // the logic allows it (node "Nexus movable")
     if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > 8.0f) return;
     if (!nexusSpotProblem(world_, x, z, bedViews()).empty()) return;
     defense_.nexusX = x;
@@ -123,6 +124,7 @@ void Server::handleMoveNexus(Client& client, float x, float z) {
 }
 
 void Server::handleGather(Client& client, int node, bool mine, double now) {
+    if (!has(kFeatureGathering)) return;
     if (node < 0 || (size_t)node >= resources_.size() || client.life.health <= 0) return;
     const ResourceNode& n = resources_[(size_t)node];
     if (needsPickaxe(n.kind) != mine) return;
@@ -166,6 +168,7 @@ void Server::buildingsChanged() {
 }
 
 void Server::rebuildFlow() {
+    if (!has(kFeatureNexus)) return; // the field leads to the nexus: without one nobody asks it (updateMonsters)
     const double start = nowSeconds();
     const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
     flow_.build(world_, pieces_, nexus);
@@ -190,6 +193,7 @@ bool Server::hitPiece(uint16_t id, int damage) {
 }
 
 void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) {
+    if (!has(kFeatureBuilding)) return;
     if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
     Piece piece;
     piece.kind = kind;
@@ -204,7 +208,7 @@ void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) 
         if (o.active && o.life.alive()) people.push_back(o.state.feet);
     for (const Monster& m : monsters_)
         if (m.life.alive()) people.push_back(m.state.feet);
-    if (!placementProblem(world_, pieces_, piece, defense_.nexusX, defense_.nexusZ, people).empty()) return;
+    if (!placementProblem(world_, pieces_, piece, nexusRuleX(), nexusRuleZ(), people).empty()) return;
     // Cost from the bag (all or nothing)
     Inventory paid = client.inventory;
     for (const Ingredient& in : pieceDef(kind).cost)
@@ -219,6 +223,7 @@ void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) 
 }
 
 void Server::handleRemovePiece(Client& client, int id) {
+    if (!has(kFeatureBuilding)) return;
     if (client.life.health <= 0 || defense_.phase == DefensePhase::Attack) return; // no tearing down during the attack
     auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
     if (it == pieces_.end()) return;
@@ -247,7 +252,7 @@ void Server::sendBuildings() {
 
 void Server::handleCraft(Client& client, int index) {
     const auto list = recipes();
-    if (index < 0 || (size_t)index >= list.size() || client.life.health <= 0) return;
+    if (!has(kFeatureCrafting) || index < 0 || (size_t)index >= list.size() || client.life.health <= 0) return;
     const Recipe& recipe = list[(size_t)index];
     if (recipe.workbench && !nearWorkbench(client)) return;
     if (!craft(client.inventory, recipe)) return;
@@ -301,11 +306,14 @@ void Server::loadDefense() {
     if (!blockBoxes_.empty() || !pickups_.empty())
         serverLog("Map: {} blocks, {} pickups{}", blockBoxes_.size(), pickups_.size(),
                   sideRules() ? " - play style side view" : "");
-    resources_ = generateResources(world_, scene_ ? scene_->resources(world_.terrain()) : std::vector<ResourceNode>{});
+    // Gathering spots only where the project has gathering (the clients decide the same way: Game::loadResources)
+    resources_.clear();
+    if (has(kFeatureGathering))
+        resources_ = generateResources(world_, scene_ ? scene_->resources(world_.terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
-    serverLog("Defense: {} gathering spots", resources_.size());
+    if (has(kFeatureGathering)) serverLog("Match: {} gathering spots", resources_.size());
     pieces_ = store_.loadBuildings();
     const DefenseRecord record = store_.loadDefense();
     if (scene_ && !record.exists && pieces_.empty()) { // new world: what the map prescribes in building pieces
@@ -317,9 +325,11 @@ void Server::loadDefense() {
     }
     nextPieceId_ = (uint16_t)(pieces_.size() + 1);
     beds_.clear();
-    for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
+    if (has(kFeatureBeds))
+        for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
     bedsChanged();
     defense_ = DefenseState{};
+    defense_.nexusMovable = has(kFeatureNexus);
     const Vec3 nexus = record.hasNexus ? Vec3{record.nexusX, 0, record.nexusZ} : defaultNexus(world_);
     defense_.nexusX = nexus.x;
     defense_.nexusZ = nexus.z;
@@ -339,8 +349,10 @@ void Server::loadDefense() {
     guardsDefeated_ = std::set<uint32_t>(record.guardsDefeated.begin(), record.guardsDefeated.end());
     placeGuards();
     if (!record.exists) {
-        // New world: the rule "Neue Partie beginnt" sets start values and the first phase
+        // New world: the match is in its first phase; the rule "New match begins" sets start values (and may choose
+        // another phase)
         for (LogicVm& vm : logics_) vm.resetVariables();
+        enterPhase(0, -1.0f, false);
         fireLogic(LogicEvent::MatchStart);
         runLogic(now);
     } else {
@@ -368,6 +380,7 @@ void Server::loadDefense() {
         }
         defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
         nexusAllowed_ = record.nexusAllowed >= 0 ? record.nexusAllowed != 0 : record.phase == DefensePhase::Setup;
+        nexusAllowed_ = nexusAllowed_ && has(kFeatureNexus);
         defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
@@ -379,9 +392,13 @@ void Server::loadDefense() {
         syncShownVariables();
     }
     defenseDirty_ = true;
-    serverLog("Defense: {}, round {} of {}, nexus at ({:.0f}, {:.0f}) with {} health",
-              project_.mode.phases[(size_t)phaseIndex_].name, defense_.round, defense_.rounds, defense_.nexusX,
-              defense_.nexusZ, defense_.nexusHealth);
+    if (has(kFeatureNexus))
+        serverLog("Match: {}, round {} of {}, nexus at ({:.0f}, {:.0f}) with {} health",
+                  project_.mode.phases[(size_t)phaseIndex_].name, defense_.round, defense_.rounds, defense_.nexusX,
+                  defense_.nexusZ, defense_.nexusHealth);
+    else
+        serverLog("Match: {}, start at ({:.0f}, {:.0f})", project_.mode.phases[(size_t)phaseIndex_].name, defense_.nexusX,
+                  defense_.nexusZ);
 }
 
 void Server::saveDefense() {
@@ -437,11 +454,12 @@ void Server::resetDefense(double now) {
         c.hudDirty = true;
     }
     for (LogicVm& vm : logics_) vm.resetVariables();
+    enterPhase(0, -1.0f, false); // the first phase, unless the rule below chooses another
     fireLogic(LogicEvent::MatchStart);
     runLogic(now);
     defenseDirty_ = true;
     saveDefense();
-    serverLog("Defense: new match, {} rounds", defense_.rounds);
+    serverLog("Match: new match{}", has(kFeatureRounds) ? std::format(", {} rounds", defense_.rounds) : std::string());
 }
 
 int Server::readyCount() const {
@@ -449,9 +467,11 @@ int Server::readyCount() const {
 }
 
 void Server::handleVote(Client& client, bool ready) {
+    if (!has(kFeatureVote)) return;
     if (defense_.phase != DefensePhase::Setup && defense_.phase != DefensePhase::Prepare) return;
     if (client.ready == ready) return;
-    if (ready && !beds_.contains(client.key)) return; // set up a bed first (the client shows the hint)
+    // With beds: set one up first (the client shows the hint)
+    if (ready && has(kFeatureBeds) && !beds_.contains(client.key)) return;
     client.ready = ready;
     defenseDirty_ = true;
     serverLog("{} is {} ({} of {})", client.name, ready ? "ready" : "no longer ready", readyCount(), activeCount());
@@ -535,6 +555,8 @@ void Server::spawnMonsterAt(float x, float z, double now) {
     m.speed = wave_.speed;
     m.brain.lastFeet = m.state.feet;
     m.thinkIn = rng_.range(0.0f, 0.5f); // not all in the same tick
+    m.home = m.state.feet; // (a match without a nexus: this is the place it guards, updateMonsters)
+    m.homeYaw = m.state.yaw;
     monsters_.push_back(m);
     fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind});
     (void)now;
@@ -741,7 +763,8 @@ void Server::updateSideGame(double now) {
         const bool fell = feet.y < side.abyss;
         if (fell && !c.fell) fireLogic(LogicEvent::PlayerFell, {(double)id});
         c.fell = fell;
-        const bool atGoal = std::abs(feet.x - defense_.nexusX) < kGoalReach && std::abs(feet.y - goalY) < 3.0f;
+        const bool atGoal = has(kFeatureNexus) && std::abs(feet.x - defense_.nexusX) < kGoalReach &&
+                            std::abs(feet.y - goalY) < 3.0f;
         if (atGoal && !c.atGoal) fireLogic(LogicEvent::GoalReached, {(double)id});
         c.atGoal = atGoal;
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
@@ -857,6 +880,7 @@ void Server::updateMonsters(double now) {
         nextSpawnAt_ = now + wave_.interval;
     }
 
+    const bool nexusThere = has(kFeatureNexus);
     const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
     std::vector<Vec3> others, crowd;
     int busy = 0; // enemies that do something in this tick (all except resting guards)
@@ -868,9 +892,12 @@ void Server::updateMonsters(double now) {
             continue;
         }
         const MonsterDef& def = defOf(m);
-        // An order of the logic (ServerRunes.cpp) replaces the usual behavior; a guard with an order is no guard
-        const Monster::Order order = m.order;
-        const bool guard = m.guard && order == Monster::Order::None;
+        // An order of the logic (ServerRunes.cpp) replaces the usual behavior; a guard with an order is no guard.
+        // A match without a nexus has nothing to march to: there every enemy guards the place it appeared at (m.home)
+        // until an order says otherwise
+        Monster::Order order = m.order;
+        if (!nexusThere && order == Monster::Order::ToNexus) order = Monster::Order::None;
+        const bool guard = (m.guard || !nexusThere) && order == Monster::Order::None;
         const bool placeOrder = order == Monster::Order::GoTo || order == Monster::Order::Hold || order == Monster::Order::Flee;
         // Targets: players nearby (a threat), otherwise the nexus. Guards: only whoever stays within the radius of
         // their spot; whoever just hit them is noticed and chased twice as far
@@ -918,7 +945,7 @@ void Server::updateMonsters(double now) {
         NpcAction action;
         uint16_t pieceTarget = 0;
         const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-        const bool atNexus = !guard && !placeOrder && order != Monster::Order::Pursue &&
+        const bool atNexus = nexusThere && !guard && !placeOrder && order != Monster::Order::Pursue &&
                              toNexus <= kNexusRadius + def.reach + 0.9f;
         uint16_t blocker = 0;
         if (placeOrder && enemies.empty()) {
@@ -951,6 +978,8 @@ void Server::updateMonsters(double now) {
         } else if (guard) { // nobody left: straight back to their spot (the flow field leads to the nexus)
             float unused = 0;
             action = steerNpc(m.brain, m.state, m.home, unused);
+        } else if (!nexusThere) { // (pursuing someone who cannot be hit right now, and nowhere to march to: wait)
+            action = thinkNpc(m.brain, m.state, m.state.feet, {}, def.swingSeconds, false);
         } else {
             Vec3 next;
             flow_.steer(m.state.feet, next, blocker);
@@ -999,7 +1028,7 @@ void Server::updateMonsters(double now) {
         // Progress towards the target: for a player the distance, otherwise the path cost in the flow field (detours
         // around buildings count as progress). If that does not drop by at least 0.5 for 4 s, it is stuck (sliding
         // along a wall thus does not count) – then it attacks the next building piece above
-        float progress = guard ? 1e9f : flow_.cost(m.state.feet);
+        float progress = guard || !nexusThere ? 1e9f : flow_.cost(m.state.feet);
         if (!enemies.empty() || progress >= 1e8f) {
             progress = 1e9f;
             for (const NpcTarget& e : enemies)

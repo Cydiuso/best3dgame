@@ -772,7 +772,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
-         "running (those of the project, then the one of the map), play style, phases, variables of all runes with "
+         "running (those of the project, then the one of the map), play style, phases, the building blocks of the "
+         "built-in game the project has (features: nexus, beds, vote, gathering, building, crafting, rounds), what is "
+         "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
          "values, effort so far",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
@@ -785,6 +787,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              std::string runes;
              for (const std::string& path : s.logicRunes_)
                  runes += std::format("{}{}", runes.empty() ? "" : ",", jsonString(path));
+             std::string features, problems;
+             for (const MatchFeatureDef& def : matchFeatures())
+                 if (s.has(def.bit)) features += std::format("{}{}", features.empty() ? "" : ",", jsonString(def.key));
+             for (const std::string& problem : s.projectProblems_)
+                 problems += std::format("{}{}", problems.empty() ? "" : ",", jsonString(plainText(problem)));
              LogicVm::Stats stats;
              for (const LogicVm& vm : s.logics_) {
                  stats.events = std::max(stats.events, vm.stats().events);
@@ -792,12 +799,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  stats.seconds += vm.stats().seconds;
              }
              return ok(std::format("\"project\":{},\"map\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
-                                   "\"phase\":{},\"phases\":[{}],"
+                                   "\"phase\":{},\"phases\":[{}],\"features\":[{}],\"problems\":[{}],"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
                                    runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),
-                                   jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, variables,
+                                   jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, features,
+                                   problems, variables,
                                    stats.events, stats.instructions, stats.seconds * 1000.0));
          }},
         {"variable", "NAME VALUE", "Set a logic variable, e.g. Runde 5 (names: command logic)",

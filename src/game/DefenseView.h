@@ -43,7 +43,9 @@ public:
 
     // Returns messages (phase changes) for the UI
     // keys: for the hints that name what to press
-    void onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys);
+    // features: building blocks of the built-in game the match has (rules/PlayStyle.h MatchFeature) – a notice only
+    // speaks of what is there
+    void onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys, uint8_t features);
     void onMonsters(const MonstersMsg& msg);
     // renderTick: server tick currently shown (estimated server time minus delay)
     void update(float dt, std::optional<double> serverSeconds);
@@ -70,7 +72,7 @@ public:
     // kFigureRange (game/SceneObjects.h) are not built (guards stand spread over the whole map)
     void appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                      std::vector<ModelInstance>& figures, const Vec3& eye);
+                      std::vector<ModelInstance>& figures, const Vec3& eye, bool nexusShown);
 
 private:
     struct Sample {

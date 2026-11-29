@@ -2,6 +2,8 @@
 name "Verteidigung"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Verteidigung"
+# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds)
+features nexus beds vote gathering building crafting rounds
 phase "Aufbau" setup
 phase "Vorbereitung" prepare
 phase "Angriff" attack

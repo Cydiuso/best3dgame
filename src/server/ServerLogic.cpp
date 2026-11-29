@@ -25,9 +25,13 @@ void Server::loadProject() {
     std::string note;
     project_ = Project::forName(store_.project(), note);
     serverLog("{}", note);
+    projectProblems_.clear();
+    if (!project_.problem.empty()) projectProblems_.push_back(project_.problem);
+    // A match always is in one of its phases
+    if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", DefensePhase::Attack});
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by
-    // the same number. A rune of the project with errors must not leave the server without rules: then the built-in
-    // example applies; a rune of the map with errors only does not run
+    // the same number. A rune with errors (or one that is named and missing) does not run – the rest of the project
+    // does. Nothing else takes its place: the players are told (projectProblems_)
     // Live objects of the map (scene/LiveObjects.h): found first, because each can have a rune of its own
     live_.clear();
     if (scene_) live_.load(*scene_, world_.terrain());
@@ -39,7 +43,7 @@ void Server::loadProject() {
         logicRunes_.clear();
         mapRune_.clear();
         std::vector<std::string> texts;
-        bool projectOk = !project_.mode.phases.empty();
+        bool allRun = true;
         const std::string mapRune = scene_ ? scene_->rune : std::string();
         for (const std::string& path : project_.matchRunes(mapRune)) {
             const bool ofMap = !project_.runsInProject(path);
@@ -47,7 +51,7 @@ void Server::loadProject() {
             if (!rune) {
                 if (ofMap) serverLog("The map names the rune \"{}\" - the project \"{}\" has none of that name", path, project_.name);
                 else serverLog("The project \"{}\" names the rune \"{}\", which does not exist", project_.name, path);
-                projectOk &= ofMap;
+                allRun = false;
                 continue;
             }
             std::vector<LogicError> errors;
@@ -55,8 +59,8 @@ void Server::loadProject() {
             for (const LogicError& e : errors)
                 serverLog("ERROR in the rune \"{}\" (node {}): {}", path, e.node, plainText(e.text));
             if (!errors.empty()) {
-                if (ofMap) serverLog("The rune \"{}\" of the map has errors - it does not run", path);
-                projectOk &= ofMap;
+                serverLog("The rune \"{}\"{} has errors - it does not run", path, ofMap ? " of the map" : "");
+                allRun = false;
                 continue;
             }
             serverLog("Rune \"{}\"{}: {} nodes -> {} words of bytecode, {} rules", path, ofMap ? " of the map" : "",
@@ -73,6 +77,7 @@ void Server::loadProject() {
             const Rune* rune = project_.findRune(path);
             if (!rune || rune->kind != RuneKind::Logic) {
                 serverLog("{} names the rune \"{}\" - the project \"{}\" has no logic rune of that name", owner, path, project_.name);
+                allRun = false;
                 return std::nullopt;
             }
             std::vector<LogicError> errors;
@@ -81,6 +86,7 @@ void Server::loadProject() {
                 serverLog("ERROR in the rune \"{}\" (node {}): {}", path, e.node, plainText(e.text));
             if (!errors.empty()) {
                 serverLog("The rune \"{}\" has errors - it does not run", path);
+                allRun = false;
                 return std::nullopt;
             }
             texts = program.texts;
@@ -126,15 +132,15 @@ void Server::loadProject() {
         }
         for (LogicProgram& program : programs) program.texts = texts;
         logicTexts_ = std::move(texts);
-        return projectOk;
+        return allRun;
     };
     if (!compileAll()) {
-        serverLog("The project \"{}\" has errors - the built-in example applies", project_.name);
-        project_ = Project::builtinDefense();
-        compileAll();
+        serverLog("ERROR: the project \"{}\" has runes that do not run - the rest of it applies", project_.name);
+        projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
-    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates", project_.mode.name, project_.mode.phases.size(),
-              programs.size(), project_.templates.size());
+    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates, building blocks: {}", project_.mode.name,
+              project_.mode.phases.size(), programs.size(), project_.templates.size(),
+              project_.features ? featuresText(project_.features) : std::string("none"));
     // Characters and cameras: the map's or the project's as the default, then all of them (the logic switches)
     styles_ = project_.playStyles(scene_ ? scene_->character : std::string(), scene_ ? scene_->camera : std::string());
     for (Client& c : clients_) c.character = c.camera = 0;
@@ -540,7 +546,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         defenseDirty_ = true;
         break;
     case LogicFn::SetNexusMovable:
-        nexusAllowed_ = in[0] != 0;
+        nexusAllowed_ = in[0] != 0 && has(kFeatureNexus);
         defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
         defenseDirty_ = true;
         break;

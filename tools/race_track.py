@@ -82,8 +82,6 @@ for k in range(GRID):
     x, z = across(t, -3.4 if k % 2 == 0 else 3.4)
     add("spawn", x, z, heading(t), f"Start {k + 1}")
 
-# The nexus of the game mode stands far off the course (the defense needs one; here it is only decoration)
-add("model.nexus", 0, -(B + 45), 0, "Zielturm")
 
 # Road: one object "road" with its points below it (relative to the road at the origin), a closed loop - the program
 # lays a smooth surface through them; the later pass over the crossing lies on top
@@ -133,7 +131,8 @@ for side in (-1, 1):
     add("light.torch", tx, tz, 0, "Fackel Ziel")
 box("shape.box", x, z, yaw, "Startbogen Balken", ROAD + 6.2, 1.1, 1.1, y=7.0, look=1, ghost=True, floating=True)
 
-# Trees around the course and inside its loops: never closer than a few m to the road, the start places or the nexus
+# Trees around the course and inside its loops: never closer than a few m to the road or the start places (and a
+# clearing south of the course stays free)
 course = [point(2 * math.pi * k / 600) for k in range(600)]
 rng = random.Random(7)
 SPECIES = ["tree.pine", "tree.spruce", "tree.oak", "tree.birch"]

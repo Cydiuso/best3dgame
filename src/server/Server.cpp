@@ -280,6 +280,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
 
     send(c, welcomeFor(c, id));
     if (defenseMode()) fireLogic(LogicEvent::PlayerJoined, {(double)id});
+    for (const std::string& problem : projectProblems_) addChatLine(ChatLine::Kind::System, "", problem, now);
     // Format is read by tools/server-ui/server.mjs (player list, race) – adjust there when changing it
     serverLog("{} ({}) joined [ID {}] - {}/{} players - {}, {}", c.name, from.toString(), id, activeCount(),
               config_.maxPlayers, raceDef(c.race).name,

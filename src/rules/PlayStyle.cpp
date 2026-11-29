@@ -286,8 +286,43 @@ bool PlayStyles::anySide() const {
     return std::ranges::any_of(characters, [](const CharacterStyle& c) { return c.movement == Movement::Side; });
 }
 
-std::string playStylesText(const PlayStyles& styles) {
+std::span<const MatchFeatureDef> matchFeatures() {
+    static const MatchFeatureDef kFeatures[] = {
+        {kFeatureNexus, "nexus", trKey("Nexus"),
+         trKey("A nexus stands on the map: enemies march to it and hurt it, players start around it, the HUD shows its "
+               "health. Without it enemies guard the place they appear at.")},
+        {kFeatureBeds, "beds", trKey("Beds"),
+         trKey("Every player sets up a bed: they come to there after a defeat, and lying in it heals.")},
+        {kFeatureVote, "vote", trKey("Ready vote"),
+         trKey("Players vote \"ready\" in phases of the kinds setup and preparation (event \"All players are ready\").")},
+        {kFeatureGathering, "gathering", trKey("Gathering"),
+         trKey("Gathering spots: branches and stones to pick up, rocks and ore veins to mine.")},
+        {kFeatureBuilding, "building", trKey("Building"),
+         trKey("Players place and tear down building pieces in the build mode. Pieces the map places stand either way.")},
+        {kFeatureCrafting, "crafting", trKey("Crafting"), trKey("Recipes: tools and equipment from resources.")},
+        {kFeatureRounds, "rounds", trKey("Rounds"),
+         trKey("The built-in HUD names round and phase and announces preparation, attack, victory and defeat.")},
+    };
+    return kFeatures;
+}
+
+std::string featuresText(uint8_t features) {
     std::string out;
+    for (const MatchFeatureDef& def : matchFeatures())
+        if (features & def.bit) out += (out.empty() ? "" : " ") + std::string(def.key);
+    return out;
+}
+
+uint8_t parseFeatures(std::span<const std::string> keys) {
+    uint8_t features = 0;
+    for (const std::string& key : keys)
+        for (const MatchFeatureDef& def : matchFeatures())
+            if (key == def.key) features |= def.bit;
+    return features;
+}
+
+std::string playStylesText(const PlayStyles& styles) {
+    std::string out = styles.features ? std::format("features {}\n", featuresText(styles.features)) : std::string("features\n");
     for (const CharacterStyle& c : styles.characters) {
         out += std::format("character {}\n", quoteText(c.name));
         appendCharacterText(c, out);
@@ -314,7 +349,9 @@ PlayStyles parsePlayStyles(std::string_view text) {
         const std::vector<std::string> w = splitLine(text.substr(pos, end - pos));
         pos = end + 1;
         if (w.empty()) continue;
-        if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
+        if (w[0] == "features" && block == Block::None) {
+            styles.features = parseFeatures(std::span(w).subspan(1));
+        } else if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
             styles.characters.push_back({.name = w[1]});
             block = Block::Character;
         } else if (w[0] == "camera" && w.size() > 1 && styles.cameras.size() < 250) {

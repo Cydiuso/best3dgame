@@ -211,7 +211,9 @@ private:
     int                       projectSelected_ = 0;
     float                     projectScroll_ = 0, sceneListScroll_ = 0;
     std::string               newProjectName_;
-    int                       newProjectBase_ = 0;  // 0 = defense example, 1 = jump and run example, 2 = runes example
+    // What a new project starts from: 0 = empty (Project::empty – nothing of the built-in game), then copies of the
+    // examples: 1 = defense, 2 = jump and run, 3 = runes, 4 = race
+    int                       newProjectBase_ = 0;
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
     bool                      newSceneAsMap_ = true;

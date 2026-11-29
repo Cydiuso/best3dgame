@@ -42,6 +42,19 @@ void Editor::loadProject(const std::string& name) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
     std::string note;
     project_ = Project::forName(name, note);
+    if (!project_.problem.empty()) {
+        std::error_code ec;
+        if (std::filesystem::exists(projectDirFor(name) / "project.txt", ec)) {
+            // Its files are there but unreadable: the editor shows an empty project – say so before anything is saved
+            say(tr("This project cannot be loaded (see the log) - saving would replace its files"));
+        } else {
+            // A name without a project (script step "project NAME", --project NAME): by intent of whoever names it, it
+            // begins as a copy of the example "Verteidigung" – the test recipes build on its rules
+            project_ = Project::builtinDefense();
+            note = std::format("Project \"{}\" is new - it begins as a copy of the example \"Verteidigung\"", name);
+        }
+        project_.problem.clear();
+    }
     logInfo("Editor: {}", note);
     projectDirty_ = false;
     logicSelected_ = 0;
@@ -251,8 +264,10 @@ void Editor::logProjectSummary() const {
     }
     std::string projectRunes;
     for (const std::string& path : project_.projectRunes) projectRunes += std::format("{}\"{}\"", projectRunes.empty() ? "" : ", ", path);
-    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}{}", project_.name, project_.mode.name,
-            project_.mode.phases.size(), projectRunes.empty() ? std::string("none") : projectRunes,
+    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}, building blocks: {}{}",
+            project_.name, project_.mode.name, project_.mode.phases.size(),
+            projectRunes.empty() ? std::string("none") : projectRunes,
+            project_.features ? featuresText(project_.features) : std::string("none"),
             projectPlayable() ? "" : " - NOT playable");
     std::string tabs;
     for (size_t i = 0; i < tabs_.size(); ++i)
@@ -306,6 +321,11 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
+    } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a building block of the built-in game on or off
+        const uint8_t bit = parseFeatures(std::span(w).subspan(1, 1));
+        if (!bit) logInfo("Script: no building block \"{}\" (nexus, beds, vote, gathering, building, crafting, rounds)", w[1]);
+        project_.features = (uint8_t)(w[2] != "0" ? project_.features | bit : project_.features & ~bit);
+        projectChanged();
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;

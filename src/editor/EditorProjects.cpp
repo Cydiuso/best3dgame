@@ -136,10 +136,11 @@ void Editor::createProject() {
             say(trf("A project named {} exists already", name));
             return;
         }
-    Project p = newProjectBase_ == 1   ? Project::builtinSideScroller()
-                : newProjectBase_ == 2 ? Project::builtinRunes()
-                : newProjectBase_ == 3 ? Project::builtinRace()
-                                       : Project::builtinDefense();
+    Project p = newProjectBase_ == 1   ? Project::builtinDefense()
+                : newProjectBase_ == 2 ? Project::builtinSideScroller()
+                : newProjectBase_ == 3 ? Project::builtinRunes()
+                : newProjectBase_ == 4 ? Project::builtinRace()
+                                       : Project::empty(name);
     p.name = name;
     std::string error;
     // The example brings its map: the new project gets a copy of its own, otherwise both would edit the same scene
@@ -228,7 +229,9 @@ void Editor::drawProjectsPage() {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
         ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
         cy += rh + rg;
-        static const char* kBases[] = {trKey("Defense"), trKey("Jump and run"), trKey("Runes"), trKey("Race##game")}; // the built-in examples
+        // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
+        static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
+                                       trKey("Race##game")};
         constexpr int kBaseCount = (int)std::size(kBases);
         if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);

@@ -95,6 +95,10 @@ void appendBedColliders(const World& world, const BedView& bed, std::vector<Turn
 // State of the figure lying in this bed (feet at the foot end on the mattress, facing like the bed)
 PlayerState restingState(const World& world, const BedView& bed, const PlayerState& before);
 
+// A match without the building block "nexus" (rules/PlayStyle.h kFeatureNexus): the rules that keep a distance to the
+// nexus (bedSpotProblem, placementProblem) get this place far outside the world instead
+constexpr float kNoNexusAt = 1e9f;
+
 // State of the match as the server sends it to everyone (DefenseMsg)
 struct DefenseState {
     DefensePhase phase = DefensePhase::Setup;

@@ -35,8 +35,11 @@
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
-// Status: a project has exactly one game mode (its phases); it builds on the building blocks of the defense (nexus,
-// beds, enemies with pathfinding, building, gathering). More building blocks and base types come as nodes or templates.
+// Status: a project has exactly one game mode (its phases). Which systems of the built-in game it has – nexus, beds,
+// ready vote, gathering, building, crafting, rounds – it says itself (Project::features, rules/PlayStyle.h
+// MatchFeature); an empty project (Project::empty) has none: everything it is comes from its runes. No project is ever
+// replaced by an example: one that is missing or broken runs as an empty one and says so (Project::problem), a rune
+// with errors does not run. More building blocks and base types come as nodes or templates.
 // --- Templates ---
 // A property the base type knows (the engine uses it); every template can have custom properties in addition – only the
 // logic reads those (node "Eigenschaft der Vorlage")
@@ -168,6 +171,11 @@ struct Project {
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
     std::string                hudRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
+    // Building blocks of the built-in game the match has (MatchFeature bits; project.txt "features KEY ...")
+    uint8_t                    features = kAllFeatures;
+    // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
+    // without values (core/Text.h trKey), empty = all is well. The server tells the players
+    std::string                problem;
     std::vector<AssetTemplate> templates;
     GameMode                   mode;
     std::vector<Rune>          runes;        // sorted by path
@@ -214,8 +222,12 @@ struct Project {
     // Fourth example "Rennen" (assets/projects/rennen + assets/scenes/rennen): an arcade race on a figure-eight track –
     // a character with the movement Drive, laps counted by volumes in a rune, a HUD rune
     static Project builtinRace();
-    // Project of this name: from the user's folder, otherwise the embedded example of this name or "Verteidigung"
-    // (message in note)
+    // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
+    // built-in game, no map (the valley from the seed), free movement in first person. What a new project starts from
+    static Project empty(std::string_view name);
+    // Project of this name: from the user's folder, otherwise the embedded example of this name. One that is missing or
+    // cannot be loaded is never replaced by an example: an empty project of that name comes back with Project::problem
+    // set (message in note)
     static Project forName(std::string_view name, std::string& note);
     // Playing in the editor: the project as the editor has it right now, unsaved – forName hands out a copy of it
     // under its name for the time it is set (the game's server runs in the editor's process). nullopt clears it.

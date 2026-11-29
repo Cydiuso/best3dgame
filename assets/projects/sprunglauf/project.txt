@@ -6,6 +6,8 @@ name "Sprunglauf"
 map "Sprunglauf"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Sprunglauf"
+# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds): the nexus is the goal
+features nexus
 phase "Lauf" attack
 phase "Geschafft" won
 rune "GameMode"

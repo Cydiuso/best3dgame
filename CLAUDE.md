@@ -59,6 +59,14 @@ multilingual: the English text stands in the source and is the key, every furthe
    hundred lines), a building block several places use (ui/TextEdit, editor/ui/EditorDropList), or when a file grows
    past ~1000–1500 lines – then split it by topic. No files for a single small function, no header for one struct.
    Every file says at its top what it holds.
+11. **A project stands on its own; an example is only a project.** Nothing of a genre goes into the engine – only
+   building blocks any project can use (nodes, values of characters and cameras, assets, the building blocks of the
+   built-in game below). Every built-in example must be something a user could rebuild by hand in the editor from an
+   empty project: its project.txt, runes, templates and map, nothing else – if an example needs something the editor
+   cannot make or a rune cannot say, that is a missing building block, not a reason for special code. Never put an
+   example in place of a project (missing, broken, rune with errors): the project runs with what works and the
+   players are told (Server::projectProblems_). What the rules of a match may want to do gets a node (rule 8 gives it
+   to the server API too: the API is for tools and the AI, runes are how a project uses it).
 
 ## Building and testing
 
@@ -216,7 +224,7 @@ look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` 
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
-(project selection), `new-project NAME [side|runes|race]` and `open-project NAME` (as on that page), `scenes` (list of the scenes),
+(project selection), `new-project NAME [empty|defense|side|runes|race]` (without: empty) and `open-project NAME` (as on that page), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `wait N` (N steps in which nothing happens, 3 frames each – e.g. after
 `play-mode editor; play` until the match runs: `wait 100; rune GameMode` then shows what ran), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),
@@ -236,7 +244,8 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --ca
 ```
 
 Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
-(loads it or begins a copy of the example under this name). Script steps: `workspace scene|project|logic|templates`
+(loads it; a name without a project begins as a copy of the example "Verteidigung" – that is what the recipes below
+build on; an empty project: `new-project NAME`). Script steps: `workspace scene|project|logic|templates`
 (opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
 POSITION` (the active tab to this place; 1 = right after the project), `detach-tab` (the active rune tab into a window
 of its own; a test run with `--screenshot F` also writes its picture as `F.window.bmp`, the output names "Tab window:
@@ -269,7 +278,8 @@ live object, list "Used in runes": like a click on entry N – opens the rune at
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
-`rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
+`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (a building block of the built-in game: nexus,
+beds, vote, gathering, building, crafting, rounds), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
@@ -280,9 +290,21 @@ $B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project P
   health 200; value 18 template Brocken; value 36 template Brocken; value 26 b 5; save-project' --screenshot /tmp/l.bmp
 $B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1 --frames 600 --novsync  # "5 Brocken ... health 200"
 ```
-The server names the project and the size of the program when loading, on errors in the graph every error (then the
-built-in example applies) and when ending "Logic: N events, M instructions, x ms in total". Admin commands `logic`
-(project, map, phases, variables, effort) and `variable NAME VALUE`.
+The server names the project, its building blocks and the size of the program when loading, on errors in a graph every
+error (that rune does not run, the rest of the project does; every player who joins reads it in the chat) and when
+ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
+problems, variables, effort) and `variable NAME VALUE`.
+
+An empty project (nothing of the built-in game – no nexus, beds, vote, gathering, building, crafting, rounds; test that
+a project stands on its own): the editor's `new-project NAME` writes it; played, the picture shows only health, bag
+and minimap, the server names "building blocks: none" and ignores bed, vote, building, gathering and crafting, and
+enemies (`B3DAI 1 spawn 2 0 12`, then `monsters`) guard the place they appear at. A project that is missing or has a
+rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
+```sh
+XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
+XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --defense --project Leer --frames 300 --time 13 --screenshot /tmp/leer.bmp
+XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --project Leer --workspace project --frames 60 --script "feature nexus 1; save-project"
+```
 
 Look of the enemies (template: size, width, antlers, colors, custom model): `--workspace templates` shows the preview of
 the selected template on the right (real renderer, studio) – image with `--screenshot`. A test model is written by
@@ -660,8 +682,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                server compiles them one after the other, each with the texts of those before (compileLogic texts: the
                same numbers for timer and volume names in all programs, Server::logicTexts_), and runs one LogicVm per
                rune (Server::logics_, logicRunes_): every event goes to all, variables of all are saved and in the API
-               `logic` ("runes", "map_rune")/`variable`; log "Rune ... [of the map]". A rune of the project with errors
-               or missing: the built-in example applies; the rune of the map with errors only does not run. Runes stay
+               `logic` ("runes", "map_rune")/`variable`; log "Rune ... [of the map]". A rune with errors or one that is
+               named and missing does not run, the rest of the project does – no example ever takes the place of a
+               project: one that is missing or unreadable runs as an empty one (Project::empty, Project::problem), and
+               every player who joins is told in the chat (Server::projectProblems_). Runes stay
                on the server. Older projects had the graph in mode.txt: Project::load makes it the rune "GameMode" of
                the project, saving removes mode.txt (phases and game mode name are in project.txt now).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
@@ -705,6 +729,18 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "character PATH", "camera PATH"), Scene::character/camera that of a map; Project::playStyles builds the
                table of the match (PlayStyles: [0] = the default, then every rune of the kind). Older projects with
                "play side" become the runes "Character" and "SideCamera" when loading (migratePlayStyle).
+               Building blocks of the built-in game (rules/PlayStyle.h MatchFeature, Project::features, project.txt
+               "features KEY ..."; page "Project" of the editor: "Building blocks"): nexus (enemies march to it and
+               hurt it, players start around it, its bar in the HUD; without it every enemy guards the place it
+               appeared at – Monster::home – until an order says otherwise, and no flow field is built), beds, vote
+               ("ready", event "All players are ready"), gathering (gathering spots are only generated with it),
+               building (players place pieces; those of the map stand either way), crafting, rounds (the header of
+               the built-in HUD and its notices). A project has only what it names: without one the server ignores
+               its actions (Server::has), the client does nothing on its keys and draws nothing of it (Game::has; it
+               knows them from the content: PlayStyles::features). A project file without the line (older projects)
+               has all of them; Project::empty has none – the example "Verteidigung" is all seven plus its runes,
+               "Sprunglauf" only the nexus (its goal), "Runen" and "Rennen" none. A match always is in one of its
+               phases: a new match enters the first before "New match begins" runs.
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
@@ -965,7 +1001,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                from the seed applies
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
                (EditorProjects.cpp: projects as rows – the one opened last first, built-in examples marked –, new
-               project as a copy of an example (a map it brings is copied as a scene of the project's name), delete,
+               project: empty (Project::empty, the default) or a copy of an example (a map it brings is copied as a
+               scene of the project's name), delete,
                button to the options); everything else needs an open project.
                Building blocks of its interface lie in src/editor/ui (theme, icons and their SVG reader, dimensions
                and text helpers, context menus/explanations/key wait, drop-down list); the workspaces and pages that use

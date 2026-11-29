@@ -218,6 +218,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
+            else if (w[0] == "features") p.features = parseFeatures(std::span(w).subspan(1));
             else if (w[0] == "assets") p.assetsListed = true;
             else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2], w.size() > 3 ? w[3] : std::string()});
             else if (w[0] == "scene-folder" && w.size() > 2) p.sceneFolders.push_back({w[1], w[2]});
@@ -494,6 +495,12 @@ Project Project::forName(std::string_view name, std::string& note) {
             return *inMemory;
         }
     }
+    // Never an example in place of the project asked for: whoever plays must not get another game without noticing
+    auto instead = [&](const char* problem) {
+        Project p = empty(name);
+        p.problem = problem;
+        return p;
+    };
     const fs::path dir = projectDirFor(name);
     std::error_code ec;
     if (fs::exists(dir / "project.txt", ec)) {
@@ -502,7 +509,8 @@ Project Project::forName(std::string_view name, std::string& note) {
             note = std::format("Project \"{}\" from {}", p->name, utf8Of(dir));
             return std::move(*p);
         }
-        note = std::format("Project \"{}\" cannot be loaded ({}) - the built-in example applies", name, error);
+        note = std::format("ERROR: the project \"{}\" cannot be loaded ({}) - the match runs without its rules", name, error);
+        return instead(trKey("The project of this world cannot be loaded - the match runs without its rules."));
     } else if (name == kSideProject) {
         note = "Project \"Sprunglauf\" (built-in)";
         return builtinSideScroller();
@@ -512,11 +520,24 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kRaceProject) {
         note = "Project \"Rennen\" (built-in)";
         return builtinRace();
-    } else {
-        note = name == kDefaultProject ? std::string("Project \"Verteidigung\" (built-in)")
-                                       : std::format("Project \"{}\" is missing - the built-in example applies", name);
+    } else if (name == kDefaultProject) {
+        note = "Project \"Verteidigung\" (built-in)";
+        return builtinDefense();
     }
-    return builtinDefense();
+    note = std::format("ERROR: the project \"{}\" is missing ({}) - the match runs without rules", name, utf8Of(dir));
+    return instead(trKey("The project of this world is missing - the match runs without rules."));
+}
+
+Project Project::empty(std::string_view name) {
+    Project p;
+    p.name = std::string(name);
+    p.mode.name = p.name;
+    p.mode.phases.push_back({"Match", DefensePhase::Attack}); // (one phase: the match simply runs)
+    p.features = kNoFeatures;
+    p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
+    p.runes.push_back(Rune{.path = std::string(kExampleRune)});
+    p.projectRunes.push_back(std::string(kExampleRune));
+    return p;
 }
 
 std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
@@ -606,6 +627,7 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     // The default first: the map's, otherwise the project's, otherwise free movement / first person
     const Rune* character = rune(mapCharacter, RuneKind::Character);
     if (!character) character = rune(characterRune, RuneKind::Character);
+    styles.features = features;
     styles.characters.push_back(character ? character->character : CharacterStyle{});
     styles.characters.back().name = character ? character->path : std::string();
     if (character) styles.characters.back().graph = character->graph;
@@ -756,6 +778,8 @@ static std::string projectFileText(const Project& p) {
     if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
+    projectText += "# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds)\n";
+    projectText += p.features ? std::format("features {}\n", featuresText(p.features)) : std::string("features\n");
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     // The assets of the project in their folders (the folders themselves: directories below runes/)

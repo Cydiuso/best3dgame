@@ -205,7 +205,26 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
         projectChanged();
     }
-    return y + rowH;
+    y += rowH + 3 * gap;
+
+    // Building blocks of the built-in game (rules/PlayStyle.h MatchFeature): what the project does not tick does not
+    // exist in its matches – an empty project has none and is only its runes
+    overlay_->text(x, y, tr("Building blocks"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("Systems of the built-in game the matches of the project have. Without one its keys do nothing, "
+                        "nothing of it is drawn and the server ignores it - build what you need from runes instead."),
+                     th().textDim, S * 0.9f) + gap;
+    for (const MatchFeatureDef& def : matchFeatures()) {
+        const bool on = (project_.features & def.bit) != 0;
+        if (ui_->checkbox(tr(def.name), on, x, y, w, rowH)) {
+            project_.features = (uint8_t)(on ? project_.features & ~def.bit : project_.features | def.bit);
+            projectChanged();
+        }
+        y += rowH;
+        y += wrappedText(*overlay_, x + 24 * S, y, w - 24 * S, tr(def.help), th().textDim, S * 0.9f) + gap;
+    }
+    return y;
 }
 
 float Editor::drawProjectRunesColumn(float x, float y, float w) {

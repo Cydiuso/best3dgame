@@ -490,6 +490,12 @@ private:
     // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
     // which ones the player has (the logic switches them)
     PlayStyles             playStyles_;
+    // Building blocks of the built-in game the project of the match has (rules/PlayStyle.h MatchFeature; from the
+    // content of the server): without one its keys do nothing and nothing of it is drawn
+    bool                   has(MatchFeature feature) const { return playStyles_.has(feature); }
+    // Where the rules that keep a distance to the nexus look for it (as Server::nexusRuleX)
+    float                  nexusRuleX() const { return has(kFeatureNexus) ? defense_.state().nexusX : kNoNexusAt; }
+    float                  nexusRuleZ() const { return has(kFeatureNexus) ? defense_.state().nexusZ : kNoNexusAt; }
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run

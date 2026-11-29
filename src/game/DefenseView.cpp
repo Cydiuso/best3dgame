@@ -39,19 +39,25 @@ Vec3 DefenseView::nexus(const World& world) const {
     return {state_.nexusX, nexusY_ ? *nexusY_ : world.terrain().heightAt(state_.nexusX, state_.nexusZ), state_.nexusZ};
 }
 
-void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys) {
+void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys, uint8_t features) {
     const DefenseState& s = msg.state;
     const bool changed = hasState_ && s.changes != state_.changes;
-    const bool nexusHit = hasState_ && s.nexusHealth < state_.nexusHealth && s.phase == DefensePhase::Attack;
-    if (changed || !hasState_) {
+    // The notices are those of a defense in rounds: each only if the match has what it speaks of
+    const bool nexus = features & kFeatureNexus, rounds = features & kFeatureRounds, vote = features & kFeatureVote;
+    const bool beds = features & kFeatureBeds;
+    const bool nexusHit = nexus && hasState_ && s.nexusHealth < state_.nexusHealth && s.phase == DefensePhase::Attack;
+    if (rounds && (changed || !hasState_)) {
         switch (s.phase) {
         case DefensePhase::Setup:
             if (changed && state_.phase == DefensePhase::Setup) break; // only the nexus was moved
-            notices.push_back(trf("Preparation: set up your bed ({}), gather and build, then vote ({}). "
-                                  "{} rounds.", keys.label(Command::Bed), keys.label(Command::Ready), s.rounds));
-            if (s.nexusMovable) notices.push_back(trf("Before the first round you can move the nexus once ({}).", keys.label(Command::Nexus)));
+            if (beds && vote)
+                notices.push_back(trf("Preparation: set up your bed ({}), gather and build, then vote ({}). "
+                                      "{} rounds.", keys.label(Command::Bed), keys.label(Command::Ready), s.rounds));
+            if (nexus && s.nexusMovable)
+                notices.push_back(trf("Before the first round you can move the nexus once ({}).", keys.label(Command::Nexus)));
             break;
         case DefensePhase::Prepare:
+            if (!vote) break;
             notices.push_back(changed ? trf("Round {} survived! Everyone is healed. Next round in {:.0f} minutes "
                                             "({}: ready).", s.round - 1, std::ceil(s.secondsLeft / 60.0f), keys.label(Command::Ready))
                                       : trf("Preparation for round {} ({}: ready).", s.round, keys.label(Command::Ready)));
@@ -60,13 +66,17 @@ void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& not
             notices.push_back(trf("Round {} of {}: the attack begins! ({} enemies)", s.round, s.rounds,
                                           s.enemiesLeft));
             break;
-        case DefensePhase::Won: notices.push_back(tr("Won! The nexus survived all rounds.")); break;
-        case DefensePhase::Lost: notices.push_back(tr("Lost – the nexus has fallen.")); break;
+        case DefensePhase::Won:
+            if (nexus) notices.push_back(tr("Won! The nexus survived all rounds."));
+            break;
+        case DefensePhase::Lost:
+            if (nexus) notices.push_back(tr("Lost – the nexus has fallen."));
+            break;
         }
     }
     if (nexusHit && state_.nexusHealth > 30 && s.nexusHealth <= 30)
         notices.push_back(tr("The nexus is badly damaged!"));
-    if (changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
+    if (nexus && changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
         !s.nexusMovable)
         notices.push_back(tr("The nexus was moved – its place is now fixed."));
     beds_ = msg.beds;
@@ -169,9 +179,9 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
 
 void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                               std::vector<ModelInstance>& figures, const Vec3& eye) {
+                               std::vector<ModelInstance>& figures, const Vec3& eye, bool nexusShown) {
     if (!hasState_) return;
-    appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
+    if (nexusShown) appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
     for (const BedView& b : beds_) {
         uint32_t blanket = 0x7A6A58; // owner not here: undyed wool
         for (const PlayerInfo& p : roster)

@@ -398,6 +398,15 @@ private:
     int         guardCount() const;              // living guards
     // --- Characters and cameras (rules/PlayStyle.h): the default of the match and every rune of these kinds ---
     PlayStyles  styles_;
+    // Building blocks of the built-in game the project has (rules/PlayStyle.h MatchFeature): a system the project
+    // leaves out does not exist in the match – its actions are ignored, nothing of it is generated
+    bool        has(MatchFeature feature) const { return styles_.has(feature); }
+    // Where the rules that keep a distance to the nexus look for it
+    float       nexusRuleX() const { return has(kFeatureNexus) ? defense_.nexusX : kNoNexusAt; }
+    float       nexusRuleZ() const { return has(kFeatureNexus) ? defense_.nexusZ : kNoNexusAt; }
+    // What is wrong with the project (missing, cannot be loaded, runes with errors that do not run): English texts
+    // without values. Nothing replaces a broken project – every player who joins is told instead (chat)
+    std::vector<std::string> projectProblems_;
     // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn
     // points, patrolling enemies. Every player moves by their own character (sideOf)
     const SideRules* sideRules() const { return defenseMode() ? styles_.character(0).sideRules() : nullptr; }

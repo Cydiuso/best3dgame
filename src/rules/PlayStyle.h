@@ -172,12 +172,40 @@ bool parseCharacterLine(const std::vector<std::string>& words, CharacterStyle& s
 bool parseCameraLine(const std::vector<std::string>& words, CameraStyle& style);
 bool parseHudLine(const std::vector<std::string>& words, HudStyle& style);
 
+// --- Building blocks of a match ---
+// The systems of the built-in game a project can use or leave out (project.txt "features KEY ..."). Each is a system
+// of its own on server and client – rules, keys, HUD. A project without one does not have it at all (its keys do
+// nothing, nothing of it is drawn, the server ignores its actions) and builds what it needs from runes instead: an
+// empty project has none of them. The example "Verteidigung" is nothing but all of them plus its runes.
+// A project file without the line (older projects) has all of them, as before.
+enum MatchFeature : uint8_t {
+    kFeatureNexus = 1 << 0,     // a nexus stands on the map: enemies march to it and hurt it, the HUD shows its health
+    kFeatureBeds = 1 << 1,      // every player sets up a bed: they come to there, lying in it heals
+    kFeatureVote = 1 << 2,      // players vote "ready" in setup and preparation phases (event "All players are ready")
+    kFeatureGathering = 1 << 3, // gathering spots: branches and stones to pick up, rocks and ore veins to mine
+    kFeatureBuilding = 1 << 4,  // players place and tear down building pieces (build mode)
+    kFeatureCrafting = 1 << 5,  // recipes: tools and equipment from resources
+    kFeatureRounds = 1 << 6,    // the HUD names round and phase and announces preparation, attack, victory, defeat
+};
+constexpr uint8_t kAllFeatures = 0x7F, kNoFeatures = 0;
+struct MatchFeatureDef {
+    MatchFeature bit;
+    const char*  key;  // in the file
+    const char*  name; // displayed
+    const char*  help;
+};
+std::span<const MatchFeatureDef> matchFeatures();
+std::string featuresText(uint8_t features);                          // their keys, separated by spaces
+uint8_t     parseFeatures(std::span<const std::string> keys);       // unknown keys are skipped (newer version)
+
 // Characters and cameras of a match; the first of each is the default (the map's, otherwise the project's, otherwise
 // free movement in first person). Index = PlayerState::character / ::camera
 struct PlayStyles {
     std::vector<CharacterStyle> characters{CharacterStyle{}};
     std::vector<CameraStyle>    cameras{CameraStyle{}};
     HudStyle                    hud; // the HUD rune of the project
+    uint8_t                     features = kAllFeatures; // MatchFeature bits: what of the built-in game the match has
+    bool has(MatchFeature feature) const { return (features & feature) != 0; }
 
     const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
     const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }
@@ -185,6 +213,7 @@ struct PlayStyles {
     int  cameraIndex(std::string_view name) const;
     bool anySide() const; // a character plays jump and run
 };
-// As text for the content: blocks "character NAME" / "camera NAME" / "hud NAME", each followed by its lines
+// As text for the content: the line "features KEY ...", then blocks "character NAME" / "camera NAME" / "hud NAME",
+// each followed by its lines
 std::string playStylesText(const PlayStyles& styles);
 PlayStyles  parsePlayStyles(std::string_view text);

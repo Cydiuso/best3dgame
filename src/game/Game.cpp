@@ -499,7 +499,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
         if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // defense: nexus instead of camp
         defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
-                              modelInstances_, camera.position);
+                              modelInstances_, camera.position, has(kFeatureNexus));
         if (buildMode_) { // preview of the building piece (green: works, red: does not)
             const Piece piece = buildCandidate();
             appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
@@ -657,11 +657,15 @@ int Game::end() {
                     player_.state().powers, defense_.state().pickupsTaken);
         if (defense_.active()) { // Defense: state of the match and where the enemies are
             const DefenseState& d = defense_.state();
-            logInfo("Defense: {}, round {} of {}, nexus {} health, {} enemies left, gold {}, wood {}, stone {}, "
-                    "ore {}",
-                    defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
-                    countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
-                    countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
+            if (has(kFeatureNexus) || has(kFeatureRounds))
+                logInfo("Defense: {}, round {} of {}, nexus {} health, {} enemies left, gold {}, wood {}, stone {}, "
+                        "ore {}",
+                        defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
+                        countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
+                        countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
+            else // a project without nexus and rounds: only what it has
+                logInfo("Match: phase kind {}, {} enemies left, building blocks: {}", defensePhaseName(d.phase), d.enemiesLeft,
+                        playStyles_.features ? featuresText(playStyles_.features) : std::string("none"));
             if (const BedView* bed = defense_.bedOf(ownId()))
                 logInfo("Bed at ({:.1f}, {:.1f}), {:.1f} m away, {}", bed->x, bed->z,
                         std::hypot(bed->x - player_.state().feet.x, bed->z - player_.state().feet.z),
@@ -1244,8 +1248,11 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
-    // Defense: gathering spots (otherwise empty) – on a map in addition, or only those placed there, as at the server
-    resources_ = generateResources(*world_, scene_ ? scene_->resources(world_->terrain()) : std::vector<ResourceNode>{});
+    // A match with the building block "gathering": gathering spots (otherwise none) – on a map in addition, or only
+    // those placed there, as at the server (Server::loadDefense)
+    resources_.clear();
+    if (has(kFeatureGathering))
+        resources_ = generateResources(*world_, scene_ ? scene_->resources(world_->terrain()) : std::vector<ResourceNode>{});
     resourceField_.reset(resources_.size());
     if (!resources_.empty()) {
         int kinds[4] = {};
@@ -1726,7 +1733,7 @@ void Game::updateNetwork(double now) {
             if (screen_ != Screen::Playing) continue;
             const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
-            defense_.onDefense(*defense, events, bindings_);
+            defense_.onDefense(*defense, events, bindings_, playStyles_.features);
             // The hints concern the defense (bed, voting, nexus): not in a jump and run, and not where the project
             // draws its own HUD instead of the built-in one – its HUD rune says in its own words what a phase means
             if (sideView() || !hudGraph_.builtin()) events.clear();
@@ -2045,9 +2052,8 @@ std::string Game::buildProblem(const Piece& piece) const {
         if (p.health > 0) people.push_back(p.feet);
     for (const DefenseView::Shown& m : defense_.shown())
         if (m.alive()) people.push_back(m.feet);
-    const DefenseState& d = defense_.state();
     // The rules name the problem in English (shared with the server): translate it here
-    std::string problem = trText(placementProblem(*world_, pieces_, piece, d.nexusX, d.nexusZ, people));
+    std::string problem = trText(placementProblem(*world_, pieces_, piece, nexusRuleX(), nexusRuleZ(), people));
     if (problem.empty())
         for (const Ingredient& in : pieceDef(piece.kind).cost)
             if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
@@ -2060,7 +2066,8 @@ void Game::updateBuilding() {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
     const DefensePhase phase = defense_.state().phase;
-    if (phase == DefensePhase::Won || phase == DefensePhase::Lost) buildMode_ = false;
+    if (phase == DefensePhase::Won || phase == DefensePhase::Lost || !has(kFeatureBuilding)) buildMode_ = false;
+    if (!has(kFeatureBuilding)) return; // the project has no building: the key does nothing
     if (inGame && bindings_.pressed(Command::Build)) {
         buildMode_ = !buildMode_;
         if (buildMode_)
@@ -2111,8 +2118,7 @@ void Game::updateDefense(float dt) {
             const PlayerState& s = player_.state();
             for (float a = 0; a < 6.3f && !defense_.bedOf(ownId()); a += 0.7f) {
                 const float x = s.feet.x + std::sin(a) * kBedDistance, z = s.feet.z - std::cos(a) * kBedDistance;
-                if (bedSpotProblem(*world_, x, z, defense_.state().nexusX, defense_.state().nexusZ, defense_.beds(),
-                                   ownId()).empty()) {
+                if (bedSpotProblem(*world_, x, z, nexusRuleX(), nexusRuleZ(), defense_.beds(), ownId()).empty()) {
                     inventory_.placeBed(x, z, a);
                     break;
                 }
@@ -2157,8 +2163,8 @@ void Game::updateDefense(float dt) {
         else if (nearOwnBed()) inventory_.lieDown();
     }
     if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
-    if (voting && inGame && bindings_.pressed(Command::Ready)) {
-        if (!ready_ && !hasBed)
+    if (has(kFeatureVote) && voting && inGame && bindings_.pressed(Command::Ready)) {
+        if (!ready_ && !hasBed && has(kFeatureBeds))
             notify(trf("First set up your bed ({}) – you start every round there.", bindings_.label(Command::Bed)), UiColor::kError);
         else if (inventory_.vote(!ready_)) {
             ready_ = !ready_;
@@ -2168,15 +2174,14 @@ void Game::updateDefense(float dt) {
     // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
     const PlayerState& self = player_.state();
     const float yaw = player_.camera().yaw;
-    if (inGame && !over && bindings_.pressed(Command::Bed)) {
+    if (has(kFeatureBeds) && inGame && !over && bindings_.pressed(Command::Bed)) {
         const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
-        const DefenseState& d = defense_.state();
-        const std::string problem = trText(bedSpotProblem(*world_, x, z, d.nexusX, d.nexusZ, defense_.beds(), ownId()));
+        const std::string problem = trText(bedSpotProblem(*world_, x, z, nexusRuleX(), nexusRuleZ(), defense_.beds(), ownId()));
         if (!problem.empty()) notify(trf("No bed can stand here: {}.", problem), UiColor::kError);
         else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? tr("Bed moved.") : tr("Bed set up."), UiColor::kOk);
     }
     // N (twice): move the nexus 3 m in front of the figure – only before the first round and only once
-    if (inGame && defense_.state().nexusMovable && bindings_.pressed(Command::Nexus)) {
+    if (has(kFeatureNexus) && inGame && defense_.state().nexusMovable && bindings_.pressed(Command::Nexus)) {
         const float x = self.feet.x + std::sin(yaw) * 3.0f, z = self.feet.z - std::cos(yaw) * 3.0f;
         const std::string problem = trText(nexusSpotProblem(*world_, x, z, defense_.beds()));
         if (!problem.empty()) {
@@ -2324,7 +2329,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.defense()
                        ? std::string(defense_.bedOf(ownId()) ? tr("You came to at your bed.")
-                                                             : tr("You came to at the nexus."))
+                                     : has(kFeatureNexus)    ? tr("You came to at the nexus.")
+                                                             : tr("You came to at the start."))
                        : trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name)));
         ownHealth_ = p.health;
         ownLives_ = p.lives;

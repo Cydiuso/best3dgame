@@ -236,8 +236,8 @@ that way bugs at one spot can be reported and reproduced.
 ## Own game modes without programming
 
 In the editor (`best3dgame_editor`) you develop a **project**: the rules of a match and the things in it – without
-C++. It starts with the **project selection**: open one of your projects or an example, or create a new one from an
-example. With a project open, the button **Project: NAME** at the left of the title bar opens the project menu (save,
+C++. It starts with the **project selection**: open one of your projects or an example, or create a new one – **empty**
+(nothing of the built-in game: everything it is comes from its runes) or as a copy of an example. With a project open, the button **Project: NAME** at the left of the title bar opens the project menu (save,
 play, project selection, the projects opened last, the folder of the project, options, quit); the bar below holds the
 **tabs**, **Save** (everything that has changes, Ctrl+S) and **Play (F5)**. The arrow beside Play chooses how the game
 starts – **in the editor** (the game runs in the editor's window, starts within a moment and plays your changes
@@ -272,7 +272,10 @@ it. Scenes are saved in the folder of their project (`projects/NAME/scenes`).
 The tabs:
 
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
-  the **runes** every match runs (in this order) and the **templates**.
+  the **runes** every match runs (in this order) and the **templates**. Under **Bausteine** (building blocks) it ticks
+  what of the built-in game its matches have: nexus, beds, the "ready" vote, gathering, building, crafting, rounds.
+  What is not ticked does not exist in the match – no key, no HUD, nothing on the server. The example *Verteidigung*
+  is all seven plus its runes; an empty project has none.
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
   new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
@@ -358,6 +361,8 @@ beside the road the car is slower.
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Verteidigung you choose the **project** (or `--project NAME`); the included
 mode *Verteidigung* is itself such a project and serves as an example – open it in the editor, change it, save it.
+A project is never replaced by an example: if it is missing or one of its runes has errors, the match runs with what
+works and says so in the chat.
 
 In the game the rules cost practically nothing: the graph is compiled into a small program when loading, which only
 runs on the server and only when an event occurs (a round with everything that belongs to it: around 100

@@ -1208,7 +1208,7 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (worldSettings_.defense() && character_.blend() > 0.9f) drawCrafting(s);
+    if (worldSettings_.defense() && has(kFeatureCrafting) && character_.blend() > 0.9f) drawCrafting(s);
 }
 
 // Defense: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
@@ -1663,7 +1663,9 @@ void Game::drawDeathScreen(float s) {
     }
     o.textCentered(W * 0.5f, y,
                    left > 0.05f ? (defense ? trf("Revival {} in {} s",
-                                                         defense_.bedOf(ownId()) ? tr("at your bed") : tr("at the nexus"),
+                                                         defense_.bedOf(ownId())  ? tr("at your bed")
+                                                         : has(kFeatureNexus)     ? tr("at the nexus")
+                                                                                  : tr("at the start"),
                                                          (int)std::ceil(left))
                                            : trf("Revival in the camp of {} in {} s",
                                                          tr(factionDef(ownFaction()).name), (int)std::ceil(left)))
@@ -1762,61 +1764,82 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         const int t = (int)std::ceil(std::max(0.0f, seconds));
         return std::format("{}:{:02}", t / 60, t % 60);
     };
+    // Header: round and phase (building block "rounds"), the clock of the phase, the voting (building block "ready
+    // vote") and the health of the nexus (building block "nexus") – whatever the project has of it; nothing: no box
+    const bool rounds = has(kFeatureRounds), voting = has(kFeatureVote), nexus = has(kFeatureNexus);
     std::string title, info;
     uint32_t infoColor = UiColor::kText;
+    auto add = [&](const std::string& part) { info += (info.empty() ? "" : " · ") + part; };
     switch (d.phase) {
     case DefensePhase::Setup:
     case DefensePhase::Prepare:
-        title = trf("Round {} of {} · preparation", d.round, d.rounds);
-        info = (d.secondsLeft >= 0 ? clockText(defense_.secondsLeft()) + " · " : std::string()) +
-               trf("Ready {} of {} · {}: {}", d.ready, std::max<int>(d.voters, 1), bindings_.label(Command::Ready),
-                           ready_ ? tr("not ready") : tr("ready"));
-        infoColor = ready_ ? UiColor::kOk : UiColor::kText;
+        if (rounds) title = trf("Round {} of {} · preparation", d.round, d.rounds);
+        if (d.secondsLeft >= 0) add(clockText(defense_.secondsLeft()));
+        if (voting) {
+            add(trf("Ready {} of {} · {}: {}", d.ready, std::max<int>(d.voters, 1), bindings_.label(Command::Ready),
+                    ready_ ? tr("not ready") : tr("ready")));
+            infoColor = ready_ ? UiColor::kOk : UiColor::kText;
+        }
         break;
     case DefensePhase::Attack:
-        title = trf("Round {} of {} · attack", d.round, d.rounds);
-        info = clockText(defense_.secondsLeft()) + " · " + trn("{} enemy left", "{} enemies left", d.enemiesLeft);
+        if (rounds) title = trf("Round {} of {} · attack", d.round, d.rounds);
+        if (rounds || d.secondsLeft >= 0) add(clockText(defense_.secondsLeft()));
+        if (rounds || d.enemiesLeft > 0) add(trn("{} enemy left", "{} enemies left", d.enemiesLeft));
         infoColor = UiColor::kAccent;
         break;
     case DefensePhase::Won:
         title = tr("Won");
-        info = trf("Survived all {} rounds", d.rounds);
+        if (rounds) info = trf("Survived all {} rounds", d.rounds);
         infoColor = UiColor::kOk;
         break;
     case DefensePhase::Lost:
         title = tr("Lost");
-        info = trf("The nexus fell in round {}", d.round);
+        if (rounds && nexus) info = trf("The nexus fell in round {}", d.round);
         infoColor = UiColor::kError;
         break;
     }
     const float ts = s * 1.25f;
-    const float pw = std::max({Overlay::textWidth(title, ts, FontStyle::Bold), Overlay::textWidth(info, s), 240 * s}) + 24 * s;
-    const float px = (W - pw) * 0.5f, py = 8 * s;
-    const float barH = std::max(4.0f, 8 * s);
-    const float ph = Overlay::lineHeight(ts) + lh + barH + lh + 22 * s;
-    o.rect(px, py, pw, ph, 0x00000080);
-    float cy = py + 6 * s;
-    o.textCentered(W * 0.5f, cy, title, UiColor::kText, ts, true, FontStyle::Bold);
-    cy += Overlay::lineHeight(ts) + 2 * s;
-    o.textCentered(W * 0.5f, cy, info, infoColor, s);
-    cy += lh + 6 * s;
-    // Nexus: bar in the color of the crystal (badly damaged: red)
-    const float frac = std::clamp((float)d.nexusHealth / (float)kNexusHealth, 0.0f, 1.0f);
-    const float bx = px + 12 * s, bw = pw - 24 * s;
-    o.rect(bx, cy, bw, barH, 0x000000B0);
-    o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
-    cy += barH + 3 * s;
-    o.textCentered(W * 0.5f, cy, trf("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
+    const float py = 8 * s, barH = std::max(4.0f, 8 * s);
+    float ph = 0; // height of the box; 0 = the project shows nothing of it
+    if (!title.empty() || !info.empty() || nexus) {
+        const float pw = std::max({Overlay::textWidth(title, ts, FontStyle::Bold), Overlay::textWidth(info, s),
+                                   nexus ? 240 * s : 0.0f}) + 24 * s;
+        const float px = (W - pw) * 0.5f;
+        ph = 11 * s + (title.empty() ? 0.0f : Overlay::lineHeight(ts) + 2 * s) + (info.empty() ? 0.0f : lh + 6 * s) +
+             (nexus ? barH + 3 * s + lh : 0.0f);
+        o.rect(px, py, pw, ph, 0x00000080);
+        float cy = py + 6 * s;
+        if (!title.empty()) {
+            o.textCentered(W * 0.5f, cy, title, UiColor::kText, ts, true, FontStyle::Bold);
+            cy += Overlay::lineHeight(ts) + 2 * s;
+        }
+        if (!info.empty()) {
+            o.textCentered(W * 0.5f, cy, info, infoColor, s);
+            cy += lh + 6 * s;
+        }
+        if (nexus) { // bar in the color of the crystal (badly damaged: red)
+            const float frac = std::clamp((float)d.nexusHealth / (float)kNexusHealth, 0.0f, 1.0f);
+            const float bx = px + 12 * s, bw = pw - 24 * s;
+            o.rect(bx, cy, bw, barH, 0x000000B0);
+            o.rect(bx, cy, bw * frac, barH, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+            cy += barH + 3 * s;
+            o.textCentered(W * 0.5f, cy, trf("Nexus {} / {}", d.nexusHealth, kNexusHealth), UiColor::kTextDim, s);
+        }
+    }
     // What is still missing or possible before the round (below the box)
     if (d.phase == DefensePhase::Setup || d.phase == DefensePhase::Prepare) {
         std::string hint;
-        if (!defense_.bedOf(ownId())) hint = trf("{}: set up your bed (needed to be ready)", bindings_.label(Command::Bed));
-        if (d.nexusMovable) hint += (hint.empty() ? "" : " · ") + trf("{}: move the nexus once", bindings_.label(Command::Nexus));
+        if (has(kFeatureBeds) && !defense_.bedOf(ownId()))
+            hint = voting ? trf("{}: set up your bed (needed to be ready)", bindings_.label(Command::Bed))
+                          : trf("{}: set up your bed", bindings_.label(Command::Bed));
+        if (nexus && d.nexusMovable)
+            hint += (hint.empty() ? "" : " · ") + trf("{}: move the nexus once", bindings_.label(Command::Nexus));
         if (!hint.empty())
             o.textCentered(W * 0.5f, py + ph + 4 * s, hint, UiColor::kAccent, s, true);
         // First steps while no tool is there yet: what to start with and where to craft
         const Inventory& inv = inventory_.view();
-        if (countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
+        if (has(kFeatureGathering) && has(kFeatureCrafting) && has(kFeatureBuilding) &&
+            countItem(inv, kItemStoneAxe) + countItem(inv, kItemStonePickaxe) + countItem(inv, kItemIronPickaxe) == 0)
             o.textCentered(W * 0.5f, py + ph + 4 * s + (hint.empty() ? 0 : lh + 2 * s),
                            trf("{}: pick up branches and stones · {}: craft (stone axe, pickaxe) · {}: build", bindings_.label(Command::Use),
                                bindings_.label(Command::Character), bindings_.label(Command::Build)),
@@ -1826,7 +1849,8 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
     // End of the match: large in the middle
     if (d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost) {
         const float big = uiScale() * 3.0f;
-        o.textCentered(W * 0.5f, H * 0.3f, d.phase == DefensePhase::Won ? tr("Victory!") : tr("The nexus has fallen"),
+        o.textCentered(W * 0.5f, H * 0.3f,
+                       d.phase == DefensePhase::Won ? tr("Victory!") : has(kFeatureNexus) ? tr("The nexus has fallen") : tr("Defeat"),
                        d.phase == DefensePhase::Won ? 0xF2E2A8FFu : 0xF0B0A0FFu, big, true, FontStyle::Title);
     }
 }
@@ -1920,7 +1944,7 @@ void Game::drawMinimap(float s) {
         }
         // Village (during the attack), bed, nexus
         float sx, sy;
-        if (d.phase == DefensePhase::Attack) {
+        if (d.phase == DefensePhase::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
             toMap(d.villageX, d.villageZ, sx, sy);
             clampToRim(sx, sy, 6 * s);
             dot(sx, sy, 9 * s, 0x7A5A3AFF, 0xE0705EFF);
@@ -1929,9 +1953,11 @@ void Game::drawMinimap(float s) {
             toMap(bed->x, bed->z, sx, sy);
             if (!clampToRim(sx, sy, 4 * s)) dot(sx, sy, 6 * s, UiColor::kAccent);
         }
-        toMap(d.nexusX, d.nexusZ, sx, sy);
-        clampToRim(sx, sy, 7 * s);
-        diamond(sx, sy, 12 * s, d.nexusHealth > kNexusHealth * 35 / 100 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+        if (has(kFeatureNexus)) {
+            toMap(d.nexusX, d.nexusZ, sx, sy);
+            clampToRim(sx, sy, 7 * s);
+            diamond(sx, sy, 12 * s, d.nexusHealth > kNexusHealth * 35 / 100 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+        }
         // Forest creatures (at the edge: smaller)
         for (const DefenseView::Shown& m : defense_.shown()) {
             if (!m.alive()) continue;
@@ -1979,15 +2005,17 @@ void Game::drawMinimap(float s) {
     arrow(0.0f, UiColor::kText);
 }
 
-// Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). In free play only
-// what you have; in the defense always all four. Returns the left edge of the box (W without a box)
+// Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). Only what you
+// have; in a match whose project has gathering, building or crafting always all four. Returns the left edge of the
+// box (W without a box)
 float Game::drawMaterials(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     std::vector<int> shown;
+    const bool always = defense_.active() && (has(kFeatureGathering) || has(kFeatureBuilding) || has(kFeatureCrafting));
     for (int m = 0; m < kMaterialCount; ++m)
-        if (defense_.active() || inv.materials[(size_t)m] > 0) shown.push_back(m);
+        if (always || inv.materials[(size_t)m] > 0) shown.push_back(m);
     if (shown.empty()) return W;
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // whole pixels: sharp
     const float lh = Overlay::lineHeight(s), rowH = icon + 4 * s;
@@ -2009,8 +2037,9 @@ float Game::drawMaterials(float s) {
     return x;
 }
 
-// Action bar of the defense, bottom right left of the resource pouch (rightEdge): icon, key, name. What is asked for
-// right now glows (bed missing, crafting possible, build mode on, ready); what does not work is pale
+// Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per building block of
+// the built-in game the project has (gathering, crafting, building, beds, nexus, ready vote; none: no bar). What is
+// asked for right now glows (bed missing, crafting possible, build mode on, ready); what does not work is pale
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
     const float H = (float)viewHeight();
@@ -2030,18 +2059,24 @@ void Game::drawActionBar(float s, float rightEdge) {
         uint32_t    color, accent;
     };
     auto key = [&](Command command) { return bindings_.label(command); };
-    std::vector<Button> buttons = {
-        {ActionIcon::Gather, key(Command::Use), tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440},
-        {ActionIcon::Craft, key(Command::Character), tr("Craft"), over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A},
-        {ActionIcon::Build, key(Command::Build), tr("Build"), over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440},
-        {ActionIcon::Bed, key(Command::Bed), hasBed ? tr("Move bed") : tr("Bed"), over ? Look::Off : hasBed ? Look::Normal : Look::Hint,
-         0x7A5636, 0xC0392B},
-    };
-    if (d.nexusMovable)
+    std::vector<Button> buttons;
+    if (has(kFeatureGathering))
+        buttons.push_back({ActionIcon::Gather, key(Command::Use), tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440});
+    if (has(kFeatureCrafting))
+        buttons.push_back({ActionIcon::Craft, key(Command::Character), tr("Craft"),
+                           over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A});
+    if (has(kFeatureBuilding))
+        buttons.push_back({ActionIcon::Build, key(Command::Build), tr("Build"),
+                           over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440});
+    if (has(kFeatureBeds))
+        buttons.push_back({ActionIcon::Bed, key(Command::Bed), hasBed ? tr("Move bed") : tr("Bed"),
+                           over ? Look::Off : hasBed ? Look::Normal : Look::Hint, 0x7A5636, 0xC0392B});
+    if (has(kFeatureNexus) && d.nexusMovable)
         buttons.push_back({ActionIcon::Nexus, key(Command::Nexus), tr("Move nexus"), Look::Normal, 0x5A5650, 0x6FD3FF});
-    if (voting)
+    if (has(kFeatureVote) && voting) // (with beds: only who has one can be ready)
         buttons.push_back({ActionIcon::Ready, key(Command::Ready), ready_ ? tr("Ready") : tr("Ready?"),
-                           ready_ ? Look::On : hasBed ? Look::Hint : Look::Off, 0x5A3E26, 0xE8BE6A});
+                           ready_ ? Look::On : hasBed || !has(kFeatureBeds) ? Look::Hint : Look::Off, 0x5A3E26, 0xE8BE6A});
+    if (buttons.empty()) return;
 
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
     const float box = std::round(icon + 14 * s), gap = std::round(6 * s), small = 0.8f * s;
