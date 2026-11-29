@@ -143,6 +143,7 @@ enum class LogicEvent : uint8_t {
     HudFrame,       // seconds since the last frame, time (s)
     // Rules of a match, continued:
     ProjectileHit,  // player (who shot), name, hit (the player it met; only computed if a rule asks)
+    FigureChosen,   // player (confirmed the figure choice of their character: a figure, the car, a kart)
     Count,
 };
 
@@ -203,6 +204,9 @@ enum class LogicFn : uint16_t {
     // Graphs on the client (camera, HUD): motion and powers of the own figure
     OwnMotion,                // -> speed (m/s), forward (m/s), on the ground
     OwnPower,                 // power -> truth
+    // Rules of a match, continued: the figure choice of the players (rules/PlayStyle.h figureChoices)
+    HasChosen,                // player -> truth
+    AllChosen,                // -> truth, how many humans are still choosing
     Count,
 };
 

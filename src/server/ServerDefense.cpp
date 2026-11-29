@@ -683,7 +683,9 @@ void Server::updatePickups(double now) {
         const Client& c = clients_[id];
         if (!c.active || c.npc || !c.life.alive()) continue;
         const CharacterStyle& style = styles_.character(c.character);
-        const DriveRules* drive = style.driveRules();
+        const DriveRules* driving = style.driveRules();
+        const DriveRules  vehicle = driving ? vehicleRules(*driving, c.state.figure) : DriveRules{};
+        const DriveRules* drive = driving ? &vehicle : nullptr;
         const bool  side = style.movement == Movement::Side; // (in its plane: only along it counts)
         const Vec3& feet = c.state.feet;
         const VehicleOutline body = drive ? vehicleOutline(feet, c.state.yaw, drive->bodyRadius, drive->bodyLength) : VehicleOutline{};

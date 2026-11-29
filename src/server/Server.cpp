@@ -444,12 +444,14 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             continue;
         }
         if (a.kind == InventoryAction::Kind::ChooseFigure) {
-            // Only if the character lets the player choose; the figure goes to everyone with the state (snapshot),
-            // the race stays
-            if (styles_.character(client.character).figure == kFigureChoice && a.to < kSideFigures &&
-                client.state.figure != a.to) {
+            // Only one the character offers (rules/PlayStyle.h figureChoices: a figure of the jump and run, a car or
+            // a kart); the figure goes to everyone with the state (snapshot), the race stays
+            const std::span<const uint8_t> offered = figureChoices(styles_.character(client.character));
+            if (std::ranges::find(offered, a.to) != offered.end()) {
+                if (client.state.figure != a.to) serverLog("{} now plays as {}", client.name, figureKey(a.to));
                 client.state.figure = a.to;
-                serverLog("{} now plays as {}", client.name, sideCharacter(a.to).name);
+                client.chosen = true; // (the same figure again counts too: it is confirmed)
+                fireLogic(LogicEvent::FigureChosen, {(double)(&client - clients_.data())});
             }
             continue;
         }
@@ -648,10 +650,11 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     vehicleHits_.clear();
     for (const Client& c : clients_) {
         if (!c.active || &c == &self || !c.life.alive()) continue; // the dead are not in the way
-        if (const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules()) {
+        if (const DriveRules* style = c.npc ? nullptr : styles_.character(c.character).driveRules()) {
+            const DriveRules drive = vehicleRules(*style, c.state.figure); // (a kart is smaller)
             const Vec3 w = worldVelocity(c.state);
-            otherVehicles_.push_back({.feet = c.state.feet, .yaw = c.state.yaw, .radius = drive->bodyRadius,
-                                      .length = drive->bodyLength, .mass = drive->mass,
+            otherVehicles_.push_back({.feet = c.state.feet, .yaw = c.state.yaw, .radius = drive.bodyRadius,
+                                      .length = drive.bodyLength, .mass = drive.mass,
                                       .vx = w.x, .vz = w.z, .id = (uint8_t)(&c - clients_.data())});
         } else {
             otherPlayers_.push_back(c.state.feet);
@@ -742,9 +745,13 @@ void Server::setBots(int count, std::string_view character, double now, float st
         c.name = uniqueName(kNames[number % (int)std::size(kNames)]);
         c.active = true;
         c.bot = true;
+        c.chosen = true;
         c.character = (uint8_t)index;
         c.life.health = maxHealth(c.inventory.equipment());
         c.state = nexusSpawn(&c);
+        // A character with a figure choice: they choose too (the car or a kart with one of the figures at random)
+        if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty())
+            c.state.figure = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
         applyStyle(c);
         c.driver.line = kLines[number % (int)std::size(kLines)];
         c.driver.skill = kSkills[number % (int)std::size(kSkills)];
@@ -769,7 +776,7 @@ void Server::updateBots(double now) {
         const MoveObstacles   obstacles = obstaclesFor(c);
         PlayerCommand cmd{.sequence = ++c.lastSequence, .yaw = c.state.yaw, .pitch = c.state.pitch};
         if (const DriveRules* drive = style.driveRules(); drive && c.life.alive()) {
-            const DriveAiAction action = driveAlongRoad(c.driver, c.state, *drive, roads_, otherVehicles_);
+            const DriveAiAction action = driveAlongRoad(c.driver, c.state, vehicleRules(*drive, c.state.figure), roads_, otherVehicles_);
             cmd.buttons = action.command.buttons;
             if (action.lost) { // it does not find back by itself: onto the road, standing (a jump for the clients)
                 c.state.feet = action.backAt;
@@ -915,10 +922,11 @@ void Server::updateProps() {
     propMovers_.clear();
     for (const Client& c : clients_) {
         if (!c.active || !c.life.alive()) continue;
-        const DriveRules* drive = c.npc ? nullptr : styles_.character(c.character).driveRules();
+        const DriveRules* style = c.npc ? nullptr : styles_.character(c.character).driveRules();
+        const DriveRules  drive = style ? vehicleRules(*style, c.state.figure) : DriveRules{};
         propMovers_.push_back({.id = (uint32_t)(&c - clients_.data()), .feet = c.state.feet,
-                               .radius = drive ? drive->bodyRadius : kPlayerRadius, .height = drive ? 1.4f : 1.8f,
-                               .yaw = c.state.yaw, .halfLength = drive ? drive->bodyLength * 0.5f : 0.0f});
+                               .radius = style ? drive.bodyRadius : kPlayerRadius, .height = style ? 1.4f : 1.8f,
+                               .yaw = c.state.yaw, .halfLength = style ? drive.bodyLength * 0.5f : 0.0f});
     }
     for (const Monster& m : monsters_)
         if (m.life.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = kPlayerRadius});

@@ -174,9 +174,18 @@ Server::WaveValues Server::templateWave(int kind) const {
 void Server::applyStyle(Client& c) {
     c.state.character = c.character;
     c.state.camera = c.camera;
-    const uint8_t figure = styles_.character(c.character).figure;
+    const CharacterStyle& style = styles_.character(c.character);
+    const uint8_t figure = style.figure;
     if (isFixedFigure(figure)) c.state.figure = figure; // the character prescribes the figure
     else if (figure == kNoFigure) c.state.figure = kNoFigure; // the look of the race
+    // A choice: what was chosen if this character offers it, otherwise its first (a driving one: the car)
+    else if (const std::span<const uint8_t> offered = figureChoices(style);
+             style.movement == Movement::Drive && std::ranges::find(offered, c.state.figure) == offered.end())
+        c.state.figure = defaultFigure(style);
+}
+
+bool Server::hasChosen(const Client& c) const {
+    return c.bot || c.npc || c.chosen || figureChoices(styles_.character(c.character)).empty();
 }
 
 bool Server::setCharacter(Client& c, std::string_view name) {

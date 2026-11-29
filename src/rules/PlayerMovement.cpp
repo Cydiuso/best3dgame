@@ -761,7 +761,7 @@ static void resolveVehicle(PlayerState& s, const DriveRules& r, const World& wor
 // sideways share away – slowly with the handbrake, so the vehicle drifts
 static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                       const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
-    const DriveRules& r = *obstacles.drive;
+    const DriveRules r = vehicleRules(*obstacles.drive, s.figure); // (a kart: its own body and handling)
     s.pitch = 0;
     s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
     // Powers the rules gave it (rules/SideScroller.h): spinning out or held at the start it does not obey its keys

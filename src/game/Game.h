@@ -527,10 +527,20 @@ private:
     // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
     // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still
     bool                   choosing_ = false;
-    int                    choice_ = 0;           // figure (rules/SideScroller.h) currently shown
+    int                    choice_ = 0;           // index in choiceFigures() of the figure currently shown
     float                  choiceSince_ = 0;      // time_ at the last change (small hop of the chosen one)
     bool                   choicePending_ = false; // chosen, the action is still waiting for the server state
     void                   updateCharacterChoice();
+    // What the own character offers at the start (rules/PlayStyle.h figureChoices): the five figures of the jump and
+    // run, or the car and the five karts; the index of a figure in it (0 if it is not there)
+    std::span<const uint8_t> choiceFigures() const;
+    int                    choiceIndexOf(uint8_t figure) const;
+    bool                   choosingVehicle() const; // the choice is one of vehicles (a driving character)
+    Vec3                   choiceStage() const; // where the vehicles of the choice stand (the middle of their row)
+    bool                   choiceOpen_ = false; // the choice was open in the last frame (choiceAt_ is set)
+    Vec3                   choiceAt_;           // own place and heading when the choice opened
+    float                  choiceYaw_ = 0;
+    static constexpr float kChoiceStage = 13.0f; // m around it without other players while choosing a vehicle
     Vec3                   choiceSpot(int index) const; // foot point of figure index in the row
     Camera                 choiceCamera() const;
     void                   appendChoiceModels();

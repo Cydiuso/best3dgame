@@ -43,6 +43,10 @@ struct PlayerPose {
     Race            race = Race::Human; // build, face, hair, colors
     // Lies (in bed, PlayerState::lying): on the back, the feet at feet, the head in direction yaw
     bool            lying = false;
+    // Sits at the wheel of a kart: feet is then the middle of the pelvis on the seat, the body tilted with the kart
+    // (pitch nose up, roll right side down – CarLook), legs stretched forwards, hands on the wheel turned by steer
+    bool            seated = false;
+    float           seatPitch = 0, seatRoll = 0, steer = 0; // radians
 };
 
 // Appends a figure in world coordinates to mesh: skeleton with round, smoothly shaded body parts, face, hair, clothing
@@ -78,14 +82,22 @@ private:
     float lastYaw_ = 0, lastSpeed_ = 0, turning_ = 0, pushing_ = 0;
     bool  known_ = false;
 };
-// Where wheel i (0..3: front left, front right, rear left, rear right) of a car with this state touches the ground
-// (x and z; y = a little above its feet, to ask what carries it there)
+// Where wheel i (0..3: front left, front right, rear left, rear right) of a vehicle with this state touches the
+// ground (x and z; y = a little above its feet, to ask what carries it there) – a kart has its wheels closer together
 Vec3 carWheelSpot(const PlayerState& state, int wheel);
 
 // Figure "car" (rules/SideScroller.h kFigureCar, the look for the movement Drive): a small arcade car of boxes – body
 // in the color of the player, cabin with dark windows, four wheels, head and tail lights. feet = middle of the ground
 // under it, yaw like the view direction (the front points there). About 4.2 x 1.9 x 1.45 m
 void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color, const CarLook& look = {});
+
+// Any vehicle figure (rules/SideScroller.h isVehicleFigure): the car, or a kart (about 2.6 x 1.5 m, open: a frame of
+// tubes, side pods and nose in the color of the player, the engine beside the seat) with its driver at the wheel –
+// one of the figures 0..3 in the look of driver (shirt color, look; race = the figure), or the sprout (cel shading:
+// into toon, models/SproutModel; without toon the human sits there). The driver sits, steers with the front wheels and
+// leans with the kart
+void appendVehicleModel(MeshData& mesh, MeshData* toon, uint8_t figure, const Vec3& feet, float yaw, uint32_t color,
+                        const CarLook& look, const PlayerPose& driver = {});
 
 // Camp of a faction: banner pole with a cloth in the faction color, stone circle at the foot.
 // base = foot point on the terrain, faceYaw = direction the cloth points to

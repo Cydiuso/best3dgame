@@ -1,6 +1,7 @@
 #include "models/SproutModel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -164,6 +165,12 @@ void addShapeDecal(MeshData& mesh, const LoftSurface& s, std::span<const float> 
         }
 }
 
+// Detail: a share of the segments around every loft, tube and ellipsoid (1 = the full figure of the model viewer and the
+// side view). At the wheel of a kart she is smaller in the picture and several may drive at once: there she is built
+// coarser (appendSproutSeated)
+float gDetail = 1.0f;
+int   seg(int segments) { return std::max(5, (int)std::lround((float)segments * gDetail)); }
+
 // ---------------------------------------------------------------------------
 // Parts
 // ---------------------------------------------------------------------------
@@ -236,9 +243,9 @@ void addLeaf(MeshData& mesh, const Vec3& base, const Vec3& dir, const Vec3& acro
         rth[(size_t)i] = th[(size_t)i] + 0.0007f;
     }
     w.back() = th.back() = 0.0f;
-    addTube(mesh, path, w, th, side, colors, 16);
+    addTube(mesh, path, w, th, side, colors, seg(16));
     rw.back() = rth.back() = 0.0f;
-    addTube(mesh, path, rw, rth, side, ribColors, 6);
+    addTube(mesh, path, rw, rth, side, ribColors, seg(6));
 }
 
 // Hair strand: from the root over two support points to the tip, flat (across side), thinner towards the tip
@@ -258,7 +265,7 @@ void addStrand(MeshData& mesh, const Vec3& root, const Vec3& c1, const Vec3& c2,
                                       : mixColor(kHairMid, tipColor, (t - 0.45f) / 0.55f, kHair);
     }
     w.back() = th.back() = 0.0f;
-    addTube(mesh, path, w, th, sides, colors, 14);
+    addTube(mesh, path, w, th, sides, colors, seg(14));
 }
 
 // ---------------------------------------------------------------------------
@@ -461,7 +468,7 @@ void addHeadband(MeshData& mesh, const Xform& head) {
         w.push_back(i == 0 || i == n - 1 ? 0.004f : 0.0105f);
         th.push_back(i == 0 || i == n - 1 ? 0.002f : 0.0035f);
     }
-    addTube(mesh, path, w, th, side, colors, 14);
+    addTube(mesh, path, w, th, side, colors, seg(14));
 
     // Two large leaves at the top like ears, two small ones at the sides
     const Vec3 green = toon(kGreen, kCloth), rib = toon(kDarkGreen, kCloth);
@@ -510,16 +517,16 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     constexpr Ring kLower[] = {{-0.012f, 0.0f, 0.0f},    {-0.004f, 0.025f, 0.024f}, {0.05f, 0.028f, 0.026f},
                                {0.13f, 0.024f, 0.022f},  {0.20f, 0.019f, 0.016f},   {0.222f, 0.018f, 0.0155f},
                                {0.232f, 0.0f, 0.0f}};
-    addLoft(mesh, upperArm, kUpper, skin, 28);
-    addLoft(mesh, forearm, kLower, skin, 28);
+    addLoft(mesh, upperArm, kUpper, skin, seg(28));
+    addLoft(mesh, forearm, kLower, skin, seg(28));
 
     // Short, wide sleeve of the jacket with a green hem
     constexpr Ring kSleeve[] = {{-0.035f, 0.044f, 0.047f}, {0.03f, 0.047f, 0.048f}, {0.10f, 0.051f, 0.051f},
                                 {0.150f, 0.055f, 0.055f}};
-    addSleeve(mesh, upperArm, kSleeve, jacket, lining, 32);
+    addSleeve(mesh, upperArm, kSleeve, jacket, lining, seg(32));
     constexpr Ring kHem[] = {{0.140f, 0.056f, 0.056f}, {0.158f, 0.059f, 0.059f}};
-    addSleeve(mesh, upperArm, kHem, green, toon(kDarkGreen, kCloth), 32);
-    addEllipsoid(mesh, torso.child({0.142f * sign, 1.152f, 0.004f}), {0, 0, 0}, {0.046f, 0.036f, 0.048f}, jacket, 24, 10);
+    addSleeve(mesh, upperArm, kHem, green, toon(kDarkGreen, kCloth), seg(32));
+    addEllipsoid(mesh, torso.child({0.142f * sign, 1.152f, 0.004f}), {0, 0, 0}, {0.046f, 0.036f, 0.048f}, jacket, seg(24), seg(10));
     // Leaf patch on the outside of the sleeve
     const Vec3 outward = body.dir(normalize(Vec3{sign, 0, 0.1f}));
     addLeaf(mesh, upperArm.point({0.052f * sign, 0.03f, 0}) + outward * 0.01f, upperArm.dir({0, 1, 0}),
@@ -529,9 +536,9 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     const Xform hand = frameAlong(lower.point(wrist), lower.dir(handDir), lower.dir({1, 0, 0}));
     constexpr Ring kPalm[] = {{-0.01f, 0.0f, 0.0f},      {0.0f, 0.016f, 0.02f},   {0.02f, 0.012f, 0.029f},
                               {0.055f, 0.0115f, 0.031f}, {0.078f, 0.011f, 0.03f}, {0.088f, 0.0f, 0.0f}};
-    addLoft(mesh, hand, grown(kPalm, 0.0015f), glove, 24);
+    addLoft(mesh, hand, grown(kPalm, 0.0015f), glove, seg(24));
     constexpr Ring kCuff[] = {{-0.012f, 0.021f, 0.024f}, {0.012f, 0.021f, 0.025f}};
-    addSleeve(mesh, hand, kCuff, toon(kBrown, kCloth), glove, 24);
+    addSleeve(mesh, hand, kCuff, toon(kBrown, kCloth), glove, seg(24));
     // Fingers: length per finger (index to little finger), at the base inside the glove
     const float fingerZ[4] = {-0.021f, -0.007f, 0.007f, 0.02f};
     const float fingerLen[4] = {0.052f, 0.058f, 0.055f, 0.044f};
@@ -551,7 +558,7 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
         }
         r[8] *= 0.75f;
         th[8] *= 0.75f;
-        addTube(mesh, path, r, th, sides, colors, 12);
+        addTube(mesh, path, r, th, sides, colors, seg(12));
     }
     // Thumb: forwards and down, turned towards the palm
     {
@@ -566,7 +573,7 @@ void addArm(MeshData& mesh, const Xform& torso, float sign, float swing, float b
             th[(size_t)i] = r[(size_t)i] * 0.9f;
             colors[(size_t)i] = t < 0.5f ? glove : skin;
         }
-        addTube(mesh, path, r, th, sides, colors, 12);
+        addTube(mesh, path, r, th, sides, colors, seg(12));
     }
 }
 
@@ -587,18 +594,18 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     const Ring kThigh[] = {{-0.03f, 0.0f, 0.0f},         {-0.02f, 0.05f, 0.052f},       {0.03f, 0.064f, 0.066f},
                            {0.12f, 0.058f, 0.06f},        {0.24f, 0.048f, 0.05f},        {thighLen - 0.01f, 0.041f, 0.043f},
                            {thighLen + 0.012f, 0.0f, 0.0f}};
-    addLoft(mesh, thigh, kThigh, skin, 32);
+    addLoft(mesh, thigh, kThigh, skin, seg(32));
     const Ring kShin[] = {{-0.012f, 0.0f, 0.0f},          {-0.004f, 0.04f, 0.042f},
                           {0.07f, 0.044f, 0.046f, 0, 0.006f}, {0.15f, 0.04f, 0.042f, 0, 0.005f},
                           {0.24f, 0.03f, 0.031f},          {shinLen - 0.01f, 0.025f, 0.026f},
                           {shinLen + 0.012f, 0.0f, 0.0f}};
-    addLoft(mesh, shin, kShin, skin, 32);
-    addEllipsoid(mesh, body.child(knee), {0, 0, 0}, {0.042f, 0.046f, 0.044f}, skin, 24, 10);
+    addLoft(mesh, shin, kShin, skin, seg(32));
+    addEllipsoid(mesh, body.child(knee), {0, 0, 0}, {0.042f, 0.046f, 0.044f}, skin, seg(24), seg(10));
 
     // Trouser leg: wide, short, with a green leaf patch on the outside
     constexpr Ring kLeg[] = {{-0.06f, 0.084f, 0.085f}, {0.02f, 0.083f, 0.084f}, {0.09f, 0.086f, 0.087f},
                              {0.13f, 0.089f, 0.09f}};
-    addSleeve(mesh, thigh, kLeg, shorts, brown, 36);
+    addSleeve(mesh, thigh, kLeg, shorts, brown, seg(36));
     const Vec3 outward = body.dir({sign, 0, 0});
     addLeaf(mesh, thigh.point({0.088f * sign, 0.11f, 0}) + outward * 0.004f, body.dir({0, 1, 0.1f}),
             body.dir({0, 0, -1}), outward, 0.085f, 0.026f, 0.008f, green, toon(kDarkGreen, kCloth));
@@ -613,7 +620,7 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
         warmer.push_back({y, base.rx + bump, base.rz + bump, base.cx, base.cz});
         warmerColors.push_back(i < 4 ? brown : green);
     }
-    addLoft(mesh, shin, warmer, warmerColors, 32);
+    addLoft(mesh, shin, warmer, warmerColors, seg(32));
 
     // Sneaker: chunky, cream sole, toe cap and heel brown, laces
     const Xform shoe = foot.child({ankle.x, 0, ankle.z + 0.005f}, rotY(0.1f * sign) * rotX(-kPi * 0.5f)); // y forwards, z up
@@ -622,13 +629,13 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
         {-0.02f, 0.047f, 0.056f, 0, 0.056f}, {0.03f, 0.049f, 0.046f, 0, 0.046f}, {0.08f, 0.049f, 0.037f, 0, 0.037f},
         {0.125f, 0.044f, 0.029f, 0, 0.031f}, {0.158f, 0.033f, 0.021f, 0, 0.028f}, {0.17f, 0.0f, 0.0f, 0, 0.028f},
     };
-    addLoft(mesh, shoe, kUpperShoe, green, 32);
+    addLoft(mesh, shoe, kUpperShoe, green, seg(32));
     std::vector<Ring> sole = grown(kUpperShoe, 0.006f, 1.04f);
     for (Ring& r : sole) {
         r.rz = std::min(r.rz, 0.0125f);
         r.cz = 0.0125f;
     }
-    addLoft(mesh, shoe, sole, cream, 32);
+    addLoft(mesh, shoe, sole, cream, seg(32));
     // Toe cap at the front and heel counter in brown (somewhat larger, only the respective section)
     std::vector<Ring> toe, heel;
     for (const Ring& r : kUpperShoe) {
@@ -643,14 +650,14 @@ void addLeg(MeshData& mesh, const Xform& torso, float sign, float swing, float b
     toe.insert(toe.begin(), ringAt(kUpperShoe, 0.085f));
     toe.front().rx += 0.0025f;
     toe.front().rz += 0.0025f;
-    addLoft(mesh, shoe, toe, brown, 32);
+    addLoft(mesh, shoe, toe, brown, seg(32));
     heel.push_back(ringAt(kUpperShoe, -0.035f));
     heel.back().rx += 0.0025f;
     heel.back().rz += 0.0025f;
-    addLoft(mesh, shoe, heel, brown, 32);
+    addLoft(mesh, shoe, heel, brown, seg(32));
     // Shaft at the top (high-top) and laces
     constexpr Ring kCollar[] = {{0.07f, 0.0f, 0.0f}, {0.075f, 0.037f, 0.04f}, {0.115f, 0.035f, 0.037f}};
-    addLoft(mesh, foot.child({ankle.x, 0, ankle.z}), kCollar, dark, 28);
+    addLoft(mesh, foot.child({ankle.x, 0, ankle.z}), kCollar, dark, seg(28));
     for (int k = 0; k < 4; ++k) {
         const float y = -0.005f + 0.024f * (float)k;
         const Ring r = ringAt(kUpperShoe, y);
@@ -667,10 +674,10 @@ void addTorso(MeshData& mesh, const Xform& body) {
     const Vec3 jacket = toon(kDarkBrown, kCloth), lining = toon(kBrown, kCloth), shorts = toon(kDarkBrown, kCloth);
     const Vec3 darkGreen = toon(kDarkGreen, kCloth);
 
-    addLoft(mesh, body, kTorso, cream, 48);
+    addLoft(mesh, body, kTorso, cream, seg(48));
     constexpr Ring kNeck[] = {{1.16f, 0.034f, 0.033f, 0, 0.006f}, {1.24f, 0.031f, 0.030f, 0, 0.008f},
                               {1.30f, 0.030f, 0.030f, 0, 0.010f}};
-    addLoft(mesh, body, kNeck, skin, 28);
+    addLoft(mesh, body, kNeck, skin, seg(28));
     // V-neck: skin on the front of the shirt
     const LoftSurface chest{kTorso, body};
     const float vx[] = {-0.038f, 0.0f, 0.038f, 0.02f, -0.02f};
@@ -682,10 +689,10 @@ void addTorso(MeshData& mesh, const Xform& body) {
                                 {0.735f, 0.125f, 0.088f, 0, 0.004f}, {0.800f, 0.140f, 0.095f, 0, 0.006f},
                                 {0.860f, 0.131f, 0.090f, 0, 0.004f}, {0.925f, 0.112f, 0.081f, 0, 0.0f},
                                 {0.950f, 0.110f, 0.080f, 0, -0.001f}};
-    addLoft(mesh, body, kShorts, shorts, 48);
+    addLoft(mesh, body, kShorts, shorts, seg(48));
     // Belt with buckle
     constexpr Ring kBelt[] = {{0.912f, 0.118f, 0.087f, 0, 0.0f}, {0.948f, 0.115f, 0.086f, 0, -0.001f}};
-    addLoft(mesh, body, kBelt, green, 48);
+    addLoft(mesh, body, kBelt, green, seg(48));
     const Xform buckle = body.child({0.0f, 0.93f, -0.087f - 0.002f});
     addBox(mesh, buckle, {-0.024f, -0.017f, -0.004f}, {0.024f, -0.011f, 0.002f}, toon(0x7E9246, kGloss));
     addBox(mesh, buckle, {-0.024f, 0.011f, -0.004f}, {0.024f, 0.017f, 0.002f}, toon(0x7E9246, kGloss));
@@ -713,7 +720,7 @@ void addTorso(MeshData& mesh, const Xform& body) {
         jacketRings.push_back(r);
         gap.push_back(0.62f - 0.32f * (float)i / 16.0f);
     }
-    addOpenShell(mesh, body, jacketRings, gap, jacket, lining, 0.004f, 56);
+    addOpenShell(mesh, body, jacketRings, gap, jacket, lining, 0.004f, seg(56));
     // Green hem at the bottom and at the opening
     {
         Ring lo = jacketRings[0], hi = jacketRings[1];
@@ -724,7 +731,7 @@ void addTorso(MeshData& mesh, const Xform& body) {
         hi.y = lo.y + 0.018f;
         const Ring hem[] = {lo, hi};
         const float hemGap[] = {gap[0] - 0.02f, gap[0] - 0.02f};
-        addOpenShell(mesh, body, hem, hemGap, green, darkGreen, 0.004f, 56);
+        addOpenShell(mesh, body, hem, hemGap, green, darkGreen, 0.004f, seg(56));
     }
     // Green leaf patches on the front of the jacket
     for (int s = -1; s <= 1; s += 2) {
@@ -754,17 +761,16 @@ void addTorso(MeshData& mesh, const Xform& body) {
         w.push_back((0.018f + 0.022f * back) * std::pow(ends, 0.35f) + 0.004f);
         th.push_back((0.016f + 0.014f * back) * std::pow(ends, 0.35f) + 0.003f);
     }
-    addTube(mesh, path, w, th, side, colors, 24);
-    addEllipsoid(mesh, body.child({0, 1.16f, 0.092f}, rotX(-0.3f)), {0, 0, 0}, {0.095f, 0.07f, 0.045f}, green, 32, 12);
-    addEllipsoid(mesh, body.child({0, 1.185f, 0.1f}, rotX(-0.3f)), {0, 0, -0.01f}, {0.055f, 0.035f, 0.035f}, darkGreen, 24,
-                 8);
+    addTube(mesh, path, w, th, side, colors, seg(24));
+    addEllipsoid(mesh, body.child({0, 1.16f, 0.092f}, rotX(-0.3f)), {0, 0, 0}, {0.095f, 0.07f, 0.045f}, green, seg(32), seg(12));
+    addEllipsoid(mesh, body.child({0, 1.185f, 0.1f}, rotX(-0.3f)), {0, 0, -0.01f}, {0.055f, 0.035f, 0.035f}, darkGreen, seg(24), seg(8));
 }
 
 } // namespace
 
-void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const SproutPose& pose) {
+namespace {
+void appendSproutAt(MeshData& mesh, const Xform& body, const SproutPose& pose) {
     const size_t firstIndex = mesh.indices.size();
-    const Xform body{rotY(yaw) * rotX(-pose.lean), feet + Vec3{0, pose.lift, 0}};
     // Head tilted slightly (friendly)
     const Xform head = body.child({0, kHeadBase, -0.006f}, rotZ(0.05f) * rotX(-0.04f));
 
@@ -774,9 +780,9 @@ void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const Sprout
         addArm(mesh, body, sign, pose.arm[side], pose.elbow[side]);
         addLeg(mesh, body, sign, pose.leg[side], pose.knee[side]);
     }
-    addLoft(mesh, head, kHead, toon(kSkinTone, kSkin), 48);
+    addLoft(mesh, head, kHead, toon(kSkinTone, kSkin), seg(48));
     for (int s = -1; s <= 1; s += 2) // ears (mostly under the hair)
-        addEllipsoid(mesh, head, {0.083f * (float)s, 0.098f, 0.014f}, {0.011f, 0.021f, 0.015f}, toon(kSkinTone, kSkin), 16, 8);
+        addEllipsoid(mesh, head, {0.083f * (float)s, 0.098f, 0.014f}, {0.011f, 0.021f, 0.015f}, toon(kSkinTone, kSkin), seg(16), seg(8));
     addHair(mesh, head);
     addHeadband(mesh, head);
 
@@ -788,6 +794,53 @@ void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const Sprout
     const size_t decals = mesh.indices.size();
     addFace(mesh, head);
     orientWinding(mesh, decals);
+}
+} // namespace
+
+void appendSproutModel(MeshData& mesh, const Vec3& feet, float yaw, const SproutPose& pose) {
+    appendSproutAt(mesh, {rotY(yaw) * rotX(-pose.lean), feet + Vec3{0, pose.lift, 0}}, pose);
+}
+
+void appendSproutSeated(MeshData& toon, const Vec3& seat, float yaw, float pitch, float roll, float steer) {
+    // She is the same in every picture except for where the kart is and how far the wheel is turned – and building her
+    // costs several ms (many cross-sections, the outline hull). So she is built once per step of the wheel, coarser
+    // (kSeatedDetail) and in the frame of the seat, and then only turned and moved there. (The meshes live as long as
+    // the program; only the thread that draws uses them.)
+    constexpr int   kSteps = 7;           // turns of the wheel: -0.6 .. 0.6 rad
+    constexpr float kStep = 0.2f;
+    constexpr float kSeatedDetail = 0.4f; // share of the segments (seg)
+    static std::array<MeshData, kSteps> built;
+    const int step = std::clamp((int)std::lround(steer / kStep) + kSteps / 2, 0, kSteps - 1);
+    MeshData& mesh = built[(size_t)step];
+    if (mesh.vertices.empty()) {
+        constexpr Vec3 kHip{0, 0.775f, 0.004f}; // the middle between her hip joints (addLeg)
+        const float wheel = (float)(step - kSteps / 2) * kStep;
+        SproutPose p;
+        for (int side = 0; side < 2; ++side) {
+            // Index 0 = her right side: turning the wheel to the right lowers that hand and raises the other
+            const float turn = (side == 0 ? -0.3f : 0.3f) * wheel;
+            p.leg[side] = 1.42f;          // thighs nearly level, forwards
+            p.knee[side] = 0.42f;         // shins down to the pedals
+            p.arm[side] = 0.95f + turn;   // hands forwards on the wheel
+            p.elbow[side] = 0.35f - turn * 0.5f;
+        }
+        p.lean = -0.22f; // leaning back into the seat; placed so her hips lie on it
+        const Mat3 back = rotX(-p.lean);
+        gDetail = kSeatedDetail;
+        appendSproutAt(mesh, {back, Vec3{} - back * kHip}, p);
+        gDetail = 1.0f;
+    }
+    // Her seat tilted with the kart
+    const Mat3     turn = rotY(yaw) * rotX(pitch) * rotZ(-roll);
+    // (resize, not reserve: that would grow the mesh by exactly this much and copy it every time)
+    const size_t first = toon.vertices.size(), firstIndex = toon.indices.size();
+    toon.vertices.resize(first + mesh.vertices.size());
+    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const Vertex& v = mesh.vertices[i];
+        toon.vertices[first + i] = {seat + turn * v.position, turn * v.normal, v.color};
+    }
+    toon.indices.resize(firstIndex + mesh.indices.size());
+    for (size_t i = 0; i < mesh.indices.size(); ++i) toon.indices[firstIndex + i] = (uint32_t)first + mesh.indices[i];
 }
 
 SproutPose sproutPoseFrom(const PlayerAnimation& a) {

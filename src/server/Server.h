@@ -77,6 +77,7 @@ private:
         // Computer player of a match (setBots): no connection and no save state either, but a player like the humans
         // for the rules – it has values, is in volumes, picks things up, triggers the actions of its character
         bool        bot = false;
+        bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
         double      botActionAt = 0;    // bot: from then on it presses an action of its character again
         bool connected() const { return active && !npc && !bot; } // a human: packets go there, a save state exists
@@ -404,6 +405,7 @@ private:
         return defenseMode() ? styles_.character(c.character).sideRules() : nullptr;
     }
     void        applyStyle(Client& c);           // character and camera into the state; a fixed figure too
+    bool        hasChosen(const Client& c) const; // nothing left to choose (node "Player has chosen a figure")
     // The logic: give a player another character or camera (by the name of the rune; false = no such one)
     bool        setCharacter(Client& c, std::string_view name);
     bool        setCamera(Client& c, std::string_view name);

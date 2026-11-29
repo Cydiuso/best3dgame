@@ -14,6 +14,7 @@
 #include "models/PlayerModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
+#include "rules/SideScroller.h" // kNoFigure
 
 // The other players on the server as this client sees them.
 // Snapshots arrive at ~30 Hz and irregularly. Drawing therefore happens slightly in the past (kInterpolationDelay),
@@ -33,8 +34,9 @@ public:
         int         health, maxHealth; // health points (from the server), 0 = dead
         bool        lying = false;     // lies in bed (head towards yaw)
         float       yaw = 0;
-        bool        vehicle = false;   // looks like a vehicle (figure car): no footsteps
+        bool        vehicle = false;   // looks like a vehicle (figure car or kart): no footsteps
         uint8_t     character = 0;     // number of the character played (PlayStyles)
+        uint8_t     figure = kNoFigure; // PlayerState::figure (a kart is smaller than the car: vehicleRules)
         Vec3        velocity;          // motion in the world at the shown moment (m/s)
     };
 
@@ -73,8 +75,9 @@ public:
     // Figures of the living players (the dead disappear until revival)
     // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)
     // toon: side view – there everyone shows the chosen figure (PlayerState::figure); the sprout goes into this mesh
-    // (cel shading). nullptr = race as saved
-    void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr) const;
+    // (cel shading). nullptr = race as saved. hide: who is left out of the picture (e.g. off the stage of the choice)
+    void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr,
+                      const std::function<bool(const Shown&)>& hide = {}) const;
 
     const std::vector<Shown>&      shown() const { return shown_; }
     // Blows begun since the last call (clears the list)

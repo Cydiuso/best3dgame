@@ -252,11 +252,12 @@ int runGame(const std::vector<std::string>& args) {
             }
         } else if (strcmp(a, "--act") == 0 && i + 1 < argc) { // press action N of the character once per second (tests)
             options.act = atoi(arg(++i));
-        } else if (strcmp(a, "--figure") == 0) { // side view: choose the figure right away (tests)
+        } else if (strcmp(a, "--figure") == 0) { // figure choice: choose right away (tests)
             const std::string_view name = arg(++i);
             if (const std::optional<Race> race = raceFromKey(name)) options.figure = (int)*race;
-            else if (name == "sprout") options.figure = kFigureSprout;
-            else logInfo("Unknown figure \"{}\" - allowed: human, elf, orc, mossling, sprout", name);
+            else if (const uint8_t figure = figureFromKey(name); isFixedFigure(figure)) options.figure = figure;
+            else logInfo("Unknown figure \"{}\" - allowed: human, elf, orc, mossling, sprout, car, kart-human, kart-elf, "
+                         "kart-orc, kart-mossling, kart-sprout", name);
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {

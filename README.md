@@ -338,8 +338,12 @@ pick up and the nexus as the goal. What happens when falling off, picking up or 
 **Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
 more it turns –, Space is the handbrake and lets the car drift; let it go after a good half second of drifting and the
 car gets a kick forward. Top speed, acceleration, steering, grip and the rest are values of the character ("Regeln des
-Fahrens"), the figure "Auto" is a small car in the player's color: it leans with the road, its front wheels steer and
-all four roll. The included project **Rennen** is an arcade race over three laps on a figure-eight track with a bridge
+Fahrens"). Before the start every player chooses a **vehicle**: the car, or a **kart** with one of the five figures
+at the wheel – human, elf, orc, mossling or the sprout (A/D choose, Space or W starts, C changes it later). A kart is
+smaller and nimbler, the car a little faster on the straight and heavier when they collide. Both are in the player's
+color, lean with the road, steer with their front wheels and roll; the driver of a kart sits in it and turns the
+wheel. The race waits until every player has chosen (at most 20 seconds; the others see who they wait for). The
+included project **Rennen** is an arcade race over three laps on a figure-eight track with a bridge
 against **five computer players** (`--defense --project Rennen`, or "Neue Welt" with this project): a countdown, then
 everyone starts; the HUD shows your place, the lap, the time of the last lap, your speed and your item. Drive through
 an **item box** to get one of three items and use it with **F**: *Turbo* (faster for a moment, also on the grass),

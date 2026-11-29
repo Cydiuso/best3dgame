@@ -108,24 +108,59 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
 }
 
 std::string_view figureKey(uint8_t figure) {
+    static constexpr std::string_view kKartKeys[kSideFigures] = {"kart-human", "kart-elf", "kart-orc", "kart-mossling",
+                                                                 "kart-sprout"};
     if (figure == kFigureChoice) return "choice";
     if (figure == kFigureCar) return "car";
+    if (isKart(figure)) return kKartKeys[kartDriver(figure)];
     return figure < kSideFigures ? kFigureKeys[figure] : "race";
 }
 
 uint8_t figureFromKey(std::string_view key) {
     if (key == "choice") return kFigureChoice;
     if (key == "car") return kFigureCar;
-    for (uint8_t i = 0; i < kSideFigures; ++i)
+    for (uint8_t i = 0; i < kSideFigures; ++i) {
         if (key == kFigureKeys[i]) return i;
+        if (key.starts_with("kart-") && key.substr(5) == kFigureKeys[i]) return (uint8_t)(kFigureKart + i);
+    }
     return kNoFigure;
 }
 
 const char* figureName(uint8_t figure) {
     if (figure == kFigureChoice) return trKey("Chosen by the player");
     if (figure == kFigureCar) return trKey("Car");
+    if (isKart(figure)) return trKey("Kart");
     if (figure < kSideFigures) return sideCharacter(figure).name;
     return trKey("Look of the race");
+}
+
+std::span<const uint8_t> figureChoices(const CharacterStyle& character) {
+    static constexpr uint8_t kSide[] = {0, 1, 2, 3, 4};
+    static constexpr uint8_t kDrive[] = {kFigureCar,      kFigureKart + 0, kFigureKart + 1,
+                                         kFigureKart + 2, kFigureKart + 3, kFigureKart + 4};
+    if (character.figure != kFigureChoice) return {};
+    if (character.movement == Movement::Drive) return kDrive;
+    return kSide; // (free movement too: the figure is the look)
+}
+
+uint8_t defaultFigure(const CharacterStyle& character) {
+    if (character.figure != kFigureChoice) return character.figure;
+    return character.movement == Movement::Drive ? kFigureCar : kNoFigure;
+}
+
+DriveRules vehicleRules(const DriveRules& rules, uint8_t figure) {
+    if (!isKart(figure)) return rules;
+    DriveRules kart = rules;
+    // Its body: about 1.5 x 2.6 m (models/PlayerModel appendKartModel) – as a share of the car of the rune, so a
+    // project that makes its cars larger gets larger karts too
+    kart.bodyRadius = rules.bodyRadius * 0.8f;
+    kart.bodyLength = rules.bodyLength * 0.63f;
+    kart.mass = rules.mass * 0.7f; // (shoved further by a car)
+    kart.topSpeed = rules.topSpeed * 0.96f;
+    kart.acceleration = rules.acceleration * 1.12f;
+    kart.steering = rules.steering * 1.12f;
+    kart.grip = rules.grip * 1.1f;
+    return kart;
 }
 
 std::string_view movementKey(Movement movement) {

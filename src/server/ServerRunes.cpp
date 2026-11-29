@@ -256,7 +256,9 @@ void Server::updateProjectiles(double now) {
                 for (size_t id = 0; id < clients_.size() && wantsProjectileHit_ && !ended; ++id) {
                     const Client& c = clients_[id];
                     if (!c.active || c.npc || (int)id == p.player || !c.life.alive()) continue;
-                    const DriveRules* drive = styles_.character(c.character).driveRules();
+                    const DriveRules* driving = styles_.character(c.character).driveRules();
+                    const DriveRules  vehicle = driving ? vehicleRules(*driving, c.state.figure) : DriveRules{};
+                    const DriveRules* drive = driving ? &vehicle : nullptr;
                     const float away = // m from the figure, or from the body of a vehicle
                         drive ? outlineDistance(vehicleOutline(c.state.feet, c.state.yaw, drive->bodyRadius, drive->bodyLength), at.x, at.z)
                               : std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) - kPlayerRadius;
@@ -474,10 +476,11 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         if (const Client* c = player(in[0]); c && c->life.alive()) {
             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
             const Vec3 direction{sy * cp, sp, -cy * cp};
-            if (const DriveRules* drive = styles_.character(c->character).driveRules()) {
+            if (const DriveRules* driving = styles_.character(c->character).driveRules()) {
                 // From a vehicle: out of its front, along the ground (it has no eyes and does not look up or down)
+                const DriveRules drive = vehicleRules(*driving, c->state.figure);
                 const Vec3 ahead{sy, 0, -cy};
-                const float nose = std::max(drive->bodyLength * 0.5f, drive->bodyRadius); // m from its middle
+                const float nose = std::max(drive.bodyLength * 0.5f, drive.bodyRadius); // m from its middle
                 shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (nose + 0.6f), ahead,
                       finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
                 if (!projectiles_.empty()) projectiles_.back().grounded = true;
@@ -498,6 +501,18 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         break;
     case LogicFn::SetBots: setBots((int)finite(in[0], 0.0, (double)kMaxBots), text(in[1]), now, finite(in[2], 0.3, 1.5)); break;
     case LogicFn::BotCount: out[0] = botCount(); break;
+    case LogicFn::HasChosen:
+        out[0] = 0;
+        if (const Client* c = player(in[0])) out[0] = hasChosen(*c) ? 1 : 0;
+        break;
+    case LogicFn::AllChosen: {
+        int waiting = 0;
+        for (const Client& c : clients_)
+            if (c.active && !hasChosen(c)) ++waiting;
+        out[0] = waiting == 0 ? 1 : 0;
+        out[1] = waiting;
+        break;
+    }
     case LogicFn::IsBot:
         out[0] = 0;
         if (const Client* c = player(in[0])) out[0] = c->bot ? 1 : 0;

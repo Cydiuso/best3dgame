@@ -158,7 +158,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
         }
 
         r.animation.update(r.current, frameTime);
-        if (r.current.figure == kFigureCar) {
+        if (isVehicleFigure(r.current.figure)) {
             float below[4];
             for (int wheel = 0; wheel < 4; ++wheel)
                 below[wheel] = ground ? ground(carWheelSpot(r.current, wheel)) : r.current.feet.y;
@@ -177,16 +177,18 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
             .lying = r.current.lying,
             .yaw = r.current.yaw,
-            .vehicle = r.current.figure == kFigureCar,
+            .vehicle = isVehicleFigure(r.current.figure),
             .character = r.current.character,
+            .figure = r.current.figure,
             .velocity = worldVelocity(r.current),
         });
     }
 }
 
-void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon) const {
+void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon,
+                                 const std::function<bool(const Shown&)>& hide) const {
     for (const Shown& s : shown_) {
-        if (s.health <= 0) continue;
+        if (s.health <= 0 || (hide && hide(s))) continue;
         const Remote& r = remotes_.at(s.id);
         const PlayerInfo* info = findInfo(roster_, s.id);
         Vec3 flame;
@@ -197,8 +199,12 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             appendSproutFigure(*toon, r.current.feet, r.current.yaw, r.animation);
             continue;
         }
-        if (figure == kFigureCar) { // a vehicle (movement Drive)
-            appendCarModel(mesh, r.current.feet, r.current.yaw, s.color, r.car);
+        if (isVehicleFigure(figure)) { // a vehicle (movement Drive): the car, or a kart with its driver
+            PlayerPose driver;
+            driver.shirtColor = s.color;
+            driver.look = info ? info->color : s.id;
+            driver.animation = r.animation;
+            appendVehicleModel(mesh, toon, figure, r.current.feet, r.current.yaw, s.color, r.car, driver);
             if (r.flash > 0) modelkit::flashVertices(mesh, first);
             continue;
         }

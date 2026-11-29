@@ -9,7 +9,9 @@ comment frame of its own. Rebuild the program afterwards (the project is embedde
 
 What the rules do (nothing of it is racing code in the engine – only its building blocks):
 
-  - A race: countdown (phase "Start", the cars are held), then the phase "Rennen". LAPS laps over the checkpoints
+  - A race: first every human chooses their vehicle (phase "Wahl", at most CHOICE_MAX s; the value "Wartet" tells
+    the HUD how many are still choosing), then the countdown (phase "Start"; the cars are held in both), then the
+    phase "Rennen". LAPS laps over the checkpoints
     CP1..CP4 and "Ziel" in order. Who finishes is named; some seconds after the first one the next race begins.
   - Computer players (node "Set computer players"): BOTS of them join when the first human does.
   - The place: four times per second every player's way driven (lap + share of the road) becomes the value
@@ -22,6 +24,7 @@ import os
 LAPS = 3
 BOTS = 5
 COUNTDOWN = 4      # s the cars are held before the start
+CHOICE_MAX = 20    # s the others wait at most for a player who is still choosing a vehicle
 AFTER_FIRST = 20   # s after the first car finished until the next race begins
 POWER_BOOST, POWER_SPIN, POWER_HOLD, POWER_SHIELD = 2, 3, 4, 5
 
@@ -94,9 +97,9 @@ frame("Neue Partie", 20, y - 40, 3 * COL, 150, 2)
 start = node("event.match_start", 40, y)
 flow(start, node("flow.trigger", 40 + COL, y, name="Neues Rennen"))
 
-section("A race begins: computer players, everyone to the start and held, the countdown runs")
+section("A race begins: computer players, everyone to the start and held; the countdown once all have chosen")
 y = 260
-frame("Neues Rennen: alle an den Start, Countdown", 20, y - 40, 11 * COL, 300, 4)
+frame("Neues Rennen: alle an den Start, warten auf die Fahrzeugwahl", 20, y - 40, 11 * COL, 300, 4)
 begin = node("event.custom", 40, y, name="Neues Rennen")
 bots = node("match.set_bots", 40 + COL, y, count=BOTS, character="Auto")
 finished = node("variable.set", 40 + 2 * COL, y, variable="Im Ziel", value=0)
@@ -113,9 +116,49 @@ flow(each, to_start, "loop")
 last = chain(to_start, take, hold)
 for k, (name, value) in enumerate((("Runde", 1), ("Checkpoint", 0), ("Item", 0), ("Ziel", 0))):
     last = flow(last, set_value(x + (3 + k) * COL, y, each, name, value))
-phase = node("match.set_phase", 40 + 4 * COL, y + 150, phase="Start", duration=COUNTDOWN)
+phase = node("match.set_phase", 40 + 4 * COL, y + 150, phase="Wahl", duration=CHOICE_MAX)
 flow(each, phase, "done")
-flow(phase, node("flow.start_timer", 40 + 5 * COL, y + 150, name="Platz", seconds=0.25, repeat=1))
+timer = flow(phase, node("flow.start_timer", 40 + 5 * COL, y + 150, name="Platz", seconds=0.25, repeat=1))
+flow(timer, node("flow.trigger", 40 + 6 * COL, y + 150, name="Wahl prüfen"))
+
+# Right of it: the choice of the vehicles and the countdown
+X = 40 + 12 * COL
+section("Who is still choosing: everyone learns it (value \"Wartet\" for the HUD); all have chosen - the countdown")
+y = 260
+frame("Wahl prüfen: wie viele wählen noch? Alle fertig: Countdown", X - 20, y - 40, 6 * COL, 300, 2)
+check = node("event.custom", X, y, name="Wahl prüfen")
+all_chosen = node("match.all_chosen", X + COL, y + ROW)
+each = node("flow.for_each_player", X + COL, y)
+flow(check, each)
+tell = set_value(X + 2 * COL, y, each, "Wartet", source=(all_chosen, "waiting"))
+flow(each, tell, "loop")
+branch = node("flow.branch", X + 2 * COL, y + 150)
+data(all_chosen, "result", branch, "condition")
+flow(each, branch, "done")
+flow(branch, node("flow.trigger", X + 3 * COL, y + 150, name="Countdown"), "true")
+
+section("A player confirmed a vehicle while the others wait: check again; the time for the choice is up: start anyway")
+y = 640
+frame("Fahrzeug gewählt / Zeit zum Wählen um", X - 20, y - 40, 6 * COL, 330, 2)
+chose = node("event.figure_chosen", X, y)
+phase = node("match.phase", X, y + ROW)
+choosing = node("match.phase_is", X + COL, y + ROW, **{"is": "Wahl"})
+data(phase, "phase", choosing, "phase")
+branch = node("flow.branch", X + COL, y)
+data(choosing, "result", branch, "condition")
+flow(chose, branch)
+flow(branch, node("flow.trigger", X + 2 * COL, y, name="Wahl prüfen"), "true")
+late = node("event.phase_time_up", X, y + 220, phase="Wahl")
+flow(late, node("flow.trigger", X + COL, y + 220, name="Countdown"))
+
+section("The countdown: nobody waits any more, the cars stay held for COUNTDOWN s")
+y = 1060
+frame("Countdown", X - 20, y - 40, 5 * COL, 200, 3)
+countdown = node("event.custom", X, y, name="Countdown")
+each = node("flow.for_each_player", X + COL, y)
+flow(countdown, each)
+flow(each, set_value(X + 2 * COL, y, each, "Wartet", 0), "loop")
+flow(each, node("match.set_phase", X + 2 * COL, y + 120, phase="Start", duration=COUNTDOWN), "done")
 
 section("The countdown is over: the phase of the race, the cars are free, the clocks start")
 y = 640
@@ -132,7 +175,8 @@ a = flow(free, set_value(40 + 4 * COL, y, each, "Rundenstart", source=(now, "sec
 flow(a, set_value(40 + 5 * COL, y, each, "Rennstart", source=(now, "seconds")))
 
 # ------------------------------------------------------------------------------------------------------ player joins
-section("A player joins: start values; the first human starts a race, during a countdown they are held too")
+section("A player joins: start values; the first human starts a race, while the others choose or count down they are "
+        "held too (and the others wait for their choice)")
 y = 980
 frame("Spieler kommt dazu", 20, y - 40, 11 * COL, 330, 5)
 joined = node("event.player_joined", 40, y)
@@ -156,16 +200,26 @@ branch = node("flow.branch", 40 + 7 * COL, y)
 data(first, "result", branch, "condition")
 flow(last, branch)
 flow(branch, node("flow.trigger", 40 + 8 * COL, y, name="Neues Rennen"), "true")
-# ... otherwise: whoever joins during the countdown waits with the others
+# ... otherwise: whoever joins during the choice or the countdown waits with the others
 phase = node("match.phase", 40 + 8 * COL, y + 2 * ROW)
-waiting = node("match.phase_is", 40 + 9 * COL, y + 2 * ROW, **{"is": "Start"})
-data(phase, "phase", waiting, "phase")
+counting = node("match.phase_is", 40 + 9 * COL, y + 2 * ROW, **{"is": "Start"})
+data(phase, "phase", counting, "phase")
+choosing = node("match.phase_is", 40 + 9 * COL, y + 3 * ROW, **{"is": "Wahl"})
+data(phase, "phase", choosing, "phase")
+either = node("compare.or", 40 + 10 * COL, y + 2 * ROW)
+data(counting, "result", either, "a")
+data(choosing, "result", either, "b")
 branch2 = node("flow.branch", 40 + 9 * COL, y + ROW)
-data(waiting, "result", branch2, "condition")
+data(either, "result", branch2, "condition")
 flow(branch, branch2, "false")
 hold = node("player.give_power", 40 + 10 * COL, y + ROW, power=POWER_HOLD, seconds=0)
 data(joined, "player", hold, "player")
 flow(branch2, hold, "true")
+# ... and while the others choose, they wait for this one too
+branch3 = node("flow.branch", 40 + 11 * COL, y + ROW)
+data(choosing, "result", branch3, "condition")
+flow(hold, branch3)
+flow(branch3, node("flow.trigger", 40 + 12 * COL, y + ROW, name="Wahl prüfen"), "true")
 
 # ------------------------------------------------------------------------------------------------------- checkpoints
 y = 1400
@@ -440,20 +494,37 @@ for k, (words, color) in enumerate((("[F] Turbo", "#FFB040"), ("[F] Rakete", "#F
     flow(branch, ground, "true")
     flow(ground, hud_text(40 + 5 * COL, row, words, 26, 22, 1, 1.5, color))
 
-section("In the middle: the countdown before the start, and the place once the car has finished")
+section("In the middle: the countdown before the start (or who the others wait for), and the place at the finish")
 y = 1360
-frame("Mitte: Countdown und Zieleinlauf", 20, y - 40, 6 * COL, 420, 1)
+frame("Mitte: Warten auf die Wahl, Countdown und Zieleinlauf", 20, y - 40, 7 * COL, 560, 1)
 middle = node("flow.sequence", 40 + COL, y)
 flow(parts, middle, "then3")
 match = node("hud.match", 40 + COL, y + 170)
-counting = node("compare.greater", 40 + 2 * COL, y + 170, b=0)
-data(match, "seconds", counting, "a")
-up = node("math.ceil", 40 + 3 * COL, y + 170)
+waiting = hud_value(40 + COL, y + 280, "Wartet")
+nobody = node("compare.equal", 40 + 2 * COL, y + 280, b=0)
+data(waiting, "value", nobody, "a")
+ticking = node("compare.greater", 40 + 2 * COL, y + 170, b=0)
+data(match, "seconds", ticking, "a")
+counting = node("compare.and", 40 + 3 * COL, y + 170)
+data(ticking, "result", counting, "a")
+data(nobody, "result", counting, "b")
+up = node("math.ceil", 40 + 3 * COL, y + 280)
 data(match, "seconds", up, "number")
 branch = node("flow.branch", 40 + 2 * COL, y)
 data(counting, "result", branch, "condition")
 flow(middle, branch, "then1")
 flow(branch, hud_text(40 + 3 * COL, y, "{}", 0, -90, 5, 7.0, "#F2D8A0", (up, "result")), "true")
+# Somebody still chooses their vehicle: how many, and how long the others wait at most
+choosing = node("compare.greater", 40 + 5 * COL, y + 390, b=0)
+data(waiting, "value", choosing, "a")
+branch = node("flow.branch", 40 + 4 * COL, y + 390)
+data(choosing, "result", branch, "condition")
+flow(middle, branch, "then3")
+shade = flow(branch, node("hud.box", 40 + 5 * COL, y + 390, x=0, y=-80, width=400, height=62, anchor=5, color="#101418",
+                          opacity=0.7), "true")
+told = flow(shade, hud_text(40 + 5 * COL, y + 470, "Warte auf die Fahrzeugwahl: {}", 0, -92, 5, 1.8, "#F2D8A0",
+                            (waiting, "value")))
+flow(told, hud_text(40 + 6 * COL, y + 470, "Start spätestens in {} s", 0, -60, 5, 1.2, "#C8C0B0", (up, "result")))
 done = hud_value(40 + 2 * COL, y + 290, "Ziel")
 arrived = node("compare.greater", 40 + 3 * COL, y + 290, b=0)
 data(done, "value", arrived, "a")
@@ -464,7 +535,8 @@ flow(branch, hud_text(40 + 5 * COL, y + 200, "Im Ziel: Platz {}", 0, -90, 5, 3.0
 
 write("Hud", """# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
-# the item at the bottom left, the speed at the bottom right, the countdown and the place at the finish in the middle
+# the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
+# at the finish in the middle
 rune 1 hud
 builtin 0
 """)

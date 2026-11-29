@@ -320,7 +320,9 @@ client runs away from the server and the prediction gets corrected. The output n
 height ..., powers, picked up", the server "... jumped on a Wurzelwicht", "Chat: ... Ziel erreicht!" (text of the example project).
 Check falling off: `B3DAI 1 teleport 0 -53 0` (into the pit) puts the figure back at the start via the rule.
 Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
-(or --race); with `--ui` it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms).
+(or --race; a driving character: `--figure car|kart-human|kart-elf|kart-orc|kart-mossling|kart-sprout`); with `--ui`
+it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms; W/Space confirm too, so `--hold w`
+closes it at once).
 The output names "Figure chosen: ...", the server "... now plays as ...".
 Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE` (or a character rune
@@ -391,22 +393,35 @@ racing code in the engine – only building blocks any project can use: the char
 acceleration, steering, grip, drift_grip, wall_bounce, body_radius, body_length, boost_speed, boost_push, drift_boost
 ...; W/S gas
 and brake, A/D steer, Space handbrake – drifting for kDriftChargeTicks and letting go gives a kick forward –; the
-heading is part of the state, the mouse does not steer), the action "Einsatz" (F) and the figure "car" (kFigureCar,
-models/PlayerModel appendCarModel + CarLook; no footsteps). The camera "Verfolger" is a graph: its heading turns after
-the car softly, the view angle widens with the speed, it shakes on the signal "treffer". The rune GameMode: a countdown
-(phase "Start", the cars held by the power "hold"), then the phase "Rennen"; laps over the volumes CP1..CP4 and "Ziel"
+heading is part of the state, the mouse does not steer), the action "Einsatz" (F) and "figure choice": at the start
+every player chooses the car (kFigureCar) or a kart with one of the five figures at the wheel (kFigureKart + figure,
+rules/SideScroller.h; the sprout too) – a row of the six on a stage behind the own place, the camera in front of it
+(Game::choiceStage, choiceCamera; the other players leave the stage while it is open, kChoiceStage); C changes it
+later, the computer players choose at random (Server::setBots). A kart drives by rules/PlayStyle.h vehicleRules: a
+smaller body (its outline fits the model), lighter, a little slower on the straight, quicker off the line and around
+bends – everything that asks for the body or the handling of a vehicle asks there with PlayerState::figure (driveStep,
+the other vehicles on server and client, pickups, projectiles, loose objects). Look: models/PlayerModel
+appendVehicleModel (appendCarModel, a kart of boxes with the driver seated – PlayerPose::seated, or the sprout:
+SproutModel appendSproutSeated) + CarLook; no footsteps. The camera "Verfolger" is a graph: its heading turns after
+the car softly, the view angle widens with the speed, it shakes on the signal "treffer". The rune GameMode: first the
+phase "Wahl" – everyone waits until every human has chosen a vehicle (event "Player chose a figure", node "All players
+have chosen a figure"; at most 20 s; the value "Wartet" = how many still choose, the HUD shows it instead of the
+countdown) –, then a countdown (phase "Start"; in both the cars are held by the power "hold"), then the phase
+"Rennen"; laps over the volumes CP1..CP4 and "Ziel"
 in order; four times per second every player's way driven (lap + "Way along the road") becomes the value
 "Fortschritt" and the rank by it the value "Platz"; an item box gives one of three items (value "Item": 1 boost,
 2 rocket = a projectile that spins out the car it hits, 3 shield against one rocket), boost strips on the road
 (volumes "Turbo N"); who finishes is named, 20 s after the first one the next race begins. Five computer players join
-with the first human (node "Set computer players"). The HUD rune shows place, lap, lap time, item, speed and the
+with the first human (node "Set computer players"). Test of the waiting: `--ui "wait 500; key space"` keeps a second client
+choosing for ~8 s (wait counts frames; Start-Process needs the argument in quotes) – `logic` names the phase "Wahl" and
+`bots` speeds 0 until then. The HUD rune shows place, lap, lap time, item, speed and the
 countdown instead of the built-in HUD. The track is written by `python tools/race_track.py` (a road with 28 points as
 a closed loop, a bridge over the crossing, volumes, eight start places = the grid in the order of the players, item
 boxes, boost strips, a slalom of cones, a pyramid of crates, trees, a gantry at the start), the runes GameMode, Hud and
 Verfolger by `python tools/race_rules.py` (rebuild afterwards, scene and project are embedded). The game alone starts
 the same race (the server inside the game keeps slots for computer players beyond its one human).
 Test: `--hold w` drives straight ahead; the computer players show whether a lap works – `bots` names where each one
-is, `state` speed and powers of everyone, `value ID` the values of a player. Items by the server API: `value 0 Item 2`
+is and what it drives (figure), `state` speed, powers and figure of everyone, `value ID` the values of a player. Items by the server API: `value 0 Item 2`
 then `action 0 Einsatz` (a rocket; at the start the player in the place behind – ID 2 – hits ID 0 with it: `state`
 then shows the powers 12 = hold + spin), `power ID NUMBER [SECONDS]` gives a power directly, `pickups` lists the boxes.
 ```sh
@@ -677,7 +692,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                right in front). So far they drive (rules/DriveAi.h) and stand with any other character; they leave
                with the last human. More nodes for such matches: "Rank of the player" (by a value among all players),
                "Way along the road" (share of the road of the map: a lap), "Speed of the player", "Player has the
-               power" / "Take power", "Player is a computer player", "Message about a player" ({name}); for HUD and
+               power" / "Take power", "Player is a computer player", "Message about a player" ({name}), the figure
+               choice: event "Player chose a figure" (Client::chosen, set by the action ChooseFigure – also the same
+               figure again), "Player has chosen a figure" and "All players have chosen a figure" (+ how many still
+               choose; computer players and characters without a choice count as chosen: Server::hasChosen); for HUD and
                camera runes "Own movement" (a speedometer) and "Own power" / "Figure has the power". World: time of day,
                clock, clouds, wind, events day/night begins, "Play sound" (SignalMsg::Kind::Sound, GameAudio::named:
                the built-in sounds by file name; no music and no sounds of a project yet).
@@ -708,7 +726,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                collides with the others where they are on the server now – and shows them there: RemotePlayers
                moves a vehicle on from its interpolated state by its motion and turning over 100 ms + ping
                (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
-               figure (also kFigureCar), factors on
+               figure (also kFigureCar and the karts kFigureKart + driver: vehicleRules), factors on
                speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
                PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
@@ -1225,7 +1243,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                button in the options. 128² into the image atlas of the interface (HudRenderer binding 1, Renderer::uploadUiImages,
                Overlay::image: u from 2 = image atlas); a test run with --screenshot writes it as FILE.thumbnails.bmp.
                Game and editor share everything except main (CMake library b3d_client)
-src/models/    PlayerModel/TreeModels (procedural meshes; the car: appendCarModel with a CarLook per vehicle – it
+src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicleModel – the car, or a kart with its
+               driver sitting at the wheel (PlayerPose::seated: pelvis on the seat, tilted with the kart, hands on the
+               wheel turned by the steering; the sprout: SproutModel appendSproutSeated – built once per step of the
+               wheel at 40 % of her segments, SproutModel gDetail/seg, then only moved: ~0.4-0.8 ms per sprout kart in
+               the picture instead of 7-20 ms) – with a CarLook per vehicle: it
                leans by the ground under its four wheels (Game::standingAt at carWheelSpot: up a ramp, across a
                slope), out of a bend and with gas and brake, the front wheels turn into the bend and against a slide,
                all wheels roll, flames at the back with a boost, a ring of lights with a shield; computed per frame on

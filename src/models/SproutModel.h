@@ -31,3 +31,7 @@ SproutPose sproutPoseFrom(const PlayerAnimation& animation);
 // As a player figure (side view): rebuilt every frame in the pose of the animation (many cross-sections – costs some
 // CPU per sprout in the picture)
 void appendSproutFigure(MeshData& toon, const Vec3& feet, float yaw, const PlayerAnimation& animation);
+
+// At the wheel of a kart: the middle of her hips on the seat, tilted with the kart (pitch nose up, roll right side
+// down), legs stretched forwards, hands on the wheel turned by steer (radians)
+void appendSproutSeated(MeshData& toon, const Vec3& seat, float yaw, float pitch, float roll, float steer);

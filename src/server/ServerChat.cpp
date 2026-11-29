@@ -172,10 +172,10 @@ std::string Server::adminStateJson() const {
         if (!c.active) continue;
         players += std::format(
             "{}{{\"id\":{},\"name\":{},\"npc\":{},\"bot\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
-            "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{}}}",
+            "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{},\"figure\":{}}}",
             players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false", c.bot ? "true" : "false",
             jsonString(factionDef(c.faction).key), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
-            c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers);
+            c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)));
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
                                      jsonString(defenseMode() ? "defense" : "free"),
@@ -690,10 +690,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (size_t i = 0; i < s.clients_.size(); ++i) {
                  const Client& c = s.clients_[i];
                  if (!c.active || !c.bot) continue;
-                 list += std::format("{}{{\"id\":{},\"name\":{},\"character\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
-                                     "\"speed\":{:.1f},\"powers\":{}}}",
+                 list += std::format("{}{{\"id\":{},\"name\":{},\"character\":{},\"figure\":{},\"x\":{:.1f},\"y\":{:.1f},"
+                                     "\"z\":{:.1f},\"speed\":{:.1f},\"powers\":{}}}",
                                      list.empty() ? "" : ",", i, jsonString(c.name), jsonString(s.styles_.character(c.character).name),
-                                     c.state.feet.x, c.state.feet.y, c.state.feet.z, c.state.velForward, c.state.powers);
+                                     jsonString(figureKey(c.state.figure)), c.state.feet.x, c.state.feet.y, c.state.feet.z,
+                                     c.state.velForward, c.state.powers);
              }
              return ok(std::format("\"bots\":[{}]", list));
          }},

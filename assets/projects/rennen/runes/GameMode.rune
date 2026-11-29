@@ -8,17 +8,20 @@
 rune 1
 variable "Im Ziel" number 0
 comment 1 20 20 810 150 2 "Neue Partie"
-comment 2 20 220 2970 300 4 "Neues Rennen: alle an den Start, Countdown"
-comment 3 20 600 1890 270 3 "Start: Countdown vorbei"
-comment 4 20 940 2970 330 5 "Spieler kommt dazu"
-comment 5 20 1360 1350 820 6 "Checkpoints: nur in der Reihenfolge CP1 .. CP4"
-comment 6 20 2260 3780 480 1 "Ziellinie: Runde zählt, nach der letzten Runde im Ziel"
-comment 7 20 2820 810 150 2 "Rennende"
-comment 8 20 3060 2970 560 7 "Platzierung: Fortschritt = Runde + Anteil der Strecke, Platz = Rang danach"
-comment 9 20 3720 1620 270 8 "Itembox: ein Item, wenn man keins hat"
-comment 10 20 4060 1890 520 8 "Einsatz: Turbo, Rakete oder Schild"
-comment 11 20 4660 1620 270 1 "Rakete trifft"
-comment 12 20 5000 810 300 3 "Turbostreifen"
+comment 2 20 220 2970 300 4 "Neues Rennen: alle an den Start, warten auf die Fahrzeugwahl"
+comment 3 3260 220 1620 300 2 "Wahl prüfen: wie viele wählen noch? Alle fertig: Countdown"
+comment 4 3260 600 1620 330 2 "Fahrzeug gewählt / Zeit zum Wählen um"
+comment 5 3260 1020 1350 200 3 "Countdown"
+comment 6 20 600 1890 270 3 "Start: Countdown vorbei"
+comment 7 20 940 2970 330 5 "Spieler kommt dazu"
+comment 8 20 1360 1350 820 6 "Checkpoints: nur in der Reihenfolge CP1 .. CP4"
+comment 9 20 2260 3780 480 1 "Ziellinie: Runde zählt, nach der letzten Runde im Ziel"
+comment 10 20 2820 810 150 2 "Rennende"
+comment 11 20 3060 2970 560 7 "Platzierung: Fortschritt = Runde + Anteil der Strecke, Platz = Rang danach"
+comment 12 20 3720 1620 270 8 "Itembox: ein Item, wenn man keins hat"
+comment 13 20 4060 1890 520 8 "Einsatz: Turbo, Rakete oder Schild"
+comment 14 20 4660 1620 270 1 "Rakete trifft"
+comment 15 20 5000 810 300 3 "Turbostreifen"
 
 # --- New match: the first race ---
 node 1 event.match_start 40 60
@@ -26,7 +29,7 @@ node 2 flow.trigger 310 60
 value 2 "name" "Neues Rennen"
 flow 1 "out" 2
 
-# --- A race begins: computer players, everyone to the start and held, the countdown runs ---
+# --- A race begins: computer players, everyone to the start and held; the countdown once all have chosen ---
 node 3 event.custom 40 260
 value 3 "name" "Neues Rennen"
 node 4 match.set_bots 310 260
@@ -70,463 +73,529 @@ value 13 "value" 0
 data 6 "player" 13 "player"
 flow 12 "out" 13
 node 14 match.set_phase 1120 410
-value 14 "phase" "Start"
-value 14 "duration" 4
+value 14 "phase" "Wahl"
+value 14 "duration" 20
 flow 6 "done" 14
 node 15 flow.start_timer 1390 410
 value 15 "name" "Platz"
 value 15 "seconds" 0.25
 value 15 "repeat" 1
 flow 14 "out" 15
+node 16 flow.trigger 1660 410
+value 16 "name" "Wahl prüfen"
+flow 15 "out" 16
+
+# --- Who is still choosing: everyone learns it (value "Wartet" for the HUD); all have chosen - the countdown ---
+node 17 event.custom 3280 260
+value 17 "name" "Wahl prüfen"
+node 18 match.all_chosen 3550 370
+node 19 flow.for_each_player 3550 260
+flow 17 "out" 19
+node 20 player.set_value 3820 260
+value 20 "name" "Wartet"
+data 19 "player" 20 "player"
+data 18 "waiting" 20 "value"
+flow 19 "loop" 20
+node 21 flow.branch 3820 410
+data 18 "result" 21 "condition"
+flow 19 "done" 21
+node 22 flow.trigger 4090 410
+value 22 "name" "Countdown"
+flow 21 "true" 22
+
+# --- A player confirmed a vehicle while the others wait: check again; the time for the choice is up: start anyway ---
+node 23 event.figure_chosen 3280 640
+node 24 match.phase 3280 750
+node 25 match.phase_is 3550 750
+value 25 "is" "Wahl"
+data 24 "phase" 25 "phase"
+node 26 flow.branch 3550 640
+data 25 "result" 26 "condition"
+flow 23 "out" 26
+node 27 flow.trigger 3820 640
+value 27 "name" "Wahl prüfen"
+flow 26 "true" 27
+node 28 event.phase_time_up 3280 860
+value 28 "phase" "Wahl"
+node 29 flow.trigger 3550 860
+value 29 "name" "Countdown"
+flow 28 "out" 29
+
+# --- The countdown: nobody waits any more, the cars stay held for COUNTDOWN s ---
+node 30 event.custom 3280 1060
+value 30 "name" "Countdown"
+node 31 flow.for_each_player 3550 1060
+flow 30 "out" 31
+node 32 player.set_value 3820 1060
+value 32 "name" "Wartet"
+value 32 "value" 0
+data 31 "player" 32 "player"
+flow 31 "loop" 32
+node 33 match.set_phase 3820 1180
+value 33 "phase" "Start"
+value 33 "duration" 4
+flow 31 "done" 33
 
 # --- The countdown is over: the phase of the race, the cars are free, the clocks start ---
-node 16 event.phase_time_up 40 640
-value 16 "phase" "Start"
-node 17 match.set_phase 310 640
-value 17 "phase" "Rennen"
-value 17 "duration" -1
-node 18 flow.for_each_player 580 640
-flow 16 "out" 17
-flow 17 "out" 18
-node 19 match.time 850 750
-node 20 player.take_power 850 640
-value 20 "power" 4
-data 18 "player" 20 "player"
-flow 18 "loop" 20
-node 21 player.set_value 1120 640
-value 21 "name" "Rundenstart"
-data 18 "player" 21 "player"
-data 19 "seconds" 21 "value"
-flow 20 "out" 21
-node 22 player.set_value 1390 640
-value 22 "name" "Rennstart"
-data 18 "player" 22 "player"
-data 19 "seconds" 22 "value"
-flow 21 "out" 22
+node 34 event.phase_time_up 40 640
+value 34 "phase" "Start"
+node 35 match.set_phase 310 640
+value 35 "phase" "Rennen"
+value 35 "duration" -1
+node 36 flow.for_each_player 580 640
+flow 34 "out" 35
+flow 35 "out" 36
+node 37 match.time 850 750
+node 38 player.take_power 850 640
+value 38 "power" 4
+data 36 "player" 38 "player"
+flow 36 "loop" 38
+node 39 player.set_value 1120 640
+value 39 "name" "Rundenstart"
+data 36 "player" 39 "player"
+data 37 "seconds" 39 "value"
+flow 38 "out" 39
+node 40 player.set_value 1390 640
+value 40 "name" "Rennstart"
+data 36 "player" 40 "player"
+data 37 "seconds" 40 "value"
+flow 39 "out" 40
 
-# --- A player joins: start values; the first human starts a race, during a countdown they are held too ---
-node 23 event.player_joined 40 980
-node 24 match.time 40 1200
-node 25 player.set_value 310 980
-value 25 "name" "Runde"
-value 25 "value" 1
-data 23 "player" 25 "player"
-flow 23 "out" 25
-node 26 player.set_value 580 980
-value 26 "name" "Checkpoint"
-value 26 "value" 0
-data 23 "player" 26 "player"
-flow 25 "out" 26
-node 27 player.set_value 850 980
-value 27 "name" "Item"
-value 27 "value" 0
-data 23 "player" 27 "player"
-flow 26 "out" 27
-node 28 player.set_value 1120 980
-value 28 "name" "Ziel"
-value 28 "value" 0
-data 23 "player" 28 "player"
-flow 27 "out" 28
-node 29 player.set_value 1390 980
-value 29 "name" "Rundenstart"
-data 23 "player" 29 "player"
-data 24 "seconds" 29 "value"
-flow 28 "out" 29
-node 30 player.is_bot 1390 1090
-data 23 "player" 30 "player"
-node 31 compare.not 1660 1090
-data 30 "result" 31 "a"
-node 32 player.count 1390 1200
-node 33 compare.equal 1660 1200
-value 33 "b" 1
-data 32 "count" 33 "a"
-node 34 compare.and 1930 1090
-data 31 "result" 34 "a"
-data 33 "result" 34 "b"
-node 35 flow.branch 1930 980
-data 34 "result" 35 "condition"
-flow 29 "out" 35
-node 36 flow.trigger 2200 980
-value 36 "name" "Neues Rennen"
-flow 35 "true" 36
-node 37 match.phase 2200 1200
-node 38 match.phase_is 2470 1200
-value 38 "is" "Start"
-data 37 "phase" 38 "phase"
-node 39 flow.branch 2470 1090
-data 38 "result" 39 "condition"
-flow 35 "false" 39
-node 40 player.give_power 2740 1090
-value 40 "power" 4
-value 40 "seconds" 0
-data 23 "player" 40 "player"
-flow 39 "true" 40
+# --- A player joins: start values; the first human starts a race, while the others choose or count down they are held too (and the others wait for their choice) ---
+node 41 event.player_joined 40 980
+node 42 match.time 40 1200
+node 43 player.set_value 310 980
+value 43 "name" "Runde"
+value 43 "value" 1
+data 41 "player" 43 "player"
+flow 41 "out" 43
+node 44 player.set_value 580 980
+value 44 "name" "Checkpoint"
+value 44 "value" 0
+data 41 "player" 44 "player"
+flow 43 "out" 44
+node 45 player.set_value 850 980
+value 45 "name" "Item"
+value 45 "value" 0
+data 41 "player" 45 "player"
+flow 44 "out" 45
+node 46 player.set_value 1120 980
+value 46 "name" "Ziel"
+value 46 "value" 0
+data 41 "player" 46 "player"
+flow 45 "out" 46
+node 47 player.set_value 1390 980
+value 47 "name" "Rundenstart"
+data 41 "player" 47 "player"
+data 42 "seconds" 47 "value"
+flow 46 "out" 47
+node 48 player.is_bot 1390 1090
+data 41 "player" 48 "player"
+node 49 compare.not 1660 1090
+data 48 "result" 49 "a"
+node 50 player.count 1390 1200
+node 51 compare.equal 1660 1200
+value 51 "b" 1
+data 50 "count" 51 "a"
+node 52 compare.and 1930 1090
+data 49 "result" 52 "a"
+data 51 "result" 52 "b"
+node 53 flow.branch 1930 980
+data 52 "result" 53 "condition"
+flow 47 "out" 53
+node 54 flow.trigger 2200 980
+value 54 "name" "Neues Rennen"
+flow 53 "true" 54
+node 55 match.phase 2200 1200
+node 56 match.phase_is 2470 1200
+value 56 "is" "Start"
+data 55 "phase" 56 "phase"
+node 57 match.phase_is 2470 1310
+value 57 "is" "Wahl"
+data 55 "phase" 57 "phase"
+node 58 compare.or 2740 1200
+data 56 "result" 58 "a"
+data 57 "result" 58 "b"
+node 59 flow.branch 2470 1090
+data 58 "result" 59 "condition"
+flow 53 "false" 59
+node 60 player.give_power 2740 1090
+value 60 "power" 4
+value 60 "seconds" 0
+data 41 "player" 60 "player"
+flow 59 "true" 60
+node 61 flow.branch 3010 1090
+data 57 "result" 61 "condition"
+flow 60 "out" 61
+node 62 flow.trigger 3280 1090
+value 62 "name" "Wahl prüfen"
+flow 61 "true" 62
 
 # --- CP1: counts only after checkpoint 0 ---
-node 41 event.volume_entered 40 1400
-value 41 "volume" "CP1"
-node 42 player.value 310 1510
-value 42 "name" "Checkpoint"
-data 41 "player" 42 "player"
-node 43 compare.equal 580 1510
-value 43 "b" 0
-data 42 "value" 43 "a"
-node 44 flow.branch 580 1400
-data 43 "result" 44 "condition"
-flow 41 "out" 44
-node 45 player.set_value 850 1400
-value 45 "name" "Checkpoint"
-value 45 "value" 1
-data 41 "player" 45 "player"
-flow 44 "true" 45
-
-# --- CP2: counts only after checkpoint 1 ---
-node 46 event.volume_entered 40 1600
-value 46 "volume" "CP2"
-node 47 player.value 310 1710
-value 47 "name" "Checkpoint"
-data 46 "player" 47 "player"
-node 48 compare.equal 580 1710
-value 48 "b" 1
-data 47 "value" 48 "a"
-node 49 flow.branch 580 1600
-data 48 "result" 49 "condition"
-flow 46 "out" 49
-node 50 player.set_value 850 1600
-value 50 "name" "Checkpoint"
-value 50 "value" 2
-data 46 "player" 50 "player"
-flow 49 "true" 50
-
-# --- CP3: counts only after checkpoint 2 ---
-node 51 event.volume_entered 40 1800
-value 51 "volume" "CP3"
-node 52 player.value 310 1910
-value 52 "name" "Checkpoint"
-data 51 "player" 52 "player"
-node 53 compare.equal 580 1910
-value 53 "b" 2
-data 52 "value" 53 "a"
-node 54 flow.branch 580 1800
-data 53 "result" 54 "condition"
-flow 51 "out" 54
-node 55 player.set_value 850 1800
-value 55 "name" "Checkpoint"
-value 55 "value" 3
-data 51 "player" 55 "player"
-flow 54 "true" 55
-
-# --- CP4: counts only after checkpoint 3 ---
-node 56 event.volume_entered 40 2000
-value 56 "volume" "CP4"
-node 57 player.value 310 2110
-value 57 "name" "Checkpoint"
-data 56 "player" 57 "player"
-node 58 compare.equal 580 2110
-value 58 "b" 3
-data 57 "value" 58 "a"
-node 59 flow.branch 580 2000
-data 58 "result" 59 "condition"
-flow 56 "out" 59
-node 60 player.set_value 850 2000
-value 60 "name" "Checkpoint"
-value 60 "value" 4
-data 56 "player" 60 "player"
-flow 59 "true" 60
-
-# --- Finish line after CP4: the lap counts - its time, the next lap; after the last one the car has finished ---
-node 61 event.volume_entered 40 2300
-value 61 "volume" "Ziel"
-node 62 player.value 310 2410
-value 62 "name" "Checkpoint"
-data 61 "player" 62 "player"
-node 63 compare.equal 580 2410
-value 63 "b" 4
-data 62 "value" 63 "a"
-node 64 player.value 310 2520
-value 64 "name" "Ziel"
-data 61 "player" 64 "player"
-node 65 compare.equal 580 2520
+node 63 event.volume_entered 40 1400
+value 63 "volume" "CP1"
+node 64 player.value 310 1510
+value 64 "name" "Checkpoint"
+data 63 "player" 64 "player"
+node 65 compare.equal 580 1510
 value 65 "b" 0
 data 64 "value" 65 "a"
-node 66 compare.and 850 2410
-data 63 "result" 66 "a"
-data 65 "result" 66 "b"
-node 67 flow.branch 850 2300
-data 66 "result" 67 "condition"
-flow 61 "out" 67
-node 68 match.time 1120 2520
-node 69 player.value 1120 2630
-value 69 "name" "Rundenstart"
-data 61 "player" 69 "player"
-node 70 math.sub 1390 2520
-data 68 "seconds" 70 "a"
-data 69 "value" 70 "b"
-node 71 math.mul 1660 2520
-value 71 "b" 10
-data 70 "result" 71 "a"
-node 72 math.round 1930 2520
-data 71 "result" 72 "number"
-node 73 math.div 2200 2520
-value 73 "b" 10
-data 72 "result" 73 "a"
-node 74 player.set_value 1120 2300
-value 74 "name" "Rundenzeit"
-data 61 "player" 74 "player"
-data 73 "result" 74 "value"
-flow 67 "true" 74
-node 75 player.set_value 1390 2300
-value 75 "name" "Rundenstart"
-data 61 "player" 75 "player"
-data 68 "seconds" 75 "value"
-flow 74 "out" 75
-node 76 player.set_value 1660 2300
-value 76 "name" "Checkpoint"
-value 76 "value" 0
-data 61 "player" 76 "player"
-flow 75 "out" 76
-node 77 player.change_value 1930 2300
-value 77 "name" "Runde"
-value 77 "amount" 1
-data 61 "player" 77 "player"
-flow 76 "out" 77
-node 78 compare.greater 2200 2410
-value 78 "b" 3
-data 77 "value" 78 "a"
-node 79 flow.branch 2200 2300
-data 78 "result" 79 "condition"
-flow 77 "out" 79
-node 80 variable.change 2470 2300 "Im Ziel"
-value 80 "by" 1
-flow 79 "true" 80
-node 81 variable.get 2470 2410 "Im Ziel"
-node 82 player.set_value 2740 2300
-value 82 "name" "Ziel"
-data 61 "player" 82 "player"
-data 81 "value" 82 "value"
-flow 80 "out" 82
-node 83 player.set_value 3010 2300
-value 83 "name" "Runde"
-value 83 "value" 3
-data 61 "player" 83 "player"
-flow 82 "out" 83
-node 84 match.announce_player 3280 2300
-value 84 "text" "{name} ist als {}. im Ziel!"
-data 61 "player" 84 "player"
-data 81 "value" 84 "number"
-flow 83 "out" 84
-node 85 compare.equal 3280 2520
-value 85 "b" 1
-data 81 "value" 85 "a"
-node 86 flow.branch 3550 2300
-data 85 "result" 86 "condition"
-flow 84 "out" 86
-node 87 flow.start_timer 3550 2410
-value 87 "name" "Rennende"
-value 87 "seconds" 20
-value 87 "repeat" 0
-flow 86 "true" 87
-node 88 match.announce 3550 2560
-value 88 "text" "Das nächste Rennen beginnt in {} Sekunden."
-value 88 "number" 20
-flow 87 "out" 88
+node 66 flow.branch 580 1400
+data 65 "result" 66 "condition"
+flow 63 "out" 66
+node 67 player.set_value 850 1400
+value 67 "name" "Checkpoint"
+value 67 "value" 1
+data 63 "player" 67 "player"
+flow 66 "true" 67
 
-# --- Some seconds after the first car finished: the next race ---
-node 89 event.timer 40 2860
-value 89 "name" "Rennende"
-node 90 flow.trigger 310 2860
-value 90 "name" "Neues Rennen"
-flow 89 "out" 90
+# --- CP2: counts only after checkpoint 1 ---
+node 68 event.volume_entered 40 1600
+value 68 "volume" "CP2"
+node 69 player.value 310 1710
+value 69 "name" "Checkpoint"
+data 68 "player" 69 "player"
+node 70 compare.equal 580 1710
+value 70 "b" 1
+data 69 "value" 70 "a"
+node 71 flow.branch 580 1600
+data 70 "result" 71 "condition"
+flow 68 "out" 71
+node 72 player.set_value 850 1600
+value 72 "name" "Checkpoint"
+value 72 "value" 2
+data 68 "player" 72 "player"
+flow 71 "true" 72
 
-# --- Four times per second: the way every player has driven (lap + share of the road), then the place by it ---
-node 91 event.timer 40 3100
-value 91 "name" "Platz"
-node 92 flow.for_each_player 310 3100
-flow 91 "out" 92
-node 93 player.road_progress 580 3210
-data 92 "player" 93 "player"
-node 94 player.value 580 3320
-value 94 "name" "Checkpoint"
-data 92 "player" 94 "player"
-node 95 compare.equal 850 3320
-value 95 "b" 0
-data 94 "value" 95 "a"
-node 96 compare.greater 850 3430
-value 96 "b" 0.5
-data 93 "share" 96 "a"
-node 97 compare.and 1120 3320
-data 95 "result" 97 "a"
-data 96 "result" 97 "b"
-node 98 math.sub 1120 3430
-value 98 "b" 1
-data 93 "share" 98 "a"
-node 99 math.select 1390 3320
-data 97 "result" 99 "condition"
-data 98 "result" 99 "if_true"
-data 93 "share" 99 "otherwise"
-node 100 player.value 1390 3430
-value 100 "name" "Runde"
-data 92 "player" 100 "player"
-node 101 math.add 1660 3320
-data 100 "value" 101 "a"
-data 99 "result" 101 "b"
-node 102 player.value 1660 3430
-value 102 "name" "Ziel"
-data 92 "player" 102 "player"
-node 103 compare.greater 1930 3430
-value 103 "b" 0
-data 102 "value" 103 "a"
-node 104 math.sub 1930 3540
-value 104 "a" 1000
-data 102 "value" 104 "b"
-node 105 math.select 2200 3320
-data 103 "result" 105 "condition"
-data 104 "result" 105 "if_true"
-data 101 "result" 105 "otherwise"
-node 106 player.set_value 2200 3100
-value 106 "name" "Fortschritt"
-data 92 "player" 106 "player"
-data 105 "result" 106 "value"
-flow 92 "loop" 106
-node 107 flow.for_each_player 310 3540
-flow 92 "done" 107
-node 108 player.rank 580 3620
-value 108 "name" "Fortschritt"
-data 107 "player" 108 "player"
-node 109 player.set_value 850 3540
-value 109 "name" "Platz"
-data 107 "player" 109 "player"
-data 108 "rank" 109 "value"
-flow 107 "loop" 109
-node 110 player.set_value 1120 3540
-value 110 "name" "Fahrer"
-data 107 "player" 110 "player"
-data 108 "of" 110 "value"
+# --- CP3: counts only after checkpoint 2 ---
+node 73 event.volume_entered 40 1800
+value 73 "volume" "CP3"
+node 74 player.value 310 1910
+value 74 "name" "Checkpoint"
+data 73 "player" 74 "player"
+node 75 compare.equal 580 1910
+value 75 "b" 2
+data 74 "value" 75 "a"
+node 76 flow.branch 580 1800
+data 75 "result" 76 "condition"
+flow 73 "out" 76
+node 77 player.set_value 850 1800
+value 77 "name" "Checkpoint"
+value 77 "value" 3
+data 73 "player" 77 "player"
+flow 76 "true" 77
+
+# --- CP4: counts only after checkpoint 3 ---
+node 78 event.volume_entered 40 2000
+value 78 "volume" "CP4"
+node 79 player.value 310 2110
+value 79 "name" "Checkpoint"
+data 78 "player" 79 "player"
+node 80 compare.equal 580 2110
+value 80 "b" 3
+data 79 "value" 80 "a"
+node 81 flow.branch 580 2000
+data 80 "result" 81 "condition"
+flow 78 "out" 81
+node 82 player.set_value 850 2000
+value 82 "name" "Checkpoint"
+value 82 "value" 4
+data 78 "player" 82 "player"
+flow 81 "true" 82
+
+# --- Finish line after CP4: the lap counts - its time, the next lap; after the last one the car has finished ---
+node 83 event.volume_entered 40 2300
+value 83 "volume" "Ziel"
+node 84 player.value 310 2410
+value 84 "name" "Checkpoint"
+data 83 "player" 84 "player"
+node 85 compare.equal 580 2410
+value 85 "b" 4
+data 84 "value" 85 "a"
+node 86 player.value 310 2520
+value 86 "name" "Ziel"
+data 83 "player" 86 "player"
+node 87 compare.equal 580 2520
+value 87 "b" 0
+data 86 "value" 87 "a"
+node 88 compare.and 850 2410
+data 85 "result" 88 "a"
+data 87 "result" 88 "b"
+node 89 flow.branch 850 2300
+data 88 "result" 89 "condition"
+flow 83 "out" 89
+node 90 match.time 1120 2520
+node 91 player.value 1120 2630
+value 91 "name" "Rundenstart"
+data 83 "player" 91 "player"
+node 92 math.sub 1390 2520
+data 90 "seconds" 92 "a"
+data 91 "value" 92 "b"
+node 93 math.mul 1660 2520
+value 93 "b" 10
+data 92 "result" 93 "a"
+node 94 math.round 1930 2520
+data 93 "result" 94 "number"
+node 95 math.div 2200 2520
+value 95 "b" 10
+data 94 "result" 95 "a"
+node 96 player.set_value 1120 2300
+value 96 "name" "Rundenzeit"
+data 83 "player" 96 "player"
+data 95 "result" 96 "value"
+flow 89 "true" 96
+node 97 player.set_value 1390 2300
+value 97 "name" "Rundenstart"
+data 83 "player" 97 "player"
+data 90 "seconds" 97 "value"
+flow 96 "out" 97
+node 98 player.set_value 1660 2300
+value 98 "name" "Checkpoint"
+value 98 "value" 0
+data 83 "player" 98 "player"
+flow 97 "out" 98
+node 99 player.change_value 1930 2300
+value 99 "name" "Runde"
+value 99 "amount" 1
+data 83 "player" 99 "player"
+flow 98 "out" 99
+node 100 compare.greater 2200 2410
+value 100 "b" 3
+data 99 "value" 100 "a"
+node 101 flow.branch 2200 2300
+data 100 "result" 101 "condition"
+flow 99 "out" 101
+node 102 variable.change 2470 2300 "Im Ziel"
+value 102 "by" 1
+flow 101 "true" 102
+node 103 variable.get 2470 2410 "Im Ziel"
+node 104 player.set_value 2740 2300
+value 104 "name" "Ziel"
+data 83 "player" 104 "player"
+data 103 "value" 104 "value"
+flow 102 "out" 104
+node 105 player.set_value 3010 2300
+value 105 "name" "Runde"
+value 105 "value" 3
+data 83 "player" 105 "player"
+flow 104 "out" 105
+node 106 match.announce_player 3280 2300
+value 106 "text" "{name} ist als {}. im Ziel!"
+data 83 "player" 106 "player"
+data 103 "value" 106 "number"
+flow 105 "out" 106
+node 107 compare.equal 3280 2520
+value 107 "b" 1
+data 103 "value" 107 "a"
+node 108 flow.branch 3550 2300
+data 107 "result" 108 "condition"
+flow 106 "out" 108
+node 109 flow.start_timer 3550 2410
+value 109 "name" "Rennende"
+value 109 "seconds" 20
+value 109 "repeat" 0
+flow 108 "true" 109
+node 110 match.announce 3550 2560
+value 110 "text" "Das nächste Rennen beginnt in {} Sekunden."
+value 110 "number" 20
 flow 109 "out" 110
 
+# --- Some seconds after the first car finished: the next race ---
+node 111 event.timer 40 2860
+value 111 "name" "Rennende"
+node 112 flow.trigger 310 2860
+value 112 "name" "Neues Rennen"
+flow 111 "out" 112
+
+# --- Four times per second: the way every player has driven (lap + share of the road), then the place by it ---
+node 113 event.timer 40 3100
+value 113 "name" "Platz"
+node 114 flow.for_each_player 310 3100
+flow 113 "out" 114
+node 115 player.road_progress 580 3210
+data 114 "player" 115 "player"
+node 116 player.value 580 3320
+value 116 "name" "Checkpoint"
+data 114 "player" 116 "player"
+node 117 compare.equal 850 3320
+value 117 "b" 0
+data 116 "value" 117 "a"
+node 118 compare.greater 850 3430
+value 118 "b" 0.5
+data 115 "share" 118 "a"
+node 119 compare.and 1120 3320
+data 117 "result" 119 "a"
+data 118 "result" 119 "b"
+node 120 math.sub 1120 3430
+value 120 "b" 1
+data 115 "share" 120 "a"
+node 121 math.select 1390 3320
+data 119 "result" 121 "condition"
+data 120 "result" 121 "if_true"
+data 115 "share" 121 "otherwise"
+node 122 player.value 1390 3430
+value 122 "name" "Runde"
+data 114 "player" 122 "player"
+node 123 math.add 1660 3320
+data 122 "value" 123 "a"
+data 121 "result" 123 "b"
+node 124 player.value 1660 3430
+value 124 "name" "Ziel"
+data 114 "player" 124 "player"
+node 125 compare.greater 1930 3430
+value 125 "b" 0
+data 124 "value" 125 "a"
+node 126 math.sub 1930 3540
+value 126 "a" 1000
+data 124 "value" 126 "b"
+node 127 math.select 2200 3320
+data 125 "result" 127 "condition"
+data 126 "result" 127 "if_true"
+data 123 "result" 127 "otherwise"
+node 128 player.set_value 2200 3100
+value 128 "name" "Fortschritt"
+data 114 "player" 128 "player"
+data 127 "result" 128 "value"
+flow 114 "loop" 128
+node 129 flow.for_each_player 310 3540
+flow 114 "done" 129
+node 130 player.rank 580 3620
+value 130 "name" "Fortschritt"
+data 129 "player" 130 "player"
+node 131 player.set_value 850 3540
+value 131 "name" "Platz"
+data 129 "player" 131 "player"
+data 130 "rank" 131 "value"
+flow 129 "loop" 131
+node 132 player.set_value 1120 3540
+value 132 "name" "Fahrer"
+data 129 "player" 132 "player"
+data 130 "of" 132 "value"
+flow 131 "out" 132
+
 # --- An item box: whoever has no item gets one of three (1 Turbo, 2 Rakete, 3 Schild) ---
-node 111 event.picked_up 40 3760
-value 111 "kind" 1
-node 112 player.value 310 3870
-value 112 "name" "Item"
-data 111 "player" 112 "player"
-node 113 compare.equal 580 3870
-value 113 "b" 0
-data 112 "value" 113 "a"
-node 114 flow.branch 580 3760
-data 113 "result" 114 "condition"
-flow 111 "out" 114
-node 115 math.random 850 3870
-value 115 "from" 1
-value 115 "to" 3.999
-node 116 math.floor 1120 3870
-data 115 "result" 116 "number"
-node 117 player.set_value 1120 3760
-value 117 "name" "Item"
-data 111 "player" 117 "player"
-data 116 "result" 117 "value"
-flow 114 "true" 117
-node 118 sound.play 1390 3760
-value 118 "sound" "ui_click"
-value 118 "loudness" 1
-data 111 "player" 118 "player"
-flow 117 "out" 118
+node 133 event.picked_up 40 3760
+value 133 "kind" 1
+node 134 player.value 310 3870
+value 134 "name" "Item"
+data 133 "player" 134 "player"
+node 135 compare.equal 580 3870
+value 135 "b" 0
+data 134 "value" 135 "a"
+node 136 flow.branch 580 3760
+data 135 "result" 136 "condition"
+flow 133 "out" 136
+node 137 math.random 850 3870
+value 137 "from" 1
+value 137 "to" 3.999
+node 138 math.floor 1120 3870
+data 137 "result" 138 "number"
+node 139 player.set_value 1120 3760
+value 139 "name" "Item"
+data 133 "player" 139 "player"
+data 138 "result" 139 "value"
+flow 136 "true" 139
+node 140 sound.play 1390 3760
+value 140 "sound" "ui_click"
+value 140 "loudness" 1
+data 133 "player" 140 "player"
+flow 139 "out" 140
 
 # --- The action "Einsatz" of the character uses the item: boost, a rocket straight ahead, or a shield ---
-node 119 event.player_action 40 4100
-value 119 "name" "Einsatz"
-node 120 player.value 310 4210
-value 120 "name" "Item"
-data 119 "player" 120 "player"
-node 121 flow.sequence 310 4100
-flow 119 "out" 121
-node 122 compare.equal 580 4180
-value 122 "b" 1
-data 120 "value" 122 "a"
-node 123 flow.branch 850 4100
-data 122 "result" 123 "condition"
-flow 121 "then1" 123
-node 124 player.give_power 1120 4100
-value 124 "power" 2
-value 124 "seconds" 2.2
-data 119 "player" 124 "player"
-flow 123 "true" 124
-node 125 player.set_value 1390 4100
-value 125 "name" "Item"
-value 125 "value" 0
-data 119 "player" 125 "player"
-flow 124 "out" 125
-node 126 compare.equal 580 4330
-value 126 "b" 2
-data 120 "value" 126 "a"
-node 127 flow.branch 850 4250
-data 126 "result" 127 "condition"
-flow 121 "then2" 127
-node 128 player.shoot 1120 4250
-value 128 "name" "Rakete"
-value 128 "speed" 75
-value 128 "damage" 0
-value 128 "range" 170
-data 119 "player" 128 "player"
-flow 127 "true" 128
-node 129 player.set_value 1390 4250
-value 129 "name" "Item"
-value 129 "value" 0
-data 119 "player" 129 "player"
-flow 128 "out" 129
-node 130 compare.equal 580 4480
-value 130 "b" 3
-data 120 "value" 130 "a"
-node 131 flow.branch 850 4400
-data 130 "result" 131 "condition"
-flow 121 "then3" 131
-node 132 player.give_power 1120 4400
-value 132 "power" 5
-value 132 "seconds" 10
-data 119 "player" 132 "player"
-flow 131 "true" 132
-node 133 player.set_value 1390 4400
-value 133 "name" "Item"
-value 133 "value" 0
-data 119 "player" 133 "player"
-flow 132 "out" 133
+node 141 event.player_action 40 4100
+value 141 "name" "Einsatz"
+node 142 player.value 310 4210
+value 142 "name" "Item"
+data 141 "player" 142 "player"
+node 143 flow.sequence 310 4100
+flow 141 "out" 143
+node 144 compare.equal 580 4180
+value 144 "b" 1
+data 142 "value" 144 "a"
+node 145 flow.branch 850 4100
+data 144 "result" 145 "condition"
+flow 143 "then1" 145
+node 146 player.give_power 1120 4100
+value 146 "power" 2
+value 146 "seconds" 2.2
+data 141 "player" 146 "player"
+flow 145 "true" 146
+node 147 player.set_value 1390 4100
+value 147 "name" "Item"
+value 147 "value" 0
+data 141 "player" 147 "player"
+flow 146 "out" 147
+node 148 compare.equal 580 4330
+value 148 "b" 2
+data 142 "value" 148 "a"
+node 149 flow.branch 850 4250
+data 148 "result" 149 "condition"
+flow 143 "then2" 149
+node 150 player.shoot 1120 4250
+value 150 "name" "Rakete"
+value 150 "speed" 75
+value 150 "damage" 0
+value 150 "range" 170
+data 141 "player" 150 "player"
+flow 149 "true" 150
+node 151 player.set_value 1390 4250
+value 151 "name" "Item"
+value 151 "value" 0
+data 141 "player" 151 "player"
+flow 150 "out" 151
+node 152 compare.equal 580 4480
+value 152 "b" 3
+data 142 "value" 152 "a"
+node 153 flow.branch 850 4400
+data 152 "result" 153 "condition"
+flow 143 "then3" 153
+node 154 player.give_power 1120 4400
+value 154 "power" 5
+value 154 "seconds" 10
+data 141 "player" 154 "player"
+flow 153 "true" 154
+node 155 player.set_value 1390 4400
+value 155 "name" "Item"
+value 155 "value" 0
+data 141 "player" 155 "player"
+flow 154 "out" 155
 
 # --- A rocket hits a car: a shield takes the hit and is gone, otherwise the car spins out ---
-node 134 event.projectile_hit 40 4700
-value 134 "name" "Rakete"
-node 135 player.has_power 310 4810
-value 135 "power" 5
-data 134 "hit" 135 "player"
-node 136 flow.branch 580 4700
-data 135 "result" 136 "condition"
-flow 134 "out" 136
-node 137 player.take_power 850 4700
-value 137 "power" 5
-data 134 "hit" 137 "player"
-flow 136 "true" 137
-node 138 player.give_power 850 4810
-value 138 "power" 3
-value 138 "seconds" 1.3
-data 134 "hit" 138 "player"
-flow 136 "false" 138
-node 139 player.camera_signal 1120 4810
-value 139 "name" "treffer"
-value 139 "number" 1
-data 134 "hit" 139 "player"
-flow 138 "out" 139
+node 156 event.projectile_hit 40 4700
+value 156 "name" "Rakete"
+node 157 player.has_power 310 4810
+value 157 "power" 5
+data 156 "hit" 157 "player"
+node 158 flow.branch 580 4700
+data 157 "result" 158 "condition"
+flow 156 "out" 158
+node 159 player.take_power 850 4700
+value 159 "power" 5
+data 156 "hit" 159 "player"
+flow 158 "true" 159
+node 160 player.give_power 850 4810
+value 160 "power" 3
+value 160 "seconds" 1.3
+data 156 "hit" 160 "player"
+flow 158 "false" 160
+node 161 player.camera_signal 1120 4810
+value 161 "name" "treffer"
+value 161 "number" 1
+data 156 "hit" 161 "player"
+flow 160 "out" 161
 
 # --- Boost strips on the road ---
-node 140 event.volume_entered 40 5040
-value 140 "volume" "Turbo 1"
-node 141 player.give_power 310 5040
-value 141 "power" 2
-value 141 "seconds" 1.4
-data 140 "player" 141 "player"
-flow 140 "out" 141
-node 142 event.volume_entered 40 5180
-value 142 "volume" "Turbo 2"
-node 143 player.give_power 310 5180
-value 143 "power" 2
-value 143 "seconds" 1.4
-data 142 "player" 143 "player"
-flow 142 "out" 143
+node 162 event.volume_entered 40 5040
+value 162 "volume" "Turbo 1"
+node 163 player.give_power 310 5040
+value 163 "power" 2
+value 163 "seconds" 1.4
+data 162 "player" 163 "player"
+flow 162 "out" 163
+node 164 event.volume_entered 40 5180
+value 164 "volume" "Turbo 2"
+node 165 player.give_power 310 5180
+value 165 "power" 2
+value 165 "seconds" 1.4
+data 164 "player" 165 "player"
+flow 164 "out" 165

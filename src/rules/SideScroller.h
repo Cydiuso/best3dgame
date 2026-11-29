@@ -75,12 +75,17 @@ bool      parsePlayRulesLine(const std::vector<std::string>& words, PlayRules& r
 // jump, none gets across a gap of four blocks without it
 constexpr int     kSideFigures = 5;
 constexpr uint8_t kFigureSprout = 4;
-// Figures a character can prescribe that are not in the figure choice of the side view: a car (models/CarModel – the
-// look for the movement Drive, rules/PlayStyle.h)
+// Figures of vehicles (the look for the movement Drive, rules/PlayStyle.h; models/PlayerModel appendVehicleModel): a
+// closed car, and an open kart with one of the five figures above at the wheel – kFigureKart + that figure. A kart
+// is smaller and nimbler than the car (vehicleRules)
 constexpr uint8_t kFigureCar = 5;
+constexpr uint8_t kFigureKart = 16; // 16..20: kart with the driver 0..kSideFigures-1
 constexpr uint8_t kNoFigure = 255; // none chosen yet: like the race
+constexpr bool    isKart(uint8_t figure) { return figure >= kFigureKart && figure < kFigureKart + kSideFigures; }
+constexpr uint8_t kartDriver(uint8_t figure) { return (uint8_t)(figure - kFigureKart); } // (only for a kart)
+constexpr bool    isVehicleFigure(uint8_t figure) { return figure == kFigureCar || isKart(figure); }
 // A figure of its own (not the look of the race)
-constexpr bool isFixedFigure(uint8_t figure) { return figure < kSideFigures || figure == kFigureCar; }
+constexpr bool isFixedFigure(uint8_t figure) { return figure < kSideFigures || isVehicleFigure(figure); }
 struct SideCharacter {
     const char* name;      // figure choice (Latin-1 only)
     const char* strength;  // in a few words

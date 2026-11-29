@@ -18,7 +18,8 @@
 
 namespace {
 // Figures to choose from, in this order
-constexpr uint8_t kFigureChoices[] = {kNoFigure, kFigureChoice, 0, 1, 2, 3, 4, kFigureCar};
+constexpr uint8_t kFigureChoices[] = {kNoFigure,       kFigureChoice,   0, 1, 2, 3, 4, kFigureCar, kFigureKart + 0,
+                                      kFigureKart + 1, kFigureKart + 2, kFigureKart + 3, kFigureKart + 4};
 
 // Name of a key for display: letters and digits as they are, the others translated
 } // namespace
@@ -143,12 +144,17 @@ void Editor::drawStyleWorkspace() {
         heading(x0, y, tr("Figure"));
         const auto at = std::ranges::find(kFigureChoices, c.figure);
         const int index = at == std::end(kFigureChoices) ? 0 : (int)(at - std::begin(kFigureChoices));
-        if (const int step = ui_->choice(tr("Model"), tr(figureName(c.figure)), x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
+        const std::string modelName = isKart(c.figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(c.figure)).name))
+                                                       : std::string(tr(figureName(c.figure)));
+        if (const int step = ui_->choice(tr("Model"), modelName, x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
             c.figure = kFigureChoices[std::clamp(index + step, 0, (int)std::size(kFigureChoices) - 1)];
             projectChanged();
         }
         y += rowH + rowGap;
-        note(x0, y, c.figure == kFigureChoice ? tr("At the start every player chooses one of the five figures (C changes it).")
+        note(x0, y, c.figure == kFigureChoice && c.movement == Movement::Drive
+                        ? tr("At the start every player chooses the car or a kart with one of the five figures at the wheel (C "
+                             "changes it).")
+                    : c.figure == kFigureChoice ? tr("At the start every player chooses one of the five figures (C changes it).")
                     : c.figure == kNoFigure   ? tr("Every player looks like their race.")
                                               : tr("Every player with this character looks like this figure; in jump and run "
                                                    "it also plays like it (speed, jump height, falling)."));

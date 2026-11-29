@@ -1300,11 +1300,15 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr);
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
-    } else if (figure == kFigureCar) {
-        appendCarModel(dynamicObjects_, pose.feet, pose.yaw, kPlayerColors[color], ownCar_); // a vehicle (movement Drive)
+    } else if (isVehicleFigure(figure)) { // a vehicle (movement Drive): the car, or a kart with the own figure in it
+        PlayerPose driver = pose;
+        driver.animation = ownAnimation_;
+        appendVehicleModel(dynamicObjects_, &toonObjects_, figure, pose.feet, pose.yaw, kPlayerColors[color], ownCar_, driver);
         // Debug view of the collision: the own outline too (its camera looks at it from outside), where it is drawn
-        if (const DriveRules* drive = playStyles_.character(player_.state().character).driveRules(); drive && showCollision_)
-            appendOutlineDebug(dynamicObjects_, vehicleOutline(pose.feet, pose.yaw, drive->bodyRadius, drive->bodyLength), pose.feet.y);
+        if (const DriveRules* style = playStyles_.character(player_.state().character).driveRules(); style && showCollision_) {
+            const DriveRules drive = vehicleRules(*style, figure);
+            appendOutlineDebug(dynamicObjects_, vehicleOutline(pose.feet, pose.yaw, drive.bodyRadius, drive.bodyLength), pose.feet.y);
+        }
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
@@ -1331,33 +1335,58 @@ void Game::addTestTorches() {
 // ---------------------------------------------------------------------------
 // HUD in the game
 // ---------------------------------------------------------------------------
-// Figure choice: heading, name and strength under every figure, the chosen one highlighted; the keys at the bottom
+// Figure choice: heading, name and strength under every figure (or vehicle), the chosen one highlighted; the keys at
+// the bottom
 void Game::drawCharacterChoice(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-    o.textCentered(W * 0.5f, 24 * s, tr("Choose your figure"), UiColor::kAccent, 1.6f * s, true, FontStyle::Title);
-    for (int i = 0; i < kSideFigures; ++i) {
+    const std::span<const uint8_t> figures = choiceFigures();
+    const bool vehicles = choosingVehicle();
+    o.textCentered(W * 0.5f, 24 * s, vehicles ? tr("Choose your vehicle") : tr("Choose your figure"), UiColor::kAccent,
+                   1.6f * s, true, FontStyle::Title);
+    const DriveRules& drive = ownCharacter().drive;
+    for (int i = 0; i < (int)figures.size(); ++i) {
         float sx, sy;
         if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
         const bool chosen = i == choice_;
-        const SideCharacter& who = sideCharacter((uint8_t)i);
-        // Width at most such that five cards fit next to each other
-        const float w = std::min(150 * s, W / 5.8f), h = 64 * s, x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
+        const uint8_t figure = figures[(size_t)i];
+        std::string name, strength, labels[2];
+        float       factors[2];
+        if (vehicles) { // the car or a kart (the same for every driver): top speed and how quickly it turns
+            const DriveRules rules = vehicleRules(drive, figure);
+            name = isKart(figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(figure)).name)) : std::string(tr("Car"));
+            strength = isKart(figure) ? tr("Small and nimble") : tr("Large and heavy");
+            labels[0] = tr("Speed");
+            labels[1] = tr("Handling");
+            factors[0] = rules.topSpeed / std::max(drive.topSpeed, 0.1f);
+            factors[1] = rules.steering / std::max(drive.steering, 0.1f);
+        } else { // speed and jump height in comparison (human = middle)
+            const SideCharacter& who = sideCharacter(figure);
+            name = tr(who.name);
+            strength = tr(who.strength);
+            labels[0] = tr("Speed");
+            labels[1] = tr("Jump##stat");
+            factors[0] = who.speed;
+            factors[1] = who.height;
+        }
+        // Width at most such that all cards fit next to each other
+        const float w = std::min(150 * s, W / ((float)figures.size() + 0.8f)), h = 64 * s;
+        const float x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
         o.rect(x, y, w, h, chosen ? 0x2A1E10F0 : 0x14100CC8);
         o.outline(x, y, w, h, std::max(1.0f, (chosen ? 2.0f : 1.0f) * s), chosen ? UiColor::kAccent : UiColor::kPanelBorder);
-        o.textCentered(sx, y + 5 * s, std::format("{}  {}", i + 1, tr(who.name)), chosen ? UiColor::kAccent : UiColor::kText, s,
-                       true, FontStyle::Bold);
-        o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), who.strength, UiColor::kTextDim, 0.75f * s);
-        // Small bars: speed and jump height in comparison (human = middle)
+        o.textCentered(sx, y + 5 * s, fitText(std::format("{}  {}", i + 1, name), w - 8 * s, s),
+                       chosen ? UiColor::kAccent : UiColor::kText, s, true, FontStyle::Bold);
+        o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), fitText(strength, w - 8 * s, 0.75f * s), UiColor::kTextDim, 0.75f * s);
+        // Small bars: the two values in comparison
         auto bar = [&](float row, std::string_view label, float factor) {
             const float by = y + h - (row + 1) * 10 * s - 1 * s, bx = x + 50 * s, bw = w - 58 * s;
             o.text(x + 8 * s, by - Overlay::lineHeight(0.65f * s) * 0.5f + 2 * s, label, UiColor::kTextDim, 0.65f * s);
             o.rect(bx, by, bw, 4 * s, 0x00000090);
             o.rect(bx, by, bw * std::clamp((factor - 0.75f) / 0.5f, 0.05f, 1.0f), 4 * s, chosen ? 0xE6B414FF : 0x8C7A62FF);
         };
-        bar(1, tr("Speed"), who.speed);
-        bar(0, tr("Jump##stat"), who.height);
+        bar(1, labels[0], factors[0]);
+        bar(0, labels[1], factors[1]);
     }
     const std::string keys = trf("{} / {}: choose   ·   {}: go   ·   {}: change later", bindings_.label(Command::Left), bindings_.label(Command::Right),
                                  bindings_.label(Command::Jump), bindings_.label(Command::Character));
@@ -1386,7 +1415,7 @@ void Game::drawHud(const Camera& camera) {
     const float H = (float)viewHeight();
     Overlay& o = overlay_;
     if (inGameView()) {
-        drawNameTags(camera); // not over the panel in the pause menu
+        if (!(choosing_ && choosingVehicle())) drawNameTags(camera); // not over the panel in the pause menu (nor the choice)
         drawDamageNumbers(camera);
     }
 
@@ -1456,8 +1485,8 @@ void Game::drawHud(const Camera& camera) {
         const float left = drawMaterials(s);
         if (defense_.active() && !ownDead()) drawActionBar(s, left);
     }
-    if (builtin && character_.blend() < 0.5f && !(sideView() && choosing_)) noticesBottom = drawVitalsAndHotbar(s);
-    if (sideView() && choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
+    if (builtin && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
+    if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
     else if (!builtin) {} // (the HUD rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (defense_.active() && character_.blend() < 0.5f) drawDefenseHud(s, camera);

@@ -381,6 +381,14 @@ std::vector<NodeDef> buildCatalog() {
               "Whether the player has this power right now (numbers as in \"Give power\")."),
         value("player.is_bot", "Player is a computer player", "Players", LogicFn::IsBot, {{"player", "Player", T::Player}},
               {{"result", "Result", T::Bool}}, "True for the computer players of \"Set computer players\"."),
+        value("player.has_chosen", "Player has chosen a figure", "Players", LogicFn::HasChosen,
+              {{"player", "Player", T::Player}}, {{"result", "Result", T::Bool}},
+              "Whether the player confirmed the choice at the start of their character. True if the character offers "
+              "no choice, and always for computer players."),
+        value("match.all_chosen", "All players have chosen a figure", "Match", LogicFn::AllChosen, {},
+              {{"result", "Result", T::Bool}, {"waiting", "Still choosing", T::Number}},
+              "Whether every human player confirmed the choice at the start of their character; still choosing = how "
+              "many have not yet."),
         value("player.rank", "Rank of the player", "Players", LogicFn::PlayerRank,
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"rank", "Rank", T::Number}, {"of", "Of", T::Number}},
               "Where the player stands among all players (computer players too) by the value of this name: 1 = the "
@@ -429,6 +437,10 @@ std::vector<NodeDef> buildCatalog() {
               "A projectile a player shot met another player (or computer player) and ends there. It does not hurt them "
               "by itself: what happens is up to this rule (spin a vehicle out, push, hurt). Without such a rule the "
               "projectiles of players fly through other players."),
+        event("event.figure_chosen", "Player chose a figure", LogicEvent::FigureChosen, {},
+              {{"player", "Player", T::Player}},
+              "A player confirmed the choice at the start of their character (a figure of the jump and run, the car or "
+              "a kart) - also when they change it later with C. E.g. start a countdown once everyone has chosen."),
 
         // ------------------------------------------------------------------------------------ Events: behavior of enemies
         event("event.enemy_spawned", "Enemy appears", LogicEvent::EnemySpawned, {{"template", "Template", T::Template}},

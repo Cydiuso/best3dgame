@@ -512,7 +512,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
             appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
         }
-        remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_);
+        // The choice of a vehicle stands on the grid among the others: they leave the stage while it is open
+        const Vec3 stage = choosing_ && choosingVehicle() ? choiceStage() : Vec3{};
+        remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
+            return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
+        });
         treeFx_.appendChips(dynamicObjects_);
         treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                               [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
@@ -854,16 +858,33 @@ void Game::loadSceneModels() {
     projectModelCount_ = models.size();
 }
 
-// --- Figure choice of the side view ---
+// --- Figure choice: side view in a row along the play plane, vehicles in a row across the own heading ---
 Vec3 Game::choiceSpot(int index) const {
-    constexpr float kGap = 2.1f; // m between two figures
     const PlayerState& s = player_.state();
-    return {s.feet.x + ((float)index - (float)(kSideFigures - 1) * 0.5f) * kGap, s.feet.y, ownCharacter().side.laneZ};
+    const float last = (float)std::max((int)choiceFigures().size() - 1, 0);
+    if (choosingVehicle()) {
+        constexpr float kGap = 2.7f; // m between two vehicles
+        // (from the left to the right as the camera in front of them sees it: along the own left)
+        const Vec3  left{-std::cos(choiceYaw_), 0, -std::sin(choiceYaw_)};
+        Vec3        at = choiceStage() + left * (((float)index - last * 0.5f) * kGap);
+        at.y = standingAt(at + Vec3{0, 1.0f, 0});
+        return at;
+    }
+    constexpr float kGap = 2.1f; // m between two figures
+    return {s.feet.x + ((float)index - last * 0.5f) * kGap, s.feet.y, ownCharacter().side.laneZ};
 }
 
 Camera Game::choiceCamera() const {
-    const Vec3 middle = (choiceSpot(0) + choiceSpot(kSideFigures - 1)) * 0.5f;
+    const Vec3 middle = (choiceSpot(0) + choiceSpot(std::max((int)choiceFigures().size() - 1, 0))) * 0.5f;
     Camera c;
+    if (choosingVehicle()) { // in front of the row, looking back at the fronts of the vehicles and the drivers' faces
+        const float yaw = choiceYaw_;
+        c.position = middle + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * 11.5f + Vec3{0, 3.6f, 0};
+        c.yaw = yaw + kPi;
+        c.pitch = radians(-15.0f);
+        c.fovYDegrees = 45.0f;
+        return c;
+    }
     c.position = middle + Vec3{0, 1.9f, 9.5f};
     c.yaw = 0;
     c.pitch = radians(-6.0f);
@@ -877,7 +898,7 @@ Camera Game::choiceCamera() const {
 void Game::updateVehicles(float dt) {
     vehicleSounds_.clear();
     auto add = [&](uint32_t id, const PlayerState& state, const CharacterStyle& style, bool own) {
-        const DriveRules& rules = style.drive;
+        const DriveRules rules = vehicleRules(style.drive, state.figure);
         const float rev = std::abs(state.velForward) / std::max(rules.topSpeed, 1.0f);
         const float slide = state.onGround ? std::clamp((std::abs(state.velRight) - 2.5f) / 7.0f, 0.0f, 1.0f) : 0.0f;
         vehicleSounds_.push_back({.id = id, .position = state.feet + Vec3{0, 0.6f, 0}, .rev = rev, .slide = slide, .own = own});
@@ -885,7 +906,8 @@ void Game::updateVehicles(float dt) {
         const bool onRoad = sceneRoads_.empty() || roadSpots(sceneRoads_, state.feet, 0.0f, &spot, 1) > 0;
         vehicleFx_.track(id, state, slide, onRoad, dt);
     };
-    if (player_.state().figure == kFigureCar && !ownDead() && world_) add(0xFFFFu, player_.state(), ownCharacter(), true);
+    if (isVehicleFigure(player_.state().figure) && !ownDead() && world_ && !choosing_)
+        add(0xFFFFu, player_.state(), ownCharacter(), true);
     for (const RemotePlayers::Shown& s : remotes_.shown()) {
         if (!s.vehicle || s.health <= 0) continue;
         if (const PlayerState* state = remotes_.stateOf(s.id)) add(s.id, *state, playStyles_.character(s.character), false);
@@ -902,12 +924,37 @@ float Game::standingAt(const Vec3& at) const {
     return standingHeight(*world_, at, obstacles);
 }
 
+std::span<const uint8_t> Game::choiceFigures() const { return figureChoices(ownCharacter()); }
+
+int Game::choiceIndexOf(uint8_t figure) const {
+    const std::span<const uint8_t> figures = choiceFigures();
+    const auto at = std::ranges::find(figures, figure);
+    return at == figures.end() ? 0 : (int)(at - figures.begin());
+}
+
+bool Game::choosingVehicle() const { return ownCharacter().movement == Movement::Drive; }
+
+Vec3 Game::choiceStage() const {
+    // Behind the own place, where it came from: the camera then stands about on that place, and what lies ahead of it
+    // (a start line, a gantry over the road) is behind the camera
+    return choiceAt_ - Vec3{std::sin(choiceYaw_), 0, -std::cos(choiceYaw_)} * 10.0f;
+}
+
 void Game::updateCharacterChoice() {
-    // --race (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand still. With
-    // --ui the choice stays open (then the script chooses with key right/enter)
+    const int count = (int)choiceFigures().size();
+    if (choosing_ && count == 0) choosing_ = false; // (the character changed meanwhile)
+    // The stage of a vehicle choice stays where it opened (the own place and heading then): the server may still move
+    // the vehicle meanwhile (put on its grid place, shoved)
+    if (choosing_ && !choiceOpen_) {
+        choiceAt_ = player_.state().feet;
+        choiceYaw_ = player_.state().yaw;
+    }
+    choiceOpen_ = choosing_;
+    // --race / --figure (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand
+    // still. With --ui the choice stays open (then the script chooses with key right/enter)
     if (choosing_ && options_.maxFrames > 0 && options_.uiScript.empty()) {
-        if (options_.figure >= 0) choice_ = options_.figure;
-        else if (options_.race) choice_ = (int)*options_.race;
+        if (options_.figure >= 0) choice_ = choiceIndexOf((uint8_t)options_.figure);
+        else if (options_.race && !choosingVehicle()) choice_ = choiceIndexOf((uint8_t)*options_.race);
         choosing_ = false;
         choicePending_ = true;
     }
@@ -916,10 +963,10 @@ void Game::updateCharacterChoice() {
         int step = 0;
         if (bindings_.pressed(Command::Left)) step = -1;
         if (bindings_.pressed(Command::Right)) step = 1;
-        for (int i = 0; i < kSideFigures; ++i)
+        for (int i = 0; i < std::min(count, 9); ++i)
             if (input.wasKeyPressed('1' + i)) step = i - choice_;
         if (step != 0) {
-            choice_ = (choice_ + step + kSideFigures) % kSideFigures;
+            choice_ = (choice_ + step + count) % count;
             choiceSince_ = time_;
         }
         // Enter opens the chat: jumping starts it (Space, W, arrow up)
@@ -928,16 +975,24 @@ void Game::updateCharacterChoice() {
             choicePending_ = true;
         }
     }
-    if (choicePending_ && (mode_ != Mode::Online || inventory_.chooseFigure((uint8_t)choice_))) {
+    const std::span<const uint8_t> figures = choiceFigures();
+    if (choicePending_ && choice_ < (int)figures.size() && (mode_ != Mode::Online || inventory_.chooseFigure(figures[(size_t)choice_]))) {
         choicePending_ = false;
-        player_.setFigure((uint8_t)choice_); // the prediction computes with the new figure right away (the server likewise)
+        const uint8_t figure = figures[(size_t)choice_];
+        player_.setFigure(figure); // the prediction computes with the new figure right away (the server likewise)
         sideCamValid_ = false;
-        logInfo("Figure chosen: {} ({})", sideCharacter((uint8_t)choice_).name, sideCharacter((uint8_t)choice_).strength);
+        if (isKart(figure)) logInfo("Figure chosen: kart with {} at the wheel", sideCharacter(kartDriver(figure)).name);
+        else if (isVehicleFigure(figure)) logInfo("Figure chosen: car");
+        else logInfo("Figure chosen: {} ({})", sideCharacter(figure).name, sideCharacter(figure).strength);
     }
 }
 
 void Game::appendChoiceModels() {
-    for (int i = 0; i < kSideFigures; ++i) {
+    const std::span<const uint8_t> figures = choiceFigures();
+    // Facing the camera (side view: +z; vehicles: along the own heading – the camera stands in front of them)
+    const float facing = choosingVehicle() ? choiceYaw_ : kPi;
+    for (int i = 0; i < (int)figures.size(); ++i) {
+        const uint8_t figure = figures[(size_t)i];
         const bool chosen = i == choice_;
         PlayerAnimation animation;
         animation.time = time_ + (float)i * 0.7f;
@@ -949,8 +1004,17 @@ void Game::appendChoiceModels() {
                 animation.air = 1;
             }
         }
-        const float yaw = chosen ? kPi * 0.82f : kPi; // view towards the camera (+z)
-        if (i == kFigureSprout) {
+        const float yaw = facing - (chosen ? kPi * 0.18f : 0.0f);
+        if (isVehicleFigure(figure)) {
+            CarLook look; // standing level; the wheels turn to show it off
+            look.time = time_;
+            look.steer = chosen ? 0.35f * std::sin(time_ * 1.5f) : 0.0f;
+            PlayerPose driver;
+            driver.shirtColor = kPlayerColors[ownColorIndex()];
+            driver.look = ownColorIndex();
+            driver.animation = animation;
+            appendVehicleModel(dynamicObjects_, &toonObjects_, figure, feet, yaw, kPlayerColors[ownColorIndex()], look, driver);
+        } else if (figure == kFigureSprout) {
             appendSproutFigure(toonObjects_, feet, yaw, animation);
         } else {
             const PlayerPose pose{
@@ -959,18 +1023,19 @@ void Game::appendChoiceModels() {
                 .animation = animation,
                 .shirtColor = kPlayerColors[ownColorIndex()],
                 .look = ownColorIndex(),
-                .race = (Race)i,
+                .race = (Race)figure,
             };
             appendPlayerModel(dynamicObjects_, pose);
         }
-        // Glowing disc under the chosen figure (material "glow" of character.frag)
+        // Glowing disc under the chosen figure (material "glow" of character.frag; under a vehicle wider)
         if (chosen) {
             Vec3 glow = linearColorFromHex(0xE6B414) * 0.7f;
             glow.x += 16.0f;
             const Vec3 base = choiceSpot(i);
+            const float size = isVehicleFigure(figure) ? (figure == kFigureCar ? 2.3f : 1.6f) : 1.0f;
             for (int k = 0; k < 3; ++k) { // three flat boxes rotated against each other: almost round
                 const float a = (float)k * kPi / 3.0f, c = std::cos(a), s = std::sin(a);
-                const float half = 0.62f, depth = 0.3f;
+                const float half = 0.62f * size, depth = 0.3f * size;
                 const uint32_t first = (uint32_t)dynamicObjects_.vertices.size();
                 const Vec3 corners[4] = {{-half, 0, -depth}, {half, 0, -depth}, {half, 0, depth}, {-half, 0, depth}};
                 for (const Vec3& p : corners)
@@ -1108,18 +1173,20 @@ void Game::updateProps(float dt) {
     if (props_.size() == 0) return;
     propMovers_.clear();
     // (a vehicle shoves with the box of its body, a figure as a cylinder)
-    auto mover = [&](uint32_t id, const Vec3& feet, float yaw, uint8_t character) {
-        const DriveRules* drive = playStyles_.character(character).driveRules();
-        return PropMover{.id = id, .feet = feet, .radius = drive ? drive->bodyRadius : kPlayerRadius,
-                         .height = drive ? 1.4f : 1.8f, .yaw = yaw, .halfLength = drive ? drive->bodyLength * 0.5f : 0.0f};
+    auto mover = [&](uint32_t id, const Vec3& feet, float yaw, uint8_t character, uint8_t figure) {
+        const DriveRules* style = playStyles_.character(character).driveRules();
+        const DriveRules  drive = style ? vehicleRules(*style, figure) : DriveRules{};
+        return PropMover{.id = id, .feet = feet, .radius = style ? drive.bodyRadius : kPlayerRadius,
+                         .height = style ? 1.4f : 1.8f, .yaw = yaw, .halfLength = style ? drive.bodyLength * 0.5f : 0.0f};
     };
     const PlayerState& own = player_.state();
-    propMovers_.push_back(mover(ownId(), own.feet, own.yaw, own.character));
+    propMovers_.push_back(mover(ownId(), own.feet, own.yaw, own.character, own.figure));
     const float behind = remoteLead();
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.health <= 0) continue;
         const bool moved = playStyles_.character(p.character).driveRules() != nullptr; // (a vehicle already is)
-        propMovers_.push_back(mover(p.id, moved ? p.feet : p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind, p.yaw, p.character));
+        propMovers_.push_back(mover(p.id, moved ? p.feet : p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind, p.yaw,
+                                    p.character, p.figure));
     }
     for (const DefenseView::Shown& m : defense_.shown())
         if (m.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = kPlayerRadius});
@@ -1537,10 +1604,15 @@ void Game::updateNetwork(double now) {
             player_.setTestAction(options_.act);
             anySignal_ = false;
             sideCamValid_ = false;
-            // A character that lets the player choose (side view): choose the figure first (the previous one preselected)
+            // A character that lets the player choose (side view: the figure, driving: car or kart with its driver):
+            // choose first (the previous one preselected)
             const CharacterStyle& start = playStyles_.character(welcome->spawn.character);
-            choosing_ = start.movement == Movement::Side && start.figure == kFigureChoice;
-            choice_ = figureOf(welcome->spawn.figure, welcome->race);
+            choosing_ = (start.movement == Movement::Side || start.movement == Movement::Drive) && !figureChoices(start).empty();
+            choice_ = 0;
+            for (size_t i = 0; i < figureChoices(start).size(); ++i)
+                if (figureChoices(start)[i] == (start.movement == Movement::Side ? figureOf(welcome->spawn.figure, welcome->race)
+                                                                                 : welcome->spawn.figure))
+                    choice_ = (int)i;
             choiceSince_ = time_;
             choicePending_ = false;
             if (map) {
@@ -1702,9 +1774,10 @@ void Game::updatePlaying(float dt, double now) {
         } else if (bindings_.pressed(Command::Character)) {
             closeCharacter();
         }
-    } else if (bindings_.pressed(Command::Character) && sideView()) { // side view: C changes the figure (there is no bag)
+    } else if (bindings_.pressed(Command::Character) && (sideView() || choosingVehicle()) && !choiceFigures().empty()) {
+        // side view or a vehicle with a choice: C changes the figure (there is no bag)
         choosing_ = !choosing_ && !ownDead();
-        choice_ = figureOf(player_.state().figure, player_.race());
+        choice_ = choiceIndexOf(sideView() ? figureOf(player_.state().figure, player_.race()) : player_.state().figure);
         choiceSince_ = time_;
     } else if (bindings_.pressed(Command::Character) && !chatOpen_) {
         openCharacter();
@@ -1740,7 +1813,7 @@ void Game::updatePlaying(float dt, double now) {
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
         npcsPending_ = -1;
     }
-    player_.setFrozen(ownDead() || (sideView() && choosing_)); // figure choice: stand still
+    player_.setFrozen(ownDead() || choosing_); // figure choice: stand still
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
@@ -1808,11 +1881,14 @@ void Game::updatePlaying(float dt, double now) {
         // is seen)
         for (const RemotePlayers::Shown& p : remotes_.shown()) {
             if (p.health <= 0) continue;
-            if (const DriveRules* drive = playStyles_.character(p.character).driveRules())
+            if (const DriveRules* style = playStyles_.character(p.character).driveRules()) {
+                const DriveRules drive = vehicleRules(*style, p.figure); // (a kart is smaller)
                 vehicles.push_back({.feet = p.feet, .yaw = p.yaw,
-                                    .radius = drive->bodyRadius, .length = drive->bodyLength, .mass = drive->mass,
+                                    .radius = drive.bodyRadius, .length = drive.bodyLength, .mass = drive.mass,
                                     .vx = p.velocity.x, .vz = p.velocity.z, .id = p.id});
-            else others.push_back(p.feet);
+            } else {
+                others.push_back(p.feet);
+            }
         }
         player_.setVehicles(std::move(vehicles));
         for (const DefenseView::Shown& m : defense_.shown()) // forest creatures (as on the server, see obstaclesFor)
@@ -1837,7 +1913,7 @@ void Game::updatePlaying(float dt, double now) {
             wasSideView_ = side;
             sideCamValid_ = false;
         }
-        if (sideView()) updateCharacterChoice();
+        if (sideView() || choosingVehicle()) updateCharacterChoice();
         // Side view: the nexus (the goal) stands on the blocks at its spot
         if (sideView() && defense_.active())
             defense_.setNexusHeight(standHeight(pieceBoxes_, world_->terrain(), defense_.state().nexusX,
@@ -1853,7 +1929,7 @@ void Game::updatePlaying(float dt, double now) {
     remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
     });
-    if (player_.state().figure == kFigureCar) { // the own vehicle: lean, steering, wheels
+    if (isVehicleFigure(player_.state().figure)) { // the own vehicle: lean, steering, wheels
         float ground[4];
         for (int wheel = 0; wheel < 4; ++wheel) ground[wheel] = standingAt(carWheelSpot(player_.state(), wheel));
         ownCar_.update(player_.state(), ground, dt);
@@ -1865,7 +1941,7 @@ void Game::updatePlaying(float dt, double now) {
     // No footsteps while swimming (onGround stays true in the water: animation as when walking)
     PlayerState heard = player_.state();
     if (world_ && isSwimming(heard, *world_, player_.race())) heard.onGround = false;
-    if (heard.figure == kFigureCar) heard.onGround = false; // a vehicle does not step
+    if (isVehicleFigure(heard.figure)) heard.onGround = false; // a vehicle does not step
     audio_.trackOwn(heard, !ownDead(), dt);
     audio_.trackOthers(remotes_.shown(), *world_, dt);
     for (const RemotePlayers::Swing& swing : remotes_.takeSwings())

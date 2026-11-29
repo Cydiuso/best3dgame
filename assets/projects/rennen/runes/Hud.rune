@@ -1,12 +1,13 @@
 # best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
-# the item at the bottom left, the speed at the bottom right, the countdown and the place at the finish in the middle
+# the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
+# at the finish in the middle
 rune 1 hud
 builtin 0
 comment 1 20 20 2160 290 4 "Oben links: Platz, Runde, letzte Runde"
 comment 2 20 360 2160 300 3 "Unten rechts: Tempo"
 comment 3 20 720 1620 540 8 "Unten links: Item"
-comment 4 20 1320 1620 420 1 "Mitte: Countdown und Zieleinlauf"
+comment 4 20 1320 1890 560 1 "Mitte: Warten auf die Wahl, Countdown und Zieleinlauf"
 
 # --- Top left: place, lap, time of the last lap ---
 node 1 hud.frame 40 60
@@ -182,41 +183,82 @@ value 34 "size" 1.5
 value 34 "color" "#7FD8FF"
 flow 33 "out" 34
 
-# --- In the middle: the countdown before the start, and the place once the car has finished ---
+# --- In the middle: the countdown before the start (or who the others wait for), and the place at the finish ---
 node 35 flow.sequence 310 1360
 flow 2 "then3" 35
 node 36 hud.match 310 1530
-node 37 compare.greater 580 1530
-value 37 "b" 0
-data 36 "seconds" 37 "a"
-node 38 math.ceil 850 1530
-data 36 "seconds" 38 "number"
-node 39 flow.branch 580 1360
-data 37 "result" 39 "condition"
-flow 35 "then1" 39
-node 40 hud.text 850 1360
-value 40 "text" "{}"
-value 40 "x" 0
-value 40 "y" -90
-value 40 "anchor" 5
-value 40 "size" 7.0
-value 40 "color" "#F2D8A0"
-data 38 "result" 40 "number"
-flow 39 "true" 40
-node 41 hud.value 580 1650
-value 41 "name" "Ziel"
-node 42 compare.greater 850 1650
-value 42 "b" 0
-data 41 "value" 42 "a"
-node 43 flow.branch 1120 1560
-data 42 "result" 43 "condition"
-flow 35 "then2" 43
-node 44 hud.text 1390 1560
-value 44 "text" "Im Ziel: Platz {}"
-value 44 "x" 0
-value 44 "y" -90
-value 44 "anchor" 5
-value 44 "size" 3.0
-value 44 "color" "#9FE8B0"
-data 41 "value" 44 "number"
-flow 43 "true" 44
+node 37 hud.value 310 1640
+value 37 "name" "Wartet"
+node 38 compare.equal 580 1640
+value 38 "b" 0
+data 37 "value" 38 "a"
+node 39 compare.greater 580 1530
+value 39 "b" 0
+data 36 "seconds" 39 "a"
+node 40 compare.and 850 1530
+data 39 "result" 40 "a"
+data 38 "result" 40 "b"
+node 41 math.ceil 850 1640
+data 36 "seconds" 41 "number"
+node 42 flow.branch 580 1360
+data 40 "result" 42 "condition"
+flow 35 "then1" 42
+node 43 hud.text 850 1360
+value 43 "text" "{}"
+value 43 "x" 0
+value 43 "y" -90
+value 43 "anchor" 5
+value 43 "size" 7.0
+value 43 "color" "#F2D8A0"
+data 41 "result" 43 "number"
+flow 42 "true" 43
+node 44 compare.greater 1390 1750
+value 44 "b" 0
+data 37 "value" 44 "a"
+node 45 flow.branch 1120 1750
+data 44 "result" 45 "condition"
+flow 35 "then3" 45
+node 46 hud.box 1390 1750
+value 46 "x" 0
+value 46 "y" -80
+value 46 "width" 400
+value 46 "height" 62
+value 46 "anchor" 5
+value 46 "color" "#101418"
+value 46 "opacity" 0.7
+flow 45 "true" 46
+node 47 hud.text 1390 1830
+value 47 "text" "Warte auf die Fahrzeugwahl: {}"
+value 47 "x" 0
+value 47 "y" -92
+value 47 "anchor" 5
+value 47 "size" 1.8
+value 47 "color" "#F2D8A0"
+data 37 "value" 47 "number"
+flow 46 "out" 47
+node 48 hud.text 1660 1830
+value 48 "text" "Start spätestens in {} s"
+value 48 "x" 0
+value 48 "y" -60
+value 48 "anchor" 5
+value 48 "size" 1.2
+value 48 "color" "#C8C0B0"
+data 41 "result" 48 "number"
+flow 47 "out" 48
+node 49 hud.value 580 1650
+value 49 "name" "Ziel"
+node 50 compare.greater 850 1650
+value 50 "b" 0
+data 49 "value" 50 "a"
+node 51 flow.branch 1120 1560
+data 50 "result" 51 "condition"
+flow 35 "then2" 51
+node 52 hud.text 1390 1560
+value 52 "text" "Im Ziel: Platz {}"
+value 52 "x" 0
+value 52 "y" -90
+value 52 "anchor" 5
+value 52 "size" 3.0
+value 52 "color" "#9FE8B0"
+data 49 "value" 52 "number"
+flow 51 "true" 52

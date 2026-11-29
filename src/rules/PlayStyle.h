@@ -64,8 +64,13 @@ struct DriveRules {
     float driftBoost = 5.0f;    // m/s (0 = none)
 };
 constexpr int kDriftChargeTicks = 40; // simulation steps of drifting until the kick is earned
+// The rules a vehicle of this figure drives with (PlayerState::figure; rules/SideScroller.h): the car as the rune says,
+// a kart smaller (its body for collisions fits its model), lighter, a little slower on the straight but quicker off
+// the line and around bends. Everything that asks for the body or the handling of a vehicle asks here – the movement
+// on server and client alike, so both compute the same
+DriveRules vehicleRules(const DriveRules& rules, uint8_t figure);
 // Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
-constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice of the side view)
+constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice; C changes it)
 // kNoFigure (255): the look of the player's race
 
 // An action of a character: a name the logic knows and the keys that trigger it. Whether it is held goes to the
@@ -142,10 +147,17 @@ std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
 std::span<const StyleField<DriveRules>>     driveFields();     // the vehicle ("rule KEY VALUE")
 std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses
 
-// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout", "car"
+// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout", "car", "kart-human",
+// "kart-elf", "kart-orc", "kart-mossling", "kart-sprout"
 std::string_view figureKey(uint8_t figure);
 uint8_t          figureFromKey(std::string_view key);
-const char*      figureName(uint8_t figure);   // displayed (English, translate with tr)
+const char*      figureName(uint8_t figure);   // displayed (English, translate with tr; a kart: "Kart")
+// What a player of this character may choose from at the start (figure choice): the five figures in jump and run,
+// the car and the five karts when it drives; empty = the character prescribes its figure
+std::span<const uint8_t> figureChoices(const CharacterStyle& character);
+// The figure a player of this character has before choosing (and if a choice does not fit): a driving character with
+// a choice starts as the car
+uint8_t                  defaultFigure(const CharacterStyle& character);
 std::string_view movementKey(Movement movement); // "free", "side", "drive"
 std::string_view cameraViewKey(CameraView view); // "first", "third", "side"
 const char*      cameraViewName(CameraView view); // displayed
