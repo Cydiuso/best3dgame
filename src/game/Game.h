@@ -476,7 +476,6 @@ private:
     int                      buildKind_ = (int)PieceKind::WoodWall;
     int                      buildRotation_ = 0;
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense already sent
-    float                  nexusConfirmAt_ = -100;      // time_ of the first N (moving the nexus needs a second one)
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
     LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
     std::unique_ptr<World> world_;
@@ -492,9 +491,10 @@ private:
     // Building blocks of the built-in game the project of the match has (rules/PlayStyle.h MatchFeature; from the
     // content of the server): without one its keys do nothing and nothing of it is drawn
     bool                   has(MatchFeature feature) const { return playStyles_.has(feature); }
-    // Where the rules that keep a distance to the nexus look for it (as Server::nexusRuleX)
-    float                  nexusRuleX() const { return has(kFeatureNexus) ? defense_.state().nexusX : kNoNexusAt; }
-    float                  nexusRuleZ() const { return has(kFeatureNexus) ? defense_.state().nexusZ : kNoNexusAt; }
+    // Templates of the structures of the match (rules/Structure.h; index = number of the template, from the content of
+    // the server) and the spots they take (beds and building pieces keep out, as on the server)
+    std::vector<StructureDef> structureDefs_;
+    std::vector<KeepClear> takenSpots() const { return keepClearOf(defense_.structures(), structureDefs_); }
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
@@ -566,7 +566,7 @@ private:
     float                      propTime_ = 0; // s not yet simulated
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
-    bool                   sceneMatch_ = false; // the scene is the map of a match on the server: nexus,
+    bool                   sceneMatch_ = false; // the scene is the map of a match on the server: structures,
                                                 // gathering spots and building pieces come from there
     MeshData               sceneStatic_;        // static things of the scene (stay when the building pieces change)
     Player                 player_;

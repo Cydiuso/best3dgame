@@ -8,6 +8,11 @@ variable "Phase" number 0 saved show=hud
 variable "Bereite" number 0 show=hud
 variable "Spieler" number 1 show=hud
 variable "Zahl" number 0
+# The nexus (a structure of the template "Nexus"): its health for the HUD rune, whether it was moved, whether the
+# players were warned that it is badly damaged
+variable "Nexus" number 100 saved show=hud
+variable "Versetzt" number 0 saved show=hud
+variable "Gewarnt" number 0 saved
 
 # --- New match: start values, first phase without a time limit ---
 node 1 event.match_start 40 40
@@ -15,8 +20,8 @@ node 2 variable.set 280 40 "Runde"
 value 2 "value" 1
 node 3 variable.set 520 40 "Runden"
 node 4 match.setting_rounds 280 150
-node 5 nexus.set_health 760 40
-node 6 nexus.movable 1000 40
+node 5 flow.trigger 760 40
+value 5 "name" "Nexus aufstellen"
 node 7 enemy.remove_all 1240 40
 node 8 player.heal_all 1480 40
 node 9 player.all_to_beds 1720 40
@@ -26,8 +31,7 @@ flow 1 "out" 2
 flow 2 "out" 3
 data 4 "rounds" 3 "value"
 flow 3 "out" 5
-flow 5 "out" 6
-flow 6 "out" 7
+flow 5 "out" 7
 flow 7 "out" 8
 flow 8 "out" 9
 flow 9 "out" 10
@@ -50,15 +54,12 @@ flow 82 "out" 12
 # --- Phase attack: place the village, wave by round, difficulty and number of players ---
 node 14 event.phase_begin 40 520
 value 14 "phase" "Angriff"
-node 15 nexus.movable 280 520
-value 15 "allowed" 0
 node 16 enemy.place_village 520 520
 node 17 variable.get 40 660 "Runde"
 node 18 enemy.start_wave 1960 520
 value 18 "template" "Waldwesen"
 node 19 player.all_to_beds 2200 520
-flow 14 "out" 15
-flow 15 "out" 16
+flow 14 "out" 16
 data 17 "value" 16 "index"
 flow 16 "out" 18
 flow 18 "out" 19
@@ -116,7 +117,7 @@ data 37 "result" 38 "number"
 data 38 "result" 18 "health"
 node 39 template.property 1000 1160
 value 39 "template" "Waldwesen"
-value 39 "property" "Schaden"
+value 39 "property" "damage"
 node 40 math.mul 1240 1160
 data 39 "value" 40 "a"
 data 24 "result" 40 "b"
@@ -125,7 +126,7 @@ data 40 "result" 41 "number"
 data 41 "result" 18 "damage"
 node 42 template.property 1000 1280
 value 42 "template" "Waldwesen"
-value 42 "property" "Schaden am Nexus"
+value 42 "property" "structure_damage"
 node 43 math.mul 1240 1280
 data 42 "value" 43 "a"
 data 24 "result" 43 "b"
@@ -134,10 +135,10 @@ data 43 "result" 44 "number"
 node 45 math.max 1720 1280
 value 45 "b" 1
 data 44 "result" 45 "a"
-data 45 "result" 18 "nexus_damage"
+data 45 "result" 18 "structure_damage"
 node 46 template.property 1000 1400
 value 46 "template" "Waldwesen"
-value 46 "property" "Tempo"
+value 46 "property" "speed"
 node 47 math.mul 1000 1520
 value 47 "b" 0.04
 data 21 "result" 47 "a"
@@ -212,7 +213,8 @@ data 72 "result" 73 "b"
 data 73 "result" 68 "count"
 
 # --- Defeat: the nexus falls ---
-node 74 event.nexus_destroyed 40 2500
+node 74 event.structure_destroyed 40 2500
+value 74 "name" "Nexus"
 node 75 enemy.remove_all 320 2500
 node 76 match.log 560 2500
 value 76 "text" "Der Nexus ist gefallen - die Partie ist verloren (Runde {})"
@@ -225,7 +227,8 @@ data 77 "value" 76 "number"
 flow 76 "out" 78
 
 # --- The nexus is hit: the cameras of all players shake (camera rune "ShakeCamera", event "Signal arrives") ---
-node 79 event.nexus_hit 40 2780
+node 79 event.structure_hit 40 2780
+value 79 "name" "Nexus"
 node 80 flow.for_each_player 300 2780
 node 81 player.camera_signal 560 2780
 value 81 "name" "shake"
@@ -409,3 +412,129 @@ value 142 "name" "Bereit"
 value 142 "seconds" 1
 value 142 "repeat" 1
 flow 141 "true" 142
+
+# --- The nexus: placed at the start place unless the map brought one ("New match begins" triggers this) ---
+node 143 event.custom 40 5970
+value 143 "name" "Nexus aufstellen"
+node 144 structure.health 40 6080
+value 144 "name" "Nexus"
+node 145 flow.branch 310 5970
+data 144 "exists" 145 "condition"
+flow 143 "out" 145
+node 146 match.start_place 310 6080
+node 147 structure.place 580 5970
+value 147 "template" "Nexus"
+value 147 "name" "Nexus"
+data 146 "place" 147 "place"
+flow 145 "false" 147
+node 148 structure.health 580 6080
+value 148 "name" "Nexus"
+node 149 variable.set 850 5970 "Nexus"
+data 148 "health" 149 "value"
+flow 145 "true" 149
+flow 147 "out" 149
+node 150 variable.set 1120 5970 "Versetzt"
+value 150 "value" 0
+node 151 variable.set 1390 5970 "Gewarnt"
+value 151 "value" 0
+flow 149 "out" 150
+flow 150 "out" 151
+
+# --- Every enemy that appears gets the order to attack the nexus (guards of the map keep their spot) ---
+node 152 event.enemy_spawned 40 6300
+node 153 flow.branch 310 6300
+data 152 "guard" 153 "condition"
+flow 152 "out" 153
+node 154 enemy.attack_structure 580 6300
+value 154 "name" "Nexus"
+data 152 "enemy" 154 "enemy"
+flow 153 "false" 154
+
+# --- The nexus is hit: its health for the HUD rune; badly damaged: a warning, once per match ---
+node 155 event.structure_hit 40 6520
+value 155 "name" "Nexus"
+node 156 variable.set 310 6520 "Nexus"
+data 155 "health" 156 "value"
+flow 155 "out" 156
+node 157 compare.less_equal 310 6630
+value 157 "b" 30
+data 155 "health" 157 "a"
+node 158 compare.equal 310 6740
+value 158 "b" 0
+node 159 variable.get 40 6740 "Gewarnt"
+data 159 "value" 158 "a"
+node 160 compare.and 580 6630
+data 157 "result" 160 "a"
+data 158 "result" 160 "b"
+node 161 flow.branch 580 6520
+data 160 "result" 161 "condition"
+flow 156 "out" 161
+node 162 match.announce 850 6520
+value 162 "text" "Der Nexus ist schwer beschädigt!"
+flow 161 "true" 162
+node 163 variable.set 1120 6520 "Gewarnt"
+value 163 "value" 1
+flow 162 "out" 163
+
+# --- The nexus falls: the HUD rune shows 0 (the rule above by hand ends the match) ---
+node 164 event.structure_destroyed 40 6960
+value 164 "name" "Nexus"
+node 165 variable.set 310 6960 "Nexus"
+value 165 "value" 0
+flow 164 "out" 165
+
+# --- A player joins: the health of the nexus for the HUD rune as it is now (a match from a save state, the server API) ---
+node 166 event.player_joined 40 7180
+node 167 variable.set 310 7180 "Nexus"
+node 168 structure.health 40 7290
+value 168 "name" "Nexus"
+data 168 "health" 167 "value"
+flow 166 "out" 167
+
+# --- A player presses the action "Nexus versetzen": 3 m in front of them - only before the first round, once ---
+node 169 event.player_action 40 7510
+value 169 "name" "Nexus versetzen"
+node 170 compare.equal 310 7620
+value 170 "b" 0
+node 171 variable.get 40 7620 "Phase"
+data 171 "value" 170 "a"
+node 172 compare.equal 310 7730
+value 172 "b" 0
+node 173 variable.get 40 7730 "Versetzt"
+data 173 "value" 172 "a"
+node 174 compare.and 580 7620
+data 170 "result" 174 "a"
+data 172 "result" 174 "b"
+node 175 flow.branch 310 7510
+data 174 "result" 175 "condition"
+flow 169 "out" 175
+node 176 player.place 580 7730
+data 169 "player" 176 "player"
+node 177 player.view 580 7840
+data 169 "player" 177 "player"
+node 178 place.offset 850 7730
+value 178 "distance" 3
+data 176 "place" 178 "place"
+data 177 "yaw" 178 "direction"
+node 179 structure.place 850 7510
+value 179 "template" "Nexus"
+value 179 "name" "Nexus"
+data 178 "place" 179 "place"
+flow 175 "true" 179
+node 180 flow.branch 1120 7510
+data 179 "placed" 180 "condition"
+flow 179 "out" 180
+node 181 variable.set 1390 7510 "Versetzt"
+value 181 "value" 1
+flow 180 "true" 181
+node 182 match.set_start 1660 7510
+data 178 "place" 182 "place"
+node 183 match.announce_player 1930 7510
+value 183 "text" "{name} hat den Nexus versetzt - sein Platz steht jetzt fest."
+data 169 "player" 183 "player"
+flow 181 "out" 182
+flow 182 "out" 183
+node 184 match.announce_player 1390 7620
+value 184 "text" "{name}: Hier kann der Nexus nicht stehen."
+data 169 "player" 184 "player"
+flow 180 "false" 184

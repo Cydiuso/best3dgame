@@ -70,6 +70,16 @@ std::string nextWord(std::string& args) {
     return word;
 }
 
+// Next name from args: a word, or a text in quotes (a name with spaces: "Old tower"); args keeps the rest
+std::string nextQuoted(std::string& args) {
+    const size_t start = args.find_first_not_of(' ');
+    if (start == std::string::npos || args[start] != '"') return nextWord(args);
+    const size_t end = args.find('"', start + 1);
+    std::string name = args.substr(start + 1, end == std::string::npos ? std::string::npos : end - start - 1);
+    args = end == std::string::npos ? std::string() : args.substr(end + 1);
+    return name;
+}
+
 template <class T>
 bool parse(std::string_view text, T& value) {
     if constexpr (std::is_floating_point_v<T>) {
@@ -181,10 +191,14 @@ std::string Server::adminStateJson() const {
                                      jsonString(defenseMode() ? "defense" : "free"),
                                      jsonString(clockText(clock_)), players);
     if (defenseMode()) {
-        fields += std::format(",\"defense\":{{\"phase\":{},\"nexus_health\":{},"
-                              "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"enemies\":{},\"guards\":{}}}",
-                              jsonString(phaseKindKey(defense_.phase)), defense_.nexusHealth, defense_.nexusX,
-                              defense_.nexusZ, waveMonsters(), guardCount());
+        std::string structures;
+        for (const Structure& s : structures_)
+            structures += std::format("{}{{\"name\":{},\"health\":{},\"x\":{:.1f},\"z\":{:.1f}}}", structures.empty() ? "" : ",",
+                                      jsonString(s.name), s.health, s.position.x, s.position.z);
+        fields += std::format(",\"defense\":{{\"phase\":{},\"start_x\":{:.1f},\"start_z\":{:.1f},\"enemies\":{},"
+                              "\"guards\":{},\"structures\":[{}]}}",
+                              jsonString(phaseKindKey(defense_.phase)), start_.x, start_.z, waveMonsters(), guardCount(),
+                              structures);
     }
     return ok(fields);
 }
@@ -215,7 +229,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"ping", "", "Sign of life: name and port of the server", [](Server& s, std::string&, double) {
              return ok(std::format("\"name\":{},\"port\":{}", jsonString(s.config_.name), s.config_.port));
          }},
-        {"state", "", "Game mode, time of day, players (id, position, health); defense: phase, round, nexus, enemies",
+        {"state", "", "Game mode, time of day, players (id, position, health); a match: phase, start place, structures, enemies",
          [](Server& s, std::string&, double) { return s.adminStateJson(); }},
         {"poll", "", "Fetch new \"/ki\" requests from the chat (afterwards the chat shows \"AI is thinking\")",
          [](Server& s, std::string&, double now) {
@@ -297,7 +311,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (s.defenseMode()) {
                  s.resetDefense(now);
                  serverLog("API: match restarted");
-                 return ok("\"what\":\"defense from the start: round 1, nexus and buildings reset\"");
+                 return ok("\"what\":\"match from the start: the rule 'New match begins' ran, structures as at the start\"");
              }
              for (Client& c : s.clients_) {
                  if (!c.active) continue;
@@ -318,10 +332,56 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (phase.empty()) return fail("The match is over – restart it first.");
              return ok(std::format("\"what\":\"phase now: {}\"", phase));
          }},
-        {"nexusheal", "", "Defense: nexus back to full health", [](Server& s, std::string&, double) {
-             if (!s.defenseMode()) return fail("Only in the defense game mode.");
-             s.defense_.nexusHealth = kNexusHealth;
-             s.defenseDirty_ = true;
+        {"structures", "",
+         "The structures of the match (things with health the rules or the map placed): id, name, template, place, "
+         "health, how many enemies have the order to attack it",
+         [](Server& s, std::string&, double) {
+             std::string list;
+             for (const Structure& st : s.structures_) {
+                 const auto attackers = std::ranges::count_if(s.monsters_, [&](const Monster& m) {
+                     return m.life.alive() && m.order == Monster::Order::Attack && m.orderStructure == st.id;
+                 });
+                 list += std::format("{}{{\"id\":{},\"name\":{},\"template\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
+                                     "\"health\":{},\"max_health\":{},\"from_map\":{},\"attackers\":{}}}",
+                                     list.empty() ? "" : ",", st.id, jsonString(st.name), jsonString(s.defOf(st).name),
+                                     st.position.x, st.position.y, st.position.z, st.health, st.maxHealth,
+                                     st.entity != 0 ? "true" : "false", attackers);
+             }
+             return ok(std::format("\"structures\":[{}],\"start_x\":{:.1f},\"start_z\":{:.1f}", list, s.start_.x, s.start_.z));
+         }},
+        {"structure", "place TEMPLATE X Z [NAME] | health NAME NUMBER | remove NAME | start X Z",
+         "As the nodes of the rules: place a structure of a template (base type Structure; one that has the name moves "
+         "there), set its health (at most that of its template), remove it, or set the start place of the match. "
+         "Names with spaces in quotes",
+         [](Server& s, std::string& args, double now) {
+             if (!s.defenseMode()) return fail("Only in a match (game mode defense).");
+             const std::string what = nextWord(args);
+             float x = 0, z = 0;
+             if (what == "start") {
+                 if (!number(args, x) || !number(args, z)) return fail("Specify X and Z.");
+                 s.start_ = {std::clamp(x, -2000.0f, 2000.0f), 0, std::clamp(z, -2000.0f, 2000.0f)};
+                 s.saveDefense();
+                 return ok();
+             }
+             if (what == "place") {
+                 const std::string templateName = nextQuoted(args);
+                 if (!number(args, x) || !number(args, z)) return fail("Specify TEMPLATE X Z [NAME].");
+                 std::string problem;
+                 const Structure* placed = s.placeStructure(s.project_.templateIndex(templateName), x, z, nextQuoted(args), problem);
+                 if (!placed) return fail(std::format("It cannot stand there: {}.", problem));
+                 s.runLogic(now); // (saves)
+                 return ok(std::format("\"id\":{},\"name\":{}", placed->id, jsonString(placed->name)));
+             }
+             Structure* st = s.structureNamed(nextQuoted(args));
+             if (!st) return fail("There is no structure of that name (command structures).");
+             if (what == "remove") {
+                 s.removeStructure(st->id);
+             } else if (int health = 0; what == "health" && number(args, health)) {
+                 s.setStructureHealth(*st, health);
+             } else {
+                 return fail("Specify place, health, remove or start.");
+             }
+             s.runLogic(now);
              return ok();
          }},
         {"heal", "PLAYER_ID|-1", "Full health (living players)", [](Server& s, std::string& args, double) {
@@ -487,7 +547,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"monsters", "",
          "Defense: all enemies with template, health, position, whether they walk and whether they are a guard of the map",
          [](Server& s, std::string&, double) {
-             static const char* const kOrders[] = {"usual", "goto", "pursue", "flee", "nexus", "hold"}; // Monster::Order
+             static const char* const kOrders[] = {"usual", "goto", "pursue", "flee", "attack", "hold"}; // Monster::Order
              std::string list;
              for (const Monster& m : s.monsters_)
                  list += std::format("{}{{\"id\":{},\"template\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
@@ -615,7 +675,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      list += std::format("{}{{\"name\":{},\"value\":{}}}", list.empty() ? "" : ",", jsonString(key), amount);
              return ok(std::format("\"values\":[{}]", list));
          }},
-        {"order", "ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [DISTANCE]|pursue PLAYER_ID",
+        {"order", "ENEMY_ID usual|hold|attack STRUCTURE|goto X Z|flee X Z [DISTANCE]|pursue PLAYER_ID",
          "Give an enemy an order as the behavior nodes do (enemy ids: command monsters); it applies until the next one",
          [](Server& s, std::string& args, double) {
              int id = -1;
@@ -627,7 +687,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              m->orderPlace = m->state.feet;
              if (what == "usual") m->order = Monster::Order::None;
              else if (what == "hold") m->order = Monster::Order::Hold;
-             else if (what == "nexus") m->order = Monster::Order::ToNexus;
+             else if (what == "attack") {
+                 const Structure* st = s.structureNamed(nextQuoted(args));
+                 if (!st) return fail("There is no structure of that name (command structures).");
+                 m->order = Monster::Order::Attack;
+                 m->orderStructure = st->id;
+             }
              else if ((what == "goto" || what == "flee") && number(args, x) && number(args, z)) {
                  number(args, distance);
                  m->order = what == "goto" ? Monster::Order::GoTo : Monster::Order::Flee;
@@ -637,7 +702,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  m->order = Monster::Order::Pursue;
                  m->orderPlayer = player;
              } else {
-                 return fail("Specify usual, hold, nexus, goto X Z, flee X Z [DISTANCE] or pursue PLAYER_ID.");
+                 return fail("Specify usual, hold, attack STRUCTURE, goto X Z, flee X Z [DISTANCE] or pursue PLAYER_ID.");
              }
              return ok();
          }},
@@ -775,7 +840,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
          "running (those of the project, then the one of the map), play style, phases, the systems of the defense "
-         "still inside the engine the project has (features: nexus, beds, gathering, building, crafting), what is "
+         "still inside the engine the project has (features: beds, gathering, building, crafting), what is "
          "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
          "values, effort so far",
          [](Server& s, std::string&, double) {
@@ -833,7 +898,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok();
          }},
         {"defense", "",
-         "Defense: phase, round, time left, nexus, enemies (alive, still to come), ready votes, beds, building pieces",
+         "A match: phase, time left, start place, enemies (alive, still to come), beds, building pieces (structures: "
+         "command structures)",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              const DefenseState& d = s.defense_;
@@ -847,13 +913,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                                      jsonString(owner), bed.x, bed.z);
              }
              return ok(std::format(
-                 "\"phase\":{},\"seconds_left\":{:.0f},\"nexus_health\":{},\"nexus_max\":{},"
-                 "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"nexus_movable\":{},\"enemies_alive\":{},"
+                 "\"phase\":{},\"seconds_left\":{:.0f},\"start_x\":{:.1f},\"start_z\":{:.1f},"
+                 "\"structures\":{},\"enemies_alive\":{},"
                  "\"enemies_to_come\":{},\"enemies_left\":{},\"players\":{},\"village_x\":{:.1f},"
                  "\"village_z\":{:.1f},\"area_radius_m\":{:.0f},\"pieces\":{},\"guards_alive\":{},\"guards\":{},"
                  "\"beds\":[{}]",
-                 jsonString(phaseKindKey(d.phase)), d.secondsLeft, d.nexusHealth, kNexusHealth,
-                 d.nexusX, d.nexusZ, d.nexusMovable ? "true" : "false", alive, s.monstersToSpawn_, d.enemiesLeft,
+                 jsonString(phaseKindKey(d.phase)), d.secondsLeft, s.start_.x, s.start_.z, s.structures_.size(),
+                 alive, s.monstersToSpawn_, d.enemiesLeft,
                  s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
                  s.pieces_.size(), s.guardCount(), s.mapGuards_.size(), beds));
          }},

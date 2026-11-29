@@ -70,10 +70,11 @@ multilingual: the English text stands in the source and is the key, every furthe
    project uses it).
    **The defense is being moved out of the engine** (it used to be the engine), in four steps; after each the example
    "Verteidigung" plays as before. Done: (1) rounds, the "ready" vote and what a phase tells the players are runes of
-   that project (its runes GameMode and Hud, the action "Bereit" of its character). Open: (2) the nexus -> an object
-   with health that enemies can attack; (3) beds and building pieces -> objects players place from templates of the
-   project; (4) items, recipes and gathering spots -> data of the project. Until then what is left is listed in
-   rules/PlayStyle.h MatchFeature – add nothing to it, and build nothing new on it.
+   that project (its runes GameMode and Hud, the action "Bereit" of its character); (2) the nexus is a structure – a
+   thing with health from a template of the project that its rules place and that enemies get the order to attack
+   (rules/Structure.h; the engine knows no nexus any more). Open: (3) beds and building pieces -> structures players
+   place from templates of the project; (4) items, recipes and gathering spots -> data of the project. Until then
+   what is left is listed in rules/PlayStyle.h MatchFeature – add nothing to it, and build nothing new on it.
 
 ## Building and testing
 
@@ -139,13 +140,17 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready sets up the own bed and taps the first
 # action of the character once (in the example "Verteidigung" that is "Bereit", the vote: alone the attack begins),
 # --debug-defense 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
-# the end names phase, nexus, gold/wood/stone/ore and every forest creature (round and vote: `logic`, its variables). --gather picks up everything within reach,
+# the end names phase, gold/wood/stone/ore, every structure with its health ("Structure 1 (Nexus): 100 of 100 health
+# at ...") and every forest creature (round and vote: `logic`, its variables). --act 1 presses the second action of the
+# character once per second (in the example: "Nexus versetzen" – the nexus moves 3 m in front of the figure, once, only
+# in the phase Aufbau). --gather picks up everything within reach,
 # --craft N crafts recipe N (collect over several runs with --key), --build N places building piece N in front of the
 # figure, --debug-defense 4 gives resources (also debug panel F2). Build and walk against it:
 # --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
-# Several commands: --debug-defense 5,1,6 walls in the nexus (5), starts the attack (1) and brings the enemies to 40 m
-# (6) – the output names destroyed building pieces and the health of the nexus (check pathfinding, ~90 s real time);
-# --debug-defense 1,8 summons ten enemies 40 m in front of the nexus (check spreading and collision of the group);
+# Several commands: --debug-defense 5,1,6 walls in the first structure (the nexus; 5), starts the attack (1) and brings
+# the enemies to 40 m (6) – the output names destroyed building pieces and the health of the structure (check
+# pathfinding, ~90 s real time, --realtime); --debug-defense 1,8 summons ten enemies 40 m in front of it (check
+# spreading and collision of the group; after ~25 s --realtime the nexus has lost health);
 # 7 halves the own health (check healing). Lying in bed: --rest lies down in the own bed as soon as it is within reach
 # (with --ready right afterwards); the output names "Bed at ..., lying in it" and the health, e.g.
 # --world H --defense --ready --rest --debug-defense 7 --frames 480 (full again in bed, ~50 without --rest)
@@ -281,12 +286,14 @@ character with its standard keys: key, alternative key, gamepad button – names
 its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
 `project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
-live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME` (create or select; in a template tab: open its tab),
-`property TEMPLATE KEY VALUE` (keys of the base type: health, damage, nexus_damage, speed, swing_pause, reach,
-attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
+live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [structure]` (create or select; without the word an
+enemy template; in a template tab: open its tab),
+`property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
+reach, attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; structure:
+health, body_radius, height, size, glow_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
-`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (what is left of the defense inside the engine: nexus,
+`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (what is left of the defense inside the engine:
 beds, gathering, building, crafting), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
@@ -303,7 +310,7 @@ error (that rune does not run, the rest of the project does; every player who jo
 ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
 problems, variables, effort) and `variable NAME VALUE`.
 
-An empty project (nothing of the defense that is still inside the engine – no nexus, beds, gathering, building,
+An empty project (nothing of the defense that is still inside the engine – no beds, gathering, building,
 crafting; test that a project stands on its own): the editor's `new-project NAME` writes it; played, the picture shows
 only health, bag and minimap, the server names "defense systems of the engine: none" and ignores bed, building,
 gathering and crafting, and
@@ -312,7 +319,26 @@ rune with errors runs as far as it works and says so in the chat ("Chat: The pro
 ```sh
 XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
 XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --defense --project Leer --frames 300 --time 13 --screenshot /tmp/leer.bmp
-XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --project Leer --workspace project --frames 60 --script "feature nexus 1; save-project"
+XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --project Leer --workspace project --frames 60 --script "feature beds 1; save-project"
+```
+
+Structures (rules/Structure.h: things with health the rules place and enemies get the order to attack – the nexus of
+"Verteidigung" is one): a template of the base type "structure" (`template Turm structure`, properties health,
+body_radius, height, size, glow_color, model; the template tab shows it in the preview), on a map `place structure X Z
+TEMPLATE` (the rules know it by the name of the object), in the rules the nodes "Place structure" / "Remove structure" /
+"Health of the structure" / "Set health of the structure" / "Place of the structure", the events "Structure is hit" /
+"Structure is destroyed", the order "Order: attack a structure" (give it in "Enemy appears"; its pin "Guard" tells
+the enemies the map placed) and "Start place" / "Set start place". Server API: `structures` (id, name, template, place,
+health, attackers), `structure place TEMPLATE X Z [NAME] | health NAME N | remove NAME | start X Z`, `order ENEMY_ID
+attack NAME`. The server names "Structure "Nexus" (Nexus) placed at ..." and at the start every structure with its
+health; a save state from before structures (defense.txt with nexusX/nexusHealth) becomes the structure "Nexus" of the
+template "Nexus" if the project has one. Test (the example, on a server): `spawn 3 0 14` in the attack puts three
+enemies in front of player 0, `monsters` names the order "attack", `structures` the falling health; `structure health
+Nexus 4` and the next blow ends the match ("Phase: Verloren"), `restart` places it anew.
+```sh
+$B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'project Turmprobe; template Turm structure;   property Turm health 250; property Turm glow_color #FFB040; property Turm size 1.5; save-project' --screenshot /tmp/t.bmp
+$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place village 90 0; save; workspace logic; map Testkarte; save-project'
+$B/best3dgame --world /tmp/t --defense --project Turmprobe --frames 400 --novsync --pos 8 16 --view -20 -8  # "2 structures placed from the map"
 ```
 
 Look of the enemies (template: size, width, antlers, colors, custom model): `--workspace templates` shows the preview of
@@ -336,7 +362,7 @@ guard with health and spot ("0 enemies left": they do not count towards the wave
 `monsters` names "guard".
 ```sh
 $B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
-  property Brocken health 120; place model.nexus 0 0; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
+  property Brocken health 120; place structure 0 0 Nexus; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
   browse Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
 $B/best3dgame --world /tmp/w --defense --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
   --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
@@ -398,7 +424,7 @@ settings lie in the config folder, not the data folder: give a test folder with 
 (FOLDER/best3dgame/settings.txt), otherwise a test run reads the user's own.
 Server API for it: `objects` (live objects with number and state), `object NUMBER move X Y Z [SECONDS] | turn DEG
 [SECONDS] | show 0|1 | use PLAYER_ID`, `action PLAYER_ID NAME` (as if the key was pressed: event "Player triggers an
-action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|nexus|goto X Z|flee X Z [D]|pursue PLAYER_ID`
+action"), `value PLAYER_ID [NAME [NUMBER]]`, `order ENEMY_ID usual|hold|attack STRUCTURE|goto X Z|flee X Z [D]|pursue PLAYER_ID`
 (`monsters` names the order), `shoot PLAYER_ID [SPEED DAMAGE RANGE]` (without arguments: the projectiles flying),
 `sound PLAYER_ID NAME`, `teleport PLAYER_ID X Z [Y [YAW]]` (Y: onto a platform, YAW: facing/heading in degrees; `state` names y too).
 ```sh
@@ -414,7 +440,7 @@ $B/best3dgame_editor --project Sprunglauf --scene Sprunglauf --frames 200 --novs
   --script 'browse Jump and run' --screenshot /tmp/e.bmp
 $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinLauf; play side; place block.grass \
   -1 0; place block.grass 1 0; place block.grass 3 0; place spawn -1 0; place enemy 3 0 Waldwesen; place model.nexus \
-  1 0; save; workspace logic; map Testkarte; save-project'
+  1 0; place volume 1 0; save; workspace logic; map Testkarte; save-project'
 ```
 
 Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes/rennen; `new-project NAME race`): an
@@ -468,14 +494,14 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 ```
 
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
-a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, nexus", "Content for
+a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, structures", "Content for
 the clients: ... KB" and "building pieces from the map"; the client "Map ... loaded from the server (KB in s)" – it does
 not need the files (test: a client with another data folder). Under Windows `LOCALAPPDATA=FOLDER` replaces the
 XDG_DATA_HOME of the examples (only set it for the game, server and editor, not for the whole shell – otherwise other
 programs set themselves up there too).
 ```sh
 XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
-  place model.nexus 0 0; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
+  place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
   place gather.rock 10 4; place piece.woodwall 5 0; save; workspace logic; project Arena; map Testkarte; save-project"
 XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --defense --project Arena --debug-defense 1 --frames 900 --novsync
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
@@ -661,7 +687,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                and displayed with their translated name), a game mode (GameMode: name and phases with kind =
                DefensePhase), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
                from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
-               match, players, enemies, nexus, math, comparison, places) – large finished building blocks as in
+               match, players, enemies, structures, math, comparison, places) – large finished building blocks as in
                Overwatch Workshop/Halo Forge, not "code as boxes"; nodes and pins have a key for the file (NodeDef::key,
                PinDef::key, nodeExecOutputKeys) and a displayed name. LogicGraph: nodes, links, variables and the file
                format (pins by key). LogicProgram: compiler and execution – the graph is compiled into flat register
@@ -709,7 +735,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                behavior rune of templates (property "behavior", PropertyKind::Rune: it only hears the enemy events of
                their enemies). Enemy events: appears, notices a player, loses the players, is hit, thinks (twice per s
                per enemy, only fired if a rule asks: wantsThink_), arrives; orders (Monster::Order: go to, pursue,
-               flee, to the nexus, stay, as usual – the movement stays C++ in updateMonsters), "Enemy shoots",
+               flee, attack a structure, stay, as usual = guard the spot it appeared at – the movement stays C++ in
+               updateMonsters), "Enemy shoots",
                remember/remembered (four numbers per enemy). Abilities: event "Player triggers an action" (a key of
                the character), values per player by name (Client::values -> HudMsg), push, teleport, item count/take,
                projectiles (Server::Projectile: straight, hurt the first enemy or player, event "Projectile lands";
@@ -739,24 +766,48 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                table of the match (PlayStyles: [0] = the default, then every rune of the kind). Older projects with
                "play side" become the runes "Character" and "SideCamera" when loading (migratePlayStyle).
                What is left of the defense inside the engine (rules/PlayStyle.h MatchFeature, Project::features,
-               project.txt "features KEY ..."; see project rule 11 – a list that only shrinks): nexus (enemies march
-               to it and hurt it, players start around it; without it every enemy guards the place it appeared at –
-               Monster::home – until an order says otherwise, and no flow field is built), beds, gathering (gathering
+               project.txt "features KEY ..."; see project rule 11 – a list that only shrinks): beds, gathering (gathering
                spots are only generated with it), building (players place pieces; those of the map stand either way),
                crafting. A project has only what it names: without one the server ignores its actions (Server::has),
                the client does nothing on its keys and draws nothing of it (Game::has; it knows them from the
                content: PlayStyles::features). A project file without the line (older projects) has all of them;
                Project::empty has none, and the editor shows the list only in a project that uses one ("Still inside
-               the engine"). "Verteidigung" names all five, "Sprunglauf" only the nexus (its goal), "Runen" and
-               "Rennen" none. A match always is in one of its phases: a new match enters the first before "New match
-               begins" runs.
+               the engine"). "Verteidigung" names all four, "Sprunglauf", "Runen" and "Rennen" none. A match always
+               is in one of its phases: a new match enters the first before "New match begins" runs.
+               Structures (rules/Structure.h, server/ServerStructures.cpp): things with health that stand in a match.
+               A template of the base type "structure" (health – 0 = cannot be hurt –, foot radius, height, look: size,
+               glow color of the built-in crystal on a stone base, or a .glb; Project::structureDefs, index = number of
+               the template like MonsterDef) + an instance the rules place ("Place structure": template, place, name –
+               one that has the name moves and keeps its health; structureSpotProblem: ground, area, nothing else
+               there) or the map brings (scene asset "structure", AssetKind::Structure, SceneEntity::templateName,
+               Scene::structures; placed at every new match, Server::placeMapStructures). The rules know one by its
+               name (text pins, like volumes). Enemies do nothing to them by themselves: an enemy without an order
+               guards the spot it appeared at (Monster::home); with the order "attack a structure" (Monster::Order::
+               Attack, orderStructure) it marches there along a flow field of its own (Server::flowTo: one FlowField
+               per structure under attack, built when first asked, anew when building pieces change) and strikes with
+               the "structure_damage" of its template. Events "Structure is hit" (name, health, enemy) and "Structure
+               is destroyed" (name, place) – after the rules ran, what has no health left is removed
+               (Server::sweepStructures in runLogic). At most kMaxStructures (64); all go to the clients as
+               StructuresMsg on a change and every 2 s (16 B each), saved in defense.txt (structureN=...), the clients
+               draw them from the templates of the content (game/SceneObjects appendStructure, DefenseView), with a
+               health bar while damaged and a mark on the minimap. Beds and building pieces keep out of their feet
+               (KeepClear, Server::takenSpots / Game::takenSpots). The start place (Server::start_, nodes "Start
+               place" / "Set start place", defaultStart in rules/Defense): where players start who have no spawn
+               point of the map and no bed.
+               The nexus of "Verteidigung" is the structure "Nexus" of its template "Nexus": its rules place it at
+               the start place ("Nexus aufstellen", unless the map brought one of that name), give every enemy that
+               appears and is no guard the order to attack it, copy its health into the variable "Nexus" for the HUD
+               rune, warn once at 30, end the match when it is destroyed, and move it once in the phase Aufbau on the
+               action "Nexus versetzen" (N) of the character, 3 m in front of the player (then that is the start
+               place).
                Rounds and the vote are no engine code: the example "Verteidigung" counts its rounds in variables of
                its rune GameMode shown "for a HUD rune" (Runde, Runden, Phase, Bereite, Spieler), the vote is the
                action "Bereit" (V) of its character "Verteidiger" – the rules flip the value "Bereit" of the player
                and trigger the custom event "Alle bereit" when all have it (checked on the key, once per second while
                the vote runs, when a player joins) –, the messages of the phases are "Message to everyone", and its
                HUD rune "Hud" draws the box at the top (round, phase, clock, vote, bar of the nexus), victory and
-               defeat. tools/defense_rules.py writes the rune Hud and the lower part of GameMode (nodes from 83; the
+               defeat. tools/defense_rules.py writes the rune Hud and the lower part of GameMode (nodes from 83, also
+               the rules of the nexus; the
                upper part is written by hand – the test recipes name its nodes 18, 26, 36). The server API `phase`
                and the debug panel act as if the time of the phase were up (Aufbau has a rule for it).
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
@@ -798,7 +849,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                (Server::Client::character, applyStyle copies them into the state every tick and before the snapshot,
                since a spawn replaces the state); obstaclesFor gives simulatePlayer the player's own side rules,
                speedFactor and jumpFactor. The match itself (spawn without a player, patrolling enemies) follows the
-               default character: Server::sideRules(); per player sideOf, nexusSpawn(&client). Logic: "Set character",
+               default character: Server::sideRules(); per player sideOf, startSpawn(&client). Logic: "Set character",
                "Set camera" (Server::setCharacter: into the play plane, a jump for the others), server API
                `character`, `camera`. Client: Game::ownCharacter/ownCamera, Player::setStyle; camera by
                CameraView: first person, Game::thirdPersonCamera (behind along the view, above the terrain),
@@ -821,9 +872,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
                deviate). Server (ServerDefense.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
                edges and walls), from above you defeat them and bounce off, otherwise they hit on contact; pickups
-               (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the nexus is the goal.
+               (Scene::pickups, DefenseState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a
+               volume of its map (the example: "Ziel", around a crystal that is only a model).
                What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
-               SideRules::abyss), "Player reaches the nexus" (event.goal_reached), "Player picks something up"
+               SideRules::abyss), "Player enters a volume" (event.volume_entered), "Player picks something up"
                (event.picked_up); nodes "Put player at the start" (player.to_start), "Defeat player" (player.defeat),
                "Give power"/"Take powers"
                (kPowerDoubleJump), "Hurt player" (player.hurt). Client: Game::sideView() (the own character plays
@@ -836,18 +888,18 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                Game::updateCharacterChoice (figure choice at the start if the character says "figure choice", C), action
                ChooseFigure -> PlayerState::figure
                (goes with the snapshot; Player::setFigure predicts it until confirmed); the race stays untouched),
+               Structure (structures: StructureDef, StructureView, KeepClear, structureSpotProblem – see src/logic),
                Defense (building blocks of the game mode defense, docs/CONCEPT.md – the flow itself (phases, rounds,
                waves, reward, victory/defeat) stands as a graph in the project, src/logic; kinds of the phases
-               Setup/Prepare/Attack/Won/Lost, nexus, enemy village behind the border, player area – clampToArea in
+               Setup/Prepare/Attack/Won/Lost, enemy village behind the border, player area – clampToArea in
                simulatePlayer, enemies with MoveObstacles::roamFree/speedFactor, blow with wind-up: the hit only after
                kMonsterStrikeAt in the direction fixed at the wind-up (dodge); state DefenseState -> DefenseMsg (with
                beds BedView), enemies MonsterView -> MonstersMsg; guards = enemies the map puts at a spot
-               (Server::placeGuards from Scene::enemies, Monster::guard): they guard it instead of marching to the
-               nexus (attention of the template, pursuit up to kGuardLeash around the spot, whoever hits them twice as
+               (Server::placeGuards from Scene::enemies, Monster::guard): they guard it (attention of the template, pursuit up to kGuardLeash around the spot, whoever hits them twice as
                far; back at the spot they rest – restGuard: nothing to simulate, recovery), do not count towards the
                wave (waveMonsters), at most kMaxGuards; defeated ones in defense.txt (guardsDefeated), a new match or
                the node "Reset guards" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
-               out only 2 times per s; bedSpotProblem/nexusSpotProblem check spots on client and server the same way;
+               out only 2 times per s; bedSpotProblem checks the spot on client and server the same way;
                beds per player key in defense.txt; bed as an obstacle: appendBedColliders -> rotated boxes
                MoveObstacles::furniture, only for players, walkable on top; lying in bed: action LieDown (E),
                PlayerState::lying – simulatePlayer keeps still, walking/jumping = standUpFromBed, a hit wakes up
@@ -861,7 +913,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                MoveObstacles::boxes – doors only let players through (throughDoors); BuildingsMsg in parts,
                buildings.txt; models models/BuildingModels, one fixed mesh like the props, anew on every change; in
                combat only the durability changes – the client then only reloads on visible wear; attackBlocked: no
-               blow through building pieces), Pathing (FlowField: Dijkstra from the nexus on the 2 m grid, building
+               blow through building pieces), Pathing (FlowField: Dijkstra from a goal – a structure under attack – on the 2 m grid, building
                pieces cost by durability instead of blocking – around them or through the weakest spot; server:
                steerNpc follows the field, a building piece in the next step or after 4 s without progress towards the
                goal gets attacked),
@@ -911,10 +963,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                floor/dirt exactly where grass is missing),
                RemotePlayers (interpolation; vehicles moved on to the present), DefenseView (defense: match and forest creatures from the server,
                interpolated, animation; drawDefenseHud: only what the bed offers, health bars of enemies and damaged
-               building pieces – round, phase and nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
+               building pieces and structures – round, phase and the health of its nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
                drawMaterials), action bar of the defense (drawActionBar, icons drawActionIcon), minimap (GameUi
-               drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, nexus, bed, village,
+               drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, structures, bed, village,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
                wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water;
@@ -951,8 +1003,10 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
                height as a number: a group off the ground has the shape it was built in, whatever the terrain). Asset
                catalog assetCatalog(): trees per species (tree.oak, tree.birch, tree.pine, tree.spruce), models
-               (model.bed, model.banner, model.nexus), torch (light.torch), spawn point (spawn), enemy village
-               (village), enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
+               (model.bed, model.banner, model.nexus = a crystal on a stone base, only to look at), torch (light.torch),
+               spawn point (spawn), enemy village (village), structure (AssetKind::Structure, key "structure": a thing
+               with health from a template of the project, rules/Structure.h – see src/logic),
+               enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
                SceneEntity::templateName, line "template ID NAME" – values and look come from the project; editor and
                scene alone show it as a standing figure, game/SceneObjects appendSceneEnemies, in the match it is a
                guard of the server), group, gathering spots (gather.*, rules/Resources), building pieces (piece.*,
@@ -1003,19 +1057,20 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                loadSceneNamed(name, error, project): the project's own, then the older shared folder userDataDir()/scenes,
                the built-in examples, any other project). Game: best3dgame --scene NAME (locally,
                Game::loadScene; trees in the World, the other objects from game/SceneObjects – shared with the editor:
-               the unmoving uploaded once, nexus/torches/models per frame; start at the first spawn point). The editor's
+               the unmoving uploaded once, torches/models per frame; start at the first spawn point). The editor's
                "Play (F5)" saves and starts the game like that (output in editor/play.log).
                Map of a match (defense): if the project of the world names a scene (Project::map), the server builds
                the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
                trees; settings of the match from world.txt, area at most as large as the map) and reads what it
-               prescribes for the match: nexus, spawn points, enemy villages (World::places = MapPlaces –
-               defaultNexus/villageFor in rules/Defense, round 1 the first village, then in turn; nexusSpawn), guards
+               prescribes for the match: spawn points, enemy villages (World::places = MapPlaces –
+               defaultStart/villageFor in rules/Defense, round 1 the first village, then in turn; startSpawn), structures
+               (Scene::structures -> Server::placeMapStructures), guards
                (Scene::enemies -> Server::placeGuards), gathering spots (Scene::resources -> generateResources(world,
                placed); own map: only these) and building pieces at the start (Scene::pieces, only in a new world;
                afterwards buildings.txt). New world: time of day of the scene. The clients load the scene from the
                server when connecting (net/Content) and build the same world with the same code – therefore only fix
                the order of trees and gathering spots (numbers in the network) in Scene. In the picture the client
-               then leaves out what is state of the match (appendSceneStatic/Dynamic with match: nexus, gathering
+               then leaves out what is state of the match (appendSceneStatic/Dynamic with match: structures, gathering
                spots, building pieces, village and placed enemies come from the server); the unmoving of the scene and
                building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
@@ -1056,7 +1111,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                The strip has 64 cells: every icon small, and large only those the cards of the asset browser show
                (kLargeIcons in ui/EditorIcons.cpp; an icon without a large picture is drawn small there). What an
                object is shows an icon of its kind (Editor::kindIcon(AssetKind): tree, light, spawn point, volume,
-               group, gathering spot, building piece, road, pickup, nexus, village, loose object ...) – in front of
+               group, gathering spot, building piece, road, pickup, structure, village, loose object ...) – in front of
                every row of the list of the objects and on the cards of assets without a thumbnail (group, volume).
                Bars are compact (ui/EditorLayout.h: title 24, bars 26, rows 22 units; buttons in a bar leave kBarGap,
                their label kButtonPad; Editor::dropButton = a button that opens a list). The mouse cursor shows what
@@ -1094,8 +1149,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Asset browser (EditorAssets.cpp): three tabs at the left of its strip (Editor::AssetTab, saved as
                "asset-tab"). "Geometry" and "Gameplay" are the assets of the engine – the same in every project, not
                stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,
-               volume, village, nexus, group, pickups and the enemies go to Gameplay, the rest to Geometry; the category
-               "Templates" there shows the enemy templates of the project; cards AssetEntry Engine, path "engine:KEY",
+               volume, village, group, pickups, the enemies and the structures go to Gameplay, the rest to Geometry; the category
+               "Templates" there shows the templates of the project (a card places an enemy or a structure, by its base type); cards AssetEntry Engine, path "engine:KEY",
                Editor::engineEntries, in the order of the catalog). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
                files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
@@ -1308,7 +1363,7 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                leans by the ground under its four wheels (Game::standingAt at carWheelSpot: up a ramp, across a
                slope), out of a bend and with gas and brake, the front wheels turn into the bend and against a slide,
                all wheels roll, flames at the back with a boost, a ring of lights with a shield; computed per frame on
-               every client from the states it shows, nothing of it in the network), MonsterModel (forest creature with animation, nexus, enemy
+               every client from the states it shows, nothing of it in the network), MonsterModel (forest creature with animation, the crystal on a stone base = the built-in look of a structure, enemy
                village; eyes and crystal in the material "glow" 8 of character.frag; recolored and reshaped per enemy
                kind via MonsterPose::style = MonsterStyle of the template – bark/moss in shades of the two base colors,
                the eye color wanders in hue per individual; enemies with a custom model: monsterModelInstance, the rigid
@@ -1437,12 +1492,13 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                important one). SSR from SceneCopy + ReflectionProbe (cube texture with depth at the pond, the ray is
                traced through it) stay as fallback or level "simple"; levels Reflections::High/Simple/Off (options)
   overlay/     Overlay (2D text/rectangles), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
-src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building blocks of the defense – voting, enemy AI
-               with thinkNpc and simulatePlayer, combat against players and nexus; ServerLogic.cpp: loads the project
+src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building blocks of a match – enemy AI
+               with thinkNpc and simulatePlayer, combat against players and structures, beds, building, gathering;
+               ServerStructures.cpp: the structures; ServerLogic.cpp: loads the project
                of the world (its map already the constructor: Server::scene_ before world_; buildContent packs
                templates and map for the clients), reports the events to the logic (fireLogic queues, runLogic runs at
                fixed spots of the tick – never in the loop over the enemies) and implements the nodes (logicCall);
-               phase, variables and nexus saved in defense.txt, a fight not (after loading the phase before applies).
+               phase, variables, start place and structures saved in defense.txt, a fight not (after loading the phase before applies).
                The defense only exists on the server: the single-player game starts a server inside the game for it,
                Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
                single player: Game::startLocal/saveLocal, the same worlds as when hosting),

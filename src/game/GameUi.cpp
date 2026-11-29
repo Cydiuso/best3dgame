@@ -1465,7 +1465,6 @@ void Game::drawHud(const Camera& camera) {
                         .stamina = (float)player_.state().stamina / (float)kMaxStamina,
                         .secondsLeft = defense_.active() ? match.secondsLeft : -1.0f,
                         .enemies = match.enemiesLeft,
-                        .nexus = match.nexusHealth,
                         .inventory = &inventory_.view(),
                         .width = (float)viewWidth(),
                         .height = H,
@@ -1665,9 +1664,7 @@ void Game::drawDeathScreen(float s) {
     }
     o.textCentered(W * 0.5f, y,
                    left > 0.05f ? (defense ? trf("Revival {} in {} s",
-                                                         defense_.bedOf(ownId())  ? tr("at your bed")
-                                                         : has(kFeatureNexus)     ? tr("at the nexus")
-                                                                                  : tr("at the start"),
+                                                         defense_.bedOf(ownId()) ? tr("at your bed") : tr("at the start"),
                                                          (int)std::ceil(left))
                                            : trf("Revival in the camp of {} in {} s",
                                                          tr(factionDef(ownFaction()).name), (int)std::ceil(left)))
@@ -1711,8 +1708,8 @@ void Game::drawDamageNumbers(const Camera& camera) {
 }
 
 // What the engine still draws of a match by itself: what the own bed offers, health bars above the enemies nearby and
-// the durability of damaged building pieces. Round, phase, clock and the health of the nexus are drawn by the HUD rune
-// of the project (the example "Verteidigung": its rune "Hud")
+// the durability of damaged building pieces and structures. Round, phase, clock and the health of the nexus are drawn
+// by the HUD rune of the project (the example "Verteidigung": its rune "Hud")
 void Game::drawDefenseHud(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
@@ -1758,13 +1755,25 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
             o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, 0x000000B0);
             o.rect(sx - bw * 0.5f, sy, bw * frac, bh, 0xD9B47EFF);
         }
+        // Damaged structures nearby (rules/Structure.h): their health
+        for (const StructureView& st : defense_.structures()) {
+            if (st.maxHealth == 0 || st.health >= st.maxHealth) continue;
+            const float height = (size_t)st.kind < structureDefs_.size() ? structureDefs_[st.kind].height : 3.2f;
+            const Vec3 top = st.position + Vec3{0, height + 0.3f, 0};
+            const float dist = length(top - camera.position);
+            float sx, sy;
+            if (dist > 40.0f || !project(viewProj, top, W, H, sx, sy)) continue;
+            const float bw = 80 * s, bh = std::max(2.0f, 5 * s), frac = (float)st.health / (float)st.maxHealth;
+            o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, 0x000000B0);
+            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+        }
     }
 
 }
 
 // Minimap at the top right: round, north up (setting "Minimap turns with you": view direction up), the own figure as an
-// arrow in the middle. Other players in their color (enemies red as a diamond), in defense mode also forest creatures,
-// nexus, own bed, village and the border of the player area. Nexus, village and forest creatures out of range stay at
+// arrow in the middle. Other players in their color (enemies red as a diamond), in a match also forest creatures,
+// structures, own bed, village and the border of the player area. Structures, village and forest creatures out of range stay at
 // the edge (direction). Everything from rectangles of the overlay, a good 300 per frame – no separate texture needed.
 void Game::drawMinimap(float s) {
     constexpr float kRange = 140.0f; // m from the center to the edge
@@ -1799,7 +1808,7 @@ void Game::drawMinimap(float s) {
         o.rect(std::round(x - h) - e, std::round(y - h) - e, std::round(size) + 2 * e, std::round(size) + 2 * e, edge);
         o.rect(std::round(x - h), std::round(y - h), std::round(size), std::round(size), rgba);
     };
-    // Diamond made of horizontal strips (enemies, nexus)
+    // Diamond made of horizontal strips (enemies, structures)
     auto diamond = [&](float x, float y, float size, uint32_t rgba) {
         const float h = std::round(size * 0.5f) + 1;
         for (float row = -h; row <= h; row += 1) {
@@ -1849,7 +1858,7 @@ void Game::drawMinimap(float s) {
             if (toMap(std::cos(a) * area, std::sin(a) * area, sx, sy) < R - 2 * s)
                 o.rect(std::round(sx - line * 0.5f), std::round(sy - line * 0.5f), line, line, 0xE0705E90);
         }
-        // Village (during the attack), bed, nexus
+        // Village (during the attack), bed, structures
         float sx, sy;
         if (d.phase == DefensePhase::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
             toMap(d.villageX, d.villageZ, sx, sy);
@@ -1860,10 +1869,10 @@ void Game::drawMinimap(float s) {
             toMap(bed->x, bed->z, sx, sy);
             if (!clampToRim(sx, sy, 4 * s)) dot(sx, sy, 6 * s, UiColor::kAccent);
         }
-        if (has(kFeatureNexus)) {
-            toMap(d.nexusX, d.nexusZ, sx, sy);
+        for (const StructureView& st : defense_.structures()) { // (red: badly damaged)
+            toMap(st.position.x, st.position.z, sx, sy);
             clampToRim(sx, sy, 7 * s);
-            diamond(sx, sy, 12 * s, d.nexusHealth > kNexusHealth * 35 / 100 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+            diamond(sx, sy, 12 * s, st.maxHealth == 0 || st.health * 100 > st.maxHealth * 35 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
         }
         // Forest creatures (at the edge: smaller)
         for (const DefenseView::Shown& m : defense_.shown()) {
@@ -1945,7 +1954,7 @@ float Game::drawMaterials(float s) {
 }
 
 // Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per system of the
-// defense the project still has (gathering, crafting, building, beds, nexus; none: no bar). What is asked for right
+// defense the project still has (gathering, crafting, building, beds; none: no bar). What is asked for right
 // now glows (bed missing, crafting possible, build mode on); what does not work is pale
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
@@ -1977,8 +1986,6 @@ void Game::drawActionBar(float s, float rightEdge) {
     if (has(kFeatureBeds))
         buttons.push_back({ActionIcon::Bed, key(Command::Bed), hasBed ? tr("Move bed") : tr("Bed"),
                            over ? Look::Off : hasBed ? Look::Normal : Look::Hint, 0x7A5636, 0xC0392B});
-    if (has(kFeatureNexus) && d.nexusMovable)
-        buttons.push_back({ActionIcon::Nexus, key(Command::Nexus), tr("Move nexus"), Look::Normal, 0x5A5650, 0x6FD3FF});
     if (buttons.empty()) return;
 
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;

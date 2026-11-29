@@ -288,9 +288,6 @@ bool PlayStyles::anySide() const {
 
 std::span<const MatchFeatureDef> matchFeatures() {
     static const MatchFeatureDef kFeatures[] = {
-        {kFeatureNexus, "nexus", trKey("Nexus"),
-         trKey("A nexus stands on the map: enemies march to it and hurt it, players start around it. Without it "
-               "enemies guard the place they appear at.")},
         {kFeatureBeds, "beds", trKey("Beds"),
          trKey("Every player sets up a bed: they come to there after a defeat, and lying in it heals.")},
         {kFeatureGathering, "gathering", trKey("Gathering"),

@@ -30,7 +30,7 @@ public:
         int    health = 0, maxHealth = 1;
         float  stamina = 1;        // 0..1
         float  secondsLeft = -1;   // of the phase
-        int    enemies = 0, nexus = 0;
+        int    enemies = 0;
         const Inventory* inventory = nullptr;
         float  width = 1280, height = 720; // screen in pixels
         float  scale = 1;                  // pixels per unit of the interface

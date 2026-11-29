@@ -139,7 +139,7 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
         t.variant = def->variantMin + (def->variantMax - def->variantMin) * variant;
         height = treeHeight(t);
         radius = std::max(1.2f, height * 0.22f);
-    } else if (def && def->kind == AssetKind::Nexus) {
+    } else if (def && (def->kind == AssetKind::Nexus || def->kind == AssetKind::Structure)) {
         height = 4.0f * p.scale;
         radius = 2.0f * p.scale;
     } else if (def && def->kind == AssetKind::Piece) {
@@ -641,10 +641,14 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     if (placed && placed->kind == AssetKind::ModelFile) e->model = placingData_; // its file in the project
     select(id);
     const AssetDef* def = findAsset(key);
-    if (def && def->kind == AssetKind::Enemy) { // enemy: named like its template, looks towards the map center
-        e->templateName = templateName.empty() && !project_.templates.empty() ? project_.templates.front().name : templateName;
+    if (def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure)) {
+        // Named like its template (without one: the first of its base type); an enemy looks towards the map center
+        const bool structure = def->kind == AssetKind::Structure;
+        e->templateName = templateName;
+        for (const AssetTemplate& t : project_.templates)
+            if (e->templateName.empty() && (t.base == "structure") == structure) e->templateName = t.name;
         if (!e->templateName.empty()) e->name = e->templateName;
-        if (std::hypot(ground.x, ground.z) > 1.0f) e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
+        if (!structure && std::hypot(ground.x, ground.z) > 1.0f) e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
     }
     markChanged(def && def->kind == AssetKind::Tree);
 }
@@ -857,6 +861,12 @@ void Editor::buildSceneMeshes() {
         enemyDefs = sceneEnemyDefs();
         appendSceneEnemies(shown, terrain, enemyDefs, (float)time_, camera_.position, meshes_, models_, &sceneParts_);
     }
+    // Placed structures likewise (in the game the server places them)
+    if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "structure"; })) {
+        std::vector<StructureDef> defs = project_.structureDefs();
+        for (StructureDef& def : defs) def.modelIndex = def.model.empty() ? -1 : projectModelIndex(def.model);
+        appendSceneStructures(shown, terrain, defs, (float)time_, meshes_, models_, &sceneParts_);
+    }
     // Only the editor shows spawn points: ring, pole, view direction
     for (const SceneEntity& e : shown.entities) {
         const AssetDef* def = findAsset(e.asset);
@@ -976,6 +986,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 // Test script (--script): steps separated by ";", one every 3 frames:
 //   place ASSET X Z          place the asset on the ground at (X, Z) (gets selected)
 //   place enemy X Z TEMPLATE enemy of this template of the project (without a name: the first)
+//   place structure X Z TEMPLATE  structure of this template (base type "structure"; the rules know it by its name)
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
 //   parent ID PARENT         hang object ID under PARENT (0 = top level)
 //   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, save, open NAME, play (like F5)
@@ -1142,7 +1153,7 @@ void Editor::runScript(int frame) {
         std::string asset;
         float x = 0, z = 0;
         in >> asset >> x >> z;
-        std::string templateName; // enemies only: rest of the line (the name may contain spaces)
+        std::string templateName; // enemies and structures only: rest of the line (the name may contain spaces)
         std::getline(in >> std::ws, templateName);
         // on the terrain or on the top object at this spot (like a click from above)
         const Vec3 at = surfaceBelow({x, world_->terrain().heightAt(x, z) + 1000.0f, z}, false);

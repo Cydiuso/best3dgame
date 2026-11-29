@@ -323,7 +323,7 @@ bool Editor::runProjectScript(const std::string& step) {
         saveProject();
     } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a system of the defense still inside the engine
         const uint8_t bit = parseFeatures(std::span(w).subspan(1, 1));
-        if (!bit) logInfo("Script: no \"{}\" (nexus, beds, gathering, building, crafting)", w[1]);
+        if (!bit) logInfo("Script: no \"{}\" (beds, gathering, building, crafting)", w[1]);
         project_.features = (uint8_t)(w[2] != "0" ? project_.features | bit : project_.features & ~bit);
         projectChanged();
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
@@ -371,10 +371,10 @@ bool Editor::runProjectScript(const std::string& step) {
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);
         logicZoom_ = std::clamp((int)number(3), 0, (int)std::size(kZooms) - 1);
-    } else if (w[0] == "template" && w.size() > 1) { // template NAME: new enemy template (or select it)
+    } else if (w[0] == "template" && w.size() > 1) { // template NAME [structure]: new template (or select it)
         templateSelected_ = project_.templateIndex(w[1]);
         if (templateSelected_ < 0) {
-            project_.templates.push_back({.name = w[1], .base = "enemy"});
+            project_.templates.push_back({.name = w[1], .base = w.size() > 2 && w[2] == "structure" ? "structure" : "enemy"});
             project_.templates.back().fillDefaults();
             templateSelected_ = (int)project_.templates.size() - 1;
             projectChanged();
@@ -1217,13 +1217,12 @@ void Editor::drawTemplatesWorkspace() {
     }
     y += gap;
     if (ui_->button(tr("+ Enemy"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
-        std::string name;
-        for (int n = (int)project_.templates.size() + 1; name.empty() || project_.templateIndex(name) >= 0; ++n)
-            name = trf("Enemy {}", n);
-        project_.templates.push_back({.name = name, .base = "enemy"});
-        project_.templates.back().fillDefaults();
-        projectChanged();
-        openTab(Workspace::Templates, name);
+        openTab(Workspace::Templates, addTemplate("enemy"));
+        return;
+    }
+    y += rowH + gap;
+    if (ui_->button(tr("+ Structure"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
+        openTab(Workspace::Templates, addTemplate("structure"));
         return;
     }
 
@@ -1344,7 +1343,9 @@ void Editor::drawTemplatesWorkspace() {
                 options.insert(options.end(), modelChoices_.begin(), modelChoices_.end());
                 const auto it = std::find(options.begin(), options.end(), p.text);
                 const int at = it == options.end() ? -1 : (int)(it - options.begin());
-                const std::string shown = p.text.empty() ? tr("Forest creature") : at < 0 ? p.text + " ?" : p.text;
+                // (without a file: the built-in model of the base type)
+                const std::string shown = !p.text.empty() ? (at < 0 ? p.text + " ?" : p.text)
+                                          : t.base == "structure" ? tr("Crystal on a base") : tr("Forest creature");
                 if (const int step = ui_->choice(tr("Model"), shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
                                                 (int)options.size())) {
                     p.text = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
@@ -1420,6 +1421,25 @@ void Editor::drawTemplatesWorkspace() {
             ly += rowH + gap;
         }
 
+        if (t.base == "structure") { // a structure: it stands, the camera circles
+            StructureDef look = Project::structureDefsOf({&t, 1}).front();
+            look.modelIndex = look.model.empty() ? -1 : projectModelIndex(look.model);
+            previewMesh_ = {};
+            previewModels_.clear();
+            // (the health of the preview falls and rises: the built-in crystal shows damage)
+            const float health = 0.5f + 0.5f * std::cos((float)time_ * 0.4f);
+            appendStructure(previewMesh_, previewModels_, look, {}, 0, look.health > 0 ? health : 1.0f, (float)time_);
+            const float tall = std::max(look.height, 1.0f);
+            const float angle = 0.5f + (float)time_ * 0.25f;
+            const float distance = (2.2f * tall + 2.0f * look.radius) * std::max(1.0f, previewH_ / previewW_);
+            const Vec3 target{0, tall * 0.45f, 0};
+            previewCamera_ = {};
+            previewCamera_.position = target + Vec3{std::sin(angle) * distance, tall * 0.25f, -std::cos(angle) * distance};
+            const Vec3 dir = target - previewCamera_.position;
+            previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+            previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+            previewCamera_.fovYDegrees = 35.0f;
+        } else {
         // Model of the preview: walks a few steps, winds up and strikes – so you see it in motion
         MonsterDef look = Project::monsterDefsOf({&t, 1}).front();
         look.style.modelIndex = look.style.model.empty() ? -1 : projectModelIndex(look.style.model);
@@ -1445,6 +1465,7 @@ void Editor::drawTemplatesWorkspace() {
         previewCamera_.yaw = std::atan2(dir.x, -dir.z);
         previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
         previewCamera_.fovYDegrees = 35.0f;
+        } // (enemy)
     }
 
     hint_ = tr("The preview shows the template as it looks in the game  ·  mouse on a value: what it does");

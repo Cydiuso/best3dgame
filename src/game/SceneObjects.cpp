@@ -355,7 +355,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps)
             if (!match) appendLooseProp(mesh, (LooseKind)def->sub, p.position, quatFromAxisAngle({0, 1, 0}, -p.yaw));
             break;
-        default: break; // trees: World; nexus and models: moving; groups and spawn points: invisible
+        default: break; // trees: World; the crystal and models: moving; groups and spawn points: invisible
         }
     }
     for (const PlacedPiece& placed : pieces) {
@@ -395,9 +395,11 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
         if (!def || e.hidden) continue;
         const PartNote note(parts, e.id, mesh, &models);
         switch (def->kind) {
-        case AssetKind::Nexus:
-            if (!match) appendNexus(mesh, scene.placement(e, terrain).position, 1.0f, (float)time);
+        case AssetKind::Nexus: { // (only a model; what enemies attack is a structure)
+            const WorldPlacement p = scene.placement(e, terrain);
+            appendNexus(mesh, p.position, 1.0f, (float)time, 0x6FD3FF, p.scale);
             break;
+        }
         case AssetKind::Model:
             if (renderer.hasModel(def->model)) {
                 const WorldPlacement p = scene.placement(e, terrain);
@@ -423,6 +425,42 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
         }
         default: break;
         }
+    }
+}
+
+void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const Vec3& position,
+                     float yaw, float health, float time) {
+    if (def.modelIndex >= 0) {
+        ModelInstance instance;
+        instance.model = (ModelId)def.modelIndex;
+        instance.position = position;
+        instance.yaw = yaw;
+        instance.scale = def.scale;
+        models.push_back(instance);
+        return;
+    }
+    appendNexus(mesh, position, health, time, def.glow, def.scale);
+}
+
+const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs) {
+    static const StructureDef fallback;
+    const StructureDef* first = nullptr;
+    for (const StructureDef& def : defs) {
+        if (!def.structure) continue;
+        if (def.name == entity.templateName) return def;
+        if (!first) first = &def;
+    }
+    return first ? *first : fallback;
+}
+
+void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
+                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
+    for (const SceneEntity& e : scene.entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Structure || e.hidden) continue;
+        const WorldPlacement p = scene.placement(e, terrain);
+        const PartNote note(parts, e.id, mesh, &models);
+        appendStructure(mesh, models, sceneStructureDef(e, defs), p.position, p.yaw, 1.0f, time);
     }
 }
 

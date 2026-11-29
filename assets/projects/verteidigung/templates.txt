@@ -1,10 +1,10 @@
-# best3dgame templates: assets with properties (base type: enemy)
+# best3dgame templates: assets with properties (base type: enemy, structure)
 # The engine uses the properties of the base type; "Gold" is a custom one - only the logic reads it (runes/GameMode.rune)
 # Look: size (factor, also on body radius and height), width, antlers (0 = none) and colors as #RRGGBB
 template "Waldwesen" enemy
 property "health" 55
 property "damage" 7
-property "nexus_damage" 3
+property "structure_damage" 3
 property "speed" 0.45
 property "swing_pause" 2
 property "reach" 2
@@ -18,3 +18,11 @@ property "body_color" #4A3626
 property "growth_color" #4E6A2A
 property "eye_color" #F2B83E
 property "Gold" 2
+# The nexus: a structure - a thing with health the rules place (rune GameMode: "Nexus aufstellen") and the enemies of a
+# wave get the order to attack. Without a model of its own it is the crystal above a stone base
+template "Nexus" structure
+property "health" 100
+property "body_radius" 1.3
+property "height" 3.2
+property "size" 1
+property "glow_color" #6FD3FF

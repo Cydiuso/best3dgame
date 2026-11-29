@@ -32,7 +32,7 @@ const unsigned char kBuiltinCamera[] = { // runes/ShakeCamera.rune: first person
 const unsigned char kBuiltinCharacter[] = { // runes/Verteidiger.rune: the standard character plus the key of the vote
 #include "verteidiger.rune.inc"
 };
-const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and nexus at the top of the picture
+const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and its nexus at the top of the picture
 #include "verteidigung-hud.rune.inc"
 };
 // Second example (assets/projects/sprunglauf): jump-and-run in side view
@@ -164,7 +164,8 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                         return true;
                     }
                 if (parseNumberText(w[2], value)) {
-                    templates.back().set(w[1], value);
+                    // (older files: the damage to structures was the damage to the nexus)
+                    templates.back().set(w[1] == "nexus_damage" ? "structure_damage" : w[1], value);
                     return true;
                 }
             }
@@ -321,16 +322,17 @@ std::span<const BaseTypeDef> baseTypes() {
          {
              {"health", trKey("Health"), 55, 1, 60000, "", trKey("Health points when appearing")},
              {"damage", trKey("Damage"), 7, 0, 10000, "", trKey("per blow against players; building pieces take one and a half times as much")},
-             {"nexus_damage", trKey("Damage to the nexus"), 3, 0, 1000, "", trKey("per blow against the nexus")},
+             {"structure_damage", trKey("Damage to structures"), 3, 0, 1000, "",
+              trKey("per blow against a structure it has the order to attack")},
              {"speed", trKey("Speed"), 0.45, 0.05, 2, "", trKey("Share of the walking speed of the players (1 = 5 m/s)")},
              {"swing_pause", trKey("Swing pause"), 2.0, 1.0, 20, "s", trKey("Time between two blows (the wind-up takes 0.95 s)")},
              {"reach", trKey("Reach"), 2.0, 0.5, 10, "m", trKey("Distance of the body centers from which it hits")},
-             {"attention", trKey("Attention"), 9.0, 0, 200, "m", trKey("Players this close distract it from the nexus")},
+             {"attention", trKey("Attention"), 9.0, 0, 200, "m", trKey("Players this close distract it from what it does")},
              {"body_radius", trKey("Body radius"), 0.45, 0.2, 3, "m", trKey("Collision and hits")},
              {"height", trKey("Height"), 2.1, 0.5, 10, "m", trKey("for the health bar and name tag")},
              {"behavior", trKey("Behavior"), 0, 0, 0, "",
               trKey("a rune with the rules of these enemies (events \"Enemy thinks\", \"Enemy notices a player\" and orders); "
-                    "it only hears of the enemies of templates that name it. Empty = as usual: to the nexus, or guard the spot"),
+                    "it only hears of the enemies of templates that name it. Empty = as usual: it guards the spot it appeared at"),
               PropertyKind::Rune},
              // Look (models/MonsterModel, MonsterStyle): visual only except for the size
              {"size", trKey("Size"), 1.0, 0.4, 3.0, "", trKey("Factor on the model, also on body radius and height"), PropertyKind::Number, true},
@@ -340,6 +342,21 @@ std::span<const BaseTypeDef> baseTypes() {
              {"growth_color", trKey("Growth color"), 0x4E6A2A, 0, 0xFFFFFF, "", trKey("Moss on shoulders and head, beard"), PropertyKind::Color, true},
              {"eye_color", trKey("Eye color"), 0xF2B83E, 0, 0xFFFFFF, "", trKey("Eyes and embers in the chest (they glow)"), PropertyKind::Color, true},
              {"model", trKey("Model"), 0, 0, 0, "", trKey("custom model instead of the forest creature: .glb from Blender in the folder \"models\" of the project"),
+              PropertyKind::Model, true},
+         }},
+        // A thing with health that stands in the match (rules/Structure.h): the rules place it, enemies can be sent
+        // to attack it
+        {"structure", trKey("Structure"),
+         {
+             {"health", trKey("Health"), 100, 0, 60000, "", trKey("Health points when placed; 0 = it cannot be hurt")},
+             {"body_radius", trKey("Foot radius"), 1.3, 0.2, 20, "m",
+              trKey("Enemies strike from its edge; nothing else is placed inside")},
+             {"height", trKey("Height"), 3.2, 0.5, 40, "m", trKey("for the health bar and name tag")},
+             {"size", trKey("Size"), 1.0, 0.2, 10.0, "", trKey("Factor on the model"), PropertyKind::Number, true},
+             {"glow_color", trKey("Glow color"), 0x6FD3FF, 0, 0xFFFFFF, "",
+              trKey("Crystal of the built-in model (it turns red when badly damaged)"), PropertyKind::Color, true},
+             {"model", trKey("Model"), 0, 0, 0, "",
+              trKey("custom model instead of the crystal on its stone base: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
     };
@@ -751,7 +768,7 @@ void Project::sortRunes() {
 }
 
 std::string Project::templatesText() const {
-    std::string text = "# best3dgame templates: assets with properties (base type: enemy)\n";
+    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure)\n";
     for (const AssetTemplate& t : templates) {
         text += std::format("template {} {}\n", quoteText(t.name), t.base);
         const BaseTypeDef* type = findBaseType(t.base);
@@ -786,7 +803,7 @@ static std::string projectFileText(const Project& p) {
     if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
-    projectText += "# What the match still takes from inside the engine (nexus beds gathering building crafting)\n";
+    projectText += "# What the match still takes from inside the engine (beds gathering building crafting)\n";
     projectText += p.features ? std::format("features {}\n", featuresText(p.features)) : std::string("features\n");
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
@@ -909,6 +926,27 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
                                   .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()}});
     }
     if (defs.empty()) defs.push_back({});
+    return defs;
+}
+
+std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate> templates) {
+    std::vector<StructureDef> defs;
+    for (const AssetTemplate& t : templates) {
+        const StructureDef basic;
+        if (t.base != "structure") { // (keeps the index of the template)
+            defs.push_back({.name = t.name});
+            continue;
+        }
+        const float size = std::clamp((float)t.value("size", 1.0), 0.2f, 10.0f);
+        defs.push_back({.name = t.name,
+                        .structure = true,
+                        .health = (int)std::clamp(t.value("health", basic.health), 0.0, 60000.0),
+                        .radius = std::clamp((float)t.value("body_radius", basic.radius), 0.2f, 20.0f),
+                        .height = std::clamp((float)t.value("height", basic.height), 0.5f, 40.0f),
+                        .scale = size,
+                        .glow = (uint32_t)std::clamp(t.value("glow_color", basic.glow), 0.0, 16777215.0),
+                        .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()});
+    }
     return defs;
 }
 

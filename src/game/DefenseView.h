@@ -17,8 +17,8 @@
 
 class World;
 
-// Defense mode on the client: what the server sends about the match (DefenseMsg) and the enemies (MonstersMsg),
-// prepared for the picture. Enemies are shown slightly in the past like the other players and interpolated between two
+// A match on the client: what the server sends about it (DefenseMsg), its structures (StructuresMsg, rules/
+// Structure.h) and the enemies (MonstersMsg), prepared for the picture. Enemies are shown slightly in the past like the other players and interpolated between two
 // known states; the client recognizes blow, hit and death from counters and health.
 class DefenseView {
 public:
@@ -41,17 +41,16 @@ public:
     void clear();
     bool active() const { return hasState_; } // a defense match is running (DefenseMsg received)
 
-    // Returns messages (phase changes) for the UI
-    // keys: for the hints that name what to press
-    // features: building blocks of the built-in game the match has (rules/PlayStyle.h MatchFeature) – a notice only
-    // speaks of what is there
-    void onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys, uint8_t features);
+    // (What a phase means, the project says in its own words: its runes "Message to everyone", its HUD rune)
+    void onDefense(const DefenseMsg& msg);
+    void onStructures(const StructuresMsg& msg) { structures_ = msg.structures; }
     void onMonsters(const MonstersMsg& msg);
     // renderTick: server tick currently shown (estimated server time minus delay)
     void update(float dt, std::optional<double> serverSeconds);
 
     const DefenseState&       state() const { return state_; }
     const std::vector<BedView>& beds() const { return beds_; }
+    const std::vector<StructureView>& structures() const { return structures_; }
     const BedView*            bedOf(uint8_t owner) const; // bed of this player, nullptr without
     float                     secondsLeft() const { return secondsLeft_; } // keeps running between the messages
     const std::vector<Shown>& shown() const { return shown_; }
@@ -60,19 +59,17 @@ public:
     // shortly after does not trigger either again
     void                      predictHit(uint16_t id);
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
-    Vec3                      nexus(const World& world) const;
-    // Side view: the nexus (the goal) stands on the blocks instead of the terrain (height in m; without: terrain)
-    void                      setNexusHeight(std::optional<float> y) { nexusY_ = y; }
 
-    // Nexus, enemies and (during the attack) the enemy village into mesh. Beds (blanket in the owner's color, roster)
+    // Structures, enemies and (during the attack) the enemy village into mesh. Beds (blanket in the owner's color, roster)
     // as the model from the file into models – if the model is not loaded (models = nullptr), as the fallback model
     // into mesh
-    // defs: enemy kinds of the project (index = MonsterKind) – the look per enemy comes from them. models: beds from
-    // the file (empty = fallback model), figures: enemies with their own model. eye: camera – enemies farther away than
+    // defs: enemy kinds of the project (index = MonsterKind) – the look per enemy comes from them; structureDefs: the
+    // same for the structures. models: beds from the file (empty = fallback model), figures: enemies and structures
+    // with their own model. eye: camera – enemies farther away than
     // kFigureRange (game/SceneObjects.h) are not built (guards stand spread over the whole map)
     void appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                      std::vector<ModelInstance>& figures, const Vec3& eye, bool nexusShown);
+                      std::vector<ModelInstance>& figures, const Vec3& eye, std::span<const StructureDef> structureDefs);
 
 private:
     struct Sample {
@@ -95,8 +92,8 @@ private:
 
     DefenseState                state_;
     std::vector<BedView>        beds_;
+    std::vector<StructureView>  structures_;
     bool                        hasState_ = false;
-    std::optional<float>        nexusY_;           // side view: height of the nexus (setNexusHeight)
     float                       secondsLeft_ = -1;
     std::map<uint16_t, Monster> monsters_;
     uint32_t                    latestTick_ = 0;

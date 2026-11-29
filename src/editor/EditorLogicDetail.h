@@ -49,7 +49,7 @@ inline uint32_t categoryColor(std::string_view category) {
     if (category == "Match") return 0x8A6424FF;
     if (category == "Players") return 0x2F5F8FFF;
     if (category == "Enemies") return 0x7A4A22FF;
-    if (category == "Nexus") return 0x2F7A78FF;
+    if (category == "Structures") return 0x2F7A78FF;
     if (category == "Places") return 0x6E6A2AFF;
     if (category == "Vectors") return 0x2A6E78FF;
     if (category == "Camera") return 0x6A4A8AFF;

@@ -41,13 +41,23 @@ struct DefenseRecord {
     static constexpr float kSecondsUnknown = -2.0f;
     std::string  phaseName;
     float        phaseSeconds = kSecondsUnknown;
-    int          nexusAllowed = -1;           // the nexus may be moved (logic): 0, 1, -1 = not saved
     // Saved variables of the logic (LogicVariable::saved)
     std::vector<std::pair<std::string, double>> variables;
-    int          nexusHealth = kNexusHealth;
-    bool         hasNexus = false;  // position saved (otherwise default)
-    float        nexusX = 0, nexusZ = 0;
-    bool         nexusMoved = false; // already moved once before the first round
+    // Where players without another place start (otherwise the default of the map)
+    bool         hasStart = false;
+    float        startX = 0, startZ = 0;
+    // Structures of the match (rules/Structure.h): the template by its name
+    struct Structure {
+        std::string templateName, name;
+        float       x = 0, y = 0, z = 0, yaw = 0;
+        int         health = 0;
+        uint32_t    entity = 0; // its object in the scene if the map placed it
+    };
+    std::vector<Structure> structures;
+    // A save state from before structures: the nexus was a part of the engine with health 0..100 at the start place.
+    // The server makes it a structure of the template "Nexus" if the project has one
+    bool         oldNexus = false;
+    int          oldNexusHealth = 100;
     struct Bed {
         std::string key; // player key of the owner
         float       x = 0, z = 0, yaw = 0;
@@ -75,7 +85,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <world folder>/world.txt               seed, world settings and creation date
 //   <world folder>/forest.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
-//   <world folder>/defense.txt             defense: phase, round, nexus, beds
+//   <world folder>/defense.txt             match: phase, variables of the rules, start place, structures, beds
 //   <world folder>/resources.txt           defense: taken gathering spots and when they grow back
 //   <world folder>/buildings.txt           defense: building pieces (kind, cell, direction, durability)
 //   <world folder>/players/<key>.txt       one player (name, race, faction, position, equipment, bag,

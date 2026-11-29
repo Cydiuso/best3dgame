@@ -3,7 +3,7 @@
 template "Bogenwicht" enemy
 property "health" 70
 property "damage" 6
-property "nexus_damage" 0
+property "structure_damage" 0
 property "speed" 0.55
 property "attention" 28
 property "behavior" "Archer"

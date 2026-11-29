@@ -40,7 +40,6 @@ public:
     bool lieDown();                             // lie down in the own bed (getting up: just start walking)
     bool chooseFigure(uint8_t figure);          // side view: play with this figure
     bool useObject(uint16_t object);            // "use" at a live object of the map (scene/LiveObjects.h)
-    bool moveNexus(float x, float z);           // move the nexus (before the first round, once)
     bool pickBillet(int tree, int index);       // pick up a billet (online; locally the game does it itself)
     bool pendingBillet(int tree, int index) const; // already picked up, the server has not confirmed it yet
     bool gather(uint16_t node, bool mine);      // pick up a gathering spot (hand) or mine it with the pickaxe

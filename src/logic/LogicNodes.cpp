@@ -226,17 +226,18 @@ std::vector<NodeDef> buildCatalog() {
               "A player defeated an enemy (template empty = any enemy)."),
         event("event.wave_defeated", "All enemies are defeated", LogicEvent::WaveDefeated, {}, {},
               "Of a started wave nobody is alive any more and nobody else follows."),
-        event("event.nexus_hit", "Nexus is hit", LogicEvent::NexusHit, {}, {{"health", "Health", T::Number}},
-              "An enemy hit the nexus; health = what it has left."),
-        event("event.nexus_destroyed", "Nexus is destroyed", LogicEvent::NexusDestroyed, {}, {},
-              "The nexus has no health left."),
+        event("event.structure_hit", "Structure is hit", LogicEvent::StructureHit, {{"name", "Name", T::Text}},
+              {{"name", "Name", T::Text}, {"health", "Health", T::Number}, {"enemy", "Enemy", T::Enemy}},
+              "An enemy hit a structure (name empty = any); health = what it has left."),
+        event("event.structure_destroyed", "Structure is destroyed", LogicEvent::StructureDestroyed, {{"name", "Name", T::Text}},
+              {{"name", "Name", T::Text}, {"place", "Place", T::Place}},
+              "A structure has no health left (name empty = any). After this rule it disappears - unless the rule "
+              "gave it health again."),
         event("event.timer", "Timer runs out", LogicEvent::Timer, {{"name", "Name", T::Text}}, {{"name", "Name", T::Text}},
               "A timer set with \"Start timer\" has run out."),
         event("event.player_fell", "Player fell off", LogicEvent::PlayerFell, {},
               {{"player", "Player", T::Player}},
               "Side view: a player fell below the height \"Abyss\" of the play style."),
-        event("event.goal_reached", "Player reaches the nexus", LogicEvent::GoalReached, {},
-              {{"player", "Player", T::Player}}, "Side view: a player arrived at the nexus (goal of the level)."),
         event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {{"kind", "Kind", T::Number, -1}},
               {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
               "A player touched a pickup of the map (kind 0 = jump spring, 1 = item box; -1 = any). It is gone for a "
@@ -278,7 +279,7 @@ std::vector<NodeDef> buildCatalog() {
         // ----------------------------------------------------------------------------------------------- Match
         action("match.set_phase", "Change phase", "Match", LogicFn::SetPhase,
                {{"phase", "Phase", T::Phase}, {"duration", "Duration", T::Number, -1}}, {},
-               "Changes the phase. Duration in seconds, -1 = without a time limit. The ready votes start anew."),
+               "Changes the phase. Duration in seconds, -1 = without a time limit."),
         value("match.phase", "Current phase", "Match", LogicFn::CurrentPhase, {}, {{"phase", "Phase", T::Phase}}, ""),
         math("match.phase_is", "Phase is", "Match", LogicOp::Equal, {{"phase", "Phase", T::Phase}, {"is", "Is", T::Phase}},
              {truth}, "True if both phases are the same (e.g. Current phase and attack)."),
@@ -312,7 +313,7 @@ std::vector<NodeDef> buildCatalog() {
         action("player.heal_all", "Heal all players", "Players", LogicFn::HealAllPlayers,
                {{"defeated_too", "Defeated too", T::Bool, 1}}, {}, "Full health; with \"Defeated too\" these get up again at once."),
         action("player.all_to_beds", "All players to their beds", "Players", LogicFn::AllPlayersToBeds, {}, {},
-               "Puts all living players at their bed (without a bed at the nexus)."),
+               "Puts all living players at their bed (without a bed at the start place)."),
         action("player.heal", "Heal player", "Players", LogicFn::HealPlayer, {{"player", "Player", T::Player}}, {}, ""),
         action("player.give", "Give item", "Players", LogicFn::GiveItem,
                {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}}, {}, ""),
@@ -338,10 +339,11 @@ std::vector<NodeDef> buildCatalog() {
         // ----------------------------------------------------------------------------------------------- Enemies
         action("enemy.start_wave", "Start wave", "Enemies", LogicFn::StartWave,
                {{"template", "Template", T::Template}, {"count", "Count", T::Number, 3}, {"spacing", "Spacing", T::Number, 1.5}, {"health", "Health", T::Number},
-                {"damage", "Damage", T::Number}, {"nexus_damage", "Damage to the nexus", T::Number}, {"speed", "Speed", T::Number}},
+                {"damage", "Damage", T::Number}, {"structure_damage", "Damage to structures", T::Number}, {"speed", "Speed", T::Number}},
                {},
-               "This many enemies march one after the other (spacing in s) from the enemy village to the nexus. Health, "
-               "damage and speed: 0 = as in the template."),
+               "This many enemies appear one after the other (spacing in s) at the enemy village. What they do there "
+               "is up to their orders: give them one in \"Enemy appears\" (e.g. attack a structure). Health, damage and "
+               "speed: 0 = as in the template."),
         action("enemy.place_village", "Place enemy village", "Enemies", LogicFn::PlaceVillage,
                {{"index", "Index", T::Number, 1}}, {{"place", "Place", T::Place}},
                "Puts the village behind the border of the player area; the direction follows from world and index."),
@@ -361,7 +363,7 @@ std::vector<NodeDef> buildCatalog() {
               ""),
         action("player.to_start", "Put player at the start", "Players", LogicFn::SendPlayerToStart,
                {{"player", "Player", T::Player}}, {},
-               "Puts the player with full health at the start point of the map (without a bed) - also a defeated one."),
+               "Puts the player with full health at a spawn point of the map or at the start place - also a defeated one."),
         action("player.give_power", "Give power", "Players", LogicFn::GivePower,
                {{"player", "Player", T::Player}, {"power", "Power", T::Number, 1}, {"seconds", "Seconds", T::Number}}, {},
                "Power 1 = double jump (side view: a second jump in the air), 2 = boost (a vehicle is faster and pushes "
@@ -411,13 +413,28 @@ std::vector<NodeDef> buildCatalog() {
               {{"template", "Template", T::Template}, {"property", "Property", T::Text, 0, "health"}}, {{"value", "Value", T::Number}},
               "Value of a property (also a custom one) from the template, e.g. health or Gold."),
 
-        // ------------------------------------------------------------------------------------------------ Nexus
-        value("nexus.health", "Health of the nexus", "Nexus", LogicFn::NexusHealth, {}, {{"health", "Health", T::Number}}, ""),
-        action("nexus.set_health", "Set health of the nexus", "Nexus", LogicFn::SetNexusHealth,
-               {{"health", "Health", T::Number, 100}}, {}, "0..100."),
-        action("nexus.movable", "Nexus movable", "Nexus", LogicFn::SetNexusMovable, {{"allowed", "Allowed", T::Bool, 1}}, {},
-               "Whether the players may move the nexus (once per match)."),
-        value("nexus.place", "Place of the nexus", "Nexus", LogicFn::NexusPlace, {}, {{"place", "Place", T::Place}}, ""),
+        // ------------------------------------------------------------------------------------------- Structures
+        action("structure.place", "Place structure", "Structures", LogicFn::PlaceStructure,
+               {{"template", "Template", T::Template}, {"place", "Place", T::Place}, {"name", "Name", T::Text}},
+               {{"placed", "Placed", T::Bool}},
+               "Puts a structure - a thing with health - of this template (base type Structure) at the place. The rules "
+               "know it by its name; one that already has this name moves there and keeps its health. Placed = false "
+               "if it cannot stand there: water, too steep, a tree, outside the area, something else in the way."),
+        action("structure.remove", "Remove structure", "Structures", LogicFn::RemoveStructure, {{"name", "Name", T::Text}}, {},
+               "It disappears at once, without the event of its destruction."),
+        value("structure.health", "Health of the structure", "Structures", LogicFn::StructureHealth, {{"name", "Name", T::Text}},
+              {{"health", "Health", T::Number}, {"max", "Maximum", T::Number}, {"exists", "Exists", T::Bool}},
+              "Of the structure with this name. Maximum = what its template gives it."),
+        action("structure.set_health", "Set health of the structure", "Structures", LogicFn::SetStructureHealth,
+               {{"name", "Name", T::Text}, {"health", "Health", T::Number, 100}}, {},
+               "At most what its template gives it. At 0 it is gone (without the event of its destruction)."),
+        value("structure.place_of", "Place of the structure", "Structures", LogicFn::StructurePlace, {{"name", "Name", T::Text}},
+              {{"place", "Place", T::Place}}, ""),
+        value("match.start_place", "Start place", "Match", LogicFn::StartPlace, {}, {{"place", "Place", T::Place}},
+              "Where players start who have no other place: at first the first spawn point of the map (a map without "
+              "one: its middle; the valley from the seed: a clearing near its middle)."),
+        action("match.set_start", "Set start place", "Match", LogicFn::SetStartPlace, {{"place", "Place", T::Place}}, {},
+               "From now on players start around this place. On a map with spawn points they start at those."),
 
         // -------------------------------------------------------------------------------- Events: actions, day, night
         event("event.player_action", "Player triggers an action", LogicEvent::PlayerAction, {{"name", "Name", T::Text}},
@@ -442,8 +459,9 @@ std::vector<NodeDef> buildCatalog() {
 
         // ------------------------------------------------------------------------------------ Events: behavior of enemies
         event("event.enemy_spawned", "Enemy appears", LogicEvent::EnemySpawned, {{"template", "Template", T::Template}},
-              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}},
-              "An enemy is new in the match (wave, guard of the map or \"Spawn enemy\"). Give it its first order here."),
+              {{"enemy", "Enemy", T::Enemy}, {"template", "Template", T::Template}, {"guard", "Guard", T::Bool}},
+              "An enemy is new in the match (wave, guard of the map or \"Spawn enemy\"). Give it its first order here. "
+              "Guard = the map placed it at its spot."),
         event("event.enemy_sees", "Enemy notices a player", LogicEvent::EnemySeesPlayer, {{"template", "Template", T::Template}},
               {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"template", "Template", T::Template}},
               "A player came within the attention of the enemy (property of its template) while it noticed nobody."),
@@ -562,12 +580,16 @@ std::vector<NodeDef> buildCatalog() {
                {{"enemy", "Enemy", T::Enemy}, {"place", "Place", T::Place}, {"distance", "Distance##length", T::Number, 25}}, {},
                "The enemy runs away from the place without fighting until it is this far away (m); then \"Enemy "
                "arrives\" runs."),
-        action("enemy.to_nexus", "Order: march to the nexus", "Behavior", LogicFn::EnemyToNexus, {{"enemy", "Enemy", T::Enemy}}, {},
-               "Like the enemies of a wave: along the paths to the nexus, through building pieces in the way."),
+        action("enemy.attack_structure", "Order: attack a structure", "Behavior", LogicFn::EnemyAttackStructure,
+               {{"enemy", "Enemy", T::Enemy}, {"name", "Name", T::Text}}, {},
+               "The enemy marches to the structure with this name - around building pieces or through the weakest spot "
+               "- and strikes it (\"Damage to structures\" of its template). Players near its way distract it. When "
+               "the structure is gone, the order ends."),
         action("enemy.hold", "Order: stay", "Behavior", LogicFn::EnemyHold, {{"enemy", "Enemy", T::Enemy}}, {},
                "The enemy stands still and only strikes at who comes within its reach."),
         action("enemy.as_usual", "Order: as usual", "Behavior", LogicFn::EnemyAsUsual, {{"enemy", "Enemy", T::Enemy}}, {},
-               "No order any more: a guard guards its spot, the others march to the nexus and attack players nearby."),
+               "No order any more: it guards the spot it appeared at (a guard of the map: its spot) and attacks "
+               "players who come near."),
         action("enemy.shoot", "Enemy shoots at a player", "Behavior", LogicFn::EnemyShoot,
                {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"name", "Name", T::Text},
                 {"speed", "Speed", T::Number, 14}, {"damage", "Damage", T::Number, 8}},
@@ -775,8 +797,8 @@ std::vector<NodeDef> buildCatalog() {
               "A value of the own player (\"Set value of the player\") or a variable of the rules that is shown \"for a "
               "HUD rune\", by its name."),
         value("hud.match", "State of the match", "HUD", LogicFn::HudMatch, {},
-              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"nexus", "Nexus", T::Number}},
-              "Time left of the phase (-1 = no limit), enemies left, health of the nexus."),
+              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}},
+              "Time left of the phase (-1 = no limit), enemies left."),
         value("hud.motion", "Own movement", "HUD", LogicFn::OwnMotion, {},
               {{"speed", "Speed", T::Number}, {"forward", "Forward", T::Number}, {"on_ground", "On the ground", T::Bool}},
               "How fast the own figure moves in m/s (forward: negative when it rolls backwards) - e.g. a speedometer."),

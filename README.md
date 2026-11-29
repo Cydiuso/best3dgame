@@ -112,7 +112,7 @@ down (not during the attack, half the cost back):
 | Workbench   | 6 wood, 3 stone | 200         | iron tools, armor (at most four)           |
 
 Before the first round there is time without a limit. Everyone places their **bed** with **B** (2 m in front of them;
-pressing again moves it) – there you begin every round and wake up after death. **N** (twice) moves the nexus in
+pressing again moves it) – there you begin every round and wake up after death. **N** moves the nexus 3 m in
 front of your own figure, that only works before the first round and only once. **V** votes "ready"
 – when everyone is ready, the attack begins (later also when the preparation runs out). The forest creatures come from
 a village behind the border, attack players near them and otherwise march to the nexus – around walls if there is a
@@ -274,9 +274,11 @@ The tabs:
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
   the **runes** every match runs (in this order) and the **templates**. An empty project has nothing of the defense:
   rounds, the "ready" vote and the box at the top of the picture are runes of the example *Verteidigung* (look at its
-  runes *GameMode* and *Hud*). Nexus, beds, gathering, building and crafting are still code of the engine and are being
-  moved into the project too; a project that uses them (a copy of *Verteidigung*) lists them under "Noch in der
-  Engine".
+  runes *GameMode* and *Hud*), and its nexus is a **Bauwerk** (structure) of its template *Nexus*: a thing with health
+  that the rules place, that enemies are ordered to attack, and whose fall the rules answer – the same building block
+  any project can use for a tower, a gate or a base. Beds, gathering, building and crafting are still code of the
+  engine and are being moved into the project too; a project that uses them (a copy of *Verteidigung*) lists them
+  under "Noch in der Engine".
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
   new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
@@ -296,10 +298,11 @@ The tabs:
   the list of the scenes (open another one, create a new one). One scene is the **map of the project** ("Als Karte
   verwenden" above the picture, or on the page *Projekt* under "Karte"): the match then plays there
   instead of in the valley from the seed
-  – with the terrain, the trees, gathering spots and building pieces as placed. The *nexus* stands where you put it,
+  – with the terrain, the trees, gathering spots and building pieces as placed. A *Bauwerk* (structure) of a template
+  stands where you put it (name it "Nexus" and the rules of *Verteidigung* take it as theirs),
   players start at the *spawn points*, and the enemies set out from the placed *enemy villages* (round 1 from the first,
-  then in turn). In the asset browser the enemies of the project stand under **Vorlagen**: click them and place them in
-  the scene. Such an enemy is a **guard** – it does not march to the nexus but stays at its spot, attacks whoever comes
+  then in turn). In the asset browser the enemies and structures of the project stand under **Vorlagen**: click them and place them in
+  the scene. Such an enemy is a **guard** – it stays at its spot, attacks whoever comes
   too close (red circle = "Aufmerksamkeit" (attention) of the template), pursues up to 30 m around its spot and then
   goes back and recovers. Guards do not count towards the wave, stay standing over the rounds and after a defeat are
   only back in the next match (or earlier via the node "Wachen neu aufstellen"). At most 30 per map.
@@ -332,8 +335,8 @@ time"), pressed shortly before landing it counts too, and whoever only grazes a 
 height, jump duration and the other values are set in the character ("Regeln des Sprunglaufs"). You build the level in the *Szene* from
 **blocks** (tab "Sprunglauf": grass block, stone block – 2 m large, they snap in and stack), plus spawn point, enemies
 from the templates (they patrol; jumping on them from above defeats them, otherwise they hurt), the **jump spring** to
-pick up and the nexus as the goal. What happens when falling off, picking up or at the goal is decided by the logic
-(events "Spieler ist abgestürzt", "Spieler sammelt etwas auf", "Spieler erreicht den Nexus"). The included project
+pick up and a **Volumen** (volume) as the goal. What happens when falling off, picking up or at the goal is decided by the logic
+(events "Spieler ist abgestürzt", "Spieler sammelt etwas auf", "Spieler betritt ein Volumen"). The included project
 **Sprunglauf** shows everything in a finished level: under *Neue Welt* in the mode Verteidigung choose the project
 "Sprunglauf" (or `--defense --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);

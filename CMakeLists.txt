@@ -194,6 +194,7 @@ set(COMMON_SOURCES
   src/rules/DriveAi.cpp # a computer player at the wheel: follows the roads of the map
   src/rules/NpcAi.cpp
   src/rules/Defense.cpp
+  src/rules/Structure.cpp
   src/rules/SideScroller.cpp
   src/rules/SideScroller.h
   src/rules/PlayStyle.cpp
@@ -347,6 +348,7 @@ set(SERVER_SOURCES
   src/server/ServerDefense.cpp
   src/server/ServerLogic.cpp
   src/server/ServerRunes.cpp
+  src/server/ServerStructures.cpp
   src/server/ServerChat.cpp
   src/server/AiRunner.cpp
   src/server/Server.h

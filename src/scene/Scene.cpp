@@ -44,13 +44,16 @@ constexpr AssetDef kAssets[] = {
     {"volume", trKey("Volume##box"), trKey("General"), AssetKind::Volume},
     // Enemy from a template of the project: the asset browser shows one card per template under "Templates"
     {"enemy", trKey("Enemy"), trKey("Templates"), AssetKind::Enemy},
+    // Structure from a template of the project (rules/Structure.h): a card per template of that base type, as above
+    {"structure", trKey("Structure"), trKey("Templates"), AssetKind::Structure},
     {"tree.oak", trKey("Oak"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
     {"tree.birch", trKey("Birch"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
     {"tree.pine", trKey("Pine"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
     {"tree.spruce", trKey("Spruce"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
     {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
-    {"model.nexus", trKey("Nexus"), trKey("General"), AssetKind::Nexus}, // (asset browser: tab Gameplay)
+    // (only a model: something with health that enemies attack is a structure of a template)
+    {"model.nexus", trKey("Crystal on a base"), trKey("Models"), AssetKind::Nexus},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
     // Gathering spots (rules/Resources.h ResourceKind: branch, stone, rock, ore vein)
     {"gather.branch", trKey("Branches"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
@@ -408,8 +411,7 @@ MapPlaces Scene::places(const Terrain& terrain) const {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
         const WorldPlacement p = placement(e, terrain);
-        if (def->kind == AssetKind::Nexus && !out.nexus) out.nexus = p.position;
-        else if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw, p.position.y});
+        if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw, p.position.y});
         else if (def->kind == AssetKind::Village)
             out.villages.push_back({p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z});
     }
@@ -788,6 +790,16 @@ std::vector<LooseSpot> Scene::looseProps(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<PlacedStructure> Scene::structures(const Terrain& terrain) const {
+    std::vector<PlacedStructure> out;
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Structure) {
+            const WorldPlacement p = placement(e, terrain);
+            out.push_back({e.id, e.templateName, e.name, p.position, p.yaw});
+        }
+    return out;
+}
+
 std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
     std::vector<PlacedEnemy> out;
     for (const SceneEntity& e : entities)
@@ -812,7 +824,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
-//   template ID NAME...               (enemy: name of its template in the project, SceneEntity::templateName)
+//   template ID NAME...               (enemy, structure: name of its template in the project, SceneEntity::templateName)
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   ghost ID                          (shape or block without collision, SceneEntity::solid)

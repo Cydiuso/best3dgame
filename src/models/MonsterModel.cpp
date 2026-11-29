@@ -276,8 +276,9 @@ ModelInstance monsterModelInstance(const MonsterPose& pose) {
     return instance;
 }
 
-void appendNexus(MeshData& mesh, const Vec3& base, float health, float time) {
+void appendNexus(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glowColor, float scale) {
     health = std::clamp(health, 0.0f, 1.0f);
+    const size_t firstVertex = mesh.vertices.size();
     const Xform root{{}, base};
     // Base: three stepped rings of stone blocks (octagonal, as if hewn)
     const uint32_t stoneColors[] = {0x7A766C, 0x6A665E, 0x8A857A};
@@ -296,7 +297,7 @@ void appendNexus(MeshData& mesh, const Vec3& base, float health, float time) {
     // Middle: column with a rune band that glows like the crystal
     const Ring pillar[] = {{0.6f, 0.36f, 0.36f}, {1.15f, 0.3f, 0.3f}, {1.25f, 0.4f, 0.4f}, {1.32f, 0.0f, 0.0f}};
     addLoft(mesh, root, pillar, paint(0x5E5A52, kStone), 8);
-    const uint32_t crystal = health > 0.35f ? 0x6FD3FF : 0xFF7A4A; // badly damaged: glows red
+    const uint32_t crystal = health > 0.35f ? glowColor : 0xFF7A4A; // badly damaged: glows red
     const float strength = 0.35f + 0.6f * health + 0.05f * std::sin(time * 3.0f);
     const Ring band[] = {{0.92f, 0.315f, 0.315f}, {1.0f, 0.315f, 0.315f}};
     addLoft(mesh, root, band, glow(crystal, strength * 0.8f), 8);
@@ -332,6 +333,9 @@ void appendNexus(MeshData& mesh, const Vec3& base, float health, float time) {
                                        rotY(-a) * rotZ(0.4f));
         octahedron(shard, 0.07f, 0.16f, crystal, strength * 0.9f);
     }
+    if (scale != 1.0f) // (larger or smaller as a whole, around its foot point)
+        for (size_t i = firstVertex; i < mesh.vertices.size(); ++i)
+            mesh.vertices[i].position = base + (mesh.vertices[i].position - base) * scale;
 }
 
 void appendBed(MeshData& mesh, const Vec3& base, float yaw, uint32_t blanket) {

@@ -244,7 +244,7 @@ private:
     bool     terrainUnderCursor(Vec3& out, float& distance) const;
     uint32_t pickEntity(bool volumesOnly = false) const; // volumesOnly: only a volume counts
     void     addRoadPoint(uint32_t road);                 // "Add point" at a road (scene/Scene.h SceneRoad)
-    // templateName: template of an enemy (asset "enemy")
+    // templateName: template of an enemy or a structure (assets "enemy", "structure")
     void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
     // Enemy kinds of the project for drawing in the scene (with the indices of their loaded models)
     std::vector<MonsterDef> sceneEnemyDefs() const;
@@ -736,7 +736,9 @@ private:
     bool moveRune(const std::string& path, const std::string& renamed);       // references follow
     bool renameTemplate(const std::string& before, const std::string& name);
     bool deleteTemplate(const std::string& name);                              // the last one stays
-    void newTemplate(const std::string& folder);
+    // A new template of this base type ("enemy", "structure") in the folder; newTemplate also lets the user name it
+    std::string addTemplate(std::string_view base, const std::string& folder = {});
+    void newTemplate(const std::string& folder, std::string_view base = "enemy");
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
     void makePrefab();                           // the selected objects become a prefab and its first instance
@@ -1126,7 +1128,7 @@ private:
     int   marquee_ = 0;
     float marqueeX_ = 0, marqueeY_ = 0;
     std::string   placing_;          // asset placed with the next click
-    std::string   placingTemplate_;  // ... for an enemy (asset "enemy"): its template
+    std::string   placingTemplate_;  // ... for an enemy or a structure (assets "enemy", "structure"): its template
     std::string   placingName_;      // ... its name in the project (the new object is called like it; empty: the engine's);
                                      // a prefab: its path in the project
     std::string   placingData_;      // ... a model file of the project: the file (ProjectAsset::data)

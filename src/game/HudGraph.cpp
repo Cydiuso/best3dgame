@@ -154,7 +154,6 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
     case LogicFn::HudMatch:
         out[0] = f.secondsLeft;
         out[1] = f.enemies;
-        out[2] = f.nexus;
         break;
     case LogicFn::HudItemCount: out[0] = f.inventory && findItem((ItemId)in[0]) ? countItem(*f.inventory, (ItemId)in[0]) : 0; break;
     case LogicFn::HudScreen:

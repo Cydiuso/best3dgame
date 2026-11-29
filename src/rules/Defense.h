@@ -6,6 +6,7 @@
 
 #include "math/Math.h"
 #include "rules/PlayerMovement.h"
+#include "rules/Structure.h"
 #include "world/WorldSettings.h"
 
 class World;
@@ -17,18 +18,18 @@ class World;
 // begins immediately. In the attack (Attack) forest creatures march from a village beyond the border of the player area
 // towards the nexus; the round ends when all are defeated or kAttackSeconds are over (the rest vanish). Afterwards
 // everyone is healed. Whoever survives all rounds wins (Won); if the nexus falls, the match is lost (Lost).
+// (That is the example "Verteidigung". Its nexus is a structure of the project, rules/Structure.h – the engine only
+// knows structures, and enemies that can be ordered to attack one.)
 //
 // The server decides everything (ServerDefense.cpp); it sends the state as DefenseMsg and the enemies as MonstersMsg to
 // everyone. The single-player game runs in this mode through a server inside the game (like "host game").
 //
 // The flow itself (phases, rounds, waves, reward, victory and defeat) is no longer here in C++ but a graph in the
 // project (logic/Project.h, assets/projects/verteidigung) – what stays here are the building blocks the graph uses:
-// nexus, beds, enemy village, player area. DefensePhase is the kind of a phase of the project (ModePhase::kind).
+// beds, enemy village, player area. DefensePhase is the kind of a phase of the project (ModePhase::kind).
 
 enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
-constexpr int   kNexusHealth = 100;
-constexpr float kNexusRadius = 1.3f;            // m, foot of the nexus (enemies strike from there)
 constexpr float kAttackSeconds = 600.0f;        // an attack lasts at most this long
 constexpr float kCorpseSeconds = 2.5f;           // a defeated enemy still lies there this long (death animation)
 constexpr float kDefenseRespawnSeconds = 10.0f; // players come back after this many seconds
@@ -42,9 +43,9 @@ const char* defensePhaseName(DefensePhase phase);
 
 float difficultyFactor(const WorldSettings& s); // 0.75 / 1 / 1.3 / 1.6: factor on count, health, damage of the enemies
 
-// Nexus at the start: where the map puts it (World::places), otherwise where the camp of the Hainbund stands in free
-// play
-Vec3 defaultNexus(const World& world);
+// Where a match starts as long as its rules do not say otherwise ("Set start place"): at the first spawn point of the
+// map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play
+Vec3 defaultStart(const World& world);
 // Enemy village of a round: one of the villages of the map (in turn), otherwise behind the border, direction from seed
 // and round, on dry ground
 Vec3 villageFor(const World& world, uint32_t seed, int round);
@@ -52,13 +53,12 @@ Vec3 villageFor(const World& world, uint32_t seed, int round);
 bool insideArea(const WorldSettings& s, float x, float z);
 void clampToArea(const WorldSettings& s, float& x, float& z);
 
-// --- Beds and moving the nexus ---
-// Every player sets up a bed (spawn point at the start of every round and after death). Before the first round the
-// faction may move the nexus once. Both spots are checked the same by the client (hint right away) and the server
-// (decides).
+// --- Beds ---
+// Every player sets up a bed (spawn point at the start of every round and after death). The spot is checked the same
+// by the client (hint right away) and the server (decides).
 constexpr float kBedDistance = 2.0f;   // m in front of the figure
 constexpr float kBedSpacing = 1.6f;    // m distance to other beds
-constexpr float kNexusFromEdge = 30.0f; // m: the nexus has to stay this far from the border
+constexpr float kBedClear = 1.2f;      // m around its center a bed takes (structures keep out, rules/Structure.h)
 constexpr int   kMaxBeds = 32;
 
 struct BedView {
@@ -66,10 +66,11 @@ struct BedView {
     float   x = 0, z = 0, yaw = 0;
 };
 
-// May a bed stand here or the nexus go here? Empty = yes, otherwise the reason (for the UI)
-std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
+// Solid, dry, not too steep ground without a tree inside the player area? Empty = yes, otherwise the reason
+std::string groundProblem(const World& world, float x, float z);
+// May a bed stand here? Empty = yes, otherwise the reason (for the UI). taken: the structures of the match
+std::string bedSpotProblem(const World& world, float x, float z, std::span<const KeepClear> taken,
                            const std::vector<BedView>& beds, uint8_t self);
-std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds);
 
 // Direction of a bed as it arrives in the network (1/256 turn). The server computes collision and lying spot with this
 // value – otherwise prediction and server would deviate slightly at beds
@@ -95,20 +96,13 @@ void appendBedColliders(const World& world, const BedView& bed, std::vector<Turn
 // State of the figure lying in this bed (feet at the foot end on the mattress, facing like the bed)
 PlayerState restingState(const World& world, const BedView& bed, const PlayerState& before);
 
-// A match without the building block "nexus" (rules/PlayStyle.h kFeatureNexus): the rules that keep a distance to the
-// nexus (bedSpotProblem, placementProblem) get this place far outside the world instead
-constexpr float kNoNexusAt = 1e9f;
-
 // State of the match as the server sends it to everyone (DefenseMsg)
 struct DefenseState {
     DefensePhase phase = DefensePhase::Setup;
     float        secondsLeft = -1;  // until the end of the phase, < 0 = no time limit
-    uint16_t     nexusHealth = kNexusHealth;
-    float        nexusX = 0, nexusZ = 0;
     float        villageX = 0, villageZ = 0; // village of the current round (only during the attack)
     uint8_t      enemiesLeft = 0;   // living and still coming enemies
     uint8_t      changes = 0;       // counts phase changes (the client reports them)
-    bool         nexusMovable = true; // before the first round and not yet moved
     uint32_t     pickupsTaken = 0;    // pickups of the map (scene/Scene.h): bit i = number i is currently gone
 };
 
@@ -116,13 +110,12 @@ struct DefenseState {
 // Enemies patrol (back and forth, turning at edges and walls). If a player touches an enemy from above (falling, feet
 // above its center), the enemy is defeated and the player bounces; otherwise the enemy hits them (damage of the
 // template, knockback, briefly invulnerable afterwards). Pickups disappear on touch and come back after kPickupSeconds.
-// The nexus is the goal of the level
+// (The goal of a level is a volume of its map: the rules hear "Player enters a volume".)
 constexpr float kPickupSeconds = 20.0f;   // s until a pickup is back (kind 0, the jump spring)
 constexpr float kPickupBoxSeconds = 5.0f; // s until an item box is back (kind 1: many players want one in a row)
 constexpr float kPickupReach = 0.9f;      // m horizontally to the center (plus the body of a vehicle)
 constexpr float kStompBounce = 0.8f;      // share of the jump speed after jumping on an enemy
 constexpr float kTouchProtectSeconds = 1.2f; // s invulnerable after a hit by touch
-constexpr float kGoalReach = 2.0f;        // m horizontally to the nexus: goal reached
 
 // --- Enemies ---
 // Enemy kind = number of the template in the project (logic/Project.h, at most 64: 6 bits in the network). For now the
@@ -153,7 +146,7 @@ struct MonsterDef {
     float       height = 2.1f;       // m, for health bar and name tag
     float       swingSeconds = 2.0f; // s between two blows
     float       reach = 2.0f;        // m between the body centers from which it hits
-    float       aggroRange = 9.0f;   // m: players this close divert it from the nexus
+    float       aggroRange = 9.0f;   // m: players this close divert it from its way
     MonsterStyle style;              // look (only the client draws)
 };
 // Blow of an enemy: it visibly winds up over its head and strikes from above forwards; the hit only lands when the hand
@@ -162,8 +155,8 @@ struct MonsterDef {
 constexpr float kMonsterStrikeAt = 0.95f; // s from the start of the wind-up to the hit
 
 // --- Guards ---
-// Enemies that the map puts at a spot (scene/Scene.h, AssetKind::Enemy): they do not march to the nexus but guard their
-// spot. If a player comes closer than the template's attention, they attack and chase that player while the player
+// Enemies that the map puts at a spot (scene/Scene.h, AssetKind::Enemy): they guard their spot (as every enemy does
+// that has no order – but these go back to it and recover there). If a player comes closer than the template's attention, they attack and chase that player while the player
 // stays within kGuardLeash around their spot; afterwards they go back and recover there. Whoever hits them is chased
 // twice as far (no risk-free back and forth at the border). They do not count towards the wave
 // (DefenseState::enemiesLeft) and stay over the rounds; the save state remembers the defeated ones (defense.txt), a

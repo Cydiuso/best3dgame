@@ -26,7 +26,8 @@ struct WorldSettings {
     uint8_t weather = 0;   // weather: changeable, mostly sunny, mostly overcast, stormy
     uint16_t dayMinutes = 15;  // sunrise to sunset
     uint16_t nightMinutes = 5; // sunset to sunrise
-    // Game mode (docs/CONCEPT.md): 0 = free play (factions, camps, NPC), 1 = defense (nexus, rounds)
+    // Game mode: 0 = free play (factions, camps, NPC), 1 = a match of a project (its rules; the name "defense" is
+    // from when that was the only one, docs/CONCEPT.md)
     uint8_t mode = 0;
     // Defense only, per level 0..kLevels-1 (values in rules/Defense.h): number of rounds, difficulty, size of the
     // player area, preparation time between the rounds

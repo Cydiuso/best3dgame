@@ -16,19 +16,19 @@ constexpr float kSteepNormalY = 0.72f; // steeper: impassable (like PlayerMoveme
 float breakCost(uint16_t health) { return 3.0f + (float)health / 15.0f; }
 } // namespace
 
-void FlowField::build(const World& world, std::span<const Piece> pieces, const Vec3& nexus, float margin) {
-    nexus_ = nexus;
+void FlowField::build(const World& world, std::span<const Piece> pieces, const Vec3& goal, float radius, float margin) {
+    goal_ = goal;
     const int m = (int)std::ceil(margin / kGridSize);
-    int lo_i = (int)std::floor(nexus.x / kGridSize) - m, hi_i = (int)std::floor(nexus.x / kGridSize) + m;
-    int lo_j = (int)std::floor(nexus.z / kGridSize) - m, hi_j = (int)std::floor(nexus.z / kGridSize) + m;
+    int lo_i = (int)std::floor(goal.x / kGridSize) - m, hi_i = (int)std::floor(goal.x / kGridSize) + m;
+    int lo_j = (int)std::floor(goal.z / kGridSize) - m, hi_j = (int)std::floor(goal.z / kGridSize) + m;
     for (const Piece& p : pieces) {
         lo_i = std::min(lo_i, p.i - m);
         hi_i = std::max(hi_i, p.i + m);
         lo_j = std::min(lo_j, p.j - m);
         hi_j = std::max(hi_j, p.j + m);
     }
-    // At most kMaxCells per side, around the nexus (widely scattered buildings then lie partly outside)
-    const int ni = (int)std::floor(nexus.x / kGridSize), nj = (int)std::floor(nexus.z / kGridSize);
+    // At most kMaxCells per side, around the goal (widely scattered buildings then lie partly outside)
+    const int ni = (int)std::floor(goal.x / kGridSize), nj = (int)std::floor(goal.z / kGridSize);
     lo_i = std::max(lo_i, ni - kMaxCells / 2);
     hi_i = std::min(hi_i, ni + kMaxCells / 2);
     lo_j = std::max(lo_j, nj - kMaxCells / 2);
@@ -61,14 +61,14 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
         else edgeZ_[k] = p.id;
     }
 
-    // Dijkstra from the nexus: cells whose center lies close to the nexus cost 0
+    // Dijkstra from the goal: cells whose center lies close to it cost 0
     dist_.assign(n, kUnreachable);
     using Entry = std::pair<float, int>;
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
     for (int cj = j0_; cj < j0_ + height_; ++cj)
         for (int ci = i0_; ci < i0_ + width_; ++ci) {
             const float x = ((float)ci + 0.5f) * kGridSize, z = ((float)cj + 0.5f) * kGridSize;
-            if (std::hypot(x - nexus.x, z - nexus.z) < kNexusRadius + 2.0f) {
+            if (std::hypot(x - goal.x, z - goal.z) < radius + 2.0f) {
                 dist_[(size_t)index(ci, cj)] = 0;
                 open.push({0.0f, index(ci, cj)});
             }
@@ -83,7 +83,7 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
                 if (di == 0 && dj == 0) continue;
                 const int ai = bi + di, aj = bj + dj;
                 if (!inGrid(ai, aj)) continue;
-                // The enemy goes from a to b (towards the nexus)
+                // The enemy goes from a to b (towards the goal)
                 const float step = stepCost(ai, aj, bi, bj, nullptr);
                 if (step >= kUnreachable) continue;
                 const size_t ka = (size_t)index(ai, aj);
@@ -128,9 +128,9 @@ float FlowField::cost(const Vec3& p) const {
 
 void FlowField::steer(const Vec3& p, Vec3& target, uint16_t& blockingPiece) const {
     blockingPiece = 0;
-    target = nexus_;
+    target = goal_;
     const int ci = (int)std::floor(p.x / kGridSize), cj = (int)std::floor(p.z / kGridSize);
-    if (!inGrid(ci, cj)) return; // outside: straight to the nexus (or to the field)
+    if (!inGrid(ci, cj)) return; // outside: straight to the goal (or to the field)
     const float here = dist_[(size_t)index(ci, cj)];
     if (here <= 0.0f || here >= kUnreachable) return;
     float best = kUnreachable;

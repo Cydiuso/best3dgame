@@ -41,8 +41,8 @@ struct MapPlaces;
 // for a custom map heights.bin (heights as float, little endian).
 //
 // Map of a match: a project (logic/Project.h, Project::map) names a scene as its map. The server builds the world from
-// it (makeWorld) and reads what the scene prescribes for the match: nexus, spawn points, enemy villages (places),
-// gathering spots (resources) and building pieces at the start (pieces). The clients get the scene from the server when
+// it (makeWorld) and reads what the scene prescribes for the match: spawn points, enemy villages (places), structures
+// (structures), gathering spots (resources) and building pieces at the start (pieces). The clients get the scene from the server when
 // connecting (net/Content.h) and build the same world – the order of trees and gathering spots must therefore be the
 // same everywhere.
 // What an object is (determines how it is drawn and used in the game)
@@ -50,7 +50,10 @@ struct MapPlaces;
 // PieceKind, snaps to the kGridSize grid as when building in the game); Village: enemy village of the defense (the
 // enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
-// at this spot (rules/Defense.h); Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
+// at this spot (rules/Defense.h); Structure: a thing with health from a template of the project of the base type
+// "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
+// server places it; Nexus: only a model now (a crystal above a stone base), what enemies attack is a structure;
+// Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
 // side view play style (rules/SideScroller.h), sub = look; Pickup: collectible (sub = type), disappears on touch and
 // reports it to the logic
 // Volume: invisible box (SceneEntity::size) the logic of the project asks about by the name of the object – "player
@@ -65,6 +68,7 @@ enum class AssetKind : uint8_t {
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
+    Structure, // a structure of a template of the project (rules/Structure.h)
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -102,8 +106,8 @@ struct SceneEntity {
     // Editor: color of its row in the list of the objects (0 = none, 1..kEntityColors) – to tell things apart at a
     // glance; means nothing in the game
     uint8_t     color = 0;
-    // AssetKind::Enemy: name of the template in the project (empty or unknown = the first one). The scene only names it
-    // – values and look come from the project that uses the scene as its map
+    // AssetKind::Enemy and Structure: name of the template in the project (empty or unknown = the first one of that
+    // base type). The scene only names it – values and look come from the project that uses the scene as its map
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
     std::string model;
@@ -196,6 +200,14 @@ struct PlacedEnemy {
     float       yaw = 0;      // radians, view direction at its spot
 };
 
+// A structure placed on the map (rules/Structure.h), position in the world. The rules know it by its name
+struct PlacedStructure {
+    uint32_t    entity = 0; // number of the object in the scene
+    std::string templateName, name;
+    Vec3        position;
+    float       yaw = 0;    // radians
+};
+
 // Pose of an object in the world (parents included)
 struct WorldPlacement {
     Vec3  position; // m, y = ground + height above it
@@ -271,6 +283,7 @@ public:
     std::vector<ResourceNode> resources(const class Terrain& terrain) const; // placed gathering spots
     std::vector<Piece>        pieces(const class Terrain& terrain) const;    // building pieces at the start (without numbers)
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
+    std::vector<PlacedStructure> structures(const class Terrain& terrain) const; // placed structures
     // Blocks as boxes; solidOnly: only those with collision (SceneEntity::solid)
     // (blocks and shapes of live objects are left out while a match runs: scene/LiveObjects.h has them)
     std::vector<BoxCollider>  blocks(const class Terrain& terrain, bool solidOnly = false) const;

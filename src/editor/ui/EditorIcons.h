@@ -44,7 +44,7 @@ enum class Icon {
     Wall, // a building piece
     Road, // a road or one of its points
     Star, // a pickup
-    Crystal, // the nexus
+    Crystal, // a structure (and the model of a crystal)
     House, // an enemy village
     Cone, // a loose object of the physics
     Count

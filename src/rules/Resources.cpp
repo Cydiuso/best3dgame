@@ -57,13 +57,13 @@ std::vector<ResourceNode> seedResources(const World& world) {
     const Terrain& terrain = world.terrain();
     const uint32_t seed = world.seed() ^ 0x5EED;
     const float radius = areaRadius(settings);
-    const Vec3 nexus = defaultNexus(world);
+    const Vec3 start = defaultStart(world); // (room where the match begins)
     const int cells = (int)std::ceil(radius / kCell);
     for (int cz = -cells; cz < cells; ++cz)
         for (int cx = -cells; cx < cells; ++cx) {
             const float x = ((float)cx + 0.2f + 0.6f * hashToUnit(cx, cz, seed + 1)) * kCell;
             const float z = ((float)cz + 0.2f + 0.6f * hashToUnit(cx, cz, seed + 2)) * kCell;
-            if (!insideArea(settings, x, z) || std::hypot(x - nexus.x, z - nexus.z) < 8.0f) continue;
+            if (!insideArea(settings, x, z) || std::hypot(x - start.x, z - start.z) < 8.0f) continue;
             if (terrain.isUnderWater(x, z) || terrain.shoreDistance(x, z) < 1.5f) continue;
             const float up = terrain.normalAt(x, z, 1.0f).y;
             // Rocks clustered in patches (and rather on slopes), ore in rarer patches in their middle

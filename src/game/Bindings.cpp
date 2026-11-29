@@ -39,7 +39,6 @@ constexpr CommandDef kCommands[(size_t)Command::Count] = {
     {"build-turn", trKey("Build mode: turn"), BindSection::Defense, {'R', 0, kPadLB}},
     {"build-remove", trKey("Build mode: tear down"), BindSection::Defense, {kMouseRight, 0, kPadB}},
     {"bed", trKey("Set up the bed"), BindSection::Defense, {'B', 0, kPadDown}},
-    {"nexus", trKey("Move the nexus"), BindSection::Defense, {'N', 0, kPadRight}},
 };
 
 // Commands of the defense only apply in its build mode or between the rounds: a key may serve one of them and one of

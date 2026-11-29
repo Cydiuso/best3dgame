@@ -534,23 +534,38 @@ DefenseRecord WorldStore::loadDefense() const {
     d.phaseName = v["phaseName"];
     float seconds = 0;
     if (parseNumber(v["phaseSeconds"], seconds) && seconds < 100000.0f) d.phaseSeconds = seconds;
-    unsigned allowed = 0;
-    if (parseNumber(v["nexusAllowed"], allowed)) d.nexusAllowed = allowed != 0;
     for (const auto& [key, value] : v) { // variables of the logic: var.NAME=value
         double number = 0;
         if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
     }
-    unsigned phase = 0, health = kNexusHealth;
+    unsigned phase = 0, health = 100;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
     if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // the attack starts anew (see DefenseRecord)
-    if (parseNumber(v["nexusHealth"], health)) d.nexusHealth = (int)std::min<unsigned>(health, kNexusHealth);
     float x = 0, z = 0;
-    if (parseNumber(v["nexusX"], x) && parseNumber(v["nexusZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
-        d.hasNexus = true;
-        d.nexusX = x;
-        d.nexusZ = z;
+    if (parseNumber(v["startX"], x) && parseNumber(v["startZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
+        d.hasStart = true;
+        d.startX = x;
+        d.startZ = z;
+    } else if (parseNumber(v["nexusX"], x) && parseNumber(v["nexusZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
+        // (a save state from before structures: the match started around its nexus)
+        d.hasStart = d.oldNexus = true;
+        d.startX = x;
+        d.startZ = z;
+        if (parseNumber(v["nexusHealth"], health)) d.oldNexusHealth = (int)std::min<unsigned>(health, 100);
     }
-    d.nexusMoved = v["nexusMoved"] == "1";
+    // Structures: structure0, structure1, ... = x,y,z,direction,health,object|template|name
+    for (int i = 0; i < kMaxStructures; ++i) {
+        const std::string line = v[std::format("structure{}", i)];
+        if (line.empty()) break;
+        DefenseRecord::Structure s;
+        const size_t first = line.find('|'), second = first == std::string::npos ? first : line.find('|', first + 1);
+        if (second == std::string::npos ||
+            std::sscanf(line.c_str(), "%f,%f,%f,%f,%d,%u", &s.x, &s.y, &s.z, &s.yaw, &s.health, &s.entity) != 6)
+            continue;
+        s.templateName = line.substr(first + 1, second - first - 1);
+        s.name = line.substr(second + 1);
+        if (std::abs(s.x) < 2000 && std::abs(s.z) < 2000 && std::isfinite(s.y)) d.structures.push_back(std::move(s));
+    }
     // Beds: bed0, bed1, ... = key,x,z,direction
     for (int i = 0; i < kMaxBeds; ++i) {
         const std::string line = v[std::format("bed{}", i)];
@@ -576,15 +591,27 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     std::string guards; // defeated guards of the map (line missing while all stand)
     for (uint32_t id : d.guardsDefeated) guards += std::format("{}{}", guards.empty() ? "guardsDefeated=" : ",", id);
     if (!guards.empty()) guards += "\n";
+    // Structures as lines "structureN=x,y,z,direction,health,object|template|name" ('|' cannot be part of a name here)
+    auto plain = [](std::string text) {
+        std::replace(text.begin(), text.end(), '|', '/');
+        std::erase_if(text, [](char c) { return c == '\n' || c == '\r'; });
+        return text;
+    };
+    std::string structures;
+    for (size_t i = 0; i < d.structures.size() && i < (size_t)kMaxStructures; ++i) {
+        const DefenseRecord::Structure& s = d.structures[i];
+        structures += std::format("structure{}={:.2f},{:.2f},{:.2f},{:.3f},{},{}|{}|{}\n", i, s.x, s.y, s.z, s.yaw, s.health,
+                                  s.entity, plain(s.templateName), plain(s.name));
+    }
     return writeFileAtomic(info_.dir / "defense.txt",
                            std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
-                                       "and its name in the project with duration (-1 without time limit), health "
-                                       "and position of the nexus, variables of the logic (var.NAME)\n"
-                                       "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nnexusHealth={}\n"
-                                       "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}{}",
-                                       (int)d.phase, d.phaseName, d.phaseSeconds, d.nexusHealth,
-                                       d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0, d.nexusAllowed > 0 ? 1 : 0, variables,
-                                       guards, bedLines(d.beds)),
+                                       "and its name in the project with duration (-1 without time limit), the "
+                                       "start place, variables of the logic (var.NAME), the structures "
+                                       "(x,y,z,direction,health,object of the map|template|name)\n"
+                                       "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nstartX={:.2f}\nstartZ={:.2f}\n"
+                                       "{}{}{}{}",
+                                       (int)d.phase, d.phaseName, d.phaseSeconds, d.startX, d.startZ, variables,
+                                       structures, guards, bedLines(d.beds)),
                            error);
 }
 

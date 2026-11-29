@@ -12,15 +12,14 @@
 
 struct TerrainData;
 
-// Places that a map (scene, scene/Scene.h) prescribes for the match – defense, rules/Defense.h. Empty = as before from
-// seed and terrain. Server and client read them from the same scene
+// Places that a map (scene, scene/Scene.h) prescribes for the match. Empty = as before from seed and terrain. Server
+// and client read them from the same scene
 struct MapPlaces {
     struct Spawn {
         float x = 0, z = 0; // m
         float yaw = 0;      // radians, view direction at the start
         float y = 0;        // m, height of the object (side view: you start on the block below it)
     };
-    std::optional<Vec3> nexus;    // the nexus stands here at the start
     std::vector<Spawn>  spawns;   // start points of the players (as long as they have no bed)
     std::vector<Vec3>   villages; // enemy villages: round 1 comes from the first, then in turn
 };

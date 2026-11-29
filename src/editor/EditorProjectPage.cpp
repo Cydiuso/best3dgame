@@ -106,8 +106,8 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                      project_.map.empty()
                          ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
                          : tr("The match plays on this scene: terrain, trees, gathering spots and building pieces as "
-                              "placed; nexus, spawn points and enemy villages (round 1 the first, then in turn) set the "
-                              "places."),
+                              "placed; spawn points, structures and enemy villages (round 1 the first, then in turn) "
+                              "set the places."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
     // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
@@ -316,14 +316,8 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         y += rowH + 2 * S;
     }
     y += gap;
-    if (ui_->button(tr("+ Enemy"), x, y, w, rowH)) {
-        std::string name;
-        for (int n = (int)project_.templates.size() + 1; name.empty() || project_.templateIndex(name) >= 0; ++n)
-            name = trf("Enemy {}", n);
-        project_.templates.push_back({.name = name, .base = "enemy"});
-        project_.templates.back().fillDefaults();
-        projectChanged();
-        openTab(Workspace::Templates, name);
-    }
+    const float half = (w - gap) * 0.5f;
+    if (ui_->button(tr("+ Enemy"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("enemy"));
+    else if (ui_->button(tr("+ Structure"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("structure"));
     return y + rowH;
 }

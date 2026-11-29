@@ -65,7 +65,10 @@ add("block.stone", x_of(27), top(27), name="Hindernis")
 
 # Start, goal, enemies, jump spring
 add("spawn", x_of(-43), top(-43), yaw=90, name="Start")
-add("model.nexus", x_of(42), top(42), name="Ziel")
+# The goal: a crystal to look at, and around it the volume the rules ask about ("Player enters a volume": Ziel)
+add("model.nexus", x_of(42), top(42), name="Zielkristall")
+add("volume", x_of(42), top(42), name="Ziel")
+GOAL_BOX = (4, 6, 4)  # m: width, height, depth of that volume
 for i in (-20, 5, 24):
     add("enemy", x_of(i), top(i), yaw=-90, name="Wurzelwicht")
 add("pickup.spring", x_of(9), top(9), name="Sprungfeder")  # right in front of the wall: impossible to miss
@@ -93,15 +96,17 @@ for title, pick in (("Blöcke", is_block), ("Bäume", is_tree)):
     ordered += [(e, group) for e in entities if pick(e)]
 
 lines = ["scene 1", "name Sprunglauf", "terrain custom 127.5 flat 0", "seed 4711", "time 15.5"]
-templates, floating_lines = [], []
+templates, floating_lines, box_lines = [], [], []
 for number, ((asset, x, y, z, yaw, scale, variant, name, floating), parent) in enumerate(ordered, 1):
     lines.append(f"object {number} {parent} {asset} {x:g} {y:g} {z:g} {yaw:g} {scale:g} {variant:g} {name}")
     if floating:
         floating_lines.append(f"floating {number}")
     if asset == "enemy":
         templates.append(f"template {number} Wurzelwicht")
+    if asset == "volume":
+        box_lines.append("box {} {:g} {:g} {:g}".format(number, *GOAL_BOX))
 target = sys.argv[1] if len(sys.argv) > 1 else "assets/scenes/sprunglauf/scene.txt"
 with open(target, "w", encoding="utf-8", newline="\n") as out:
-    out.write("\n".join(lines + floating_lines + templates) + "\n")
+    out.write("\n".join(lines + floating_lines + box_lines + templates) + "\n")
 print(f"written: {target}, {len(entities)} objects, {len(ground)} columns "
       f"(x {FIRST * BLOCK:g} to {(FIRST + len(ground)) * BLOCK:g} m)")

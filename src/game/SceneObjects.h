@@ -17,7 +17,7 @@ class Terrain;
 // (best3dgame --scene), so both show the same.
 //
 // Split by cost: the static things (camp banner, gathering spots, building pieces, fallback bed) are built once and
-// uploaded fixed; the moving things (nexus with crystal, torches with flame and light, models from files) every frame.
+// uploaded fixed; the moving things (the crystal, torches with flame and light, models from files) every frame.
 //
 // parts (optional): which object of the scene produced which triangles and model placements – the editor draws the
 // outline of the selection from it.
@@ -33,7 +33,7 @@ struct SceneParts {
 };
 
 // Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
-// pieces, nexus and enemy village then come from there (changing state) and are left out here
+// pieces, structures and enemy village then come from there (changing state) and are left out here
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match = false, SceneParts* parts = nullptr);
 
@@ -74,6 +74,17 @@ void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<co
                         SceneParts* parts = nullptr);
 // Enemy kind of a placed enemy: the template with its name, otherwise the first (without defs: the forest creature)
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
+
+// A structure (rules/Structure.h) with the look of its template: its model from the project, otherwise the built-in
+// one – a crystal above a stone base that shows the damage (health 0..1)
+void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const Vec3& position,
+                     float yaw, float health, float time);
+// Placed structures (AssetKind::Structure) – only for viewing (editor, scene alone): in a match the server places them
+// and they come from there. defs: the templates of the project (StructureDef::name; empty = the built-in look)
+void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
+                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts = nullptr);
+// Template of a placed structure: the one with its name, otherwise the first of the base type (without: the default)
+const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs);
 
 // Start point of the scene: first spawn point (position and view direction in radians); false = none placed
 bool sceneSpawn(const Scene& scene, const Terrain& terrain, Vec3& feet, float& yaw);

@@ -397,11 +397,11 @@ void Editor::drawInspector() {
                              th().error, S * 0.9f) + gap;
         }
     }
-    const bool enemy = def && def->kind == AssetKind::Enemy;
+    const bool enemy = def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure);
     if (enemy) { // template of the project: values and look come from there (area "Templates")
         std::vector<std::string> names;
         for (const AssetTemplate& t : project_.templates)
-            if (t.base == "enemy") names.push_back(t.name);
+            if ((t.base == "structure") == (def->kind == AssetKind::Structure)) names.push_back(t.name);
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";
@@ -409,7 +409,10 @@ void Editor::drawInspector() {
         if (step != 0 && !names.empty()) {
             const std::string before = e->templateName;
             e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
-            if (e->name == before || e->name == tr("Enemy") || e->name == "Enemy") e->name = e->templateName; // as long as it is not named separately
+            // (an enemy is named like its template as long as it is not named separately; a structure keeps its name –
+            // the rules know it by that)
+            if (def->kind == AssetKind::Enemy && (e->name == before || e->name == tr("Enemy") || e->name == "Enemy"))
+                e->name = e->templateName;
             changed_ = true;
         }
         y += rowH + gap;
@@ -666,7 +669,14 @@ void Editor::drawInspector() {
     } else if (ui_->button(tr("Look at it (F)"), x + half + gap, y, half, rowH)) {
         focusSelected();
     }
-    if (enemy) {
+    if (enemy && def->kind == AssetKind::Structure) {
+        y += rowH + 2 * gap;
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Structure: a thing with health. The rules of the project know it by its name - they can send "
+                            "enemies to attack it and hear when it is hit or destroyed. In the game: scene as the map of "
+                            "a project (F5)."),
+                         th().textDim, S * 0.9f) + 2 * S;
+    } else if (enemy) {
         y += rowH + 2 * gap;
         const char* help[] = {trKey("Guard: stays at this spot and"), trKey("attacks whoever enters the red"),
                               trKey("circle; chases up to the outer one."), trKey("In the game: scene as the map of a"),

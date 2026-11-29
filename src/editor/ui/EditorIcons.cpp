@@ -183,7 +183,8 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
 constexpr int  kIconCell = 64;
 constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
 constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Scene, Icon::Template, Icon::Character,
-                                Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume};
+                                Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
+                                Icon::Crystal};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
                   kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
               "the strip of the atlas holds every icon small and the large ones");
@@ -226,7 +227,8 @@ Icon Editor::kindIcon(AssetKind kind) {
     case AssetKind::Spawn: return Icon::Spawn;
     case AssetKind::Resource: return Icon::Rock;
     case AssetKind::Piece: return Icon::Wall;
-    case AssetKind::Nexus: return Icon::Crystal;
+    case AssetKind::Nexus:
+    case AssetKind::Structure: return Icon::Crystal;
     case AssetKind::Village: return Icon::House;
     case AssetKind::Enemy: return Icon::Template;
     case AssetKind::Block:

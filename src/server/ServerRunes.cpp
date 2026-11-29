@@ -616,13 +616,22 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
             m->orderPlayer = (int)in[1];
         }
         break;
-    case LogicFn::EnemyToNexus:
+    case LogicFn::EnemyAttackStructure:
+        if (Monster* m = monsterById(in[0])) {
+            if (const Structure* s = structureByText(in[1])) { // (no such structure: the order it has stays)
+                m->order = Monster::Order::Attack;
+                m->orderStructure = s->id;
+                m->progressRef = 1e9f;
+                m->stuckFor = 0;
+            }
+        }
+        break;
     case LogicFn::EnemyHold:
     case LogicFn::EnemyAsUsual:
         if (Monster* m = monsterById(in[0])) {
-            m->order = fn == LogicFn::EnemyToNexus ? Monster::Order::ToNexus
-                       : fn == LogicFn::EnemyHold  ? Monster::Order::Hold
-                                                   : Monster::Order::None;
+            m->order = fn == LogicFn::EnemyHold ? Monster::Order::Hold : Monster::Order::None;
+            // (as usual: it guards the place it stands at now – a guard of the map its spot)
+            if (fn == LogicFn::EnemyAsUsual && !m->guard) m->home = m->state.feet, m->homeYaw = m->state.yaw;
             m->orderPlace = m->state.feet;
             m->progressRef = 1e9f;
             m->stuckFor = 0;

@@ -35,23 +35,8 @@ const DefenseView::Shown* DefenseView::find(uint16_t id) const {
     return nullptr;
 }
 
-Vec3 DefenseView::nexus(const World& world) const {
-    return {state_.nexusX, nexusY_ ? *nexusY_ : world.terrain().heightAt(state_.nexusX, state_.nexusZ), state_.nexusZ};
-}
-
-void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys, uint8_t features) {
+void DefenseView::onDefense(const DefenseMsg& msg) {
     const DefenseState& s = msg.state;
-    const bool changed = hasState_ && s.changes != state_.changes;
-    // What a phase means, the project says in its own words (its runes: "Message to everyone", its HUD rune). Here
-    // only what the nexus itself does
-    (void)keys;
-    const bool nexus = features & kFeatureNexus;
-    const bool nexusHit = nexus && hasState_ && s.nexusHealth < state_.nexusHealth && s.phase == DefensePhase::Attack;
-    if (nexusHit && state_.nexusHealth > 30 && s.nexusHealth <= 30)
-        notices.push_back(tr("The nexus is badly damaged!"));
-    if (nexus && changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
-        !s.nexusMovable)
-        notices.push_back(tr("The nexus was moved – its place is now fixed."));
     beds_ = msg.beds;
     state_ = s;
     secondsLeft_ = s.secondsLeft;
@@ -152,9 +137,16 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
 
 void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
-                               std::vector<ModelInstance>& figures, const Vec3& eye, bool nexusShown) {
+                               std::vector<ModelInstance>& figures, const Vec3& eye,
+                               std::span<const StructureDef> structureDefs) {
     if (!hasState_) return;
-    if (nexusShown) appendNexus(mesh, nexus(world), (float)state_.nexusHealth / (float)kNexusHealth, time);
+    // Structures: a few per match, each a small mesh built anew per frame (the crystal moves) or a model
+    static const StructureDef kPlain;
+    for (const StructureView& s : structures_) {
+        if (length(s.position - eye) > kFigureRange) continue;
+        const StructureDef& def = structureDefs.empty() ? kPlain : structureDefs[std::min((size_t)s.kind, structureDefs.size() - 1)];
+        appendStructure(mesh, figures, def, s.position, s.yaw, s.maxHealth > 0 ? (float)s.health / (float)s.maxHealth : 1.0f, time);
+    }
     for (const BedView& b : beds_) {
         uint32_t blanket = 0x7A6A58; // owner not here: undyed wool
         for (const PlayerInfo& p : roster)

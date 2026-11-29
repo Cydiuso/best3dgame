@@ -1,6 +1,7 @@
 // Logic of the game mode on the server (logic/Project.h): loads the project, compiles the graph, reports the events of
 // the match to it and executes the nodes that do or query something in the game world (LogicFn).
-// Part of the class Server (Server.h); the building blocks themselves (enemies, nexus, beds) are in ServerDefense.cpp.
+// Part of the class Server (Server.h); the building blocks themselves are in ServerDefense.cpp (enemies, beds) and
+// ServerStructures.cpp (structures).
 //
 // Events are only queued (fireLogic) and executed at fixed points of the tick (runLogic) – never in the middle of the
 // loop over the enemies, because a rule may e.g. remove all enemies.
@@ -161,6 +162,8 @@ void Server::loadProject() {
     logicScopes_ = std::move(scopes);
     for (Client& c : clients_) c.hudDirty = true;
     monsterDefs_ = project_.monsterDefs();
+    structureDefs_ = project_.structureDefs();
+    if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
     wave_ = templateWave(0);
     buildContent(); // the clients get exactly these templates (and the map)
 }
@@ -172,7 +175,7 @@ Server::WaveValues Server::templateWave(int kind) const {
     w.kind = (uint8_t)kind;
     w.health = std::max(1, (int)std::lround(t.value("health", 55)));
     w.damage = (int)std::lround(t.value("damage", 7));
-    w.nexusDamage = (int)std::lround(t.value("nexus_damage", 3));
+    w.structureDamage = (int)std::lround(t.value("structure_damage", 3));
     w.speed = (float)t.value("speed", 0.45);
     return w;
 }
@@ -254,6 +257,7 @@ void Server::runLogic(double now) {
         logicRunning_ = -1;
     }
     logicQueue_.clear();
+    if (!structures_.empty()) sweepStructures(); // what the rules left without health is gone now
     bool changed = false;
     for (LogicVm& vm : logics_) changed |= vm.takeVariablesChanged();
     if (changed)
@@ -426,14 +430,14 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         wave_.interval = (float)std::clamp(in[2], 0.1, 60.0);
         if (in[3] > 0) wave_.health = (int)std::min(in[3], 60000.0);
         if (in[4] > 0) wave_.damage = (int)std::min(in[4], 10000.0);
-        if (in[5] > 0) wave_.nexusDamage = (int)std::min(in[5], 1000.0);
+        if (in[5] > 0) wave_.structureDamage = (int)std::min(in[5], 1000.0);
         if (in[6] > 0) wave_.speed = (float)std::min(in[6], 2.0);
         monstersToSpawn_ = (int)std::clamp(in[1], 0.0, 250.0);
         nextSpawnAt_ = now + 1.0;
         waveActive_ = monstersToSpawn_ > 0;
         defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
         defenseDirty_ = true;
-        serverLog("Wave: {} {} march from the village at ({:.0f}, {:.0f}) (health {}, damage {})", monstersToSpawn_,
+        serverLog("Wave: {} {} appear at the village at ({:.0f}, {:.0f}) (health {}, damage {})", monstersToSpawn_,
                   monsterDefs_[wave_.kind].name, defense_.villageX, defense_.villageZ, wave_.health, wave_.damage);
         break;
     }
@@ -488,13 +492,13 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             Client& c = clients_[(size_t)in[0]];
             const uint8_t powers = c.state.powers, figure = c.state.figure; // only "Fähigkeiten nehmen" takes powers
             const int full = maxHealth(c.inventory.equipment());
-            c.state = nexusSpawn(&c);
+            c.state = startSpawn(&c);
             c.state.powers = powers;
             c.state.figure = figure;
             if (c.life.alive()) ++c.life.lives; // jump (do not interpolate)
             else respawn(c.life, full, now);
             c.life.health = full;
-            c.fell = c.atGoal = false;
+            c.fell = false;
         }
         break;
     case LogicFn::SendCameraSignal:
@@ -523,19 +527,40 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         }
         break;
 
-    case LogicFn::NexusHealth: out[0] = defense_.nexusHealth; break;
-    case LogicFn::SetNexusHealth:
-        defense_.nexusHealth = (uint16_t)std::clamp(in[0], 0.0, (double)kNexusHealth);
-        defenseDirty_ = true;
+    // Structures (ServerStructures.cpp)
+    case LogicFn::PlaceStructure: {
+        std::string problem;
+        out[0] = std::isfinite(in[1]) && std::isfinite(in[2]) &&
+                         placeStructure((int)in[0], (float)in[1], (float)in[2], text(in[3]), problem)
+                     ? 1 : 0;
+        if (out[0] == 0 && !problem.empty())
+            serverLog("Logic: the structure \"{}\" cannot stand at ({:.0f}, {:.0f}): {}", text(in[3]), in[1], in[2], problem);
         break;
-    case LogicFn::SetNexusMovable:
-        nexusAllowed_ = in[0] != 0 && has(kFeatureNexus);
-        defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
-        defenseDirty_ = true;
+    }
+    case LogicFn::RemoveStructure:
+        if (const Structure* s = structureByText(in[0])) removeStructure(s->id);
         break;
-    case LogicFn::NexusPlace:
-        out[0] = defense_.nexusX;
-        out[1] = defense_.nexusZ;
+    case LogicFn::StructureHealth:
+        out[0] = out[1] = out[2] = 0;
+        if (const Structure* s = structureByText(in[0])) out[0] = s->health, out[1] = s->maxHealth, out[2] = 1;
+        break;
+    case LogicFn::SetStructureHealth:
+        if (Structure* s = structureByText(in[0]); s && std::isfinite(in[1]))
+            setStructureHealth(*s, (int)std::clamp(in[1], 0.0, 65535.0));
+        break;
+    case LogicFn::StructurePlace:
+        out[0] = start_.x, out[1] = start_.z; // (one that does not exist: the start place)
+        if (const Structure* s = structureByText(in[0])) out[0] = s->position.x, out[1] = s->position.z;
+        break;
+    case LogicFn::StartPlace:
+        out[0] = start_.x;
+        out[1] = start_.z;
+        break;
+    case LogicFn::SetStartPlace:
+        if (std::isfinite(in[0]) && std::isfinite(in[1])) {
+            start_ = {(float)std::clamp(in[0], -2000.0, 2000.0), 0, (float)std::clamp(in[1], -2000.0, 2000.0)};
+            defenseSave_ = true;
+        }
         break;
     case LogicFn::Random: out[0] = in[0] + (in[1] - in[0]) * rng_.uniform(); break;
     case LogicFn::PlayerInVolume:

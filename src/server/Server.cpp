@@ -88,15 +88,14 @@ int Server::run() {
     serverLog("World: {} ({} players saved)", pathToUtf8(store_.dir()), store_.playerCount());
     if (scene_) {
         const MapPlaces& places = world_.places();
-        serverLog("Map: scene \"{}\" ({}), {} objects: {} trees, {} spawn points, {} enemy villages, nexus {}",
+        serverLog("Map: scene \"{}\" ({}), {} objects: {} trees, {} spawn points, {} enemy villages, {} structures",
                   scene_->name,
                   scene_->terrainMode == Scene::TerrainMode::Custom
                       ? std::format("custom map ±{:.0f} m, area {:.0f} m", scene_->grid->halfSize,
                                     areaRadius(world_.settings()))
                       : std::string("valley from its seed"),
                   scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
-                  places.nexus ? std::format("at ({:.0f}, {:.0f})", places.nexus->x, places.nexus->z)
-                               : std::string("not set"));
+                  scene_->structures(world_.terrain()).size());
     }
     loadForest(nowSeconds());
     const bool newClock = !store_.hasClock();
@@ -234,7 +233,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
 
     // Defense: all players belong to one faction (co-op)
     const Faction faction = defenseMode() ? Faction::Grove : msg.faction;
-    // Start point: saved position (only with the same faction), otherwise the camp of the faction or the nexus
+    // Start point: saved position (only with the same faction), otherwise the camp of the faction or the start of the match
     PlayerState spawn;
     const bool sameFaction = record && record->faction == faction;
     if (msg.wantsSpawn || (record && record->hasPosition && sameFaction)) {
@@ -245,7 +244,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         if (defenseMode()) clampToArea(world_.settings(), p.x, p.z);
         spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
     } else {
-        spawn = defenseMode() ? nexusSpawn() : campSpawn(faction);
+        spawn = defenseMode() ? startSpawn() : campSpawn(faction);
     }
 
     Client& c = *slot;
@@ -270,10 +269,11 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     c.lastHeard = c.joinedAt = now;
-    // A vehicle starts at the start place of its own (nexusSpawn) – unless it comes back to where it was
+    // A vehicle starts at the start place of its own (startSpawn) – unless it comes back to where it was
     if (defenseMode() && !msg.wantsSpawn && !(record && record->hasPosition && sameFaction) &&
         styles_.character(c.character).driveRules())
-        c.state = nexusSpawn(&c);
+        c.state = startSpawn(&c);
+    structuresDirty_ = true; // (the newcomer gets the structures at once)
     if (!record) savePlayer(c, now); // new player: create right away
     playerListDirty_ = true;
     forestDirty_ = true; // so the newcomer sees the forest correctly right away
@@ -469,10 +469,6 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleCraft(client, a.to);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::MoveNexus) {
-            if (defenseMode()) handleMoveNexus(client, a.posX * 0.1f, a.posZ * 0.1f);
-            continue;
-        }
         if (a.kind == InventoryAction::Kind::DebugTime) { // debug menu: time of day, applies to everyone
             clock_.time = (float)a.tree / 65535.0f * clock_.cycleSeconds();
             if (clock_.time >= clock_.cycleSeconds()) clock_.time = 0;
@@ -603,7 +599,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
     if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying)) return; // in bed it heals faster
-    // Revival in the camp (defense: at the nexus) with full health and full stamina
+    // Revival in the camp (a match: at the bed or the start) with full health and full stamina
     c.state = defenseMode() ? bedSpawn(c) : campSpawn(c.faction);
     respawn(c.life, maximum, now);
 }
@@ -745,7 +741,7 @@ void Server::setBots(int count, std::string_view character, double now, float st
         c.chosen = true;
         c.character = (uint8_t)index;
         c.life.health = maxHealth(c.inventory.equipment());
-        c.state = nexusSpawn(&c);
+        c.state = startSpawn(&c);
         // A character with a figure choice: they choose too (the car or a kart with one of the figures at random)
         if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty())
             c.state.figure = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
@@ -1164,7 +1160,7 @@ void Server::executeConsoleCommands() {
             if (target) dropClient(*target, trKey("Removed from the server"), true);
             else serverLog("No player \"{}\" found.", who);
         } else if (command == "restart" && defenseMode()) {
-            resetDefense(nowSeconds()); // defense: new match (round 1, nexus intact)
+            resetDefense(nowSeconds()); // a match: from the start
         } else if (command == "help" || command == "?") {
             serverLog("Commands: status, save, kick <id|name>, quit{}", defenseMode() ? ", restart" : "");
         } else {

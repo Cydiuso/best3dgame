@@ -77,15 +77,6 @@ bool PlayerInventory::chooseFigure(uint8_t figure) {
     return true;
 }
 
-bool PlayerInventory::moveNexus(float x, float z) {
-    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++,
-                        .kind = InventoryAction::Kind::MoveNexus,
-                        .posX = (int16_t)std::lround(x * 10.0f),
-                        .posZ = (int16_t)std::lround(z * 10.0f)});
-    return true;
-}
-
 bool PlayerInventory::pickBillet(int tree, int index) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::PickBillet, .tree = (uint16_t)tree,

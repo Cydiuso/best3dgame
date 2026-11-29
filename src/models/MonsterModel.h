@@ -9,8 +9,8 @@
 
 class Terrain;
 
-// Models of the defense mode (visuals only, from state and time – the same on all clients): forest creature, nexus and
-// enemy village. Material encoded as in character.frag (red channel), eyes and crystal glow (material "glow").
+// Models of a match (visuals only, from state and time – the same on all clients): forest creature, the crystal on
+// its base (the built-in look of a structure, rules/Structure.h) and enemy village. Material encoded as in character.frag (red channel), eyes and crystal glow (material "glow").
 // Everything that determines the look of an enemy in one frame
 struct MonsterPose {
     MonsterKind kind = MonsterKind::Treant;
@@ -37,9 +37,11 @@ void appendMonsterModel(MeshData& mesh, const MonsterPose& pose);
 // (kMonsterStrikeAt), flinches at hits and sinks into the ground at death
 ModelInstance monsterModelInstance(const MonsterPose& pose);
 
-// Nexus: base of hewn stones, a glowing crystal floats above it; health = 0..1 (the less, the more cracks and the
+// The built-in look of a structure (the nexus of the example "Verteidigung"): base of hewn stones, a glowing crystal
+// floats above it; health = 0..1 (the less, the more cracks and the
 // weaker the glow)
-void appendNexus(MeshData& mesh, const Vec3& base, float health, float time);
+// glow: color of the crystal while it is well (sRGB 0xRRGGBB), scale: factor on the whole model
+void appendNexus(MeshData& mesh, const Vec3& base, float health, float time, uint32_t glow = 0x6FD3FF, float scale = 1.0f);
 
 // Bed of a player (spawn point) as a fallback model in case the bed from Blender (models/bed, ImportedModels.h) is
 // missing: wooden frame, straw mattress, blanket in the player color, pillow. yaw like the view direction when placing:

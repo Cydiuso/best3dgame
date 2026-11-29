@@ -1,6 +1,6 @@
-// Building blocks of the defense game mode on the server (docs/CONCEPT.md, rules in rules/Defense.h): voting, enemies
-// from the enemy village with AI and combat against players and nexus, beds, building, gathering. Part of the class
-// Server (Server.h).
+// Building blocks of a match on the server (rules in rules/Defense.h): enemies from the enemy village with AI and
+// combat against players and the structures they are sent to attack (rules/Structure.h, ServerStructures.cpp), and what
+// is left of the defense inside the engine: beds, building, gathering. Part of the class Server (Server.h).
 // The flow of the match (phases, rounds, waves, reward, victory and defeat) is determined by the project's graph
 // (ServerLogic.cpp): here only the events are reported (fireLogic).
 #include "server/Server.h"
@@ -15,7 +15,7 @@ constexpr int   kDefenseInterval = 30;  // ticks between two DefenseMsg without 
 constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as with attacks on players)
 } // namespace
 
-PlayerState Server::nexusSpawn(const Client* who) {
+PlayerState Server::startSpawn(const Client* who) {
     // Map with spawn points: at one of them (random, somewhat spread), view as placed
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
         // A vehicle: every one at a spawn point of its own, exactly as placed – the spawn points are the start grid,
@@ -39,15 +39,15 @@ PlayerState Server::nexusSpawn(const Client* who) {
         return spawnPlayerState(world_, p.x, p.z, s.yaw);
     }
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(3.0f, 5.0f);
-    Vec3 p{defense_.nexusX + std::sin(angle) * radius, 0, defense_.nexusZ - std::cos(angle) * radius};
+    Vec3 p{start_.x + std::sin(angle) * radius, 0, start_.z - std::cos(angle) * radius};
     world_.resolveCollision(p, 0.5f);
     clampToArea(world_.settings(), p.x, p.z);
-    return spawnPlayerState(world_, p.x, p.z, angle); // view away from the nexus, out into the area
+    return spawnPlayerState(world_, p.x, p.z, angle); // view away from the start place, out into the area
 }
 
 PlayerState Server::bedSpawn(const Client& client) {
     const auto it = beds_.find(client.key);
-    if (it == beds_.end()) return nexusSpawn(&client);
+    if (it == beds_.end()) return startSpawn(&client);
     // Next to the bed (the head end points in the bed's view direction), view like the bed; outside its collision
     const Bed& bed = it->second;
     const float side = kBedHalfWidth + 0.5f;
@@ -74,7 +74,7 @@ void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
     // Only nearby (where you stand right now), not anywhere on the map
     if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > kBedDistance + 2.0f) return;
     const uint8_t self = (uint8_t)(&client - clients_.data());
-    const std::string problem = bedSpotProblem(world_, x, z, nexusRuleX(), nexusRuleZ(), bedViews(), self);
+    const std::string problem = bedSpotProblem(world_, x, z, takenSpots(), bedViews(), self);
     if (!problem.empty()) return;
     if (!beds_.contains(client.key) && beds_.size() >= (size_t)kMaxBeds) return;
     const bool moved = beds_.contains(client.key);
@@ -106,21 +106,6 @@ void Server::wakeUp(Client& client) {
     if (!client.state.lying) return;
     // Out to the right side; only the beds count for this (not obstaclesFor: its buffer may be in use)
     standUpFromBed(client.state, client.state.yaw + kPi * 0.5f, world_, {.furniture = bedBoxes_});
-}
-
-void Server::handleMoveNexus(Client& client, float x, float z) {
-    if (!has(kFeatureNexus) || !nexusAllowed_ || nexusMoved_ || client.life.health <= 0) return; // the logic allows it (node "Nexus movable")
-    if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > 8.0f) return;
-    if (!nexusSpotProblem(world_, x, z, bedViews()).empty()) return;
-    defense_.nexusX = x;
-    defense_.nexusZ = z;
-    nexusMoved_ = true;
-    rebuildFlow();
-    defense_.nexusMovable = false;
-    ++defense_.changes; // message to everyone
-    defenseDirty_ = true;
-    saveDefense();
-    serverLog("{} moved the nexus to ({:.0f}, {:.0f})", client.name, x, z);
 }
 
 void Server::handleGather(Client& client, int node, bool mine, double now) {
@@ -167,15 +152,6 @@ void Server::buildingsChanged() {
     buildingsSave_ = false;
 }
 
-void Server::rebuildFlow() {
-    if (!has(kFeatureNexus)) return; // the field leads to the nexus: without one nobody asks it (updateMonsters)
-    const double start = nowSeconds();
-    const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
-    flow_.build(world_, pieces_, nexus);
-    const double ms = (nowSeconds() - start) * 1000.0;
-    if (ms > 5.0) serverLog("Pathfinding: {} cells in {:.1f} ms", flow_.cellCount(), ms);
-}
-
 bool Server::hitPiece(uint16_t id, int damage) {
     auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
     if (it == pieces_.end() || pieceDef(it->kind).maxHealth == 0) return false;
@@ -208,7 +184,7 @@ void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) 
         if (o.active && o.life.alive()) people.push_back(o.state.feet);
     for (const Monster& m : monsters_)
         if (m.life.alive()) people.push_back(m.state.feet);
-    if (!placementProblem(world_, pieces_, piece, nexusRuleX(), nexusRuleZ(), people).empty()) return;
+    if (!placementProblem(world_, pieces_, piece, takenSpots(), people).empty()) return;
     // Cost from the bag (all or nothing)
     Inventory paid = client.inventory;
     for (const Ingredient& in : pieceDef(kind).cost)
@@ -329,12 +305,38 @@ void Server::loadDefense() {
         for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
     bedsChanged();
     defense_ = DefenseState{};
-    defense_.nexusMovable = has(kFeatureNexus);
-    const Vec3 nexus = record.hasNexus ? Vec3{record.nexusX, 0, record.nexusZ} : defaultNexus(world_);
-    defense_.nexusX = nexus.x;
-    defense_.nexusZ = nexus.z;
-    nexusMoved_ = record.nexusMoved;
-    buildingsChanged(); // needs the nexus (pathfinding)
+    start_ = record.hasStart ? Vec3{record.startX, 0, record.startZ} : defaultStart(world_);
+    // Structures: what the save state has (the templates by their names); a new world: those of the map, the rules
+    // place the others ("New match begins")
+    structures_.clear();
+    flows_.clear();
+    for (const DefenseRecord::Structure& saved : record.structures) {
+        const int kind = project_.templateIndex(saved.templateName);
+        if (kind < 0 || !structureDefs_[(size_t)kind].structure) {
+            serverLog("Match: the saved structure \"{}\" is left out - the project has no structure template \"{}\"",
+                      saved.name, saved.templateName);
+            continue;
+        }
+        const int most = structureDefs_[(size_t)kind].health;
+        structures_.push_back({.id = nextStructureId_++, .kind = (uint8_t)kind, .name = saved.name,
+                               .position = {saved.x, saved.y, saved.z}, .yaw = saved.yaw,
+                               .health = most > 0 ? std::clamp(saved.health, 1, most) : 0, .maxHealth = most,
+                               .entity = saved.entity});
+    }
+    if (record.oldNexus) { // a save state from before structures: the nexus stood at the start place
+        const int kind = project_.templateIndex("Nexus");
+        if (kind >= 0 && structureDefs_[(size_t)kind].structure && record.oldNexusHealth > 0) {
+            const int most = structureDefs_[(size_t)kind].health;
+            structures_.push_back({.id = nextStructureId_++, .kind = (uint8_t)kind, .name = "Nexus",
+                                   .position = {start_.x, world_.terrain().heightAt(start_.x, start_.z), start_.z},
+                                   .health = std::clamp(record.oldNexusHealth * most / 100, 1, std::max(1, most)),
+                                   .maxHealth = most});
+            serverLog("Match: the nexus of the older save state is now the structure \"Nexus\"");
+        }
+    }
+    if (!record.exists) placeMapStructures();
+    structuresDirty_ = true;
+    buildingsChanged();
     if (!pieces_.empty() && !buildingsSave_) serverLog("Defense: {} building pieces loaded", pieces_.size());
     // Guards: enemies the map puts at fixed spots – all except the ones already defeated
     mapGuards_ = scene_ ? scene_->enemies(world_.terrain()) : std::vector<PlacedEnemy>{};
@@ -362,7 +364,7 @@ void Server::loadDefense() {
                 fireLogic(LogicEvent::MatchStart);
                 logicQueue_.back().only = (int)v;
             }
-        // Saved match: variables, nexus and the phase in which it continues (without "Phase beginnt")
+        // Saved match: variables and the phase in which it continues (without "Phase beginnt")
         const std::vector<ModePhase>& phases = project_.mode.phases;
         for (size_t index = 0; index < logics_.size(); ++index) { // every rune of the match: variables by name
             LogicVm& vm = logics_[index];
@@ -372,10 +374,6 @@ void Server::loadDefense() {
                 if (it != record.variables.end() && v.saved) vm.setValue(v, it->second);
             }
         }
-        defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
-        nexusAllowed_ = record.nexusAllowed >= 0 ? record.nexusAllowed != 0 : record.phase == DefensePhase::Setup;
-        nexusAllowed_ = nexusAllowed_ && has(kFeatureNexus);
-        defense_.nexusMovable = nexusAllowed_ && !nexusMoved_;
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
         const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
@@ -385,12 +383,11 @@ void Server::loadDefense() {
         enterPhase(phase, seconds, false);
     }
     defenseDirty_ = true;
-    if (has(kFeatureNexus))
-        serverLog("Match: {}, nexus at ({:.0f}, {:.0f}) with {} health", project_.mode.phases[(size_t)phaseIndex_].name,
-                  defense_.nexusX, defense_.nexusZ, defense_.nexusHealth);
-    else
-        serverLog("Match: {}, start at ({:.0f}, {:.0f})", project_.mode.phases[(size_t)phaseIndex_].name, defense_.nexusX,
-                  defense_.nexusZ);
+    serverLog("Match: {}, start at ({:.0f}, {:.0f}), {} structures", project_.mode.phases[(size_t)phaseIndex_].name,
+              start_.x, start_.z, structures_.size());
+    for (const Structure& s : structures_)
+        serverLog("Structure \"{}\" ({}) at ({:.0f}, {:.0f}) with {} of {} health", s.name, defOf(s).name, s.position.x,
+                  s.position.z, s.health, s.maxHealth);
 }
 
 void Server::saveDefense() {
@@ -399,13 +396,13 @@ void Server::saveDefense() {
         .phase = resume.kind,
         .phaseName = resume.name,
         .phaseSeconds = resumeSeconds_,
-        .nexusAllowed = nexusAllowed_ ? 1 : 0,
-        .nexusHealth = defense_.nexusHealth,
-        .hasNexus = true,
-        .nexusX = defense_.nexusX,
-        .nexusZ = defense_.nexusZ,
-        .nexusMoved = nexusMoved_,
+        .hasStart = true,
+        .startX = start_.x,
+        .startZ = start_.z,
     };
+    for (const Structure& s : structures_)
+        record.structures.push_back({.templateName = defOf(s).name, .name = s.name, .x = s.position.x, .y = s.position.y,
+                                     .z = s.position.z, .yaw = s.yaw, .health = s.health, .entity = s.entity});
     for (size_t index = 0; index < logics_.size(); ++index) {
         if (logicScopes_[index].object >= 0) continue; // (runes of objects begin anew with the map)
         for (const LogicProgram::Variable& v : logics_[index].program().variables)
@@ -433,6 +430,8 @@ void Server::resetDefense(double now) {
     timers_.clear();
     logicQueue_.clear();
     projectiles_.clear();
+    start_ = defaultStart(world_);
+    placeMapStructures(); // only those of the map stand again; the rules place theirs ("New match begins")
     for (size_t i = 0; i < live_.objects().size(); ++i) { // the objects of the map stand as built again
         motions_[i] = {};
         live_.objects()[i].velocity = {};
@@ -453,6 +452,8 @@ void Server::resetDefense(double now) {
 }
 
 void Server::handleDebugDefense(Client& client, int what, double now) {
+    // (5, 6, 8 happen around the first structure – the nexus of the example –, without one around the start place)
+    const Vec3 center = structures_.empty() ? start_ : structures_.front().position;
     if (what == 1) { // next phase immediately
         serverLog("{} ends the phase ({})", client.name, project_.mode.phases[(size_t)phaseIndex_].name);
         skipPhase(now);
@@ -464,8 +465,8 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
     } else if (what == 3) {
         serverLog("{} restarts the match (debug)", client.name);
         resetDefense(now);
-    } else if (what == 5) { // wall in the nexus with wooden walls (test pathfinding)
-        const int ci = (int)std::floor(defense_.nexusX / kGridSize), cj = (int)std::floor(defense_.nexusZ / kGridSize);
+    } else if (what == 5) { // wall in the first structure with wooden walls (test pathfinding)
+        const int ci = (int)std::floor(center.x / kGridSize), cj = (int)std::floor(center.z / kGridSize);
         constexpr int r = 3;
         auto wall = [&](int i, int j, int dir) {
             Piece p{.id = nextPieceId_++, .kind = PieceKind::WoodWall, .i = (int16_t)i, .j = (int16_t)j,
@@ -479,19 +480,19 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
             wall(ci + r, cj + k, 1);
         }
         buildingsChanged();
-        serverLog("{} walls in the nexus (debug, {} building pieces)", client.name, pieces_.size());
+        serverLog("{} walls in the first structure (debug, {} building pieces)", client.name, pieces_.size());
     } else if (what == 6 && defense_.phase == DefensePhase::Attack) { // bring enemies close (tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
-        defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
-        defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
+        defense_.villageX = center.x + std::sin(a) * 40.0f;
+        defense_.villageZ = center.z - std::cos(a) * 40.0f;
         for (Monster& m : monsters_)
             if (!m.guard) m.state = spawnPlayerState(world_, defense_.villageX, defense_.villageZ, m.state.yaw);
         defenseDirty_ = true;
         serverLog("{} brings the enemies closer (debug)", client.name);
-    } else if (what == 8 && defense_.phase == DefensePhase::Attack) { // ten enemies immediately, 40 m in front of the nexus (tests)
+    } else if (what == 8 && defense_.phase == DefensePhase::Attack) { // ten enemies immediately, 40 m in front of it (tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
-        defense_.villageX = defense_.nexusX + std::sin(a) * 40.0f;
-        defense_.villageZ = defense_.nexusZ - std::cos(a) * 40.0f;
+        defense_.villageX = center.x + std::sin(a) * 40.0f;
+        defense_.villageZ = center.z - std::cos(a) * 40.0f;
         for (int i = 0; i < 10 && (int)monsters_.size() < kMaxMonsters; ++i) spawnMonster(now);
         defense_.enemiesLeft = (uint8_t)std::min(255, (int)defense_.enemiesLeft + 10);
         defenseDirty_ = true;
@@ -521,19 +522,19 @@ void Server::spawnMonsterAt(float x, float z, double now) {
     m.id = nextMonsterId_++;
     if (nextMonsterId_ == 0) nextMonsterId_ = 1;
     m.kind = (MonsterKind)wave_.kind;
-    const float toNexus = std::atan2(defense_.nexusX - p.x, -(defense_.nexusZ - p.z));
-    m.state = spawnPlayerState(world_, p.x, p.z, toNexus);
+    const float toStart = std::atan2(start_.x - p.x, -(start_.z - p.z)); // (it looks to where the match is)
+    m.state = spawnPlayerState(world_, p.x, p.z, toStart);
     m.maxHealth = wave_.health;
     m.life.health = wave_.health;
     m.damage = wave_.damage;
-    m.nexusDamage = wave_.nexusDamage;
+    m.structureDamage = wave_.structureDamage;
     m.speed = wave_.speed;
     m.brain.lastFeet = m.state.feet;
     m.thinkIn = rng_.range(0.0f, 0.5f); // not all in the same tick
-    m.home = m.state.feet; // (a match without a nexus: this is the place it guards, updateMonsters)
+    m.home = m.state.feet; // (the place it guards until it gets an order, updateMonsters)
     m.homeYaw = m.state.yaw;
     monsters_.push_back(m);
-    fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind});
+    fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind, 0.0});
     (void)now;
 }
 
@@ -559,7 +560,7 @@ void Server::placeGuards() {
         m.maxHealth = std::max(1, (int)std::lround((float)values.health * hard));
         m.life.health = m.maxHealth;
         m.damage = (int)std::lround((float)values.damage * hard);
-        m.nexusDamage = values.nexusDamage;
+        m.structureDamage = values.structureDamage;
         m.speed = values.speed;
         m.brain.lastFeet = m.state.feet;
         m.guard = true;
@@ -568,7 +569,7 @@ void Server::placeGuards() {
         m.homeYaw = e.yaw;
         m.thinkIn = rng_.range(0.0f, 0.5f);
         monsters_.push_back(m);
-        fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind});
+        fireEnemyLogic(LogicEvent::EnemySpawned, m, {(double)m.id, (double)m.kind, 1.0});
         ++placed;
     }
     if (!mapGuards_.empty())
@@ -726,7 +727,6 @@ void Server::updatePowers(double now) {
 
 // Runs while any character of the match plays jump and run; each player by their own character
 void Server::updateSideGame(double now) {
-    const float goalY = sideStandHeight(defense_.nexusX, world_.places().nexus ? world_.places().nexus->y + 1.0f : 1e9f);
     for (size_t id = 0; id < clients_.size(); ++id) {
         Client& c = clients_[id];
         if (!c.active || c.npc) continue;
@@ -734,14 +734,10 @@ void Server::updateSideGame(double now) {
         if (!c.life.alive() || !own) continue;
         const SideRules& side = *own;
         const Vec3& feet = c.state.feet;
-        // Fall and goal: report once, only again after leaving
+        // Fall: report once, only again after leaving (the goal of a level is a volume of its map)
         const bool fell = feet.y < side.abyss;
         if (fell && !c.fell) fireLogic(LogicEvent::PlayerFell, {(double)id});
         c.fell = fell;
-        const bool atGoal = has(kFeatureNexus) && std::abs(feet.x - defense_.nexusX) < kGoalReach &&
-                            std::abs(feet.y - goalY) < 3.0f;
-        if (atGoal && !c.atGoal) fireLogic(LogicEvent::GoalReached, {(double)id});
-        c.atGoal = atGoal;
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
         const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
         for (Monster& m : monsters_) {
@@ -855,8 +851,6 @@ void Server::updateMonsters(double now) {
         nextSpawnAt_ = now + wave_.interval;
     }
 
-    const bool nexusThere = has(kFeatureNexus);
-    const Vec3 nexus{defense_.nexusX, world_.terrain().heightAt(defense_.nexusX, defense_.nexusZ), defense_.nexusZ};
     std::vector<Vec3> others, crowd;
     int busy = 0; // enemies that do something in this tick (all except resting guards)
     for (Monster& m : monsters_) {
@@ -867,15 +861,19 @@ void Server::updateMonsters(double now) {
             continue;
         }
         const MonsterDef& def = defOf(m);
-        // An order of the logic (ServerRunes.cpp) replaces the usual behavior; a guard with an order is no guard.
-        // A match without a nexus has nothing to march to: there every enemy guards the place it appeared at (m.home)
-        // until an order says otherwise
-        Monster::Order order = m.order;
-        if (!nexusThere && order == Monster::Order::ToNexus) order = Monster::Order::None;
-        const bool guard = (m.guard || !nexusThere) && order == Monster::Order::None;
+        // An order of the logic (ServerRunes.cpp) replaces the usual behavior. Without one every enemy guards the
+        // place it appeared at (m.home; a guard of the map: its spot). The order to attack a structure ends when the
+        // structure is gone – from then on it guards where it stands
+        const Structure* goal = m.order == Monster::Order::Attack ? structureById(m.orderStructure) : nullptr;
+        if (m.order == Monster::Order::Attack && !goal) {
+            m.order = Monster::Order::None;
+            if (!m.guard) m.home = m.state.feet, m.homeYaw = m.state.yaw;
+        }
+        const Monster::Order order = m.order;
+        const bool guard = order == Monster::Order::None;
         const bool placeOrder = order == Monster::Order::GoTo || order == Monster::Order::Hold || order == Monster::Order::Flee;
-        // Targets: players nearby (a threat), otherwise the nexus. Guards: only whoever stays within the radius of
-        // their spot; whoever just hit them is noticed and chased twice as far
+        // Targets: players nearby (a threat), otherwise the structure of its order. Guards: only whoever stays within
+        // the radius of their spot; whoever just hit them is noticed and chased twice as far
         const float keen = guard && now - m.life.lastHurtAt < 5.0 ? 2.0f : 1.0f;
         std::vector<NpcTarget> enemies;
         for (size_t i = 0; i < clients_.size(); ++i) {
@@ -919,9 +917,10 @@ void Server::updateMonsters(double now) {
         // piece that blocks the next step is attacked; likewise by whoever is stuck too long
         NpcAction action;
         uint16_t pieceTarget = 0;
+        const Vec3 nexus = goal ? goal->position : m.state.feet; // (the structure it attacks)
         const float toNexus = length(Vec3{nexus.x - m.state.feet.x, 0, nexus.z - m.state.feet.z});
-        const bool atNexus = nexusThere && !guard && !placeOrder && order != Monster::Order::Pursue &&
-                             toNexus <= kNexusRadius + def.reach + 0.9f;
+        const bool atNexus = goal && toNexus <= defOf(*goal).radius + def.reach + 0.9f;
+        const FlowField* flow = goal ? &flowTo(*goal) : nullptr;
         uint16_t blocker = 0;
         if (placeOrder && enemies.empty()) {
             // To the place of the order (fleeing: away from it), then stay there
@@ -950,14 +949,14 @@ void Server::updateMonsters(double now) {
             m.progressRef = 1e9f;
         } else if (!enemies.empty() || atNexus) {
             action = thinkNpc(m.brain, m.state, nexus, enemies, def.swingSeconds, false);
-        } else if (guard) { // nobody left: straight back to their spot (the flow field leads to the nexus)
+        } else if (guard) { // nobody left: straight back to their spot
             float unused = 0;
             action = steerNpc(m.brain, m.state, m.home, unused);
-        } else if (!nexusThere) { // (pursuing someone who cannot be hit right now, and nowhere to march to: wait)
+        } else if (!flow) { // (pursuing someone who cannot be hit right now, and nowhere to march to: wait)
             action = thinkNpc(m.brain, m.state, m.state.feet, {}, def.swingSeconds, false);
         } else {
             Vec3 next;
-            flow_.steer(m.state.feet, next, blocker);
+            flow->steer(m.state.feet, next, blocker);
             if (blocker == 0 && !nearBox(m.state.feet, 3.0f)) next = spreadOut(m, next, now);
             float unused = 0; // being stuck counts the same for all enemies below
             action = steerNpc(m.brain, m.state, next, unused);
@@ -1003,7 +1002,7 @@ void Server::updateMonsters(double now) {
         // Progress towards the target: for a player the distance, otherwise the path cost in the flow field (detours
         // around buildings count as progress). If that does not drop by at least 0.5 for 4 s, it is stuck (sliding
         // along a wall thus does not count) – then it attacks the next building piece above
-        float progress = guard || !nexusThere ? 1e9f : flow_.cost(m.state.feet);
+        float progress = guard || !flow ? 1e9f : flow->cost(m.state.feet);
         if (!enemies.empty() || progress >= 1e8f) {
             progress = 1e9f;
             for (const NpcTarget& e : enemies)
@@ -1021,12 +1020,12 @@ void Server::updateMonsters(double now) {
         if (progress > m.progressRef) m.progressRef = std::max(m.progressRef, progress - 0.5f); // target changed
 
         // Start the blow: wind up (the clients show it via swings), the hit only lands after kMonsterStrikeAt
-        auto beginStrike = [&](int player, uint16_t piece, bool nexusTarget) {
+        auto beginStrike = [&](int player, uint16_t piece, uint16_t structure) {
             m.strikeIn = kMonsterStrikeAt;
             m.strikeYaw = action.command.yaw;
             m.strikePlayer = player;
             m.strikePiece = piece;
-            m.strikeNexus = nexusTarget;
+            m.strikeStructure = structure;
             m.missed = false;
             m.brain.swingCooldown = def.swingSeconds;
             ++m.swings;
@@ -1035,11 +1034,11 @@ void Server::updateMonsters(double now) {
             m.strikeIn -= kTickDt;
             if (m.strikeIn < 0) finishStrike(m, now);
         } else if (action.attackTarget >= 0) {
-            beginStrike(action.attackTarget, 0, false);
+            beginStrike(action.attackTarget, 0, 0);
         } else if (pieceTarget != 0 && m.brain.swingCooldown <= 0) {
-            beginStrike(-1, pieceTarget, false);
-        } else if (enemies.empty() && atNexus && m.brain.swingCooldown <= 0) {
-            beginStrike(-1, 0, true);
+            beginStrike(-1, pieceTarget, 0);
+        } else if (enemies.empty() && atNexus && goal->maxHealth > 0 && m.brain.swingCooldown <= 0) {
+            beginStrike(-1, 0, goal->id); // (one that cannot be hurt: they only gather at it)
         }
     }
     // Defeated ones disappear after the death animation
@@ -1054,7 +1053,7 @@ void Server::updateMonsters(double now) {
 }
 
 // End of the wind-up: the hand is in front. A player is only hit if they still stand within reach and in the direction
-// of the blow (stepping back or jumping aside dodges); building pieces and nexus do not move
+// of the blow (stepping back or jumping aside dodges); building pieces and structures do not move
 void Server::finishStrike(Monster& m, double now) {
     m.strikeIn = -1;
     const MonsterDef& def = defOf(m);
@@ -1079,17 +1078,13 @@ void Server::finishStrike(Monster& m, double now) {
     } else if (m.strikePiece != 0) {
         // Building piece (wood and stone hold out more than players: one and a half times the damage per blow)
         if (hitPiece(m.strikePiece, m.damage + m.damage / 2)) m.stuckFor = 0;
-    } else if (m.strikeNexus && defense_.nexusHealth > 0) {
-        // What follows from it (defeat) is handled by the graph – only after the loop over the enemies (runLogic)
-        defense_.nexusHealth = (uint16_t)std::max(0, (int)defense_.nexusHealth - m.nexusDamage);
-        defenseDirty_ = true;
-        fireLogic(LogicEvent::NexusHit, {(double)defense_.nexusHealth});
-        if (defense_.nexusHealth == 0) fireLogic(LogicEvent::NexusDestroyed);
+    } else if (Structure* s = m.strikeStructure != 0 ? structureById(m.strikeStructure) : nullptr) {
+        hitStructure(*s, m.structureDamage, m);
     }
 }
 
 void Server::updateDefense(double now) {
-    if (activeCount() == 0) return; // nobody there: the match rests (enemies do not attack an empty nexus)
+    if (activeCount() == 0) return; // nobody there: the match rests (enemies do not attack while nobody plays)
     // Nothing decides by itself here: the building blocks report what happened, the project's rules follow from it
     // (ServerLogic.cpp). Per tick this costs a few comparisons, logic only runs on an event.
     if (defense_.secondsLeft > 0) defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
@@ -1121,6 +1116,7 @@ void Server::updateDefense(double now) {
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
     if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
+    if (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4) sendStructures();
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();

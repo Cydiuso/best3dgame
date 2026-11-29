@@ -13,6 +13,7 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // revivals, attacker
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg with all beds
+static_assert(5 + 1 + kMaxStructures * (2 + 1 + 12 + 1 + 2 + 2) <= kMaxPacketSize); // StructuresMsg
 static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
@@ -242,8 +243,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Craft) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus ||
-                               a.kind == InventoryAction::Kind::Build) {
+                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::Build) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
                         w.u8(a.to);
@@ -331,8 +331,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Craft) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::MoveNexus ||
-                       a.kind == InventoryAction::Kind::Build) {
+            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::Build) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();
                 a.to = r.u8();
@@ -513,14 +512,10 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 const DefenseState& s = m.state;
                 w.u8((uint8_t)s.phase);
                 w.f32(s.secondsLeft);
-                w.u16(s.nexusHealth);
-                w.f32(s.nexusX);
-                w.f32(s.nexusZ);
                 w.f32(s.villageX);
                 w.f32(s.villageZ);
                 w.u8(s.enemiesLeft);
                 w.u8(s.changes);
-                w.u8(s.nexusMovable ? 1 : 0);
                 w.u32(s.pickupsTaken);
                 const size_t beds = std::min<size_t>(m.beds.size(), kMaxBeds);
                 w.u8((uint8_t)beds);
@@ -529,6 +524,22 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.f32(m.beds[i].x);
                     w.f32(m.beds[i].z);
                     w.u8((uint8_t)std::lround(std::remainder(m.beds[i].yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, StructuresMsg>) {
+                Writer w(MessageType::Structures);
+                const size_t count = std::min<size_t>(m.structures.size(), kMaxStructures);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) {
+                    const StructureView& s = m.structures[i];
+                    w.u16(s.id);
+                    w.u8(s.kind);
+                    w.f32(s.position.x);
+                    w.f32(s.position.y);
+                    w.f32(s.position.z);
+                    w.u8((uint8_t)std::lround(std::remainder(s.yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                    w.u16(s.health);
+                    w.u16(s.maxHealth);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, MonstersMsg>) {
@@ -833,14 +844,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         if (phase > (uint8_t)DefensePhase::Lost) return std::nullopt;
         s.phase = (DefensePhase)phase;
         s.secondsLeft = r.f32();
-        s.nexusHealth = r.u16();
-        s.nexusX = r.f32();
-        s.nexusZ = r.f32();
         s.villageX = r.f32();
         s.villageZ = r.f32();
         s.enemiesLeft = r.u8();
         s.changes = r.u8();
-        s.nexusMovable = r.u8() != 0;
         s.pickupsTaken = r.u32();
         const int beds = r.u8();
         if (beds > kMaxBeds) return std::nullopt;
@@ -866,6 +873,23 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             if (kind > (uint8_t)SignalMsg::Kind::SoundAt) return std::nullopt;
             s.kind = (SignalMsg::Kind)kind;
             s.at.x = r.f32(), s.at.y = r.f32(), s.at.z = r.f32();
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
+    case MessageType::Structures: {
+        StructuresMsg m;
+        const int count = r.u8();
+        if (count > kMaxStructures) return std::nullopt;
+        m.structures.resize((size_t)count);
+        for (StructureView& s : m.structures) {
+            s.id = r.u16();
+            s.kind = r.u8();
+            s.position.x = r.f32();
+            s.position.y = r.f32();
+            s.position.z = r.f32();
+            s.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+            s.health = r.u16();
+            s.maxHealth = r.u16();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

@@ -106,8 +106,8 @@ bool sameSlot(const Piece& a, const Piece& b) {
     return edge ? a.dir == b.dir : layerOf(a.kind) == layerOf(b.kind);
 }
 
-std::string placementProblem(const World& world, std::span<const Piece> pieces, const Piece& piece, float nexusX,
-                             float nexusZ, std::span<const Vec3> people) {
+std::string placementProblem(const World& world, std::span<const Piece> pieces, const Piece& piece,
+                             std::span<const KeepClear> taken, std::span<const Vec3> people) {
     const Terrain& terrain = world.terrain();
     const Vec3 c = pieceCenter(piece, terrain);
     if (!insideArea(world.settings(), c.x, c.z)) return trKey("outside the area");
@@ -115,7 +115,8 @@ std::string placementProblem(const World& world, std::span<const Piece> pieces, 
     float low = 0, high = 0;
     pieceBase(piece, terrain, low, high);
     if (high - low > 1.6f) return trKey("too steep");
-    if (std::hypot(c.x - nexusX, c.z - nexusZ) < kNexusRadius + 1.5f) return trKey("too close to the nexus");
+    for (const KeepClear& k : taken) // a structure (rules/Structure.h): its foot and room to walk around it
+        if (std::hypot(c.x - k.x, c.z - k.z) < k.radius + 1.5f) return trKey("something else stands there");
     // Trees: no trunk along the wall or in the middle of the cell
     const bool edge = pieceDef(piece.kind).edge;
     for (float t : {-0.8f, 0.0f, 0.8f}) {

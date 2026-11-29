@@ -9,6 +9,7 @@
 #include "math/Math.h"
 #include "rules/Crafting.h"
 #include "rules/PlayerMovement.h" // BoxCollider
+#include "rules/Structure.h"      // KeepClear
 
 class Terrain;
 class World;
@@ -52,8 +53,8 @@ void pieceBase(const Piece& piece, const Terrain& terrain, float& low, float& hi
 Piece pieceAt(PieceKind kind, const Vec3& feet, float yaw, int rotation);
 // May it stand there? Empty = yes, otherwise the reason (for the UI). people: feet of all figures (do not wall anyone
 // in)
-std::string placementProblem(const World& world, std::span<const Piece> pieces, const Piece& piece, float nexusX,
-                             float nexusZ, std::span<const Vec3> people);
+std::string placementProblem(const World& world, std::span<const Piece> pieces, const Piece& piece,
+                             std::span<const KeepClear> taken, std::span<const Vec3> people);
 // Same spot (cell or edge and layer: floor and structure may be on top of each other)
 bool sameSlot(const Piece& a, const Piece& b);
 // Is a building piece between from and to (horizontally)? Then no blow passes through – neither enemy nor player

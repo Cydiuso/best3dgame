@@ -32,10 +32,9 @@ const char* defensePhaseName(DefensePhase phase) {
 
 float difficultyFactor(const WorldSettings& s) { return kDifficulty[s.difficulty % WorldSettings::kLevels]; }
 
-Vec3 defaultNexus(const World& world) {
+Vec3 defaultStart(const World& world) {
     const MapPlaces& places = world.places();
-    if (places.nexus) return *places.nexus;
-    if (world.terrain().custom()) { // custom map without a nexus: at the first spawn point, otherwise in the middle
+    if (!places.spawns.empty() || world.terrain().custom()) { // a map: its first spawn point, otherwise its middle
         const float x = places.spawns.empty() ? 0.0f : places.spawns.front().x;
         const float z = places.spawns.empty() ? 0.0f : places.spawns.front().z;
         return {x, world.terrain().heightAt(x, z), z};
@@ -74,8 +73,6 @@ void clampToArea(const WorldSettings& s, float& x, float& z) {
     z *= r / d;
 }
 
-namespace {
-// Solid, dry, not too steep ground without a tree
 std::string groundProblem(const World& world, float x, float z) {
     const Terrain& terrain = world.terrain();
     if (!insideArea(world.settings(), x, z)) return trKey("outside the area");
@@ -86,12 +83,12 @@ std::string groundProblem(const World& world, float x, float z) {
     if (std::abs(p.x - x) + std::abs(p.z - z) > 0.01f) return trKey("too close to a tree");
     return {};
 }
-} // namespace
 
-std::string bedSpotProblem(const World& world, float x, float z, float nexusX, float nexusZ,
+std::string bedSpotProblem(const World& world, float x, float z, std::span<const KeepClear> taken,
                            const std::vector<BedView>& beds, uint8_t self) {
     if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
-    if (std::hypot(x - nexusX, z - nexusZ) < kNexusRadius + 1.2f) return trKey("too close to the nexus");
+    for (const KeepClear& c : taken)
+        if (std::hypot(x - c.x, z - c.z) < c.radius + kBedClear) return trKey("something else stands there");
     for (const BedView& b : beds)
         if (b.owner != self && std::hypot(x - b.x, z - b.z) < kBedSpacing) return trKey("too close to another bed");
     return {};
@@ -135,13 +132,4 @@ PlayerState restingState(const World& world, const BedView& bed, const PlayerSta
     s.onGround = true;
     s.lying = true;
     return s;
-}
-
-std::string nexusSpotProblem(const World& world, float x, float z, const std::vector<BedView>& beds) {
-    if (std::string ground = groundProblem(world, x, z); !ground.empty()) return ground;
-    const float r = areaRadius(world.settings());
-    if (x * x + z * z > (r - kNexusFromEdge) * (r - kNexusFromEdge)) return trKey("too close to the border");
-    for (const BedView& b : beds)
-        if (std::hypot(x - b.x, z - b.z) < kNexusRadius + 1.2f) return trKey("too close to a bed");
-    return {};
 }

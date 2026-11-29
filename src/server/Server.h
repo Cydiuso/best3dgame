@@ -112,7 +112,7 @@ private:
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
         // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
-        bool        fell = false, atGoal = false;
+        bool        fell = false;
         // Character and camera (numbers among styles_; the logic switches them). Copied into state every tick, so
         // spawning anew (state = ...) keeps them (applyStyle)
         uint8_t     character = 0, camera = 0;
@@ -133,14 +133,14 @@ private:
         double      powerUntil[kPowerCount] = {}; // per power: > 0 = then it expires (PlayerState::powers)
     };
 
-    // Defense: an enemy (no connection, no player slot). Moves with simulatePlayer, decides with thinkNpc (target:
-    // players nearby, otherwise the nexus)
+    // An enemy (no connection, no player slot). Moves with simulatePlayer, decides with thinkNpc (target: players
+    // nearby, otherwise what its order says)
     struct Monster {
         uint16_t    id = 0;
         MonsterKind kind = MonsterKind::Treant;
         PlayerState state;
         Vitality    life;
-        int         maxHealth = 1, damage = 1, nexusDamage = 1;
+        int         maxHealth = 1, damage = 1, structureDamage = 1;
         float       speed = 1;      // factor on the walking speed (Wave::speed)
         float       stuckFor = 0;   // s without progress towards the target (then attack the next building piece)
         float       progressRef = 1e9f; // distance or path cost to the target at the last progress
@@ -154,20 +154,22 @@ private:
         float       strikeYaw = 0;  // radians, direction of the blow
         int         strikePlayer = -1;
         uint16_t    strikePiece = 0;
-        bool        strikeNexus = false;
+        uint16_t    strikeStructure = 0; // Structure::id, 0 = none
         bool        missed = false; // last blow missed (clients: arm swings through)
-        // Guard (rules/Defense.h): put at a spot by the map, guards it instead of marching to the nexus
+        // Guard (rules/Defense.h): put at a spot by the map (it does not count towards the wave)
         bool        guard = false;
         uint32_t    entity = 0;     // its object in the scene (save state: defeated guards)
-        Vec3        home;           // its spot
+        Vec3        home;           // its spot: where it appeared – what every enemy without an order guards
         float       homeYaw = 0;    // radians, view at its spot
         // Side view: patrols
         float       patrolDir = -1; // -1 to the left, +1 to the right
         int         turnWait = 0;   // ticks in which it does not turn around again
-        // Behavior from the logic (ServerRunes.cpp): an order applies until the next one; None = as usual (a guard
-        // guards its spot, the others march to the nexus). The movement itself stays here in C++
-        enum class Order : uint8_t { None, GoTo, Pursue, Flee, ToNexus, Hold };
+        // Behavior from the logic (ServerRunes.cpp): an order applies until the next one; None = as usual (it guards
+        // its spot). Attack: march to a structure (around building pieces or through them) and strike it. The
+        // movement itself stays here in C++
+        enum class Order : uint8_t { None, GoTo, Pursue, Flee, Attack, Hold };
         Order       order = Order::None;
+        uint16_t    orderStructure = 0; // Attack: Structure::id
         Vec3        orderPlace;         // GoTo: there; Flee: away from there; Hold: its spot
         float       orderDistance = 0;  // Flee: this far away is far enough
         int         orderPlayer = -1;   // Pursue
@@ -192,7 +194,7 @@ private:
     // Values with which enemies currently appear (node "Welle starten"; otherwise those of the template)
     struct WaveValues {
         uint8_t kind = 0;        // template
-        int     health = 55, damage = 7, nexusDamage = 3;
+        int     health = 55, damage = 7, structureDamage = 3;
         float   speed = 0.45f;   // factor on the walking speed of the players
         float   interval = 1.5f; // s between two enemies from the village
     };
@@ -306,7 +308,6 @@ private:
     float                     resumeSeconds_ = -1;
     bool                      timeUpFired_ = false; // "time up" already reported
     bool                      waveActive_ = false;  // a wave is running ("all enemies defeated" is still pending)
-    bool                      nexusAllowed_ = true; // the logic allows moving the nexus
     bool                      defenseSave_ = false; // save after the rules
 
     // Chat and AI (ServerChat.cpp): lines of the players to everyone; "/ki TEXT" additionally goes into aiQueue_, which
@@ -384,7 +385,7 @@ private:
     bool        defenseMode() const { return world_.settings().defense(); }
     void        loadDefense();
     void        saveDefense();
-    void        resetDefense(double now);        // new match: round 1, nexus intact
+    void        resetDefense(double now);        // new match: everything as at the start
     void        updateDefense(double now);       // one tick: voting, phases, enemies
     void        updateMonsters(double now);
     void        spawnMonster(double now);
@@ -398,9 +399,48 @@ private:
     // Building blocks of the built-in game the project has (rules/PlayStyle.h MatchFeature): a system the project
     // leaves out does not exist in the match – its actions are ignored, nothing of it is generated
     bool        has(MatchFeature feature) const { return styles_.has(feature); }
-    // Where the rules that keep a distance to the nexus look for it
-    float       nexusRuleX() const { return has(kFeatureNexus) ? defense_.nexusX : kNoNexusAt; }
-    float       nexusRuleZ() const { return has(kFeatureNexus) ? defense_.nexusZ : kNoNexusAt; }
+    // --- Structures (ServerStructures.cpp; rules/Structure.h): things with health the rules place ---
+    struct Structure {
+        uint16_t    id = 0;
+        uint8_t     kind = 0;        // number of its template
+        std::string name;            // how the rules know it
+        Vec3        position;        // foot point
+        float       yaw = 0;         // radians
+        int         health = 0, maxHealth = 0; // maxHealth 0 = cannot be hurt
+        uint32_t    entity = 0;      // its object in the scene if the map placed it, 0 = a rule did
+    };
+    Structure*  structureById(uint16_t id);
+    Structure*  structureNamed(std::string_view name);
+    Structure*  structureByText(double text);    // named by a text pin of a node
+    const StructureDef& defOf(const Structure& s) const {
+        return structureDefs_[std::min((size_t)s.kind, structureDefs_.size() - 1)];
+    }
+    // Puts a structure of this template there under this name – or moves the one that has the name. Returns nullptr
+    // and the reason (English) if it cannot stand there
+    Structure*  placeStructure(int kind, float x, float z, std::string_view name, std::string& problem);
+    void        removeStructure(uint16_t id);
+    void        setStructureHealth(Structure& s, int health);
+    void        hitStructure(Structure& s, int damage, const Monster& by); // events "is hit", "is destroyed"
+    void        sweepStructures();               // after the rules: what has no health left is gone
+    void        placeMapStructures();            // those the map places (new match)
+    void        structuresChanged();             // send, save, paths anew
+    void        sendStructures();
+    std::vector<StructureView> structureViews() const;
+    std::vector<KeepClear>     takenSpots() const; // the feet of all structures (beds and building pieces keep out)
+    std::vector<Structure>     structures_;
+    std::vector<StructureDef>  structureDefs_;   // per template (index as monsterDefs_)
+    uint16_t                   nextStructureId_ = 1;
+    bool                       structuresDirty_ = true;
+    // Where players start who have no other place (no spawn point on the map, no bed): "Set start place"
+    Vec3                       start_;
+    // Paths of the enemies to a structure under attack (around the building pieces): one field per structure some
+    // enemy has the order to attack, built when the first one needs it
+    struct Flow {
+        uint16_t  structure = 0;
+        FlowField field;
+    };
+    std::vector<Flow>          flows_;
+    const FlowField&           flowTo(const Structure& s);
     // What is wrong with the project (missing, cannot be loaded, runes with errors that do not run): English texts
     // without values. Nothing replaces a broken project – every player who joins is told instead (chat)
     std::vector<std::string> projectProblems_;
@@ -430,15 +470,14 @@ private:
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
     void        sendMonsters();
-    // Start and revival at the nexus (without a bed); who: the player's own character decides (jump and run: in its
-    // plane on the blocks), without one the default of the match
-    PlayerState nexusSpawn(const Client* who = nullptr);
-    PlayerState bedSpawn(const Client& client);  // at the own bed, without a bed at the nexus
+    // Start and revival without a bed: at a spawn point of the map, otherwise around the start place; who: the
+    // player's own character decides (jump and run: in its plane on the blocks), without one the default of the match
+    PlayerState startSpawn(const Client* who = nullptr);
+    PlayerState bedSpawn(const Client& client);  // at the own bed, without a bed as startSpawn
     void        handlePlaceBed(Client& client, float x, float z, float yaw);
     void        handleLieDown(Client& client);   // lie down in the own bed (getting up: movement, simulatePlayer)
     void        bedsChanged();                   // rebuild the collision of the beds (bedBoxes_)
     void        wakeUp(Client& client);          // lies in bed: get up (hit, bed moved)
-    void        handleMoveNexus(Client& client, float x, float z);
     void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
     bool        nearWorkbench(const Client& client) const;
@@ -447,7 +486,7 @@ private:
     void        handleRemovePiece(Client& client, int id);
     void        buildingsChanged();              // rebuild collision, send, save
     void        sendBuildings();
-    void        rebuildFlow();                   // rebuild the flow field (building pieces or nexus changed)
+    void        rebuildFlow();                   // the paths to the structures under attack anew (building pieces changed)
     bool        hitPiece(uint16_t id, int damage); // enemy strikes a building piece; true if it breaks from it
     std::vector<BedView> bedViews() const;       // beds with the IDs of their owners (whoever is not here: 255)
 
@@ -488,7 +527,6 @@ private:
     uint64_t                 vehicleBumps_ = 0; // shoves so far (log at the end)
     // Defense
     DefenseState         defense_;
-    bool                 nexusMoved_ = false;
     struct Bed {
         float x = 0, z = 0, yaw = 0;
     };
@@ -518,7 +556,6 @@ private:
     uint32_t             buildingsRevision_ = 1;
     bool                 buildingsDirty_ = true;
     bool                 buildingsSave_ = false;  // durability changed: write it with the next save
-    FlowField            flow_;                   // paths of the enemies to the nexus (around the building pieces)
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

@@ -37,7 +37,8 @@ flow 10 "out" 11
 flow 11 "out" 12
 
 # --- Goal reached: message, celebrate briefly, then the run starts over for everyone ---
-node 13 event.goal_reached 40 640
+node 13 event.volume_entered 40 640
+value 13 "volume" "Ziel"
 node 14 match.phase_is 40 760
 value 14 "is" "Lauf"
 node 15 match.phase 40 860

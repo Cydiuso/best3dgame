@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Writes what the example project "Verteidigung" says about rounds and the vote (assets/projects/verteidigung/runes).
+"""Writes what the example project "Verteidigung" says about rounds, the vote and the nexus
+(assets/projects/verteidigung/runes).
 
-None of it is code of the engine: the round, the vote "ready" and the messages of the phases are rules and a HUD
-like those of any project. The script writes
+None of it is code of the engine: the round, the vote "ready", the nexus and the messages of the phases are rules and
+a HUD like those of any project. The script writes
 
   - the rune "Hud" (kind HUD, the built-in HUD stays on): the box at the top with round, phase, clock, vote and the
     health of the nexus; victory and defeat large in the middle;
   - the lower part of the rune "GameMode", after the line that names this script (the nodes above it are written by
     hand and keep their numbers): what a phase tells the HUD and the players, and the vote – the action "Bereit" of
     the character "Verteidiger" flips the value "Bereit" of a player; when all players have it the custom event
-    "Alle bereit" starts the attack.
+    "Alle bereit" starts the attack. And the nexus: a structure of the template "Nexus" the rules place at the start
+    place, the enemies of a wave get the order to attack it, its health goes to the HUD rune, and the action "Nexus
+    versetzen" moves it once before the first round.
 
 Both are graphs like any other and can be edited in the editor. Rebuild the program afterwards (the project is
 embedded).
@@ -181,6 +184,105 @@ during = node("flow.branch", 40 + COL, y + ROW)
 data(voting, "result", during, "condition")
 flow(joined, during)
 flow(during, node("flow.start_timer", 40 + 2 * COL, y + ROW, name="Bereit", seconds=1, repeat=1), "true")
+y += 3 * ROW
+
+# The nexus is no part of the engine: a structure (a thing with health) of the template "Nexus" of this project
+section("The nexus: placed at the start place unless the map brought one (\"New match begins\" triggers this)")
+set_up = node("event.custom", 40, y, name="Nexus aufstellen")
+there = node("structure.health", 40, y + ROW, name="Nexus")
+exists = node("flow.branch", 40 + COL, y)
+data(there, "exists", exists, "condition")
+flow(set_up, exists)
+start = node("match.start_place", 40 + COL, y + ROW)
+place = node("structure.place", 40 + 2 * COL, y, template="Nexus", name="Nexus")
+data(start, "place", place, "place")
+flow(exists, place, "false")
+health = node("structure.health", 40 + 2 * COL, y + ROW, name="Nexus")
+show = node("variable.set", 40 + 3 * COL, y, variable="Nexus")
+data(health, "health", show, "value")
+flow(exists, show, "true")
+flow(place, show)
+chain(show, node("variable.set", 40 + 4 * COL, y, variable="Versetzt", value=0),
+      node("variable.set", 40 + 5 * COL, y, variable="Gewarnt", value=0))
+y += 3 * ROW
+
+section("Every enemy that appears gets the order to attack the nexus (guards of the map keep their spot)")
+appears = node("event.enemy_spawned", 40, y)
+guard = node("flow.branch", 40 + COL, y)
+data(appears, "guard", guard, "condition")
+flow(appears, guard)
+order = node("enemy.attack_structure", 40 + 2 * COL, y, name="Nexus")
+data(appears, "enemy", order, "enemy")
+flow(guard, order, "false")
+y += 2 * ROW
+
+section("The nexus is hit: its health for the HUD rune; badly damaged: a warning, once per match")
+hit = node("event.structure_hit", 40, y, name="Nexus")
+show = node("variable.set", 40 + COL, y, variable="Nexus")
+data(hit, "health", show, "value")
+flow(hit, show)
+low = node("compare.less_equal", 40 + COL, y + ROW, b=30)
+data(hit, "health", low, "a")
+unwarned = node("compare.equal", 40 + COL, y + 2 * ROW, b=0)
+data(node("variable.get", 40, y + 2 * ROW, variable="Gewarnt"), "value", unwarned, "a")
+both = node("compare.and", 40 + 2 * COL, y + ROW)
+data(low, "result", both, "a")
+data(unwarned, "result", both, "b")
+warn = node("flow.branch", 40 + 2 * COL, y)
+data(both, "result", warn, "condition")
+flow(show, warn)
+say = node("match.announce", 40 + 3 * COL, y, text="Der Nexus ist schwer beschädigt!")
+flow(warn, say, "true")
+flow(say, node("variable.set", 40 + 4 * COL, y, variable="Gewarnt", value=1))
+y += 4 * ROW
+
+section("The nexus falls: the HUD rune shows 0 (the rule above by hand ends the match)")
+fallen = node("event.structure_destroyed", 40, y, name="Nexus")
+flow(fallen, node("variable.set", 40 + COL, y, variable="Nexus", value=0))
+y += 2 * ROW
+
+section("A player joins: the health of the nexus for the HUD rune as it is now (a match from a save state, the server API)")
+joined = node("event.player_joined", 40, y)
+refresh = node("variable.set", 40 + COL, y, variable="Nexus")
+data(node("structure.health", 40, y + ROW, name="Nexus"), "health", refresh, "value")
+flow(joined, refresh)
+y += 3 * ROW
+
+section("A player presses the action \"Nexus versetzen\": 3 m in front of them - only before the first round, once")
+pressed = node("event.player_action", 40, y, name="Nexus versetzen")
+in_setup = node("compare.equal", 40 + COL, y + ROW, b=0)
+data(node("variable.get", 40, y + ROW, variable="Phase"), "value", in_setup, "a")
+unmoved = node("compare.equal", 40 + COL, y + 2 * ROW, b=0)
+data(node("variable.get", 40, y + 2 * ROW, variable="Versetzt"), "value", unmoved, "a")
+may = node("compare.and", 40 + 2 * COL, y + ROW)
+data(in_setup, "result", may, "a")
+data(unmoved, "result", may, "b")
+allowed = node("flow.branch", 40 + COL, y)
+data(may, "result", allowed, "condition")
+flow(pressed, allowed)
+stands = node("player.place", 40 + 2 * COL, y + 2 * ROW)
+data(pressed, "player", stands, "player")
+looks = node("player.view", 40 + 2 * COL, y + 3 * ROW)
+data(pressed, "player", looks, "player")
+spot = node("place.offset", 40 + 3 * COL, y + 2 * ROW, distance=3)
+data(stands, "place", spot, "place")
+data(looks, "yaw", spot, "direction")
+move = node("structure.place", 40 + 3 * COL, y, template="Nexus", name="Nexus")
+data(spot, "place", move, "place")
+flow(allowed, move, "true")
+worked = node("flow.branch", 40 + 4 * COL, y)
+data(move, "placed", worked, "condition")
+flow(move, worked)
+fixed = node("variable.set", 40 + 5 * COL, y, variable="Versetzt", value=1)
+flow(worked, fixed, "true")
+begin_here = node("match.set_start", 40 + 6 * COL, y)   # (who has no bed starts around the nexus)
+data(spot, "place", begin_here, "place")
+told = node("match.announce_player", 40 + 7 * COL, y, text="{name} hat den Nexus versetzt - sein Platz steht jetzt fest.")
+data(pressed, "player", told, "player")
+chain(fixed, begin_here, told)
+refused = node("match.announce_player", 40 + 5 * COL, y + ROW, text="{name}: Hier kann der Nexus nicht stehen.")
+data(pressed, "player", refused, "player")
+flow(worked, refused, "false")
 
 with open(path, "w", encoding="utf-8", newline="\n") as f:
     f.write(head + MARK + "\n" + "\n".join(lines).lstrip("\n") + "\n")
@@ -220,6 +322,7 @@ frame_event = node("hud.frame", 40, 60)
 phase = value(40, 60 + ROW, "Phase")
 round_now, rounds = value(40, 60 + 2 * ROW, "Runde"), value(40, 60 + 3 * ROW, "Runden")
 match = node("hud.match", 40, 60 + 4 * ROW)
+nexus = value(40, 60 + 5 * ROW, "Nexus")
 ground = node("hud.box", 40 + COL, 60, x=0, y=TOP, width=WIDTH, height=104, anchor=8, color="#000000", opacity=0.5)
 flow(frame_event, ground)
 parts = node("flow.sequence", 40 + 2 * COL, 60)
@@ -228,7 +331,7 @@ more = node("flow.sequence", 40 + 3 * COL, 60)   # (a sequence has three outputs
 flow(parts, more, "then3")
 
 section("Row 1: the round - or the end of the match")
-y = 60 + 6 * ROW
+y = 60 + 7 * ROW
 frame("Zeile 1: Runde, am Ende Sieg oder Niederlage", 20, y - 40, 7 * COL, 4 * ROW, 1)
 running = node("compare.less_equal", 40, y, b=2)
 data(phase, "value", running, "a")
@@ -297,7 +400,7 @@ section("The nexus: its bar in the color of the crystal (badly damaged: red) and
 y += 6 * ROW
 frame("Nexus: Balken und Zahl", 20, y - 40, 6 * COL, 3 * ROW, 5)
 share = node("math.div", 40, y + ROW, b=100)
-data(match, "nexus", share, "a")
+data(nexus, "value", share, "a")
 healthy = node("compare.greater", 40 + COL, y + ROW, b=0.35)
 data(share, "result", healthy, "a")
 is_healthy = when(40 + 2 * COL, y, healthy)
@@ -306,7 +409,23 @@ for out, color, row in [("true", "#6FD3FF", 0), ("false", "#FF7A4A", 1)]:
     bar = node("hud.bar", 40 + 3 * COL, y + row * ROW, x=0, y=TOP + 72, width=WIDTH - 24, height=8, anchor=8, color=color)
     data(share, "result", bar, "share")
     flow(is_healthy, bar, out)
-    flow(bar, draw(40 + 4 * COL, y + row * ROW, "Nexus {} / 100", TOP + 84, 0.9, DIM, (match, "nexus")))
+    flow(bar, draw(40 + 4 * COL, y + row * ROW, "Nexus {} / 100", TOP + 84, 0.9, DIM, (nexus, "value")))
+
+section("Before the first round, while the nexus has not been moved: the key for it, below the box")
+y += 4 * ROW
+frame("Aufbau: Taste zum Versetzen des Nexus", 20, y - 40, 6 * COL, 3 * ROW, 6)
+at_setup = node("compare.equal", 40, y + ROW, b=0)
+data(phase, "value", at_setup, "a")
+unmoved = node("compare.equal", 40, y + 2 * ROW, b=0)
+data(value(40, y + 3 * ROW, "Versetzt"), "value", unmoved, "a")
+movable = node("compare.and", 40 + COL, y + ROW)
+data(at_setup, "result", movable, "a")
+data(unmoved, "result", movable, "b")
+is_movable = when(40 + 2 * COL, y, movable)
+flow(more, is_movable, "then3")
+below = node("hud.box", 40 + 3 * COL, y, x=0, y=TOP + 108, width=WIDTH, height=24, anchor=8, color="#000000", opacity=0.5)
+flow(is_movable, below, "true")
+flow(below, draw(40 + 4 * COL, y, "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)", TOP + 113, 0.9, DIM))
 
 out = os.path.join(RUNES, "Hud.rune")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
@@ -314,6 +433,6 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
             "# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top\n"
             "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
             "# shows it reads from the variables the rune GameMode shows \"for a HUD rune\" (Phase, Runde, Runden, Bereite,\n"
-            "# Spieler) and from the own value \"Bereit\".\n"
+            "# Spieler, Nexus, Versetzt) and from the own value \"Bereit\".\n"
             "rune 1 hud\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
 print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

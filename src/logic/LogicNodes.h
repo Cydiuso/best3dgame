@@ -110,11 +110,10 @@ enum class LogicEvent : uint8_t {
     PlayerDefeated, // player
     EnemyDefeated,  // enemy, player (who defeated it), template
     WaveDefeated,   // no enemy is alive anymore and none is still coming
-    NexusHit,       // health afterwards
-    NexusDestroyed,
+    StructureHit,   // name of the structure, health afterwards, enemy (rules/Structure.h)
+    StructureDestroyed, // name of the structure, place
     Timer,          // name
     PlayerFell,     // player (side view: fell below the abyss)
-    GoalReached,    // player (side view: arrived at the nexus)
     PickedUp,       // player, type (touched a pickup of the map)
     VolumeEntered,  // player, volume (name of a volume of the map, scene/Scene.h SceneVolume)
     VolumeLeft,     // player, volume
@@ -125,7 +124,7 @@ enum class LogicEvent : uint8_t {
     PlayerAction,   // player, name (an action of the character: its key was pressed)
     DayBegins,      // the sun rises
     NightBegins,    // the sun sets
-    EnemySpawned,   // enemy, template
+    EnemySpawned,   // enemy, template, guard (the map placed it at its spot)
     EnemySeesPlayer, // enemy, player, template (a player came within its attention)
     EnemyLosesPlayer, // enemy, template (nobody within its attention any more)
     EnemyHit,       // enemy, player, template, health (what it has left)
@@ -157,7 +156,13 @@ enum class LogicFn : uint16_t {
     StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
     SendPlayerToStart, GivePower, TakePowers, HurtPlayer,
     TemplateProperty,
-    NexusHealth, SetNexusHealth, SetNexusMovable, NexusPlace,
+    // Structures (rules/Structure.h; server/ServerStructures.cpp): things with health, known by their name
+    PlaceStructure,     // template, place, name -> placed
+    RemoveStructure,    // name
+    StructureHealth,    // name -> health, maximum, exists
+    SetStructureHealth, // name, health
+    StructurePlace,     // name -> place
+    StartPlace, SetStartPlace, // where players start who have no other place
     Random,
     PlayerInVolume, DefeatPlayer,
     SetCharacter, SetCamera,
@@ -180,7 +185,7 @@ enum class LogicFn : uint16_t {
     ShootProjectile,  // player, name, speed, damage, range
     HurtEnemy, HurtEnemiesAround, EnemyHealth, NearestEnemy, NearestPlayer, RemoveEnemy,
     // Orders for an enemy (what it does until the next order; the movement itself stays C++)
-    EnemyGoTo, EnemyPursue, EnemyFlee, EnemyToNexus, EnemyHold, EnemyAsUsual,
+    EnemyGoTo, EnemyPursue, EnemyFlee, EnemyAttackStructure, EnemyHold, EnemyAsUsual,
     EnemyShoot,       // enemy, player, name, speed, damage
     EnemySetSpeed, EnemyRemember, EnemyRemembered,
     // Objects of the map the logic moves (server/ServerObjects.cpp)

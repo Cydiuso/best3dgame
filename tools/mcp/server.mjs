@@ -116,7 +116,7 @@ const tools = [
     },
     {
         name: 'game_state',
-        description: 'Game mode, time of day, all players with position and health; in a match phase, nexus and number of enemies (what the rules count, e.g. the round: server_command logic, its variables).',
+        description: 'Game mode, time of day, all players with position and health; in a match phase, start place, structures (e.g. the nexus of the defense with its health) and number of enemies (what the rules count, e.g. the round: server_command logic, its variables).',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('state'),
     },
@@ -145,7 +145,7 @@ const tools = [
     {
         name: 'restart_level',
         description:
-            'Defense: match from the start (round 1, nexus, buildings and beds reset). Free play: all players back to ' +
+            'A match: from the start (the rules begin anew, structures as at the start - e.g. the nexus of the defense intact). Free play: all players back to ' +
             'their camp with full health.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('restart'),

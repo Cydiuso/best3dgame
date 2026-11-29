@@ -36,7 +36,7 @@
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
 // Status: a project has exactly one game mode (its phases). The defense used to be the engine and is being moved out
-// into what any project builds from; what is still C++ – nexus, beds, gathering, building, crafting – a project names
+// into what any project builds from; what is still C++ – beds, gathering, building, crafting – a project names
 // if its matches have it (Project::features, rules/PlayStyle.h MatchFeature). An empty project (Project::empty) has
 // none: everything it is comes from its runes. No project is ever replaced by an example: one that is missing or
 // broken runs as an empty one and says so (Project::problem), a rune with errors does not run.
@@ -88,8 +88,8 @@ struct AssetTemplate {
 };
 
 // --- Game mode ---
-// Phase of a match. The kind determines what the engine allows in it and how the HUD shows it (DefensePhase: setup = no
-// time pressure, nexus can be moved; prepare; attack = no tearing down; won/lost = match over)
+// Phase of a match. The kind determines what the engine allows in it (DefensePhase: setup and prepare; attack = no
+// tearing down; won/lost = match over)
 struct ModePhase {
     std::string  name;
     DefensePhase kind = DefensePhase::Setup;
@@ -246,9 +246,14 @@ struct Project {
     // For the compiler: names of the phases, templates and items
     LogicContext context() const;
     static std::vector<std::pair<std::string, int>> itemNames(); // items by name (LogicContext::items)
-    // Enemy kinds: one per template of base type "enemy" (index = MonsterKind = value of a template pin)
+    // Enemy kinds: one per template (index = MonsterKind = value of a template pin; a template of another base type
+    // gives the values of the forest creature)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
     static std::vector<MonsterDef> monsterDefsOf(std::span<const AssetTemplate> templates);
+    // Structures (rules/Structure.h): one per template, with the same index; StructureDef::structure tells those of
+    // the base type "structure"
+    std::vector<StructureDef> structureDefs() const { return structureDefsOf(templates); }
+    static std::vector<StructureDef> structureDefsOf(std::span<const AssetTemplate> templates);
     // Model files the templates name (each once, in template order)
     static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
     int templateIndex(std::string_view name) const; // -1 = does not exist
