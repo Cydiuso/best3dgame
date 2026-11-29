@@ -139,9 +139,25 @@ void Server::loadProject() {
         serverLog("ERROR: the project \"{}\" has runes that do not run - the rest of it applies", project_.name);
         projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
-    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates, defense systems of the engine: {}", project_.mode.name,
-              project_.mode.phases.size(), programs.size(), project_.templates.size(),
-              project_.features ? featuresText(project_.features) : std::string("none"));
+    // Items, recipes and gathering spots of the project (a project without such templates has none)
+    items_ = Project::itemCatalogOf(project_.templates);
+    useItems(items_);
+    recipes_ = Project::recipesOf(project_.templates);
+    gatherDefs_ = Project::gatherDefsOf(project_.templates);
+    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates ({} items, {} recipes, {} kinds of gathering spots)",
+              project_.mode.name, project_.mode.phases.size(), programs.size(), project_.templates.size(),
+              items_->items.size(), recipes_.size(),
+              std::ranges::count_if(gatherDefs_, [](const GatherDef& d) { return d.gather; }));
+    for (const Recipe& r : recipes_)
+        if (r.result == 0) serverLog("Recipe \"{}\": its result is no item of the project - it cannot be made", r.name);
+    // (the network has 6 bits for the kind of an enemy: its template must be one of the first 64)
+    for (size_t t = 64; t < project_.templates.size(); ++t)
+        if (project_.templates[t].base == "enemy") {
+            serverLog("ERROR: the enemy template \"{}\" is number {} - enemy templates must be among the first 64",
+                      project_.templates[t].name, t + 1);
+            projectProblems_.push_back(trKey("The project of this world has an enemy template behind its 64th template - move it up (see the server log)."));
+            break;
+        }
     // Characters and cameras: the map's or the project's as the default, then all of them (the logic switches)
     styles_ = project_.playStyles(scene_ ? scene_->character : std::string(), scene_ ? scene_->camera : std::string());
     for (Client& c : clients_) c.character = c.camera = 0;

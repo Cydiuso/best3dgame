@@ -2,9 +2,17 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 // Equipment and bag of a player figure – shared by game and server.
+//
+// Which items there are is data: a match with a project has the items of its templates (base type "item",
+// logic/Project.h – name, where it is worn and how it looks, values, what a tool can do), free play and the menus the
+// standard items of the engine (standardItems). ItemCatalog below.
 //
 // An inventory is a fixed row of slots: first the 9 equipment slots, then the bag. Every slot holds an item ID (0 =
 // empty) and an amount (stackable items like wood, otherwise 1). The player can do exactly one thing: drag an item from
@@ -55,29 +63,63 @@ struct ItemStats {
 };
 
 struct ItemDef {
-    ItemId           id;
-    std::string_view name;
-    ItemKind         kind;
-    Rarity           rarity;
-    uint32_t         color;  // sRGB 0xRRGGBB, main color (model and icon)
-    uint32_t         accent; // sRGB, second color (gem, fittings, hat band)
-    uint8_t          style;  // shape variant, see ItemStyle
-    ItemStats        stats;
-    std::string_view description;
-    ItemMaterial     material = ItemMaterial::Cloth;
-    uint16_t         maxStack = 1; // > 1: stackable, this many in one slot
-    uint8_t          damage = 0;   // weapons (tool slot): damage per hit before strength and armor (Combat.h)
+    ItemId       id = 0;
+    std::string  name;         // of the standard items English (core/Text.h translates), of a project as it names them
+    ItemKind     kind = ItemKind::Material;
+    Rarity       rarity = Rarity::Common;
+    uint32_t     color = 0x8C8880;  // sRGB 0xRRGGBB, main color (model and icon)
+    uint32_t     accent = 0xB4B0A8; // sRGB, second color (gem, fittings, hat band)
+    uint8_t      style = 0;    // shape variant, see ItemStyle
+    ItemStats    stats;
+    std::string  description;
+    ItemMaterial material = ItemMaterial::Cloth;
+    uint16_t     maxStack = 1; // > 1: stackable, this many in one slot
+    uint8_t      damage = 0;   // weapons (tool slot): damage per hit before strength and armor (Combat.h)
+    // What it can do in the hand (tool slot)
+    bool         chops = false; // fells trees
+    uint8_t      mine = 0;      // mines gathering spots that need a tool: yield per blow (0 = it cannot)
+    bool         light = false; // burns: a point light (a torch)
+    // A resource: it does not lie in the bag but in the pouch without a limit (at most kPouchSlots items of a
+    // catalog; ItemCatalog::finish gives them their places in the order of the items)
+    bool         resource = false;
+    int8_t       pouch = -1;    // its place in the pouch, -1 = it lies in the bag
+    bool         fromTrees = false; // felling trees and picking up their billets gives it (the first such item)
+    bool         translated = false; // a standard item: name and description are English texts the client translates
 };
 
-// Items the game refers to
+// Resources do not lie in the bag but in a separate pouch without a limit (shown at the bottom right).
+// addItem/countItem/removeItems redirect them there – crafting, building, felling and loot need not know about it
+constexpr int kPouchSlots = 6;
+
+// The items of a match, ItemId = place in the list + 1. Immutable once built.
+struct ItemCatalog {
+    std::vector<ItemDef>            items;
+    std::array<ItemId, kPouchSlots> pouch{}; // the resources in the order of the pouch (0 = place unused)
+    ItemId                          wood = 0; // what felling trees gives (0 = nothing)
+
+    const ItemDef* find(ItemId id) const { return id == 0 || id > items.size() ? nullptr : &items[id - 1]; }
+    ItemId         named(std::string_view name) const; // 0 = no such item
+    // The item that looks like this one of another catalog (kind, shape, colors): the bag of an older save state
+    ItemId         like(const ItemDef& other) const;
+    void           finish(); // after filling `items`: their ids, the places in the pouch, what trees give
+};
+// The standard items of the engine: free play (worlds without a project) and the menus
+const ItemCatalog& standardItems();
+// The catalog this thread computes with – every function below reads it. The server sets the one of its project when
+// it loads it, the game the one from the content of its server (Project::itemCatalogOf); nullptr = the standard items.
+// Per thread, because a server inside the game (HostedServer) runs next to it and shares no state with it
+void               useItems(std::shared_ptr<const ItemCatalog> catalog);
+const ItemCatalog& items();
+
+// Standard items the engine refers to (free play: starter equipment, older save states)
 constexpr ItemId kItemAxe = 25;       // fells trees, also works as a weapon
 constexpr ItemId kItemWood = 26;
 constexpr ItemId kItemBattleAxe = 27; // pure weapon: more damage, but fells no trees
 constexpr ItemId kItemTorch = 28;     // glows in the hand (point light, game/TorchFire), weak striking weapon
-constexpr ItemId kItemGold = 29;      // defense: from defeated enemies
+constexpr ItemId kItemGold = 29;
 constexpr ItemId kItemStone = 30;
 constexpr ItemId kItemIronOre = 31;
-constexpr ItemId kItemStoneAxe = 32;     // defense: first tool (wood + stone), fells trees
+constexpr ItemId kItemStoneAxe = 32;     // first tool (wood + stone), fells trees
 constexpr ItemId kItemStonePickaxe = 33; // mines rocks and ore
 constexpr ItemId kItemIronPickaxe = 34;  // twice as much per blow
 
@@ -92,23 +134,23 @@ constexpr uint8_t kStoneAxe = 3, kPickaxe = 4;              // stone axe, pickax
 constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // material: wood, stone, ore, gold
 } // namespace ItemStyle
 
-using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // only the worn pieces (for the look)
+// The built-in looks of items (model on the figure and icon): each belongs to a kind – where the item is worn –
+// and is one of its shapes. An item of a project chooses one (property "look" of its template)
+struct ItemLook {
+    const char* key;  // in the files
+    const char* name; // displayed (English, core/Text.h)
+    ItemKind    kind;
+    uint8_t     style;
+};
+std::span<const ItemLook> itemLooks();
+int itemLookOf(ItemKind kind, uint8_t style); // its number among itemLooks()
 
-// Resources do not lie in the bag but in a separate pouch without a limit (shown at the bottom right).
-// addItem/countItem/removeItems redirect them there – crafting, building, felling and loot need not know about it.
-// Order = display and network
-constexpr ItemId kMaterials[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
-constexpr int    kMaterialCount = (int)std::size(kMaterials);
-constexpr int materialIndex(ItemId item) { // -1: not a resource
-    for (int i = 0; i < kMaterialCount; ++i)
-        if (kMaterials[i] == item) return i;
-    return -1;
-}
+using EquipmentIds = std::array<ItemId, kEquipSlotCount>; // only the worn pieces (for the look)
 
 struct Inventory {
     std::array<ItemId, kInventorySlotCount>   slots{};
     std::array<uint16_t, kInventorySlotCount> counts{}; // amount per slot: 0 if empty, otherwise 1..maxStack
-    std::array<uint32_t, kMaterialCount>      materials{}; // resource pouch (amount per kMaterials)
+    std::array<uint32_t, kPouchSlots>         materials{}; // resource pouch (amount per ItemCatalog::pouch)
 
     void         set(int slot, ItemId item, int count = 1);
     int          count(int slot) const { return counts[(size_t)slot]; }
@@ -116,7 +158,7 @@ struct Inventory {
     bool         operator==(const Inventory&) const = default;
 };
 
-// nullptr for 0 and unknown IDs
+// nullptr for 0 and unknown IDs (in the catalog of this thread: items())
 const ItemDef* findItem(ItemId id);
 
 // A number of one item: what a recipe needs, what a structure costs
@@ -128,9 +170,9 @@ struct Ingredient {
 bool     isEquipSlot(int slot);
 bool     isEquipable(ItemKind kind); // belongs on an equipment slot (wood e.g. does not)
 bool     isBagSlot(int slot);
-bool     canChop(ItemId tool); // fell trees: lumberjack axe or stone axe
-int      minePower(ItemId tool); // mine rocks and ore: 0 = not possible, otherwise yield per blow (pickaxes)
-bool     givesLight(ItemId tool); // burns in the hand (torch)
+bool     canChop(ItemId tool); // fells trees (ItemDef::chops)
+int      minePower(ItemId tool); // mines rocks and ore: 0 = not possible, otherwise yield per blow (ItemDef::mine)
+bool     givesLight(ItemId tool); // burns in the hand (ItemDef::light)
 ItemKind slotKind(int equipSlot); // which kind belongs on an equipment slot
 // May item lie in this slot? (empty is allowed everywhere, the bag takes everything)
 bool slotAccepts(int slot, ItemId item);
@@ -153,7 +195,8 @@ int fixCounts(Inventory& inv);
 int moveMaterialsToPouch(Inventory& inv);
 
 ItemStats totalStats(const Inventory& inv);
-// Starting equipment of new player figures
+// Starting equipment of new player figures in free play (standard items; a match with a project starts empty – its
+// rules give what there is)
 Inventory starterInventory();
 
 std::string_view slotName(int equipSlot);

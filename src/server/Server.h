@@ -396,9 +396,12 @@ private:
     int         guardCount() const;              // living guards
     // --- Characters and cameras (rules/PlayStyle.h): the default of the match and every rune of these kinds ---
     PlayStyles  styles_;
-    // Building blocks of the built-in game the project has (rules/PlayStyle.h MatchFeature): a system the project
-    // leaves out does not exist in the match – its actions are ignored, nothing of it is generated
-    bool        has(MatchFeature feature) const { return styles_.has(feature); }
+    // What the templates of the project say besides enemies and structures (logic/Project.h): its items – the
+    // catalog this server computes with (rules/Equipment.h useItems: set while loading and at the start of run, for
+    // the thread the server runs on) –, its recipes and its kinds of gathering spots (index = number of the template)
+    std::shared_ptr<const ItemCatalog> items_;
+    std::vector<Recipe>     recipes_;
+    std::vector<GatherDef>  gatherDefs_;
     // --- Structures (ServerStructures.cpp; rules/Structure.h): what the rules, the map and the players place ---
     struct Structure : StructureView { // (owner is filled in for the clients: structureViews)
         std::string name;            // how the rules know it (empty: a player built it)

@@ -11,8 +11,22 @@ using namespace ItemStyle;
 using K = ItemKind;
 using R = Rarity;
 
-// All items of the game. Never renumber IDs: they go over the network this way.
-constexpr ItemDef kItems[] = {
+// The standard items of the engine as a table (the catalog is built from it once)
+struct StandardItem {
+    ItemId           id;
+    std::string_view name;
+    ItemKind         kind;
+    Rarity           rarity;
+    uint32_t         color, accent;
+    uint8_t          style;
+    ItemStats        stats;
+    std::string_view description;
+    ItemMaterial     material = ItemMaterial::Cloth;
+    uint16_t         maxStack = 1;
+    uint8_t          damage = 0;
+};
+// Never renumber IDs: older save states of free play name them.
+constexpr StandardItem kItems[] = {
     // Head
     {1, trKey("Leather cap"), K::Head, R::Common, 0x7A5634, 0x5A3E28, kCap, {2, 0, 0, 0}, trKey("Protects from sun and low branches."), ItemMaterial::Leather},
     {2, trKey("Straw hat"), K::Head, R::Common, 0xD9BE6A, 0x9A3B2E, kHat, {1, 0, 0, 1}, trKey("Airy and light.")},
@@ -65,6 +79,44 @@ static_assert(kItems[kItemAxe - 1].id == kItemAxe && kItems[kItemWood - 1].id ==
 
 } // namespace
 
+std::span<const ItemLook> itemLooks() {
+    static const ItemLook looks[] = {
+        {"cap", trKey("Cap"), K::Head, kCap},
+        {"helmet", trKey("Helmet"), K::Head, kHelmet},
+        {"hat", trKey("Hat"), K::Head, kHat},
+        {"necklace", trKey("Necklace"), K::Necklace, 0},
+        {"tunic", trKey("Shirt"), K::Chest, kTunic},
+        {"armor", trKey("Armor"), K::Chest, kArmor},
+        {"gloves", trKey("Gloves"), K::Hands, 0},
+        {"trousers", trKey("Trousers"), K::Legs, kCloth},
+        {"plated_trousers", trKey("Greaves"), K::Legs, kPlated},
+        {"shoes", trKey("Shoes"), K::Feet, kShoes},
+        {"boots", trKey("Boots"), K::Feet, kBoots},
+        {"ring", trKey("Ring"), K::Ring, 0},
+        {"axe", trKey("Axe"), K::Tool, kWoodAxe},
+        {"double_axe", trKey("Double axe"), K::Tool, kDoubleAxe},
+        {"torch", trKey("Torch"), K::Tool, kTorch},
+        {"stone_axe", trKey("Stone axe"), K::Tool, kStoneAxe},
+        {"pickaxe", trKey("Pickaxe"), K::Tool, kPickaxe},
+        {"logs", trKey("Logs"), K::Material, kLogs},
+        {"stones", trKey("Stones"), K::Material, kStones},
+        {"ore", trKey("Ore"), K::Material, kOre},
+        {"nuggets", trKey("Nuggets"), K::Material, kNuggets},
+    };
+    return looks;
+}
+
+int itemLookOf(ItemKind kind, uint8_t style) {
+    const std::span<const ItemLook> looks = itemLooks();
+    int first = -1;
+    for (size_t i = 0; i < looks.size(); ++i) {
+        if (looks[i].kind != kind) continue;
+        if (looks[i].style == style) return (int)i;
+        if (first < 0) first = (int)i;
+    }
+    return std::max(first, 0);
+}
+
 ItemKind slotKind(int equipSlot) {
     switch (equipSlot) {
     case kSlotHead: return K::Head;
@@ -83,9 +135,92 @@ bool validSlot(int slot) { return slot >= 0 && slot < kInventorySlotCount; }
 
 } // namespace
 
-bool canChop(ItemId tool) { return tool == kItemAxe || tool == kItemStoneAxe; }
-int  minePower(ItemId tool) { return tool == kItemIronPickaxe ? 2 : tool == kItemStonePickaxe ? 1 : 0; }
-bool givesLight(ItemId tool) { return tool == kItemTorch; }
+bool canChop(ItemId tool) {
+    const ItemDef* def = findItem(tool);
+    return def && def->chops;
+}
+int minePower(ItemId tool) {
+    const ItemDef* def = findItem(tool);
+    return def ? def->mine : 0;
+}
+bool givesLight(ItemId tool) {
+    const ItemDef* def = findItem(tool);
+    return def && def->light;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The catalog
+// ---------------------------------------------------------------------------------------------------------------------
+ItemId ItemCatalog::named(std::string_view name) const {
+    for (const ItemDef& def : items)
+        if (def.name == name) return def.id;
+    return 0;
+}
+
+ItemId ItemCatalog::like(const ItemDef& other) const {
+    for (const ItemDef& def : items)
+        if (def.kind == other.kind && def.style == other.style && def.color == other.color && def.accent == other.accent)
+            return def.id;
+    return 0;
+}
+
+void ItemCatalog::finish() {
+    pouch = {};
+    wood = 0;
+    int places = 0;
+    for (size_t i = 0; i < items.size(); ++i) {
+        ItemDef& def = items[i];
+        def.id = (ItemId)(i + 1);
+        def.pouch = -1;
+        if (def.resource && places < kPouchSlots) {
+            def.pouch = (int8_t)places;
+            pouch[(size_t)places++] = def.id;
+        }
+        if (def.fromTrees && wood == 0) wood = def.id;
+    }
+}
+
+const ItemCatalog& standardItems() {
+    static const ItemCatalog catalog = [] {
+        ItemCatalog c;
+        for (const StandardItem& item : kItems) {
+            ItemDef def{.id = item.id, .name = std::string(item.name), .kind = item.kind, .rarity = item.rarity,
+                        .color = item.color, .accent = item.accent, .style = item.style, .stats = item.stats,
+                        .description = std::string(item.description), .material = item.material,
+                        .maxStack = item.maxStack, .damage = item.damage};
+            def.chops = item.id == kItemAxe || item.id == kItemStoneAxe;
+            def.mine = item.id == kItemIronPickaxe ? 2 : item.id == kItemStonePickaxe ? 1 : 0;
+            def.light = item.id == kItemTorch;
+            def.fromTrees = item.id == kItemWood;
+            def.translated = true;
+            c.items.push_back(std::move(def));
+        }
+        for (ItemId id : {kItemWood, kItemStone, kItemIronOre, kItemGold}) c.items[id - 1].resource = true;
+        c.finish();
+        // The pouch in its order: wood, stone, ore, gold (the table lists gold before the other two)
+        c.pouch = {kItemWood, kItemStone, kItemIronOre, kItemGold};
+        for (int place = 0; place < kPouchSlots; ++place)
+            if (c.pouch[(size_t)place]) c.items[c.pouch[(size_t)place] - 1].pouch = (int8_t)place;
+        return c;
+    }();
+    return catalog;
+}
+
+namespace {
+thread_local std::shared_ptr<const ItemCatalog> currentItems; // (empty: the standard items)
+}
+
+void useItems(std::shared_ptr<const ItemCatalog> catalog) { currentItems = std::move(catalog); }
+
+const ItemCatalog& items() { return currentItems ? *currentItems : standardItems(); }
+
+namespace {
+// Its place in the pouch, -1: it lies in the bag
+int materialIndex(ItemId item) {
+    const ItemDef* def = findItem(item);
+    return def ? def->pouch : -1;
+}
+} // namespace
 
 void Inventory::set(int slot, ItemId item, int count) {
     slots[(size_t)slot] = item;
@@ -98,11 +233,7 @@ EquipmentIds Inventory::equipment() const {
     return e;
 }
 
-const ItemDef* findItem(ItemId id) {
-    // IDs are sequential from 1
-    if (id == 0 || id > std::size(kItems)) return nullptr;
-    return &kItems[id - 1];
-}
+const ItemDef* findItem(ItemId id) { return items().find(id); }
 
 bool isEquipSlot(int slot) { return slot >= 0 && slot < kEquipSlotCount; }
 bool isBagSlot(int slot) { return slot >= kFirstBagSlot && slot < kInventorySlotCount; }
@@ -243,7 +374,8 @@ ItemStats totalStats(const Inventory& inv) {
 }
 
 Inventory starterInventory() {
-    Inventory inv;
+    Inventory inv; // (ids of the standard items)
+    if (&items() != &standardItems()) return inv; // (a match with a project: its rules give what there is)
     inv.set(kSlotHead, 1);  // leather cap
     inv.set(kSlotChest, 6); // linen shirt
     inv.set(kSlotLegs, 10); // linen trousers
@@ -254,7 +386,7 @@ Inventory starterInventory() {
     inv.set(kFirstBagSlot, kItemBattleAxe);
     inv.set(kFirstBagSlot + 1, kItemTorch);
     int bag = kFirstBagSlot + 2;
-    for (const ItemDef& def : kItems)
+    for (const StandardItem& def : kItems)
         if (isEquipable(def.kind) && std::ranges::find(inv.slots, def.id) == inv.slots.end() && bag < kInventorySlotCount)
             inv.set(bag++, def.id);
     return inv;

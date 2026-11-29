@@ -397,11 +397,12 @@ void Editor::drawInspector() {
                              th().error, S * 0.9f) + gap;
         }
     }
-    const bool enemy = def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure);
-    if (enemy) { // template of the project: values and look come from there (area "Templates")
+    const std::string_view templateBase = def ? baseOf(def->kind) : std::string_view();
+    const bool enemy = def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure); // (no size of its own)
+    if (!templateBase.empty()) { // template of the project: values and look come from there (area "Templates")
         std::vector<std::string> names;
         for (const AssetTemplate& t : project_.templates)
-            if ((t.base == "structure") == (def->kind == AssetKind::Structure)) names.push_back(t.name);
+            if (t.base == templateBase) names.push_back(t.name);
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";

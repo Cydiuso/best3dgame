@@ -206,27 +206,6 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         projectChanged();
     }
     y += rowH;
-    // What is left of the defense inside the engine (rules/PlayStyle.h MatchFeature): no part of a project – the list
-    // only shows in one that still uses something of it (a copy of the example "Verteidigung", an older project), and
-    // what is switched off there is gone from the list
-    if (project_.features == 0) return y;
-    y += 3 * gap;
-    overlay_->text(x, y, tr("Still inside the engine"), th().accent, S, true, FontStyle::Bold);
-    y += 22 * S;
-    y += wrappedText(*overlay_, x, y, w,
-                     tr("Systems of the defense that are not runes yet. This project uses them; a new project has none. "
-                        "Switched off, one is gone for good."),
-                     th().textDim, S * 0.9f) + gap;
-    for (const MatchFeatureDef& def : matchFeatures()) {
-        const bool on = (project_.features & def.bit) != 0;
-        if (!on) continue;
-        if (ui_->checkbox(tr(def.name), on, x, y, w, rowH)) {
-            project_.features = (uint8_t)(on ? project_.features & ~def.bit : project_.features | def.bit);
-            projectChanged();
-        }
-        y += rowH;
-        y += wrappedText(*overlay_, x + 24 * S, y, w - 24 * S, tr(def.help), th().textDim, S * 0.9f) + gap;
-    }
     return y;
 }
 
@@ -316,8 +295,13 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         y += rowH + 2 * S;
     }
     y += gap;
-    const float half = (w - gap) * 0.5f;
+    const float half = (w - gap) * 0.5f, third = (w - 2 * gap) / 3.0f;
     if (ui_->button(tr("+ Enemy"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("enemy"));
     else if (ui_->button(tr("+ Structure"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("structure"));
+    y += rowH + gap;
+    if (ui_->button(tr("+ Item"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("item"));
+    else if (ui_->button(tr("+ Recipe"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("recipe"));
+    else if (ui_->button(tr("+ Gathering spot"), x + 2 * (third + gap), y, third, rowH))
+        openTab(Workspace::Templates, addTemplate("gather"));
     return y + rowH;
 }

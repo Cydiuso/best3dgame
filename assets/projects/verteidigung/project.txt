@@ -8,8 +8,9 @@
 name "Verteidigung"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Verteidigung"
-# What the match still takes from inside the engine (being moved into the project: gathering crafting)
-features gathering crafting
+# (older versions of the engine brought systems a project named here; everything is templates now: templates.txt has
+# the items, the recipes, the gathering spots and what players build)
+features
 phase "Aufbau" setup
 phase "Vorbereitung" prepare
 phase "Angriff" attack

@@ -46,7 +46,9 @@ struct MapPlaces;
 // connecting (net/Content.h) and build the same world – the order of trees and gathering spots must therefore be the
 // same everywhere.
 // What an object is (determines how it is drawn and used in the game)
-// Resource: gathering spot (rules/Resources.h, sub = ResourceKind); Village: enemy village of the defense (the
+// Resource: gathering spot of a template of the project (rules/Resources.h; templateName – older scenes had four
+// kinds as assets of the engine, "gather.*": they load with the template "look:KEY" = the first of the project with
+// that look); Village: enemy village of the defense (the
 // enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
 // at this spot (rules/Defense.h); Structure: a thing with health from a template of the project of the base type
@@ -107,7 +109,7 @@ struct SceneEntity {
     // Editor: color of its row in the list of the objects (0 = none, 1..kEntityColors) – to tell things apart at a
     // glance; means nothing in the game
     uint8_t     color = 0;
-    // AssetKind::Enemy and Structure: name of the template in the project (empty or unknown = the first one of that
+    // AssetKind::Enemy, Structure and Resource: name of the template in the project (empty or unknown = the first one of that
     // base type). The scene only names it – values and look come from the project that uses the scene as its map
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
@@ -281,7 +283,7 @@ public:
     // World of this scene: terrain, trees (in object order) and places
     std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
     MapPlaces                 places(const class Terrain& terrain) const;
-    std::vector<ResourceNode> resources(const class Terrain& terrain) const; // placed gathering spots
+    std::vector<PlacedGather> resources(const class Terrain& terrain) const; // placed gathering spots
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
     std::vector<PlacedStructure> structures(const class Terrain& terrain) const; // placed structures
     // Blocks as boxes; solidOnly: only those with collision (SceneEntity::solid)
@@ -314,7 +316,6 @@ BoxCollider sceneBlock(const WorldPlacement& placement);
 // and collided with (Scene::shapes) from the same numbers
 void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& placement, std::vector<ShapeCollider>& out);
 // Gathering spot at an object pose (size by type and scale)
-ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& placement);
 
 // Where scenes lie. A scene belongs to a project: projects/PROJECT/scenes/NAME (the editor saves there). Scenes from
 // before that lie in the shared folder userDataDir()/scenes and are still found; the built-in examples (assets/scenes,

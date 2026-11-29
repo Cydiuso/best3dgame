@@ -307,7 +307,7 @@ struct PartNote {
 } // namespace
 
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match, SceneParts* parts) {
+                       bool match, SceneParts* parts, std::span<const GatherDef> gatherDefs) {
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     const std::vector<SceneRoad> roads = scene.roads(terrain);
     for (const SceneEntity& e : scene.entities) {
@@ -335,7 +335,11 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
         case AssetKind::Resource:
-            if (!match) appendResourceNode(mesh, sceneResource(*def, p), (int)e.id, 0);
+            if (!match) {
+                ResourceNode node;
+                placedNode(gatherDefs, {e.templateName, p.position, p.yaw, p.scale}, node);
+                appendResourceNode(mesh, node, (int)e.id, 0);
+            }
             break;
         case AssetKind::Village: // only for viewing (editor, scene alone): in the match it only stands during the attack
             if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);

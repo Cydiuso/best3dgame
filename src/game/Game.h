@@ -464,7 +464,7 @@ private:
     const MonsterDef& monsterDefOf(MonsterKind kind) const {
         return monsterDefs_[std::min((size_t)kind, monsterDefs_.size() - 1)];
     }
-    std::vector<ResourceNode> resources_; // defense: gathering spots (from the world, as at the server)
+    std::vector<ResourceNode> resources_; // gathering spots of the match (from the world and the templates, as at the server)
     ResourceField          resourceField_; // ... and which are currently taken (from the server)
     int                    swingResource_ = -1; // gathering spot the current blow goes against
     // Structures of the match (rules/Structure.h; their state: defense_): the collision of those in the grid with
@@ -488,9 +488,12 @@ private:
     // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
     // which ones the player has (the logic switches them)
     PlayStyles             playStyles_;
-    // Building blocks of the built-in game the project of the match has (rules/PlayStyle.h MatchFeature; from the
-    // content of the server): without one its keys do nothing and nothing of it is drawn
-    bool                   has(MatchFeature feature) const { return playStyles_.has(feature); }
+    // What the templates of the project of the match say besides enemies and structures (from the content of the
+    // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
+    // free play and the menus: the standard items) –, its recipes and its kinds of gathering spots
+    std::shared_ptr<const ItemCatalog> items_;
+    std::vector<Recipe>    recipes_;
+    std::vector<GatherDef> gatherDefs_;
     // Templates of the structures of the match (rules/Structure.h; index = number of the template, from the content of
     // the server)
     std::vector<StructureDef> structureDefs_;

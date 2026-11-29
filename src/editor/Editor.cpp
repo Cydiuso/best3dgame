@@ -637,14 +637,14 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     if (placed && placed->kind == AssetKind::ModelFile) e->model = placingData_; // its file in the project
     select(id);
     const AssetDef* def = findAsset(key);
-    if (def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure)) {
+    if (const std::string_view base = def ? baseOf(def->kind) : std::string_view(); !base.empty()) {
         // Named like its template (without one: the first of its base type); an enemy looks towards the map center
-        const bool structure = def->kind == AssetKind::Structure;
         e->templateName = templateName;
         for (const AssetTemplate& t : project_.templates)
-            if (e->templateName.empty() && (t.base == "structure") == structure) e->templateName = t.name;
+            if (e->templateName.empty() && t.base == base) e->templateName = t.name;
         if (!e->templateName.empty()) e->name = e->templateName;
-        if (!structure && std::hypot(ground.x, ground.z) > 1.0f) e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
+        if (def->kind == AssetKind::Enemy && std::hypot(ground.x, ground.z) > 1.0f)
+            e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
     }
     markChanged(def && def->kind == AssetKind::Tree);
 }
@@ -848,7 +848,11 @@ void Editor::buildSceneMeshes() {
     sceneParts_.models.clear();
     // (without what the list of the objects hides: shownScene)
     const Scene& shown = shownScene();
-    appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_);
+    // (placed gathering spots with the look of their template)
+    std::vector<GatherDef> gatherDefs;
+    if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "gather"; }))
+        gatherDefs = Project::gatherDefsOf(project_.templates);
+    appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_, gatherDefs);
     appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_,
                        projectModelFiles_);
     // Placed enemies with the look of their template (in the game the server places them as guards)

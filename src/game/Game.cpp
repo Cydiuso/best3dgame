@@ -28,6 +28,7 @@
 #include "models/TreeModels.h" // also treeSpeciesName
 #include "platform/Clock.h"
 #include "renderer/ColorGrading.h"
+#include "ui/ItemIcons.h"
 
 namespace {
 // Settings of new worlds from the command line (--world/--host): like "Neue Welt", with --defense in the defense
@@ -509,7 +510,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
         for (size_t i = 0; i < resources_.size(); ++i) {
             const ResourceNode& n = resources_[i];
-            const float range = needsPickaxe(n.kind) ? 140.0f : 60.0f;
+            const float range = n.look >= GatherLook::Rock ? 140.0f : 60.0f;
             const Vec3 d = n.pos - camera.position;
             if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
             appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
@@ -660,11 +661,13 @@ int Game::end() {
                     player_.state().powers, defense_.state().pickupsTaken);
         if (defense_.active()) { // Defense: state of the match and where the enemies are
             const DefenseState& d = defense_.state();
-            logInfo("Match: phase kind {}, {} enemies left, gold {}, wood {}, stone {}, ore {}; defense systems of the engine: {}",
-                    defensePhaseName(d.phase), d.enemiesLeft, countItem(inventory_.view(), kItemGold),
-                    countItem(inventory_.view(), kItemWood), countItem(inventory_.view(), kItemStone),
-                    countItem(inventory_.view(), kItemIronOre),
-                    playStyles_.features ? featuresText(playStyles_.features) : std::string("none"));
+            std::string pouch; // the resources of the project the player has
+            for (ItemId id : items().pouch)
+                if (const ItemDef* item = findItem(id))
+                    pouch += std::format("{}{} {}", pouch.empty() ? "" : ", ", item->name, countItem(inventory_.view(), id));
+            logInfo("Match: phase kind {}, {} enemies left; resources: {}; {} items, {} recipes, {} gathering spots",
+                    defensePhaseName(d.phase), d.enemiesLeft, pouch.empty() ? "none" : pouch, items().items.size(),
+                    recipes_.size(), resources_.size());
             // Every structure (of those in the grid – walls, floors – only the first ones and how many there are)
             int inGrid = 0;
             for (const StructureView& s : defense_.structures()) {
@@ -684,7 +687,7 @@ int Game::end() {
                         m.health, m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
         }
         logInfo("Trees felled: {}, wood in the bag: {}, currently falling: {}", treesFelled_,
-                countItem(inventory_.view(), kItemWood), treeFx_.fallingCount());
+                countItem(inventory_.view(), items().wood), treeFx_.fallingCount());
         // Lying trunks (physics): lower end, how far from the stump, tilt of the long axis
         std::vector<uint16_t> lying;
         forest_.lyingLogs(now_, lying);
@@ -1270,17 +1273,16 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     ambience_.reset(*world_, heights);
     treeFx_.reset(*world_, std::move(heights));
     combatFx_.reset(*world_);
-    // A match with the building block "gathering": gathering spots (otherwise none) – on a map in addition, or only
-    // those placed there, as at the server (Server::loadDefense)
-    resources_.clear();
-    if (has(kFeatureGathering))
-        resources_ = generateResources(*world_, scene_ ? scene_->resources(world_->terrain()) : std::vector<ResourceNode>{});
+    // Gathering spots: what the templates of the project say (none without such templates) – on a map in addition,
+    // or only those placed there, as at the server (Server::loadDefense)
+    resources_ = generateResources(*world_, gatherDefs_, scene_ ? scene_->resources(world_->terrain()) : std::vector<PlacedGather>{});
     resourceField_.reset(resources_.size());
     if (!resources_.empty()) {
-        int kinds[4] = {};
-        for (const ResourceNode& n : resources_) ++kinds[(int)n.kind];
-        logInfo("Gathering spots: {} (branches {}, stones {}, rocks {}, ore veins {})", resources_.size(), kinds[0], kinds[1],
-                kinds[2], kinds[3]);
+        std::string kinds; // per template how many
+        for (size_t k = 0; k < gatherDefs_.size(); ++k)
+            if (const auto count = std::ranges::count_if(resources_, [&](const ResourceNode& n) { return n.kind == k; }))
+                kinds += std::format("{}{} {}", kinds.empty() ? "" : ", ", gatherDefs_[k].name, count);
+        logInfo("Gathering spots: {} ({})", resources_.size(), kinds);
     }
     std::vector<WaterSurface> waterSurfaces;
     MeshData water = world_->buildWaterMesh(waterSurfaces);
@@ -1315,6 +1317,10 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
+    items_.reset(); // free play: the standard items, no recipes, no gathering spots
+    useItems(nullptr);
+    recipes_.clear();
+    gatherDefs_.clear();
     playStyles_ = {}; // characters and cameras only come with the content of a server
     cameraGraphs_.clear();
     characterGraphs_.clear();
@@ -1574,6 +1580,10 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 void Game::leaveSession(std::string message, bool isError) {
     saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
+    items_.reset(); // (menus and free play: the standard items again)
+    useItems(nullptr);
+    recipes_.clear();
+    gatherDefs_.clear();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
@@ -1625,6 +1635,12 @@ void Game::updateNetwork(double now) {
                 monsterDefs_ = Project::monsterDefsOf(templates);
                 structureDefs_ = Project::structureDefsOf(templates);
             }
+            // Items, recipes and gathering spots of the project (a match has only what its templates say; free play
+            // on a server: the standard items)
+            items_ = welcome->world.defense() ? Project::itemCatalogOf(templates) : nullptr;
+            useItems(items_);
+            recipes_ = Project::recipesOf(templates);
+            gatherDefs_ = Project::gatherDefsOf(templates);
             loadProjectModels(pack, map ? &*map : nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
@@ -1736,16 +1752,16 @@ void Game::updateNetwork(double now) {
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
             const bool known = inventory_.hasServerState();
-            // Resources the server has given (wood, stone, ore, gold) as a message
-            static constexpr ItemId kTracked[] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
-            int before[std::size(kTracked)];
+            // Resources the server has given (what lies in the pouch: wood, stone ...) as a message
+            const std::array<ItemId, kPouchSlots> kTracked = items().pouch;
+            int before[kPouchSlots];
             for (size_t i = 0; i < std::size(kTracked); ++i) before[i] = countItem(inventory_.view(), kTracked[i]);
             inventory_.onServerInventory(*inventory);
             if (!equipApplied_) applyEquipOption(); // online only once the server has sent the bag
             for (size_t i = 0; i < std::size(kTracked); ++i) {
                 const int after = countItem(inventory_.view(), kTracked[i]);
-                if (known && after > before[i])
-                    notify(trf("+{} {} (now {} in the bag)", after - before[i], tr(findItem(kTracked[i])->name),
+                if (known && kTracked[i] != 0 && after > before[i])
+                    notify(trf("+{} {} (now {} in the bag)", after - before[i], itemName(*findItem(kTracked[i])),
                                        after),
                            UiColor::kOk);
             }
@@ -2074,7 +2090,7 @@ std::string Game::buildProblem(const StructureView& spot) const {
     if (problem.empty())
         for (const Ingredient& in : def.cost)
             if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
-                return trf("not enough {}", tr(findItem(in.item)->name));
+                return trf("not enough {}", itemName(*findItem(in.item)));
     return problem;
 }
 
@@ -2171,15 +2187,17 @@ void Game::updateDefense(float dt) {
         const Vec3 feet = player_.state().feet;
         for (size_t i = 0; i < resources_.size(); ++i) {
             const ResourceNode& n = resources_[i];
-            if (needsPickaxe(n.kind) || !resourceField_.available((int)i, now_)) continue;
+            if (n.mined || !resourceField_.available((int)i, now_)) continue;
             if (std::hypot(n.pos.x - feet.x, n.pos.z - feet.z) > kGatherReach) continue;
             if (inventory_.gather((uint16_t)i, false)) lastAutoGather_ = time_;
             break;
         }
     }
-    if (options_.craft >= 0 && (size_t)options_.craft < recipes().size() &&
-        canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
+    if (options_.craft >= 0 && (size_t)options_.craft < recipes_.size() &&
+        canCraft(inventory_.view(), recipes_[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft)) {
+        logInfo("Crafting {}", recipes_[(size_t)options_.craft].name);
         options_.craft = -1;
+    }
     if (options_.tearDown && inventory_.hasServerState() && defense_.hasStructures() && time_ > 2.0f) {
         // --tear-down (tests): the structure the figure looks at, as the key of the build mode
         const int index = findStructure(defense_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
@@ -2246,11 +2264,11 @@ void Game::useHotbar(int index) {
     if (!item) return;
     const int target = quickMoveTarget(inv, slot); // fitting equipment slot, if something lies there: swap
     if (target < 0) {
-        notify(trf("{} cannot be equipped.", tr(item->name)), UiColor::kTextDim);
+        notify(trf("{} cannot be equipped.", itemName(*item)), UiColor::kTextDim);
         return;
     }
     if (!inventory_.move(slot, target)) return;
-    if (item->kind == ItemKind::Tool) notify(trf("{} in hand", tr(item->name)));
+    if (item->kind == ItemKind::Tool) notify(trf("{} in hand", itemName(*item)));
 }
 
 int Game::humanCount() const {
@@ -2734,7 +2752,7 @@ void Game::onChopImpact() {
     if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
     ++treesFelled_;
     const int wood = woodFromTree(t, player_.race());
-    woodNotice(t, inventory_.grant(kItemWood, wood), wood);
+    woodNotice(t, inventory_.grant(items().wood, wood), wood);
 }
 
 // E: pick up a billet in front of you (both play styles); --gather picks up all within reach
@@ -2750,7 +2768,7 @@ void Game::updateBillets() {
     if (mode_ == Mode::Online) {
         if (!inventory_.pickBillet(tree, index)) return;
     } else {
-        inventory_.grant(kItemWood, kWoodPerBillet);
+        inventory_.grant(items().wood, kWoodPerBillet);
     }
     forest_.takeBillet(tree, index); // gone right away (online the server confirms)
     billetTaken_ = true;
@@ -2759,13 +2777,14 @@ void Game::updateBillets() {
 }
 
 void Game::woodNotice(const Tree& tree, int added, int wood) {
+    if (items().wood == 0) return; // (no item of the match comes from trees: the tree just falls)
     if (added < wood)
         notify(added > 0 ? trf("{} felled – the bag is full, {} wood stays on the ground.", tr(treeSpeciesName(tree)), wood - added)
                          : trf("{} felled – the bag is full, the wood stays on the ground.", tr(treeSpeciesName(tree))),
                UiColor::kError);
     else
         notify(trf("{} felled: +{} wood (now {} in the bag)", tr(treeSpeciesName(tree)), added,
-                           countItem(inventory_.view(), kItemWood)),
+                           countItem(inventory_.view(), items().wood)),
                UiColor::kOk);
 }
 
@@ -2823,7 +2842,7 @@ void Game::onForest(const ForestMsg& msg) {
             ++treesFelled_;
             const Tree& t = world_->trees()[tree];
             Inventory test = inventory_.view();
-            const int wood = woodFromTree(t, player_.race()), fits = addItem(test, kItemWood, wood);
+            const int wood = woodFromTree(t, player_.race()), fits = addItem(test, items().wood, wood);
             if (fits < wood) woodNotice(t, fits, wood); // otherwise the inventory reports "+N wood"
         }
     }

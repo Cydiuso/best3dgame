@@ -80,7 +80,7 @@ void HudGraph::load(const HudStyle& style) {
     if (style.graph.nodes.empty()) return;
     std::vector<LogicError> errors;
     LogicContext context;
-    context.items = Project::itemNames(); // "Own items" names an item
+    for (const ItemDef& item : items().items) context.items.emplace_back(item.name, item.id); // "Own items" names one
     LogicProgram program = compileLogic(style.graph, context, errors, {}, NodeDomain::Hud);
     for (const LogicError& e : errors)
         logInfo("HUD \"{}\": error in its graph (node {}): {}", style.name, e.node, plainText(e.text));

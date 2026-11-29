@@ -32,9 +32,6 @@ void Editor::stageThumbnail(int asset) {
         const float h = treeHeight(t);
         center = p.position + Vec3{0, h * 0.5f, 0};
         radius = h * 0.55f;
-    } else if (def.kind == AssetKind::Resource) {
-        radius = def.sub >= 2 ? 1.2f : 0.6f; // rocks and ore veins larger than branches and stones
-        center = p.position + Vec3{0, radius * 0.4f, 0};
     } else if (def.kind == AssetKind::Banner) { // tall mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;
@@ -183,7 +180,8 @@ void Editor::queueAllThumbnails() {
         // (volumes are invisible too: the editor draws their box as lines)
         // (a model file of the project has no picture of its own: the card shows an icon)
         if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume ||
-            catalog[i].kind == AssetKind::ModelFile || catalog[i].kind == AssetKind::Structure)
+            catalog[i].kind == AssetKind::ModelFile || catalog[i].kind == AssetKind::Structure ||
+            catalog[i].kind == AssetKind::Resource)
             continue;
         if (!hasThumb_[i]) thumbQueue_.push_back((int)i);
     }

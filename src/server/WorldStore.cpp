@@ -29,7 +29,7 @@ namespace {
 
 constexpr int kWorldFileVersion = 1;
 // 2: tool slot (axe) as the 9th equipment slot, amounts as "id*amount"
-constexpr int kPlayerFileVersion = 2;
+constexpr int kPlayerFileVersion = 3; // 3: items by their names (bag, pouch) instead of numbers
 
 using KeyValues = std::map<std::string, std::string>;
 
@@ -135,8 +135,9 @@ int repairInventory(Inventory& inv) {
 }
 
 // Every player has an axe: whoever was here before the axes gets one (into the hand, otherwise into the bag)
+// (free play with the standard items; a match with a project gives what its rules give)
 bool grantAxe(Inventory& inv) {
-    if (countItem(inv, kItemAxe) > 0) return false;
+    if (&items() != &standardItems() || countItem(inv, kItemAxe) > 0) return false;
     if (inv.slots[kSlotTool] == 0) inv.set(kSlotTool, kItemAxe);
     else addItem(inv, kItemAxe, 1);
     return true;
@@ -144,7 +145,7 @@ bool grantAxe(Inventory& inv) {
 
 // Likewise a torch for everyone who was here before the torches (into the bag)
 bool grantTorch(Inventory& inv) {
-    if (countItem(inv, kItemTorch) > 0) return false;
+    if (&items() != &standardItems() || countItem(inv, kItemTorch) > 0) return false;
     return addItem(inv, kItemTorch, 1) > 0;
 }
 
@@ -315,7 +316,7 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
 
     PlayerRecord r;
     bool ok = true;
-    const bool hasInventory = v.contains("inventory");
+    const bool hasInventory = v.contains("inventory") || v.contains("items");
     int version = 1;
     if (v.contains("version")) ok &= parseNumber(v["version"], version);
     r.name = v["name"];
@@ -342,10 +343,39 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         r.hasPosition = ok && std::isfinite(r.feet.x) && std::isfinite(r.feet.z) && std::isfinite(r.yaw);
     }
 
-    // Per slot "id" or "id*amount"; version 1 had no tool slot yet (8 equipment slots)
-    std::istringstream items(v["inventory"]);
+    // Version 3: per slot "name" or "name*amount", separated by '|' (empty = a free slot), the pouch likewise. An
+    // item the match no longer has is dropped
     std::vector<std::pair<ItemId, int>> overflow;
     int slot = 0;
+    auto entries = [](const std::string& line) {
+        std::vector<std::pair<std::string, int>> out;
+        for (size_t at = 0; at <= line.size();) {
+            const size_t bar = std::min(line.find('|', at), line.size());
+            std::string name = line.substr(at, bar - at);
+            int count = 1;
+            if (const size_t star = name.rfind('*'); star != std::string::npos && parseNumber(std::string_view(name).substr(star + 1), count))
+                name.resize(star);
+            out.push_back({std::move(name), std::max(count, 1)});
+            at = bar + 1;
+        }
+        return out;
+    };
+    const bool named = v.contains("items");
+    if (named) {
+        for (const auto& [name, count] : entries(v["items"])) {
+            if (slot >= kInventorySlotCount) break;
+            if (const ItemId id = ::items().named(name)) r.inventory.set(slot, id, count);
+            ++slot;
+        }
+        if (v.contains("pouch") && !v["pouch"].empty())
+            for (const auto& [name, count] : entries(v["pouch"]))
+                if (const ItemDef* def = findItem(::items().named(name)); def && def->pouch >= 0)
+                    r.inventory.materials[(size_t)def->pouch] = (uint32_t)count;
+                else if (def) addItem(r.inventory, def->id, count); // (no longer a resource: into the bag)
+    }
+    // Older: per slot "id" or "id*amount" – numbers of the standard items; version 1 had no tool slot yet (8
+    // equipment slots)
+    std::istringstream items(named ? std::string() : v["inventory"]);
     for (std::string token; items >> token; ++slot) {
         if (version < 2 && slot == kSlotTool) ++slot;
         ItemId id = 0;
@@ -359,13 +389,31 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         if (slot < kInventorySlotCount) r.inventory.set(slot, id, count);
         else if (id != 0) overflow.push_back({id, count}); // the bag used to be larger
     }
-    if (v.contains("materials")) { // resource pouch: amounts in the order of kMaterials
+    std::array<uint32_t, 4> oldPouch{}; // older: the pouch as amounts of wood, stone, iron ore, gold
+    if (!named && v.contains("materials")) {
         std::istringstream in(v["materials"]);
-        for (uint32_t& amount : r.inventory.materials) {
+        for (uint32_t& amount : oldPouch) {
             std::string token;
             if (!(in >> token)) break;
             ok &= parseNumber(token, amount);
         }
+    }
+    if (!named) {
+        // The numbers name standard items. A match with a project has its own items: each becomes the item of the
+        // project that looks like it (the example "Verteidigung" has them all), what has none is dropped
+        const ItemCatalog& standard = standardItems();
+        const ItemCatalog& now = ::items();
+        auto translate = [&](ItemId old) -> ItemId {
+            const ItemDef* def = standard.find(old);
+            return !def ? 0 : &now == &standard ? old : now.like(*def);
+        };
+        for (int s = 0; s < kInventorySlotCount; ++s)
+            if (const ItemId old = r.inventory.slots[(size_t)s]) r.inventory.set(s, translate(old), r.inventory.count(s));
+        for (auto& [id, count] : overflow) id = translate(id);
+        std::erase_if(overflow, [](const auto& entry) { return entry.first == 0; });
+        static constexpr ItemId kOldPouch[4] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
+        for (size_t m = 0; m < oldPouch.size(); ++m)
+            if (oldPouch[m] > 0) addItem(r.inventory, translate(kOldPouch[m]), (int)std::min<uint32_t>(oldPouch[m], 999999999u));
     }
     for (auto [id, count] : overflow) {
         auto free = std::find(r.inventory.slots.begin() + kFirstBagSlot, r.inventory.slots.end(), (ItemId)0);
@@ -397,10 +445,18 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
         error = "Invalid player key";
         return false;
     }
+    // Items by their names: the numbers are places among the item templates of the project and change with them
+    auto plain = [](std::string name) {
+        std::replace(name.begin(), name.end(), '|', '/');
+        std::replace(name.begin(), name.end(), '*', 'x');
+        return name;
+    };
     std::string items;
     for (int slot = 0; slot < kInventorySlotCount; ++slot) {
-        const ItemId id = r.inventory.slots[(size_t)slot];
-        items += std::format("{}{}", slot ? " " : "", id);
+        if (slot) items += '|';
+        const ItemDef* def = findItem(r.inventory.slots[(size_t)slot]);
+        if (!def) continue;
+        items += plain(def->name);
         if (r.inventory.count(slot) > 1) items += std::format("*{}", r.inventory.count(slot));
     }
 
@@ -411,9 +467,11 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
     std::string materials;
-    for (uint32_t amount : r.inventory.materials) materials += std::format("{}{}", materials.empty() ? "" : " ", amount);
-    content += std::format("materials={}\n", materials);
-    content += std::format("inventory={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,
+    for (int m = 0; m < kPouchSlots; ++m)
+        if (const ItemDef* def = findItem(::items().pouch[(size_t)m]); def && r.inventory.materials[(size_t)m] > 0)
+            materials += std::format("{}{}*{}", materials.empty() ? "" : "|", plain(def->name), r.inventory.materials[(size_t)m]);
+    content += std::format("pouch={}\n", materials);
+    content += std::format("items={}\nplaySeconds={:.0f}\nfirstSeen={}\nlastSeen={}\n", items, r.playSeconds,
                            r.firstSeen, r.lastSeen);
     return writeFileAtomic(playerPath(key), content, error);
 }

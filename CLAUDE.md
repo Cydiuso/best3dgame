@@ -68,16 +68,19 @@ multilingual: the English text stands in the source and is the key, every furthe
    project runs with what works and the players are told (Server::projectProblems_). What the rules of a match may
    want to do gets a node (rule 8 gives it to the server API too: the API is for tools and the AI, runes are how a
    project uses it).
-   **The defense is being moved out of the engine** (it used to be the engine), in four steps; after each the example
-   "Verteidigung" plays as before. Done: (1) rounds, the "ready" vote and what a phase tells the players are runes of
-   that project (its runes GameMode and Hud, the action "Bereit" of its character); (2) the nexus is a structure – a
-   thing with health from a template of the project that its rules place and that enemies get the order to attack
-   (rules/Structure.h; the engine knows no nexus any more); (3) beds and building pieces are structures too: a
-   template says whether it stands free or in the 2 m grid, its collision box, that players place it (build mode of
-   the game) and what that costs, how many there may be, whether its owner starts at it and can lie in it – the engine
-   knows no bed, wall or workbench any more, only built-in looks a template may choose. Open: (4) items, recipes and
-   gathering spots -> data of the project. Until then what is left is listed in rules/PlayStyle.h MatchFeature –
-   add nothing to it, and build nothing new on it.
+   **The defense has been moved out of the engine** (it used to be the engine), in four steps: (1) rounds, the
+   "ready" vote and what a phase tells the players are runes of the example "Verteidigung" (its runes GameMode and
+   Hud, the action "Bereit" of its character); (2) its nexus is a structure – a thing with health from a template of
+   the project that its rules place and that enemies get the order to attack (rules/Structure.h); (3) beds and
+   building pieces are structures too: a template says whether it stands free or in the 2 m grid, its collision box,
+   that players place it (build mode of the game) and what that costs, how many there may be, whether its owner
+   starts at it and can lie in it; (4) items, recipes and gathering spots are templates of the base types "item",
+   "recipe" and "gather" (rules/Equipment.h ItemCatalog, rules/Crafting.h, rules/Resources.h) – a match has the items
+   of its project and no others. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
+   built-in looks a template may choose, and the standard items of free play (worlds without a project). There is no
+   list of systems a project switches on any more – what a project has follows from its templates and runes; never
+   bring one back. Still open: the settings of a world that only the example reads (rounds, difficulty, preparation
+   time: WorldSettings, nodes "Rounds of the world" ...) are settings of the engine, not of the project.
 
 ## Building and testing
 
@@ -151,7 +154,7 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # everything within reach, --craft N crafts recipe N (collect over several runs with --key), --place NAME places a
 # structure of the template NAME (one players place) in front of the figure as soon as the bag pays for it ("Placing
 # Holzwand at ..." or "Placing not possible: ..."), --tear-down tears down the one the figure looks at,
-# --debug-defense 4 gives resources (also debug panel F2). Build and walk against it:
+# --debug-defense 4 gives 50 of every resource of the project (also debug panel F2). Build and walk against it:
 # --debug-defense 4 --place Holzwand --pos 10 -55 --view 0 -5 --walk
 # Several commands: --debug-defense 5,1,6 walls in the first structure (the nexus; 5 – with the first wall template of
 # the project), starts the attack (1) and brings the enemies to 40 m (6) – the server names "A structure (Holzwand) was
@@ -228,7 +231,7 @@ otherwise as a scene alone; when opening a scene by --scene or `open` the editor
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
 (`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
-"Light", "Gather", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
+"Light", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
 "Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
 assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project|favorites` chooses the
 tab, `asset-favorite PATH` adds a card to the favorites or removes it, `asset-favorites [recent]` shows them (or what was
@@ -236,7 +239,7 @@ used last).
 Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
 with spaces in quotes),
-`asset-template FOLDER|-`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
+`asset-template FOLDER|- [BASE_TYPE]`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
 folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
 template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
 all|scenes|runes|templates|prefabs|models`, and to
@@ -293,18 +296,22 @@ character with its standard keys: key, alternative key, gamepad button – names
 its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
 `project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
-live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [structure]` (create or select; without the word an
-enemy template; in a template tab: open its tab),
+live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
+gather; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
 reach, attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; structure:
 health, body_radius, height, grid free|cell|edge, box_width, box_depth, box_height, door 0|1, placeable 0|1, cost
 "Wood 4, Stone 3", limit, per_player, spawn 0|1, rest, station, look crystal|floor|wood_wall|stone_wall|door|palisade|
 workbench|bed, size, glow_color, model; `property T look wood_wall preset` also fills in the values that fit the look,
-as the button below the preview; the displayed English
+as the button below the preview; item: look cap|helmet|hat|necklace|tunic|armor|gloves|trousers|plated_trousers|
+shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets, color, accent_color, surface
+cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
+chops 0|1, mine, light 0|1, from_trees 0|1, description; recipe: result, count, needs "Holz 3, Stein 2", station;
+gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
+none|scattered|under_trees|rocky|veins, density; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` = valley from
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
-`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (what is left of the defense inside the engine:
-gathering, crafting), `save-project`. The output names at the end the runes of every match, the
+`rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
@@ -320,16 +327,39 @@ error (that rune does not run, the rest of the project does; every player who jo
 ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
 problems, variables, effort) and `variable NAME VALUE`.
 
-An empty project (nothing of the defense that is still inside the engine – no gathering, no crafting – and no
-templates, so nothing to build; test that a project stands on its own): the editor's `new-project NAME` writes it;
-played, the picture shows only health, bag and minimap, the server names "defense systems of the engine: none" and
-ignores gathering and crafting, and
+An empty project (no templates: no items, nothing to gather, craft or build; test that a project stands on its own):
+the editor's `new-project NAME` writes it; played, the picture shows only health, bag and minimap, the server names
+"0 templates (0 items, 0 recipes, 0 kinds of gathering spots)", and
 enemies (`B3DAI 1 spawn 2 0 12`, then `monsters`) guard the place they appear at. A project that is missing or has a
 rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
 ```sh
 XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
 XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --defense --project Leer --frames 300 --time 13 --screenshot /tmp/leer.bmp
-XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --project Leer --workspace project --frames 60 --script "feature gathering 1; save-project"
+```
+
+Items, recipes and gathering spots (templates of the base types "item", "recipe", "gather"; the example "Verteidigung"
+has 16 items, 12 recipes and 4 kinds of spots): an item says where it is worn and how it looks (`look`), its values,
+what it can do in the hand (`chops`, `mine`, `light`), whether it is a resource in the pouch (`resource`, the first
+six) and whether felling trees gives it (`from_trees`); its number in a match is its place among the item templates,
+save states name items by their names. A recipe names its result, what it needs ("Holz 3, Stein 2") and the station
+(a structure nearby whose template has that `station`; empty = by hand); the list in the character window shows the
+recipes in template order. A gathering spot says its look, the item and the amount per pick or blow, whether it is
+mined (`mined`, `hits`), `regrow` and where the valley from the seed has them (`spread`; on a map `place gather X Z
+TEMPLATE`). The server names "N templates (I items, R recipes, G kinds of gathering spots)" and "Match: N gathering
+spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: Holz 43, Stein 48, ...". Test: `--gather`,
+`--debug-defense 4`, `--craft N` ("Crafting Rezept: Steinaxt"; the server "... crafted Steinaxt"), server API
+`player 0` (bag and resources by name), `logic` (items, recipes, gathering_kinds, gathering_spots), `resources -1`,
+`give PLAYER_ID ITEM_ID COUNT`. Older things are taken over: a project that named the features gathering or crafting
+gets the templates the engine used to bring (English names), a scene with "gather.*" objects loads them with the
+template "look:KEY", a player's save state with item numbers becomes the items of the project that look like the
+standard items of then. Free play (a world without --defense) keeps the standard items of the engine.
+```sh
+$B/best3dgame --world /tmp/c --defense --frames 400 --novsync --debug-defense 4 --craft 0 --place Holzwand --pos 10 -55
+$B/best3dgame_editor --workspace templates --frames 320 --novsync --script 'project Probe; template Splitter item; \
+  property Splitter look nuggets; property Splitter resource 1; template Splitterader gather; property Splitterader \
+  look ore_vein; property Splitterader item Splitter; property Splitterader mined 1; property Splitterader spread rocky; \
+  template SplitterRezept recipe; property SplitterRezept result Splitter; property SplitterRezept needs "Stein 1"; \
+  save-project' --screenshot /tmp/t.bmp
 ```
 
 Structures (rules/Structure.h: what stands in a match – what the rules place, what a map brings, what players build,
@@ -533,7 +563,7 @@ programs set themselves up there too).
 ```sh
 XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
   place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
-  place gather.rock 10 4; project Arena; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
+  project Arena; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
 XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --defense --project Arena --debug-defense 1 --frames 900 --novsync
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
 XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
@@ -796,15 +826,28 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "character PATH", "camera PATH"), Scene::character/camera that of a map; Project::playStyles builds the
                table of the match (PlayStyles: [0] = the default, then every rune of the kind). Older projects with
                "play side" become the runes "Character" and "SideCamera" when loading (migratePlayStyle).
-               What is left of the defense inside the engine (rules/PlayStyle.h MatchFeature, Project::features,
-               project.txt "features KEY ..."; see project rule 11 – a list that only shrinks): gathering (gathering
-               spots are only generated with it) and crafting. A project has only what it names: without one the
-               server ignores its actions (Server::has), the client does nothing on its keys and draws nothing of it
-               (Game::has; it knows them from the content: PlayStyles::features). A project file without the line
-               (older projects) has both; Project::empty has none, and the editor shows the list only in a project
-               that uses one ("Still inside the engine"). "Verteidigung" names both, "Sprunglauf", "Runen" and
-               "Rennen" none. A match always is in one of its phases: a new match enters the first before "New match
-               begins" runs.
+               Items, recipes, gathering spots: templates too (base types "item", "recipe", "gather"; there is no list
+               of systems a project switches on – what a match has follows from its templates). Items (rules/
+               Equipment.h): Project::itemCatalogOf builds the ItemCatalog of a match – ItemId = place among the
+               item templates + 1; an ItemDef has the look (ItemLook: one of the built-in models and icons, which
+               also decides where it is worn), colors, values, what it can do in the hand (chops, mine, light),
+               whether it is a resource (it lies in the pouch: the first kPouchSlots such items) and whether trees
+               give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
+               the server the one of its project (Server::items_, set in loadProject and at the start of run – the
+               server inside the game runs in its own thread), the game the one from the content of its server
+               (Game::items_), and without one – free play, the menus – the standard items of the engine
+               (standardItems). Save states name items by their names (WorldStore players: "items=", "pouch="); the
+               numbers of older ones are standard items and become the items of the project that look like them
+               (ItemCatalog::like). Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to three
+               ingredients, station = StructureDef::station of a structure nearby, empty = by hand; action Craft =
+               place among the recipe templates). Gathering spots (rules/Resources.h, Project::gatherDefsOf ->
+               GatherDef, index = number of the template): look, item, amount per pick or blow, mined with a tool or
+               picked up by hand, blows it holds, regrowth, and where the valley from the seed has them (GatherSpread
+               – generateResources; a map places them as the asset "gather" with a template). An older project that
+               named the features gathering or crafting gets these templates when loaded (Project.cpp addOldItems,
+               addOldGathering, addOldRecipes), and project.txt keeps an empty line "features" that tells a project
+               of today from one of then. A match always is in one of its phases: a new match enters the first before
+               "New match begins" runs.
                Structures (rules/Structure.h, server/ServerStructures.cpp): what stands in a match. A template of the
                base type "structure" says everything about one (Project::structureDefs -> StructureDef, index = number
                of the template like MonsterDef; properties of the kinds Choice, Flag and Text besides numbers:
@@ -869,10 +912,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
-               Game::monsterDefs_); the rules stay on the server. Open: base types for gathering
-               spots/items (own items of a project: so far values per player stand in for them), skeleton animation
+               Game::monsterDefs_); the rules stay on the server. Open: looks of items and gathering spots
+               from model files of a project (so far the built-in ones), skeleton animation
                for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
-               music of a project, switching the HUD per player; items are named in the logic by their displayed name.
+               music of a project, switching the HUD per player; items are named in the logic by the name of their template.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
                off walls; MoveObstacles::drive. A vehicle collides with the outline of its body, not a circle
@@ -957,16 +1000,17 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                wave (waveMonsters), at most kMaxGuards; defeated ones in defense.txt (guardsDefeated), a new match or
                the node "Reset guards" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
                out only 2 times per s; groundProblem: solid, dry, not too steep ground inside the player area),
-               Resources (gathering spots from seed + terrain: branches, stones by hand, rocks and ore veins with the
-               pickaxe; ResourceField like Forest, ResourcesMsg, resources.txt; the client only draws nearby spots
-               every frame, appendResourceNode), Crafting (recipes, by hand or at the workbench = near a structure
-               whose template serves as the station "workbench"; action Craft = index, append new recipes at the end),
+               Resources (gathering spots of the templates of the project, from seed + terrain or placed by the map:
+               picked up by hand or mined with a tool; ResourceField like Forest, ResourcesMsg, resources.txt; the
+               client only draws nearby spots every frame, appendResourceNode), Crafting (the recipes of the
+               project, by hand or near a structure that serves as their station; craftSupply/canCraft/craft),
                Pathing (FlowField: Dijkstra from a goal – a structure under attack – on the 2 m grid, the structures
                there with a box cost by their health instead of blocking – around them or through the weakest spot;
                server: steerNpc follows the field, a structure in the next step or after 4 s without progress towards
                the goal gets attacked; attackBlocked in rules/Structure: no blow through a box),
                PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
-               server decides), Equipment (items), Faction (factions, camps; keys grove/iron/ember),
+               server decides), Equipment (items: ItemDef, ItemCatalog – the items of the project or the standard ones –,
+               inventory, the pouch of the resources), Faction (factions, camps; keys grove/iron/ember),
                Race (human/elf/orc/mossling: values and eye height in RaceDef, look in PlayerModel.cpp, stored in the
                save state by key; at most 4, 2 bits in the network),
                NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld),
@@ -1012,9 +1056,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                RemotePlayers (interpolation; vehicles moved on to the present), DefenseView (defense: match and forest creatures from the server,
                interpolated, animation; drawDefenseHud: what a structure to rest in offers, health bars of enemies and damaged
                structures – round, phase and the health of its nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
-               a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
-               drawMaterials), action bar (drawActionBar, icons drawActionIcon: gathering and crafting while the
-               project has them, building while it has templates players place), minimap (GameUi
+               a limit, not in the bag – addItem/countItem/removeItems route the resources of the match there; bottom right
+               drawMaterials), action bar (drawActionBar, icons drawActionIcon: gathering, crafting, building while the
+               project has gathering spots, recipes, templates players place), minimap (GameUi
                drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, structures, the own start, village,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
@@ -1058,7 +1102,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                enemy (AssetKind::Enemy, key "enemy": names a template of the project by name,
                SceneEntity::templateName, line "template ID NAME" – values and look come from the project; editor and
                scene alone show it as a standing figure, game/SceneObjects appendSceneEnemies, in the match it is a
-               guard of the server), group, gathering spots (gather.*, rules/Resources), blocks (AssetKind::Block, block.grass/block.stone: cubes of
+               guard of the server), gathering spot (AssetKind::Resource, key "gather": a template of the project too,
+               rules/Resources PlacedGather), group, blocks (AssetKind::Block, block.grass/block.stone: cubes of
                2 m in the grid, sceneBlock/Scene::blocks -> BoxCollider at server and client; level of the side view),
                pickups (AssetKind::Pickup, pickup.spring and pickup.box = an item box, Scene::pickups; whoever
                touches one – any movement, a vehicle with any part of its body – takes it, Server::updatePickups: event
@@ -1542,7 +1587,7 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                traced through it) stay as fallback or level "simple"; levels Reflections::High/Simple/Off (options)
   overlay/     Overlay (2D text/rectangles), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
 src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerDefense.cpp: building blocks of a match – enemy AI
-               with thinkNpc and simulatePlayer, combat against players and structures, gathering and crafting;
+               with thinkNpc and simulatePlayer, combat against players and structures, gathering spots and recipes;
                ServerStructures.cpp: the structures – placing by rules, map and players, owners, lying in one,
                collision, paths; ServerLogic.cpp: loads the project
                of the world (its map already the constructor: Server::scene_ before world_; buildContent packs

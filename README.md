@@ -283,8 +283,13 @@ The tabs:
   cost, that **players place them** (the building mode appears in every project that has such templates), that a bed
   belongs to who placed it, that they start at it and can lie in it. A new structure template begins as a crystal;
   choose its *Aussehen* (look) and press "Werte passend zu diesem Aussehen setzen" to get the values of a wall, a
-  door, a bed ... Gathering and crafting are still code of the engine and are being moved into the project too; a
-  project that uses them (a copy of *Verteidigung*) lists them under "Noch in der Engine".
+  door, a bed ... **Gegenstände** (items), **Rezepte** (recipes) and **Sammelstellen** (gathering spots) are templates
+  too: an item says where it is worn, how it looks, its values and what it can do in the hand (fell trees, mine, give
+  light), whether it is a resource in the pouch and whether trees give it; a recipe names its result, what it needs
+  ("Holz 3, Stein 2") and the station it needs (a structure nearby, e.g. the *Werkbank*); a gathering spot says which
+  item it gives, whether it is picked up or mined, and where the valley has them. A match has exactly the items,
+  recipes and spots of its project – an empty project has none; nothing of the defense is code of the engine any
+  more.
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
   new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
@@ -377,8 +382,7 @@ works and says so in the chat.
 In the game the rules cost practically nothing: the graph is compiled into a small program when loading, which only
 runs on the server and only when an event occurs (a round with everything that belongs to it: around 100
 instructions, below 0.2 ms in total). What has to compute all the time – enemies, pathfinding, combat – stays a fixed
-part of the game and is only triggered by the nodes. Still open: more kinds of templates (items, recipes, gathering
-spots).
+part of the game and is only triggered by the nodes.
 
 Fellow players do not need the files: whoever connects loads map and templates from the server (even the largest map
 in a few seconds). Only the machine the server runs on needs the project folder (`projects/NAME`) and the scene

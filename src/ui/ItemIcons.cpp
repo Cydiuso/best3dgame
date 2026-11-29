@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/Text.h"
 #include "renderer/overlay/Overlay.h"
 
 namespace {
@@ -188,4 +189,10 @@ void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float p
         }
         return (rgb << 8) | a;
     });
+}
+
+std::string itemName(const ItemDef& item) { return item.translated ? std::string(tr(item.name)) : item.name; }
+
+std::string itemDescription(const ItemDef& item) {
+    return item.translated ? std::string(tr(item.description)) : item.description;
 }

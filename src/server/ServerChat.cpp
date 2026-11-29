@@ -450,13 +450,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"given\":{}", given));
          }},
-        {"resources", "PLAYER_ID|-1", "50 each of wood, stone, iron ore and gold", [](Server& s, std::string& args, double) {
+        {"resources", "PLAYER_ID|-1", "50 of every resource of the project (its items that lie in the pouch)", [](Server& s, std::string& args, double) {
              int player = -1, n = 0;
              if (!args.empty() && !number(args, player)) return fail("PLAYER_ID is not a number.");
              for (size_t i = 0; i < s.clients_.size(); ++i) {
                  Client& c = s.clients_[i];
                  if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
-                 for (ItemId item : kMaterials) addItem(c.inventory, item, 50);
+                 for (ItemId item : items().pouch) addItem(c.inventory, item, 50);
                  ++c.inventoryRevision;
                  ++c.inventoryGrants;
                  c.inventoryDirty = true;
@@ -877,8 +877,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
-         "running (those of the project, then the one of the map), play style, phases, the systems of the defense "
-         "still inside the engine the project has (features: gathering, crafting), what is "
+         "running (those of the project, then the one of the map), play style, phases, how many items, recipes and "
+         "kinds of gathering spots its templates give, what is "
          "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
          "values, effort so far",
          [](Server& s, std::string&, double) {
@@ -892,9 +892,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              std::string runes;
              for (const std::string& path : s.logicRunes_)
                  runes += std::format("{}{}", runes.empty() ? "" : ",", jsonString(path));
-             std::string features, problems;
-             for (const MatchFeatureDef& def : matchFeatures())
-                 if (s.has(def.bit)) features += std::format("{}{}", features.empty() ? "" : ",", jsonString(def.key));
+             std::string problems;
+             const std::string features = std::format(
+                 "\"items\":{},\"recipes\":{},\"gathering_kinds\":{},\"gathering_spots\":{}", s.items_ ? s.items_->items.size() : 0,
+                 s.recipes_.size(), std::ranges::count_if(s.gatherDefs_, [](const GatherDef& d) { return d.gather; }),
+                 s.resources_.size());
              for (const std::string& problem : s.projectProblems_)
                  problems += std::format("{}{}", problems.empty() ? "" : ",", jsonString(plainText(problem)));
              LogicVm::Stats stats;
@@ -904,7 +906,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  stats.seconds += vm.stats().seconds;
              }
              return ok(std::format("\"project\":{},\"map\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
-                                   "\"phase\":{},\"phases\":[{}],\"features\":[{}],\"problems\":[{}],"
+                                   "\"phase\":{},\"phases\":[{}],{},\"problems\":[{}],"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
                                    runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
@@ -1056,9 +1058,10 @@ std::string Server::playerJson(const Client& c, double now) const {
             bag += std::format("{}{{\"id\":{},\"name\":{},\"count\":{}}}", bag.empty() ? "" : ",", item->id,
                                jsonString(item->name), c.inventory.count(slot));
     }
-    for (int m = 0; m < kMaterialCount; ++m)
-        materials += std::format("{}{}:{}", materials.empty() ? "" : ",", jsonString(findItem(kMaterials[m])->name),
-                                 c.inventory.materials[(size_t)m]);
+    for (int m = 0; m < kPouchSlots; ++m)
+        if (const ItemDef* item = findItem(items().pouch[(size_t)m]))
+            materials += std::format("{}{}:{}", materials.empty() ? "" : ",", jsonString(item->name),
+                                     c.inventory.materials[(size_t)m]);
     std::string bed = "null"; // the structure of their own they start at
     if (const Structure* own = spawnStructure(c))
         bed = std::format("{{\"template\":{},\"x\":{:.1f},\"z\":{:.1f}}}", jsonString(defOf(*own).name), own->position.x,

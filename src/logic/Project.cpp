@@ -219,12 +219,83 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
     });
 }
 
+// What the engine used to bring for the defense, as templates for an older project that named those systems: the
+// items its matches had (the resources, the tools and what the recipes made – from the standard items, with their
+// English names), the gathering spots and the recipes
+constexpr ItemId kOldItems[] = {kItemWood, kItemStone, kItemIronOre, kItemGold, kItemStoneAxe, kItemStonePickaxe, kItemTorch,
+                                kItemAxe,  kItemIronPickaxe, kItemBattleAxe, 3, 8, 12, 14, 17, 5};
+
+void addOldItems(Project& p) {
+    for (ItemId id : kOldItems) {
+        const ItemDef& item = *standardItems().find(id);
+        if (std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == item.name; }))
+            p.templates.push_back(Project::itemTemplate(item, item.name));
+    }
+}
+
+void addOldGathering(Project& p) {
+    struct Spot {
+        const char*  name;
+        GatherLook   look;
+        const char*  item;
+        int          most, hits;
+        bool         mined;
+        float        regrow;
+        GatherSpread spread;
+    };
+    for (const Spot& spot : {Spot{"Branch", GatherLook::Branches, "Wood", 2, 1, false, 300, GatherSpread::UnderTrees},
+                             Spot{"Loose stone", GatherLook::Stones, "Stone", 2, 1, false, 300, GatherSpread::Scattered},
+                             Spot{"Rock", GatherLook::Rock, "Stone", 1, 6, true, 900, GatherSpread::Rocky},
+                             Spot{"Ore vein", GatherLook::OreVein, "Iron ore", 1, 5, true, 900, GatherSpread::Veins}}) {
+        if (std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return t.name == spot.name; })) continue;
+        AssetTemplate t{.name = spot.name, .base = "gather"};
+        t.fillDefaults();
+        t.set("look", (double)spot.look);
+        t.setText("item", spot.item);
+        t.set("amount_max", spot.most);
+        t.set("hits", spot.hits);
+        t.set("mined", spot.mined ? 1 : 0);
+        t.set("regrow", spot.regrow);
+        t.set("spread", (double)spot.spread);
+        p.templates.push_back(std::move(t));
+    }
+}
+
+void addOldRecipes(Project& p) {
+    struct Old {
+        ItemId      result;
+        const char* needs;
+        bool        workbench;
+    };
+    for (const Old& old : {Old{kItemStoneAxe, "Wood 3, Stone 2", false},
+                           Old{kItemStonePickaxe, "Wood 3, Stone 3", false},
+                           Old{kItemTorch, "Wood 2", false},
+                           Old{kItemAxe, "Wood 2, Iron ore 3", true},
+                           Old{kItemIronPickaxe, "Wood 2, Iron ore 4", true},
+                           Old{kItemBattleAxe, "Wood 3, Iron ore 6, Gold 5", true},
+                           Old{3, "Iron ore 5", true},
+                           Old{8, "Iron ore 8, Gold 3", true},
+                           Old{12, "Iron ore 6", true},
+                           Old{14, "Iron ore 4", true},
+                           Old{17, "Iron ore 4, Gold 2", true},
+                           Old{5, "Gold 12, Iron ore 4", true}}) {
+        const std::string result = standardItems().find(old.result)->name;
+        AssetTemplate t{.name = "Recipe: " + result, .base = "recipe"};
+        if (std::ranges::any_of(p.templates, [&](const AssetTemplate& other) { return other.name == t.name; })) continue;
+        t.fillDefaults();
+        t.setText("result", result);
+        t.setText("needs", old.needs);
+        t.setText("station", old.workbench ? "workbench" : "");
+        p.templates.push_back(std::move(t));
+    }
+}
+
 // legacyGraph: the graph of an older mode.txt (empty if there was none) – the caller makes it a rune
 // legacyPlay: the play style of an older project.txt ("play side", "rule KEY VALUE") – the caller makes it runes
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
-    bool featuresNamed = false, oldBeds = false, oldBuilding = false;
+    bool featuresNamed = false, oldBeds = false, oldBuilding = false, oldGathering = false, oldCrafting = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
@@ -235,11 +306,14 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
             else if (w[0] == "features") {
-                p.features = parseFeatures(std::span(w).subspan(1));
+                // (older projects named here what their matches took from inside the engine; all of it is templates
+                // now, and the line stays empty)
                 featuresNamed = true;
                 for (const std::string& key : std::span(w).subspan(1)) {
                     oldBeds |= key == "beds";
                     oldBuilding |= key == "building";
+                    oldGathering |= key == "gathering";
+                    oldCrafting |= key == "crafting";
                 }
             }
             else if (w[0] == "assets") p.assetsListed = true;
@@ -251,9 +325,15 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error)) return false;
-    // An older project whose matches had the beds and the building of the engine: those are structures of templates
-    // now (rules/Structure.h) – it gets the templates the engine used to bring
-    if (!featuresNamed) oldBeds = oldBuilding = true;
+    // An older project whose matches had the beds, the building, the gathering and the crafting of the engine: all
+    // of that is templates now – it gets the templates the engine used to bring (with their English names)
+    if (!featuresNamed) oldBeds = oldBuilding = oldGathering = oldCrafting = true;
+    auto has = [&](std::string_view base) {
+        return std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return t.base == base; });
+    };
+    if ((oldBeds || oldBuilding || oldGathering || oldCrafting) && !has("item")) addOldItems(p);
+    if (oldGathering && !has("gather")) addOldGathering(p);
+    if (oldCrafting && !has("recipe")) addOldRecipes(p);
     auto missing = [&](std::string_view name) {
         return std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == name; });
     };
@@ -348,6 +428,15 @@ bool writeAtomic(const fs::path& path, const std::string& text, std::string& err
 // ---------------------------------------------------------------------------------------------------------------------
 // Templates
 // ---------------------------------------------------------------------------------------------------------------------
+namespace {
+// The looks of items as the options of the property "look"
+std::vector<PropertyOption> itemLookOptions() {
+    std::vector<PropertyOption> options;
+    for (const ItemLook& look : itemLooks()) options.push_back({look.key, look.name});
+    return options;
+}
+} // namespace
+
 std::span<const BaseTypeDef> baseTypes() {
     static const std::vector<BaseTypeDef> types = {
         {"enemy", trKey("Enemy"),
@@ -376,6 +465,75 @@ std::span<const BaseTypeDef> baseTypes() {
              {"model", trKey("Model"), 0, 0, 0, "", trKey("custom model instead of the forest creature: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
+        // An item (rules/Equipment.h): what players carry, wear and hold. ItemId = its place among the items of the
+        // project
+        {"item", trKey("Item"),
+         {
+             {"look", trKey("Look"), 17, 0, 20, "",
+              trKey("The built-in model and icon. It also decides where the item is worn: on the head, as a ring, in "
+                    "the hand as a tool - or nowhere (a material)"),
+              PropertyKind::Choice, true, itemLookOptions()},
+             {"color", trKey("Color"), 0x8C8880, 0, 0xFFFFFF, "", trKey("Main color of model and icon"), PropertyKind::Color, true},
+             {"accent_color", trKey("Second color"), 0xB4B0A8, 0, 0xFFFFFF, "",
+              trKey("Gem, fittings, hat band, the head of an axe"), PropertyKind::Color, true},
+             {"surface", trKey("Surface"), 0, 0, 2, "", trKey("How it shines on the figure"), PropertyKind::Choice, true,
+              {{"cloth", trKey("Cloth")}, {"leather", trKey("Leather")}, {"metal", trKey("Metal")}}},
+             {"rarity", trKey("Rarity"), 0, 0, 3, "", trKey("Color of its name"), PropertyKind::Choice, false,
+              {{"common", trKey("Common")}, {"uncommon", trKey("Uncommon")}, {"rare", trKey("Rare")}, {"epic", trKey("Epic")}}},
+             {"stack", trKey("Stack"), 1, 1, 9999, "", trKey("This many lie in one slot of the bag")},
+             {"resource", trKey("Resource"), 0, 0, 1, "",
+              trKey("It does not lie in the bag but in the pouch without a limit, shown at the bottom right (the first six "
+                    "such items of a project)"),
+              PropertyKind::Flag},
+             {"armor", trKey("Armor"), 0, 0, 1000, "", trKey("worn: less damage per hit")},
+             {"strength", trKey("Strength"), 0, 0, 1000, "", trKey("worn: more damage per blow")},
+             {"agility", trKey("Agility"), 0, 0, 1000, "", trKey("worn: faster blows")},
+             {"stamina", trKey("Stamina"), 0, 0, 1000, "", trKey("worn: more health")},
+             {"damage", trKey("Damage"), 0, 0, 255, "", trKey("in the hand: per hit, before strength and armor")},
+             {"chops", trKey("Fells trees"), 0, 0, 1, "", trKey("in the hand: its blows fell trees"), PropertyKind::Flag},
+             {"mine", trKey("Mining"), 0, 0, 100, "",
+              trKey("in the hand: its blows mine gathering spots that need a tool - this much per blow; 0 = it cannot")},
+             {"light", trKey("Light"), 0, 0, 1, "", trKey("in the hand: it burns and gives light (a torch)"), PropertyKind::Flag},
+             {"from_trees", trKey("From trees"), 0, 0, 1, "",
+              trKey("Felling a tree and picking up its billets gives this item (the first such item of the project)"),
+              PropertyKind::Flag},
+             {"description", trKey("Description"), 0, 0, 0, "", trKey("A line below its name in the bag"), PropertyKind::Text},
+         }},
+        // A recipe (rules/Crafting.h): what players make of what
+        {"recipe", trKey("Recipe"),
+         {
+             {"result", trKey("Result"), 0, 0, 0, "", trKey("The item that comes out (its name)"), PropertyKind::Text},
+             {"count", trKey("Count"), 1, 1, 999, "", trKey("how many of it")},
+             {"needs", trKey("Needs"), 0, 0, 0, "",
+              trKey("what it takes from the bag, e.g. \"Holz 3, Stein 2\" (names of items, at most three)"), PropertyKind::Text},
+             {"station", trKey("Station"), 0, 0, 0, "",
+              trKey("Only near a structure that serves as this station (its property \"Station\"); empty = by hand, anywhere"),
+              PropertyKind::Text},
+         }},
+        // A kind of gathering spot (rules/Resources.h): where players get items from the world
+        {"gather", trKey("Gathering spot"),
+         {
+             {"look", trKey("Look"), 0, 0, 3, "", trKey("The built-in model; rocks and ore veins stand in the way and shrink while mined"),
+              PropertyKind::Choice, false,
+              {{"branches", trKey("Branches")}, {"stones", trKey("Stones")}, {"rock", trKey("Rock")}, {"ore_vein", trKey("Ore vein")}}},
+             {"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name)"), PropertyKind::Text},
+             {"amount_min", trKey("Amount from"), 1, 0, 999, "", trKey("per pick or blow at least")},
+             {"amount_max", trKey("Amount to"), 1, 0, 999, "", trKey("per pick or blow at most (which amount: fixed per spot)")},
+             {"mined", trKey("Needs a tool"), 0, 0, 1, "",
+              trKey("It is mined with blows of a tool that has \"Mining\"; otherwise it is picked up by hand (the key \"Use\")"),
+              PropertyKind::Flag},
+             {"hits", trKey("Blows"), 1, 1, 255, "", trKey("It holds this many blows (a stronger tool does several at once)")},
+             {"regrow", trKey("Back after"), 300, 1, 86400, "s", trKey("until a spot that is used up is there again")},
+             {"spread", trKey("In the valley"), 0, 0, 4, "",
+              trKey("Where the valley from the seed has them by itself. A map of your own only has the ones you place"),
+              PropertyKind::Choice, false,
+              {{"none", trKey("Nowhere")},
+               {"scattered", trKey("Scattered")},
+               {"under_trees", trKey("Under trees")},
+               {"rocky", trKey("Rocky patches")},
+               {"veins", trKey("Veins in rocky patches")}}},
+             {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many the valley has")},
+         }},
         // A thing with health that stands in the match (rules/Structure.h): the rules place it, enemies can be sent
         // to attack it
         {"structure", trKey("Structure"),
@@ -400,7 +558,7 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("It stands in the build mode of the game: players place it in front of themselves and tear it down again"),
               PropertyKind::Flag},
              {"cost", trKey("Cost"), 0, 0, 0, "",
-              trKey("what placing it costs, e.g. \"Wood 4, Stone 3\" (at most two items); half comes back when it is torn down"),
+              trKey("what placing it costs, e.g. \"Holz 4, Stein 3\" (names of items, at most two); half comes back when it is torn down"),
               PropertyKind::Text},
              {"limit", trKey("Max. per match"), 0, 0, 640, "", trKey("At most this many in a match; 0 = any number")},
              {"per_player", trKey("Max. per player"), 0, 0, 64, "",
@@ -628,7 +786,6 @@ Project Project::empty(std::string_view name) {
     p.name = std::string(name);
     p.mode.name = p.name;
     p.mode.phases.push_back({"Match", DefensePhase::Attack}); // (one phase: the match simply runs)
-    p.features = kNoFeatures;
     p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
     p.runes.push_back(Rune{.path = std::string(kExampleRune)});
     p.projectRunes.push_back(std::string(kExampleRune));
@@ -722,7 +879,6 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     // The default first: the map's, otherwise the project's, otherwise free movement / first person
     const Rune* character = rune(mapCharacter, RuneKind::Character);
     if (!character) character = rune(characterRune, RuneKind::Character);
-    styles.features = features;
     styles.characters.push_back(character ? character->character : CharacterStyle{});
     styles.characters.back().name = character ? character->path : std::string();
     if (character) styles.characters.back().graph = character->graph;
@@ -838,7 +994,7 @@ void Project::sortRunes() {
 }
 
 std::string Project::templatesText() const {
-    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure)\n";
+    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather)\n";
     for (const AssetTemplate& t : templates) {
         text += std::format("template {} {}\n", quoteText(t.name), t.base);
         const BaseTypeDef* type = findBaseType(t.base);
@@ -882,8 +1038,9 @@ static std::string projectFileText(const Project& p) {
     if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
-    projectText += "# What the match still takes from inside the engine (gathering crafting)\n";
-    projectText += p.features ? std::format("features {}\n", featuresText(p.features)) : std::string("features\n");
+    // (older versions of the engine brought systems – beds, building, gathering, crafting – a project named here; they
+    // are templates of the project now. The empty line tells a project of today from one of then)
+    projectText += "features\n";
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
@@ -958,11 +1115,108 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     return true;
 }
 
-std::vector<std::pair<std::string, int>> Project::itemNames() {
+std::vector<std::pair<std::string, int>> Project::itemNamesOf(std::span<const AssetTemplate> templates) {
     std::vector<std::pair<std::string, int>> items;
-    for (int id = 1; id < 256; ++id)
-        if (const ItemDef* item = findItem((ItemId)id)) items.emplace_back(std::string(item->name), id);
+    for (const AssetTemplate& t : templates)
+        if (t.base == "item") items.emplace_back(t.name, (int)items.size() + 1);
     return items;
+}
+
+std::shared_ptr<const ItemCatalog> Project::itemCatalogOf(std::span<const AssetTemplate> templates) {
+    auto catalog = std::make_shared<ItemCatalog>();
+    for (const AssetTemplate& t : templates)
+        if (t.base == "item") catalog->items.push_back(itemDefOf(t));
+    catalog->finish();
+    return catalog;
+}
+
+ItemDef Project::itemDefOf(const AssetTemplate& t) {
+    const std::span<const ItemLook> looks = itemLooks();
+    {
+        const ItemLook& look = looks[(size_t)std::clamp((int)t.value("look"), 0, (int)looks.size() - 1)];
+        auto whole = [&](const char* key, double most) { return (int)std::clamp(t.value(key), 0.0, most); };
+        ItemDef def;
+        def.name = t.name;
+        def.kind = look.kind;
+        def.style = look.style;
+        def.rarity = (Rarity)whole("rarity", 3);
+        def.color = (uint32_t)whole("color", 16777215);
+        def.accent = (uint32_t)whole("accent_color", 16777215);
+        def.material = (ItemMaterial)whole("surface", 2);
+        def.stats = {whole("armor", 1000), whole("strength", 1000), whole("agility", 1000), whole("stamina", 1000)};
+        def.description = t.text("description");
+        def.maxStack = (uint16_t)std::max(1, whole("stack", 9999));
+        def.damage = (uint8_t)whole("damage", 255);
+        def.chops = t.value("chops") != 0;
+        def.mine = (uint8_t)whole("mine", 100);
+        def.light = t.value("light") != 0;
+        def.resource = t.value("resource") != 0;
+        def.fromTrees = t.value("from_trees") != 0;
+        return def;
+    }
+}
+
+AssetTemplate Project::itemTemplate(const ItemDef& item, std::string_view name) {
+    AssetTemplate t{.name = std::string(name), .base = "item"};
+    t.fillDefaults();
+    t.set("look", itemLookOf(item.kind, item.style));
+    t.set("color", item.color);
+    t.set("accent_color", item.accent);
+    t.set("surface", (double)item.material);
+    t.set("rarity", (double)item.rarity);
+    t.set("stack", item.maxStack);
+    t.set("resource", item.resource ? 1 : 0);
+    t.set("armor", item.stats.armor);
+    t.set("strength", item.stats.strength);
+    t.set("agility", item.stats.agility);
+    t.set("stamina", item.stats.stamina);
+    t.set("damage", item.damage);
+    t.set("chops", item.chops ? 1 : 0);
+    t.set("mine", item.mine);
+    t.set("light", item.light ? 1 : 0);
+    t.set("from_trees", item.fromTrees ? 1 : 0);
+    t.setText("description", item.description);
+    return t;
+}
+
+std::vector<Recipe> Project::recipesOf(std::span<const AssetTemplate> templates) {
+    std::vector<Recipe> recipes;
+    const auto items = itemNamesOf(templates);
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "recipe") continue;
+        Recipe recipe{.name = t.name, .count = (int)std::clamp(t.value("count", 1), 1.0, 999.0), .station = t.text("station")};
+        const std::string result = t.text("result");
+        for (const auto& [name, id] : items)
+            if (name == result) recipe.result = (ItemId)id;
+        const std::vector<Ingredient> needs = parseIngredients(t.text("needs"), items, recipe.needs.size());
+        std::copy(needs.begin(), needs.end(), recipe.needs.begin());
+        recipes.push_back(std::move(recipe)); // (one without a result stays in the list: the numbers must not shift)
+    }
+    return recipes;
+}
+
+std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> templates) {
+    std::vector<GatherDef> defs;
+    const auto items = itemNamesOf(templates);
+    for (const AssetTemplate& t : templates) {
+        GatherDef def{.name = t.name};
+        if (t.base == "gather") {
+            def.gather = true;
+            def.look = (GatherLook)std::clamp((int)t.value("look"), 0, kGatherLooks - 1);
+            const std::string item = t.text("item");
+            for (const auto& [name, id] : items)
+                if (name == item) def.item = (ItemId)id;
+            def.amountMin = (int)std::clamp(t.value("amount_min", 1), 0.0, 999.0);
+            def.amountMax = std::max(def.amountMin, (int)std::clamp(t.value("amount_max", 1), 0.0, 999.0));
+            def.hits = (int)std::clamp(t.value("hits", 1), 1.0, 255.0);
+            def.mined = t.value("mined") != 0;
+            def.regrow = std::clamp((float)t.value("regrow", 300), 1.0f, 86400.0f);
+            def.spread = (GatherSpread)std::clamp((int)t.value("spread"), 0, 4);
+            def.density = std::clamp((float)t.value("density", 1), 0.0f, 5.0f);
+        }
+        defs.push_back(std::move(def)); // (keeps the index of the template)
+    }
+    return defs;
 }
 
 LogicContext Project::context() const {
@@ -1010,6 +1264,7 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
 
 std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate> templates) {
     std::vector<StructureDef> defs;
+    const auto items = itemNamesOf(templates);
     for (const AssetTemplate& t : templates) {
         const StructureDef basic;
         if (t.base != "structure") { // (keeps the index of the template)
@@ -1033,7 +1288,8 @@ std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate
         def.boxHeight = metres("box_height");
         def.door = t.value("door", 0.0) != 0.0;
         def.placeable = t.value("placeable", 0.0) != 0.0;
-        def.cost = parseCost(t.text("cost"));
+        const std::vector<Ingredient> cost = parseIngredients(t.text("cost"), items, def.cost.size());
+        std::copy(cost.begin(), cost.end(), def.cost.begin());
         def.limit = (int)std::clamp(t.value("limit", 0.0), 0.0, (double)kMaxStructures);
         def.perPlayer = (int)std::clamp(t.value("per_player", 0.0), 0.0, 64.0);
         def.spawn = t.value("spawn", 0.0) != 0.0;
@@ -1044,11 +1300,10 @@ std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate
     return defs;
 }
 
-std::array<Ingredient, 2> Project::parseCost(std::string_view text, std::string* problem) {
-    // "Wood 4, Stone 3": names of items as displayed in English (the logic names them the same way), each with a count
-    std::array<Ingredient, 2> cost{};
-    const auto items = itemNames();
-    size_t used = 0;
+std::vector<Ingredient> Project::parseIngredients(std::string_view text, std::span<const std::pair<std::string, int>> items,
+                                                  size_t most, std::string* problem) {
+    // "Holz 4, Stein 3": names of items of the project (the logic names them the same way), each with a count
+    std::vector<Ingredient> cost;
     while (!text.empty()) {
         const size_t comma = text.find(',');
         std::string_view part = text.substr(0, comma);
@@ -1062,14 +1317,14 @@ std::array<Ingredient, 2> Project::parseCost(std::string_view text, std::string*
         if (space != std::string_view::npos && parseNumberText(part.substr(space + 1), count)) name = part.substr(0, space);
         while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
         const auto item = std::ranges::find_if(items, [&](const auto& entry) { return entry.first == name; });
-        if (item == items.end() || count < 1 || used >= cost.size()) {
+        if (item == items.end() || count < 1 || cost.size() >= most) {
             if (problem)
                 *problem = item == items.end() ? std::format("the item \"{}\" does not exist", name)
                            : count < 1         ? std::string("a count must be at least 1")
-                                               : std::string("at most two items");
+                                               : std::format("at most {} items", most);
             continue;
         }
-        cost[used++] = {(ItemId)item->second, (int)std::min(count, 9999.0)};
+        cost.push_back({(ItemId)item->second, (int)std::min(count, 9999.0)});
     }
     return cost;
 }

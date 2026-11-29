@@ -39,7 +39,7 @@ property "box_width" 2
 property "box_depth" 0.3
 property "box_height" 2.6
 property "placeable" 1
-property "cost" "Wood 4"
+property "cost" "Holz 4"
 property "look" wood_wall
 template "Steinwand" structure
 property "health" 400
@@ -50,7 +50,7 @@ property "box_width" 2
 property "box_depth" 0.3
 property "box_height" 2.6
 property "placeable" 1
-property "cost" "Stone 6"
+property "cost" "Stein 6"
 property "look" stone_wall
 # (players walk through a door, enemies do not)
 template "Tür" structure
@@ -63,7 +63,7 @@ property "box_depth" 0.3
 property "box_height" 2.6
 property "door" 1
 property "placeable" 1
-property "cost" "Wood 4"
+property "cost" "Holz 4"
 property "look" door
 # (no box: figures walk over it; it lies below what else stands in its cell)
 template "Holzboden" structure
@@ -72,7 +72,7 @@ property "body_radius" 1
 property "height" 0.5
 property "grid" cell
 property "placeable" 1
-property "cost" "Wood 2"
+property "cost" "Holz 2"
 property "look" floor
 template "Palisade" structure
 property "health" 100
@@ -83,9 +83,9 @@ property "box_width" 1.6
 property "box_depth" 1.6
 property "box_height" 1.7
 property "placeable" 1
-property "cost" "Wood 3"
+property "cost" "Holz 3"
 property "look" palisade
-# (station "workbench": the recipes that need one work within 4 m of it; at most four in a match)
+# (station "Werkbank": the recipes that name it work within 4 m of it; at most four in a match)
 template "Werkbank" structure
 property "health" 200
 property "body_radius" 1
@@ -95,9 +95,9 @@ property "box_width" 1.6
 property "box_depth" 0.8
 property "box_height" 1
 property "placeable" 1
-property "cost" "Wood 6, Stone 3"
+property "cost" "Holz 6, Stein 3"
 property "limit" 4
-property "station" "workbench"
+property "station" "Werkbank"
 property "look" workbench
 # The bed: it stands free, one per player (a second one moves it) - who it belongs to starts next to it at every
 # round and after a defeat, and lying in it (the key "Use") heals 10 health per second. Enemies do not care about it.
@@ -114,3 +114,397 @@ property "per_player" 1
 property "spawn" 1
 property "rest" 10
 property "look" bed
+# The items of this project (base type item; their number in a match = their place among them): the look decides
+# where an item is worn, "resource" puts it into the pouch at the bottom right instead of the bag, "from_trees" makes
+# felling trees give it. First the four resources, then the tools, then what the workbench makes
+template "Holz" item
+property "look" logs
+property "color" #6E4A2C
+property "accent_color" #D9B47E
+property "surface" cloth
+property "rarity" common
+property "stack" 50
+property "resource" 1
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 1
+property "description" "Frisch geschlagen, riecht nach Harz."
+template "Stein" item
+property "look" stones
+property "color" #8C8880
+property "accent_color" #B4B0A8
+property "surface" cloth
+property "rarity" common
+property "stack" 50
+property "resource" 1
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Schwer, kalt, verlässlich."
+template "Eisenerz" item
+property "look" ore
+property "color" #6E625A
+property "accent_color" #B0582E
+property "surface" metal
+property "rarity" uncommon
+property "stack" 50
+property "resource" 1
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Rostrote Adern im grauen Stein."
+template "Gold" item
+property "look" nuggets
+property "color" #D6A22E
+property "accent_color" #FFF0A8
+property "surface" metal
+property "rarity" rare
+property "stack" 999
+property "resource" 1
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Die Waldwesen tragen es tief in ihren Wurzeln."
+template "Steinaxt" item
+property "look" stone_axe
+property "color" #8A6A44
+property "accent_color" #7E7A72
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 8
+property "chops" 1
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Ein scharfer Stein, fest an einen Stiel gebunden."
+template "Steinspitzhacke" item
+property "look" pickaxe
+property "color" #8A6A44
+property "accent_color" #7E7A72
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 7
+property "chops" 0
+property "mine" 1
+property "light" 0
+property "from_trees" 0
+property "description" "Spaltet Fels, wenn man geduldig ist."
+template "Fackel" item
+property "look" torch
+property "color" #6A4A2C
+property "accent_color" #D8701E
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 6
+property "chops" 0
+property "mine" 0
+property "light" 1
+property "from_trees" 0
+property "description" "Pech und Leinen, brennt die ganze Nacht."
+template "Holzfälleraxt" item
+property "look" axe
+property "color" #9A6A3C
+property "accent_color" #9AA3AD
+property "surface" metal
+property "rarity" common
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 1
+property "agility" 0
+property "stamina" 0
+property "damage" 12
+property "chops" 1
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Scharf genug für jeden Stamm."
+template "Eisenspitzhacke" item
+property "look" pickaxe
+property "color" #6A4A2C
+property "accent_color" #9AA3AD
+property "surface" metal
+property "rarity" uncommon
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 1
+property "agility" 0
+property "stamina" 0
+property "damage" 10
+property "chops" 0
+property "mine" 2
+property "light" 0
+property "from_trees" 0
+property "description" "Frisst sich durch jeden Stein."
+template "Streitaxt" item
+property "look" double_axe
+property "color" #4A3424
+property "accent_color" #6E767F
+property "surface" metal
+property "rarity" rare
+property "stack" 1
+property "resource" 0
+property "armor" 0
+property "strength" 3
+property "agility" 0
+property "stamina" 0
+property "damage" 18
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Für Bäume viel zu schade."
+template "Eisenhelm" item
+property "look" helmet
+property "color" #9AA3AD
+property "accent_color" #3A3F46
+property "surface" metal
+property "rarity" uncommon
+property "stack" 1
+property "resource" 0
+property "armor" 6
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Schwer, aber verlässlich."
+template "Kettenhemd" item
+property "look" armor
+property "color" #8C949C
+property "accent_color" #5E656D
+property "surface" metal
+property "rarity" rare
+property "stack" 1
+property "resource" 0
+property "armor" 10
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Tausende kleiner Eisenringe."
+template "Eiserne Beinschienen" item
+property "look" plated_trousers
+property "color" #9AA3AD
+property "accent_color" #5E656D
+property "surface" metal
+property "rarity" rare
+property "stack" 1
+property "resource" 0
+property "armor" 7
+property "strength" 1
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Klirren bei jedem Schritt."
+template "Eisenstiefel" item
+property "look" boots
+property "color" #8C949C
+property "accent_color" #5E656D
+property "surface" metal
+property "rarity" uncommon
+property "stack" 1
+property "resource" 0
+property "armor" 4
+property "strength" 0
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Man hört dich kommen."
+template "Panzerhandschuhe" item
+property "look" gloves
+property "color" #9AA3AD
+property "accent_color" #4A3020
+property "surface" metal
+property "rarity" rare
+property "stack" 1
+property "resource" 0
+property "armor" 4
+property "strength" 2
+property "agility" 0
+property "stamina" 0
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Eisenplatten auf festem Leder."
+template "Goldhelm der Könige" item
+property "look" helmet
+property "color" #E2B43C
+property "accent_color" #C0302A
+property "surface" metal
+property "rarity" epic
+property "stack" 1
+property "resource" 0
+property "armor" 9
+property "strength" 3
+property "agility" 0
+property "stamina" 3
+property "damage" 0
+property "chops" 0
+property "mine" 0
+property "light" 0
+property "from_trees" 0
+property "description" "Einst von Herrschern getragen."
+# Gathering spots (base type gather): what a spot gives and how much per pick or blow, whether it is picked up by hand
+# or mined with a tool ("mined"; "hits" = blows it holds), when it is back ("regrow", s), and where the valley from
+# the seed has them ("spread")
+template "Ast" gather
+property "look" branches
+property "item" "Holz"
+property "amount_min" 1
+property "amount_max" 2
+property "mined" 0
+property "hits" 1
+property "regrow" 300
+property "spread" under_trees
+property "density" 1
+template "Loser Stein" gather
+property "look" stones
+property "item" "Stein"
+property "amount_min" 1
+property "amount_max" 2
+property "mined" 0
+property "hits" 1
+property "regrow" 300
+property "spread" scattered
+property "density" 1
+template "Fels" gather
+property "look" rock
+property "item" "Stein"
+property "amount_min" 1
+property "amount_max" 1
+property "mined" 1
+property "hits" 6
+property "regrow" 900
+property "spread" rocky
+property "density" 1
+template "Erzader" gather
+property "look" ore_vein
+property "item" "Eisenerz"
+property "amount_min" 1
+property "amount_max" 1
+property "mined" 1
+property "hits" 5
+property "regrow" 900
+property "spread" veins
+property "density" 1
+# Recipes (base type recipe; the list at the left of the character window, in this order): what comes out, what it
+# takes from the bag, and the station it needs - a structure nearby that serves as it (the template "Werkbank");
+# without a station it is made by hand, anywhere
+template "Rezept: Steinaxt" recipe
+property "result" "Steinaxt"
+property "count" 1
+property "needs" "Holz 3, Stein 2"
+template "Rezept: Steinspitzhacke" recipe
+property "result" "Steinspitzhacke"
+property "count" 1
+property "needs" "Holz 3, Stein 3"
+template "Rezept: Fackel" recipe
+property "result" "Fackel"
+property "count" 1
+property "needs" "Holz 2"
+template "Rezept: Holzfälleraxt" recipe
+property "result" "Holzfälleraxt"
+property "count" 1
+property "needs" "Holz 2, Eisenerz 3"
+property "station" "Werkbank"
+template "Rezept: Eisenspitzhacke" recipe
+property "result" "Eisenspitzhacke"
+property "count" 1
+property "needs" "Holz 2, Eisenerz 4"
+property "station" "Werkbank"
+template "Rezept: Streitaxt" recipe
+property "result" "Streitaxt"
+property "count" 1
+property "needs" "Holz 3, Eisenerz 6, Gold 5"
+property "station" "Werkbank"
+template "Rezept: Eisenhelm" recipe
+property "result" "Eisenhelm"
+property "count" 1
+property "needs" "Eisenerz 5"
+property "station" "Werkbank"
+template "Rezept: Kettenhemd" recipe
+property "result" "Kettenhemd"
+property "count" 1
+property "needs" "Eisenerz 8, Gold 3"
+property "station" "Werkbank"
+template "Rezept: Eiserne Beinschienen" recipe
+property "result" "Eiserne Beinschienen"
+property "count" 1
+property "needs" "Eisenerz 6"
+property "station" "Werkbank"
+template "Rezept: Eisenstiefel" recipe
+property "result" "Eisenstiefel"
+property "count" 1
+property "needs" "Eisenerz 4"
+property "station" "Werkbank"
+template "Rezept: Panzerhandschuhe" recipe
+property "result" "Panzerhandschuhe"
+property "count" 1
+property "needs" "Eisenerz 4, Gold 2"
+property "station" "Werkbank"
+template "Rezept: Goldhelm der Könige" recipe
+property "result" "Goldhelm der Könige"
+property "count" 1
+property "needs" "Gold 12, Eisenerz 4"
+property "station" "Werkbank"

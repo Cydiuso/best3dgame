@@ -1208,7 +1208,7 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (worldSettings_.defense() && has(kFeatureCrafting) && character_.blend() > 0.9f) drawCrafting(s);
+    if (worldSettings_.defense() && !recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
 }
 
 // Defense: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
@@ -1219,9 +1219,7 @@ void Game::drawCrafting(float s) {
     const float m = 10 * s, lh = Overlay::lineHeight(s), rowH = 2 * lh + 10 * s, gap = 4 * s;
     const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
     if (w < 170 * s) return; // window too narrow: no room next to the figure
-    const auto list = recipes();
-    // At a workbench (as the server checks)?
-    const bool nearBench = nearStation(defense_.structures(), structureDefs_, player_.state().feet, kWorkbenchStation);
+    const std::vector<Recipe>& list = recipes_;
     const float h = std::min(H - 32 * s, m + lh + 8 * s + (float)list.size() * (rowH + gap) + m);
     const float y = std::max(16 * s, (H - h) * 0.5f);
     panel(o, x, y, w, h, s);
@@ -1237,20 +1235,25 @@ void Game::drawCrafting(float s) {
         const Recipe& r = list[i];
         const ItemDef* result = findItem(r.result);
         if (!result) continue;
-        const bool atBench = !r.workbench || nearBench;
+        // Near its station (as the server checks)? A recipe without one is made by hand
+        const bool atBench = r.station.empty() ||
+                             nearStation(defense_.structures(), structureDefs_, player_.state().feet, r.station);
         const bool ok = atBench && canCraft(inv, r);
         drawItemIcon(o, *result, x + m, cy + (rowH - icon) * 0.5f, px, ok ? 1.0f : 0.5f);
         const float tx = x + m + icon + 8 * s, tw = w - (tx - x) - buttonW - 2 * m;
-        const std::string name = tr(result->name) + (r.workbench ? tr(" · workbench") : "");
+        // (the name of a station is content of the project: named by a structure template that serves as it)
+        std::string station;
+        for (const StructureDef& def : structureDefs_)
+            if (!r.station.empty() && def.station == r.station && station.empty()) station = def.name;
+        const std::string name = r.station.empty() ? itemName(*result)
+                                                   : std::format("{} · {}", itemName(*result), station.empty() ? r.station : station);
         o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
         // Ingredients: "3 Holz · 2 Stein", what is missing in red; workbench recipes with a hint
         float ix = tx;
         for (const Ingredient& in : r.needs) {
             if (in.item == 0) continue;
-            int have = 0;
-            for (int sl = kFirstBagSlot; sl < kInventorySlotCount; ++sl)
-                if (inv.slots[(size_t)sl] == in.item) have += inv.count(sl);
-            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, tr(findItem(in.item)->name));
+            const int have = craftSupply(inv, in.item);
+            const std::string part = std::format("{}{} {}", ix > tx ? "· " : "", in.count, itemName(*findItem(in.item)));
             if (ix + Overlay::textWidth(part, s * 0.85f) > tx + tw) break;
             o.text(ix, cy + lh + 4 * s, part, have >= in.count ? UiColor::kTextDim : UiColor::kError, s * 0.85f);
             ix += Overlay::textWidth(part, s * 0.85f) + 4 * s;
@@ -1549,9 +1552,10 @@ void Game::drawChopTarget(float s) {
             const ResourceNode& n = resources_[(size_t)(mining ? rock : hand)];
             const std::string hint =
                 !mining ? trf("{}: pick up", bindings_.label(Command::Use))
-                : pick  ? trf("{}: mine ({} of {})", bindings_.label(Command::Attack), resourceField_.hits(rock), resourceHits(n.kind))
-                        : std::string(tr("Pickaxe needed"));
-            o.textCentered(cx, cy + 22 * s, tr(resourceName(n.kind)), UiColor::kText, s, true, FontStyle::Bold);
+                : pick  ? trf("{}: mine ({} of {})", bindings_.label(Command::Attack), resourceField_.hits(rock), n.hits)
+                        : std::string(tr("A tool for mining needed"));
+            // (its name is the name of its template: content of the project)
+            o.textCentered(cx, cy + 22 * s, gatherDef(gatherDefs_, n.kind).name, UiColor::kText, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s, hint, mining && !pick ? UiColor::kError : UiColor::kTextDim, s);
             return;
         }
@@ -1909,16 +1913,17 @@ void Game::drawMinimap(float s) {
 }
 
 // Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). Only what you
-// have; in a match whose project has gathering, crafting or something to build always all four. Returns the left edge of the
-// box (W without a box)
+// have; in a match whose project has gathering spots, recipes or something to build always all of them. Returns the
+// left edge of the box (W without a box)
 float Game::drawMaterials(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     std::vector<int> shown;
-    const bool always = defense_.active() && (has(kFeatureGathering) || has(kFeatureCrafting) || !buildKinds().empty());
-    for (int m = 0; m < kMaterialCount; ++m)
-        if (always || inv.materials[(size_t)m] > 0) shown.push_back(m);
+    const bool always = defense_.active() && (!resources_.empty() || !recipes_.empty() || !buildKinds().empty());
+    const std::array<ItemId, kPouchSlots>& pouch = items().pouch; // the resources of the match, in their order
+    for (int m = 0; m < kPouchSlots; ++m)
+        if (pouch[(size_t)m] != 0 && (always || inv.materials[(size_t)m] > 0)) shown.push_back(m);
     if (shown.empty()) return W;
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // whole pixels: sharp
     const float lh = Overlay::lineHeight(s), rowH = icon + 4 * s;
@@ -1932,7 +1937,7 @@ float Game::drawMaterials(float s) {
     float cy = y + 5 * s;
     for (int m : shown) {
         const uint32_t amount = inv.materials[(size_t)m];
-        drawItemIcon(o, *findItem(kMaterials[m]), std::round(x + 6 * s), std::round(cy + 2 * s), px, amount ? 1.0f : 0.4f);
+        drawItemIcon(o, *findItem(pouch[(size_t)m]), std::round(x + 6 * s), std::round(cy + 2 * s), px, amount ? 1.0f : 0.4f);
         o.text(x + icon + 14 * s, cy + (rowH - lh) * 0.5f, std::format("{}", amount),
                amount ? UiColor::kText : UiColor::kTextDim, s, true, FontStyle::Bold);
         cy += rowH;
@@ -1940,8 +1945,8 @@ float Game::drawMaterials(float s) {
     return x;
 }
 
-// Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per system the match
-// has: gathering and crafting (what is left of the defense inside the engine) and building (the project has templates
+// Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per thing the match
+// has, by the templates of its project: gathering (gathering spots), crafting (recipes) and building (structures
 // players place); none: no bar. What is asked for right now glows (crafting possible, build mode on); what does not
 // work is pale
 void Game::drawActionBar(float s, float rightEdge) {
@@ -1950,7 +1955,7 @@ void Game::drawActionBar(float s, float rightEdge) {
     const DefenseState& d = defense_.state();
     const bool over = d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost;
     bool craftable = false;
-    for (const Recipe& r : recipes()) craftable |= !r.workbench && canCraft(inventory_.view(), r);
+    for (const Recipe& r : recipes_) craftable |= r.station.empty() && canCraft(inventory_.view(), r);
 
     enum class Look { Normal, Hint, On, Off };
     struct Button {
@@ -1962,9 +1967,9 @@ void Game::drawActionBar(float s, float rightEdge) {
     };
     auto key = [&](Command command) { return bindings_.label(command); };
     std::vector<Button> buttons;
-    if (has(kFeatureGathering))
+    if (!resources_.empty())
         buttons.push_back({ActionIcon::Gather, key(Command::Use), tr("Gather"), over ? Look::Off : Look::Normal, 0xC9A27A, 0x8A6440});
-    if (has(kFeatureCrafting))
+    if (!recipes_.empty())
         buttons.push_back({ActionIcon::Craft, key(Command::Character), tr("Craft"),
                            over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A});
     if (!buildKinds().empty())
@@ -2015,7 +2020,7 @@ void Game::drawBuildHud(float s) {
     const StructureDef& def = structureDef(structureDefs_, spot.kind);
     std::string cost;
     for (const Ingredient& in : def.cost)
-        if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, tr(findItem(in.item)->name));
+        if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, itemName(*findItem(in.item)));
     const std::string problem = buildProblem(spot);
     // (the name of a template is content of the project: not translated)
     const std::string line1 = cost.empty() ? trf("Build: {}", def.name) : trf("Build: {} ({})", def.name, cost);

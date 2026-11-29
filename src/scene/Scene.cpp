@@ -46,6 +46,8 @@ constexpr AssetDef kAssets[] = {
     {"enemy", trKey("Enemy"), trKey("Templates"), AssetKind::Enemy},
     // Structure from a template of the project (rules/Structure.h): a card per template of that base type, as above
     {"structure", trKey("Structure"), trKey("Templates"), AssetKind::Structure},
+    // Gathering spot from a template of the project (rules/Resources.h), likewise
+    {"gather", trKey("Gathering spot"), trKey("Templates"), AssetKind::Resource},
     {"tree.oak", trKey("Oak"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
     {"tree.birch", trKey("Birch"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
     {"tree.pine", trKey("Pine"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
@@ -55,11 +57,6 @@ constexpr AssetDef kAssets[] = {
     // (only a model: something with health that enemies attack is a structure of a template)
     {"model.nexus", trKey("Crystal on a base"), trKey("Models"), AssetKind::Nexus},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
-    // Gathering spots (rules/Resources.h ResourceKind: branch, stone, rock, ore vein)
-    {"gather.branch", trKey("Branches"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"gather.stone", trKey("Stones"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"gather.rock", trKey("Rock"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"gather.ore", trKey("Ore vein"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
@@ -410,16 +407,13 @@ MapPlaces Scene::places(const Terrain& terrain) const {
     return out;
 }
 
-ResourceNode sceneResource(const AssetDef& def, const WorldPlacement& p) {
-    static constexpr float kSizes[] = {0.6f, 0.45f, 1.1f, 1.0f}; // m, about like the gathering spots from the seed
-    return {p.position, p.yaw, kSizes[def.sub % 4] * p.scale, (ResourceKind)(def.sub % 4)};
-}
-
-std::vector<ResourceNode> Scene::resources(const Terrain& terrain) const {
-    std::vector<ResourceNode> out;
+std::vector<PlacedGather> Scene::resources(const Terrain& terrain) const {
+    std::vector<PlacedGather> out;
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Resource)
-            out.push_back(sceneResource(*def, placement(e, terrain)));
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Resource) {
+            const WorldPlacement p = placement(e, terrain);
+            out.push_back({e.templateName, p.position, p.yaw, p.scale});
+        }
     return out;
 }
 
@@ -953,6 +947,14 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             for (const auto& [asset, look] : kOldPieces)
                 if (e.asset == asset) {
                     e.asset = "structure";
+                    e.templateName = std::string("look:") + look;
+                }
+            // ... and so were four kinds of gathering spots
+            static const std::pair<const char*, const char*> kOldSpots[] = {
+                {"gather.branch", "branches"}, {"gather.stone", "stones"}, {"gather.rock", "rock"}, {"gather.ore", "ore_vein"}};
+            for (const auto& [asset, look] : kOldSpots)
+                if (e.asset == asset) {
+                    e.asset = "gather";
                     e.templateName = std::string("look:") + look;
                 }
             if (e.id != 0 && !s.find(e.id)) s.entities.push_back(e);

@@ -444,8 +444,8 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
 
 void appendResourceNode(MeshData& mesh, const ResourceNode& node, int index, int hits) {
     Random rng(0x51A7ull + (uint64_t)index * 2654435761ull); // same shape in every frame
-    switch (node.kind) {
-    case ResourceKind::Stick: {
+    switch (node.look) {
+    case GatherLook::Branches: {
         // Broken branch, flat on the ground, with a side twig
         const Vec3 dir{std::cos(node.yaw), 0, std::sin(node.yaw)};
         const Vec3 side{-dir.z, 0, dir.x};
@@ -464,19 +464,19 @@ void appendResourceNode(MeshData& mesh, const ResourceNode& node, int index, int
         addTube(mesh, twig, twigW, twigW, twigSides, twigColors, 5);
         break;
     }
-    case ResourceKind::Pebble: { // light and large enough to stick out of the grass
+    case GatherLook::Stones: { // light and large enough to stick out of the grass
         const size_t first = mesh.vertices.size();
         addStone(mesh, node.pos + Vec3{0, 0.05f, 0}, 0.2f + 0.12f * node.size, rng.range(0.6f, 0.85f), rng);
         for (size_t v = first; v < mesh.vertices.size(); ++v) mesh.vertices[v].color.y += 0.05f, mesh.vertices[v].color.z += 0.05f;
         break;
     }
-    case ResourceKind::Rock:
-    case ResourceKind::IronVein: {
+    case GatherLook::Rock:
+    case GatherLook::OreVein: {
         // Smaller the more has been mined (down to a good half)
-        const float left = 1.0f - 0.45f * (float)hits / (float)resourceHits(node.kind);
+        const float left = 1.0f - 0.45f * (float)hits / (float)std::max<int>(node.hits, 1);
         const float size = node.size * left;
         addBoulder(mesh, node.pos + Vec3{0, -0.15f, 0}, size, {1.1f, 0.75f, 1.0f}, node.yaw, rng);
-        if (node.kind == ResourceKind::IronVein) // rust-red veins as nodules on the surface
+        if (node.look == GatherLook::OreVein) // rust-red veins as nodules on the surface
             for (int k = 0; k < 6; ++k) {
                 const float a = node.yaw + (float)k * 1.05f;
                 const Vec3 p = node.pos + Vec3{std::cos(a) * size * 0.8f, size * rng.range(0.2f, 0.7f),

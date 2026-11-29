@@ -9,7 +9,9 @@
 
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
+#include "rules/Crafting.h"
 #include "rules/Defense.h"
+#include "rules/Resources.h"
 #include "rules/PlayStyle.h"
 #include "rules/SideScroller.h"
 
@@ -35,10 +37,9 @@
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
-// Status: a project has exactly one game mode (its phases). The defense used to be the engine and is being moved out
-// into what any project builds from; what is still C++ – gathering, crafting – a project names
-// if its matches have it (Project::features, rules/PlayStyle.h MatchFeature). An empty project (Project::empty) has
-// none: everything it is comes from its runes. No project is ever replaced by an example: one that is missing or
+// Status: a project has exactly one game mode (its phases). The defense used to be the engine and has been moved out
+// into what any project builds from – runes and templates (enemies, structures, items, recipes, gathering spots). An
+// empty project (Project::empty) has none of it. No project is ever replaced by an example: one that is missing or
 // broken runs as an empty one and says so (Project::problem), a rune with errors does not run.
 // --- Templates ---
 // A property the base type knows (the engine uses it); every template can have custom properties in addition – only the
@@ -180,8 +181,6 @@ struct Project {
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
     std::string                hudRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
-    // What the match still takes from inside the engine (MatchFeature bits; project.txt "features KEY ...")
-    uint8_t                    features = kAllFeatures;
     // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
     // without values (core/Text.h trKey), empty = all is well. The server tells the players
     std::string                problem;
@@ -254,7 +253,20 @@ struct Project {
 
     // For the compiler: names of the phases, templates and items
     LogicContext context() const;
-    static std::vector<std::pair<std::string, int>> itemNames(); // items by name (LogicContext::items)
+    // The items of the project by name with their number (LogicContext::items): its templates of the base type "item",
+    // in their order from 1
+    std::vector<std::pair<std::string, int>> itemNames() const { return itemNamesOf(templates); }
+    static std::vector<std::pair<std::string, int>> itemNamesOf(std::span<const AssetTemplate> templates);
+    // ... and as the catalog a match computes with (rules/Equipment.h useItems)
+    static std::shared_ptr<const ItemCatalog> itemCatalogOf(std::span<const AssetTemplate> templates);
+    static ItemDef itemDefOf(const AssetTemplate& item); // (without its number and place in the pouch)
+    // The template an item is (the editor: a new item like one of the standard items; older projects)
+    static AssetTemplate itemTemplate(const ItemDef& item, std::string_view name);
+    // The recipes: its templates of the base type "recipe", in their order (the number of a recipe in the network)
+    static std::vector<Recipe> recipesOf(std::span<const AssetTemplate> templates);
+    // Gathering spots (rules/Resources.h): one per template, with the same index; GatherDef::gather tells those of the
+    // base type "gather"
+    static std::vector<GatherDef> gatherDefsOf(std::span<const AssetTemplate> templates);
     // Enemy kinds: one per template (index = MonsterKind = value of a template pin; a template of another base type
     // gives the values of the forest creature)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
@@ -263,9 +275,10 @@ struct Project {
     // the base type "structure"
     std::vector<StructureDef> structureDefs() const { return structureDefsOf(templates); }
     static std::vector<StructureDef> structureDefsOf(std::span<const AssetTemplate> templates);
-    // The property "cost" of a structure template: "Wood 4, Stone 3" (items by their English name, at most two).
-    // problem: what is wrong with the text, if something is
-    static std::array<Ingredient, 2> parseCost(std::string_view text, std::string* problem = nullptr);
+    // A list of items with counts as a text property names them: "Holz 4, Stein 3" (the cost of a structure, what a
+    // recipe needs; items by their names). At most `most` of them; problem: what is wrong with the text, if something
+    static std::vector<Ingredient> parseIngredients(std::string_view text, std::span<const std::pair<std::string, int>> items,
+                                                    size_t most, std::string* problem = nullptr);
     // A structure template with the values that fit a built-in look: a wall on an edge of the grid with its box and
     // cost, a bed one lies in and starts at ... (the editor offers them when a template is created)
     static AssetTemplate structurePreset(std::string_view name, StructureLook look);

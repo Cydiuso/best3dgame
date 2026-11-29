@@ -42,7 +42,7 @@ public:
     bool pickBillet(int tree, int index);       // pick up a billet (online; locally the game does it itself)
     bool pendingBillet(int tree, int index) const; // already picked up, the server has not confirmed it yet
     bool gather(uint16_t node, bool mine);      // pick up a gathering spot (hand) or mine it with the pickaxe
-    bool craftRecipe(uint8_t index);            // craft a recipe (index into recipes())
+    bool craftRecipe(uint8_t index);            // craft a recipe (its place among those of the match)
     // Place a structure of a template players place (rules/Structure.h) as the build mode shows it: in the grid its
     // cell or edge and direction, free its position and facing
     bool placeStructure(const StructureView& spot);

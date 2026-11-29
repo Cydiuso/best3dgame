@@ -671,6 +671,7 @@ private:
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;
     float templateScroll_ = 0, templateHeight_ = 0; // values of a template: scrolled, height of the column last frame
+    float templateListScroll_ = 0, templateListHeight_ = 0; // ... and the list of the templates
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)
     void drawRuneInspector(float x, float& y, float w);          // a chosen rune or folder in the inspector
     bool runRuneScript(const std::vector<std::string>& words);
@@ -741,6 +742,16 @@ private:
     std::string addTemplate(std::string_view base, const std::string& folder = {});
     void newTemplate(const std::string& folder, std::string_view base = "enemy");
     void applyStructurePreset(AssetTemplate& t); // the values that fit its built-in look (a wall, a bed ...)
+    // The asset of a scene a template of this base type is placed as ("" = it is not placed: items, recipes), and the
+    // base type whose templates an asset of this kind names ("" = none)
+    static const char* placedAs(std::string_view base) {
+        return base == "enemy" ? "enemy" : base == "structure" ? "structure" : base == "gather" ? "gather" : "";
+    }
+    static std::string_view baseOf(AssetKind kind) {
+        return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
+               : kind == AssetKind::Resource ? "gather" : "";
+    }
+    static std::string templateKindName(std::string_view base); // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
     void makePrefab();                           // the selected objects become a prefab and its first instance

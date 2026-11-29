@@ -26,6 +26,7 @@
 #include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
 #include "renderer/passes/HudRenderer.h"
+#include "ui/ItemIcons.h"
 
 namespace {
 constexpr double kDoubleClick = 0.45; // s between two clicks on the same card that open it
@@ -47,7 +48,7 @@ const char* assetKindHelp(AssetKind kind) {
     case AssetKind::Banner: return trKey("Model of the engine");
     case AssetKind::Light: return trKey("Point light with a flame");
     case AssetKind::Spawn: return trKey("Where players enter the match");
-    case AssetKind::Resource: return trKey("Gathering spot - players collect resources there");
+    case AssetKind::Resource: return trKey("Gathering spot of a template of the project - players get items there");
     case AssetKind::Nexus: return trKey("A crystal above a stone base - only to look at");
     case AssetKind::Structure:
         return trKey("Structure of a template of the project - a thing with health, a wall, a bed: what its template says");
@@ -122,10 +123,9 @@ std::vector<Editor::AssetEntry> Editor::engineEntries() const {
         const AssetDef& def = catalog[i];
         if (!inEngineTabs(def) || engineTabOf(def) != assetTab_) continue;
         if (wanted.empty() && !category.empty() && category != def.category) continue; // (a search looks at all)
-        if (def.kind == AssetKind::Enemy || def.kind == AssetKind::Structure) { // the templates of its base type
+        if (const std::string_view base = baseOf(def.kind); !base.empty()) { // the templates of its base type
             for (size_t t = 0; t < project_.templates.size(); ++t)
-                if ((project_.templates[t].base == "structure") == (def.kind == AssetKind::Structure) &&
-                    fits(project_.templates[t].name))
+                if (project_.templates[t].base == base && fits(project_.templates[t].name))
                     entries.push_back({EntryKind::Template, runePath(project_.templates[t].folder, project_.templates[t].name), t});
         } else if (fits(tr(def.name))) {
             entries.push_back({EntryKind::Engine, std::string(kEnginePrefix) + def.key, i});
@@ -462,11 +462,18 @@ bool Editor::deleteTemplate(const std::string& name) {
     return true;
 }
 
+std::string Editor::templateKindName(std::string_view base) {
+    return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
+           : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
+                               : tr("Enemy template");
+}
+
 std::string Editor::addTemplate(std::string_view base, const std::string& folder) {
     std::string name;
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
-        name = base == "structure" ? trf("Structure {}", n) : trf("Enemy {}", n);
+        name = base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
+               : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n) : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base)});
     project_.templates.back().fillDefaults();
     project_.templates.back().folder = folder;
@@ -647,7 +654,9 @@ void Editor::armEntry(const AssetEntry& entry) {
         placingName_ = tr(def.name); // (objects placed from it are called like it)
         placingData_.clear();
     } else if (entry.kind == EntryKind::Template) {
-        placing_ = project_.templates[entry.index].base == "structure" ? "structure" : "enemy";
+        // (items and recipes are not placed: their card is only chosen)
+        placing_ = placedAs(project_.templates[entry.index].base);
+        if (placing_.empty()) return;
         placingTemplate_ = project_.templates[entry.index].name;
         placingName_.clear();
     } else {
@@ -788,14 +797,18 @@ void Editor::entryTip(const AssetEntry& entry) {
     case EntryKind::Template: {
         const AssetTemplate& tmpl = project_.templates[entry.index];
         const BaseTypeDef* base = findBaseType(tmpl.base);
-        add(tmpl.base == "structure" ? tr("Structure template") : tr("Enemy template"));
+        add(templateKindName(tmpl.base));
         // The values a level designer compares them by
-        for (const char* key : {"health", "damage", "speed"})
+        for (const char* key : {"health", "damage", "speed", "armor", "stack", "count", "hits", "regrow"})
             for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
                 if (std::string_view(def.key) == key)
                     add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key, def.value))));
         if (const std::string model = tmpl.text("model"); !model.empty()) add(trf("Model file: {}", model));
         if (const std::string rune = tmpl.text("behavior"); !rune.empty()) add(trf("Behavior: {}", rune));
+        for (const char* key : {"result", "needs", "station", "item", "cost"}) // (what it makes, takes, gives)
+            for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
+                if (std::string_view(def.key) == key && !tmpl.text(key).empty())
+                    add(trf("{}: {}", tr(def.name), tmpl.text(key)));
         break;
     }
     case EntryKind::Asset: {
@@ -908,6 +921,9 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("HUD"), .run = [this] { newRuneEntry(false, RuneKind::Hud); }});
     items.push_back({.label = tr("Enemy template"), .run = [this] { newTemplate(assetFolder_); }});
     items.push_back({.label = tr("Structure template"), .run = [this] { newTemplate(assetFolder_, "structure"); }});
+    items.push_back({.label = tr("Item template"), .run = [this] { newTemplate(assetFolder_, "item"); }});
+    items.push_back({.label = tr("Recipe template"), .run = [this] { newTemplate(assetFolder_, "recipe"); }});
+    items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1194,7 +1210,7 @@ void Editor::drawAssets() {
             const bool sceneCard = entry.kind == EntryKind::Scene;
             const bool armed = (prefab && placing_ == kPrefabKey && placingName_ == entry.path) ||
                                (def && placing_ == def->key && placingName_ == name) ||
-                               (tmpl && (placing_ == "enemy" || placing_ == "structure") && placingTemplate_ == tmpl->name);
+                               (tmpl && !placing_.empty() && placing_ == placedAs(tmpl->base) && placingTemplate_ == tmpl->name);
             const bool selected = cardChosen_ == key;
             const bool hot = overGrid && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
             overCard |= hot;
@@ -1234,6 +1250,23 @@ void Editor::drawAssets() {
             const float pic = std::min(cardW - 8 * S, cardH - 24 * S);
             if (tmpl && tmpl->base == "structure") { // (a structure: the icon of its kind, as the assets without a picture)
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->base == "gather") {
+                iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && (tmpl->base == "item" || tmpl->base == "recipe")) {
+                // An item: its icon as in the bag; a recipe: that of what it makes
+                const AssetTemplate* item = tmpl;
+                if (tmpl->base == "recipe") {
+                    const int result = project_.templateIndex(tmpl->text("result"));
+                    item = result >= 0 && project_.templates[(size_t)result].base == "item" ? &project_.templates[(size_t)result] : nullptr;
+                }
+                if (item) {
+                    const float px = std::max(1.0f, std::floor(pic / (float)kItemIconPixels));
+                    const float size = px * (float)kItemIconPixels;
+                    drawItemIcon(*overlay_, Project::itemDefOf(*item), std::round(cx + (cardW - size) * 0.5f),
+                                 std::round(cy + 3 * S + (pic - size) * 0.5f), px);
+                } else {
+                    iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
+                }
             } else if (tmpl) {
                 const MonsterDef look = Project::monsterDefsOf({tmpl, 1}).front();
                 drawTemplateIcon(cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, look.style);
@@ -1659,8 +1692,8 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         if (entryAt(w[1], entry)) entry.kind == EntryKind::Scene ? (void)deleteScene(pathName(entry.path), true) : deleteEntry(entry);
     } else if (w[0] == "asset-duplicate" && w.size() > 1) { // asset-duplicate PATH: a copy of this scene
         if (entryAt(w[1], entry) && entry.kind == EntryKind::Scene) duplicateScene(pathName(entry.path));
-    } else if (w[0] == "asset-template" && w.size() > 1) { // asset-template FOLDER|- [structure]
-        newTemplate(w[1] == "-" ? std::string() : w[1], w.size() > 2 && w[2] == "structure" ? "structure" : "enemy");
+    } else if (w[0] == "asset-template" && w.size() > 1) { // asset-template FOLDER|- [BASE_TYPE]
+        newTemplate(w[1] == "-" ? std::string() : w[1], w.size() > 2 && findBaseType(w[2]) ? w[2] : "enemy");
         renameKey_.clear();
     } else if (w[0] == "asset-search") { // asset-search [TEXT]: the search field of the asset browser
         assetSearch_.clear();

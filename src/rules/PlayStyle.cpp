@@ -286,32 +286,8 @@ bool PlayStyles::anySide() const {
     return std::ranges::any_of(characters, [](const CharacterStyle& c) { return c.movement == Movement::Side; });
 }
 
-std::span<const MatchFeatureDef> matchFeatures() {
-    static const MatchFeatureDef kFeatures[] = {
-        {kFeatureGathering, "gathering", trKey("Gathering"),
-         trKey("Gathering spots: branches and stones to pick up, rocks and ore veins to mine.")},
-        {kFeatureCrafting, "crafting", trKey("Crafting"), trKey("Recipes: tools and equipment from resources.")},
-    };
-    return kFeatures;
-}
-
-std::string featuresText(uint8_t features) {
-    std::string out;
-    for (const MatchFeatureDef& def : matchFeatures())
-        if (features & def.bit) out += (out.empty() ? "" : " ") + std::string(def.key);
-    return out;
-}
-
-uint8_t parseFeatures(std::span<const std::string> keys) {
-    uint8_t features = 0;
-    for (const std::string& key : keys)
-        for (const MatchFeatureDef& def : matchFeatures())
-            if (key == def.key) features |= def.bit;
-    return features;
-}
-
 std::string playStylesText(const PlayStyles& styles) {
-    std::string out = styles.features ? std::format("features {}\n", featuresText(styles.features)) : std::string("features\n");
+    std::string out;
     for (const CharacterStyle& c : styles.characters) {
         out += std::format("character {}\n", quoteText(c.name));
         appendCharacterText(c, out);
@@ -338,9 +314,7 @@ PlayStyles parsePlayStyles(std::string_view text) {
         const std::vector<std::string> w = splitLine(text.substr(pos, end - pos));
         pos = end + 1;
         if (w.empty()) continue;
-        if (w[0] == "features" && block == Block::None) {
-            styles.features = parseFeatures(std::span(w).subspan(1));
-        } else if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
+        if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
             styles.characters.push_back({.name = w[1]});
             block = Block::Character;
         } else if (w[0] == "camera" && w.size() > 1 && styles.cameras.size() < 250) {

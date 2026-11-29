@@ -183,7 +183,7 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     if (input.wasRightClicked() && held_ < 0 && hover >= 0 && inv.slots[(size_t)hover] != 0) {
         const ItemDef* def = findItem(inv.slots[(size_t)hover]);
         int target = quickMoveTarget(inv, hover);
-        if (def && !isEquipable(def->kind)) message(trf("{} cannot be equipped.", tr(def->name)), true, time);
+        if (def && !isEquipable(def->kind)) message(trf("{} cannot be equipped.", itemName(*def)), true, time);
         else if (target < 0) message(tr("The bag is full."), true, time);
         else tryMove(inventory, hover, target, time);
     }
@@ -350,12 +350,12 @@ void CharacterScreen::drawTooltip(Overlay& o, const Inventory& inv, int slot, fl
         uint32_t    color;
     };
     std::vector<Line> lines;
-    lines.push_back({tr(def->name), rgba(rarityColor(def->rarity))});
+    lines.push_back({itemName(*def), rgba(rarityColor(def->rarity))});
     lines.push_back({std::format("{} · {}", tr(kindName(def->kind)), tr(rarityName(def->rarity))), UiColor::kTextDim});
     lines.push_back({"", 0});
     for (const StatLine& stat : kStatLines)
         if (int v = def->stats.*stat.member; v != 0) lines.push_back({std::format("{:+} {}", v, tr(stat.name)), UiColor::kText});
-    lines.push_back({tr(def->description), UiColor::kTextDim});
+    lines.push_back({itemDescription(*def), UiColor::kTextDim});
     if (def->maxStack > 1)
         lines.push_back({trf("Amount: {} (up to {} in one slot)", inv.count(slot), def->maxStack), UiColor::kText});
     lines.push_back({"", 0});

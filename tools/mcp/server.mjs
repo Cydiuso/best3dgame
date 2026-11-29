@@ -164,7 +164,7 @@ const tools = [
     },
     {
         name: 'give_resources',
-        description: '50 each of wood, stone, iron ore and gold for one player (player_id) or everyone (without player_id).',
+        description: '50 of every resource of the project (its items that lie in the pouch: wood, stone ...) for one player (player_id) or everyone (without player_id).',
         inputSchema: { type: 'object', properties: { player_id: playerIdSchema } },
         run: ({ player_id = -1 }) => command('resources', String(player_id)),
     },

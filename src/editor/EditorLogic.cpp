@@ -25,6 +25,7 @@
 #include "models/ImportedModels.h"
 #include "models/MonsterModel.h"
 #include "platform/Keys.h"
+#include "ui/ItemIcons.h"
 
 using namespace logic_ui;
 
@@ -264,11 +265,9 @@ void Editor::logProjectSummary() const {
     }
     std::string projectRunes;
     for (const std::string& path : project_.projectRunes) projectRunes += std::format("{}\"{}\"", projectRunes.empty() ? "" : ", ", path);
-    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}, defense systems of the engine: {}{}",
+    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}{}",
             project_.name, project_.mode.name, project_.mode.phases.size(),
-            projectRunes.empty() ? std::string("none") : projectRunes,
-            project_.features ? featuresText(project_.features) : std::string("none"),
-            projectPlayable() ? "" : " - NOT playable");
+            projectRunes.empty() ? std::string("none") : projectRunes, projectPlayable() ? "" : " - NOT playable");
     std::string tabs;
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
@@ -327,11 +326,6 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
-    } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a system of the defense still inside the engine
-        const uint8_t bit = parseFeatures(std::span(w).subspan(1, 1));
-        if (!bit) logInfo("Script: no \"{}\" (gathering, crafting)", w[1]);
-        project_.features = (uint8_t)(w[2] != "0" ? project_.features | bit : project_.features & ~bit);
-        projectChanged();
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
@@ -377,10 +371,10 @@ bool Editor::runProjectScript(const std::string& step) {
         logicX_ = (float)number(1);
         logicY_ = (float)number(2);
         logicZoom_ = std::clamp((int)number(3), 0, (int)std::size(kZooms) - 1);
-    } else if (w[0] == "template" && w.size() > 1) { // template NAME [structure]: new template (or select it)
+    } else if (w[0] == "template" && w.size() > 1) { // template NAME [BASE_TYPE]: new template (or select it)
         templateSelected_ = project_.templateIndex(w[1]);
         if (templateSelected_ < 0) {
-            project_.templates.push_back({.name = w[1], .base = w.size() > 2 && w[2] == "structure" ? "structure" : "enemy"});
+            project_.templates.push_back({.name = w[1], .base = w.size() > 2 && findBaseType(w[2]) ? w[2] : "enemy"});
             project_.templates.back().fillDefaults();
             templateSelected_ = (int)project_.templates.size() - 1;
             projectChanged();
@@ -1234,11 +1228,18 @@ void Editor::drawTemplatesWorkspace() {
     overlay_->rect(listW - line, top, line, H - top, th().border);
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
-    // Left: list of the templates (a click opens one in its tab)
+    // Left: list of the templates (a click opens one in its tab). Longer than the area – a project with items, recipes
+    // and gathering spots has dozens –: the mouse wheel scrolls
     float y = y0 + 8 * S;
+    const float listTop = y;
+    if (!dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW && in.mouseY() >= y0 && in.mouseY() < H && in.wheel() != 0)
+        templateListScroll_ -= in.wheel() * 66 * S;
+    templateListScroll_ = std::clamp(templateListScroll_, 0.0f, std::max(0.0f, templateListHeight_ - (H - listTop - 8 * S)));
+    y -= templateListScroll_;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
         const bool selected = (int)i == templateSelected_;
-        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= y && in.mouseY() < y + 22 * S;
+        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= std::max(y, y0) &&
+                         in.mouseY() < y + 22 * S;
         if (selected) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().selection);
         else if (hot) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
@@ -1260,6 +1261,17 @@ void Editor::drawTemplatesWorkspace() {
         openTab(Workspace::Templates, addTemplate("structure"));
         return;
     }
+    for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
+             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}}) {
+        y += rowH + gap;
+        if (ui_->button(label, kPad * S, y, listW - 2 * kPad * S, rowH)) {
+            openTab(Workspace::Templates, addTemplate(base));
+            return;
+        }
+    }
+
+    templateListHeight_ = y + rowH + templateListScroll_ - listTop;
+    panelHeader(0, top, listW - line, tr("Templates")); // (above what has scrolled under it)
 
     // Right: properties of the selected template
     if (!chosen) return;
@@ -1356,13 +1368,20 @@ void Editor::drawTemplatesWorkspace() {
         }
         if (def && def->kind == PropertyKind::Text) { // free text (what it costs, what it serves as)
             std::string text = p.text;
-            ui_->textField(tr(def->name), text, 48, x, y, fieldW, rowH, 150 * S);
+            ui_->textField(tr(def->name), text, 120, x, y, fieldW, rowH, 150 * S);
             if (text != p.text) {
                 p.text = text;
                 projectChanged();
             }
-            if (std::string problem; std::string_view(def->key) == "cost" && (Project::parseCost(p.text, &problem), !problem.empty()))
-                overlay_->text(x + fieldW + 8 * S, y + 4 * S, problem, th().error, S * 0.9f);
+            // What names items: say so if one does not exist in the project
+            std::string problem;
+            const std::string_view key(def->key);
+            const auto items = project_.itemNames();
+            if (key == "cost" || key == "needs") Project::parseIngredients(p.text, items, key == "cost" ? 2 : 3, &problem);
+            else if ((key == "result" || key == "item") && !p.text.empty() &&
+                     std::ranges::none_of(items, [&](const auto& item) { return item.first == p.text; }))
+                problem = std::format("the item \"{}\" does not exist", p.text);
+            if (!problem.empty()) overlay_->text(x, y + rowH, problem, th().error, S * 0.85f), y += 16 * S;
             hover(y);
             y += rowH + gap;
             continue;
@@ -1470,7 +1489,7 @@ void Editor::drawTemplatesWorkspace() {
                     projectChanged();
                 }
                 ly += rowH + gap;
-                if (std::string_view(def->key) == "look") {
+                if (std::string_view(def->key) == "look" && t.base == "structure") {
                     if (ui_->button(tr("Use the values that fit this look"), lookX, ly, choiceW, rowH)) {
                         applyStructurePreset(t);
                         return;
@@ -1560,7 +1579,15 @@ void Editor::drawTemplatesWorkspace() {
             previewCamera_.yaw = std::atan2(dir.x, -dir.z);
             previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
             previewCamera_.fovYDegrees = 35.0f;
-        } else {
+        } else if (t.base == "item") {
+            // An item: no scene – its icon as in the bag, large, in the area of the preview
+            overlay_->rect(previewX_, previewY_, previewW_, previewH_, th().ui.field);
+            const float px = std::max(1.0f, std::floor(std::min(previewW_, previewH_) * 0.5f / (float)kItemIconPixels));
+            const float size = px * (float)kItemIconPixels;
+            drawItemIcon(*overlay_, Project::itemDefOf(t), std::round(previewX_ + (previewW_ - size) * 0.5f),
+                         std::round(previewY_ + (previewH_ - size) * 0.5f), px);
+            previewW_ = previewH_ = 0; // (the renderer draws nothing there)
+        } else if (t.base == "enemy") {
         // Model of the preview: walks a few steps, winds up and strikes – so you see it in motion
         MonsterDef look = Project::monsterDefsOf({&t, 1}).front();
         look.style.modelIndex = look.style.model.empty() ? -1 : projectModelIndex(look.style.model);
@@ -1593,8 +1620,9 @@ void Editor::drawTemplatesWorkspace() {
     figures_ = trn("{} template", "{} templates", (long long)project_.templates.size());
     // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {
+        // (a number: with the range it may have)
         const std::string help = trf("{} ({} to {})", tr(hint->help), numberText(hint->min), numberText(hint->max));
-        const std::string_view shownHelp = hint->kind == PropertyKind::Color ? std::string_view(tr(hint->help)) : std::string_view(help);
+        const std::string_view shownHelp = hint->kind != PropertyKind::Number ? std::string_view(tr(hint->help)) : std::string_view(help);
         const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
         hintX = std::min(hintX, W - tw - 4 * S);
         overlay_->rect(hintX, hintY, tw, 20 * S, th().tooltip);

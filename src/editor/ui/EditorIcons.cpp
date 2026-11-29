@@ -184,7 +184,7 @@ constexpr int  kIconCell = 64;
 constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
 constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Scene, Icon::Template, Icon::Character,
                                 Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
-                                Icon::Crystal};
+                                Icon::Crystal, Icon::Rock};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
                   kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
               "the strip of the atlas holds every icon small and the large ones");

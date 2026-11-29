@@ -77,6 +77,7 @@ void Server::queueConsoleLine(std::string line) {
 bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
 
 int Server::run() {
+    useItems(items_); // (the thread the server runs on computes with the items of its project)
     std::string error;
     if (!open(error)) {
         logInfo("ERROR: {}", plainText(error));
@@ -545,8 +546,9 @@ void Server::handleChop(Client& client, int tree, double now) {
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
     if (!forest_.chop(world_, tree, now, fallYaw, client.race)) return;
 
+    // What the tree gives: the item of the match that comes from trees (none: only the tree falls)
     const int wood = woodFromTree(t, client.race);
-    const int added = addItem(client.inventory, kItemWood, wood);
+    const int added = addItem(client.inventory, items().wood, wood);
     if (added > 0) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
@@ -564,7 +566,7 @@ void Server::handlePickBillet(Client& client, int tree, int index) {
         return;
     forest_.takeBillet(tree, index);
     forestDirty_ = true;
-    if (addItem(client.inventory, kItemWood, kWoodPerBillet) > 0) {
+    if (addItem(client.inventory, items().wood, kWoodPerBillet) > 0) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
     }

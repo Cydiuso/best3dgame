@@ -1,7 +1,7 @@
 // Building blocks of a match on the server (rules in rules/Defense.h): enemies from the enemy village with AI and
 // combat against players and the structures they are sent to attack or find in their way (rules/Structure.h,
-// ServerStructures.cpp), and what is left of the defense inside the engine: gathering and crafting. Part of the class
-// Server (Server.h).
+// ServerStructures.cpp), gathering spots and recipes of the templates of the project. Part of the class Server
+// (Server.h).
 // The flow of the match (phases, rounds, waves, reward, victory and defeat) is determined by the project's graph
 // (ServerLogic.cpp): here only the events are reported (fireLogic).
 #include "server/Server.h"
@@ -47,10 +47,10 @@ PlayerState Server::startSpawn(const Client* who) {
 }
 
 void Server::handleGather(Client& client, int node, bool mine, double now) {
-    if (!has(kFeatureGathering)) return;
     if (node < 0 || (size_t)node >= resources_.size() || client.life.health <= 0) return;
     const ResourceNode& n = resources_[(size_t)node];
-    if (needsPickaxe(n.kind) != mine) return;
+    const GatherDef& def = gatherDef(gatherDefs_, n.kind);
+    if (n.mined != mine) return;
     const ItemId tool = client.inventory.slots[kSlotTool];
     if (mine && minePower(tool) == 0) return;
     const float dist = std::hypot(n.pos.x - client.state.feet.x, n.pos.z - client.state.feet.z) -
@@ -61,10 +61,11 @@ void Server::handleGather(Client& client, int node, bool mine, double now) {
         client.swingCredit -= 1.0f;
         ++client.chops; // animation for the others
     }
-    const int amount = resourceField_.harvest(n, node, mine ? minePower(tool) : 1, now);
-    if (amount <= 0) return;
+    const bool there = resourceField_.available(node, now);
+    const int amount = resourceField_.harvest(n, def, node, mine ? minePower(tool) : 1, now);
+    if (!there) return;
     resourcesDirty_ = true;
-    const int added = addItem(client.inventory, resourceItem(n.kind), amount);
+    const int added = addItem(client.inventory, def.item, amount);
     if (added > 0) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
@@ -72,10 +73,10 @@ void Server::handleGather(Client& client, int node, bool mine, double now) {
 }
 
 void Server::handleCraft(Client& client, int index) {
-    const auto list = recipes();
-    if (!has(kFeatureCrafting) || index < 0 || (size_t)index >= list.size() || client.life.health <= 0) return;
-    const Recipe& recipe = list[(size_t)index];
-    if (recipe.workbench && !nearStation(structureViews(), structureDefs_, client.state.feet, kWorkbenchStation)) return;
+    if (index < 0 || (size_t)index >= recipes_.size() || client.life.health <= 0) return;
+    const Recipe& recipe = recipes_[(size_t)index];
+    if (!findItem(recipe.result)) return; // (its result is no item of the project)
+    if (!recipe.station.empty() && !nearStation(structureViews(), structureDefs_, client.state.feet, recipe.station)) return;
     if (!craft(client.inventory, recipe)) return;
     ++client.inventoryRevision;
     ++client.inventoryGrants;
@@ -127,14 +128,12 @@ void Server::loadDefense() {
     if (!blockBoxes_.empty() || !pickups_.empty())
         serverLog("Map: {} blocks, {} pickups{}", blockBoxes_.size(), pickups_.size(),
                   sideRules() ? " - play style side view" : "");
-    // Gathering spots only where the project has gathering (the clients decide the same way: Game::loadResources)
-    resources_.clear();
-    if (has(kFeatureGathering))
-        resources_ = generateResources(world_, scene_ ? scene_->resources(world_.terrain()) : std::vector<ResourceNode>{});
+    // Gathering spots: what the templates of the project say (the clients compute the same: Game::loadResources)
+    resources_ = generateResources(world_, gatherDefs_, scene_ ? scene_->resources(world_.terrain()) : std::vector<PlacedGather>{});
     resourceField_.reset(resources_.size());
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
-    if (has(kFeatureGathering)) serverLog("Match: {} gathering spots", resources_.size());
+    if (!resources_.empty()) serverLog("Match: {} gathering spots", resources_.size());
     const DefenseRecord record = store_.loadDefense();
     defense_ = DefenseState{};
     start_ = record.hasStart ? Vec3{record.startX, 0, record.startZ} : defaultStart(world_);
@@ -390,7 +389,7 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
         defenseDirty_ = true;
         serverLog("{} summons ten enemies (debug)", client.name);
     } else if (what == 4) { // resources for trying things out
-        for (ItemId item : {kItemWood, kItemStone, kItemIronOre, kItemGold}) addItem(client.inventory, item, 50);
+        for (ItemId item : items().pouch) addItem(client.inventory, item, 50); // (of every resource of the project)
         ++client.inventoryRevision;
         ++client.inventoryGrants;
         serverLog("{} gets resources (debug)", client.name);

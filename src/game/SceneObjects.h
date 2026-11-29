@@ -34,8 +34,10 @@ struct SceneParts {
 
 // Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
 // pieces, structures and enemy village then come from there (changing state) and are left out here
+// gatherDefs: the templates of the gathering spots of the project (their look); without them a placed spot is drawn
+// as branches, or as an older scene names it
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match = false, SceneParts* parts = nullptr);
+                       bool match = false, SceneParts* parts = nullptr, std::span<const GatherDef> gatherDefs = {});
 
 // Live objects of a match (scene/LiveObjects.h: what the logic moves, turns and hides): their blocks, shapes and
 // fallback models as they stand right now – every frame, because they move. The fixed mesh leaves them out

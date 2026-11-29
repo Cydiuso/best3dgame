@@ -14,7 +14,7 @@ camera "Verfolger"
 hud "Hud"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Rennen"
-# What the match takes from inside the engine (gathering crafting): none
+# (older versions of the engine brought systems a project named here: none)
 features
 phase "Wahl" prepare
 phase "Start" prepare
