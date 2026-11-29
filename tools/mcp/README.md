@@ -33,7 +33,7 @@ The MCP server looks for the game server on 127.0.0.1, ports 8172–8191 (fixed:
 |---|---|
 | `wait_for_ai_message` | waits for `/ki` requests (with player, `player_id`, position, view direction) |
 | `chat_reply` | answer into the chat (`done: false` keeps "KI überlegt" showing) |
-| `game_state` | mode, time of day, players; defense: phase, round, nexus, enemies |
+| `game_state` | mode, time of day, players; match: phase, nexus, enemies (the round: `server_command logic`) |
 | `spawn_enemies` | defense: forest creatures in front of a player (count, distance) |
 | `kill_all_enemies` | defeat all forest creatures or the NPC |
 | `restart_level` | defense from the start or all players back to the camp |

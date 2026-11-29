@@ -369,13 +369,7 @@ void Server::loadDefense() {
             if (logicScopes_[index].object >= 0) continue;
             for (const LogicProgram::Variable& v : vm.program().variables) {
                 const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
-                if (it != record.variables.end()) {
-                    if (v.saved) vm.setValue(v, it->second);
-                } else if (v.show == LogicVariable::Show::Round) { // save state from earlier: only the display was in it
-                    vm.setValue(v, record.round);
-                } else if (v.show == LogicVariable::Show::Rounds) {
-                    vm.setValue(v, record.rounds > 0 ? record.rounds : roundCount(world_.settings()));
-                }
+                if (it != record.variables.end() && v.saved) vm.setValue(v, it->second);
             }
         }
         defense_.nexusHealth = (uint16_t)std::clamp(record.nexusHealth, 0, kNexusHealth);
@@ -389,13 +383,11 @@ void Server::loadDefense() {
                               : record.phase == DefensePhase::Prepare             ? prepareSeconds(world_.settings())
                                                                                    : -1.0f;
         enterPhase(phase, seconds, false);
-        syncShownVariables();
     }
     defenseDirty_ = true;
     if (has(kFeatureNexus))
-        serverLog("Match: {}, round {} of {}, nexus at ({:.0f}, {:.0f}) with {} health",
-                  project_.mode.phases[(size_t)phaseIndex_].name, defense_.round, defense_.rounds, defense_.nexusX,
-                  defense_.nexusZ, defense_.nexusHealth);
+        serverLog("Match: {}, nexus at ({:.0f}, {:.0f}) with {} health", project_.mode.phases[(size_t)phaseIndex_].name,
+                  defense_.nexusX, defense_.nexusZ, defense_.nexusHealth);
     else
         serverLog("Match: {}, start at ({:.0f}, {:.0f})", project_.mode.phases[(size_t)phaseIndex_].name, defense_.nexusX,
                   defense_.nexusZ);
@@ -407,8 +399,6 @@ void Server::saveDefense() {
         .phase = resume.kind,
         .phaseName = resume.name,
         .phaseSeconds = resumeSeconds_,
-        .round = defense_.round,
-        .rounds = defense_.rounds,
         .nexusAllowed = nexusAllowed_ ? 1 : 0,
         .nexusHealth = defense_.nexusHealth,
         .hasNexus = true,
@@ -459,22 +449,7 @@ void Server::resetDefense(double now) {
     runLogic(now);
     defenseDirty_ = true;
     saveDefense();
-    serverLog("Match: new match{}", has(kFeatureRounds) ? std::format(", {} rounds", defense_.rounds) : std::string());
-}
-
-int Server::readyCount() const {
-    return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.connected() && c.ready; });
-}
-
-void Server::handleVote(Client& client, bool ready) {
-    if (!has(kFeatureVote)) return;
-    if (defense_.phase != DefensePhase::Setup && defense_.phase != DefensePhase::Prepare) return;
-    if (client.ready == ready) return;
-    // With beds: set one up first (the client shows the hint)
-    if (ready && has(kFeatureBeds) && !beds_.contains(client.key)) return;
-    client.ready = ready;
-    defenseDirty_ = true;
-    serverLog("{} is {} ({} of {})", client.name, ready ? "ready" : "no longer ready", readyCount(), activeCount());
+    serverLog("Match: new match");
 }
 
 void Server::handleDebugDefense(Client& client, int what, double now) {
@@ -1115,14 +1090,8 @@ void Server::finishStrike(Monster& m, double now) {
 
 void Server::updateDefense(double now) {
     if (activeCount() == 0) return; // nobody there: the match rests (enemies do not attack an empty nexus)
-    defense_.voters = (uint8_t)activeCount();
-    defense_.ready = (uint8_t)readyCount();
-    // Nothing decides by itself here anymore: the building blocks report what happened, the project's rules follow from
-    // it (ServerLogic.cpp). Per tick this costs a few comparisons, logic only runs on an event.
-    const bool voting = defense_.phase == DefensePhase::Setup || defense_.phase == DefensePhase::Prepare;
-    const bool allReady = voting && defense_.voters > 0 && defense_.ready >= defense_.voters;
-    if (allReady && !allReady_) fireLogic(LogicEvent::AllReady);
-    allReady_ = allReady;
+    // Nothing decides by itself here: the building blocks report what happened, the project's rules follow from it
+    // (ServerLogic.cpp). Per tick this costs a few comparisons, logic only runs on an event.
     if (defense_.secondsLeft > 0) defense_.secondsLeft = std::max(0.0f, defense_.secondsLeft - kTickDt);
     if (defense_.secondsLeft == 0 && !timeUpFired_) {
         timeUpFired_ = true;
@@ -1165,8 +1134,6 @@ void Server::updateDefense(double now) {
 
 void Server::sendDefense() {
     defenseDirty_ = false;
-    defense_.voters = (uint8_t)activeCount();
-    defense_.ready = (uint8_t)readyCount();
     sendToAll(DefenseMsg{defense_, bedViews()});
 }
 

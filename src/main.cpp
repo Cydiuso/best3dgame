@@ -50,10 +50,11 @@
 //   --run-npcs            let the NPC run at the start (otherwise it stands still; like F9)
 //   --walk                walk stubbornly straight ahead (collision tests)
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
-//   --defense             create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
-//   --defense        create new worlds (--world, --host) in the defense game mode; --ready votes "ready" right
-//                         away (tests: the attack begins immediately), --debug-defense N sends the debug command N
-//                         once (1 next phase, 2 defeat all enemies, 3 restart the match); --gather picks up all
+//                         the example "Verteidigung"
+//   --defense             create new worlds (--world, --host) in the defense game mode; --ready sets up the own bed
+//                         and taps the first action of the character once (the example "Verteidigung": the vote
+//                         "Bereit" – alone the attack begins immediately), --debug-defense N sends the debug command N
+//                         once (1 as if the time of the phase were up, 2 defeat all enemies, 3 restart the match); --gather picks up all
 //                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --build N
 //                         places building piece N (0 floor .. 5 workbench) in front of the figure; --debug-defense 4
 //                         gives resources; --rest lies down in the own bed as soon as it is within reach (with

@@ -205,18 +205,21 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
         project_.mode.phases.push_back({trf("Phase {}", project_.mode.phases.size() + 1), DefensePhase::Prepare});
         projectChanged();
     }
-    y += rowH + 3 * gap;
-
-    // Building blocks of the built-in game (rules/PlayStyle.h MatchFeature): what the project does not tick does not
-    // exist in its matches – an empty project has none and is only its runes
-    overlay_->text(x, y, tr("Building blocks"), th().accent, S, true, FontStyle::Bold);
+    y += rowH;
+    // What is left of the defense inside the engine (rules/PlayStyle.h MatchFeature): no part of a project – the list
+    // only shows in one that still uses something of it (a copy of the example "Verteidigung", an older project), and
+    // what is switched off there is gone from the list
+    if (project_.features == 0) return y;
+    y += 3 * gap;
+    overlay_->text(x, y, tr("Still inside the engine"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     y += wrappedText(*overlay_, x, y, w,
-                     tr("Systems of the built-in game the matches of the project have. Without one its keys do nothing, "
-                        "nothing of it is drawn and the server ignores it - build what you need from runes instead."),
+                     tr("Systems of the defense that are not runes yet. This project uses them; a new project has none. "
+                        "Switched off, one is gone for good."),
                      th().textDim, S * 0.9f) + gap;
     for (const MatchFeatureDef& def : matchFeatures()) {
         const bool on = (project_.features & def.bit) != 0;
+        if (!on) continue;
         if (ui_->checkbox(tr(def.name), on, x, y, w, rowH)) {
             project_.features = (uint8_t)(on ? project_.features & ~def.bit : project_.features | def.bit);
             projectChanged();

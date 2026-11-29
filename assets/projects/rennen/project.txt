@@ -14,7 +14,7 @@ camera "Verfolger"
 hud "Hud"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Rennen"
-# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds): none
+# What the match takes from inside the engine (nexus beds gathering building crafting): none
 features
 phase "Wahl" prepare
 phase "Start" prepare

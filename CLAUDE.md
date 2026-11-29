@@ -60,13 +60,20 @@ multilingual: the English text stands in the source and is the key, every furthe
    past ~1000–1500 lines – then split it by topic. No files for a single small function, no header for one struct.
    Every file says at its top what it holds.
 11. **A project stands on its own; an example is only a project.** Nothing of a genre goes into the engine – only
-   building blocks any project can use (nodes, values of characters and cameras, assets, the building blocks of the
-   built-in game below). Every built-in example must be something a user could rebuild by hand in the editor from an
-   empty project: its project.txt, runes, templates and map, nothing else – if an example needs something the editor
-   cannot make or a rune cannot say, that is a missing building block, not a reason for special code. Never put an
-   example in place of a project (missing, broken, rune with errors): the project runs with what works and the
-   players are told (Server::projectProblems_). What the rules of a match may want to do gets a node (rule 8 gives it
-   to the server API too: the API is for tools and the AI, runes are how a project uses it).
+   building blocks any project can use (nodes, values of characters and cameras, HUD runes, assets, templates). Every
+   built-in example must be something a user could rebuild by hand in the editor from an empty project: its
+   project.txt, runes, templates and map, nothing else – if an example needs something the editor cannot make or a
+   rune cannot say, that is a missing building block, not a reason for special code, and never a switch in the
+   engine that turns a genre on. Never put an example in place of a project (missing, broken, rune with errors): the
+   project runs with what works and the players are told (Server::projectProblems_). What the rules of a match may
+   want to do gets a node (rule 8 gives it to the server API too: the API is for tools and the AI, runes are how a
+   project uses it).
+   **The defense is being moved out of the engine** (it used to be the engine), in four steps; after each the example
+   "Verteidigung" plays as before. Done: (1) rounds, the "ready" vote and what a phase tells the players are runes of
+   that project (its runes GameMode and Hud, the action "Bereit" of its character). Open: (2) the nexus -> an object
+   with health that enemies can attack; (3) beds and building pieces -> objects players place from templates of the
+   project; (4) items, recipes and gathering spots -> data of the project. Until then what is left is listed in
+   rules/PlayStyle.h MatchFeature – add nothing to it, and build nothing new on it.
 
 ## Building and testing
 
@@ -129,9 +136,10 @@ $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --
 # Collision: fell tree 501, a second player walks towards the trunk (gets stuck at the crown at z ≈ -6.3)
 $B/best3dgame --connect 127.0.0.1:27999 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --frames 1500 &
 sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk --frames 700
-# Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready votes "ready" right away (the attack
-# begins), --debug-defense 1|2|3 (next phase, defeat all enemies, restart the match); the output at the end names
-# phase, round, nexus, gold/wood/stone/ore and every forest creature. --gather picks up everything within reach,
+# Defense (docs/CONCEPT.md): --defense creates new worlds in this mode, --ready sets up the own bed and taps the first
+# action of the character once (in the example "Verteidigung" that is "Bereit", the vote: alone the attack begins),
+# --debug-defense 1|2|3 (as if the time of the phase were up, defeat all enemies, restart the match); the output at
+# the end names phase, nexus, gold/wood/stone/ore and every forest creature (round and vote: `logic`, its variables). --gather picks up everything within reach,
 # --craft N crafts recipe N (collect over several runs with --key), --build N places building piece N in front of the
 # figure, --debug-defense 4 gives resources (also debug panel F2). Build and walk against it:
 # --debug-defense 4 --build 1 --pos 10 -55 --view 0 -5 --walk
@@ -252,7 +260,7 @@ of its own; a test run with `--screenshot F` also writes its picture as `F.windo
 RUNE"), `dock-tab` (the first tab window back into the main window), `tab-menu` (the right click menu of the active
 tab), `project
 NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
-rune GameMode of the example from 82),
+rune GameMode of the example from 143),
 `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
 nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `select-nodes NO [NO ...]`, `copy-nodes`, `cut-nodes`, `duplicate-nodes`,
@@ -278,8 +286,8 @@ live object, list "Used in runes": like a click on entry N – opens the rune at
 attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`), `map SCENE` (map of the project, `-` = valley from
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
-`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (a building block of the built-in game: nexus,
-beds, vote, gathering, building, crafting, rounds), `save-project`. The output names at the end the runes of every match, the
+`rule KEY VALUE` (a rule of the project's character), `feature KEY 0|1` (what is left of the defense inside the engine: nexus,
+beds, gathering, building, crafting), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
@@ -295,9 +303,10 @@ error (that rune does not run, the rest of the project does; every player who jo
 ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
 problems, variables, effort) and `variable NAME VALUE`.
 
-An empty project (nothing of the built-in game – no nexus, beds, vote, gathering, building, crafting, rounds; test that
-a project stands on its own): the editor's `new-project NAME` writes it; played, the picture shows only health, bag
-and minimap, the server names "building blocks: none" and ignores bed, vote, building, gathering and crafting, and
+An empty project (nothing of the defense that is still inside the engine – no nexus, beds, gathering, building,
+crafting; test that a project stands on its own): the editor's `new-project NAME` writes it; played, the picture shows
+only health, bag and minimap, the server names "defense systems of the engine: none" and ignores bed, building,
+gathering and crafting, and
 enemies (`B3DAI 1 spawn 2 0 12`, then `monsters`) guard the place they appear at. A project that is missing or has a
 rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
 ```sh
@@ -729,18 +738,27 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "character PATH", "camera PATH"), Scene::character/camera that of a map; Project::playStyles builds the
                table of the match (PlayStyles: [0] = the default, then every rune of the kind). Older projects with
                "play side" become the runes "Character" and "SideCamera" when loading (migratePlayStyle).
-               Building blocks of the built-in game (rules/PlayStyle.h MatchFeature, Project::features, project.txt
-               "features KEY ..."; page "Project" of the editor: "Building blocks"): nexus (enemies march to it and
-               hurt it, players start around it, its bar in the HUD; without it every enemy guards the place it
-               appeared at – Monster::home – until an order says otherwise, and no flow field is built), beds, vote
-               ("ready", event "All players are ready"), gathering (gathering spots are only generated with it),
-               building (players place pieces; those of the map stand either way), crafting, rounds (the header of
-               the built-in HUD and its notices). A project has only what it names: without one the server ignores
-               its actions (Server::has), the client does nothing on its keys and draws nothing of it (Game::has; it
-               knows them from the content: PlayStyles::features). A project file without the line (older projects)
-               has all of them; Project::empty has none – the example "Verteidigung" is all seven plus its runes,
-               "Sprunglauf" only the nexus (its goal), "Runen" and "Rennen" none. A match always is in one of its
-               phases: a new match enters the first before "New match begins" runs.
+               What is left of the defense inside the engine (rules/PlayStyle.h MatchFeature, Project::features,
+               project.txt "features KEY ..."; see project rule 11 – a list that only shrinks): nexus (enemies march
+               to it and hurt it, players start around it; without it every enemy guards the place it appeared at –
+               Monster::home – until an order says otherwise, and no flow field is built), beds, gathering (gathering
+               spots are only generated with it), building (players place pieces; those of the map stand either way),
+               crafting. A project has only what it names: without one the server ignores its actions (Server::has),
+               the client does nothing on its keys and draws nothing of it (Game::has; it knows them from the
+               content: PlayStyles::features). A project file without the line (older projects) has all of them;
+               Project::empty has none, and the editor shows the list only in a project that uses one ("Still inside
+               the engine"). "Verteidigung" names all five, "Sprunglauf" only the nexus (its goal), "Runen" and
+               "Rennen" none. A match always is in one of its phases: a new match enters the first before "New match
+               begins" runs.
+               Rounds and the vote are no engine code: the example "Verteidigung" counts its rounds in variables of
+               its rune GameMode shown "for a HUD rune" (Runde, Runden, Phase, Bereite, Spieler), the vote is the
+               action "Bereit" (V) of its character "Verteidiger" – the rules flip the value "Bereit" of the player
+               and trigger the custom event "Alle bereit" when all have it (checked on the key, once per second while
+               the vote runs, when a player joins) –, the messages of the phases are "Message to everyone", and its
+               HUD rune "Hud" draws the box at the top (round, phase, clock, vote, bar of the nexus), victory and
+               defeat. tools/defense_rules.py writes the rune Hud and the lower part of GameMode (nodes from 83; the
+               upper part is written by hand – the test recipes name its nodes 18, 26, 36). The server API `phase`
+               and the debug panel act as if the time of the phase were up (Aufbau has a rule for it).
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,
@@ -892,7 +910,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
                floor/dirt exactly where grass is missing),
                RemotePlayers (interpolation; vehicles moved on to the present), DefenseView (defense: match and forest creatures from the server,
-               interpolated, animation; HUD drawDefenseHud, V votes ready), resource pouch (Inventory::materials without
+               interpolated, animation; drawDefenseHud: only what the bed offers, health bars of enemies and damaged
+               building pieces – round, phase and nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route wood, stone, ore, gold there; bottom right
                drawMaterials), action bar of the defense (drawActionBar, icons drawActionIcon), minimap (GameUi
                drawMinimap: north up, option "Minimap turns with you"; players, forest creatures, nexus, bed, village,
@@ -904,8 +923,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Game::updateVehicles together with effects/VehicleEffects),
                ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
                HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
-               positions in units of the interface from an anchor 1..9 as on the number pad; values of the rules by
-               name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
+               positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
+               numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{key NAME}" = what the player presses for
+               the action NAME of their character, Bindings::actionLabel); values of the rules by name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;

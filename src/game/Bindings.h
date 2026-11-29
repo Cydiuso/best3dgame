@@ -25,7 +25,7 @@ class Input;
 enum class Command : uint8_t {
     Forward, Back, Left, Right, Jump, Sprint,
     Attack, Use, Character, Players, Hotbar1, Hotbar2, Hotbar3, Hotbar4, Hotbar5, Hotbar6,
-    Build, BuildNext, BuildTurn, BuildRemove, Bed, Nexus, Ready,
+    Build, BuildNext, BuildTurn, BuildRemove, Bed, Nexus,
     Count
 };
 enum class BindSection : uint8_t { Movement, Actions, QuickBar, Defense, Character, Count };
@@ -51,6 +51,7 @@ public:
     bool actionHeld(size_t index) const; // action of the character played (index in CharacterStyle::actions)
     // What to press for it, to name in a hint: the key – or the button, while the gamepad is what the player uses
     std::string label(Command command) const;
+    std::string actionLabel(size_t index) const; // the same for an action of the character played
     // Call once per frame before asking (edges of what the touch controls hold)
     void newFrame();
     // Touch controls (phone): hold a command as if its key was down
@@ -76,6 +77,7 @@ public:
 
 private:
     void rebuild(); // rows_ from the commands, the actions and what is saved
+    std::string rowLabel(size_t index) const;
     bool down(const Row& row) const;
 
     const Input*                         input_;

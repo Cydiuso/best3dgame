@@ -1,8 +1,13 @@
 # best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
 # The rules of the game mode; project.txt names this rune, so every match of the project runs it
 rune 1
-variable "Runde" number 1 saved show=round
-variable "Runden" number 10 saved show=rounds
+# Shown "for a HUD rune": the rune Hud draws round, phase and the vote from them
+variable "Runde" number 1 saved show=hud
+variable "Runden" number 10 saved show=hud
+variable "Phase" number 0 saved show=hud
+variable "Bereite" number 0 show=hud
+variable "Spieler" number 1 show=hud
+variable "Zahl" number 0
 
 # --- New match: start values, first phase without a time limit ---
 node 1 event.match_start 40 40
@@ -27,8 +32,9 @@ flow 7 "out" 8
 flow 8 "out" 9
 flow 9 "out" 10
 
-# --- Attack begins: everyone ready or preparation time up ---
-node 11 event.all_ready 40 290
+# --- Attack begins: everyone ready (the custom event of the vote below) or the time of the phase is up ---
+node 11 event.custom 40 290
+value 11 "name" "Alle bereit"
 node 12 match.set_phase 320 320
 value 12 "phase" "Angriff"
 value 12 "duration" 600
@@ -36,6 +42,10 @@ node 13 event.phase_time_up 40 370
 value 13 "phase" "Vorbereitung"
 flow 11 "out" 12
 flow 13 "out" 12
+# (Aufbau has no time limit: only the server API "phase" and the debug panel report its time as up)
+node 82 event.phase_time_up 40 450
+value 82 "phase" "Aufbau"
+flow 82 "out" 12
 
 # --- Phase attack: place the village, wave by round, difficulty and number of players ---
 node 14 event.phase_begin 40 520
@@ -222,3 +232,180 @@ value 81 "name" "shake"
 flow 79 "out" 80
 flow 80 "loop" 81
 data 80 "player" 81 "player"
+
+# === From here on written by tools/defense_rules.py (the nodes above are written by hand) ===
+# --- Voting runs in the phases Aufbau and Vorbereitung (asked by the rules below) ---
+node 83 match.phase 40 3000
+node 84 match.phase_is 310 3000
+value 84 "is" "Aufbau"
+data 83 "phase" 84 "phase"
+node 85 match.phase_is 310 3110
+value 85 "is" "Vorbereitung"
+data 83 "phase" 85 "phase"
+node 86 compare.or 580 3000
+data 84 "result" 86 "a"
+data 85 "result" 86 "b"
+
+# --- A phase begins: its number for the HUD rune, a message to everyone, the vote starts anew or ends ---
+node 87 event.phase_begin 40 3330
+value 87 "phase" "Aufbau"
+node 88 variable.set 310 3330 "Phase"
+value 88 "value" 0
+node 89 match.announce 580 3330
+value 89 "text" "Aufbau: Bett aufstellen, sammeln und bauen - dann abstimmen. {} Runden."
+node 90 variable.get 580 3440 "Runden"
+data 90 "value" 89 "number"
+flow 87 "out" 88
+flow 88 "out" 89
+node 91 flow.trigger 850 3330
+value 91 "name" "Abstimmung beginnt"
+flow 89 "out" 91
+node 92 event.phase_begin 40 3550
+value 92 "phase" "Vorbereitung"
+node 93 variable.set 310 3550 "Phase"
+value 93 "value" 1
+node 94 match.announce 580 3550
+value 94 "text" "Geschafft! Alle sind geheilt - Vorbereitung auf Runde {}."
+node 95 variable.get 580 3660 "Runde"
+data 95 "value" 94 "number"
+flow 92 "out" 93
+flow 93 "out" 94
+node 96 flow.trigger 850 3550
+value 96 "name" "Abstimmung beginnt"
+flow 94 "out" 96
+node 97 event.phase_begin 40 3770
+value 97 "phase" "Angriff"
+node 98 variable.set 310 3770 "Phase"
+value 98 "value" 2
+node 99 match.announce 580 3770
+value 99 "text" "Runde {}: Der Angriff beginnt!"
+node 100 variable.get 580 3880 "Runde"
+data 100 "value" 99 "number"
+flow 97 "out" 98
+flow 98 "out" 99
+node 101 flow.stop_timer 850 3770
+value 101 "name" "Bereit"
+flow 99 "out" 101
+node 102 event.phase_begin 40 3990
+value 102 "phase" "Gewonnen"
+node 103 variable.set 310 3990 "Phase"
+value 103 "value" 3
+node 104 match.announce 580 3990
+value 104 "text" "Gewonnen! Der Nexus hat alle {} Runden überstanden."
+node 105 variable.get 580 4100 "Runden"
+data 105 "value" 104 "number"
+flow 102 "out" 103
+flow 103 "out" 104
+node 106 flow.stop_timer 850 3990
+value 106 "name" "Bereit"
+flow 104 "out" 106
+node 107 event.phase_begin 40 4210
+value 107 "phase" "Verloren"
+node 108 variable.set 310 4210 "Phase"
+value 108 "value" 4
+node 109 match.announce 580 4210
+value 109 "text" "Verloren - der Nexus ist in Runde {} gefallen."
+node 110 variable.get 580 4320 "Runde"
+data 110 "value" 109 "number"
+flow 107 "out" 108
+flow 108 "out" 109
+node 111 flow.stop_timer 850 4210
+value 111 "name" "Bereit"
+flow 109 "out" 111
+
+# --- The vote begins: nobody is ready yet; once per second the rules look who is (players may leave) ---
+node 112 event.custom 40 4430
+value 112 "name" "Abstimmung beginnt"
+node 113 flow.for_each_player 310 4430
+flow 112 "out" 113
+node 114 player.set_value 580 4430
+value 114 "name" "Bereit"
+value 114 "value" 0
+data 113 "player" 114 "player"
+flow 113 "loop" 114
+node 115 flow.start_timer 580 4540
+value 115 "name" "Bereit"
+value 115 "seconds" 1
+value 115 "repeat" 1
+flow 113 "done" 115
+node 116 flow.trigger 850 4540
+value 116 "name" "Bereit prüfen"
+flow 115 "out" 116
+
+# --- A player presses the action "Bereit" of the character: ready, or no longer ---
+node 117 event.player_action 40 4760
+value 117 "name" "Bereit"
+node 118 flow.branch 310 4760
+data 86 "result" 118 "condition"
+flow 117 "out" 118
+node 119 player.value 310 4870
+value 119 "name" "Bereit"
+data 117 "player" 119 "player"
+node 120 math.sub 580 4870
+value 120 "a" 1
+data 119 "value" 120 "b"
+node 121 player.set_value 580 4760
+value 121 "name" "Bereit"
+data 117 "player" 121 "player"
+data 120 "result" 121 "value"
+flow 118 "true" 121
+node 122 flow.trigger 850 4760
+value 122 "name" "Bereit prüfen"
+flow 121 "out" 122
+
+# --- Who is ready? The HUD rune shows the count; all of them: the custom event "Alle bereit" (the attack begins) ---
+node 123 event.custom 40 5090
+value 123 "name" "Bereit prüfen"
+node 124 variable.set 310 5090 "Zahl"
+value 124 "value" 0
+node 125 flow.for_each_player 580 5090
+flow 123 "out" 124
+flow 124 "out" 125
+node 126 player.value 580 5200
+value 126 "name" "Bereit"
+data 125 "player" 126 "player"
+node 127 variable.change 850 5090 "Zahl"
+data 126 "value" 127 "by"
+flow 125 "loop" 127
+node 128 variable.get 850 5310 "Zahl"
+node 129 player.count 850 5420
+node 130 variable.set 1120 5200 "Bereite"
+data 128 "value" 130 "value"
+flow 125 "done" 130
+node 131 variable.set 1390 5200 "Spieler"
+data 129 "count" 131 "value"
+flow 130 "out" 131
+node 132 compare.greater_equal 1120 5310
+data 128 "value" 132 "a"
+data 129 "count" 132 "b"
+node 133 compare.greater 1120 5420
+value 133 "b" 0
+data 129 "count" 133 "a"
+node 134 compare.and 1390 5310
+data 132 "result" 134 "a"
+data 133 "result" 134 "b"
+node 135 compare.and 1660 5310
+data 134 "result" 135 "a"
+data 86 "result" 135 "b"
+node 136 flow.branch 1660 5200
+data 135 "result" 136 "condition"
+flow 131 "out" 136
+node 137 flow.trigger 1930 5200
+value 137 "name" "Alle bereit"
+flow 136 "true" 137
+
+# --- Once per second while the vote runs, and when a player joins ---
+node 138 event.timer 40 5640
+value 138 "name" "Bereit"
+node 139 flow.trigger 310 5640
+value 139 "name" "Bereit prüfen"
+flow 138 "out" 139
+node 140 event.player_joined 40 5750
+node 141 flow.branch 310 5750
+data 86 "result" 141 "condition"
+flow 140 "out" 141
+node 142 flow.start_timer 580 5750
+value 142 "name" "Bereit"
+value 142 "seconds" 1
+value 142 "repeat" 1
+flow 141 "true" 142

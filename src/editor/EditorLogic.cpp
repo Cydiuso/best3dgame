@@ -264,7 +264,7 @@ void Editor::logProjectSummary() const {
     }
     std::string projectRunes;
     for (const std::string& path : project_.projectRunes) projectRunes += std::format("{}\"{}\"", projectRunes.empty() ? "" : ", ", path);
-    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}, building blocks: {}{}",
+    logInfo("Project \"{}\": game mode \"{}\" with {} phases, runes of every match: {}, defense systems of the engine: {}{}",
             project_.name, project_.mode.name, project_.mode.phases.size(),
             projectRunes.empty() ? std::string("none") : projectRunes,
             project_.features ? featuresText(project_.features) : std::string("none"),
@@ -321,9 +321,9 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
-    } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a building block of the built-in game on or off
+    } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a system of the defense still inside the engine
         const uint8_t bit = parseFeatures(std::span(w).subspan(1, 1));
-        if (!bit) logInfo("Script: no building block \"{}\" (nexus, beds, vote, gathering, building, crafting, rounds)", w[1]);
+        if (!bit) logInfo("Script: no \"{}\" (nexus, beds, gathering, building, crafting)", w[1]);
         project_.features = (uint8_t)(w[2] != "0" ? project_.features | bit : project_.features & ~bit);
         projectChanged();
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
@@ -1045,10 +1045,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        static const char* kShow[] = {trKey("not shown"), trKey("as the round"), trKey("as the number of rounds"),
-                                      trKey("for a HUD rune")};
-        if (const int step = ui_->choice(tr("In the HUD"), tr(kShow[(int)v.show]), x, y, w, rowH, (int)v.show, 4)) {
-            v.show = (LogicVariable::Show)std::clamp((int)v.show + step, 0, 3);
+        if (ui_->checkbox(tr("For a HUD rune"), v.show == LogicVariable::Show::Hud, x, y, w, rowH)) {
+            v.show = v.show == LogicVariable::Show::Hud ? LogicVariable::Show::None : LogicVariable::Show::Hud;
             projectChanged();
         }
         y += rowH + 2 * gap;

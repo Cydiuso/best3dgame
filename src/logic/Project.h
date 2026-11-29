@@ -35,11 +35,11 @@
 // used to be hard-coded in C++ (docs/CONCEPT.md) as a graph. If a project of the same name lies in the user's folder,
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
-// Status: a project has exactly one game mode (its phases). Which systems of the built-in game it has – nexus, beds,
-// ready vote, gathering, building, crafting, rounds – it says itself (Project::features, rules/PlayStyle.h
-// MatchFeature); an empty project (Project::empty) has none: everything it is comes from its runes. No project is ever
-// replaced by an example: one that is missing or broken runs as an empty one and says so (Project::problem), a rune
-// with errors does not run. More building blocks and base types come as nodes or templates.
+// Status: a project has exactly one game mode (its phases). The defense used to be the engine and is being moved out
+// into what any project builds from; what is still C++ – nexus, beds, gathering, building, crafting – a project names
+// if its matches have it (Project::features, rules/PlayStyle.h MatchFeature). An empty project (Project::empty) has
+// none: everything it is comes from its runes. No project is ever replaced by an example: one that is missing or
+// broken runs as an empty one and says so (Project::problem), a rune with errors does not run.
 // --- Templates ---
 // A property the base type knows (the engine uses it); every template can have custom properties in addition – only the
 // logic reads those (node "Eigenschaft der Vorlage")
@@ -171,7 +171,7 @@ struct Project {
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
     std::string                hudRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
-    // Building blocks of the built-in game the match has (MatchFeature bits; project.txt "features KEY ...")
+    // What the match still takes from inside the engine (MatchFeature bits; project.txt "features KEY ...")
     uint8_t                    features = kAllFeatures;
     // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
     // without values (core/Text.h trKey), empty = all is well. The server tells the players

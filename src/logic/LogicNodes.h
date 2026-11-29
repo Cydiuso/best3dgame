@@ -106,7 +106,6 @@ enum class LogicEvent : uint8_t {
     MatchStart,     // new match (new world or restarted)
     PhaseBegin,     // phase
     PhaseTimeUp,    // phase
-    AllReady,       // all players voted "ready"
     PlayerJoined,   // player
     PlayerDefeated, // player
     EnemyDefeated,  // enemy, player (who defeated it), template

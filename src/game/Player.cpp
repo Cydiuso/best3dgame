@@ -136,6 +136,7 @@ int Player::update(const Input& input, const Bindings& keys, const World& world,
         for (size_t a = 0; a < actionCount_ && a < 8; ++a) // the own keys of the character
             if (keys.actionHeld(a)) cmd.actions |= (uint8_t)(1u << a);
         if (testAction_ >= 0 && testAction_ < 8 && nextSequence_ % kTickRate < 3) cmd.actions |= (uint8_t)(1u << testAction_);
+        if (tapTicks_ > 0 && tapAction_ >= 0 && tapAction_ < 8 && tapTicks_-- > 0) cmd.actions |= (uint8_t)(1u << tapAction_);
         if (frozen_) cmd.buttons = cmd.actions = 0;
         previous_ = current_;
         simulatePlayer(current_, cmd, world, race_, obstacles());

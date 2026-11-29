@@ -29,6 +29,42 @@ void place(const HudGraph::Frame& f, double anchor, float x, float y, float w, f
 uint32_t withAlpha(uint32_t rgb, float alpha) {
     return rgb << 8 | (uint32_t)std::lround(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
 }
+
+// The text of "Draw text" with its placeholders filled in: "{}" and "{m:ss}" take the numbers in order (the first,
+// then the second), "{key NAME}" the key of the action NAME of the own character
+std::string filled(std::string_view pattern, const double numbers[2], const HudGraph::Frame& f) {
+    std::string out;
+    int used = 0;
+    for (size_t pos = 0; pos < pattern.size();) {
+        const size_t open = pattern.find('{', pos);
+        const size_t close = open == std::string_view::npos ? open : pattern.find('}', open);
+        if (close == std::string_view::npos) {
+            out += pattern.substr(pos);
+            break;
+        }
+        out += pattern.substr(pos, open - pos);
+        const std::string_view what = pattern.substr(open + 1, close - open - 1);
+        pos = close + 1;
+        if (what.empty() || what == "m:ss") {
+            const double value = numbers[std::min(used++, 1)];
+            const double shown = std::isfinite(value) ? value : 0.0;
+            if (what.empty()) {
+                out += numberText(std::round(shown * 10.0) / 10.0);
+            } else {
+                const long long seconds = (long long)std::ceil(std::clamp(shown, 0.0, 359999.0));
+                out += std::format("{}:{:02}", seconds / 60, seconds % 60);
+            }
+        } else if (what.starts_with("key ")) {
+            std::string key = "-";
+            for (size_t a = 0; a < f.actions.size() && a < f.actionKeys.size(); ++a)
+                if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
+            out += key;
+        } else { // not a placeholder: as written
+            out += pattern.substr(open, close - open + 1);
+        }
+    }
+    return out;
+}
 } // namespace
 
 void HudGraph::clear() {
@@ -119,18 +155,16 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
         out[0] = f.secondsLeft;
         out[1] = f.enemies;
         out[2] = f.nexus;
-        out[3] = f.round;
         break;
     case LogicFn::HudItemCount: out[0] = f.inventory && findItem((ItemId)in[0]) ? countItem(*f.inventory, (ItemId)in[0]) : 0; break;
     case LogicFn::HudScreen:
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
         break;
-    case LogicFn::HudText: { // text, number, x, y, anchor, size, color
+    case LogicFn::HudText: { // text, number, x, y, anchor, size, color, second number
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
-        std::string text = texts[(size_t)in[0]];
-        if (const size_t at = text.find("{}"); at != std::string::npos)
-            text = text.substr(0, at) + numberText(std::isfinite(in[1]) ? std::round(in[1] * 10.0) / 10.0 : 0.0) + text.substr(at + 2);
+        const double numbers[2] = {in[1], in[7]};
+        const std::string text = filled(texts[(size_t)in[0]], numbers, f);
         const float size = number(in[5], 0.4, 6.0) * f.scale;
         const float w = Overlay::textWidth(text, size, FontStyle::Bold), h = Overlay::lineHeight(size);
         float left, top;

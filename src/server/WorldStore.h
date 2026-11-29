@@ -41,8 +41,6 @@ struct DefenseRecord {
     static constexpr float kSecondsUnknown = -2.0f;
     std::string  phaseName;
     float        phaseSeconds = kSecondsUnknown;
-    int          round = 1;
-    int          rounds = 0;                  // rounds of the match (display), 0 = not saved
     int          nexusAllowed = -1;           // the nexus may be moved (logic): 0, 1, -1 = not saved
     // Saved variables of the logic (LogicVariable::saved)
     std::vector<std::pair<std::string, double>> variables;

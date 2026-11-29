@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Writes what the example project "Verteidigung" says about rounds and the vote (assets/projects/verteidigung/runes).
+
+None of it is code of the engine: the round, the vote "ready" and the messages of the phases are rules and a HUD
+like those of any project. The script writes
+
+  - the rune "Hud" (kind HUD, the built-in HUD stays on): the box at the top with round, phase, clock, vote and the
+    health of the nexus; victory and defeat large in the middle;
+  - the lower part of the rune "GameMode", after the line that names this script (the nodes above it are written by
+    hand and keep their numbers): what a phase tells the HUD and the players, and the vote – the action "Bereit" of
+    the character "Verteidiger" flips the value "Bereit" of a player; when all players have it the custom event
+    "Alle bereit" starts the attack.
+
+Both are graphs like any other and can be edited in the editor. Rebuild the program afterwards (the project is
+embedded).
+
+    python tools/defense_rules.py
+"""
+import os
+
+RUNES = os.path.join(os.path.dirname(__file__), "..", "assets", "projects", "verteidigung", "runes")
+MARK = "# === From here on written by tools/defense_rules.py (the nodes above are written by hand) ==="
+PHASES = ["Aufbau", "Vorbereitung", "Angriff", "Gewonnen", "Verloren"]   # the variable "Phase" counts them from 0
+COL, ROW = 270, 110
+
+lines, comments = [], []
+next_node = [1]
+
+
+def text(value):
+    return '"' + str(value) + '"'
+
+
+def node(what, at_x, at_y, /, variable=None, **values):
+    """A node with fixed values of its pins; returns its number."""
+    i = next_node[0]
+    next_node[0] += 1
+    lines.append(f"node {i} {what} {at_x} {at_y}" + (f" {text(variable)}" if variable else ""))
+    for pin, value in values.items():
+        lines.append(f"value {i} {text(pin)} {text(value) if isinstance(value, str) else value}")
+    return i
+
+
+def flow(a, b, out="out"):
+    lines.append(f"flow {a} {text(out)} {b}")
+    return b
+
+
+def data(a, out, b, pin):
+    lines.append(f"data {a} {text(out)} {b} {text(pin)}")
+
+
+def chain(*nodes):
+    for a, b in zip(nodes, nodes[1:]):
+        flow(a, b)
+    return nodes[-1]
+
+
+def frame(title, x, y, w, h, color):
+    comments.append(f"comment {len(comments) + 1} {x} {y} {w} {h} {color} {text(title)}")
+
+
+def section(title):
+    lines.append("")
+    lines.append(f"# --- {title} ---")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# GameMode: the part below the mark
+# ---------------------------------------------------------------------------------------------------------------------
+path = os.path.join(RUNES, "GameMode.rune")
+with open(path, encoding="utf-8") as f:
+    head = f.read()
+assert MARK in head, "GameMode.rune has lost the line that names this script"
+head = head[:head.index(MARK)]
+next_node[0] = 1 + max(int(line.split()[1]) for line in head.splitlines() if line.startswith("node "))
+first = next_node[0]
+Y = 3000  # below the rules written by hand
+
+# Whether players vote right now: in the phases Aufbau and Vorbereitung
+section("Voting runs in the phases Aufbau and Vorbereitung (asked by the rules below)")
+phase = node("match.phase", 40, Y)
+setup = node("match.phase_is", 40 + COL, Y, **{"is": "Aufbau"})
+data(phase, "phase", setup, "phase")
+prepare = node("match.phase_is", 40 + COL, Y + ROW, **{"is": "Vorbereitung"})
+data(phase, "phase", prepare, "phase")
+voting = node("compare.or", 40 + 2 * COL, Y)
+data(setup, "result", voting, "a")
+data(prepare, "result", voting, "b")
+
+# What a phase tells the HUD rune (variable "Phase") and the players (a line in the chat)
+section("A phase begins: its number for the HUD rune, a message to everyone, the vote starts anew or ends")
+y = Y + 3 * ROW
+SAY = {
+    "Aufbau": ("Aufbau: Bett aufstellen, sammeln und bauen - dann abstimmen. {} Runden.", "Runden"),
+    "Vorbereitung": ("Geschafft! Alle sind geheilt - Vorbereitung auf Runde {}.", "Runde"),
+    "Angriff": ("Runde {}: Der Angriff beginnt!", "Runde"),
+    "Gewonnen": ("Gewonnen! Der Nexus hat alle {} Runden überstanden.", "Runden"),
+    "Verloren": ("Verloren - der Nexus ist in Runde {} gefallen.", "Runde"),
+}
+for number, name in enumerate(PHASES):
+    begins = node("event.phase_begin", 40, y, phase=name)
+    remember = node("variable.set", 40 + COL, y, variable="Phase", value=number)
+    words, counted = SAY[name]
+    say = node("match.announce", 40 + 2 * COL, y, text=words)
+    data(node("variable.get", 40 + 2 * COL, y + ROW, variable=counted), "value", say, "number")
+    chain(begins, remember, say)
+    if number < 2:   # a phase in which the players vote
+        flow(say, node("flow.trigger", 40 + 3 * COL, y, name="Abstimmung beginnt"))
+    else:
+        flow(say, node("flow.stop_timer", 40 + 3 * COL, y, name="Bereit"))
+    y += 2 * ROW
+
+section("The vote begins: nobody is ready yet; once per second the rules look who is (players may leave)")
+begin = node("event.custom", 40, y, name="Abstimmung beginnt")
+each = node("flow.for_each_player", 40 + COL, y)
+flow(begin, each)
+clear = node("player.set_value", 40 + 2 * COL, y, name="Bereit", value=0)
+data(each, "player", clear, "player")
+flow(each, clear, "loop")
+timer = flow(each, node("flow.start_timer", 40 + 2 * COL, y + ROW, name="Bereit", seconds=1, repeat=1), "done")
+flow(timer, node("flow.trigger", 40 + 3 * COL, y + ROW, name="Bereit prüfen"))
+y += 3 * ROW
+
+section("A player presses the action \"Bereit\" of the character: ready, or no longer")
+pressed = node("event.player_action", 40, y, name="Bereit")
+allowed = node("flow.branch", 40 + COL, y)
+data(voting, "result", allowed, "condition")
+flow(pressed, allowed)
+before = node("player.value", 40 + COL, y + ROW, name="Bereit")
+data(pressed, "player", before, "player")
+flipped = node("math.sub", 40 + 2 * COL, y + ROW, a=1)
+data(before, "value", flipped, "b")
+flip = node("player.set_value", 40 + 2 * COL, y, name="Bereit")
+data(pressed, "player", flip, "player")
+data(flipped, "result", flip, "value")
+flow(allowed, flip, "true")
+flow(flip, node("flow.trigger", 40 + 3 * COL, y, name="Bereit prüfen"))
+y += 3 * ROW
+
+section("Who is ready? The HUD rune shows the count; all of them: the custom event \"Alle bereit\" (the attack begins)")
+check = node("event.custom", 40, y, name="Bereit prüfen")
+zero = node("variable.set", 40 + COL, y, variable="Zahl", value=0)
+each = node("flow.for_each_player", 40 + 2 * COL, y)
+chain(check, zero, each)
+own = node("player.value", 40 + 2 * COL, y + ROW, name="Bereit")
+data(each, "player", own, "player")
+add = node("variable.change", 40 + 3 * COL, y, variable="Zahl")
+data(own, "value", add, "by")
+flow(each, add, "loop")
+count = node("variable.get", 40 + 3 * COL, y + 2 * ROW, variable="Zahl")
+players = node("player.count", 40 + 3 * COL, y + 3 * ROW)
+show = node("variable.set", 40 + 4 * COL, y + ROW, variable="Bereite")
+data(count, "value", show, "value")
+flow(each, show, "done")
+show_players = node("variable.set", 40 + 5 * COL, y + ROW, variable="Spieler")
+data(players, "count", show_players, "value")
+flow(show, show_players)
+enough = node("compare.greater_equal", 40 + 4 * COL, y + 2 * ROW)
+data(count, "value", enough, "a")
+data(players, "count", enough, "b")
+anyone = node("compare.greater", 40 + 4 * COL, y + 3 * ROW, b=0)
+data(players, "count", anyone, "a")
+both = node("compare.and", 40 + 5 * COL, y + 2 * ROW)
+data(enough, "result", both, "a")
+data(anyone, "result", both, "b")
+now = node("compare.and", 40 + 6 * COL, y + 2 * ROW)   # ... and only while the vote runs
+data(both, "result", now, "a")
+data(voting, "result", now, "b")
+decide = node("flow.branch", 40 + 6 * COL, y + ROW)
+data(now, "result", decide, "condition")
+flow(show_players, decide)
+flow(decide, node("flow.trigger", 40 + 7 * COL, y + ROW, name="Alle bereit"), "true")
+y += 5 * ROW
+
+section("Once per second while the vote runs, and when a player joins")
+tick = node("event.timer", 40, y, name="Bereit")
+flow(tick, node("flow.trigger", 40 + COL, y, name="Bereit prüfen"))
+joined = node("event.player_joined", 40, y + ROW)
+during = node("flow.branch", 40 + COL, y + ROW)
+data(voting, "result", during, "condition")
+flow(joined, during)
+flow(during, node("flow.start_timer", 40 + 2 * COL, y + ROW, name="Bereit", seconds=1, repeat=1), "true")
+
+with open(path, "w", encoding="utf-8", newline="\n") as f:
+    f.write(head + MARK + "\n" + "\n".join(lines).lstrip("\n") + "\n")
+print(f"{path}: nodes {first}..{next_node[0] - 1} written")
+lines.clear()
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Hud: the box at the top (round, phase, clock, vote, nexus), victory and defeat in the middle
+# ---------------------------------------------------------------------------------------------------------------------
+next_node[0] = 1
+TEXT, DIM, GOLD, OK, BAD = "#E8E0D0", "#A8A090", "#F2D8A0", "#9CD88C", "#F0A090"
+TOP, WIDTH = 8, 300   # the box: units from the top, and its width (centered)
+
+
+def value(x, y, name):
+    return node("hud.value", x, y, name=name)
+
+
+def draw(x, y, words, py, size, color, first=None, second=None, anchor=8):
+    n = node("hud.text", x, y, text=words, x=0, y=py, anchor=anchor, size=size, color=color)
+    if first:
+        data(first[0], first[1], n, "number")
+    if second:
+        data(second[0], second[1], n, "number2")
+    return n
+
+
+def when(x, y, condition, pin="result"):
+    n = node("flow.branch", x, y)
+    data(condition, pin, n, "condition")
+    return n
+
+
+section("Every picture: the ground of the box, then its rows")
+frame("Jedes Bild: Kasten oben in der Mitte", 20, 20, 5 * COL, 3 * ROW, 4)
+frame_event = node("hud.frame", 40, 60)
+phase = value(40, 60 + ROW, "Phase")
+round_now, rounds = value(40, 60 + 2 * ROW, "Runde"), value(40, 60 + 3 * ROW, "Runden")
+match = node("hud.match", 40, 60 + 4 * ROW)
+ground = node("hud.box", 40 + COL, 60, x=0, y=TOP, width=WIDTH, height=104, anchor=8, color="#000000", opacity=0.5)
+flow(frame_event, ground)
+parts = node("flow.sequence", 40 + 2 * COL, 60)
+flow(ground, parts)
+more = node("flow.sequence", 40 + 3 * COL, 60)   # (a sequence has three outputs: the third leads on)
+flow(parts, more, "then3")
+
+section("Row 1: the round - or the end of the match")
+y = 60 + 6 * ROW
+frame("Zeile 1: Runde, am Ende Sieg oder Niederlage", 20, y - 40, 7 * COL, 4 * ROW, 1)
+running = node("compare.less_equal", 40, y, b=2)
+data(phase, "value", running, "a")
+is_running = when(40 + COL, y, running)
+flow(parts, is_running, "then1")
+flow(is_running, draw(40 + 2 * COL, y, "Runde {} von {}", TOP + 6, 1.25, TEXT, (round_now, "value"), (rounds, "value")), "true")
+won = node("compare.equal", 40 + 2 * COL, y + ROW, b=3)
+data(phase, "value", won, "a")
+is_won = when(40 + 3 * COL, y + ROW, won)
+flow(is_running, is_won, "false")
+title = draw(40 + 4 * COL, y + ROW, "Gewonnen", TOP + 6, 1.25, OK)
+flow(is_won, title, "true")
+info = flow(title, draw(40 + 5 * COL, y + ROW, "Alle {} Runden überstanden", TOP + 30, 1.0, OK, (rounds, "value")))
+flow(info, draw(40 + 6 * COL, y + ROW, "Sieg!", -150, 3.0, "#F2E2A8", anchor=5))
+title = draw(40 + 4 * COL, y + 2 * ROW, "Verloren", TOP + 6, 1.25, BAD)
+flow(is_won, title, "false")
+info = flow(title, draw(40 + 5 * COL, y + 2 * ROW, "Der Nexus fiel in Runde {}", TOP + 30, 1.0, BAD, (round_now, "value")))
+flow(info, draw(40 + 6 * COL, y + 2 * ROW, "Der Nexus ist gefallen", -150, 3.0, "#F0B0A0", anchor=5))
+
+section("Row 2: the phase - who is ready, or how many enemies are left")
+y += 5 * ROW
+frame("Zeile 2: Phase, Abstimmung oder Gegner", 20, y - 40, 7 * COL, 4 * ROW, 2)
+ready, voters = value(40, y + ROW, "Bereite"), value(40, y + 2 * ROW, "Spieler")
+for number, words in enumerate(["Aufbau · bereit: {} von {}", "Vorbereitung · bereit: {} von {}"]):
+    here = node("compare.equal", 40 + COL, y + number * ROW, b=number)
+    data(phase, "value", here, "a")
+    branch = when(40 + 2 * COL, y + number * ROW, here)
+    flow(parts if number == 0 else previous, branch, "then2" if number == 0 else "false")
+    flow(branch, draw(40 + 3 * COL, y + number * ROW, words, TOP + 30, 1.0, TEXT, (ready, "value"), (voters, "value")), "true")
+    previous = branch
+attack = node("compare.equal", 40 + COL, y + 2 * ROW, b=2)
+data(phase, "value", attack, "a")
+is_attack = when(40 + 2 * COL, y + 2 * ROW, attack)
+flow(previous, is_attack, "false")
+flow(is_attack, draw(40 + 3 * COL, y + 2 * ROW, "Angriff · {} Gegner übrig", TOP + 30, 1.0, GOLD, (match, "enemies")), "true")
+
+section("Row 3: the key of the vote and the clock of the phase")
+y += 5 * ROW
+frame("Zeile 3: Taste der Abstimmung, Uhr der Phase", 20, y - 40, 8 * COL, 5 * ROW, 3)
+voting = node("compare.less_equal", 40, y, b=1)
+data(phase, "value", voting, "a")
+is_voting = when(40 + COL, y, voting)
+flow(more, is_voting, "then1")
+mine = value(40 + COL, y + ROW, "Bereit")
+am_ready = node("compare.greater", 40 + 2 * COL, y + ROW, b=0)
+data(mine, "value", am_ready, "a")
+timed = node("compare.greater_equal", 40 + 2 * COL, y + 2 * ROW, b=0)
+data(match, "seconds", timed, "a")
+is_ready = when(40 + 2 * COL, y, am_ready)
+flow(is_voting, is_ready, "true")
+for row, (out, color, plain, clocked) in enumerate([
+        ("true", OK, "Du bist bereit · {key Bereit}: doch nicht", "{m:ss} · Du bist bereit · {key Bereit}: doch nicht"),
+        ("false", DIM, "{key Bereit}: bereit für die Runde", "{m:ss} · {key Bereit}: bereit für die Runde")]):
+    clock = when(40 + 3 * COL, y + row * ROW, timed)
+    flow(is_ready, clock, out)
+    flow(clock, draw(40 + 4 * COL, y + row * ROW, clocked, TOP + 50, 0.9, color, (match, "seconds")), "true")
+    flow(clock, draw(40 + 5 * COL, y + row * ROW, plain, TOP + 50, 0.9, color), "false")
+# (attack: only the clock; after the match nothing)
+during = when(40 + 2 * COL, y + 3 * ROW, attack)
+flow(is_voting, during, "false")
+clock = when(40 + 3 * COL, y + 3 * ROW, timed)
+flow(during, clock, "true")
+flow(clock, draw(40 + 4 * COL, y + 3 * ROW, "noch {m:ss}", TOP + 50, 0.9, GOLD, (match, "seconds")), "true")
+
+section("The nexus: its bar in the color of the crystal (badly damaged: red) and the number")
+y += 6 * ROW
+frame("Nexus: Balken und Zahl", 20, y - 40, 6 * COL, 3 * ROW, 5)
+share = node("math.div", 40, y + ROW, b=100)
+data(match, "nexus", share, "a")
+healthy = node("compare.greater", 40 + COL, y + ROW, b=0.35)
+data(share, "result", healthy, "a")
+is_healthy = when(40 + 2 * COL, y, healthy)
+flow(more, is_healthy, "then2")
+for out, color, row in [("true", "#6FD3FF", 0), ("false", "#FF7A4A", 1)]:
+    bar = node("hud.bar", 40 + 3 * COL, y + row * ROW, x=0, y=TOP + 72, width=WIDTH - 24, height=8, anchor=8, color=color)
+    data(share, "result", bar, "share")
+    flow(is_healthy, bar, out)
+    flow(bar, draw(40 + 4 * COL, y + row * ROW, "Nexus {} / 100", TOP + 84, 0.9, DIM, (match, "nexus")))
+
+out = os.path.join(RUNES, "Hud.rune")
+with open(out, "w", encoding="utf-8", newline="\n") as f:
+    f.write("# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)\n"
+            "# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top\n"
+            "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
+            "# shows it reads from the variables the rune GameMode shows \"for a HUD rune\" (Phase, Runde, Runden, Bereite,\n"
+            "# Spieler) and from the own value \"Bereit\".\n"
+            "rune 1 hud\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
+print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

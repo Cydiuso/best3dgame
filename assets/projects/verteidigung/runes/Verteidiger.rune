@@ -1,0 +1,9 @@
+# best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
+# The character of the defense: free movement in first person as the standard one, plus the key of the vote. The rules
+# (rune GameMode) hear the action "Bereit" and flip the value "Bereit" of the player; the HUD rune names the key.
+rune 1 character
+movement free
+figure race
+speed 1
+jump 1
+action "Bereit" v - pad-left

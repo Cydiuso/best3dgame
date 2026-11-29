@@ -29,6 +29,12 @@ const unsigned char kBuiltinRune[] = { // runes/GameMode.rune: the rules of the 
 const unsigned char kBuiltinCamera[] = { // runes/ShakeCamera.rune: first person, shakes on the signal "shake"
 #include "shakecamera.rune.inc"
 };
+const unsigned char kBuiltinCharacter[] = { // runes/Verteidiger.rune: the standard character plus the key of the vote
+#include "verteidiger.rune.inc"
+};
+const unsigned char kBuiltinHud[] = { // runes/Hud.rune: round, phase, clock, vote and nexus at the top of the picture
+#include "verteidigung-hud.rune.inc"
+};
 // Second example (assets/projects/sprunglauf): jump-and-run in side view
 const unsigned char kSideProjectText[] = {
 #include "sprunglauf-project.txt.inc"
@@ -435,7 +441,9 @@ std::string_view embedded(const unsigned char* bytes, size_t size) { // without 
 Project Project::builtinDefense() {
     return parseExample(embedded(kBuiltinProject, sizeof(kBuiltinProject)), embedded(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
                         {{kExampleRune, embedded(kBuiltinRune, sizeof(kBuiltinRune))},
-                         {"ShakeCamera", embedded(kBuiltinCamera, sizeof(kBuiltinCamera))}},
+                         {"ShakeCamera", embedded(kBuiltinCamera, sizeof(kBuiltinCamera))},
+                         {"Verteidiger", embedded(kBuiltinCharacter, sizeof(kBuiltinCharacter))},
+                         {"Hud", embedded(kBuiltinHud, sizeof(kBuiltinHud))}},
                         kDefaultProject);
 }
 
@@ -778,7 +786,7 @@ static std::string projectFileText(const Project& p) {
     if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
-    projectText += "# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds)\n";
+    projectText += "# What the match still takes from inside the engine (nexus beds gathering building crafting)\n";
     projectText += p.features ? std::format("features {}\n", featuresText(p.features)) : std::string("features\n");
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));

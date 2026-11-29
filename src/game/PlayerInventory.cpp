@@ -37,12 +37,6 @@ bool PlayerInventory::attack(uint8_t playerId) {
     return true;
 }
 
-bool PlayerInventory::vote(bool ready) {
-    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::Vote, .to = (uint8_t)ready});
-    return true;
-}
-
 bool PlayerInventory::hitMonster(uint16_t id) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::HitMonster, .tree = id});

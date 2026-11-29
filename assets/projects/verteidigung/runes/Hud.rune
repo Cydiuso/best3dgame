@@ -1,0 +1,283 @@
+# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top
+# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it
+# shows it reads from the variables the rune GameMode shows "for a HUD rune" (Phase, Runde, Runden, Bereite,
+# Spieler) and from the own value "Bereit".
+rune 1 hud
+builtin 1
+comment 1 20 20 1350 330 4 "Jedes Bild: Kasten oben in der Mitte"
+comment 2 20 680 1890 440 1 "Zeile 1: Runde, am Ende Sieg oder Niederlage"
+comment 3 20 1230 1890 440 2 "Zeile 2: Phase, Abstimmung oder Gegner"
+comment 4 20 1780 2160 550 3 "Zeile 3: Taste der Abstimmung, Uhr der Phase"
+comment 5 20 2440 1620 330 5 "Nexus: Balken und Zahl"
+
+# --- Every picture: the ground of the box, then its rows ---
+node 1 hud.frame 40 60
+node 2 hud.value 40 170
+value 2 "name" "Phase"
+node 3 hud.value 40 280
+value 3 "name" "Runde"
+node 4 hud.value 40 390
+value 4 "name" "Runden"
+node 5 hud.match 40 500
+node 6 hud.box 310 60
+value 6 "x" 0
+value 6 "y" 8
+value 6 "width" 300
+value 6 "height" 104
+value 6 "anchor" 8
+value 6 "color" "#000000"
+value 6 "opacity" 0.5
+flow 1 "out" 6
+node 7 flow.sequence 580 60
+flow 6 "out" 7
+node 8 flow.sequence 850 60
+flow 7 "then3" 8
+
+# --- Row 1: the round - or the end of the match ---
+node 9 compare.less_equal 40 720
+value 9 "b" 2
+data 2 "value" 9 "a"
+node 10 flow.branch 310 720
+data 9 "result" 10 "condition"
+flow 7 "then1" 10
+node 11 hud.text 580 720
+value 11 "text" "Runde {} von {}"
+value 11 "x" 0
+value 11 "y" 14
+value 11 "anchor" 8
+value 11 "size" 1.25
+value 11 "color" "#E8E0D0"
+data 3 "value" 11 "number"
+data 4 "value" 11 "number2"
+flow 10 "true" 11
+node 12 compare.equal 580 830
+value 12 "b" 3
+data 2 "value" 12 "a"
+node 13 flow.branch 850 830
+data 12 "result" 13 "condition"
+flow 10 "false" 13
+node 14 hud.text 1120 830
+value 14 "text" "Gewonnen"
+value 14 "x" 0
+value 14 "y" 14
+value 14 "anchor" 8
+value 14 "size" 1.25
+value 14 "color" "#9CD88C"
+flow 13 "true" 14
+node 15 hud.text 1390 830
+value 15 "text" "Alle {} Runden überstanden"
+value 15 "x" 0
+value 15 "y" 38
+value 15 "anchor" 8
+value 15 "size" 1.0
+value 15 "color" "#9CD88C"
+data 4 "value" 15 "number"
+flow 14 "out" 15
+node 16 hud.text 1660 830
+value 16 "text" "Sieg!"
+value 16 "x" 0
+value 16 "y" -150
+value 16 "anchor" 5
+value 16 "size" 3.0
+value 16 "color" "#F2E2A8"
+flow 15 "out" 16
+node 17 hud.text 1120 940
+value 17 "text" "Verloren"
+value 17 "x" 0
+value 17 "y" 14
+value 17 "anchor" 8
+value 17 "size" 1.25
+value 17 "color" "#F0A090"
+flow 13 "false" 17
+node 18 hud.text 1390 940
+value 18 "text" "Der Nexus fiel in Runde {}"
+value 18 "x" 0
+value 18 "y" 38
+value 18 "anchor" 8
+value 18 "size" 1.0
+value 18 "color" "#F0A090"
+data 3 "value" 18 "number"
+flow 17 "out" 18
+node 19 hud.text 1660 940
+value 19 "text" "Der Nexus ist gefallen"
+value 19 "x" 0
+value 19 "y" -150
+value 19 "anchor" 5
+value 19 "size" 3.0
+value 19 "color" "#F0B0A0"
+flow 18 "out" 19
+
+# --- Row 2: the phase - who is ready, or how many enemies are left ---
+node 20 hud.value 40 1380
+value 20 "name" "Bereite"
+node 21 hud.value 40 1490
+value 21 "name" "Spieler"
+node 22 compare.equal 310 1270
+value 22 "b" 0
+data 2 "value" 22 "a"
+node 23 flow.branch 580 1270
+data 22 "result" 23 "condition"
+flow 7 "then2" 23
+node 24 hud.text 850 1270
+value 24 "text" "Aufbau · bereit: {} von {}"
+value 24 "x" 0
+value 24 "y" 38
+value 24 "anchor" 8
+value 24 "size" 1.0
+value 24 "color" "#E8E0D0"
+data 20 "value" 24 "number"
+data 21 "value" 24 "number2"
+flow 23 "true" 24
+node 25 compare.equal 310 1380
+value 25 "b" 1
+data 2 "value" 25 "a"
+node 26 flow.branch 580 1380
+data 25 "result" 26 "condition"
+flow 23 "false" 26
+node 27 hud.text 850 1380
+value 27 "text" "Vorbereitung · bereit: {} von {}"
+value 27 "x" 0
+value 27 "y" 38
+value 27 "anchor" 8
+value 27 "size" 1.0
+value 27 "color" "#E8E0D0"
+data 20 "value" 27 "number"
+data 21 "value" 27 "number2"
+flow 26 "true" 27
+node 28 compare.equal 310 1490
+value 28 "b" 2
+data 2 "value" 28 "a"
+node 29 flow.branch 580 1490
+data 28 "result" 29 "condition"
+flow 26 "false" 29
+node 30 hud.text 850 1490
+value 30 "text" "Angriff · {} Gegner übrig"
+value 30 "x" 0
+value 30 "y" 38
+value 30 "anchor" 8
+value 30 "size" 1.0
+value 30 "color" "#F2D8A0"
+data 5 "enemies" 30 "number"
+flow 29 "true" 30
+
+# --- Row 3: the key of the vote and the clock of the phase ---
+node 31 compare.less_equal 40 1820
+value 31 "b" 1
+data 2 "value" 31 "a"
+node 32 flow.branch 310 1820
+data 31 "result" 32 "condition"
+flow 8 "then1" 32
+node 33 hud.value 310 1930
+value 33 "name" "Bereit"
+node 34 compare.greater 580 1930
+value 34 "b" 0
+data 33 "value" 34 "a"
+node 35 compare.greater_equal 580 2040
+value 35 "b" 0
+data 5 "seconds" 35 "a"
+node 36 flow.branch 580 1820
+data 34 "result" 36 "condition"
+flow 32 "true" 36
+node 37 flow.branch 850 1820
+data 35 "result" 37 "condition"
+flow 36 "true" 37
+node 38 hud.text 1120 1820
+value 38 "text" "{m:ss} · Du bist bereit · {key Bereit}: doch nicht"
+value 38 "x" 0
+value 38 "y" 58
+value 38 "anchor" 8
+value 38 "size" 0.9
+value 38 "color" "#9CD88C"
+data 5 "seconds" 38 "number"
+flow 37 "true" 38
+node 39 hud.text 1390 1820
+value 39 "text" "Du bist bereit · {key Bereit}: doch nicht"
+value 39 "x" 0
+value 39 "y" 58
+value 39 "anchor" 8
+value 39 "size" 0.9
+value 39 "color" "#9CD88C"
+flow 37 "false" 39
+node 40 flow.branch 850 1930
+data 35 "result" 40 "condition"
+flow 36 "false" 40
+node 41 hud.text 1120 1930
+value 41 "text" "{m:ss} · {key Bereit}: bereit für die Runde"
+value 41 "x" 0
+value 41 "y" 58
+value 41 "anchor" 8
+value 41 "size" 0.9
+value 41 "color" "#A8A090"
+data 5 "seconds" 41 "number"
+flow 40 "true" 41
+node 42 hud.text 1390 1930
+value 42 "text" "{key Bereit}: bereit für die Runde"
+value 42 "x" 0
+value 42 "y" 58
+value 42 "anchor" 8
+value 42 "size" 0.9
+value 42 "color" "#A8A090"
+flow 40 "false" 42
+node 43 flow.branch 580 2150
+data 28 "result" 43 "condition"
+flow 32 "false" 43
+node 44 flow.branch 850 2150
+data 35 "result" 44 "condition"
+flow 43 "true" 44
+node 45 hud.text 1120 2150
+value 45 "text" "noch {m:ss}"
+value 45 "x" 0
+value 45 "y" 58
+value 45 "anchor" 8
+value 45 "size" 0.9
+value 45 "color" "#F2D8A0"
+data 5 "seconds" 45 "number"
+flow 44 "true" 45
+
+# --- The nexus: its bar in the color of the crystal (badly damaged: red) and the number ---
+node 46 math.div 40 2590
+value 46 "b" 100
+data 5 "nexus" 46 "a"
+node 47 compare.greater 310 2590
+value 47 "b" 0.35
+data 46 "result" 47 "a"
+node 48 flow.branch 580 2480
+data 47 "result" 48 "condition"
+flow 8 "then2" 48
+node 49 hud.bar 850 2480
+value 49 "x" 0
+value 49 "y" 80
+value 49 "width" 276
+value 49 "height" 8
+value 49 "anchor" 8
+value 49 "color" "#6FD3FF"
+data 46 "result" 49 "share"
+flow 48 "true" 49
+node 50 hud.text 1120 2480
+value 50 "text" "Nexus {} / 100"
+value 50 "x" 0
+value 50 "y" 92
+value 50 "anchor" 8
+value 50 "size" 0.9
+value 50 "color" "#A8A090"
+data 5 "nexus" 50 "number"
+flow 49 "out" 50
+node 51 hud.bar 850 2590
+value 51 "x" 0
+value 51 "y" 80
+value 51 "width" 276
+value 51 "height" 8
+value 51 "anchor" 8
+value 51 "color" "#FF7A4A"
+data 46 "result" 51 "share"
+flow 48 "false" 51
+node 52 hud.text 1120 2590
+value 52 "text" "Nexus {} / 100"
+value 52 "x" 0
+value 52 "y" 92
+value 52 "anchor" 8
+value 52 "size" 0.9
+value 52 "color" "#A8A090"
+data 5 "nexus" 52 "number"
+flow 51 "out" 52

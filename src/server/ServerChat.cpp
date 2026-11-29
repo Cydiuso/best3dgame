@@ -181,10 +181,10 @@ std::string Server::adminStateJson() const {
                                      jsonString(defenseMode() ? "defense" : "free"),
                                      jsonString(clockText(clock_)), players);
     if (defenseMode()) {
-        fields += std::format(",\"defense\":{{\"phase\":{},\"round\":{},\"rounds\":{},\"nexus_health\":{},"
+        fields += std::format(",\"defense\":{{\"phase\":{},\"nexus_health\":{},"
                               "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"enemies\":{},\"guards\":{}}}",
-                              jsonString(phaseKindKey(defense_.phase)), defense_.round, defense_.rounds,
-                              defense_.nexusHealth, defense_.nexusX, defense_.nexusZ, waveMonsters(), guardCount());
+                              jsonString(phaseKindKey(defense_.phase)), defense_.nexusHealth, defense_.nexusX,
+                              defense_.nexusZ, waveMonsters(), guardCount());
     }
     return ok(fields);
 }
@@ -309,7 +309,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              serverLog("API: all players back to the camp");
              return ok("\"what\":\"all players back to their camp with full health\"");
          }},
-        {"phase", "", "Defense: start the attack during preparation, end the round during the attack",
+        {"phase", "",
+         "As if the time of the current phase were up: the rules of the project decide what follows (the example "
+         "Verteidigung: the attack begins, during the attack the round ends)",
          [](Server& s, std::string&, double now) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              const std::string phase = s.skipPhase(now);
@@ -772,8 +774,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
-         "running (those of the project, then the one of the map), play style, phases, the building blocks of the "
-         "built-in game the project has (features: nexus, beds, vote, gathering, building, crafting, rounds), what is "
+         "running (those of the project, then the one of the map), play style, phases, the systems of the defense "
+         "still inside the engine the project has (features: nexus, beds, gathering, building, crafting), what is "
          "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
          "values, effort so far",
          [](Server& s, std::string&, double) {
@@ -825,7 +827,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      found = true;
                  }
              if (!found) return fail("This variable does not exist (names: command logic).");
-             s.syncShownVariables();
+             for (Client& c : s.clients_) c.hudDirty = true; // (one shown "for a HUD rune")
              s.saveDefense();
              serverLog("API: Variable {} = {}", name, value);
              return ok();
@@ -845,14 +847,14 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                                      jsonString(owner), bed.x, bed.z);
              }
              return ok(std::format(
-                 "\"phase\":{},\"round\":{},\"rounds\":{},\"seconds_left\":{:.0f},\"nexus_health\":{},\"nexus_max\":{},"
+                 "\"phase\":{},\"seconds_left\":{:.0f},\"nexus_health\":{},\"nexus_max\":{},"
                  "\"nexus_x\":{:.1f},\"nexus_z\":{:.1f},\"nexus_movable\":{},\"enemies_alive\":{},"
-                 "\"enemies_to_come\":{},\"enemies_left\":{},\"ready\":{},\"voters\":{},\"village_x\":{:.1f},"
+                 "\"enemies_to_come\":{},\"enemies_left\":{},\"players\":{},\"village_x\":{:.1f},"
                  "\"village_z\":{:.1f},\"area_radius_m\":{:.0f},\"pieces\":{},\"guards_alive\":{},\"guards\":{},"
                  "\"beds\":[{}]",
-                 jsonString(phaseKindKey(d.phase)), d.round, d.rounds, d.secondsLeft, d.nexusHealth, kNexusHealth,
+                 jsonString(phaseKindKey(d.phase)), d.secondsLeft, d.nexusHealth, kNexusHealth,
                  d.nexusX, d.nexusZ, d.nexusMovable ? "true" : "false", alive, s.monstersToSpawn_, d.enemiesLeft,
-                 s.readyCount(), s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
+                 s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
                  s.pieces_.size(), s.guardCount(), s.mapGuards_.size(), beds));
          }},
         {"world", "", "World: seed, game mode, world settings, trees (felled), players online/maximum",
@@ -968,14 +970,14 @@ std::string Server::playerJson(const Client& c, double now) const {
     return std::format(
         "\"id\":{},\"name\":{},\"npc\":{},\"faction\":{},\"race\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
         "\"respawn_in_s\":{:.0f},\"protected\":{},\"deaths\":{},\"stamina\":{:.0f},\"x\":{:.1f},\"y\":{:.1f},"
-        "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"ready\":{},\"bed\":{},\"equipment\":{{{}}},"
+        "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"bed\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
         &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).key),
         jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
         now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,
         c.state.feet.y, c.state.feet.z, c.state.yaw * 180.0f / kPi, c.state.onGround ? "true" : "false",
-        c.ready ? "true" : "false", bed, equipment, bag, materials);
+        bed, equipment, bag, materials);
 }
 
 std::string Server::aiSay(std::string text, bool goesOn, double now) {

@@ -256,6 +256,8 @@ set(EMBED_FILES
   "projects/verteidigung/templates.txt|templates.txt"
   "projects/verteidigung/runes/GameMode.rune|gamemode.rune"
   "projects/verteidigung/runes/ShakeCamera.rune|shakecamera.rune"
+  "projects/verteidigung/runes/Verteidiger.rune|verteidiger.rune"
+  "projects/verteidigung/runes/Hud.rune|verteidigung-hud.rune"
   "projects/sprunglauf/project.txt|sprunglauf-project.txt"
   "projects/sprunglauf/templates.txt|sprunglauf-templates.txt"
   "projects/sprunglauf/runes/GameMode.rune|sprunglauf-gamemode.rune"

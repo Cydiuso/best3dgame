@@ -102,14 +102,11 @@ constexpr float kNoNexusAt = 1e9f;
 // State of the match as the server sends it to everyone (DefenseMsg)
 struct DefenseState {
     DefensePhase phase = DefensePhase::Setup;
-    uint8_t      round = 1;         // current or next round (from 1)
-    uint8_t      rounds = 10;       // rounds of the match
     float        secondsLeft = -1;  // until the end of the phase, < 0 = no time limit
     uint16_t     nexusHealth = kNexusHealth;
     float        nexusX = 0, nexusZ = 0;
     float        villageX = 0, villageZ = 0; // village of the current round (only during the attack)
     uint8_t      enemiesLeft = 0;   // living and still coming enemies
-    uint8_t      ready = 0, voters = 0; // ready votes / players
     uint8_t      changes = 0;       // counts phase changes (the client reports them)
     bool         nexusMovable = true; // before the first round and not yet moved
     uint32_t     pickupsTaken = 0;    // pickups of the map (scene/Scene.h): bit i = number i is currently gone

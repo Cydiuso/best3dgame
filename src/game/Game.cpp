@@ -657,14 +657,13 @@ int Game::end() {
                     player_.state().powers, defense_.state().pickupsTaken);
         if (defense_.active()) { // Defense: state of the match and where the enemies are
             const DefenseState& d = defense_.state();
-            if (has(kFeatureNexus) || has(kFeatureRounds))
-                logInfo("Defense: {}, round {} of {}, nexus {} health, {} enemies left, gold {}, wood {}, stone {}, "
-                        "ore {}",
-                        defensePhaseName(d.phase), d.round, d.rounds, d.nexusHealth, d.enemiesLeft,
+            if (has(kFeatureNexus))
+                logInfo("Defense: {}, nexus {} health, {} enemies left, gold {}, wood {}, stone {}, ore {}",
+                        defensePhaseName(d.phase), d.nexusHealth, d.enemiesLeft,
                         countItem(inventory_.view(), kItemGold), countItem(inventory_.view(), kItemWood),
                         countItem(inventory_.view(), kItemStone), countItem(inventory_.view(), kItemIronOre));
-            else // a project without nexus and rounds: only what it has
-                logInfo("Match: phase kind {}, {} enemies left, building blocks: {}", defensePhaseName(d.phase), d.enemiesLeft,
+            else // a project without a nexus: only what it has
+                logInfo("Match: phase kind {}, {} enemies left, defense systems of the engine: {}", defensePhaseName(d.phase), d.enemiesLeft,
                         playStyles_.features ? featuresText(playStyles_.features) : std::string("none"));
             if (const BedView* bed = defense_.bedOf(ownId()))
                 logInfo("Bed at ({:.1f}, {:.1f}), {:.1f} m away, {}", bed->x, bed->z,
@@ -1660,7 +1659,6 @@ void Game::updateNetwork(double now) {
             if (!options_.showMenu) window_.setMouseCaptured(true);
             if (options_.character) openCharacter();
             defense_.clear();
-            ready_ = false;
             defenseOptionsSent_ = false;
             pieces_.clear();
             pieceBoxes_ = sceneBlocks_;
@@ -1731,13 +1729,11 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onLogs(*logs);
         } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
-            const uint8_t changes = defense_.state().changes;
             std::vector<std::string> events;
             defense_.onDefense(*defense, events, bindings_, playStyles_.features);
             // The hints concern the defense (bed, voting, nexus): not in a jump and run, and not where the project
             // draws its own HUD instead of the built-in one – its HUD rune says in its own words what a phase means
             if (sideView() || !hudGraph_.builtin()) events.clear();
-            if (defense->state.changes != changes) ready_ = false; // new phase: the server has cleared the votes
             for (std::string& e : events) notify(std::move(e), UiColor::kAccent);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
@@ -2107,14 +2103,17 @@ int Game::findMonster() const {
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
-// Defense: V votes "ready" (or takes it back), enemy events become sound and effects
+// What is left of the defense on the client: bed, nexus, building and gathering by their keys; enemy events become
+// sound and effects
 void Game::updateDefense(float dt) {
     defense_.update(dt, remotes_.serverSeconds());
     const DefensePhase phase = defense_.state().phase;
     const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
     if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (tests)
         defenseOptionsSent_ = true;
-        if (options_.ready && voting) { // bed right here (a bit farther if the spot does not fit), then ready
+        // --ready: the own bed right here (a bit farther if the spot does not fit), then a tap on the first action of
+        // the character – in the example "Verteidigung" that is "Bereit", the vote for the next round
+        if (options_.ready && voting) {
             const PlayerState& s = player_.state();
             for (float a = 0; a < 6.3f && !defense_.bedOf(ownId()); a += 0.7f) {
                 const float x = s.feet.x + std::sin(a) * kBedDistance, z = s.feet.z - std::cos(a) * kBedDistance;
@@ -2123,7 +2122,7 @@ void Game::updateDefense(float dt) {
                     break;
                 }
             }
-            if (inventory_.vote(true)) ready_ = true;
+            player_.tapTestAction(0);
         }
         for (int command : options_.debugDefense) inventory_.debugDefense((uint8_t)command);
     }
@@ -2163,14 +2162,6 @@ void Game::updateDefense(float dt) {
         else if (nearOwnBed()) inventory_.lieDown();
     }
     if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
-    if (has(kFeatureVote) && voting && inGame && bindings_.pressed(Command::Ready)) {
-        if (!ready_ && !hasBed && has(kFeatureBeds))
-            notify(trf("First set up your bed ({}) – you start every round there.", bindings_.label(Command::Bed)), UiColor::kError);
-        else if (inventory_.vote(!ready_)) {
-            ready_ = !ready_;
-            notify(ready_ ? tr("You are ready for the next round.") : tr("You are no longer ready."), UiColor::kTextDim);
-        }
-    }
     // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
     const PlayerState& self = player_.state();
     const float yaw = player_.camera().yaw;

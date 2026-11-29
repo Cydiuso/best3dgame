@@ -475,7 +475,6 @@ private:
     bool                     buildMode_ = false;
     int                      buildKind_ = (int)PieceKind::WoodWall;
     int                      buildRotation_ = 0;
-    bool                   ready_ = false; // defense: voted "ready" yourself
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense already sent
     float                  nexusConfirmAt_ = -100;      // time_ of the first N (moving the nexus needs a second one)
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s

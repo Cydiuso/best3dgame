@@ -113,7 +113,7 @@ down (not during the attack, half the cost back):
 
 Before the first round there is time without a limit. Everyone places their **bed** with **B** (2 m in front of them;
 pressing again moves it) – there you begin every round and wake up after death. **N** (twice) moves the nexus in
-front of your own figure, that only works before the first round and only once. **V** votes "ready" (only with a bed)
+front of your own figure, that only works before the first round and only once. **V** votes "ready"
 – when everyone is ready, the attack begins (later also when the preparation runs out). The forest creatures come from
 a village behind the border, attack players near them and otherwise march to the nexus – around walls if there is a
 way; if the nexus is walled in, they fight their way through the weakest spot. No blow goes through walls, neither
@@ -272,10 +272,11 @@ it. Scenes are saved in the folder of their project (`projects/NAME/scenes`).
 The tabs:
 
 - **Projekt** (project) – the project as a whole: name, **map**, **character and camera**, the **game mode** with its **phases**,
-  the **runes** every match runs (in this order) and the **templates**. Under **Bausteine** (building blocks) it ticks
-  what of the built-in game its matches have: nexus, beds, the "ready" vote, gathering, building, crafting, rounds.
-  What is not ticked does not exist in the match – no key, no HUD, nothing on the server. The example *Verteidigung*
-  is all seven plus its runes; an empty project has none.
+  the **runes** every match runs (in this order) and the **templates**. An empty project has nothing of the defense:
+  rounds, the "ready" vote and the box at the top of the picture are runes of the example *Verteidigung* (look at its
+  runes *GameMode* and *Hud*). Nexus, beds, gathering, building and crafting are still code of the engine and are being
+  moved into the project too; a project that uses them (a copy of *Verteidigung*) lists them under "Noch in der
+  Engine".
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
   new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
@@ -490,7 +491,7 @@ npm start            # -> http://127.0.0.1:8190/
 --anim NAME             animation there: idle, walk, run, jump, strike, hit, die
 --defense               new worlds (--world, --host) in the game mode defense
 --project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
---ready                 defense: vote "ready" right away   --debug-defense N   1 next phase, 2 defeat all, 3 restart
+--ready                 defense: bed and "ready" right away   --debug-defense N   1 next phase, 2 defeat all, 3 restart
 --gather                defense: pick up everything within reach   --craft N   craft recipe N as soon as possible
 --build N               defense: place building piece N (0 floor, 1 wood wall, 2 stone wall, 3 door, 4 palisade,
                         5 workbench) in front of the figure; --debug-defense 4 gives 50 each of wood, stone, ore, gold

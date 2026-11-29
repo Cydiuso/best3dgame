@@ -289,19 +289,15 @@ bool PlayStyles::anySide() const {
 std::span<const MatchFeatureDef> matchFeatures() {
     static const MatchFeatureDef kFeatures[] = {
         {kFeatureNexus, "nexus", trKey("Nexus"),
-         trKey("A nexus stands on the map: enemies march to it and hurt it, players start around it, the HUD shows its "
-               "health. Without it enemies guard the place they appear at.")},
+         trKey("A nexus stands on the map: enemies march to it and hurt it, players start around it. Without it "
+               "enemies guard the place they appear at.")},
         {kFeatureBeds, "beds", trKey("Beds"),
          trKey("Every player sets up a bed: they come to there after a defeat, and lying in it heals.")},
-        {kFeatureVote, "vote", trKey("Ready vote"),
-         trKey("Players vote \"ready\" in phases of the kinds setup and preparation (event \"All players are ready\").")},
         {kFeatureGathering, "gathering", trKey("Gathering"),
          trKey("Gathering spots: branches and stones to pick up, rocks and ore veins to mine.")},
         {kFeatureBuilding, "building", trKey("Building"),
          trKey("Players place and tear down building pieces in the build mode. Pieces the map places stand either way.")},
         {kFeatureCrafting, "crafting", trKey("Crafting"), trKey("Recipes: tools and equipment from resources.")},
-        {kFeatureRounds, "rounds", trKey("Rounds"),
-         trKey("The built-in HUD names round and phase and announces preparation, attack, victory and defeat.")},
     };
     return kFeatures;
 }

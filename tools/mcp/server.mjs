@@ -116,7 +116,7 @@ const tools = [
     },
     {
         name: 'game_state',
-        description: 'Game mode, time of day, all players with position and health; in defense mode phase, round, nexus and number of enemies.',
+        description: 'Game mode, time of day, all players with position and health; in a match phase, nexus and number of enemies (what the rules count, e.g. the round: server_command logic, its variables).',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('state'),
     },
@@ -152,7 +152,7 @@ const tools = [
     },
     {
         name: 'next_phase',
-        description: 'Defense only: start the attack right away during the preparation, end the round during the attack.',
+        description: 'As if the time of the current phase were up - the rules of the project decide what follows (defense: the attack begins right away; during the attack the round ends).',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('phase'),
     },

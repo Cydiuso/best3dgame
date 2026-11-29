@@ -1,9 +1,13 @@
 # best3dgame project (example): the game mode defense from docs/CONCEPT.md
+# Rounds, the vote "ready" and what a phase tells the players are rules of this project like those of any other: the
+# rune GameMode (its lower part and the rune Hud are written by tools/defense_rules.py), the key of the vote is an
+# action of the character "Verteidiger", the box at the top of the picture is drawn by the HUD rune "Hud".
 name "Verteidigung"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Verteidigung"
-# Building blocks of the built-in game the match has (nexus beds vote gathering building crafting rounds)
-features nexus beds vote gathering building crafting rounds
+# What the match still takes from inside the engine (being moved into the project: nexus beds gathering building
+# crafting)
+features nexus beds gathering building crafting
 phase "Aufbau" setup
 phase "Vorbereitung" prepare
 phase "Angriff" attack
@@ -12,3 +16,5 @@ phase "Verloren" lost
 rune "GameMode"
 # The camera: first person that shakes when the nexus is hit (its graph; the rules send the signal "shake")
 camera "ShakeCamera"
+character "Verteidiger"
+hud "Hud"

@@ -42,38 +42,11 @@ Vec3 DefenseView::nexus(const World& world) const {
 void DefenseView::onDefense(const DefenseMsg& msg, std::vector<std::string>& notices, const Bindings& keys, uint8_t features) {
     const DefenseState& s = msg.state;
     const bool changed = hasState_ && s.changes != state_.changes;
-    // The notices are those of a defense in rounds: each only if the match has what it speaks of
-    const bool nexus = features & kFeatureNexus, rounds = features & kFeatureRounds, vote = features & kFeatureVote;
-    const bool beds = features & kFeatureBeds;
+    // What a phase means, the project says in its own words (its runes: "Message to everyone", its HUD rune). Here
+    // only what the nexus itself does
+    (void)keys;
+    const bool nexus = features & kFeatureNexus;
     const bool nexusHit = nexus && hasState_ && s.nexusHealth < state_.nexusHealth && s.phase == DefensePhase::Attack;
-    if (rounds && (changed || !hasState_)) {
-        switch (s.phase) {
-        case DefensePhase::Setup:
-            if (changed && state_.phase == DefensePhase::Setup) break; // only the nexus was moved
-            if (beds && vote)
-                notices.push_back(trf("Preparation: set up your bed ({}), gather and build, then vote ({}). "
-                                      "{} rounds.", keys.label(Command::Bed), keys.label(Command::Ready), s.rounds));
-            if (nexus && s.nexusMovable)
-                notices.push_back(trf("Before the first round you can move the nexus once ({}).", keys.label(Command::Nexus)));
-            break;
-        case DefensePhase::Prepare:
-            if (!vote) break;
-            notices.push_back(changed ? trf("Round {} survived! Everyone is healed. Next round in {:.0f} minutes "
-                                            "({}: ready).", s.round - 1, std::ceil(s.secondsLeft / 60.0f), keys.label(Command::Ready))
-                                      : trf("Preparation for round {} ({}: ready).", s.round, keys.label(Command::Ready)));
-            break;
-        case DefensePhase::Attack:
-            notices.push_back(trf("Round {} of {}: the attack begins! ({} enemies)", s.round, s.rounds,
-                                          s.enemiesLeft));
-            break;
-        case DefensePhase::Won:
-            if (nexus) notices.push_back(tr("Won! The nexus survived all rounds."));
-            break;
-        case DefensePhase::Lost:
-            if (nexus) notices.push_back(tr("Lost – the nexus has fallen."));
-            break;
-        }
-    }
     if (nexusHit && state_.nexusHealth > 30 && s.nexusHealth <= 30)
         notices.push_back(tr("The nexus is badly damaged!"));
     if (nexus && changed && s.phase == DefensePhase::Setup && state_.phase == DefensePhase::Setup && state_.nexusMovable &&
@@ -213,7 +186,9 @@ void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* model
         village_ = {};
         villageX_ = state_.villageX;
         villageZ_ = state_.villageZ;
-        appendVillage(village_, world.terrain(), {villageX_, 0, villageZ_}, seed + state_.round);
+        // (another village at another place: the place varies its look)
+        appendVillage(village_, world.terrain(), {villageX_, 0, villageZ_},
+                      seed + (uint32_t)(int32_t)std::lround(villageX_ * 7.0f + villageZ_ * 13.0f));
     }
     appendMeshCopy(mesh, village_);
 }

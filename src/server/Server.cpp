@@ -416,10 +416,6 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             handleAttack(client, a.target, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::Vote) {
-            if (defenseMode()) handleVote(client, a.to != 0);
-            continue;
-        }
         if (a.kind == InventoryAction::Kind::HitMonster) {
             if (defenseMode()) handleHitMonster(client, a.tree, now);
             continue;

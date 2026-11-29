@@ -40,7 +40,6 @@ constexpr CommandDef kCommands[(size_t)Command::Count] = {
     {"build-remove", trKey("Build mode: tear down"), BindSection::Defense, {kMouseRight, 0, kPadB}},
     {"bed", trKey("Set up the bed"), BindSection::Defense, {'B', 0, kPadDown}},
     {"nexus", trKey("Move the nexus"), BindSection::Defense, {'N', 0, kPadRight}},
-    {"ready", trKey("Ready for the next round"), BindSection::Defense, {'V', 0, kPadLeft}},
 };
 
 // Commands of the defense only apply in its build mode or between the rounds: a key may serve one of them and one of
@@ -93,8 +92,12 @@ bool Bindings::actionHeld(size_t index) const {
     return row < rows_.size() && down(rows_[row]);
 }
 
-std::string Bindings::label(Command command) const {
-    const Row& row = rows_[(size_t)command];
+std::string Bindings::label(Command command) const { return rowLabel((size_t)command); }
+std::string Bindings::actionLabel(size_t index) const { return rowLabel((size_t)Command::Count + index); }
+
+std::string Bindings::rowLabel(size_t index) const {
+    if (index >= rows_.size()) return "-";
+    const Row& row = rows_[index];
     if (input_->padActive() && row.code[kPadSlot]) return inputCodeLabel(row.code[kPadSlot]);
     for (InputCode code : row.code)
         if (code) return inputCodeLabel(code);

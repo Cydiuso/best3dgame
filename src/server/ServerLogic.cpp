@@ -138,7 +138,7 @@ void Server::loadProject() {
         serverLog("ERROR: the project \"{}\" has runes that do not run - the rest of it applies", project_.name);
         projectProblems_.push_back(trKey("The project of this world has runes with errors - they do not run (see the server log)."));
     }
-    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates, building blocks: {}", project_.mode.name,
+    serverLog("Game mode \"{}\": {} phases, {} runes, {} templates, defense systems of the engine: {}", project_.mode.name,
               project_.mode.phases.size(), programs.size(), project_.templates.size(),
               project_.features ? featuresText(project_.features) : std::string("none"));
     // Characters and cameras: the map's or the project's as the default, then all of them (the logic switches)
@@ -256,10 +256,8 @@ void Server::runLogic(double now) {
     logicQueue_.clear();
     bool changed = false;
     for (LogicVm& vm : logics_) changed |= vm.takeVariablesChanged();
-    if (changed) {
-        syncShownVariables();
+    if (changed)
         for (Client& c : clients_) c.hudDirty = true; // variables shown "for a HUD rune" go to the clients
-    }
     if (defenseSave_) {
         defenseSave_ = false;
         saveDefense();
@@ -276,17 +274,6 @@ void Server::noteWatched(size_t program) {
     LogicWatch::note(std::string_view(name).substr(0, name.find(" @ ")), vm.ranNodes(), std::move(variables));
 }
 
-void Server::syncShownVariables() {
-    for (LogicVm& vm : logics_)
-    for (const LogicProgram::Variable& v : vm.program().variables) {
-        if (v.show == LogicVariable::Show::None) continue;
-        const uint8_t value = (uint8_t)std::clamp(vm.value(v), 0.0, 255.0);
-        uint8_t& shown = v.show == LogicVariable::Show::Round ? defense_.round : defense_.rounds;
-        if (shown != value) defenseDirty_ = true;
-        shown = value;
-    }
-}
-
 void Server::enterPhase(int phase, float seconds, bool announce) {
     phase = std::clamp(phase, 0, (int)project_.mode.phases.size() - 1);
     const ModePhase& p = project_.mode.phases[(size_t)phase];
@@ -298,9 +285,7 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
     defense_.phase = p.kind;
     defense_.secondsLeft = seconds < 0 ? -1.0f : seconds;
     timeUpFired_ = false;
-    allReady_ = false;
-    for (Client& c : clients_) c.ready = false; // the voting starts anew in every phase
-    ++defense_.changes;                        // message to everyone
+    ++defense_.changes; // message to everyone
     defenseDirty_ = true;
     if (!announce) return;
     serverLog("Phase: {}{}", p.name, seconds < 0 ? std::string() : std::format(" ({:.0f} s)", seconds));
@@ -311,9 +296,8 @@ void Server::enterPhase(int phase, float seconds, bool announce) {
 std::string Server::skipPhase(double now) {
     const DefensePhase kind = defense_.phase;
     if (kind == DefensePhase::Won || kind == DefensePhase::Lost) return {};
-    // As the players or the clock would do it: "all ready" during preparation, otherwise "time up"
-    if (kind == DefensePhase::Attack) fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
-    else fireLogic(LogicEvent::AllReady);
+    // As the clock would do it: the time of the phase is up (a phase without a limit: its rule for it, if it has one)
+    fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
     runLogic(now);
     if (defense_.phase == DefensePhase::Attack && kind != DefensePhase::Attack) nextSpawnAt_ = now; // tests: the first one right away
     return project_.mode.phases[(size_t)phaseIndex_].name;
@@ -449,9 +433,8 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         waveActive_ = monstersToSpawn_ > 0;
         defense_.enemiesLeft = (uint8_t)std::min(monstersToSpawn_ + waveMonsters(), 255);
         defenseDirty_ = true;
-        serverLog("Round {} of {}: {} {} march from the village at ({:.0f}, {:.0f}) to the nexus (health {}, damage {})",
-                  defense_.round, defense_.rounds, monstersToSpawn_, monsterDefs_[wave_.kind].name, defense_.villageX,
-                  defense_.villageZ, wave_.health, wave_.damage);
+        serverLog("Wave: {} {} march from the village at ({:.0f}, {:.0f}) (health {}, damage {})", monstersToSpawn_,
+                  monsterDefs_[wave_.kind].name, defense_.villageX, defense_.villageZ, wave_.health, wave_.damage);
         break;
     }
     case LogicFn::PlaceVillage: {

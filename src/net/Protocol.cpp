@@ -233,7 +233,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                                a.kind == InventoryAction::Kind::DebugClockStop ||
                                a.kind == InventoryAction::Kind::DebugClouds ||
                                a.kind == InventoryAction::Kind::DebugCirrus ||
-                               a.kind == InventoryAction::Kind::DebugWind || a.kind == InventoryAction::Kind::Vote ||
+                               a.kind == InventoryAction::Kind::DebugWind ||
                                a.kind == InventoryAction::Kind::DebugDefense) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
@@ -323,7 +323,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
                        a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds ||
                        a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind ||
-                       a.kind == InventoryAction::Kind::Vote || a.kind == InventoryAction::Kind::DebugDefense) {
+                       a.kind == InventoryAction::Kind::DebugDefense) {
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                        a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
@@ -512,8 +512,6 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Defense);
                 const DefenseState& s = m.state;
                 w.u8((uint8_t)s.phase);
-                w.u8(s.round);
-                w.u8(s.rounds);
                 w.f32(s.secondsLeft);
                 w.u16(s.nexusHealth);
                 w.f32(s.nexusX);
@@ -521,8 +519,6 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.f32(s.villageX);
                 w.f32(s.villageZ);
                 w.u8(s.enemiesLeft);
-                w.u8(s.ready);
-                w.u8(s.voters);
                 w.u8(s.changes);
                 w.u8(s.nexusMovable ? 1 : 0);
                 w.u32(s.pickupsTaken);
@@ -836,8 +832,6 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         const uint8_t phase = r.u8();
         if (phase > (uint8_t)DefensePhase::Lost) return std::nullopt;
         s.phase = (DefensePhase)phase;
-        s.round = r.u8();
-        s.rounds = r.u8();
         s.secondsLeft = r.f32();
         s.nexusHealth = r.u16();
         s.nexusX = r.f32();
@@ -845,8 +839,6 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         s.villageX = r.f32();
         s.villageZ = r.f32();
         s.enemiesLeft = r.u8();
-        s.ready = r.u8();
-        s.voters = r.u8();
         s.changes = r.u8();
         s.nexusMovable = r.u8() != 0;
         s.pickupsTaken = r.u32();

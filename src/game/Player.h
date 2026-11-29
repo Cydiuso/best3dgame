@@ -83,6 +83,8 @@ public:
     void setScript(MoveScript* script) { script_ = script; }
     // Developer option --act N: presses action N of the character once per second (tests)
     void setTestAction(int index) { testAction_ = index; }
+    // Tests (--ready): press this action of the character once, as a short tap of its key
+    void tapTestAction(int index) { tapAction_ = index, tapTicks_ = 3; }
     // Side view: predict the chosen figure right away until the server confirms it (PlayerState::figure)
     void setFigure(uint8_t figure) {
         pendingFigure_ = figure;
@@ -121,6 +123,7 @@ private:
     size_t                    actionCount_ = 0;
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
+    int                       tapAction_ = -1, tapTicks_ = 0; // tapTestAction: commands it is still held in
     uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server
     uint8_t sideBotButtons() const; // --bot in the side view: runs to the right and jumps over gaps and steps
 public:

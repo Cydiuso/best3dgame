@@ -534,17 +534,15 @@ DefenseRecord WorldStore::loadDefense() const {
     d.phaseName = v["phaseName"];
     float seconds = 0;
     if (parseNumber(v["phaseSeconds"], seconds) && seconds < 100000.0f) d.phaseSeconds = seconds;
-    unsigned rounds = 0, allowed = 0;
-    if (parseNumber(v["rounds"], rounds)) d.rounds = (int)std::min(rounds, 255u);
+    unsigned allowed = 0;
     if (parseNumber(v["nexusAllowed"], allowed)) d.nexusAllowed = allowed != 0;
     for (const auto& [key, value] : v) { // variables of the logic: var.NAME=value
         double number = 0;
         if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
     }
-    unsigned phase = 0, round = 1, health = kNexusHealth;
+    unsigned phase = 0, health = kNexusHealth;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)DefensePhase::Lost) d.phase = (DefensePhase)phase;
     if (d.phase == DefensePhase::Attack) d.phase = DefensePhase::Prepare; // the attack starts anew (see DefenseRecord)
-    if (parseNumber(v["round"], round)) d.round = (int)std::clamp(round, 1u, 255u);
     if (parseNumber(v["nexusHealth"], health)) d.nexusHealth = (int)std::min<unsigned>(health, kNexusHealth);
     float x = 0, z = 0;
     if (parseNumber(v["nexusX"], x) && parseNumber(v["nexusZ"], z) && std::abs(x) < 2000 && std::abs(z) < 2000) {
@@ -580,11 +578,11 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     if (!guards.empty()) guards += "\n";
     return writeFileAtomic(info_.dir / "defense.txt",
                            std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
-                                       "and its name in the project with duration (-1 without time limit), display round/rounds, health "
+                                       "and its name in the project with duration (-1 without time limit), health "
                                        "and position of the nexus, variables of the logic (var.NAME)\n"
-                                       "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nround={}\nrounds={}\nnexusHealth={}\n"
+                                       "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nnexusHealth={}\n"
                                        "nexusX={:.2f}\nnexusZ={:.2f}\nnexusMoved={}\nnexusAllowed={}\n{}{}{}",
-                                       (int)d.phase, d.phaseName, d.phaseSeconds, d.round, d.rounds, d.nexusHealth,
+                                       (int)d.phase, d.phaseName, d.phaseSeconds, d.nexusHealth,
                                        d.nexusX, d.nexusZ, d.nexusMoved ? 1 : 0, d.nexusAllowed > 0 ? 1 : 0, variables,
                                        guards, bedLines(d.beds)),
                            error);

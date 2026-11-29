@@ -16,6 +16,6 @@ void drawItemSilhouette(Overlay& overlay, ItemKind kind, float x, float y, float
 constexpr int kItemIconPixels = 12;
 
 // Icons of the action bar (defense) in the same pixel style: main color color, second color accent
-enum class ActionIcon { Gather, Craft, Build, Bed, Nexus, Ready };
+enum class ActionIcon { Gather, Craft, Build, Bed, Nexus };
 void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float pixel, uint32_t color, uint32_t accent,
                     float alpha = 1.0f);

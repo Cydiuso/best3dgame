@@ -34,7 +34,6 @@ public:
     bool debugWind(uint8_t wind);      // wind strength in 1/254, 255 = changes with the weather
     bool debugClockStop(bool stopped);
     // Defense: ready for the next round, blow against an enemy, debug (1 next phase, 2 defeat all, 3 restart)
-    bool vote(bool ready);
     bool hitMonster(uint16_t id);
     bool debugDefense(uint8_t what);
     bool placeBed(float x, float z, float yaw); // set up or move the own bed

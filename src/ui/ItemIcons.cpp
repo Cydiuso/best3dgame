@@ -116,10 +116,6 @@ constexpr Bitmap kCrystal = {
     ".....++.....", "....+*++....", "....+*++....", "...+**+++...", "...+*++++...", "...+*++++...",
     "....+*++....", "....++++....", ".....++.....", "...######...", "..#-######..", "..xxxxxxxx..",
 };
-constexpr Bitmap kFlag = {
-    "..#.........", "..#+++++....", "..#+**+++++.", "..#++*+++++.", "..#+++++++..", "..#++++.....",
-    "..#.........", "..#.........", "..#.........", "..#.........", ".###........", "xxxxx.......",
-};
 
 const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     switch (kind) {
@@ -187,7 +183,7 @@ void drawItemSilhouette(Overlay& overlay, ItemKind kind, float x, float y, float
 
 void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float pixel, uint32_t color, uint32_t accent,
                     float alpha) {
-    const Bitmap* bitmaps[] = {&kHand, &kAnvil, &kWallHammer, &kBed, &kCrystal, &kFlag};
+    const Bitmap* bitmaps[] = {&kHand, &kAnvil, &kWallHammer, &kBed, &kCrystal};
     const uint32_t a = (uint32_t)std::clamp(alpha * 255.0f, 0.0f, 255.0f);
     drawBitmap(overlay, *bitmaps[(int)icon], x, y, pixel, [&](char c) {
         uint32_t rgb = color;

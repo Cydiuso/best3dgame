@@ -217,8 +217,6 @@ std::vector<NodeDef> buildCatalog() {
               {{"phase", "Phase", T::Phase}}, "The match changes to this phase (empty = any)."),
         event("event.phase_time_up", "Time of the phase is up", LogicEvent::PhaseTimeUp, {{"phase", "Phase", T::Phase}},
               {{"phase", "Phase", T::Phase}}, "The duration of the phase has run out (empty = any phase)."),
-        event("event.all_ready", "All players are ready", LogicEvent::AllReady, {}, {},
-              "Everyone voted \"ready\" in a phase of the kind setup or preparation."),
         event("event.player_joined", "Player joined", LogicEvent::PlayerJoined, {},
               {{"player", "Player", T::Player}}, "A player is new in the match."),
         event("event.player_defeated", "Player was defeated", LogicEvent::PlayerDefeated, {},
@@ -777,8 +775,8 @@ std::vector<NodeDef> buildCatalog() {
               "A value of the own player (\"Set value of the player\") or a variable of the rules that is shown \"for a "
               "HUD rune\", by its name."),
         value("hud.match", "State of the match", "HUD", LogicFn::HudMatch, {},
-              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"nexus", "Nexus", T::Number}, {"round", "Round", T::Number}},
-              "Time left of the phase (-1 = no limit), enemies left, health of the nexus, round."),
+              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"nexus", "Nexus", T::Number}},
+              "Time left of the phase (-1 = no limit), enemies left, health of the nexus."),
         value("hud.motion", "Own movement", "HUD", LogicFn::OwnMotion, {},
               {{"speed", "Speed", T::Number}, {"forward", "Forward", T::Number}, {"on_ground", "On the ground", T::Bool}},
               "How fast the own figure moves in m/s (forward: negative when it rolls backwards) - e.g. a speedometer."),
@@ -796,11 +794,13 @@ std::vector<NodeDef> buildCatalog() {
               "In the units of the interface (the height is 720 at the size 100 %)."),
         action("hud.text", "Draw text", "HUD", LogicFn::HudText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
-                {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"}},
+                {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
+                {"number2", "Second number", T::Number}},
                {},
-               "{} in the text is replaced by the number. x and y count from the anchor into the screen, in units of "
-               "the interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, "
-               "1 = bottom left, 3 = bottom right."),
+               "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
+               "as minutes and seconds. {key NAME} names the key the player chose for the action NAME of their "
+               "character. x and y count from the anchor into the screen, in units of the interface. Anchor like the "
+               "number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = bottom left, 3 = bottom right."),
         action("hud.bar", "Draw bar", "HUD", LogicFn::HudBar,
                {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
                 {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},

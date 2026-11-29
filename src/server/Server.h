@@ -111,7 +111,6 @@ private:
         bool        returning = false;  // save state was loaded
         double      earlierPlaySeconds = 0;
         std::string firstSeen;
-        bool        ready = false;      // defense: ready for the next round
         // Side view (ServerDefense.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false, atGoal = false;
         // Character and camera (numbers among styles_; the logic switches them). Copied into state every tick, so
@@ -284,9 +283,8 @@ private:
     void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
     void        enterPhase(int phase, float seconds, bool announce); // announce: event "Phase beginnt", save
-    std::string skipPhase(double now);         // debug/API: as if everyone were ready or the time were up; name of the new phase
+    std::string skipPhase(double now);         // debug/API: as if the time of the phase were up; name of the new phase
     void        updateLogicTimers(double now);
-    void        syncShownVariables();          // variables with display -> DefenseState (round, rounds)
     // Content for the clients (net/Content.h): templates of the project and the map, packed once
     void        buildContent();
     void        sendContent(const Client& client, const ContentRequestMsg& request) const;
@@ -306,7 +304,6 @@ private:
     int                       phaseIndex_ = 0; // phase of the project (ModePhase)
     int                       resumePhase_ = 0; // it continues with this after loading (a fight is not saved)
     float                     resumeSeconds_ = -1;
-    bool                      allReady_ = false;    // "all ready" already reported
     bool                      timeUpFired_ = false; // "time up" already reported
     bool                      waveActive_ = false;  // a wave is running ("all enemies defeated" is still pending)
     bool                      nexusAllowed_ = true; // the logic allows moving the nexus
@@ -429,7 +426,6 @@ private:
     void        updateSideMonster(Monster& m, double now); // patrol
     // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
-    void        handleVote(Client& client, bool ready);
     void        handleHitMonster(Client& client, int id, double now);
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
@@ -454,7 +450,6 @@ private:
     void        rebuildFlow();                   // rebuild the flow field (building pieces or nexus changed)
     bool        hitPiece(uint16_t id, int damage); // enemy strikes a building piece; true if it breaks from it
     std::vector<BedView> bedViews() const;       // beds with the IDs of their owners (whoever is not here: 255)
-    int         readyCount() const;
 
     Client*     findClient(const NetAddress& address);
     int         activeCount() const;
