@@ -12,9 +12,8 @@ static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount
 // Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
 // revivals, attacker
 static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
-static_assert(5 + 64 + 1 + kMaxBeds * 10 <= kMaxPacketSize); // DefenseMsg with all beds
-static_assert(5 + 1 + kMaxStructures * (2 + 1 + 12 + 1 + 2 + 2) <= kMaxPacketSize); // StructuresMsg
-static_assert(5 + 4 + 3 + kPiecesPerMsg * 9 <= kMaxPacketSize);
+static_assert(5 + 4 + 3 + kStructureBytesPerMsg + 20 <= kMaxPacketSize); // StructuresMsg: its limit and one more
+static_assert(kMaxStructures * 20 / kStructureBytesPerMsg < 31);         // (the parts are a bit mask at the client)
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
@@ -239,14 +238,16 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u8(a.to);
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                                a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
-                               a.kind == InventoryAction::Kind::RemovePiece) {
+                               a.kind == InventoryAction::Kind::RemoveStructure ||
+                               a.kind == InventoryAction::Kind::LieDown) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Craft) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::Build) {
+                    } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
                         w.u8(a.to);
+                        w.u8(a.target);
                     } else {
                         w.u8(a.from);
                         w.u8(a.to);
@@ -327,14 +328,15 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                        a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
-                       a.kind == InventoryAction::Kind::RemovePiece) {
+                       a.kind == InventoryAction::Kind::RemoveStructure || a.kind == InventoryAction::Kind::LieDown) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Craft) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::PlaceBed || a.kind == InventoryAction::Kind::Build) {
+            } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();
                 a.to = r.u8();
+                a.target = r.u8();
             } else {
                 a.from = r.u8();
                 a.to = r.u8();
@@ -517,29 +519,31 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(s.enemiesLeft);
                 w.u8(s.changes);
                 w.u32(s.pickupsTaken);
-                const size_t beds = std::min<size_t>(m.beds.size(), kMaxBeds);
-                w.u8((uint8_t)beds);
-                for (size_t i = 0; i < beds; ++i) {
-                    w.u8(m.beds[i].owner);
-                    w.f32(m.beds[i].x);
-                    w.f32(m.beds[i].z);
-                    w.u8((uint8_t)std::lround(std::remainder(m.beds[i].yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
-                }
                 return w.take();
             } else if constexpr (std::is_same_v<T, StructuresMsg>) {
                 Writer w(MessageType::Structures);
-                const size_t count = std::min<size_t>(m.structures.size(), kMaxStructures);
+                w.u32(m.revision);
+                w.u8(m.part);
+                w.u8(m.parts);
+                const size_t count = std::min<size_t>(m.structures.size(), 255);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
                     const StructureView& s = m.structures[i];
                     w.u16(s.id);
                     w.u8(s.kind);
-                    w.f32(s.position.x);
-                    w.f32(s.position.y);
-                    w.f32(s.position.z);
-                    w.u8((uint8_t)std::lround(std::remainder(s.yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                    // bits: 1 in the grid, 2 it has an owner, 4-8 its direction in the grid
+                    w.u8((uint8_t)((s.grid ? 1 : 0) | (s.owner != 255 ? 2 : 0) | (s.dir & 3) << 2));
                     w.u16(s.health);
-                    w.u16(s.maxHealth);
+                    if (s.grid) {
+                        w.u16((uint16_t)s.i);
+                        w.u16((uint16_t)s.j);
+                    } else {
+                        w.f32(s.position.x);
+                        w.f32(s.position.y);
+                        w.f32(s.position.z);
+                        w.u8((uint8_t)std::lround(std::remainder(s.yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+                    }
+                    if (s.owner != 255) w.u8(s.owner);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, MonstersMsg>) {
@@ -632,22 +636,6 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8((uint8_t)l.kind);
                     w.str(l.from, kMaxNameBytes);
                     w.str(l.text, kMaxChatBytes);
-                }
-                return w.take();
-            } else if constexpr (std::is_same_v<T, BuildingsMsg>) {
-                Writer w(MessageType::Buildings);
-                w.u32(m.revision);
-                w.u8(m.part);
-                w.u8(m.parts);
-                const size_t count = std::min<size_t>(m.pieces.size(), kPiecesPerMsg);
-                w.u8((uint8_t)count);
-                for (size_t i = 0; i < count; ++i) {
-                    const Piece& p = m.pieces[i];
-                    w.u16(p.id);
-                    w.u8((uint8_t)((uint8_t)p.kind | p.dir << 4));
-                    w.u16((uint16_t)p.i);
-                    w.u16((uint16_t)p.j);
-                    w.u16(p.health);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, ResourcesMsg>) {
@@ -849,15 +837,6 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         s.enemiesLeft = r.u8();
         s.changes = r.u8();
         s.pickupsTaken = r.u32();
-        const int beds = r.u8();
-        if (beds > kMaxBeds) return std::nullopt;
-        m.beds.resize((size_t)beds);
-        for (BedView& b : m.beds) {
-            b.owner = r.u8();
-            b.x = r.f32();
-            b.z = r.f32();
-            b.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
-        }
         return finish<ServerMessage>(r, std::move(m));
     }
     case MessageType::Signal: {
@@ -878,18 +857,29 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
     case MessageType::Structures: {
         StructuresMsg m;
+        m.revision = r.u32();
+        m.part = r.u8();
+        m.parts = r.u8();
         const int count = r.u8();
-        if (count > kMaxStructures) return std::nullopt;
+        if (m.part >= m.parts || m.parts > 32) return std::nullopt;
         m.structures.resize((size_t)count);
         for (StructureView& s : m.structures) {
             s.id = r.u16();
             s.kind = r.u8();
-            s.position.x = r.f32();
-            s.position.y = r.f32();
-            s.position.z = r.f32();
-            s.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+            const uint8_t bits = r.u8();
+            s.grid = (bits & 1) != 0;
             s.health = r.u16();
-            s.maxHealth = r.u16();
+            if (s.grid) { // (the client fills in the position: the center of the cell or edge on its terrain)
+                s.dir = (uint8_t)(bits >> 2 & 3);
+                s.i = (int16_t)r.u16();
+                s.j = (int16_t)r.u16();
+            } else {
+                s.position.x = r.f32();
+                s.position.y = r.f32();
+                s.position.z = r.f32();
+                s.yaw = (float)(int8_t)r.u8() / 256.0f * 2.0f * kPi;
+            }
+            if (bits & 2) s.owner = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }
@@ -957,26 +947,6 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             l.kind = (ChatLine::Kind)kind;
             l.from = r.str();
             l.text = r.str();
-        }
-        return finish<ServerMessage>(r, std::move(m));
-    }
-    case MessageType::Buildings: {
-        BuildingsMsg m;
-        m.revision = r.u32();
-        m.part = r.u8();
-        m.parts = r.u8();
-        const int count = r.u8();
-        if (count > kPiecesPerMsg || m.part >= m.parts) return std::nullopt;
-        m.pieces.resize((size_t)count);
-        for (Piece& p : m.pieces) {
-            p.id = r.u16();
-            const uint8_t kindDir = r.u8();
-            if ((kindDir & 15) >= kPieceKinds) return std::nullopt;
-            p.kind = (PieceKind)(kindDir & 15);
-            p.dir = (uint8_t)(kindDir >> 4 & 3);
-            p.i = (int16_t)r.u16();
-            p.j = (int16_t)r.u16();
-            p.health = r.u16();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

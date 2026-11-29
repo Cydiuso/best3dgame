@@ -288,12 +288,8 @@ bool PlayStyles::anySide() const {
 
 std::span<const MatchFeatureDef> matchFeatures() {
     static const MatchFeatureDef kFeatures[] = {
-        {kFeatureBeds, "beds", trKey("Beds"),
-         trKey("Every player sets up a bed: they come to there after a defeat, and lying in it heals.")},
         {kFeatureGathering, "gathering", trKey("Gathering"),
          trKey("Gathering spots: branches and stones to pick up, rocks and ore veins to mine.")},
-        {kFeatureBuilding, "building", trKey("Building"),
-         trKey("Players place and tear down building pieces in the build mode. Pieces the map places stand either way.")},
         {kFeatureCrafting, "crafting", trKey("Crafting"), trKey("Recipes: tools and equipment from resources.")},
     };
     return kFeatures;

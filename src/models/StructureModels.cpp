@@ -1,4 +1,5 @@
-#include "models/BuildingModels.h"
+// Built-in looks of structures that are building pieces (models/StructureModels.h).
+#include "models/StructureModels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,17 +30,24 @@ void addPost(MeshData& mesh, const Vec3& bottom, const Vec3& top, float radius, 
     addLoft(mesh, t, rings, color, 7);
 }
 
-// Base colors per state: damaged darker (as if charred or weathered)
-float wear(const Piece& p) {
-    const int max = pieceDef(p.kind).maxHealth;
-    return max > 0 ? 0.55f + 0.45f * (float)p.health / (float)max : 1.0f;
+bool edgeLook(StructureLook look) {
+    return look == StructureLook::WoodWall || look == StructureLook::StoneWall || look == StructureLook::Door;
+}
+} // namespace
+
+bool structureLookIsPiece(StructureLook look) {
+    return look >= StructureLook::Floor && look <= StructureLook::Workbench;
 }
 
-void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bool ghost, bool ok) {
-    float low = 0, high = 0;
-    pieceBase(p, terrain, low, high);
-    const float x0 = p.i * kGridSize, z0 = p.j * kGridSize;
-    const float shade = wear(p);
+void appendStructurePiece(MeshData& mesh, StructureLook look, const PieceSpot& spot, float wear, bool ghost, bool ok) {
+    const float low = spot.low, high = spot.high;
+    // The corner the model is built from: of its cell, or the start of its edge
+    const bool   edge = edgeLook(look);
+    const bool   alongX = spot.dir % 2 == 0;
+    const float  x0 = spot.center.x - (edge && !alongX ? 0.0f : kGridSize * 0.5f);
+    const float  z0 = spot.center.z - (edge && alongX ? 0.0f : kGridSize * 0.5f);
+    // Base colors per state: damaged darker (as if charred or weathered)
+    const float shade = 0.55f + 0.45f * std::clamp(wear, 0.0f, 1.0f);
     // Preview: everything in the same glow color
     auto col = [&](uint32_t srgb, int material, float s = 1.0f) {
         if (!ghost) return paint(srgb, material, s * shade);
@@ -47,9 +55,10 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         c.x += 2.0f * (float)kGlow;
         return c;
     };
-    const uint32_t seed = (uint32_t)(p.i * 7919 + p.j * 104729 + (int)p.kind * 13 + p.dir);
-    switch (p.kind) {
-    case PieceKind::Floor: {
+    const uint32_t seed = (uint32_t)((int)std::lround(x0 * 0.5f) * 7919 + (int)std::lround(z0 * 0.5f) * 104729 +
+                                     (int)look * 13 + spot.dir);
+    switch (look) {
+    case StructureLook::Floor: {
         // Five planks across, surface just above the highest point; the frame reaches down
         const float top = high + 0.12f;
         for (int k = 0; k < 5; ++k) {
@@ -59,14 +68,13 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         }
         break;
     }
-    case PieceKind::WoodWall:
-    case PieceKind::Door: {
-        const bool alongX = p.dir == 0;
+    case StructureLook::WoodWall:
+    case StructureLook::Door: {
         auto at = [&](float t, float y, float off) { // t along the wall 0..2, off across
             return alongX ? Vec3{x0 + t, y, z0 + off} : Vec3{x0 + off, y, z0 + t};
         };
         const float top = high + 2.6f;
-        if (p.kind == PieceKind::WoodWall) {
+        if (look == StructureLook::WoodWall) {
             for (int k = 0; k < 7; ++k) { // vertical logs
                 const float t = 0.15f + (float)k * 0.284f;
                 const float h = top + 0.1f * hashToUnit(k, (int)seed, 5);
@@ -89,9 +97,8 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         }
         break;
     }
-    case PieceKind::StoneWall: {
+    case StructureLook::StoneWall: {
         // Three to four layers of blocks, offset; slightly different shades of gray
-        const bool alongX = p.dir == 0;
         const float top = high + 2.6f;
         const int rows = 5;
         const float rowH = (top - (low - 0.3f)) / (float)rows;
@@ -109,22 +116,21 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         }
         break;
     }
-    case PieceKind::Palisade: {
+    case StructureLook::Palisade: {
         // Two rows of pointed stakes, tilted outwards (the same in all directions)
         for (int k = 0; k < 5; ++k)
             for (int row = 0; row < 2; ++row) {
                 const float t = 0.25f + (float)k * 0.375f, off = 0.6f + 0.8f * (float)row;
                 const float lean = row == 0 ? -0.35f : 0.35f;
-                const bool alongX = p.dir % 2 == 0;
                 const Vec3 b = alongX ? Vec3{x0 + t, low - 0.3f, z0 + off} : Vec3{x0 + off, low - 0.3f, z0 + t};
                 const Vec3 tip = b + (alongX ? Vec3{0, high - low + 1.9f, lean} : Vec3{lean, high - low + 1.9f, 0});
                 addPost(mesh, b, tip, 0.08f, col(k % 2 ? 0x7A5636 : 0x6E4E30, kCloth), true);
             }
         break;
     }
-    case PieceKind::Workbench: {
+    case StructureLook::Workbench: {
         const float cx = x0 + kGridSize * 0.5f, cz = z0 + kGridSize * 0.5f;
-        const Xform t{rotY((float)p.dir * kPi * 0.5f), {cx, high, cz}};
+        const Xform t{rotY((float)spot.dir * kPi * 0.5f), {cx, high, cz}};
         addBox(mesh, t, {-0.8f, 0.82f, -0.4f}, {0.8f, 0.92f, 0.4f}, col(0x8A6440, kCloth)); // top
         for (float sx : {-0.7f, 0.7f})
             for (float sz : {-0.3f, 0.3f})
@@ -135,21 +141,6 @@ void addPieceGeometry(MeshData& mesh, const Piece& p, const Terrain& terrain, bo
         addBox(mesh, t, {0.2f, 0.92f, 0.05f}, {0.6f, 0.95f, 0.12f}, col(0x9AA3AD, kMetal));  // saw
         break;
     }
+    default: break; // (the crystal and the bed: models/MonsterModel.h)
     }
-}
-
-} // namespace
-
-void appendPiece(MeshData& mesh, const Piece& piece, const Terrain& terrain) {
-    addPieceGeometry(mesh, piece, terrain, false, true);
-}
-
-MeshData buildPiecesMesh(std::span<const Piece> pieces, const Terrain& terrain) {
-    MeshData mesh;
-    for (const Piece& p : pieces) appendPiece(mesh, p, terrain);
-    return mesh;
-}
-
-void appendPieceGhost(MeshData& mesh, const Piece& piece, const Terrain& terrain, bool ok) {
-    addPieceGeometry(mesh, piece, terrain, true, ok);
 }

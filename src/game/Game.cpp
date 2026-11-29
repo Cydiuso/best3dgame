@@ -21,7 +21,7 @@
 #include "game/CollisionDebug.h"
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
-#include "models/BuildingModels.h"
+#include "models/StructureModels.h"
 #include "models/ImportedModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
@@ -380,7 +380,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     toonObjects_.clear();
     modelInstances_.clear();
     // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
-    std::vector<ModelInstance>* bedModels = renderer_.hasModel(ModelId::Bed) ? &modelInstances_ : nullptr;
+    const bool bedModel = renderer_.hasModel(ModelId::Bed);
+    std::vector<ModelInstance>* bedModels = bedModel ? &modelInstances_ : nullptr; // (model viewer)
     if (uiScreen_ != screen_) {
         ui_.focus(0);
         uiScreen_ = screen_;
@@ -498,11 +499,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         for (const DefenseView::Shown& m : defense_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
         grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
         if (!worldSettings_.defense()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
-        defense_.appendMeshes(dynamicObjects_, bedModels, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+        defense_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
                               modelInstances_, camera.position, structureDefs_);
-        if (buildMode_) { // preview of the building piece (green: works, red: does not)
-            const Piece piece = buildCandidate();
-            appendPieceGhost(dynamicObjects_, piece, world_->terrain(), buildProblem(piece).empty());
+        if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
+            const StructureView spot = buildCandidate();
+            appendStructure(dynamicObjects_, modelInstances_, structureDef(structureDefs_, spot.kind), spot,
+                            &world_->terrain(), {.time = time_, .ghost = true, .ok = buildProblem(spot).empty()});
         }
         // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
         for (size_t i = 0; i < resources_.size(); ++i) {
@@ -562,7 +564,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             if (!sceneMatch_) {
                 appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
                                    modelInstances_);
-                appendSceneStructures(*scene_, world_->terrain(), {}, time_, dynamicObjects_, modelInstances_);
+                appendSceneStructures(*scene_, world_->terrain(), {}, time_, bedModel, dynamicObjects_, modelInstances_);
             } else // pickups: what currently lies there (the server keeps track)
                 for (size_t i = 0; i < scenePickups_.size(); ++i)
                     if (!(defense_.state().pickupsTaken >> i & 1u))
@@ -663,13 +665,19 @@ int Game::end() {
                     countItem(inventory_.view(), kItemWood), countItem(inventory_.view(), kItemStone),
                     countItem(inventory_.view(), kItemIronOre),
                     playStyles_.features ? featuresText(playStyles_.features) : std::string("none"));
-            for (const StructureView& s : defense_.structures())
-                logInfo("Structure {} ({}): {} of {} health at ({:.1f}, {:.1f}, {:.1f})", s.id,
-                        (size_t)s.kind < structureDefs_.size() ? structureDefs_[s.kind].name : std::string("?"), s.health,
-                        s.maxHealth, s.position.x, s.position.y, s.position.z);
-            if (const BedView* bed = defense_.bedOf(ownId()))
-                logInfo("Bed at ({:.1f}, {:.1f}), {:.1f} m away, {}", bed->x, bed->z,
-                        std::hypot(bed->x - player_.state().feet.x, bed->z - player_.state().feet.z),
+            // Every structure (of those in the grid – walls, floors – only the first ones and how many there are)
+            int inGrid = 0;
+            for (const StructureView& s : defense_.structures()) {
+                if (s.grid && ++inGrid > 12) continue;
+                logInfo("Structure {} ({}): {} of {} health at ({:.1f}, {:.1f}, {:.1f}){}", s.id,
+                        structureDef(structureDefs_, s.kind).name, s.health, s.maxHealth, s.position.x, s.position.y,
+                        s.position.z, s.owner == ownId() ? ", own" : "");
+            }
+            if (inGrid > 0) logInfo("Structures in the grid: {}", inGrid);
+            if (const StructureView* own = defense_.spawnOf(ownId(), structureDefs_))
+                logInfo("Own start: {} at ({:.1f}, {:.1f}), {:.1f} m away, {}", structureDef(structureDefs_, own->kind).name,
+                        own->position.x, own->position.z,
+                        std::hypot(own->position.x - player_.state().feet.x, own->position.z - player_.state().feet.z),
                         player_.state().lying ? "lying in it" : "not lying in it");
             for (const DefenseView::Shown& m : defense_.shown())
                 logInfo("  {} {}: health {} of {} at ({:.1f}, {:.1f}), {:.1f} m away", monsterDefOf(m.kind).name, m.id,
@@ -773,7 +781,9 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneRoads_.clear();
     props_.clear();
     scenePickups_.clear();
-    pieceBoxes_.clear();
+    gridBoxes_.clear();
+    furniture_.clear();
+    staticLooks_.clear();
     live_.clear();
     liveTargets_.clear();
     allShapes_.clear();
@@ -805,7 +815,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     allShapes_.insert(allShapes_.end(), live_.shapes.begin(), live_.shapes.end());
     if (!live_.empty()) logInfo("Map: {} live objects", live_.objects().size());
     scenePickups_ = scene_->pickups(world_->terrain());
-    pieceBoxes_ = sceneBlocks_;
+    gridBoxes_ = sceneBlocks_;
     props_.clear(); // loose objects: in a match the physics moves them, otherwise they stand in the fixed mesh
     if (sceneMatch_)
         props_.build(world_->terrain(), scene_->looseProps(world_->terrain()), sceneRoads_, sceneShapes_, sceneBlocks_);
@@ -813,7 +823,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     propTurn_.assign(props_.size(), Quat{});
     propTime_ = 0;
     finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
-    // Static objects of the scene once as a fixed mesh (like the building pieces of the defense)
+    // Static objects of the scene once as a fixed mesh (with the structures of a match that are building pieces)
     sceneStatic_ = {};
     appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_);
     uploadBuildingMesh();
@@ -1242,7 +1252,10 @@ Camera Game::thirdPersonCamera(const Camera& firstPerson, const CameraStyle& sty
 
 void Game::uploadBuildingMesh() {
     MeshData mesh = scene_ ? sceneStatic_ : MeshData{};
-    for (const Piece& p : pieces_) appendPiece(mesh, p, world_->terrain());
+    std::vector<ModelInstance> none; // (those with a model of their own are drawn per frame: DefenseView)
+    for (const StructureView& s : defense_.structures())
+        if (const StructureDef& def = structureDef(structureDefs_, s.kind); structureIsStatic(def))
+            appendStructure(mesh, none, def, s, &world_->terrain(), {});
     renderer_.uploadBuildings(mesh);
 }
 
@@ -1673,9 +1686,9 @@ void Game::updateNetwork(double now) {
             if (options_.character) openCharacter();
             defense_.clear();
             defenseOptionsSent_ = false;
-            pieces_.clear();
-            pieceBoxes_ = sceneBlocks_;
-            piecesRevision_ = incomingRevision_ = incomingParts_ = 0;
+            gridBoxes_ = sceneBlocks_;
+            furniture_.clear();
+            staticLooks_.clear();
             buildMode_ = false;
             uploadBuildingMesh();
             if (hostSolo_) {
@@ -1743,7 +1756,7 @@ void Game::updateNetwork(double now) {
         } else if (auto* defense = std::get_if<DefenseMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onDefense(*defense);
         } else if (auto* structures = std::get_if<StructuresMsg>(&message)) {
-            if (screen_ == Screen::Playing) defense_.onStructures(*structures);
+            if (screen_ == Screen::Playing) onStructures(*structures);
         } else if (auto* monsters = std::get_if<MonstersMsg>(&message)) {
             if (screen_ == Screen::Playing) defense_.onMonsters(*monsters);
         } else if (auto* chat = std::get_if<ChatMsg>(&message)) {
@@ -1758,8 +1771,6 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
         } else if (auto* hud = std::get_if<HudMsg>(&message)) {
             if (screen_ == Screen::Playing) hudGraph_.setValues(*hud);
-        } else if (auto* buildings = std::get_if<BuildingsMsg>(&message)) {
-            if (screen_ == Screen::Playing) onBuildings(*buildings);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
             if (screen_ == Screen::Playing && res->nodeCount == resources_.size())
                 resourceField_.apply(res->first, res->end, res->taken, res->damaged, res->revision);
@@ -1844,7 +1855,7 @@ void Game::updatePlaying(float dt, double now) {
             appendRockColliders(resources_, resourceField_, now_, rocks);
             while (logPhysicsTime_ >= kTickDt) {
                 logPhysicsTime_ -= kTickDt;
-                logPhysics_.step(*world_, forest_, now_, kTickDt, pieceBoxes_, rocks);
+                logPhysics_.step(*world_, forest_, now_, kTickDt, gridBoxes_, rocks);
             }
             // Trees knocked over by trunks fall
             std::vector<uint16_t> knocked;
@@ -1908,14 +1919,13 @@ void Game::updatePlaying(float dt, double now) {
         std::vector<LogCollider> logs;
         forest_.logs(*world_, now_, logs);
         appendRockColliders(resources_, resourceField_, now_, logs);
-        // Beds as on the server (bedsChanged): the direction already comes rounded over the network
-        std::vector<TurnedBox> beds;
-        for (const BedView& bed : defense_.beds()) appendBedColliders(*world_, bed, beds);
+        // Structures that stand free as on the server (the direction already comes rounded over the network)
+        std::vector<TurnedBox> beds = furniture_;
         // What the logic moves (lifts, doors, platforms): where it is now, with its colliders
         updateLiveObjects(dt);
         updateProps(dt);
         for (ProjectilesMsg::Projectile& p : projectiles_) p.position = p.position + p.velocity * dt;
-        std::vector<BoxCollider> boxes = pieceBoxes_;
+        std::vector<BoxCollider> boxes = gridBoxes_;
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
         player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
                              allShapes_, sceneRoads_);
@@ -2009,88 +2019,101 @@ int Game::findEnemy() const {
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
-void Game::onBuildings(const BuildingsMsg& msg) {
-    if (msg.revision == piecesRevision_) return; // already taken over (the server repeats every 2 s)
-    if (msg.revision != incomingRevision_) {     // new state: collect parts
-        incomingRevision_ = msg.revision;
-        incomingParts_ = 0;
-        piecesIncoming_.clear();
+void Game::onStructures(const StructuresMsg& msg) {
+    if (!defense_.onStructures(msg, structureDefs_, world_->terrain())) return; // (not complete yet, or known)
+    // Their collision, as on the server (Server::mergeBoxes)
+    gridBoxes_.clear();
+    furniture_.clear();
+    appendStructureColliders(defense_.structures(), structureDefs_, *world_, gridBoxes_, furniture_);
+    gridBoxes_.insert(gridBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end());
+    // The fixed mesh: only upload anew (waits for the GPU) if those in it or their visible wear (four levels) changed –
+    // during a fight every blow changes the health
+    std::vector<uint64_t> looks;
+    for (const StructureView& s : defense_.structures()) {
+        if (!structureIsStatic(structureDef(structureDefs_, s.kind))) continue;
+        const uint64_t wear = s.maxHealth > 0 ? (uint64_t)s.health * 4 / ((uint64_t)s.maxHealth + 1) : 0;
+        looks.push_back((uint64_t)s.id << 48 | (uint64_t)s.kind << 40 | (uint64_t)(uint16_t)s.i << 24 |
+                        (uint64_t)(uint16_t)s.j << 8 | (uint64_t)s.dir << 4 | wear);
     }
-    if (incomingParts_ & (1u << msg.part)) return;
-    incomingParts_ |= 1u << msg.part;
-    piecesIncoming_.insert(piecesIncoming_.end(), msg.pieces.begin(), msg.pieces.end());
-    if (incomingParts_ != (msg.parts >= 32 ? 0xFFFFFFFFu : (1u << msg.parts) - 1u)) return;
-    // Only upload anew (waits for the GPU) if pieces or their visible wear (four levels) changed – during a fight every
-    // blow changes the durability
-    auto look = [](const Piece& p) {
-        const int max = pieceDef(p.kind).maxHealth;
-        return std::tuple(p.id, p.kind, p.i, p.j, p.dir, max > 0 ? p.health * 4 / (max + 1) : 0);
-    };
-    bool changed = pieces_.size() != piecesIncoming_.size();
-    for (size_t k = 0; !changed && k < pieces_.size(); ++k) changed = look(pieces_[k]) != look(piecesIncoming_[k]);
-    pieces_ = std::move(piecesIncoming_);
-    piecesIncoming_.clear();
-    piecesRevision_ = msg.revision;
-    if (!changed) return;
-    pieceBoxes_.clear();
-    for (const Piece& p : pieces_) {
-        BoxCollider box{};
-        if (pieceBox(p, world_->terrain(), box)) pieceBoxes_.push_back(box);
-    }
-    pieceBoxes_.insert(pieceBoxes_.end(), sceneBlocks_.begin(), sceneBlocks_.end()); // as on the server
+    if (looks == staticLooks_) return;
+    staticLooks_ = std::move(looks);
     uploadBuildingMesh();
 }
 
-Piece Game::buildCandidate() const {
-    return pieceAt((PieceKind)buildKind_, player_.state().feet, player_.camera().yaw, buildRotation_);
+std::vector<int> Game::buildKinds() const {
+    std::vector<int> kinds;
+    for (size_t k = 0; k < structureDefs_.size(); ++k)
+        if (structureDefs_[k].structure && structureDefs_[k].placeable) kinds.push_back((int)k);
+    return kinds;
 }
 
-std::string Game::buildProblem(const Piece& piece) const {
-    std::vector<Vec3> people{player_.state().feet};
+StructureView Game::buildCandidate() const {
+    const std::vector<int> kinds = buildKinds();
+    const int kind = kinds.empty() ? 0 : kinds[(size_t)buildKind_ % kinds.size()];
+    const StructureDef& def = structureDef(structureDefs_, kind);
+    StructureView spot = structureInFront(def, kind, player_.state().feet, player_.camera().yaw, buildRotation_,
+                                          world_->terrain());
+    spot.grid = def.inGrid();
+    return spot;
+}
+
+std::string Game::buildProblem(const StructureView& spot) const {
+    const StructureDef& def = structureDef(structureDefs_, spot.kind);
+    std::vector<Vec3> people;
+    if (!player_.state().lying) people.push_back(player_.state().feet);
     for (const RemotePlayers::Shown& p : remotes_.shown())
         if (p.health > 0) people.push_back(p.feet);
     for (const DefenseView::Shown& m : defense_.shown())
         if (m.alive()) people.push_back(m.feet);
+    // One more than a player may have replaces their oldest (it does not count then)
+    const int replaced = replacedStructure(defense_.structures(), def, spot.kind, ownId());
     // The rules name the problem in English (shared with the server): translate it here
-    std::string problem = trText(placementProblem(*world_, pieces_, piece, takenSpots(), people));
+    std::string problem =
+        trText(structureSpotProblem(*world_, defense_.structures(), structureDefs_, spot, people,
+                                    replaced >= 0 ? defense_.structures()[(size_t)replaced].id : (uint16_t)0));
     if (problem.empty())
-        for (const Ingredient& in : pieceDef(piece.kind).cost)
+        for (const Ingredient& in : def.cost)
             if (in.item != 0 && countItem(inventory_.view(), in.item) < in.count)
                 return trf("not enough {}", tr(findItem(in.item)->name));
     return problem;
 }
 
-// G: build mode on/off; in it Tab: next piece, R: rotate, left click: build, right click: tear down
+// G: build mode on/off (only in a match whose project has templates players place); in it Tab: next template, R:
+// rotate, left click: place, right click: tear down
 void Game::updateBuilding() {
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
     const DefensePhase phase = defense_.state().phase;
-    if (phase == DefensePhase::Won || phase == DefensePhase::Lost || !has(kFeatureBuilding)) buildMode_ = false;
-    if (!has(kFeatureBuilding)) return; // the project has no building: the key does nothing
+    const std::vector<int> kinds = buildKinds();
+    if (phase == DefensePhase::Won || phase == DefensePhase::Lost || kinds.empty()) buildMode_ = false;
+    if (kinds.empty()) return; // the project has nothing to build: the key does nothing
     if (inGame && bindings_.pressed(Command::Build)) {
         buildMode_ = !buildMode_;
         if (buildMode_)
-            notify(trf("Build mode: {} chooses the piece, {} turns, {} builds, {} tears down, {} ends it.",
+            notify(trf("Build mode: {} chooses what to build, {} turns, {} builds, {} tears down, {} ends it.",
                        bindings_.label(Command::BuildNext), bindings_.label(Command::BuildTurn),
                        bindings_.label(Command::Attack), bindings_.label(Command::BuildRemove), bindings_.label(Command::Build)));
     }
     if (!buildMode_ || !inGame) return;
     if (bindings_.pressed(Command::BuildNext)) {
-        buildKind_ = (buildKind_ + 1) % kPieceKinds;
+        buildKind_ = (buildKind_ + 1) % (int)kinds.size();
         buildRotation_ = 0;
     }
     if (bindings_.pressed(Command::BuildTurn)) buildRotation_ = (buildRotation_ + 1) % 4;
     if (bindings_.pressed(Command::Attack)) {
-        const Piece piece = buildCandidate();
-        const std::string problem = buildProblem(piece);
+        const StructureView spot = buildCandidate();
+        const std::string problem = buildProblem(spot);
         if (!problem.empty()) notify(trf("Not possible here: {}.", problem), UiColor::kError);
-        else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
+        else inventory_.placeStructure(spot);
     }
     if (bindings_.pressed(Command::BuildRemove)) {
-        const int index = findPiece(pieces_, world_->terrain(), player_.state().feet, player_.camera().yaw);
+        const int index = findStructure(defense_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
         if (index < 0) return;
+        const StructureView& s = defense_.structures()[(size_t)index];
         if (phase == DefensePhase::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
-        else inventory_.removePiece(pieces_[(size_t)index].id);
+        else if (structureDef(structureDefs_, s.kind).perPlayer > 0 && s.owner != ownId())
+            notify(tr("That belongs to someone else."), UiColor::kError);
+        else inventory_.removeStructure(s.id);
     }
 }
 
@@ -2098,7 +2121,7 @@ int Game::findMonster() const {
     std::vector<Vec3> positions;
     std::vector<uint16_t> ids;
     for (const DefenseView::Shown& m : defense_.shown()) {
-        if (!m.alive() || attackBlocked(pieceBoxes_, player_.state().feet, m.feet)) continue; // not through walls
+        if (!m.alive() || attackBlocked(gridBoxes_, player_.state().feet, m.feet)) continue; // not through walls
         positions.push_back(m.feet);
         ids.push_back(m.id);
     }
@@ -2106,41 +2129,42 @@ int Game::findMonster() const {
     return i < 0 ? -1 : ids[(size_t)i];
 }
 
-// What is left of the defense on the client: bed, building and gathering by their keys; enemy events become
-// sound and effects
+// A match on the client: building, lying down and gathering by their keys; enemy events become sound and effects
 void Game::updateDefense(float dt) {
     defense_.update(dt, remotes_.serverSeconds());
     const DefensePhase phase = defense_.state().phase;
     const bool voting = phase == DefensePhase::Setup || phase == DefensePhase::Prepare;
     if (!defenseOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-defense (tests)
         defenseOptionsSent_ = true;
-        // --ready: the own bed right here (a bit farther if the spot does not fit), then a tap on the first action of
-        // the character – in the example "Verteidigung" that is "Bereit", the vote for the next round
-        if (options_.ready && voting) {
-            const PlayerState& s = player_.state();
-            for (float a = 0; a < 6.3f && !defense_.bedOf(ownId()); a += 0.7f) {
-                const float x = s.feet.x + std::sin(a) * kBedDistance, z = s.feet.z - std::cos(a) * kBedDistance;
-                if (bedSpotProblem(*world_, x, z, takenSpots(), defense_.beds(), ownId()).empty()) {
-                    inventory_.placeBed(x, z, a);
-                    break;
-                }
-            }
-            player_.tapTestAction(0);
-        }
+        // --ready: a tap on the first action of the character – in the example "Verteidigung" that is "Bereit", the
+        // vote for the next round
+        if (options_.ready && voting) player_.tapTestAction(0);
         for (int command : options_.debugDefense) inventory_.debugDefense((uint8_t)command);
     }
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
-    const bool hasBed = defense_.bedOf(ownId()) != nullptr;
     const bool over = phase == DefensePhase::Won || phase == DefensePhase::Lost;
     updateBuilding();
-    if (options_.build >= 0 && options_.build < kPieceKinds && inventory_.hasServerState() && piecesRevision_ > 0 &&
-        countItem(inventory_.view(), kItemWood) >= 6) { // --build (tests): as soon as resources are there
-        const Piece piece = pieceAt((PieceKind)options_.build, player_.state().feet, player_.camera().yaw, 0);
-        const std::string problem = buildProblem(piece);
-        if (!problem.empty()) logInfo("Building not possible: {}", problem);
-        else inventory_.build((uint8_t)piece.kind, piece.i, piece.j, piece.dir);
-        options_.build = -1;
+    if (!options_.place.empty() && inventory_.hasServerState() && defense_.hasStructures()) {
+        // --place NAME (tests): a structure of this template in front of the figure, as soon as the bag pays for it
+        const auto def = std::ranges::find_if(structureDefs_, [&](const StructureDef& d) {
+            return d.structure && d.placeable && d.name == options_.place;
+        });
+        if (def == structureDefs_.end()) {
+            logInfo("Placing not possible: the project has no template \"{}\" players place", options_.place);
+            options_.place.clear();
+        } else if (std::ranges::all_of(def->cost, [&](const Ingredient& in) {
+                       return in.item == 0 || countItem(inventory_.view(), in.item) >= in.count;
+                   })) {
+            const int kind = (int)(def - structureDefs_.begin());
+            StructureView spot = structureInFront(*def, kind, player_.state().feet, player_.camera().yaw, 0, world_->terrain());
+            spot.grid = def->inGrid();
+            const std::string problem = buildProblem(spot);
+            if (!problem.empty()) logInfo("Placing not possible: {}", problem);
+            else if (inventory_.placeStructure(spot))
+                logInfo("Placing {} at ({:.1f}, {:.1f})", def->name, spot.position.x, spot.position.z);
+            options_.place.clear();
+        }
     }
     // --gather / --craft (tests): pick up everything within reach or craft a recipe as soon as possible
     if (options_.gather && time_ - lastAutoGather_ > 0.3f) {
@@ -2156,24 +2180,25 @@ void Game::updateDefense(float dt) {
     if (options_.craft >= 0 && (size_t)options_.craft < recipes().size() &&
         canCraft(inventory_.view(), recipes()[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft))
         options_.craft = -1;
-    // E: billet (updateBillets), otherwise pick up a branch or stone in front of you – otherwise, at the own bed, lie
-    // down in it (the server checks the same way)
+    if (options_.tearDown && inventory_.hasServerState() && defense_.hasStructures() && time_ > 2.0f) {
+        // --tear-down (tests): the structure the figure looks at, as the key of the build mode
+        const int index = findStructure(defense_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
+        if (index < 0) logInfo("Tearing down: nothing in front of the figure");
+        else if (inventory_.removeStructure(defense_.structures()[(size_t)index].id))
+            logInfo("Tearing down structure {} ({})", defense_.structures()[(size_t)index].id,
+                    structureDef(structureDefs_, defense_.structures()[(size_t)index].kind).name);
+        options_.tearDown = false;
+    }
+    // E: billet (updateBillets), otherwise pick up a branch or stone in front of you – otherwise, next to a structure
+    // one can rest in (a bed), lie down in it (the server checks the same way)
     if (inGame && !over && !billetTaken_ && bindings_.pressed(Command::Use)) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
         if (node >= 0) inventory_.gather((uint16_t)node, false);
         else if (const int object = usableObject(); object >= 0) inventory_.useObject((uint16_t)object); // a lever, a door
-        else if (nearOwnBed()) inventory_.lieDown();
+        else if (const int rest = restStructure(); rest >= 0) inventory_.lieDown((uint16_t)rest);
     }
-    if (options_.rest && nearOwnBed() && inventory_.lieDown()) options_.rest = false; // --rest (tests)
-    // B: set up the bed 2 m in front of the figure or move it there (the server checks the spot the same way)
-    const PlayerState& self = player_.state();
-    const float yaw = player_.camera().yaw;
-    if (has(kFeatureBeds) && inGame && !over && bindings_.pressed(Command::Bed)) {
-        const float x = self.feet.x + std::sin(yaw) * kBedDistance, z = self.feet.z - std::cos(yaw) * kBedDistance;
-        const std::string problem = trText(bedSpotProblem(*world_, x, z, takenSpots(), defense_.beds(), ownId()));
-        if (!problem.empty()) notify(trf("No bed can stand here: {}.", problem), UiColor::kError);
-        else if (inventory_.placeBed(x, z, yaw)) notify(hasBed ? tr("Bed moved.") : tr("Bed set up."), UiColor::kOk);
-    }
+    if (options_.rest) // --rest (tests)
+        if (const int rest = restStructure(); rest >= 0 && inventory_.lieDown((uint16_t)rest)) options_.rest = false;
     for (const DefenseView::Event& e : defense_.takeEvents()) {
         const Vec3 at = e.at + Vec3{0, 1.2f, 0};
         switch (e.kind) {
@@ -2234,11 +2259,21 @@ int Game::humanCount() const {
 
 int Game::ownMaxHealth() const { return maxHealth(inventory_.view().equipment()); }
 
-bool Game::nearOwnBed() const {
-    const BedView* bed = defense_.bedOf(ownId());
-    if (!bed || player_.state().lying || ownDead()) return false;
+int Game::restStructure() const {
+    if (player_.state().lying || ownDead()) return -1;
     const Vec3& feet = player_.state().feet;
-    return std::hypot(bed->x - feet.x, bed->z - feet.z) <= kBedReach;
+    int   best = -1;
+    float nearest = kRestReach;
+    for (const StructureView& s : defense_.structures()) {
+        const StructureDef& def = structureDef(structureDefs_, s.kind);
+        if (def.rest <= 0 || (def.perPlayer > 0 && s.owner != ownId())) continue; // (the bed of someone else)
+        const float distance = std::hypot(s.position.x - feet.x, s.position.z - feet.z);
+        if (distance <= nearest) {
+            nearest = distance;
+            best = s.id;
+        }
+    }
+    return best;
 }
 
 std::string Game::playerName(uint8_t id) const {
@@ -2304,11 +2339,11 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             hurtAt_ = time_;
             swing_ = -1;
         }
-        // Revived (dead before; the defense also puts living players at the bed at the start of a round – without a
-        // message)
+        // Revived (dead before; the rules of a match also put living players where they start – without a message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.defense()
-                       ? std::string(defense_.bedOf(ownId()) ? tr("You came to at your bed.") : tr("You came to at the start."))
+                       ? std::string(defense_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
+                                                                               : tr("You came to at the start."))
                        : trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name)));
         ownHealth_ = p.health;
         ownLives_ = p.lives;

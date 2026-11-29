@@ -424,10 +424,6 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleDebugDefense(client, a.to, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::PlaceBed) {
-            if (defenseMode()) handlePlaceBed(client, a.posX * 0.1f, a.posZ * 0.1f, (float)(int8_t)a.to / 256.0f * 2.0f * kPi);
-            continue;
-        }
         if (a.kind == InventoryAction::Kind::PickBillet) {
             handlePickBillet(client, a.tree, a.target);
             continue;
@@ -437,7 +433,7 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             continue;
         }
         if (a.kind == InventoryAction::Kind::LieDown) {
-            if (defenseMode()) handleLieDown(client);
+            if (defenseMode()) handleLieDown(client, a.tree);
             continue;
         }
         if (a.kind == InventoryAction::Kind::ChooseFigure) {
@@ -456,13 +452,12 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (defenseMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::Build) {
-            if (defenseMode() && (a.to & 15) < kPieceKinds)
-                handleBuild(client, (PieceKind)(a.to & 15), a.posX, a.posZ, a.to >> 4 & 3);
+        if (a.kind == InventoryAction::Kind::PlaceStructure) {
+            if (defenseMode()) handlePlaceStructure(client, a.to, a.posX, a.posZ, a.target);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::RemovePiece) {
-            if (defenseMode()) handleRemovePiece(client, a.tree);
+        if (a.kind == InventoryAction::Kind::RemoveStructure) {
+            if (defenseMode()) handleRemoveStructure(client, a.tree);
             continue;
         }
         if (a.kind == InventoryAction::Kind::Craft) {
@@ -598,9 +593,10 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 
 void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
-    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying)) return; // in bed it heals faster
-    // Revival in the camp (a match: at the bed or the start) with full health and full stamina
-    c.state = defenseMode() ? bedSpawn(c) : campSpawn(c.faction);
+    // (lying in a structure one can rest in – a bed – heals faster)
+    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying ? c.restRegen : 0.0f)) return;
+    // Revival in the camp (a match: at the own structure one starts at, or the start) with full health and stamina
+    c.state = defenseMode() ? ownSpawn(c) : campSpawn(c.faction);
     respawn(c.life, maximum, now);
 }
 
@@ -657,7 +653,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = bedBoxes_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
+            .furniture = furniture_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(), .roads = roads_,
             .script = self.npc ? nullptr : &characterGraphs_};
 }
@@ -857,7 +853,7 @@ void Server::tick(double now) {
         if (c.active) applyStyle(c);
     clock_.advance(kTickDt);
     advanceClouds(clock_, (double)tick_ / kTickRate, world_.seed(), kTickDt); // clouds move with the wind
-    // Felled trunks: from the impact on Jolt computes (bounce, roll, bump into trees, rocks and building pieces)
+    // Felled trunks: from the impact on Jolt computes (bounce, roll, bump into trees, rocks and structures)
     rocks_.clear();
     appendRockColliders(resources_, resourceField_, now, rocks_); // rocks and ore veins (defense)
     const uint32_t forestBefore = forest_.revision();

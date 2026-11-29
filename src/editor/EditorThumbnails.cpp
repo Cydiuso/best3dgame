@@ -8,13 +8,12 @@
 #include "editor/Editor.h"
 #include "models/TreeModels.h"
 #include "renderer/passes/HudRenderer.h"
-#include "rules/Building.h"
 
 void Editor::stageThumbnail(int asset) {
     const AssetDef& def = assetCatalog()[(size_t)asset];
     scene_->entities.clear();
     select(0);
-    const uint32_t id = scene_->add(def.key, 0, {0, 0, 0}, def.kind == AssetKind::Piece ? 0.0f : 35.0f);
+    const uint32_t id = scene_->add(def.key, 0, {0, 0, 0}, 35.0f);
     SceneEntity& e = *scene_->find(id);
     e.variant = 0.6f;
     // Torch at night (otherwise you hardly see its light), everything else in the afternoon
@@ -36,9 +35,6 @@ void Editor::stageThumbnail(int asset) {
     } else if (def.kind == AssetKind::Resource) {
         radius = def.sub >= 2 ? 1.2f : 0.6f; // rocks and ore veins larger than branches and stones
         center = p.position + Vec3{0, radius * 0.4f, 0};
-    } else if (def.kind == AssetKind::Piece) {
-        center = pieceCenter(scenePiece((PieceKind)def.sub, p), world_->terrain()) + Vec3{0, 0.3f, 0};
-        radius = 2.4f;
     } else if (def.kind == AssetKind::Banner) { // tall mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;

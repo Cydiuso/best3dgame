@@ -98,18 +98,20 @@ made in the character window (**C**, "Herstellen" on the left): **stone axe** (3
 tools, armor and the battle axe are made at a workbench (iron ore, partly gold). What has been mined grows back after a
 few minutes.
 
-**G** switches the **building mode**: pieces snap onto a 2 m grid, a preview shows green (works) or red (does not work
-– the reason stands at the bottom). **Tab** chooses the piece, **R** rotates, left click builds, right click tears
-down (not during the attack, half the cost back):
+**G** switches the **building mode**: what you build snaps onto a 2 m grid, a preview shows green (works) or red
+(does not work – the reason stands at the bottom). **Tab** chooses what to build, **R** rotates, left click builds,
+right click tears down (not during the attack, half the cost back). What there is to build are **templates of the
+project** (see the editor below) – in *Verteidigung* these:
 
-| Piece       | Cost            | Durability  | Effect                                     |
+| Template    | Cost            | Health      | Effect                                     |
 |-------------|-----------------|-------------|--------------------------------------------|
-| Wood floor  | 2 wood          | –           | floor for the camp                         |
-| Wood wall   | 4 wood          | 150         | holds them up                              |
-| Stone wall  | 6 stone         | 400         | holds them up for a long time              |
-| Door        | 4 wood          | 120         | players go through, enemies do not         |
+| Holzwand    | 4 wood          | 150         | holds them up                              |
+| Steinwand   | 6 stone         | 400         | holds them up for a long time              |
+| Tür         | 4 wood          | 120         | players go through, enemies do not         |
+| Holzboden   | 2 wood          | –           | floor for the camp                         |
 | Palisade    | 3 wood          | 100         | sharpened stakes on a field                |
-| Workbench   | 6 wood, 3 stone | 200         | iron tools, armor (at most four)           |
+| Werkbank    | 6 wood, 3 stone | 200         | iron tools, armor (at most four)           |
+| Bett        | –               | –           | one per player: you start there, lying in it (E) heals |
 
 Before the first round there is time without a limit. Everyone places their **bed** with **B** (2 m in front of them;
 pressing again moves it) – there you begin every round and wake up after death. **N** moves the nexus 3 m in
@@ -276,9 +278,13 @@ The tabs:
   rounds, the "ready" vote and the box at the top of the picture are runes of the example *Verteidigung* (look at its
   runes *GameMode* and *Hud*), and its nexus is a **Bauwerk** (structure) of its template *Nexus*: a thing with health
   that the rules place, that enemies are ordered to attack, and whose fall the rules answer – the same building block
-  any project can use for a tower, a gate or a base. Beds, gathering, building and crafting are still code of the
-  engine and are being moved into the project too; a project that uses them (a copy of *Verteidigung*) lists them
-  under "Noch in der Engine".
+  any project can use for a tower, a gate or a base. Its walls, floors, the door, the palisade, the workbench and
+  the beds are structures as well: their templates say that they stand in the 2 m grid, have a collision box and a
+  cost, that **players place them** (the building mode appears in every project that has such templates), that a bed
+  belongs to who placed it, that they start at it and can lie in it. A new structure template begins as a crystal;
+  choose its *Aussehen* (look) and press "Werte passend zu diesem Aussehen setzen" to get the values of a wall, a
+  door, a bed ... Gathering and crafting are still code of the engine and are being moved into the project too; a
+  project that uses them (a copy of *Verteidigung*) lists them under "Noch in der Engine".
 - **Runen** (runes) – all rules live in runes: graphs of **nodes** that you connect (like Blueprints in Unreal). A
   project can have any number of them, in the folders of the asset browser ("+ Neu" or a right click: new folder,
   new rune; rename, move and delete by right click). The project names the runes every match runs – the examples have the rune
@@ -298,7 +304,7 @@ The tabs:
   the list of the scenes (open another one, create a new one). One scene is the **map of the project** ("Als Karte
   verwenden" above the picture, or on the page *Projekt* under "Karte"): the match then plays there
   instead of in the valley from the seed
-  – with the terrain, the trees, gathering spots and building pieces as placed. A *Bauwerk* (structure) of a template
+  – with the terrain, the trees, gathering spots and structures as placed. A *Bauwerk* (structure) of a template
   stands where you put it (name it "Nexus" and the rules of *Verteidigung* take it as theirs),
   players start at the *spawn points*, and the enemies set out from the placed *enemy villages* (round 1 from the first,
   then in turn). In the asset browser the enemies and structures of the project stand under **Vorlagen**: click them and place them in
@@ -371,8 +377,8 @@ works and says so in the chat.
 In the game the rules cost practically nothing: the graph is compiled into a small program when loading, which only
 runs on the server and only when an event occurs (a round with everything that belongs to it: around 100
 instructions, below 0.2 ms in total). What has to compute all the time – enemies, pathfinding, combat – stays a fixed
-part of the game and is only triggered by the nodes. Still open: own HUD, more kinds of templates (building pieces,
-items).
+part of the game and is only triggered by the nodes. Still open: more kinds of templates (items, recipes, gathering
+spots).
 
 Fellow players do not need the files: whoever connects loads map and templates from the server (even the largest map
 in a few seconds). Only the machine the server runs on needs the project folder (`projects/NAME`) and the scene
@@ -494,10 +500,12 @@ npm start            # -> http://127.0.0.1:8190/
 --anim NAME             animation there: idle, walk, run, jump, strike, hit, die
 --defense               new worlds (--world, --host) in the game mode defense
 --project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
---ready                 defense: bed and "ready" right away   --debug-defense N   1 next phase, 2 defeat all, 3 restart
+--ready                 tap the first action of the character once ("Verteidigung": the vote "ready")
+--debug-defense N       1 next phase, 2 defeat all, 3 restart
 --gather                defense: pick up everything within reach   --craft N   craft recipe N as soon as possible
---build N               defense: place building piece N (0 floor, 1 wood wall, 2 stone wall, 3 door, 4 palisade,
-                        5 workbench) in front of the figure; --debug-defense 4 gives 50 each of wood, stone, ore, gold
+--place NAME            place a structure of the template NAME (one players place, e.g. Holzwand, Bett) in front of
+                        the figure; --tear-down tears down the one in front of it; --rest lies down in a bed within
+                        reach; --debug-defense 4 gives 50 each of wood, stone, ore, gold
 --figure NAME           side view: figure human/elf/orc/mossling/sprout   --realtime   real time per frame (online tests)
 --studio                there only the model in front of white (without world and panels); --zoom F closer/further
 --frames N              render N frames, exit (test mode, errors on stderr, exit code 2 on validation errors)

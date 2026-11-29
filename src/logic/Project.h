@@ -36,7 +36,7 @@
 // that one applies (that is how you edit the example: the editor saves its copy there).
 //
 // Status: a project has exactly one game mode (its phases). The defense used to be the engine and is being moved out
-// into what any project builds from; what is still C++ – beds, gathering, building, crafting – a project names
+// into what any project builds from; what is still C++ – gathering, crafting – a project names
 // if its matches have it (Project::features, rules/PlayStyle.h MatchFeature). An empty project (Project::empty) has
 // none: everything it is comes from its runes. No project is ever replaced by an example: one that is missing or
 // broken runs as an empty one and says so (Project::problem), a rune with errors does not run.
@@ -46,8 +46,16 @@
 // Color: color 0xRRGGBB (file: "#RRGGBB", editor: color field); Model: name of a model file in the project's "models"
 // folder (text instead of a number, TemplateProperty::text)
 // Rune: path of a logic rune of the project (text too) – the behavior of the enemies of a template
-enum class PropertyKind : uint8_t { Number, Color, Model, Rune };
-constexpr bool propertyHasText(PropertyKind kind) { return kind == PropertyKind::Model || kind == PropertyKind::Rune; }
+// Choice: one of the options of the property (value = its index; file: its key), Flag: yes or no (1 or 0),
+// Text: free text (TemplateProperty::text)
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text };
+constexpr bool propertyHasText(PropertyKind kind) {
+    return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text;
+}
+struct PropertyOption {
+    const char* key;  // in the file
+    const char* name; // displayed
+};
 struct PropertyDef {
     const char*  key;      // in the file, e.g. "health"
     const char*  name;     // displayed
@@ -57,6 +65,7 @@ struct PropertyDef {
     const char*  help;
     PropertyKind kind = PropertyKind::Number;
     bool         look = false; // belongs to the look (the editor shows these next to the preview)
+    std::vector<PropertyOption> options; // PropertyKind::Choice
 };
 struct BaseTypeDef {
     const char*              key;  // in the file
@@ -254,6 +263,12 @@ struct Project {
     // the base type "structure"
     std::vector<StructureDef> structureDefs() const { return structureDefsOf(templates); }
     static std::vector<StructureDef> structureDefsOf(std::span<const AssetTemplate> templates);
+    // The property "cost" of a structure template: "Wood 4, Stone 3" (items by their English name, at most two).
+    // problem: what is wrong with the text, if something is
+    static std::array<Ingredient, 2> parseCost(std::string_view text, std::string* problem = nullptr);
+    // A structure template with the values that fit a built-in look: a wall on an edge of the grid with its box and
+    // cost, a bed one lies in and starts at ... (the editor offers them when a template is created)
+    static AssetTemplate structurePreset(std::string_view name, StructureLook look);
     // Model files the templates name (each once, in template order)
     static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
     int templateIndex(std::string_view name) const; // -1 = does not exist

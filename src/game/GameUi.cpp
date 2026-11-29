@@ -1212,7 +1212,7 @@ void Game::drawCharacterScreen() {
 }
 
 // Defense: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
-// workbench recipes only at a workbench (comes with the building system)
+// workbench recipes only near a structure that serves as a workbench (rules/Structure.h StructureDef::station)
 void Game::drawCrafting(float s) {
     Overlay& o = overlay_;
     const float H = (float)viewHeight();
@@ -1220,13 +1220,8 @@ void Game::drawCrafting(float s) {
     const float x = 16 * s, w = std::min(320 * s, character_.leftEdge() - 32 * s);
     if (w < 170 * s) return; // window too narrow: no room next to the figure
     const auto list = recipes();
-    // At a workbench (as the server checks, Server::nearWorkbench)?
-    bool nearBench = false;
-    for (const Piece& p : pieces_)
-        if (p.kind == PieceKind::Workbench) {
-            const Vec3 c = pieceCenter(p, world_->terrain());
-            nearBench |= std::hypot(c.x - player_.state().feet.x, c.z - player_.state().feet.z) <= kWorkbenchReach;
-        }
+    // At a workbench (as the server checks)?
+    const bool nearBench = nearStation(defense_.structures(), structureDefs_, player_.state().feet, kWorkbenchStation);
     const float h = std::min(H - 32 * s, m + lh + 8 * s + (float)list.size() * (rowH + gap) + m);
     const float y = std::max(16 * s, (H - h) * 0.5f);
     panel(o, x, y, w, h, s);
@@ -1664,7 +1659,8 @@ void Game::drawDeathScreen(float s) {
     }
     o.textCentered(W * 0.5f, y,
                    left > 0.05f ? (defense ? trf("Revival {} in {} s",
-                                                         defense_.bedOf(ownId()) ? tr("at your bed") : tr("at the start"),
+                                                         defense_.spawnOf(ownId(), structureDefs_) ? tr("at your own place")
+                                                                                                   : tr("at the start"),
                                                          (int)std::ceil(left))
                                            : trf("Revival in the camp of {} in {} s",
                                                          tr(factionDef(ownFaction()).name), (int)std::ceil(left)))
@@ -1707,20 +1703,20 @@ void Game::drawDamageNumbers(const Camera& camera) {
     }
 }
 
-// What the engine still draws of a match by itself: what the own bed offers, health bars above the enemies nearby and
-// the durability of damaged building pieces and structures. Round, phase, clock and the health of the nexus are drawn
-// by the HUD rune of the project (the example "Verteidigung": its rune "Hud")
+// What the engine draws of a match by itself: what a structure to rest in offers, health bars above the enemies nearby
+// and above damaged structures. Round, phase, clock and the health of the nexus are drawn by the HUD rune of the
+// project (the example "Verteidigung": its rune "Hud")
 void Game::drawDefenseHud(float s, const Camera& camera) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
 
-    // Bed: below the crosshair what is possible (lie down) or what is happening right now (recovering)
+    // A structure to rest in (a bed): below the crosshair what is possible (lie down) or what is happening right now
     if (inGameView() && !ownDead()) {
         if (player_.state().lying)
-            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("In bed: you recover faster · move: get up"),
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, tr("Resting: you recover faster · move: get up"),
                            UiColor::kAccent, s, true);
-        else if (nearOwnBed())
-            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, trf("{}: lie down in the bed (recover)", bindings_.label(Command::Use)), UiColor::kAccent, s, true);
+        else if (restStructure() >= 0)
+            o.textCentered(W * 0.5f, H * 0.5f + 36 * s, trf("{}: lie down (recover)", bindings_.label(Command::Use)), UiColor::kAccent, s, true);
     }
 
     // Health bars above the forest creatures (only in the game picture, not over menus)
@@ -1741,31 +1737,20 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
         }
     }
 
-    // Damaged building pieces nearby: durability as a bar
+    // Damaged structures nearby (rules/Structure.h): their health as a bar – those in the grid (walls) smaller and
+    // only from close by
     if (inGameView()) {
         const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-        for (const Piece& p : pieces_) {
-            const int max = pieceDef(p.kind).maxHealth;
-            if (max == 0 || p.health >= max) continue;
-            const Vec3 top = pieceCenter(p, world_->terrain()) + Vec3{0, 2.9f, 0};
-            const float dist = length(top - camera.position);
-            float sx, sy;
-            if (dist > 25.0f || !project(viewProj, top, W, H, sx, sy)) continue;
-            const float bw = 60 * s, bh = std::max(2.0f, 4 * s), frac = (float)p.health / (float)max;
-            o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, 0x000000B0);
-            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, 0xD9B47EFF);
-        }
-        // Damaged structures nearby (rules/Structure.h): their health
         for (const StructureView& st : defense_.structures()) {
             if (st.maxHealth == 0 || st.health >= st.maxHealth) continue;
-            const float height = (size_t)st.kind < structureDefs_.size() ? structureDefs_[st.kind].height : 3.2f;
-            const Vec3 top = st.position + Vec3{0, height + 0.3f, 0};
+            const Vec3 top = st.position + Vec3{0, structureDef(structureDefs_, st.kind).height + (st.grid ? 0.0f : 0.3f), 0};
             const float dist = length(top - camera.position);
             float sx, sy;
-            if (dist > 40.0f || !project(viewProj, top, W, H, sx, sy)) continue;
-            const float bw = 80 * s, bh = std::max(2.0f, 5 * s), frac = (float)st.health / (float)st.maxHealth;
+            if (dist > (st.grid ? 25.0f : 40.0f) || !project(viewProj, top, W, H, sx, sy)) continue;
+            const float frac = (float)st.health / (float)st.maxHealth;
+            const float bw = (st.grid ? 60 : 80) * s, bh = std::max(2.0f, (st.grid ? 4 : 5) * s);
             o.rect(sx - bw * 0.5f - 1, sy - 1, bw + 2, bh + 2, 0x000000B0);
-            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
+            o.rect(sx - bw * 0.5f, sy, bw * frac, bh, st.grid ? 0xD9B47EFFu : frac > 0.35f ? 0x6FD3FFFFu : 0xFF7A4AFFu);
         }
     }
 
@@ -1773,7 +1758,7 @@ void Game::drawDefenseHud(float s, const Camera& camera) {
 
 // Minimap at the top right: round, north up (setting "Minimap turns with you": view direction up), the own figure as an
 // arrow in the middle. Other players in their color (enemies red as a diamond), in a match also forest creatures,
-// structures, own bed, village and the border of the player area. Structures, village and forest creatures out of range stay at
+// structures, the own structure one starts at, village and the border of the player area. Structures, village and forest creatures out of range stay at
 // the edge (direction). Everything from rectangles of the overlay, a good 300 per frame – no separate texture needed.
 void Game::drawMinimap(float s) {
     constexpr float kRange = 140.0f; // m from the center to the edge
@@ -1858,18 +1843,20 @@ void Game::drawMinimap(float s) {
             if (toMap(std::cos(a) * area, std::sin(a) * area, sx, sy) < R - 2 * s)
                 o.rect(std::round(sx - line * 0.5f), std::round(sy - line * 0.5f), line, line, 0xE0705E90);
         }
-        // Village (during the attack), bed, structures
+        // Village (during the attack), the own structure one starts at, the other structures that stand free
         float sx, sy;
         if (d.phase == DefensePhase::Attack && (d.villageX != 0 || d.villageZ != 0)) { // (0, 0: none placed)
             toMap(d.villageX, d.villageZ, sx, sy);
             clampToRim(sx, sy, 6 * s);
             dot(sx, sy, 9 * s, 0x7A5A3AFF, 0xE0705EFF);
         }
-        if (const BedView* bed = defense_.bedOf(ownId())) {
-            toMap(bed->x, bed->z, sx, sy);
+        if (const StructureView* own = defense_.spawnOf(ownId(), structureDefs_)) {
+            toMap(own->position.x, own->position.z, sx, sy);
             if (!clampToRim(sx, sy, 4 * s)) dot(sx, sy, 6 * s, UiColor::kAccent);
         }
         for (const StructureView& st : defense_.structures()) { // (red: badly damaged)
+            // (not the walls and floors of the grid, and not what belongs to a player: only what the rules know)
+            if (st.grid || structureDef(structureDefs_, st.kind).perPlayer > 0) continue;
             toMap(st.position.x, st.position.z, sx, sy);
             clampToRim(sx, sy, 7 * s);
             diamond(sx, sy, 12 * s, st.maxHealth == 0 || st.health * 100 > st.maxHealth * 35 ? 0x6FD3FFFFu : 0xFF7A4AFFu);
@@ -1922,14 +1909,14 @@ void Game::drawMinimap(float s) {
 }
 
 // Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). Only what you
-// have; in a match whose project has gathering, building or crafting always all four. Returns the left edge of the
+// have; in a match whose project has gathering, crafting or something to build always all four. Returns the left edge of the
 // box (W without a box)
 float Game::drawMaterials(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
     std::vector<int> shown;
-    const bool always = defense_.active() && (has(kFeatureGathering) || has(kFeatureBuilding) || has(kFeatureCrafting));
+    const bool always = defense_.active() && (has(kFeatureGathering) || has(kFeatureCrafting) || !buildKinds().empty());
     for (int m = 0; m < kMaterialCount; ++m)
         if (always || inv.materials[(size_t)m] > 0) shown.push_back(m);
     if (shown.empty()) return W;
@@ -1953,15 +1940,15 @@ float Game::drawMaterials(float s) {
     return x;
 }
 
-// Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per system of the
-// defense the project still has (gathering, crafting, building, beds; none: no bar). What is asked for right
-// now glows (bed missing, crafting possible, build mode on); what does not work is pale
+// Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per system the match
+// has: gathering and crafting (what is left of the defense inside the engine) and building (the project has templates
+// players place); none: no bar. What is asked for right now glows (crafting possible, build mode on); what does not
+// work is pale
 void Game::drawActionBar(float s, float rightEdge) {
     Overlay& o = overlay_;
     const float H = (float)viewHeight();
     const DefenseState& d = defense_.state();
     const bool over = d.phase == DefensePhase::Won || d.phase == DefensePhase::Lost;
-    const bool hasBed = defense_.bedOf(ownId()) != nullptr;
     bool craftable = false;
     for (const Recipe& r : recipes()) craftable |= !r.workbench && canCraft(inventory_.view(), r);
 
@@ -1980,12 +1967,9 @@ void Game::drawActionBar(float s, float rightEdge) {
     if (has(kFeatureCrafting))
         buttons.push_back({ActionIcon::Craft, key(Command::Character), tr("Craft"),
                            over ? Look::Off : craftable ? Look::Hint : Look::Normal, 0x6E7680, 0x9A6A3A});
-    if (has(kFeatureBuilding))
+    if (!buildKinds().empty())
         buttons.push_back({ActionIcon::Build, key(Command::Build), tr("Build"),
                            over ? Look::Off : buildMode_ ? Look::On : Look::Normal, 0x8C877E, 0x8A6440});
-    if (has(kFeatureBeds))
-        buttons.push_back({ActionIcon::Bed, key(Command::Bed), hasBed ? tr("Move bed") : tr("Bed"),
-                           over ? Look::Off : hasBed ? Look::Normal : Look::Hint, 0x7A5636, 0xC0392B});
     if (buttons.empty()) return;
 
     const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px;
@@ -2023,20 +2007,21 @@ void Game::drawActionBar(float s, float rightEdge) {
     }
 }
 
-// Build mode: at the bottom above the quick bar the chosen piece, its cost and what speaks against it
+// Build mode: at the bottom above the quick bar the chosen template, its cost and what speaks against it
 void Game::drawBuildHud(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
-    const Piece piece = buildCandidate();
-    const PieceDef& def = pieceDef(piece.kind);
+    const StructureView spot = buildCandidate();
+    const StructureDef& def = structureDef(structureDefs_, spot.kind);
     std::string cost;
     for (const Ingredient& in : def.cost)
         if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, tr(findItem(in.item)->name));
-    const std::string problem = buildProblem(piece);
-    const std::string line1 = trf("Build: {} ({})", tr(def.name), cost);
+    const std::string problem = buildProblem(spot);
+    // (the name of a template is content of the project: not translated)
+    const std::string line1 = cost.empty() ? trf("Build: {}", def.name) : trf("Build: {} ({})", def.name, cost);
     auto key = [&](Command command) { return bindings_.label(command); };
     const std::string line2 =
-        problem.empty() ? trf("{}: build · {}: turn · {}: next piece · {}: tear down · {}: done", key(Command::Attack),
+        problem.empty() ? trf("{}: build · {}: turn · {}: next · {}: tear down · {}: done", key(Command::Attack),
                               key(Command::BuildTurn), key(Command::BuildNext), key(Command::BuildRemove), key(Command::Build))
                         : tr("Not possible: ") + problem;
     const float lh = Overlay::lineHeight(s);

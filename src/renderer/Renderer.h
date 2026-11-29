@@ -179,7 +179,7 @@ public:
     void uploadGrass(const GrassData& grass); // without waiting (grass is streamed continuously around the camera)
     void uploadProps(const MeshData& props);           // small landscape details (PropModels.cpp), waits for the GPU
     void uploadWaterfalls(const MeshData& waterfalls); // curtains of the waterfalls, waits for the GPU
-    void uploadBuildings(const MeshData& buildings);   // building pieces of the defense, waits for the GPU
+    void uploadBuildings(const MeshData& buildings);   // fixed things of a map and structures that are building pieces; waits for the GPU
     // Models from files (index = ModelId, models/ImportedModels.h), waits for the GPU. Every frame draws what
     // FrameData::models places; hasModel: loaded (otherwise the game takes a fallback model)
     // first > 0: only replace the models from this index on (those of a project behind the fixed ones, ModelId::Count)

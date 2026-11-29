@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "rules/Equipment.h"
-#include "rules/Building.h"
 #include "rules/Defense.h"
 #include "rules/Faction.h"
 #include "rules/Resources.h"
@@ -52,12 +51,16 @@ struct DefenseRecord {
         float       x = 0, y = 0, z = 0, yaw = 0;
         int         health = 0;
         uint32_t    entity = 0; // its object in the scene if the map placed it
+        std::string owner;      // player key of who it belongs to (empty: nobody)
+        bool        built = false; // a player placed it
     };
     std::vector<Structure> structures;
     // A save state from before structures: the nexus was a part of the engine with health 0..100 at the start place.
     // The server makes it a structure of the template "Nexus" if the project has one
     bool         oldNexus = false;
     int          oldNexusHealth = 100;
+    // A save state from before beds were structures: the server makes them structures of the first template of the
+    // project that looks like a bed
     struct Bed {
         std::string key; // player key of the owner
         float       x = 0, z = 0, yaw = 0;
@@ -85,9 +88,10 @@ constexpr size_t kMaxWorldNameBytes = 24;
 //   <world folder>/world.txt               seed, world settings and creation date
 //   <world folder>/forest.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
-//   <world folder>/defense.txt             match: phase, variables of the rules, start place, structures, beds
+//   <world folder>/defense.txt             match: phase, variables of the rules, start place, structures
 //   <world folder>/resources.txt           defense: taken gathering spots and when they grow back
-//   <world folder>/buildings.txt           defense: building pieces (kind, cell, direction, durability)
+//   <world folder>/buildings.txt           (older save states: building pieces – they are structures in defense.txt
+//                                          now; the file is read once and put aside, loadOldBuildings)
 //   <world folder>/players/<key>.txt       one player (name, race, faction, position, equipment, bag,
 //                                          play time)
 //   <world folder>/server.lock             exists while a server uses the world
@@ -129,9 +133,13 @@ public:
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 
-    // Defense: building pieces (IDs are assigned anew when loading)
-    std::vector<Piece> loadBuildings() const;
-    bool               saveBuildings(std::span<const Piece> pieces, std::string& error) const;
+    // A save state from before building pieces were structures (buildings.txt): what stood there. The server makes
+    // them structures of the templates of the project with that look; saving the match puts the file aside
+    struct OldPiece {
+        int kind = 0; // 0 floor, 1 wooden wall, 2 stone wall, 3 door, 4 palisade, 5 workbench
+        int i = 0, j = 0, dir = 0, health = 0;
+    };
+    std::vector<OldPiece> loadOldBuildings() const;
 
     // Defense: state of the match (new world: preparation of the first round)
     DefenseRecord loadDefense() const;

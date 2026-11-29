@@ -36,16 +36,17 @@ public:
     // Defense: ready for the next round, blow against an enemy, debug (1 next phase, 2 defeat all, 3 restart)
     bool hitMonster(uint16_t id);
     bool debugDefense(uint8_t what);
-    bool placeBed(float x, float z, float yaw); // set up or move the own bed
-    bool lieDown();                             // lie down in the own bed (getting up: just start walking)
+    bool lieDown(uint16_t structure);           // lie down in this structure (getting up: just start walking)
     bool chooseFigure(uint8_t figure);          // side view: play with this figure
     bool useObject(uint16_t object);            // "use" at a live object of the map (scene/LiveObjects.h)
     bool pickBillet(int tree, int index);       // pick up a billet (online; locally the game does it itself)
     bool pendingBillet(int tree, int index) const; // already picked up, the server has not confirmed it yet
     bool gather(uint16_t node, bool mine);      // pick up a gathering spot (hand) or mine it with the pickaxe
     bool craftRecipe(uint8_t index);            // craft a recipe (index into recipes())
-    bool build(uint8_t kind, int i, int j, int dir); // building piece (rules/Building.h) on cell or edge i/j
-    bool removePiece(uint16_t id);
+    // Place a structure of a template players place (rules/Structure.h) as the build mode shows it: in the grid its
+    // cell or edge and direction, free its position and facing
+    bool placeStructure(const StructureView& spot);
+    bool removeStructure(uint16_t id); // tear it down
     // Local game: receive items (e.g. wood from felling); returns how many fitted into the bag
     int grant(ItemId item, int count);
 

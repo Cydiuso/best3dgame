@@ -51,14 +51,15 @@
 //   --walk                walk stubbornly straight ahead (collision tests)
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //                         the example "Verteidigung"
-//   --defense             create new worlds (--world, --host) in the defense game mode; --ready sets up the own bed
-//                         and taps the first action of the character once (the example "Verteidigung": the vote
-//                         "Bereit" – alone the attack begins immediately), --debug-defense N sends the debug command N
-//                         once (1 as if the time of the phase were up, 2 defeat all enemies, 3 restart the match); --gather picks up all
-//                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --build N
-//                         places building piece N (0 floor .. 5 workbench) in front of the figure; --debug-defense 4
-//                         gives resources; --rest lies down in the own bed as soon as it is within reach (with
-//                         --ready: right afterwards)
+//   --defense             create new worlds (--world, --host) in the defense game mode; --ready taps the first action
+//                         of the character once (the example "Verteidigung": the vote "Bereit" – alone the attack
+//                         begins immediately), --debug-defense N sends the debug command N once (1 as if the time of
+//                         the phase were up, 2 defeat all enemies, 3 restart the match); --gather picks up all
+//                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --place NAME
+//                         places a structure of the template NAME (one players place: a wall, a bed) in front of the
+//                         figure as soon as the bag pays for it, --tear-down tears down the one the figure looks at;
+//                         --debug-defense 4 gives resources; --rest lies down as soon as a structure one can rest in
+//                         (a bed) is within reach
 //   --chat TEXT           send this chat line after connecting (e.g. "/ki spawn einen Gegner vor mir")
 //   --fly                 start flying (like F4; with --walk fly in the view direction, --view sets the pitch)
 //   --equip ID,ID,...     equip or unequip these items (IDs from src/rules/Equipment.cpp; 28 = torch)
@@ -224,8 +225,10 @@ int runGame(const std::vector<std::string>& args) {
             options.rest = true;
         } else if (strcmp(a, "--gather") == 0) {
             options.gather = true;
-        } else if (strcmp(a, "--build") == 0 && i + 1 < argc) {
-            options.build = atoi(arg(++i));
+        } else if (strcmp(a, "--place") == 0 && i + 1 < argc) {
+            options.place = arg(++i);
+        } else if (strcmp(a, "--tear-down") == 0) {
+            options.tearDown = true;
         } else if (strcmp(a, "--craft") == 0 && i + 1 < argc) {
             options.craft = atoi(arg(++i));
         } else if (strcmp(a, "--debug-defense") == 0 && i + 1 < argc) {

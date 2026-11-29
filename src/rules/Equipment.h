@@ -119,6 +119,12 @@ struct Inventory {
 // nullptr for 0 and unknown IDs
 const ItemDef* findItem(ItemId id);
 
+// A number of one item: what a recipe needs, what a structure costs
+struct Ingredient {
+    ItemId item = 0; // 0 = unused
+    int    count = 0;
+};
+
 bool     isEquipSlot(int slot);
 bool     isEquipable(ItemKind kind); // belongs on an equipment slot (wood e.g. does not)
 bool     isBagSlot(int slot);

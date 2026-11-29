@@ -6,7 +6,7 @@ name "Sprunglauf"
 map "Sprunglauf"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Sprunglauf"
-# What the match takes from inside the engine (beds gathering building crafting): none. The goal is the volume "Ziel"
+# What the match takes from inside the engine (gathering crafting): none. The goal is the volume "Ziel"
 # of the map (the rules: "Player enters a volume")
 features
 phase "Lauf" attack

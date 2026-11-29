@@ -1,6 +1,6 @@
 // Logic of the game mode on the server (logic/Project.h): loads the project, compiles the graph, reports the events of
 // the match to it and executes the nodes that do or query something in the game world (LogicFn).
-// Part of the class Server (Server.h); the building blocks themselves are in ServerDefense.cpp (enemies, beds) and
+// Part of the class Server (Server.h); the building blocks themselves are in ServerDefense.cpp (enemies) and
 // ServerStructures.cpp (structures).
 //
 // Events are only queued (fireLogic) and executed at fixed points of the tick (runLogic) – never in the middle of the
@@ -345,7 +345,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         const int full = maxHealth(c.inventory.equipment());
         if (!c.life.alive()) {
             if (!alsoDefeated) return;
-            c.state = bedSpawn(c);
+            c.state = ownSpawn(c);
             respawn(c.life, full, now);
         }
         c.life.health = full;
@@ -397,10 +397,10 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         for (Client& c : clients_)
             if (c.active && !c.npc) heal(c, in[0] != 0);
         break;
-    case LogicFn::AllPlayersToBeds:
+    case LogicFn::AllPlayersToStart:
         for (Client& c : clients_) {
             if (!c.active || c.npc || !c.life.alive()) continue;
-            c.state = bedSpawn(c);
+            c.state = ownSpawn(c);
             ++c.life.lives; // jump (do not interpolate)
         }
         break;
@@ -551,6 +551,21 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::StructurePlace:
         out[0] = start_.x, out[1] = start_.z; // (one that does not exist: the start place)
         if (const Structure* s = structureByText(in[0])) out[0] = s->position.x, out[1] = s->position.z;
+        break;
+    case LogicFn::PlayerPlaceStructure: {
+        out[0] = 0;
+        Client* c = player(in[0]);
+        const int kind = (int)in[1];
+        if (!c || kind < 0 || (size_t)kind >= structureDefs_.size() || !structureDefs_[(size_t)kind].structure) break;
+        std::string problem;
+        const StructureView spot =
+            structureInFront(structureDefs_[(size_t)kind], kind, c->state.feet, c->state.yaw, 0, world_.terrain());
+        out[0] = buildStructure(*c, spot, problem) ? 1 : 0;
+        break;
+    }
+    case LogicFn::PlayerStructureCount:
+        out[0] = 0;
+        if (const Client* c = player(in[0])) out[0] = ownedStructures(*c, (int)in[1]);
         break;
     case LogicFn::StartPlace:
         out[0] = start_.x;

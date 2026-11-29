@@ -203,7 +203,6 @@ set(COMMON_SOURCES
   src/rules/CharacterGraph.h
   src/rules/Resources.cpp
   src/rules/Crafting.cpp
-  src/rules/Building.cpp
   src/rules/Pathing.cpp
   src/rules/DriveAi.h
   src/rules/NpcAi.h
@@ -496,7 +495,7 @@ set(SOURCES
   src/models/PlayerModel.cpp
   src/models/PropModels.cpp
   src/models/MonsterModel.cpp
-  src/models/BuildingModels.cpp
+  src/models/StructureModels.cpp
   src/models/ModelKit.cpp
   src/models/ModelKit.h
   src/models/SproutModel.cpp

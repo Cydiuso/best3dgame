@@ -26,7 +26,7 @@ class World;
 //
 // The flow itself (phases, rounds, waves, reward, victory and defeat) is no longer here in C++ but a graph in the
 // project (logic/Project.h, assets/projects/verteidigung) – what stays here are the building blocks the graph uses:
-// beds, enemy village, player area. DefensePhase is the kind of a phase of the project (ModePhase::kind).
+// enemy village, player area. DefensePhase is the kind of a phase of the project (ModePhase::kind).
 
 enum class DefensePhase : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
@@ -44,7 +44,8 @@ const char* defensePhaseName(DefensePhase phase);
 float difficultyFactor(const WorldSettings& s); // 0.75 / 1 / 1.3 / 1.6: factor on count, health, damage of the enemies
 
 // Where a match starts as long as its rules do not say otherwise ("Set start place"): at the first spawn point of the
-// map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play
+// map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play.
+// (A player who owns a structure one starts at – StructureDef::spawn, a bed – starts there instead.)
 Vec3 defaultStart(const World& world);
 // Enemy village of a round: one of the villages of the map (in turn), otherwise behind the border, direction from seed
 // and round, on dry ground
@@ -53,48 +54,8 @@ Vec3 villageFor(const World& world, uint32_t seed, int round);
 bool insideArea(const WorldSettings& s, float x, float z);
 void clampToArea(const WorldSettings& s, float& x, float& z);
 
-// --- Beds ---
-// Every player sets up a bed (spawn point at the start of every round and after death). The spot is checked the same
-// by the client (hint right away) and the server (decides).
-constexpr float kBedDistance = 2.0f;   // m in front of the figure
-constexpr float kBedSpacing = 1.6f;    // m distance to other beds
-constexpr float kBedClear = 1.2f;      // m around its center a bed takes (structures keep out, rules/Structure.h)
-constexpr int   kMaxBeds = 32;
-
-struct BedView {
-    uint8_t owner = 255; // player ID, 255 = currently not here
-    float   x = 0, z = 0, yaw = 0;
-};
-
 // Solid, dry, not too steep ground without a tree inside the player area? Empty = yes, otherwise the reason
 std::string groundProblem(const World& world, float x, float z);
-// May a bed stand here? Empty = yes, otherwise the reason (for the UI). taken: the structures of the match
-std::string bedSpotProblem(const World& world, float x, float z, std::span<const KeepClear> taken,
-                           const std::vector<BedView>& beds, uint8_t self);
-
-// Direction of a bed as it arrives in the network (1/256 turn). The server computes collision and lying spot with this
-// value – otherwise prediction and server would deviate slightly at beds
-float bedYawStep(float yaw);
-
-// --- Lying in bed ---
-// Dimensions of the bed (assets/models/bed, origin bottom center, head end -z): frame 1.2 x 2.3 m with a straw
-// mattress you can stand on, a higher board at the head end (the footboard is only 0.1 m higher than the mattress and
-// does not count extra). The fallback model (appendBed) has other dimensions but the same collision
-constexpr float kBedHalfWidth = 0.6f, kBedHalfLength = 1.15f; // m
-constexpr float kBedTop = 0.55f;          // m above the lowest leg: top edge of the mattress
-constexpr float kHeadboardTop = 1.0f;     // m, headboard
-constexpr float kHeadboardDepth = 0.16f;  // m, thickness of the headboard (at the -kBedHalfLength end)
-constexpr float kBedLegX = 0.52f, kBedLegZ = 1.07f; // m, center of the legs across and along
-constexpr float kBedReach = 2.5f;         // m from the bed center: you have to be this close to lie down in it
-constexpr float kRestFootEnd = 0.88f;     // m in front of the center (towards the foot end): the feet of the one lying there are here
-
-// Ground under the bed: the lowest spot under the center and legs (kBedLegX, kBedLegZ) – so no leg floats on a slope.
-// Applies to picture, collision and lying spot
-float bedGroundHeight(const World& world, float x, float z, float yaw);
-// Collision of a bed for simulatePlayer (frame, headboard)
-void appendBedColliders(const World& world, const BedView& bed, std::vector<TurnedBox>& out);
-// State of the figure lying in this bed (feet at the foot end on the mattress, facing like the bed)
-PlayerState restingState(const World& world, const BedView& bed, const PlayerState& before);
 
 // State of the match as the server sends it to everyone (DefenseMsg)
 struct DefenseState {

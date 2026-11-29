@@ -295,10 +295,16 @@ void Editor::logProjectSummary() const {
         std::string line;
         const BaseTypeDef* type = findBaseType(t.base);
         for (const TemplateProperty& p : t.properties) {
-            bool color = false;
+            std::string value = numberText(p.value);
             if (type)
-                for (const PropertyDef& d : type->properties) color |= d.kind == PropertyKind::Color && p.name == d.key;
-            line += std::format("{}{} {}", line.empty() ? "" : ", ", p.name, color ? colorText(p.value) : numberText(p.value));
+                for (const PropertyDef& d : type->properties) {
+                    if (p.name != d.key) continue;
+                    if (d.kind == PropertyKind::Color) value = colorText(p.value);
+                    else if (propertyHasText(d.kind)) value = p.text.empty() ? "-" : p.text;
+                    else if (d.kind == PropertyKind::Choice && (size_t)p.value < d.options.size())
+                        value = d.options[(size_t)p.value].key;
+                }
+            line += std::format("{}{} {}", line.empty() ? "" : ", ", p.name, value);
         }
         logInfo("  Template \"{}\" ({}): {}", t.name, t.base, line);
     }
@@ -323,7 +329,7 @@ bool Editor::runProjectScript(const std::string& step) {
         saveProject();
     } else if (w[0] == "feature" && w.size() > 2) { // feature KEY 0|1: a system of the defense still inside the engine
         const uint8_t bit = parseFeatures(std::span(w).subspan(1, 1));
-        if (!bit) logInfo("Script: no \"{}\" (beds, gathering, building, crafting)", w[1]);
+        if (!bit) logInfo("Script: no \"{}\" (gathering, crafting)", w[1]);
         project_.features = (uint8_t)(w[2] != "0" ? project_.features | bit : project_.features & ~bit);
         projectChanged();
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
@@ -383,8 +389,24 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "property" && w.size() >= 4) { // property TEMPLATE KEY VALUE
         const int index = project_.templateIndex(w[1]);
         if (index < 0) logInfo("Editor script: template {} missing", w[1]);
-        else if (w[2] == "model" || w[2] == "behavior") project_.templates[(size_t)index].setText(w[2], w[3] == "-" ? std::string() : w[3]);
-        else project_.templates[(size_t)index].set(w[2], number(3));
+        else {
+            // By the kind of the property: a text (model, behavior, cost, station; "-" = empty), a choice by the key
+            // of its option, otherwise a number (a color as #RRGGBB, a flag as 0 or 1)
+            AssetTemplate& t = project_.templates[(size_t)index];
+            const std::string key(t.keyOf(w[2]));
+            const PropertyDef* def = nullptr;
+            if (const BaseTypeDef* type = findBaseType(t.base))
+                for (const PropertyDef& d : type->properties)
+                    if (key == d.key) def = &d;
+            double value = number(3);
+            if (def && def->kind == PropertyKind::Choice)
+                for (size_t option = 0; option < def->options.size(); ++option)
+                    if (w[3] == def->options[option].key) value = (double)option;
+            if (def && propertyHasText(def->kind)) t.setText(key, w[3] == "-" ? std::string() : w[3]);
+            else t.set(key, def ? std::clamp(value, def->min, def->max) : value);
+            if (w.size() > 4 && w[4] == "preset" && key == "look") // (the values that fit this look, as the button)
+                applyStructurePreset(t);
+        }
         projectChanged();
         reloadProjectModels();
     } else {
@@ -1150,6 +1172,19 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Templates
 // ---------------------------------------------------------------------------------------------------------------------
+// The values that fit the built-in look of a structure template (Project::structurePreset): everything the base type
+// knows except what the user chose about its look – name, folder, size, colors, model and custom properties stay
+void Editor::applyStructurePreset(AssetTemplate& t) {
+    const AssetTemplate preset =
+        Project::structurePreset(t.name, (StructureLook)std::clamp((int)t.value("look"), 0, kStructureLooks - 1));
+    for (const TemplateProperty& p : preset.properties) {
+        if (p.name == "size" || p.name == "glow_color" || p.name == "model" || p.name == "look") continue;
+        t.set(p.name, p.value);
+        t.setText(p.name, p.text);
+    }
+    projectChanged();
+}
+
 void Editor::drawTemplatesWorkspace() {
     const float S = s(), W = (float)window_->clientWidth();
     const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
@@ -1230,6 +1265,22 @@ void Editor::drawTemplatesWorkspace() {
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
     y = y0 + 14 * S;
+    // Longer than the area (a structure has many values, a large interface shows few rows): the mouse wheel scrolls.
+    // The title strip is drawn once more at the end, above what has scrolled under it; the status bar covers the bottom
+    const float valuesTop = y;
+    if (!dividerBusy() && in.mouseX() >= listW && in.mouseX() < valuesEnd && in.mouseY() >= y0 && in.mouseY() < H && in.wheel() != 0)
+        templateScroll_ -= in.wheel() * 48 * S;
+    templateScroll_ = std::clamp(templateScroll_, 0.0f, std::max(0.0f, templateHeight_ - (H - valuesTop - 8 * S)));
+    y -= templateScroll_;
+    struct Finish { // on every way out: remember the height, cover the strip
+        Editor& editor;
+        const float& y;
+        float top, scroll, x, yStrip, w;
+        ~Finish() {
+            editor.templateHeight_ = y + scroll - top + 40 * editor.s();
+            editor.panelHeader(x, yStrip, w, tr("Properties"));
+        }
+    } finish{*this, y, valuesTop, templateScroll_, listW, top, valuesEnd - listW - line};
     overlay_->text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
@@ -1275,6 +1326,46 @@ void Editor::drawTemplatesWorkspace() {
             overlay_->text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                           FontStyle::Bold);
             y += 24 * S;
+        }
+        auto hover = [&](float rowY) {
+            if (in.mouseX() >= x && in.mouseX() < x + fieldW && in.mouseY() >= rowY && in.mouseY() < rowY + rowH) {
+                hint = def;
+                hintX = x;
+                hintY = rowY + rowH + 2 * S;
+            }
+        };
+        if (def && def->kind == PropertyKind::Choice) { // one of its options
+            const int at = std::clamp((int)p.value, 0, (int)def->options.size() - 1);
+            if (const int step = ui_->choice(tr(def->name), tr(def->options[(size_t)at].name), x, y, fieldW, rowH, at,
+                                            (int)def->options.size())) {
+                p.value = std::clamp(at + step, 0, (int)def->options.size() - 1);
+                projectChanged();
+            }
+            hover(y);
+            y += rowH + gap;
+            continue;
+        }
+        if (def && def->kind == PropertyKind::Flag) { // yes or no
+            if (ui_->checkbox(tr(def->name), p.value != 0, x, y, fieldW, rowH)) {
+                p.value = p.value != 0 ? 0 : 1;
+                projectChanged();
+            }
+            hover(y);
+            y += rowH + gap;
+            continue;
+        }
+        if (def && def->kind == PropertyKind::Text) { // free text (what it costs, what it serves as)
+            std::string text = p.text;
+            ui_->textField(tr(def->name), text, 48, x, y, fieldW, rowH, 150 * S);
+            if (text != p.text) {
+                p.text = text;
+                projectChanged();
+            }
+            if (std::string problem; std::string_view(def->key) == "cost" && (Project::parseCost(p.text, &problem), !problem.empty()))
+                overlay_->text(x + fieldW + 8 * S, y + 4 * S, problem, th().error, S * 0.9f);
+            hover(y);
+            y += rowH + gap;
+            continue;
         }
         if (def && def->kind == PropertyKind::Rune) {
             // The behavior of these enemies: a logic rune of the project (empty = as usual)
@@ -1345,7 +1436,7 @@ void Editor::drawTemplatesWorkspace() {
                 const int at = it == options.end() ? -1 : (int)(it - options.begin());
                 // (without a file: the built-in model of the base type)
                 const std::string shown = !p.text.empty() ? (at < 0 ? p.text + " ?" : p.text)
-                                          : t.base == "structure" ? tr("Crystal on a base") : tr("Forest creature");
+                                          : t.base == "structure" ? tr("(built-in)") : tr("Forest creature");
                 if (const int step = ui_->choice(tr("Model"), shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
                                                 (int)options.size())) {
                     p.text = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
@@ -1367,6 +1458,30 @@ void Editor::drawTemplatesWorkspace() {
                     ly += wrappedText(*overlay_, lookX, ly, lookW,
                                       tr("The model moves as a whole (without a skeleton); width, antlers and colors only "
                                          "apply to the forest creature."), th().textDim, S * 0.9f) + gap;
+                continue;
+            }
+            if (def->kind == PropertyKind::Choice) {
+                // The built-in model, and a button that fills in what fits it: grid, box, cost ... (a wall, a bed)
+                const int at = std::clamp((int)p.value, 0, (int)def->options.size() - 1);
+                const float choiceW = std::min(lookW, 330 * S);
+                if (const int step = ui_->choice(tr(def->name), tr(def->options[(size_t)at].name), lookX, ly, choiceW, rowH, at,
+                                                (int)def->options.size())) {
+                    p.value = std::clamp(at + step, 0, (int)def->options.size() - 1);
+                    projectChanged();
+                }
+                ly += rowH + gap;
+                if (std::string_view(def->key) == "look") {
+                    if (ui_->button(tr("Use the values that fit this look"), lookX, ly, choiceW, rowH)) {
+                        applyStructurePreset(t);
+                        return;
+                    }
+                    if (in.mouseX() >= lookX && in.mouseX() < lookX + choiceW && in.mouseY() >= ly && in.mouseY() < ly + rowH)
+                        tip("structure-preset", tr("Use the values that fit this look"),
+                            {{tr("Fills in what such a thing usually is: a wall stands on an edge of the grid with a box, "
+                                 "health and a cost and players place it; a bed stands free, belongs to who placed it, "
+                                 "they start at it and can lie in it. Name, size, colors and your own properties stay.")}});
+                    ly += rowH + gap;
+                }
                 continue;
             }
             if (def->kind != PropertyKind::Color) {
@@ -1426,9 +1541,15 @@ void Editor::drawTemplatesWorkspace() {
             look.modelIndex = look.model.empty() ? -1 : projectModelIndex(look.model);
             previewMesh_ = {};
             previewModels_.clear();
-            // (the health of the preview falls and rises: the built-in crystal shows damage)
-            const float health = 0.5f + 0.5f * std::cos((float)time_ * 0.4f);
-            appendStructure(previewMesh_, previewModels_, look, {}, 0, look.health > 0 ? health : 1.0f, (float)time_);
+            // (the health of the preview falls and rises where the built-in crystal shows the damage)
+            const bool  crystal = look.modelIndex < 0 && look.look == StructureLook::Crystal;
+            const float health = crystal ? 0.5f + 0.5f * std::cos((float)time_ * 0.4f) : 1.0f;
+            StructureView shown; // at the origin of the studio, on flat ground
+            shown.maxHealth = (uint16_t)look.health;
+            shown.health = (uint16_t)std::lround((look.health > 0 ? health : 1.0f) * (float)look.health);
+            shown.grid = look.inGrid();
+            appendStructure(previewMesh_, previewModels_, look, shown, nullptr,
+                            {.time = (float)time_, .blanket = 0xB8402C, .bedModel = renderer_.hasModel(ModelId::Bed)});
             const float tall = std::max(look.height, 1.0f);
             const float angle = 0.5f + (float)time_ * 0.25f;
             const float distance = (2.2f * tall + 2.0f * look.radius) * std::max(1.0f, previewH_ / previewW_);

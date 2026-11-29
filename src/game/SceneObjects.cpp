@@ -3,13 +3,12 @@
 #include <cmath>
 
 #include "effects/TorchFire.h"
-#include "models/BuildingModels.h"
+#include "models/StructureModels.h"
 #include "models/ModelKit.h"
 #include "models/MonsterModel.h"
 #include "models/PlayerModel.h"
 #include "models/PropModels.h"
 #include "renderer/Renderer.h"
-#include "rules/Building.h"
 #include "rules/Resources.h"
 #include "world/Terrain.h"
 
@@ -309,11 +308,6 @@ struct PartNote {
 
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
                        bool match, SceneParts* parts) {
-    struct PlacedPiece {
-        Piece    piece;
-        uint32_t entity;
-    };
-    std::vector<PlacedPiece> pieces;
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     const std::vector<SceneRoad> roads = scene.roads(terrain);
     for (const SceneEntity& e : scene.entities) {
@@ -343,9 +337,6 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         case AssetKind::Resource:
             if (!match) appendResourceNode(mesh, sceneResource(*def, p), (int)e.id, 0);
             break;
-        case AssetKind::Piece:
-            if (!match) pieces.push_back({scenePiece((PieceKind)def->sub, p), e.id});
-            break;
         case AssetKind::Village: // only for viewing (editor, scene alone): in the match it only stands during the attack
             if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
             break;
@@ -355,12 +346,8 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps)
             if (!match) appendLooseProp(mesh, (LooseKind)def->sub, p.position, quatFromAxisAngle({0, 1, 0}, -p.yaw));
             break;
-        default: break; // trees: World; the crystal and models: moving; groups and spawn points: invisible
+        default: break; // trees: World; structures and models: moving; groups and spawn points: invisible
         }
-    }
-    for (const PlacedPiece& placed : pieces) {
-        const PartNote note(parts, placed.entity, mesh);
-        appendPiece(mesh, placed.piece, terrain);
     }
 }
 
@@ -428,39 +415,84 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
     }
 }
 
-void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const Vec3& position,
-                     float yaw, float health, float time) {
+bool structureIsStatic(const StructureDef& def) { return def.modelIndex < 0 && structureLookIsPiece(def.look); }
+
+void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const StructureView& s,
+                     const Terrain* terrain, const StructureDraw& draw) {
+    const float health = s.maxHealth > 0 ? (float)s.health / (float)s.maxHealth : 1.0f;
+    // One that stands free on its box stands on the lowest ground below it (like its collision)
+    Vec3 base = s.position;
+    if (terrain && !def.inGrid() && def.hasBox())
+        base.y = std::min(base.y, structureGround(*terrain, def, s.position.x, s.position.z, s.yaw));
+    if (draw.ghost && (def.modelIndex >= 0 || !structureLookIsPiece(def.look))) {
+        // Preview of one that is no building piece: its box (or its foot) glowing
+        Vec3 color = linearColorFromHex(draw.ok ? 0x5FE07A : 0xF05A4A) * 0.55f;
+        color.x += 2.0f * 8.0f; // material "glow" of character.frag
+        const float hx = def.hasBox() ? def.boxWidth * 0.5f : def.radius, hz = def.hasBox() ? def.boxDepth * 0.5f : def.radius;
+        const float top = def.hasBox() ? def.boxHeight : 0.3f;
+        modelkit::addBox(mesh, modelkit::Xform{modelkit::rotY(s.yaw), base}, {-hx, -0.3f, -hz}, {hx, top, hz}, color);
+        return;
+    }
     if (def.modelIndex >= 0) {
         ModelInstance instance;
         instance.model = (ModelId)def.modelIndex;
-        instance.position = position;
-        instance.yaw = yaw;
+        instance.position = base;
+        instance.yaw = s.yaw;
         instance.scale = def.scale;
         models.push_back(instance);
         return;
     }
-    appendNexus(mesh, position, health, time, def.glow, def.scale);
+    if (structureLookIsPiece(def.look)) {
+        PieceSpot spot{.center = s.position, .dir = s.dir, .low = s.position.y, .high = s.position.y};
+        if (def.inGrid() && terrain) gridBase(def, s.i, s.j, s.dir, *terrain, spot.low, spot.high);
+        else if (def.inGrid()) spot.dir = s.dir;
+        else spot.dir = ((int)std::lround(s.yaw / (kPi * 0.5f)) % 4 + 4) % 4; // (free: where it is, in quarter turns)
+        appendStructurePiece(mesh, def.look, spot, health, draw.ghost, draw.ok);
+        return;
+    }
+    if (def.look == StructureLook::Bed) {
+        if (draw.bedModel) // model from the file; blanket somewhat muted as with the fallback model (0.85)
+            models.push_back({.model = ModelId::Bed, .position = base, .yaw = s.yaw,
+                              .tint = linearColorFromHex(draw.blanket) * 0.85f});
+        else appendBed(mesh, s.position, s.yaw, draw.blanket);
+        return;
+    }
+    appendNexus(mesh, s.position, health, draw.time, def.glow, def.scale);
 }
 
 const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs) {
     static const StructureDef fallback;
     const StructureDef* first = nullptr;
+    const bool byLook = entity.templateName.starts_with("look:");
     for (const StructureDef& def : defs) {
         if (!def.structure) continue;
-        if (def.name == entity.templateName) return def;
+        if (byLook ? std::string_view(entity.templateName).substr(5) == structureLookKey(def.look)
+                   : def.name == entity.templateName)
+            return def;
         if (!first) first = &def;
     }
     return first ? *first : fallback;
 }
 
+StructureView sceneStructureView(const StructureDef& def, const WorldPlacement& placement, const Terrain& terrain) {
+    StructureView s;
+    setStructureSpot(s, def, placement.position.x, placement.position.z, placement.yaw, terrain);
+    if (!def.inGrid()) s.position.y = placement.position.y; // (as the map has it: on a platform)
+    s.health = s.maxHealth = (uint16_t)std::clamp(def.health, 0, 65535);
+    s.grid = def.inGrid();
+    return s;
+}
+
 void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
-                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
+                           bool bedModel, MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Structure || e.hidden) continue;
         const WorldPlacement p = scene.placement(e, terrain);
         const PartNote note(parts, e.id, mesh, &models);
-        appendStructure(mesh, models, sceneStructureDef(e, defs), p.position, p.yaw, 1.0f, time);
+        const StructureDef& structure = sceneStructureDef(e, defs);
+        appendStructure(mesh, models, structure, sceneStructureView(structure, p, terrain), &terrain,
+                        {.time = time, .bedModel = bedModel});
     }
 }
 

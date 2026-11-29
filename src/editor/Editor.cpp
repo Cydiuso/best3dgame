@@ -18,7 +18,6 @@
 #include "game/SceneObjects.h"
 #include "effects/TorchFire.h"
 #include "game/SkyLight.h"
-#include "models/BuildingModels.h"
 #include "models/ImportedModels.h"
 #include "models/MonsterModel.h"
 #include "models/PlayerModel.h"
@@ -27,7 +26,6 @@
 #include "platform/Clock.h"
 #include "platform/Keys.h"
 #include "renderer/TerrainData.h"
-#include "rules/Building.h"
 #include "rules/Resources.h"
 #include "renderer/passes/HudRenderer.h"
 #include "world/DayCycle.h"
@@ -142,9 +140,6 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
     } else if (def && (def->kind == AssetKind::Nexus || def->kind == AssetKind::Structure)) {
         height = 4.0f * p.scale;
         radius = 2.0f * p.scale;
-    } else if (def && def->kind == AssetKind::Piece) {
-        height = 2.2f;
-        radius = 1.5f;
     } else if (def && def->kind == AssetKind::Village) { // huts in a circle around the totem
         height = 4.0f;
         radius = 12.0f;
@@ -623,8 +618,9 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         for (const BoxCollider& box : scene_->blocks(terrain))
             if (box.minX == self.minX && box.minZ == self.minZ) at.y = std::max(at.y, box.top - terrain.heightAt(at.x, at.z));
     }
-    // Snapping on: the new object stands on the grid (blocks and building pieces have their own)
-    if (snapOn_ && placed && placed->kind != AssetKind::Block && placed->kind != AssetKind::Piece) {
+    // Snapping on: the new object stands on the grid (blocks have their own; a structure whose template stands in
+    // the 2 m grid snaps into it by itself, in the picture and in the match)
+    if (snapOn_ && placed && placed->kind != AssetKind::Block) {
         at.x = std::round(at.x / snapMove_) * snapMove_;
         at.z = std::round(at.z / snapMove_) * snapMove_;
     }
@@ -865,7 +861,8 @@ void Editor::buildSceneMeshes() {
     if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "structure"; })) {
         std::vector<StructureDef> defs = project_.structureDefs();
         for (StructureDef& def : defs) def.modelIndex = def.model.empty() ? -1 : projectModelIndex(def.model);
-        appendSceneStructures(shown, terrain, defs, (float)time_, meshes_, models_, &sceneParts_);
+        appendSceneStructures(shown, terrain, defs, (float)time_, renderer_.hasModel(ModelId::Bed), meshes_, models_,
+                              &sceneParts_);
     }
     // Only the editor shows spawn points: ring, pole, view direction
     for (const SceneEntity& e : shown.entities) {

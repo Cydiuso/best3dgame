@@ -75,17 +75,15 @@ void Server::loadObjects() {
 
 void Server::mergeBoxes() {
     boxes_.clear();
-    for (const Piece& p : pieces_) {
-        BoxCollider box{};
-        if (pieceBox(p, world_.terrain(), box)) boxes_.push_back(box);
-    }
+    furniture_.clear();
+    appendStructureColliders(structureViews(), structureDefs_, world_, boxes_, furniture_);
     boxes_.insert(boxes_.end(), blockBoxes_.begin(), blockBoxes_.end()); // blocks of the map
     boxes_.insert(boxes_.end(), live_.boxes.begin(), live_.boxes.end()); // blocks the logic moves
 }
 
 void Server::objectsChanged() {
     live_.rebuild(*scene_, world_.terrain());
-    mergeBoxes(); // (the paths of the enemies do not know live blocks: only building pieces count there)
+    mergeBoxes(); // (the paths of the enemies do not know live blocks: only structures in the grid count there)
     shapes_ = fixedShapes_;
     shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());
     if (!volumes_.empty()) volumes_ = scene_->volumes(world_.terrain()); // a volume may ride along

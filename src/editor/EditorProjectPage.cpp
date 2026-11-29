@@ -105,7 +105,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     y += wrappedText(*overlay_, x, y, w,
                      project_.map.empty()
                          ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
-                         : tr("The match plays on this scene: terrain, trees, gathering spots and building pieces as "
+                         : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
                               "placed; spawn points, structures and enemy villages (round 1 the first, then in turn) "
                               "set the places."),
                      th().textDim, S * 0.9f) + 3 * gap;

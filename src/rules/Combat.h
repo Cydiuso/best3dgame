@@ -26,7 +26,6 @@ constexpr float kSpeedPerAgility = 0.03f; // +3 % attack speed per point of dext
 constexpr float kRespawnSeconds = 5.0f;
 constexpr float kRegenDelay = 8.0f;      // s without a hit until health heals
 constexpr float kRegenPerSecond = 3.0f;  // health points per second
-constexpr float kRestRegenPerSecond = 10.0f; // in bed (defense): immediately and faster
 constexpr float kSpawnProtection = 5.0f; // s invulnerable after revival (against attacks in the camp)
 constexpr uint8_t kNoAttacker = 255;     // "hit by nobody" (instead of a player ID)
 constexpr uint8_t kMonsterAttacker = 254; // defense: hit by an enemy (forest creature)
@@ -50,8 +49,9 @@ struct Vitality {
 // Apply a hit (damage after armor); returns true if the target dies from it
 bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now);
 // One tick (dt s): healing up to maxHealth. Returns true if a dead one should be revived now – then put the figure into
-// the camp and call respawn(). resting: lies in bed – heals immediately with kRestRegenPerSecond
-bool updateVitality(Vitality& v, int maxHealth, double now, float dt, bool resting = false);
+// the camp and call respawn(). resting > 0: lies in a structure one can rest in (rules/Structure.h) – heals immediately
+// with this many health points per second
+bool updateVitality(Vitality& v, int maxHealth, double now, float dt, float resting = 0.0f);
 void respawn(Vitality& v, int maxHealth, double now);
 
 // Strength, dexterity etc. of the worn pieces (also for other players whose equipment is known)

@@ -95,7 +95,7 @@ constexpr Bitmap kNuggetPile = {
     "..##.##x.##.", ".#*#x...#*#x", ".###x...###x", "..xx.....xx.", "............", "............",
 };
 
-// Actions: hand (pick up), anvil with hammer (craft), hammer over wall (build), bed
+// Actions: hand (pick up), anvil with hammer (craft), hammer over wall (build)
 constexpr Bitmap kHand = {
     "....#.#.....", "...##.#.#...", "...##.#.#.#.", "...##.#.#.#.", ".#.########.", ".##-#######.",
     "..#-#######.", "..########..", "...######...", "....xxxx....", "....++++....", "....++++....",
@@ -107,10 +107,6 @@ constexpr Bitmap kAnvil = {
 constexpr Bitmap kWallHammer = {
     "...++++.....", "...+*++.....", "....xx......", "....xx......", "....xx......", "............",
     "############", "x##x###x##x#", "##x###x###x#", "#-##x###x###", "x###x###x###", "xxxxxxxxxxxx",
-};
-constexpr Bitmap kBed = {
-    "............", "............", "#...........", "#...........", "#**.........", "#**+++++++#.",
-    "#+++++++++#.", "############", "#-#########x", "#xxxxxxxxxx#", "#..........#", "x..........x",
 };
 
 const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
@@ -179,7 +175,7 @@ void drawItemSilhouette(Overlay& overlay, ItemKind kind, float x, float y, float
 
 void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float pixel, uint32_t color, uint32_t accent,
                     float alpha) {
-    const Bitmap* bitmaps[] = {&kHand, &kAnvil, &kWallHammer, &kBed};
+    const Bitmap* bitmaps[] = {&kHand, &kAnvil, &kWallHammer};
     const uint32_t a = (uint32_t)std::clamp(alpha * 255.0f, 0.0f, 255.0f);
     drawBitmap(overlay, *bitmaps[(int)icon], x, y, pixel, [&](char c) {
         uint32_t rgb = color;

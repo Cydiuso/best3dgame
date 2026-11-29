@@ -76,14 +76,29 @@ void appendSceneEnemies(const Scene& scene, const Terrain& terrain, std::span<co
 const MonsterDef& sceneEnemyDef(const SceneEntity& entity, std::span<const MonsterDef> defs);
 
 // A structure (rules/Structure.h) with the look of its template: its model from the project, otherwise the built-in
-// one – a crystal above a stone base that shows the damage (health 0..1)
-void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const Vec3& position,
-                     float yaw, float health, float time);
+// one – a crystal above a stone base that shows the damage, a building piece (models/StructureModels.h), a bed
+struct StructureDraw {
+    float    time = 0;            // s (the crystal moves)
+    uint32_t blanket = 0x7A6A58;  // a bed: the color of its owner (sRGB; nobody: undyed wool)
+    bool     bedModel = false;    // the bed from its model file is loaded (otherwise the fallback model)
+    bool     ghost = false;       // preview while building: glowing green (ok) or red
+    bool     ok = true;
+};
+// terrain: the ground it stands on (walls reach down on a slope); nullptr = flat at the height of its position
+void appendStructure(MeshData& mesh, std::vector<ModelInstance>& models, const StructureDef& def, const StructureView& s,
+                     const Terrain* terrain, const StructureDraw& draw);
+// Its picture never changes by itself (a building piece without a model of its own): the game keeps those of a match
+// in one fixed mesh instead of building them per frame
+bool structureIsStatic(const StructureDef& def);
+// The structure a placed object of a map is: its spot from the pose of the object (snapped into the grid if its
+// template stands there), full health
+StructureView sceneStructureView(const StructureDef& def, const WorldPlacement& placement, const Terrain& terrain);
 // Placed structures (AssetKind::Structure) – only for viewing (editor, scene alone): in a match the server places them
 // and they come from there. defs: the templates of the project (StructureDef::name; empty = the built-in look)
 void appendSceneStructures(const Scene& scene, const Terrain& terrain, std::span<const StructureDef> defs, float time,
-                           MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts = nullptr);
-// Template of a placed structure: the one with its name, otherwise the first of the base type (without: the default)
+                           bool bedModel, MeshData& mesh, std::vector<ModelInstance>& models, SceneParts* parts = nullptr);
+// Template of a placed structure: the one with its name ("look:KEY" from an older scene: the first with that look),
+// otherwise the first of the base type (without: the default)
 const StructureDef& sceneStructureDef(const SceneEntity& entity, std::span<const StructureDef> defs);
 
 // Start point of the scene: first spawn point (position and view direction in radians); false = none placed

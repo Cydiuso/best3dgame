@@ -14,7 +14,6 @@
 #include "logic/Project.h"
 #include "core/Text.h"
 #include "rules/Combat.h"
-#include "rules/Building.h"
 #include "rules/CharacterGraph.h"
 #include "rules/Crafting.h"
 #include "rules/Pathing.h"
@@ -106,6 +105,7 @@ private:
         uint8_t     chops = 0;          // counts the blows, goes out with the snapshot (animation)
         // Combat (see Combat.h)
         Vitality    life;
+        float       restRegen = 0;      // health per s of the structure the figure lies in (state.lying)
         // Save state
         std::string key;                // player key (file name of the save state)
         bool        returning = false;  // save state was loaded
@@ -142,7 +142,7 @@ private:
         Vitality    life;
         int         maxHealth = 1, damage = 1, structureDamage = 1;
         float       speed = 1;      // factor on the walking speed (Wave::speed)
-        float       stuckFor = 0;   // s without progress towards the target (then attack the next building piece)
+        float       stuckFor = 0;   // s without progress towards the target (then attack the next structure in the way)
         float       progressRef = 1e9f; // distance or path cost to the target at the last progress
         NpcBrain    brain;
         uint8_t     swings = 0;     // counts the blows (animation at the clients)
@@ -153,7 +153,7 @@ private:
         float       strikeIn = -1;  // s until the hit, < 0: no blow
         float       strikeYaw = 0;  // radians, direction of the blow
         int         strikePlayer = -1;
-        uint16_t    strikePiece = 0;
+        uint16_t    strikeBlocker = 0;   // Structure::id of one in its way, 0 = none
         uint16_t    strikeStructure = 0; // Structure::id, 0 = none
         bool        missed = false; // last blow missed (clients: arm swings through)
         // Guard (rules/Defense.h): put at a spot by the map (it does not count towards the wave)
@@ -165,7 +165,7 @@ private:
         float       patrolDir = -1; // -1 to the left, +1 to the right
         int         turnWait = 0;   // ticks in which it does not turn around again
         // Behavior from the logic (ServerRunes.cpp): an order applies until the next one; None = as usual (it guards
-        // its spot). Attack: march to a structure (around building pieces or through them) and strike it. The
+        // its spot). Attack: march to a structure (around the others in the grid or through them) and strike it. The
         // movement itself stays here in C++
         enum class Order : uint8_t { None, GoTo, Pursue, Flee, Attack, Hold };
         Order       order = Order::None;
@@ -241,7 +241,7 @@ private:
     void        sendObjects();
     int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
     void        handleUseObject(Client& client, int object);
-    void        mergeBoxes();                       // boxes_ = building pieces + blocks of the map + live blocks
+    void        mergeBoxes();                       // boxes_ = structures in the grid + blocks of the map + live blocks; furniture_
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
@@ -399,15 +399,12 @@ private:
     // Building blocks of the built-in game the project has (rules/PlayStyle.h MatchFeature): a system the project
     // leaves out does not exist in the match – its actions are ignored, nothing of it is generated
     bool        has(MatchFeature feature) const { return styles_.has(feature); }
-    // --- Structures (ServerStructures.cpp; rules/Structure.h): things with health the rules place ---
-    struct Structure {
-        uint16_t    id = 0;
-        uint8_t     kind = 0;        // number of its template
-        std::string name;            // how the rules know it
-        Vec3        position;        // foot point
-        float       yaw = 0;         // radians
-        int         health = 0, maxHealth = 0; // maxHealth 0 = cannot be hurt
-        uint32_t    entity = 0;      // its object in the scene if the map placed it, 0 = a rule did
+    // --- Structures (ServerStructures.cpp; rules/Structure.h): what the rules, the map and the players place ---
+    struct Structure : StructureView { // (owner is filled in for the clients: structureViews)
+        std::string name;            // how the rules know it (empty: a player built it)
+        std::string ownerKey;        // player key of who it belongs to (its template limits it per player), empty = nobody
+        bool        built = false;   // a player placed it: it stays over a new match
+        uint32_t    entity = 0;      // its object in the scene if the map placed it
     };
     Structure*  structureById(uint16_t id);
     Structure*  structureNamed(std::string_view name);
@@ -416,24 +413,38 @@ private:
         return structureDefs_[std::min((size_t)s.kind, structureDefs_.size() - 1)];
     }
     // Puts a structure of this template there under this name – or moves the one that has the name. Returns nullptr
-    // and the reason (English) if it cannot stand there
-    Structure*  placeStructure(int kind, float x, float z, std::string_view name, std::string& problem);
+    // and the reason (English) if it cannot stand there. One of a template in the grid snaps into it
+    Structure*  placeStructure(int kind, float x, float z, std::string_view name, std::string& problem, float yaw = 0);
+    // A player places one (build mode, node "Player places a structure"): only a template players place, near them,
+    // paid from their bag; more than they may have replaces their oldest. Event "Player places a structure"
+    Structure*  buildStructure(Client& client, const StructureView& spot, std::string& problem);
+    Structure&  addStructure(const StructureView& spot, std::string_view name); // (unchecked; full health)
+    void        handlePlaceStructure(Client& client, int kind, int posX, int posZ, int direction);
+    void        handleRemoveStructure(Client& client, int id); // tear down: half the cost back
+    void        handleLieDown(Client& client, int id);          // lie down in one (getting up: movement, simulatePlayer)
+    void        wakeUp(Client& client);          // lies in one: get up (hit, it moved or is gone)
+    const Structure* spawnStructure(const Client& client) const; // the one this player starts at (StructureDef::spawn)
+    PlayerState ownSpawn(const Client& client);  // next to it, without one as startSpawn
+    int         ownedStructures(const Client& client, int kind) const; // how many of this template belong to the player (-1: of any)
+    int         lookTemplate(std::string_view lookKey) const; // the first structure template with this look, -1 = none
     void        removeStructure(uint16_t id);
     void        setStructureHealth(Structure& s, int health);
-    void        hitStructure(Structure& s, int damage, const Monster& by); // events "is hit", "is destroyed"
+    bool        hitStructure(Structure& s, int damage, const Monster& by); // events "is hit", "is destroyed"; true: destroyed
     void        sweepStructures();               // after the rules: what has no health left is gone
     void        placeMapStructures();            // those the map places (new match)
     void        structuresChanged();             // send, save, paths anew
     void        sendStructures();
-    std::vector<StructureView> structureViews() const;
-    std::vector<KeepClear>     takenSpots() const; // the feet of all structures (beds and building pieces keep out)
+    std::vector<StructureView> structureViews() const; // as the clients get them, in the order they were placed
     std::vector<Structure>     structures_;
     std::vector<StructureDef>  structureDefs_;   // per template (index as monsterDefs_)
+    std::vector<TurnedBox>     furniture_;       // collision of those that stand free (only for players)
     uint16_t                   nextStructureId_ = 1;
+    uint32_t                   structuresRevision_ = 1;
     bool                       structuresDirty_ = true;
-    // Where players start who have no other place (no spawn point on the map, no bed): "Set start place"
+    // Where players start who have no other place (no spawn point on the map, no structure of their own they start
+    // at): "Set start place"
     Vec3                       start_;
-    // Paths of the enemies to a structure under attack (around the building pieces): one field per structure some
+    // Paths of the enemies to a structure under attack (around the others in the grid): one field per structure some
     // enemy has the order to attack, built when the first one needs it
     struct Flow {
         uint16_t  structure = 0;
@@ -470,25 +481,13 @@ private:
     void        handleDebugDefense(Client& client, int what, double now);
     void        sendDefense();
     void        sendMonsters();
-    // Start and revival without a bed: at a spawn point of the map, otherwise around the start place; who: the
-    // player's own character decides (jump and run: in its plane on the blocks), without one the default of the match
+    // Start and revival without a structure of one's own to start at: at a spawn point of the map, otherwise around
+    // the start place; who: the player's own character decides (jump and run: in its plane on the blocks), without
+    // one the default of the match
     PlayerState startSpawn(const Client* who = nullptr);
-    PlayerState bedSpawn(const Client& client);  // at the own bed, without a bed as startSpawn
-    void        handlePlaceBed(Client& client, float x, float z, float yaw);
-    void        handleLieDown(Client& client);   // lie down in the own bed (getting up: movement, simulatePlayer)
-    void        bedsChanged();                   // rebuild the collision of the beds (bedBoxes_)
-    void        wakeUp(Client& client);          // lies in bed: get up (hit, bed moved)
     void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
-    bool        nearWorkbench(const Client& client) const;
     void        sendResources(double now);
-    void        handleBuild(Client& client, PieceKind kind, int i, int j, int dir);
-    void        handleRemovePiece(Client& client, int id);
-    void        buildingsChanged();              // rebuild collision, send, save
-    void        sendBuildings();
-    void        rebuildFlow();                   // the paths to the structures under attack anew (building pieces changed)
-    bool        hitPiece(uint16_t id, int damage); // enemy strikes a building piece; true if it breaks from it
-    std::vector<BedView> bedViews() const;       // beds with the IDs of their owners (whoever is not here: 255)
 
     Client*     findClient(const NetAddress& address);
     int         activeCount() const;
@@ -527,11 +526,6 @@ private:
     uint64_t                 vehicleBumps_ = 0; // shoves so far (log at the end)
     // Defense
     DefenseState         defense_;
-    struct Bed {
-        float x = 0, z = 0, yaw = 0;
-    };
-    std::map<std::string, Bed> beds_; // per player key
-    std::vector<TurnedBox> bedBoxes_; // collision of the beds (only for players; direction as in the network, bedYawStep)
     bool                 defenseDirty_ = true;
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;
@@ -550,12 +544,7 @@ private:
     std::vector<ResourceNode> resources_;        // gathering spots (from the world)
     ResourceField        resourceField_;
     bool                 resourcesDirty_ = true;
-    std::vector<Piece>   pieces_;                // building pieces
-    std::vector<BoxCollider> boxes_;             // their boxes (movement)
-    uint16_t             nextPieceId_ = 1;
-    uint32_t             buildingsRevision_ = 1;
-    bool                 buildingsDirty_ = true;
-    bool                 buildingsSave_ = false;  // durability changed: write it with the next save
+    std::vector<BoxCollider> boxes_;             // boxes of the structures in the grid, the blocks of the map, live blocks
 
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;

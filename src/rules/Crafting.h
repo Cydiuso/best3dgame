@@ -7,12 +7,9 @@
 #include "rules/Equipment.h"
 
 // Crafting in defense mode (docs/CONCEPT.md): simple recipes anywhere from the bag, everything else only at a
-// workbench. The server checks and executes (action Craft with the index of the recipe), the client shows the list and
-// what is missing.
-struct Ingredient {
-    ItemId item = 0;
-    int    count = 0;
-};
+// workbench – a structure whose template serves as the station kWorkbenchStation (rules/Structure.h). The server
+// checks and executes (action Craft with the index of the recipe), the client shows the list and what is missing.
+constexpr const char* kWorkbenchStation = "workbench";
 
 struct Recipe {
     ItemId                    result;
@@ -20,8 +17,6 @@ struct Recipe {
     std::array<Ingredient, 3> needs;     // item 0 = unused
     bool                      workbench; // only at a workbench
 };
-
-constexpr float kWorkbenchReach = 4.0f; // m: you have to stand this close to a workbench
 
 std::span<const Recipe> recipes();
 // Is the content of the bag enough (equipment does not count)?

@@ -1,6 +1,7 @@
 // Building blocks of a match on the server (rules in rules/Defense.h): enemies from the enemy village with AI and
-// combat against players and the structures they are sent to attack (rules/Structure.h, ServerStructures.cpp), and what
-// is left of the defense inside the engine: beds, building, gathering. Part of the class Server (Server.h).
+// combat against players and the structures they are sent to attack or find in their way (rules/Structure.h,
+// ServerStructures.cpp), and what is left of the defense inside the engine: gathering and crafting. Part of the class
+// Server (Server.h).
 // The flow of the match (phases, rounds, waves, reward, victory and defeat) is determined by the project's graph
 // (ServerLogic.cpp): here only the events are reported (fireLogic).
 #include "server/Server.h"
@@ -45,69 +46,6 @@ PlayerState Server::startSpawn(const Client* who) {
     return spawnPlayerState(world_, p.x, p.z, angle); // view away from the start place, out into the area
 }
 
-PlayerState Server::bedSpawn(const Client& client) {
-    const auto it = beds_.find(client.key);
-    if (it == beds_.end()) return startSpawn(&client);
-    // Next to the bed (the head end points in the bed's view direction), view like the bed; outside its collision
-    const Bed& bed = it->second;
-    const float side = kBedHalfWidth + 0.5f;
-    Vec3 p{bed.x + std::cos(bed.yaw) * side, 0, bed.z + std::sin(bed.yaw) * side};
-    world_.resolveCollision(p, 0.5f);
-    clampToArea(world_.settings(), p.x, p.z);
-    return spawnPlayerState(world_, p.x, p.z, bed.yaw);
-}
-
-std::vector<BedView> Server::bedViews() const {
-    std::vector<BedView> views;
-    for (const auto& [key, bed] : beds_) {
-        BedView v{.owner = 255, .x = bed.x, .z = bed.z, .yaw = bed.yaw};
-        for (size_t i = 0; i < clients_.size(); ++i)
-            if (clients_[i].connected() && clients_[i].key == key) v.owner = (uint8_t)i;
-        views.push_back(v);
-    }
-    return views;
-}
-
-void Server::handlePlaceBed(Client& client, float x, float z, float yaw) {
-    if (!has(kFeatureBeds)) return;
-    if (defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost || client.life.health <= 0) return;
-    // Only nearby (where you stand right now), not anywhere on the map
-    if (std::hypot(x - client.state.feet.x, z - client.state.feet.z) > kBedDistance + 2.0f) return;
-    const uint8_t self = (uint8_t)(&client - clients_.data());
-    const std::string problem = bedSpotProblem(world_, x, z, takenSpots(), bedViews(), self);
-    if (!problem.empty()) return;
-    if (!beds_.contains(client.key) && beds_.size() >= (size_t)kMaxBeds) return;
-    const bool moved = beds_.contains(client.key);
-    wakeUp(client); // if you are lying in it right now, you get up first
-    beds_[client.key] = {x, z, yaw};
-    bedsChanged();
-    defenseDirty_ = true;
-    saveDefense();
-    serverLog("{} {} a bed at ({:.0f}, {:.0f})", client.name, moved ? "moved" : "set up", x, z);
-}
-
-void Server::handleLieDown(Client& client) {
-    if (!has(kFeatureBeds) || !client.life.alive() || client.state.lying) return;
-    const auto it = beds_.find(client.key);
-    if (it == beds_.end()) return;
-    const BedView bed{.x = it->second.x, .z = it->second.z, .yaw = bedYawStep(it->second.yaw)};
-    // Some slack (delay): the client checks kBedReach exactly
-    if (std::hypot(bed.x - client.state.feet.x, bed.z - client.state.feet.z) > kBedReach + 1.0f) return;
-    client.state = restingState(world_, bed, client.state);
-}
-
-void Server::bedsChanged() {
-    bedBoxes_.clear();
-    for (const auto& [key, bed] : beds_)
-        appendBedColliders(world_, {.x = bed.x, .z = bed.z, .yaw = bedYawStep(bed.yaw)}, bedBoxes_);
-}
-
-void Server::wakeUp(Client& client) {
-    if (!client.state.lying) return;
-    // Out to the right side; only the beds count for this (not obstaclesFor: its buffer may be in use)
-    standUpFromBed(client.state, client.state.yaw + kPi * 0.5f, world_, {.furniture = bedBoxes_});
-}
-
 void Server::handleGather(Client& client, int node, bool mine, double now) {
     if (!has(kFeatureGathering)) return;
     if (node < 0 || (size_t)node >= resources_.size() || client.life.health <= 0) return;
@@ -133,104 +71,11 @@ void Server::handleGather(Client& client, int node, bool mine, double now) {
     }
 }
 
-bool Server::nearWorkbench(const Client& client) const {
-    for (const Piece& p : pieces_)
-        if (p.kind == PieceKind::Workbench) {
-            const Vec3 c = pieceCenter(p, world_.terrain());
-            if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) <= kWorkbenchReach) return true;
-        }
-    return false;
-}
-
-void Server::buildingsChanged() {
-    mergeBoxes();
-    ++buildingsRevision_;
-    buildingsDirty_ = true;
-    rebuildFlow();
-    std::string error;
-    if (!store_.saveBuildings(pieces_, error)) serverLog("ERROR saving the building pieces: {}", error);
-    buildingsSave_ = false;
-}
-
-bool Server::hitPiece(uint16_t id, int damage) {
-    auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
-    if (it == pieces_.end() || pieceDef(it->kind).maxHealth == 0) return false;
-    it->health = (uint16_t)std::max(0, (int)it->health - damage);
-    if (it->health > 0) { // only the durability: send, save later (collision and paths stay)
-        ++buildingsRevision_;
-        buildingsDirty_ = true;
-        buildingsSave_ = true;
-        return false;
-    }
-    serverLog("The forest creatures destroyed a building piece ({})", pieceDef(it->kind).name);
-    pieces_.erase(it);
-    buildingsChanged();
-    return true;
-}
-
-void Server::handleBuild(Client& client, PieceKind kind, int i, int j, int dir) {
-    if (!has(kFeatureBuilding)) return;
-    if (client.life.health <= 0 || defense_.phase == DefensePhase::Won || defense_.phase == DefensePhase::Lost) return;
-    Piece piece;
-    piece.kind = kind;
-    piece.i = (int16_t)i;
-    piece.j = (int16_t)j;
-    piece.dir = (uint8_t)(dir & 3);
-    piece.health = (uint16_t)pieceDef(kind).maxHealth;
-    const Vec3 c = pieceCenter(piece, world_.terrain());
-    if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) > kBuildReach + 1.5f) return;
-    std::vector<Vec3> people;
-    for (const Client& o : clients_)
-        if (o.active && o.life.alive()) people.push_back(o.state.feet);
-    for (const Monster& m : monsters_)
-        if (m.life.alive()) people.push_back(m.state.feet);
-    if (!placementProblem(world_, pieces_, piece, takenSpots(), people).empty()) return;
-    // Cost from the bag (all or nothing)
-    Inventory paid = client.inventory;
-    for (const Ingredient& in : pieceDef(kind).cost)
-        if (in.item != 0 && !removeItems(paid, in.item, in.count)) return;
-    client.inventory = paid;
-    ++client.inventoryRevision;
-    ++client.inventoryGrants;
-    piece.id = nextPieceId_++;
-    if (nextPieceId_ == 0) nextPieceId_ = 1;
-    pieces_.push_back(piece);
-    buildingsChanged();
-}
-
-void Server::handleRemovePiece(Client& client, int id) {
-    if (!has(kFeatureBuilding)) return;
-    if (client.life.health <= 0 || defense_.phase == DefensePhase::Attack) return; // no tearing down during the attack
-    auto it = std::ranges::find_if(pieces_, [&](const Piece& p) { return p.id == id; });
-    if (it == pieces_.end()) return;
-    const Vec3 c = pieceCenter(*it, world_.terrain());
-    if (std::hypot(c.x - client.state.feet.x, c.z - client.state.feet.z) > kBuildReach + 1.5f) return;
-    // Half of the cost back (rounded down)
-    for (const Ingredient& in : pieceDef(it->kind).cost)
-        if (in.item != 0 && addItem(client.inventory, in.item, in.count / 2) > 0) {
-            ++client.inventoryRevision;
-            ++client.inventoryGrants;
-        }
-    pieces_.erase(it);
-    buildingsChanged();
-}
-
-void Server::sendBuildings() {
-    buildingsDirty_ = false;
-    const size_t parts = std::max<size_t>(1, (pieces_.size() + kPiecesPerMsg - 1) / kPiecesPerMsg);
-    for (size_t part = 0; part < parts; ++part) {
-        BuildingsMsg msg{.revision = buildingsRevision_, .part = (uint8_t)part, .parts = (uint8_t)parts};
-        for (size_t i = part * kPiecesPerMsg; i < std::min(pieces_.size(), (part + 1) * kPiecesPerMsg); ++i)
-            msg.pieces.push_back(pieces_[i]);
-        sendToAll(msg);
-    }
-}
-
 void Server::handleCraft(Client& client, int index) {
     const auto list = recipes();
     if (!has(kFeatureCrafting) || index < 0 || (size_t)index >= list.size() || client.life.health <= 0) return;
     const Recipe& recipe = list[(size_t)index];
-    if (recipe.workbench && !nearWorkbench(client)) return;
+    if (recipe.workbench && !nearStation(structureViews(), structureDefs_, client.state.feet, kWorkbenchStation)) return;
     if (!craft(client.inventory, recipe)) return;
     ++client.inventoryRevision;
     ++client.inventoryGrants;
@@ -290,20 +135,7 @@ void Server::loadDefense() {
     const double now = nowSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
     if (has(kFeatureGathering)) serverLog("Match: {} gathering spots", resources_.size());
-    pieces_ = store_.loadBuildings();
     const DefenseRecord record = store_.loadDefense();
-    if (scene_ && !record.exists && pieces_.empty()) { // new world: what the map prescribes in building pieces
-        pieces_ = scene_->pieces(world_.terrain());
-        if (pieces_.size() > (size_t)kMaxPieces) pieces_.resize((size_t)kMaxPieces);
-        for (size_t i = 0; i < pieces_.size(); ++i) pieces_[i].id = (uint16_t)(i + 1);
-        buildingsSave_ = !pieces_.empty();
-        if (!pieces_.empty()) serverLog("Defense: {} building pieces from the map", pieces_.size());
-    }
-    nextPieceId_ = (uint16_t)(pieces_.size() + 1);
-    beds_.clear();
-    if (has(kFeatureBeds))
-        for (const DefenseRecord::Bed& b : record.beds) beds_[b.key] = {b.x, b.z, b.yaw};
-    bedsChanged();
     defense_ = DefenseState{};
     start_ = record.hasStart ? Vec3{record.startX, 0, record.startZ} : defaultStart(world_);
     // Structures: what the save state has (the templates by their names); a new world: those of the map, the rules
@@ -317,27 +149,67 @@ void Server::loadDefense() {
                       saved.name, saved.templateName);
             continue;
         }
-        const int most = structureDefs_[(size_t)kind].health;
-        structures_.push_back({.id = nextStructureId_++, .kind = (uint8_t)kind, .name = saved.name,
-                               .position = {saved.x, saved.y, saved.z}, .yaw = saved.yaw,
-                               .health = most > 0 ? std::clamp(saved.health, 1, most) : 0, .maxHealth = most,
-                               .entity = saved.entity});
+        if (structures_.size() >= (size_t)kMaxStructures) break;
+        const StructureDef& def = structureDefs_[(size_t)kind];
+        StructureView spot;
+        spot.kind = (uint8_t)kind;
+        setStructureSpot(spot, def, saved.x, saved.z, saved.yaw, world_.terrain());
+        if (!def.inGrid()) spot.position.y = saved.y;
+        Structure& s = addStructure(spot, saved.name);
+        if (def.health > 0) s.health = (uint16_t)std::clamp(saved.health, 1, def.health);
+        s.entity = saved.entity;
+        s.built = saved.built;
+        s.ownerKey = saved.owner;
+    }
+    // A save state from before beds and building pieces were structures: they become structures of the first
+    // templates of the project with their look (the example: "Bett", "Holzwand" ...)
+    static const char* const kOldPieceLooks[] = {"floor", "wood_wall", "stone_wall", "door", "palisade", "workbench"};
+    size_t migrated = 0;
+    for (const WorldStore::OldPiece& old : store_.loadOldBuildings()) {
+        const int kind = lookTemplate(kOldPieceLooks[old.kind]);
+        if (kind < 0 || structures_.size() >= (size_t)kMaxStructures) continue;
+        const StructureDef& def = structureDefs_[(size_t)kind];
+        StructureView spot;
+        spot.kind = (uint8_t)kind;
+        spot.i = (int16_t)old.i, spot.j = (int16_t)old.j;
+        spot.dir = (uint8_t)(def.grid == StructureGrid::Edge ? old.dir & 1 : old.dir & 3);
+        spot.position = gridCenter(def, spot.i, spot.j, spot.dir, world_.terrain());
+        spot.yaw = (float)spot.dir * kPi * 0.5f;
+        if (!def.inGrid()) continue; // (the template of that look is no building piece any more)
+        Structure& s = addStructure(spot, {});
+        if (def.health > 0) s.health = (uint16_t)std::clamp(old.health, 1, def.health);
+        s.built = true;
+        ++migrated;
+    }
+    for (const DefenseRecord::Bed& bed : record.beds) {
+        const int kind = lookTemplate("bed");
+        if (kind < 0 || structures_.size() >= (size_t)kMaxStructures) continue;
+        StructureView spot;
+        spot.kind = (uint8_t)kind;
+        setStructureSpot(spot, structureDefs_[(size_t)kind], bed.x, bed.z, bed.yaw, world_.terrain());
+        Structure& s = addStructure(spot, {});
+        s.built = true;
+        s.ownerKey = bed.key;
+        ++migrated;
+    }
+    if (migrated > 0) {
+        serverLog("Match: {} beds and building pieces of the older save state are structures now", migrated);
+        defenseSave_ = true;
     }
     if (record.oldNexus) { // a save state from before structures: the nexus stood at the start place
         const int kind = project_.templateIndex("Nexus");
         if (kind >= 0 && structureDefs_[(size_t)kind].structure && record.oldNexusHealth > 0) {
             const int most = structureDefs_[(size_t)kind].health;
-            structures_.push_back({.id = nextStructureId_++, .kind = (uint8_t)kind, .name = "Nexus",
-                                   .position = {start_.x, world_.terrain().heightAt(start_.x, start_.z), start_.z},
-                                   .health = std::clamp(record.oldNexusHealth * most / 100, 1, std::max(1, most)),
-                                   .maxHealth = most});
+            StructureView spot;
+            spot.kind = (uint8_t)kind;
+            setStructureSpot(spot, structureDefs_[(size_t)kind], start_.x, start_.z, 0, world_.terrain());
+            Structure& nexus = addStructure(spot, "Nexus");
+            if (most > 0) nexus.health = (uint16_t)std::clamp(record.oldNexusHealth * most / 100, 1, most);
             serverLog("Match: the nexus of the older save state is now the structure \"Nexus\"");
         }
     }
     if (!record.exists) placeMapStructures();
-    structuresDirty_ = true;
-    buildingsChanged();
-    if (!pieces_.empty() && !buildingsSave_) serverLog("Defense: {} building pieces loaded", pieces_.size());
+    structuresChanged();
     // Guards: enemies the map puts at fixed spots – all except the ones already defeated
     mapGuards_ = scene_ ? scene_->enemies(world_.terrain()) : std::vector<PlacedEnemy>{};
     if (mapGuards_.size() > (size_t)kMaxGuards) {
@@ -385,9 +257,16 @@ void Server::loadDefense() {
     defenseDirty_ = true;
     serverLog("Match: {}, start at ({:.0f}, {:.0f}), {} structures", project_.mode.phases[(size_t)phaseIndex_].name,
               start_.x, start_.z, structures_.size());
-    for (const Structure& s : structures_)
+    size_t built = 0;
+    for (const Structure& s : structures_) {
+        if (s.name.empty()) { // (what players built: only how many)
+            ++built;
+            continue;
+        }
         serverLog("Structure \"{}\" ({}) at ({:.0f}, {:.0f}) with {} of {} health", s.name, defOf(s).name, s.position.x,
                   s.position.z, s.health, s.maxHealth);
+    }
+    if (built > 0) serverLog("Match: {} structures built by players", built);
 }
 
 void Server::saveDefense() {
@@ -402,19 +281,18 @@ void Server::saveDefense() {
     };
     for (const Structure& s : structures_)
         record.structures.push_back({.templateName = defOf(s).name, .name = s.name, .x = s.position.x, .y = s.position.y,
-                                     .z = s.position.z, .yaw = s.yaw, .health = s.health, .entity = s.entity});
+                                     .z = s.position.z, .yaw = s.yaw, .health = s.health, .entity = s.entity,
+                                     .owner = s.ownerKey, .built = s.built});
     for (size_t index = 0; index < logics_.size(); ++index) {
         if (logicScopes_[index].object >= 0) continue; // (runes of objects begin anew with the map)
         for (const LogicProgram::Variable& v : logics_[index].program().variables)
             if (v.saved) record.variables.emplace_back(v.name, logics_[index].value(v));
     }
-    for (const auto& [key, bed] : beds_) record.beds.push_back({key, bed.x, bed.z, bed.yaw});
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
     if (!store_.saveDefense(record, error)) serverLog("ERROR saving the defense: {}", error);
     if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
         serverLog("ERROR saving the gathering spots: {}", error);
-    if (buildingsSave_ && store_.saveBuildings(pieces_, error)) buildingsSave_ = false;
 }
 
 void Server::resetDefense(double now) {
@@ -431,7 +309,8 @@ void Server::resetDefense(double now) {
     logicQueue_.clear();
     projectiles_.clear();
     start_ = defaultStart(world_);
-    placeMapStructures(); // only those of the map stand again; the rules place theirs ("New match begins")
+    // Those of the map stand again and the rules place theirs ("New match begins"); what players built stays
+    placeMapStructures();
     for (size_t i = 0; i < live_.objects().size(); ++i) { // the objects of the map stand as built again
         motions_[i] = {};
         live_.objects()[i].velocity = {};
@@ -465,13 +344,26 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
     } else if (what == 3) {
         serverLog("{} restarts the match (debug)", client.name);
         resetDefense(now);
-    } else if (what == 5) { // wall in the first structure with wooden walls (test pathfinding)
+    } else if (what == 5) { // wall in the first structure with the first wall of the project (test pathfinding)
+        const auto wallDef = std::ranges::find_if(structureDefs_, [](const StructureDef& d) {
+            return d.structure && d.grid == StructureGrid::Edge && d.hasBox() && !d.door;
+        });
+        if (wallDef == structureDefs_.end()) {
+            serverLog("{} wants to wall in the first structure (debug) - the project has no wall template", client.name);
+            return;
+        }
         const int ci = (int)std::floor(center.x / kGridSize), cj = (int)std::floor(center.z / kGridSize);
         constexpr int r = 3;
         auto wall = [&](int i, int j, int dir) {
-            Piece p{.id = nextPieceId_++, .kind = PieceKind::WoodWall, .i = (int16_t)i, .j = (int16_t)j,
-                    .dir = (uint8_t)dir, .health = (uint16_t)pieceDef(PieceKind::WoodWall).maxHealth};
-            if (std::ranges::none_of(pieces_, [&](const Piece& o) { return sameSlot(o, p); })) pieces_.push_back(p);
+            StructureView spot;
+            spot.kind = (uint8_t)(wallDef - structureDefs_.begin());
+            spot.i = (int16_t)i, spot.j = (int16_t)j, spot.dir = (uint8_t)dir;
+            spot.position = gridCenter(*wallDef, i, j, dir, world_.terrain());
+            spot.yaw = (float)dir * kPi * 0.5f;
+            const bool taken = std::ranges::any_of(structures_, [&](const Structure& o) {
+                return defOf(o).grid == StructureGrid::Edge && o.i == i && o.j == j && o.dir == dir;
+            });
+            if (!taken && structures_.size() < (size_t)kMaxStructures) addStructure(spot, {}).built = true;
         };
         for (int k = -r; k < r; ++k) {
             wall(ci + k, cj - r, 0);
@@ -479,8 +371,8 @@ void Server::handleDebugDefense(Client& client, int what, double now) {
             wall(ci - r, cj + k, 1);
             wall(ci + r, cj + k, 1);
         }
-        buildingsChanged();
-        serverLog("{} walls in the first structure (debug, {} building pieces)", client.name, pieces_.size());
+        structuresChanged();
+        serverLog("{} walls in the first structure (debug, {} structures)", client.name, structures_.size());
     } else if (what == 6 && defense_.phase == DefensePhase::Attack) { // bring enemies close (tests)
         const float a = rng_.range(0.0f, 2.0f * kPi);
         defense_.villageX = center.x + std::sin(a) * 40.0f;
@@ -913,8 +805,8 @@ void Server::updateMonsters(double now) {
             continue;
         }
         ++busy;
-        // Without players nearby: follow the flow field (around the buildings or through the weakest spot). A building
-        // piece that blocks the next step is attacked; likewise by whoever is stuck too long
+        // Without players nearby: follow the flow field (around the buildings or through the weakest spot). A
+        // structure that blocks the next step is attacked; likewise by whoever is stuck too long
         NpcAction action;
         uint16_t pieceTarget = 0;
         const Vec3 nexus = goal ? goal->position : m.state.feet; // (the structure it attacks)
@@ -961,15 +853,15 @@ void Server::updateMonsters(double now) {
             float unused = 0; // being stuck counts the same for all enemies below
             action = steerNpc(m.brain, m.state, next, unused);
         }
-        // Building piece in the way (or stuck – also when chasing a player: the next one within reach) and close
-        // enough: stop, strike
+        // Structure in the way (or stuck – also when chasing a player: the next one within reach) and close enough:
+        // stop, strike
         if (blocker != 0 || m.stuckFor > 4.0f)
             for (const BoxCollider& box : boxes_) {
-                if (box.piece != blocker && m.stuckFor <= 4.0f) continue;
+                if (box.structure == 0 || (box.structure != blocker && m.stuckFor <= 4.0f)) continue;
                 const float cx = std::clamp(m.state.feet.x, box.minX, box.maxX);
                 const float cz = std::clamp(m.state.feet.z, box.minZ, box.maxZ);
                 if (std::hypot(m.state.feet.x - cx, m.state.feet.z - cz) > def.reach - 0.3f) continue;
-                pieceTarget = box.piece;
+                pieceTarget = box.structure;
                 action.command.buttons &= (uint8_t)~kButtonForward;
                 action.attackTarget = -1;
                 action.command.yaw = std::atan2(cx - m.state.feet.x, -(cz - m.state.feet.z));
@@ -1024,7 +916,7 @@ void Server::updateMonsters(double now) {
             m.strikeIn = kMonsterStrikeAt;
             m.strikeYaw = action.command.yaw;
             m.strikePlayer = player;
-            m.strikePiece = piece;
+            m.strikeBlocker = piece;
             m.strikeStructure = structure;
             m.missed = false;
             m.brain.swingCooldown = def.swingSeconds;
@@ -1053,7 +945,7 @@ void Server::updateMonsters(double now) {
 }
 
 // End of the wind-up: the hand is in front. A player is only hit if they still stand within reach and in the direction
-// of the blow (stepping back or jumping aside dodges); building pieces and structures do not move
+// of the blow (stepping back or jumping aside dodges); structures do not move
 void Server::finishStrike(Monster& m, double now) {
     m.strikeIn = -1;
     const MonsterDef& def = defOf(m);
@@ -1075,9 +967,10 @@ void Server::finishStrike(Monster& m, double now) {
                 fireLogic(LogicEvent::PlayerDefeated, {(double)m.strikePlayer});
             }
         }
-    } else if (m.strikePiece != 0) {
-        // Building piece (wood and stone hold out more than players: one and a half times the damage per blow)
-        if (hitPiece(m.strikePiece, m.damage + m.damage / 2)) m.stuckFor = 0;
+    } else if (m.strikeBlocker != 0) {
+        // A structure in its way (wood and stone hold out more than players: one and a half times the damage per blow)
+        Structure* s = structureById(m.strikeBlocker);
+        if (!s || s->maxHealth == 0 || hitStructure(*s, m.damage + m.damage / 2, m)) m.stuckFor = 0;
     } else if (Structure* s = m.strikeStructure != 0 ? structureById(m.strikeStructure) : nullptr) {
         hitStructure(*s, m.structureDamage, m);
     }
@@ -1114,7 +1007,6 @@ void Server::updateDefense(double now) {
     runLogic(now);
     if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // regrowth
     if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
-    if (buildingsDirty_ || tick_ % (2 * kTickRate) == kTickRate / 2) sendBuildings();
     if (defenseDirty_ || tick_ % kDefenseInterval == 0) sendDefense();
     if (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4) sendStructures();
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
@@ -1130,7 +1022,7 @@ void Server::updateDefense(double now) {
 
 void Server::sendDefense() {
     defenseDirty_ = false;
-    sendToAll(DefenseMsg{defense_, bedViews()});
+    sendToAll(DefenseMsg{defense_});
 }
 
 void Server::sendMonsters() {

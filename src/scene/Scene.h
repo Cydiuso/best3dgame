@@ -11,7 +11,7 @@
 
 #include "math/Math.h"
 #include "renderer/ModelData.h" // ModelId
-#include "rules/Building.h"
+#include "rules/Structure.h"
 #include "rules/Resources.h"
 #include "world/Grass.h"
 #include "world/HeightGrid.h"
@@ -42,17 +42,18 @@ struct MapPlaces;
 //
 // Map of a match: a project (logic/Project.h, Project::map) names a scene as its map. The server builds the world from
 // it (makeWorld) and reads what the scene prescribes for the match: spawn points, enemy villages (places), structures
-// (structures), gathering spots (resources) and building pieces at the start (pieces). The clients get the scene from the server when
+// (structures: also the walls and floors a map starts with) and gathering spots (resources). The clients get the scene from the server when
 // connecting (net/Content.h) and build the same world – the order of trees and gathering spots must therefore be the
 // same everywhere.
 // What an object is (determines how it is drawn and used in the game)
-// Resource: gathering spot (rules/Resources.h, sub = ResourceKind); Piece: building piece (rules/Building.h, sub =
-// PieceKind, snaps to the kGridSize grid as when building in the game); Village: enemy village of the defense (the
+// Resource: gathering spot (rules/Resources.h, sub = ResourceKind); Village: enemy village of the defense (the
 // enemies of a round set out from there – in the game the village only stands during the attack); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
 // at this spot (rules/Defense.h); Structure: a thing with health from a template of the project of the base type
 // "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
-// server places it; Nexus: only a model now (a crystal above a stone base), what enemies attack is a structure;
+// server places it; one whose template stands in the grid snaps into it (older scenes had building pieces as assets
+// of the engine, "piece.*": they load as structures with the template "look:KEY" = the first of the project with that
+// look); Nexus: only a model now (a crystal above a stone base), what enemies attack is a structure;
 // Block: solid cube in the grid (sceneBlock) – ground and platforms of a level in the
 // side view play style (rules/SideScroller.h), sub = look; Pickup: collectible (sub = type), disappears on touch and
 // reports it to the logic
@@ -64,7 +65,7 @@ struct MapPlaces;
 // ModelFile: a model file of the project (SceneEntity::model names it, folder "models" of the project, glTF binary) –
 // only to look at, without collision
 enum class AssetKind : uint8_t {
-    Group, Tree, Model, Light, Spawn, Resource, Piece, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
+    Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
@@ -87,7 +88,7 @@ struct AssetDef {
     TreeType    treeType = TreeType::Broadleaf;
     float       variantMin = 0, variantMax = 1; // trees: range of the variant (picks the species, see treeHeight)
     ModelId     model = ModelId::Bed;
-    uint8_t     sub = 0; // type within kind (ResourceKind, PieceKind)
+    uint8_t     sub = 0; // type within kind (ResourceKind, ShapeKind ...)
 };
 std::span<const AssetDef> assetCatalog();
 const AssetDef*           findAsset(std::string_view key);
@@ -281,7 +282,6 @@ public:
     std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
     MapPlaces                 places(const class Terrain& terrain) const;
     std::vector<ResourceNode> resources(const class Terrain& terrain) const; // placed gathering spots
-    std::vector<Piece>        pieces(const class Terrain& terrain) const;    // building pieces at the start (without numbers)
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)
     std::vector<PlacedStructure> structures(const class Terrain& terrain) const; // placed structures
     // Blocks as boxes; solidOnly: only those with collision (SceneEntity::solid)
@@ -308,8 +308,6 @@ public:
     static std::optional<Scene> parse(std::string_view text, std::span<const uint8_t> heights, std::string& error);
 };
 
-// Building piece at an object pose: snaps to the 2 m grid as when building in the game (edges by rotation)
-Piece scenePiece(PieceKind kind, const WorldPlacement& placement);
 // Block at an object pose: snaps to the grid (see kBlockSize)
 BoxCollider sceneBlock(const WorldPlacement& placement);
 // Parts of a shape in the world: one box (sloping top) or sphere; stairs one box per step. Drawn (game/SceneObjects)

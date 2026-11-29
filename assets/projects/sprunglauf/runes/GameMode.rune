@@ -59,7 +59,7 @@ flow 18 "out" 19
 node 20 event.timer 40 1000
 value 20 "name" "Neustart"
 node 21 enemy.reset_guards 300 1000
-node 22 player.all_to_beds 560 1000
+node 22 player.all_to_start 560 1000
 node 23 match.set_phase 820 1000
 value 23 "phase" "Lauf"
 flow 20 "out" 21

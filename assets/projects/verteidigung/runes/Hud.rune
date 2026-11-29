@@ -2,7 +2,7 @@
 # Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top
 # with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it
 # shows it reads from the variables the rune GameMode shows "for a HUD rune" (Phase, Runde, Runden, Bereite,
-# Spieler, Nexus, Versetzt) and from the own value "Bereit".
+# Spieler, Nexus, Versetzt) and from the own values "Bereit" and "Bett".
 rune 1 hud
 builtin 1
 comment 1 20 20 1350 330 4 "Jedes Bild: Kasten oben in der Mitte"
@@ -10,7 +10,7 @@ comment 2 20 790 1890 440 1 "Zeile 1: Runde, am Ende Sieg oder Niederlage"
 comment 3 20 1340 1890 440 2 "Zeile 2: Phase, Abstimmung oder Gegner"
 comment 4 20 1890 2160 550 3 "Zeile 3: Taste der Abstimmung, Uhr der Phase"
 comment 5 20 2550 1620 330 5 "Nexus: Balken und Zahl"
-comment 6 20 2990 1620 330 6 "Aufbau: Taste zum Versetzen des Nexus"
+comment 6 20 2990 1890 770 6 "Unter dem Kasten: Tasten für Nexus und Bett"
 
 # --- Every picture: the ground of the box, then its rows ---
 node 1 hud.frame 40 60
@@ -285,35 +285,85 @@ value 53 "color" "#A8A090"
 data 6 "value" 53 "number"
 flow 52 "out" 53
 
-# --- Before the first round, while the nexus has not been moved: the key for it, below the box ---
-node 54 compare.equal 40 3140
-value 54 "b" 0
-data 2 "value" 54 "a"
-node 55 compare.equal 40 3250
+# --- Below the box: what there is to do - the key for the nexus, the key for the bed ---
+node 54 flow.sequence 310 3000
+flow 9 "then3" 54
+node 55 compare.equal 40 3140
 value 55 "b" 0
-node 56 hud.value 40 3360
-value 56 "name" "Versetzt"
-data 56 "value" 55 "a"
-node 57 compare.and 310 3140
-data 54 "result" 57 "a"
-data 55 "result" 57 "b"
-node 58 flow.branch 580 3030
-data 57 "result" 58 "condition"
-flow 9 "then3" 58
-node 59 hud.box 850 3030
-value 59 "x" 0
-value 59 "y" 116
-value 59 "width" 300
-value 59 "height" 24
-value 59 "anchor" 8
-value 59 "color" "#000000"
-value 59 "opacity" 0.5
-flow 58 "true" 59
-node 60 hud.text 1120 3030
-value 60 "text" "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)"
+data 2 "value" 55 "a"
+node 56 compare.equal 40 3250
+value 56 "b" 0
+node 57 hud.value 40 3360
+value 57 "name" "Versetzt"
+data 57 "value" 56 "a"
+node 58 compare.and 310 3140
+data 55 "result" 58 "a"
+data 56 "result" 58 "b"
+node 59 flow.branch 580 3030
+data 58 "result" 59 "condition"
+flow 54 "then1" 59
+node 60 hud.box 850 3030
 value 60 "x" 0
-value 60 "y" 121
+value 60 "y" 116
+value 60 "width" 300
+value 60 "height" 24
 value 60 "anchor" 8
-value 60 "size" 0.9
-value 60 "color" "#A8A090"
-flow 59 "out" 60
+value 60 "color" "#000000"
+value 60 "opacity" 0.5
+flow 59 "true" 60
+node 61 hud.text 1120 3030
+value 61 "text" "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)"
+value 61 "x" 0
+value 61 "y" 121
+value 61 "anchor" 8
+value 61 "size" 0.9
+value 61 "color" "#A8A090"
+flow 60 "out" 61
+node 62 compare.equal 40 3470
+value 62 "b" 0
+node 63 hud.value 40 3580
+value 63 "name" "Bett"
+data 63 "value" 62 "a"
+node 64 compare.and 310 3470
+data 62 "result" 64 "a"
+data 32 "result" 64 "b"
+node 65 flow.branch 580 3470
+data 64 "result" 65 "condition"
+flow 54 "then2" 65
+node 66 flow.branch 850 3470
+data 58 "result" 66 "condition"
+flow 65 "true" 66
+node 67 hud.box 1120 3470
+value 67 "x" 0
+value 67 "y" 142
+value 67 "width" 300
+value 67 "height" 24
+value 67 "anchor" 8
+value 67 "color" "#000000"
+value 67 "opacity" 0.5
+flow 66 "true" 67
+node 68 hud.text 1390 3470
+value 68 "text" "{key Bett}: Bett aufstellen (dort wachst du auf)"
+value 68 "x" 0
+value 68 "y" 147
+value 68 "anchor" 8
+value 68 "size" 0.9
+value 68 "color" "#A8A090"
+flow 67 "out" 68
+node 69 hud.box 1120 3580
+value 69 "x" 0
+value 69 "y" 116
+value 69 "width" 300
+value 69 "height" 24
+value 69 "anchor" 8
+value 69 "color" "#000000"
+value 69 "opacity" 0.5
+flow 66 "false" 69
+node 70 hud.text 1390 3580
+value 70 "text" "{key Bett}: Bett aufstellen (dort wachst du auf)"
+value 70 "x" 0
+value 70 "y" 121
+value 70 "anchor" 8
+value 70 "size" 0.9
+value 70 "color" "#A8A090"
+flow 69 "out" 70

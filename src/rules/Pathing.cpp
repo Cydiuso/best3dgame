@@ -12,12 +12,25 @@ constexpr float kUnreachable = 1e9f;
 constexpr int   kMaxCells = 400;       // cells per side at most (800 m)
 constexpr float kSteepNormalY = 0.72f; // steeper: impassable (like PlayerMovement, a good 40°)
 
-// Cost of breaking through a building piece (in cells of detour): the more durable, the more it prefers to go around
+// Cost of breaking through a structure (in cells of detour): the more health, the more it prefers to go around
 float breakCost(uint16_t health) { return 3.0f + (float)health / 15.0f; }
 } // namespace
 
-void FlowField::build(const World& world, std::span<const Piece> pieces, const Vec3& goal, float radius, float margin) {
+void FlowField::build(const World& world, std::span<const StructureView> structures, std::span<const StructureDef> defs,
+                      const Vec3& goal, float radius, uint16_t goalId, float margin) {
     goal_ = goal;
+    // What stands in the way: the structures in the grid that have a box (floors do not)
+    struct Piece {
+        uint16_t id, health;
+        int      i, j, dir;
+        bool     edge;
+    };
+    std::vector<Piece> pieces;
+    for (const StructureView& s : structures) {
+        const StructureDef& def = structureDef(defs, s.kind);
+        if (def.inGrid() && def.hasBox() && s.id != goalId)
+            pieces.push_back({s.id, s.health, s.i, s.j, s.dir, def.grid == StructureGrid::Edge});
+    }
     const int m = (int)std::ceil(margin / kGridSize);
     int lo_i = (int)std::floor(goal.x / kGridSize) - m, hi_i = (int)std::floor(goal.x / kGridSize) + m;
     int lo_j = (int)std::floor(goal.z / kGridSize) - m, hi_j = (int)std::floor(goal.z / kGridSize) + m;
@@ -54,9 +67,9 @@ void FlowField::build(const World& world, std::span<const Piece> pieces, const V
     pieceHealth_.assign((size_t)maxId + 1, 0);
     for (const Piece& p : pieces) {
         pieceHealth_[p.id] = p.health;
-        if (p.kind == PieceKind::Floor || !inGrid(p.i, p.j)) continue;
+        if (!inGrid(p.i, p.j)) continue;
         const size_t k = (size_t)index(p.i, p.j);
-        if (!pieceDef(p.kind).edge) cellPiece_[k] = p.id;
+        if (!p.edge) cellPiece_[k] = p.id;
         else if (p.dir == 0) edgeX_[k] = p.id;
         else edgeZ_[k] = p.id;
     }
@@ -126,8 +139,8 @@ float FlowField::cost(const Vec3& p) const {
     return inGrid(ci, cj) ? dist_[(size_t)index(ci, cj)] : kUnreachable;
 }
 
-void FlowField::steer(const Vec3& p, Vec3& target, uint16_t& blockingPiece) const {
-    blockingPiece = 0;
+void FlowField::steer(const Vec3& p, Vec3& target, uint16_t& blocking) const {
+    blocking = 0;
     target = goal_;
     const int ci = (int)std::floor(p.x / kGridSize), cj = (int)std::floor(p.z / kGridSize);
     if (!inGrid(ci, cj)) return; // outside: straight to the goal (or to the field)
@@ -145,7 +158,7 @@ void FlowField::steer(const Vec3& p, Vec3& target, uint16_t& blockingPiece) cons
             const float total = dist_[(size_t)index(bi, bj)] + step;
             if (total < best) {
                 best = total;
-                blockingPiece = piece;
+                blocking = piece;
                 target = {((float)bi + 0.5f) * kGridSize, p.y, ((float)bj + 0.5f) * kGridSize};
             }
         }

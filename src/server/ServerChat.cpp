@@ -332,27 +332,47 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (phase.empty()) return fail("The match is over – restart it first.");
              return ok(std::format("\"what\":\"phase now: {}\"", phase));
          }},
-        {"structures", "",
-         "The structures of the match (things with health the rules or the map placed): id, name, template, place, "
-         "health, how many enemies have the order to attack it",
-         [](Server& s, std::string&, double) {
+        {"structures", "[TEMPLATE]",
+         "The structures of the match (what the rules, the map and the players placed): id, name, template, place, "
+         "health, owner (a player), built (by a player), how many enemies have the order to attack it - and how many "
+         "there are per template. Without a template only those that stand free or have a name (not every wall); "
+         "with one the first 40 of that template",
+         [](Server& s, std::string& args, double) {
+             const std::string only = nextQuoted(args);
              std::string list;
+             std::map<std::string, int> counts;
+             int shown = 0;
              for (const Structure& st : s.structures_) {
+                 const StructureDef& def = s.defOf(st);
+                 ++counts[def.name];
+                 if (only.empty() ? (def.inGrid() && (st.name.empty() || st.name == def.name)) : def.name != only) continue;
+                 if (++shown > 40) continue;
                  const auto attackers = std::ranges::count_if(s.monsters_, [&](const Monster& m) {
                      return m.life.alive() && m.order == Monster::Order::Attack && m.orderStructure == st.id;
                  });
+                 std::string owner = "null";
+                 for (const Client& c : s.clients_)
+                     if (c.active && !st.ownerKey.empty() && c.key == st.ownerKey) owner = jsonString(c.name);
                  list += std::format("{}{{\"id\":{},\"name\":{},\"template\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
-                                     "\"health\":{},\"max_health\":{},\"from_map\":{},\"attackers\":{}}}",
-                                     list.empty() ? "" : ",", st.id, jsonString(st.name), jsonString(s.defOf(st).name),
+                                     "\"health\":{},\"max_health\":{},\"from_map\":{},\"built\":{},\"owner\":{},"
+                                     "\"attackers\":{}}}",
+                                     list.empty() ? "" : ",", st.id, jsonString(st.name), jsonString(def.name),
                                      st.position.x, st.position.y, st.position.z, st.health, st.maxHealth,
-                                     st.entity != 0 ? "true" : "false", attackers);
+                                     st.entity != 0 ? "true" : "false", st.built ? "true" : "false", owner, attackers);
              }
-             return ok(std::format("\"structures\":[{}],\"start_x\":{:.1f},\"start_z\":{:.1f}", list, s.start_.x, s.start_.z));
+             std::string perTemplate;
+             for (const auto& [name, count] : counts)
+                 perTemplate += std::format("{}{}:{}", perTemplate.empty() ? "" : ",", jsonString(name), count);
+             return ok(std::format("\"structures\":[{}],\"count\":{},\"per_template\":{{{}}},\"start_x\":{:.1f},"
+                                   "\"start_z\":{:.1f}",
+                                   list, s.structures_.size(), perTemplate, s.start_.x, s.start_.z));
          }},
-        {"structure", "place TEMPLATE X Z [NAME] | health NAME NUMBER | remove NAME | start X Z",
+        {"structure", "place TEMPLATE X Z [NAME] | build PLAYER_ID TEMPLATE | health NAME NUMBER | remove NAME|#ID | start X Z",
          "As the nodes of the rules: place a structure of a template (base type Structure; one that has the name moves "
-         "there), set its health (at most that of its template), remove it, or set the start place of the match. "
-         "Names with spaces in quotes",
+         "there; one of a template in the grid snaps into it), let a player place one in front of them as in the build "
+         "mode (paid from their bag, with the limits of the template), set its health (at most that of its template), "
+         "remove it (by its name, or #ID for one without a name), or set the start place of the match. Names with "
+         "spaces in quotes",
          [](Server& s, std::string& args, double now) {
              if (!s.defenseMode()) return fail("Only in a match (game mode defense).");
              const std::string what = nextWord(args);
@@ -372,14 +392,31 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  s.runLogic(now); // (saves)
                  return ok(std::format("\"id\":{},\"name\":{}", placed->id, jsonString(placed->name)));
              }
-             Structure* st = s.structureNamed(nextQuoted(args));
+             if (what == "build") {
+                 int id = -1;
+                 if (!number(args, id) || id < 0 || (size_t)id >= s.clients_.size() || !s.clients_[(size_t)id].active)
+                     return fail("Specify PLAYER_ID TEMPLATE (a player who is here).");
+                 const int kind = s.project_.templateIndex(nextQuoted(args));
+                 if (kind < 0 || !s.structureDefs_[(size_t)kind].structure) return fail("No such structure template.");
+                 Client& c = s.clients_[(size_t)id];
+                 std::string problem;
+                 const Structure* placed = s.buildStructure(
+                     c, structureInFront(s.structureDefs_[(size_t)kind], kind, c.state.feet, c.state.yaw, 0, s.world_.terrain()),
+                     problem);
+                 if (!placed) return fail(std::format("It cannot be placed: {}.", problem));
+                 const uint16_t placedId = placed->id; // (the rules may move things)
+                 s.runLogic(now);
+                 return ok(std::format("\"id\":{}", placedId));
+             }
+             const std::string name = nextQuoted(args);
+             Structure* st = name.starts_with('#') ? s.structureById((uint16_t)std::atoi(name.c_str() + 1)) : s.structureNamed(name);
              if (!st) return fail("There is no structure of that name (command structures).");
              if (what == "remove") {
                  s.removeStructure(st->id);
              } else if (int health = 0; what == "health" && number(args, health)) {
                  s.setStructureHealth(*st, health);
              } else {
-                 return fail("Specify place, health, remove or start.");
+                 return fail("Specify place, build, health, remove or start.");
              }
              s.runLogic(now);
              return ok();
@@ -530,7 +567,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         // --- Queries: what the server knows (read only) ---
         {"player", "PLAYER_ID",
-         "Everything about a player: health, stamina, position, equipment, bag, resources, deaths, bed, ready",
+         "Everything about a player: health, stamina, position, equipment, bag, resources, deaths, the own structure "
+         "they start at (start: a bed), how many structures belong to them, whether they lie in one",
          [](Server& s, std::string& args, double now) {
              int player = -1;
              if (!number(args, player)) return fail("Specify PLAYER_ID (see players).");
@@ -840,7 +878,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
          "running (those of the project, then the one of the map), play style, phases, the systems of the defense "
-         "still inside the engine the project has (features: beds, gathering, building, crafting), what is "
+         "still inside the engine the project has (features: gathering, crafting), what is "
          "wrong with the project (problems: missing, runes with errors that do not run), variables of all runes with "
          "values, effort so far",
          [](Server& s, std::string&, double) {
@@ -898,30 +936,21 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok();
          }},
         {"defense", "",
-         "A match: phase, time left, start place, enemies (alive, still to come), beds, building pieces (structures: "
+         "A match: phase, time left, start place, enemies (alive, still to come), how many structures stand (which: "
          "command structures)",
          [](Server& s, std::string&, double) {
              if (!s.defenseMode()) return fail("Only in the defense game mode.");
              const DefenseState& d = s.defense_;
              const int alive = s.waveMonsters(); // without the guards of the map (separate value)
-             std::string beds;
-             for (const auto& [key, bed] : s.beds_) {
-                 std::string owner = "?";
-                 for (const Client& c : s.clients_)
-                     if (c.active && c.key == key) owner = c.name;
-                 beds += std::format("{}{{\"player\":{},\"x\":{:.1f},\"z\":{:.1f}}}", beds.empty() ? "" : ",",
-                                     jsonString(owner), bed.x, bed.z);
-             }
              return ok(std::format(
                  "\"phase\":{},\"seconds_left\":{:.0f},\"start_x\":{:.1f},\"start_z\":{:.1f},"
                  "\"structures\":{},\"enemies_alive\":{},"
                  "\"enemies_to_come\":{},\"enemies_left\":{},\"players\":{},\"village_x\":{:.1f},"
-                 "\"village_z\":{:.1f},\"area_radius_m\":{:.0f},\"pieces\":{},\"guards_alive\":{},\"guards\":{},"
-                 "\"beds\":[{}]",
+                 "\"village_z\":{:.1f},\"area_radius_m\":{:.0f},\"guards_alive\":{},\"guards\":{}",
                  jsonString(phaseKindKey(d.phase)), d.secondsLeft, s.start_.x, s.start_.z, s.structures_.size(),
                  alive, s.monstersToSpawn_, d.enemiesLeft,
                  s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
-                 s.pieces_.size(), s.guardCount(), s.mapGuards_.size(), beds));
+                 s.guardCount(), s.mapGuards_.size()));
          }},
         {"world", "", "World: seed, game mode, world settings, trees (felled), players online/maximum",
          [](Server& s, std::string&, double now) {
@@ -1030,20 +1059,21 @@ std::string Server::playerJson(const Client& c, double now) const {
     for (int m = 0; m < kMaterialCount; ++m)
         materials += std::format("{}{}:{}", materials.empty() ? "" : ",", jsonString(findItem(kMaterials[m])->name),
                                  c.inventory.materials[(size_t)m]);
-    std::string bed = "null";
-    if (auto it = beds_.find(c.key); it != beds_.end())
-        bed = std::format("{{\"x\":{:.1f},\"z\":{:.1f}}}", it->second.x, it->second.z);
+    std::string bed = "null"; // the structure of their own they start at
+    if (const Structure* own = spawnStructure(c))
+        bed = std::format("{{\"template\":{},\"x\":{:.1f},\"z\":{:.1f}}}", jsonString(defOf(*own).name), own->position.x,
+                          own->position.z);
     return std::format(
         "\"id\":{},\"name\":{},\"npc\":{},\"faction\":{},\"race\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
         "\"respawn_in_s\":{:.0f},\"protected\":{},\"deaths\":{},\"stamina\":{:.0f},\"x\":{:.1f},\"y\":{:.1f},"
-        "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"bed\":{},\"equipment\":{{{}}},"
+        "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"start\":{},\"structures\":{},\"lying\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
         &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).key),
         jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
         now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,
         c.state.feet.y, c.state.feet.z, c.state.yaw * 180.0f / kPi, c.state.onGround ? "true" : "false",
-        bed, equipment, bag, materials);
+        bed, ownedStructures(c, -1), c.state.lying ? "true" : "false", equipment, bag, materials);
 }
 
 std::string Server::aiSay(std::string text, bool goesOn, double now) {

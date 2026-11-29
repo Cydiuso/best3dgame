@@ -1,6 +1,6 @@
 // Asset browser of the editor – see Editor.h and logic/Project.h (ProjectAsset).
 //
-// Three tabs in the strip at the top: "Geometry" (what the world is built of – trees, models, light, building pieces,
+// Three tabs in the strip at the top: "Geometry" (what the world is built of – trees, models, light,
 // blocks, shapes, roads ...) and "Gameplay" (what the match is played with – spawn points, volumes, enemy villages,
 // enemies and structures of the templates, pickups) are the assets of the engine, the same in every project and sorted into
 // fixed categories (AssetDef::category). "Project" is what the project itself consists of, in its folders as in the
@@ -48,9 +48,9 @@ const char* assetKindHelp(AssetKind kind) {
     case AssetKind::Light: return trKey("Point light with a flame");
     case AssetKind::Spawn: return trKey("Where players enter the match");
     case AssetKind::Resource: return trKey("Gathering spot - players collect resources there");
-    case AssetKind::Piece: return trKey("Building piece on the 2 m grid, can be destroyed");
     case AssetKind::Nexus: return trKey("A crystal above a stone base - only to look at");
-    case AssetKind::Structure: return trKey("Structure of a template of the project - it has health, enemies can attack it");
+    case AssetKind::Structure:
+        return trKey("Structure of a template of the project - a thing with health, a wall, a bed: what its template says");
     case AssetKind::Village: return trKey("Enemy village - the enemies of a wave come from here");
     case AssetKind::Enemy: return trKey("Enemy of a template of the project, guards its spot");
     case AssetKind::Block: return trKey("Block of 2 m on the grid, with collision");

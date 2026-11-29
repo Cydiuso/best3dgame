@@ -233,6 +233,15 @@ std::vector<NodeDef> buildCatalog() {
               {{"name", "Name", T::Text}, {"place", "Place", T::Place}},
               "A structure has no health left (name empty = any). After this rule it disappears - unless the rule "
               "gave it health again."),
+        event("event.structure_built", "Player places a structure", LogicEvent::StructureBuilt,
+              {{"template", "Template", T::Template}},
+              {{"player", "Player", T::Player}, {"template", "Template", T::Template}, {"place", "Place", T::Place}},
+              "A player placed a structure of a template players place (template empty = any): in the build mode of "
+              "the game or by \"Let the player place a structure\". It is paid for and stands."),
+        event("event.structure_torn_down", "Player tears down a structure", LogicEvent::StructureTornDown,
+              {{"template", "Template", T::Template}},
+              {{"player", "Player", T::Player}, {"template", "Template", T::Template}, {"place", "Place", T::Place}},
+              "A player tore down a structure in the build mode (template empty = any). It is gone, half its cost is back."),
         event("event.timer", "Timer runs out", LogicEvent::Timer, {{"name", "Name", T::Text}}, {{"name", "Name", T::Text}},
               "A timer set with \"Start timer\" has run out."),
         event("event.player_fell", "Player fell off", LogicEvent::PlayerFell, {},
@@ -312,8 +321,9 @@ std::vector<NodeDef> buildCatalog() {
         value("player.count", "Number of players", "Players", LogicFn::PlayerCount, {}, {{"count", "Count", T::Number}}, ""),
         action("player.heal_all", "Heal all players", "Players", LogicFn::HealAllPlayers,
                {{"defeated_too", "Defeated too", T::Bool, 1}}, {}, "Full health; with \"Defeated too\" these get up again at once."),
-        action("player.all_to_beds", "All players to their beds", "Players", LogicFn::AllPlayersToBeds, {}, {},
-               "Puts all living players at their bed (without a bed at the start place)."),
+        action("player.all_to_start", "All players to where they start", "Players", LogicFn::AllPlayersToStart, {}, {},
+               "Puts all living players where they start: next to their own structure one starts at (a template with "
+               "\"Owner starts here\", e.g. a bed), otherwise at a spawn point of the map or the start place."),
         action("player.heal", "Heal player", "Players", LogicFn::HealPlayer, {{"player", "Player", T::Player}}, {}, ""),
         action("player.give", "Give item", "Players", LogicFn::GiveItem,
                {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}}, {}, ""),
@@ -418,8 +428,9 @@ std::vector<NodeDef> buildCatalog() {
                {{"template", "Template", T::Template}, {"place", "Place", T::Place}, {"name", "Name", T::Text}},
                {{"placed", "Placed", T::Bool}},
                "Puts a structure - a thing with health - of this template (base type Structure) at the place. The rules "
-               "know it by its name; one that already has this name moves there and keeps its health. Placed = false "
-               "if it cannot stand there: water, too steep, a tree, outside the area, something else in the way."),
+               "know it by its name; one that already has this name moves there and keeps its health. One of a "
+               "template that stands in the grid snaps into it. Placed = false if it cannot stand there: water, too "
+               "steep, a tree, outside the area, something else in the way."),
         action("structure.remove", "Remove structure", "Structures", LogicFn::RemoveStructure, {{"name", "Name", T::Text}}, {},
                "It disappears at once, without the event of its destruction."),
         value("structure.health", "Health of the structure", "Structures", LogicFn::StructureHealth, {{"name", "Name", T::Text}},
@@ -430,6 +441,16 @@ std::vector<NodeDef> buildCatalog() {
                "At most what its template gives it. At 0 it is gone (without the event of its destruction)."),
         value("structure.place_of", "Place of the structure", "Structures", LogicFn::StructurePlace, {{"name", "Name", T::Text}},
               {{"place", "Place", T::Place}}, ""),
+        action("player.place_structure", "Let the player place a structure", "Structures", LogicFn::PlayerPlaceStructure,
+               {{"player", "Player", T::Player}, {"template", "Template", T::Template}}, {{"placed", "Placed", T::Bool}},
+               "As if the player built it in the build mode: a structure of this template (one players place) in front "
+               "of the figure, paid from the bag, with the limits of the template - one more than a player may have "
+               "replaces their oldest (a bed moves). Placed = false if the spot does not fit or the bag is short. E.g. "
+               "on an action of the character: a key that sets up the bed."),
+        value("player.structure_count", "Structures of the player", "Structures", LogicFn::PlayerStructureCount,
+              {{"player", "Player", T::Player}, {"template", "Template", T::Template}}, {{"count", "Count", T::Number}},
+              "How many structures of this template belong to the player (templates limited per player: who placed one "
+              "owns it)."),
         value("match.start_place", "Start place", "Match", LogicFn::StartPlace, {}, {{"place", "Place", T::Place}},
               "Where players start who have no other place: at first the first spawn point of the map (a map without "
               "one: its middle; the valley from the seed: a clearing near its middle)."),
@@ -582,7 +603,7 @@ std::vector<NodeDef> buildCatalog() {
                "arrives\" runs."),
         action("enemy.attack_structure", "Order: attack a structure", "Behavior", LogicFn::EnemyAttackStructure,
                {{"enemy", "Enemy", T::Enemy}, {"name", "Name", T::Text}}, {},
-               "The enemy marches to the structure with this name - around building pieces or through the weakest spot "
+               "The enemy marches to the structure with this name - around walls in the grid or through the weakest spot "
                "- and strikes it (\"Damage to structures\" of its template). Players near its way distract it. When "
                "the structure is gone, the order ends."),
         action("enemy.hold", "Order: stay", "Behavior", LogicFn::EnemyHold, {{"enemy", "Enemy", T::Enemy}}, {},
@@ -861,6 +882,7 @@ std::span<const NodeDef> nodeCatalog() {
 }
 
 const NodeDef* findNodeDef(std::string_view key) {
+    if (key == "player.all_to_beds") key = "player.all_to_start"; // (its key in older rune files)
     for (const NodeDef& def : nodeCatalog())
         if (key == def.key) return &def;
     return nullptr;

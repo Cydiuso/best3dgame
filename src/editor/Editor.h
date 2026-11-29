@@ -670,6 +670,7 @@ private:
     bool styleGraph_ = false; // the tab of a character rune shows its graph instead of its values
     bool runStyleScript(const std::vector<std::string>& words);
     float styleScroll_ = 0, styleHeight_ = 0;
+    float templateScroll_ = 0, templateHeight_ = 0; // values of a template: scrolled, height of the column last frame
     void assignRune(const std::string& path);           // rune of the open scene (empty = none)
     void drawRuneInspector(float x, float& y, float w);          // a chosen rune or folder in the inspector
     bool runRuneScript(const std::vector<std::string>& words);
@@ -739,6 +740,7 @@ private:
     // A new template of this base type ("enemy", "structure") in the folder; newTemplate also lets the user name it
     std::string addTemplate(std::string_view base, const std::string& folder = {});
     void newTemplate(const std::string& folder, std::string_view base = "enemy");
+    void applyStructurePreset(AssetTemplate& t); // the values that fit its built-in look (a wall, a bed ...)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
     void makePrefab();                           // the selected objects become a prefab and its first instance

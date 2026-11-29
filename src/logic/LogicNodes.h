@@ -112,6 +112,8 @@ enum class LogicEvent : uint8_t {
     WaveDefeated,   // no enemy is alive anymore and none is still coming
     StructureHit,   // name of the structure, health afterwards, enemy (rules/Structure.h)
     StructureDestroyed, // name of the structure, place
+    StructureBuilt,     // player, template, place: a player placed a structure (build mode, "Let the player place ...")
+    StructureTornDown,  // player, template, place: a player tore one down
     Timer,          // name
     PlayerFell,     // player (side view: fell below the abyss)
     PickedUp,       // player, type (touched a pickup of the map)
@@ -152,7 +154,7 @@ enum class LogicFn : uint16_t {
     SetPhase, CurrentPhase, PhaseSecondsLeft,
     Announce, LogLine,
     SettingRounds, SettingDifficulty, SettingPrepareSeconds,
-    PlayerCount, HealAllPlayers, AllPlayersToBeds, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
+    PlayerCount, HealAllPlayers, AllPlayersToStart, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,
     StartWave, PlaceVillage, SpawnEnemy, RemoveAllEnemies, EnemyCount, EnemyPlace, GuardCount, ResetGuards,
     SendPlayerToStart, GivePower, TakePowers, HurtPlayer,
     TemplateProperty,
@@ -162,6 +164,8 @@ enum class LogicFn : uint16_t {
     StructureHealth,    // name -> health, maximum, exists
     SetStructureHealth, // name, health
     StructurePlace,     // name -> place
+    PlayerPlaceStructure, // player, template -> placed: as if the player built it in front of themselves
+    PlayerStructureCount, // player, template -> count: how many of this template belong to the player
     StartPlace, SetStartPlace, // where players start who have no other place
     Random,
     PlayerInVolume, DefeatPlayer,

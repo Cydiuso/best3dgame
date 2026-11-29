@@ -60,14 +60,6 @@ constexpr AssetDef kAssets[] = {
     {"gather.stone", trKey("Stones"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"gather.rock", trKey("Rock"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
     {"gather.ore", trKey("Ore vein"), trKey("Gather"), AssetKind::Resource, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
-    // Building pieces (rules/Building.h PieceKind)
-    {"piece.floor", trKey("Floor"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"piece.woodwall", trKey("Wooden wall"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"piece.stonewall", trKey("Stone wall"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"piece.door", trKey("Door"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
-    {"piece.palisade", trKey("Palisade"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 4},
-    {"piece.workbench", trKey("Workbench"), trKey("Building pieces"), AssetKind::Piece, TreeType::Broadleaf, 0, 1, ModelId::Bed, 5},
-    // Play style side view (rules/SideScroller.h): blocks (sub = look) and pickups (sub = type)
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
@@ -428,43 +420,6 @@ std::vector<ResourceNode> Scene::resources(const Terrain& terrain) const {
     for (const SceneEntity& e : entities)
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Resource)
             out.push_back(sceneResource(*def, placement(e, terrain)));
-    return out;
-}
-
-Piece scenePiece(PieceKind kind, const WorldPlacement& p) {
-    Piece piece;
-    piece.kind = kind;
-    if (pieceDef(kind).edge) {
-        const int quarter = ((int)std::lround(p.yaw / (kPi * 0.5f)) % 4 + 4) % 4;
-        piece.dir = (uint8_t)(quarter % 2); // 0: along x, 1: along z
-        if (piece.dir == 0) {
-            piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-            piece.j = (int16_t)std::lround(p.position.z / kGridSize);
-        } else {
-            piece.i = (int16_t)std::lround(p.position.x / kGridSize);
-            piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-        }
-    } else {
-        piece.i = (int16_t)std::floor(p.position.x / kGridSize);
-        piece.j = (int16_t)std::floor(p.position.z / kGridSize);
-    }
-    piece.health = (uint16_t)std::max(1, pieceDef(kind).maxHealth);
-    return piece;
-}
-
-std::vector<Piece> Scene::pieces(const Terrain& terrain) const {
-    std::vector<Piece> out;
-    for (const SceneEntity& e : entities) {
-        const AssetDef* def = findAsset(e.asset);
-        if (!def || def->kind != AssetKind::Piece) continue;
-        const Piece piece = scenePiece((PieceKind)def->sub, placement(e, terrain));
-        // Two pieces at the same spot (placed on top of each other in the editor): only the first counts
-        const bool edge = pieceDef(piece.kind).edge;
-        const bool taken = std::ranges::any_of(out, [&](const Piece& other) {
-            return pieceDef(other.kind).edge == edge && other.i == piece.i && other.j == piece.j && (!edge || other.dir == piece.dir);
-        });
-        if (!taken) out.push_back(piece);
-    }
     return out;
 }
 
@@ -990,6 +945,16 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 e.variant;
             std::getline(ls >> std::ws, e.name);
             if (ls.fail() && e.name.empty()) e.name = e.asset;
+            // An older scene: building pieces were assets of the engine. They are structures of templates of the
+            // project now – the first one with that look
+            static const std::pair<const char*, const char*> kOldPieces[] = {
+                {"piece.floor", "floor"},       {"piece.woodwall", "wood_wall"}, {"piece.stonewall", "stone_wall"},
+                {"piece.door", "door"},         {"piece.palisade", "palisade"},  {"piece.workbench", "workbench"}};
+            for (const auto& [asset, look] : kOldPieces)
+                if (e.asset == asset) {
+                    e.asset = "structure";
+                    e.templateName = std::string("look:") + look;
+                }
             if (e.id != 0 && !s.find(e.id)) s.entities.push_back(e);
         } else if (key == "floating") {
             uint32_t id = 0;

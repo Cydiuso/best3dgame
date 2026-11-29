@@ -49,19 +49,9 @@ bool PlayerInventory::debugDefense(uint8_t what) {
     return true;
 }
 
-bool PlayerInventory::placeBed(float x, float z, float yaw) {
+bool PlayerInventory::lieDown(uint16_t structure) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++,
-                        .kind = InventoryAction::Kind::PlaceBed,
-                        .to = (uint8_t)(std::lround(std::remainder(yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF),
-                        .posX = (int16_t)std::lround(x * 10.0f),
-                        .posZ = (int16_t)std::lround(z * 10.0f)});
-    return true;
-}
-
-bool PlayerInventory::lieDown() {
-    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::LieDown});
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::LieDown, .tree = structure});
     return true;
 }
 
@@ -104,19 +94,25 @@ bool PlayerInventory::craftRecipe(uint8_t index) {
     return true;
 }
 
-bool PlayerInventory::build(uint8_t kind, int i, int j, int dir) {
+bool PlayerInventory::placeStructure(const StructureView& spot) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++,
-                        .kind = InventoryAction::Kind::Build,
-                        .to = (uint8_t)(kind | (dir & 3) << 4),
-                        .posX = (int16_t)i,
-                        .posZ = (int16_t)j});
+    InventoryAction action{.sequence = nextSequence_++, .kind = InventoryAction::Kind::PlaceStructure, .to = spot.kind};
+    if (spot.grid) {
+        action.target = spot.dir;
+        action.posX = spot.i;
+        action.posZ = spot.j;
+    } else {
+        action.target = (uint8_t)(std::lround(std::remainder(spot.yaw, 2.0f * kPi) / (2.0f * kPi) * 256.0f) & 0xFF);
+        action.posX = (int16_t)std::lround(spot.position.x * 10.0f);
+        action.posZ = (int16_t)std::lround(spot.position.z * 10.0f);
+    }
+    pending_.push_back(action);
     return true;
 }
 
-bool PlayerInventory::removePiece(uint16_t id) {
+bool PlayerInventory::removeStructure(uint16_t id) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
-    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::RemovePiece, .tree = id});
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::RemoveStructure, .tree = id});
     return true;
 }
 

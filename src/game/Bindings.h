@@ -25,7 +25,7 @@ class Input;
 enum class Command : uint8_t {
     Forward, Back, Left, Right, Jump, Sprint,
     Attack, Use, Character, Players, Hotbar1, Hotbar2, Hotbar3, Hotbar4, Hotbar5, Hotbar6,
-    Build, BuildNext, BuildTurn, BuildRemove, Bed,
+    Build, BuildNext, BuildTurn, BuildRemove,
     Count
 };
 enum class BindSection : uint8_t { Movement, Actions, QuickBar, Defense, Character, Count };

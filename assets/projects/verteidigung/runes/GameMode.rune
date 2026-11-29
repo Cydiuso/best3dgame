@@ -24,7 +24,7 @@ node 5 flow.trigger 760 40
 value 5 "name" "Nexus aufstellen"
 node 7 enemy.remove_all 1240 40
 node 8 player.heal_all 1480 40
-node 9 player.all_to_beds 1720 40
+node 9 player.all_to_start 1720 40
 node 10 match.set_phase 1960 40
 value 10 "phase" "Aufbau"
 flow 1 "out" 2
@@ -58,7 +58,7 @@ node 16 enemy.place_village 520 520
 node 17 variable.get 40 660 "Runde"
 node 18 enemy.start_wave 1960 520
 value 18 "template" "Waldwesen"
-node 19 player.all_to_beds 2200 520
+node 19 player.all_to_start 2200 520
 flow 14 "out" 16
 data 17 "value" 16 "index"
 flow 16 "out" 18
@@ -538,3 +538,49 @@ node 184 match.announce_player 1390 7620
 value 184 "text" "{name}: Hier kann der Nexus nicht stehen."
 data 169 "player" 184 "player"
 flow 180 "false" 184
+
+# --- A player presses the action "Bett": their bed in front of them (they have one already: it moves there) ---
+node 185 event.player_action 40 8060
+value 185 "name" "Bett"
+node 186 player.place_structure 310 8060
+value 186 "template" "Bett"
+data 185 "player" 186 "player"
+flow 185 "out" 186
+node 187 flow.branch 580 8060
+data 186 "placed" 187 "condition"
+flow 186 "out" 187
+node 188 match.announce_player 850 8060
+value 188 "text" "{name}: Hier kann kein Bett stehen."
+data 185 "player" 188 "player"
+flow 187 "false" 188
+
+# --- Whether a player has a bed, for the HUD rune (their value "Bett"): when one is placed or torn down, when they join ---
+node 189 event.structure_built 40 8280
+value 189 "template" "Bett"
+node 190 player.structure_count 40 8390
+value 190 "template" "Bett"
+data 189 "player" 190 "player"
+node 191 player.set_value 310 8280
+value 191 "name" "Bett"
+data 189 "player" 191 "player"
+data 190 "count" 191 "value"
+flow 189 "out" 191
+node 192 event.structure_torn_down 40 8500
+value 192 "template" "Bett"
+node 193 player.structure_count 40 8610
+value 193 "template" "Bett"
+data 192 "player" 193 "player"
+node 194 player.set_value 310 8500
+value 194 "name" "Bett"
+data 192 "player" 194 "player"
+data 193 "count" 194 "value"
+flow 192 "out" 194
+node 195 event.player_joined 40 8720
+node 196 player.structure_count 40 8830
+value 196 "template" "Bett"
+data 195 "player" 196 "player"
+node 197 player.set_value 310 8720
+value 197 "name" "Bett"
+data 195 "player" 197 "player"
+data 196 "count" 197 "value"
+flow 195 "out" 197

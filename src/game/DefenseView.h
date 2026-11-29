@@ -43,15 +43,18 @@ public:
 
     // (What a phase means, the project says in its own words: its runes "Message to everyone", its HUD rune)
     void onDefense(const DefenseMsg& msg);
-    void onStructures(const StructuresMsg& msg) { structures_ = msg.structures; }
+    // A part of the structures of the match (they arrive in parts with a revision). true: a new state is complete and
+    // taken over – positions of those in the grid and the full health come from the templates and the terrain
+    bool onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const class Terrain& terrain);
     void onMonsters(const MonstersMsg& msg);
     // renderTick: server tick currently shown (estimated server time minus delay)
     void update(float dt, std::optional<double> serverSeconds);
 
     const DefenseState&       state() const { return state_; }
-    const std::vector<BedView>& beds() const { return beds_; }
     const std::vector<StructureView>& structures() const { return structures_; }
-    const BedView*            bedOf(uint8_t owner) const; // bed of this player, nullptr without
+    bool                      hasStructures() const { return structuresRevision_ != 0; } // a state arrived
+    // The structure this player starts at (StructureDef::spawn, e.g. their bed); nullptr without
+    const StructureView*      spawnOf(uint8_t owner, std::span<const StructureDef> defs) const;
     float                     secondsLeft() const { return secondsLeft_; } // keeps running between the messages
     const std::vector<Shown>& shown() const { return shown_; }
     const Shown*              find(uint16_t id) const;
@@ -60,14 +63,14 @@ public:
     void                      predictHit(uint16_t id);
     std::vector<Event>        takeEvents() { return std::exchange(events_, {}); }
 
-    // Structures, enemies and (during the attack) the enemy village into mesh. Beds (blanket in the owner's color, roster)
-    // as the model from the file into models – if the model is not loaded (models = nullptr), as the fallback model
-    // into mesh
+    // Structures, enemies and (during the attack) the enemy village into mesh. Of the structures only those whose
+    // picture can change (a crystal, a bed with the blanket in its owner's color – roster –, a model of the project):
+    // the building pieces are in the fixed mesh of the game (structureIsStatic, Game::uploadBuildingMesh).
     // defs: enemy kinds of the project (index = MonsterKind) – the look per enemy comes from them; structureDefs: the
-    // same for the structures. models: beds from the file (empty = fallback model), figures: enemies and structures
-    // with their own model. eye: camera – enemies farther away than
-    // kFigureRange (game/SceneObjects.h) are not built (guards stand spread over the whole map)
-    void appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed, float time,
+    // same for the structures. bedModel: the bed from its file is loaded (otherwise the fallback model), figures:
+    // models from files. eye: camera – what is farther away than kFigureRange (game/SceneObjects.h) is not built
+    // (guards stand spread over the whole map)
+    void appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed, float time,
                       const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
                       std::vector<ModelInstance>& figures, const Vec3& eye, std::span<const StructureDef> structureDefs);
 
@@ -91,8 +94,9 @@ private:
     };
 
     DefenseState                state_;
-    std::vector<BedView>        beds_;
     std::vector<StructureView>  structures_;
+    std::vector<StructureView>  structuresIncoming_;  // parts of a new revision until all are here
+    uint32_t                    structuresRevision_ = 0, incomingRevision_ = 0, incomingParts_ = 0;
     bool                        hasState_ = false;
     float                       secondsLeft_ = -1;
     std::map<uint16_t, Monster> monsters_;

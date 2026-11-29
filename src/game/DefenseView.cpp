@@ -23,10 +23,36 @@ void DefenseView::clear() {
     *this = DefenseView{};
 }
 
-const BedView* DefenseView::bedOf(uint8_t owner) const {
-    for (const BedView& b : beds_)
-        if (b.owner == owner) return &b;
+const StructureView* DefenseView::spawnOf(uint8_t owner, std::span<const StructureDef> defs) const {
+    for (const StructureView& s : structures_)
+        if (s.owner == owner && owner != 255 && structureDef(defs, s.kind).spawn) return &s;
     return nullptr;
+}
+
+bool DefenseView::onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const Terrain& terrain) {
+    if (msg.revision == structuresRevision_) return false; // already taken over (the server repeats every 2 s)
+    if (msg.revision != incomingRevision_) {              // new state: collect parts
+        incomingRevision_ = msg.revision;
+        incomingParts_ = 0;
+        structuresIncoming_.clear();
+    }
+    if (incomingParts_ & (1u << msg.part)) return false;
+    incomingParts_ |= 1u << msg.part;
+    structuresIncoming_.insert(structuresIncoming_.end(), msg.structures.begin(), msg.structures.end());
+    if (incomingParts_ != (msg.parts >= 32 ? 0xFFFFFFFFu : (1u << msg.parts) - 1u)) return false;
+    for (StructureView& s : structuresIncoming_) {
+        const StructureDef& def = structureDef(defs, s.kind);
+        s.maxHealth = (uint16_t)std::clamp(def.health, 0, 65535);
+        if (s.grid) { // (it travels as its cell: the center on the terrain as the server has it)
+            s.position = gridCenter(def, s.i, s.j, s.dir, terrain);
+            s.yaw = (float)s.dir * kPi * 0.5f;
+        }
+    }
+    std::ranges::sort(structuresIncoming_, {}, &StructureView::id); // (parts may arrive in any order)
+    structures_ = std::move(structuresIncoming_);
+    structuresIncoming_.clear();
+    structuresRevision_ = msg.revision;
+    return true;
 }
 
 const DefenseView::Shown* DefenseView::find(uint16_t id) const {
@@ -37,7 +63,6 @@ const DefenseView::Shown* DefenseView::find(uint16_t id) const {
 
 void DefenseView::onDefense(const DefenseMsg& msg) {
     const DefenseState& s = msg.state;
-    beds_ = msg.beds;
     state_ = s;
     secondsLeft_ = s.secondsLeft;
     hasState_ = true;
@@ -135,30 +160,20 @@ void DefenseView::update(float dt, std::optional<double> serverSeconds) {
     }
 }
 
-void DefenseView::appendMeshes(MeshData& mesh, std::vector<ModelInstance>* models, const World& world, uint32_t seed,
+void DefenseView::appendMeshes(MeshData& mesh, bool bedModel, const World& world, uint32_t seed,
                                float time, const std::vector<PlayerInfo>& roster, std::span<const MonsterDef> defs,
                                std::vector<ModelInstance>& figures, const Vec3& eye,
                                std::span<const StructureDef> structureDefs) {
     if (!hasState_) return;
-    // Structures: a few per match, each a small mesh built anew per frame (the crystal moves) or a model
-    static const StructureDef kPlain;
+    // Structures whose picture can change: a few per match, each a small mesh built anew per frame (the crystal
+    // moves) or a model
     for (const StructureView& s : structures_) {
-        if (length(s.position - eye) > kFigureRange) continue;
-        const StructureDef& def = structureDefs.empty() ? kPlain : structureDefs[std::min((size_t)s.kind, structureDefs.size() - 1)];
-        appendStructure(mesh, figures, def, s.position, s.yaw, s.maxHealth > 0 ? (float)s.health / (float)s.maxHealth : 1.0f, time);
-    }
-    for (const BedView& b : beds_) {
-        uint32_t blanket = 0x7A6A58; // owner not here: undyed wool
+        const StructureDef& def = structureDef(structureDefs, s.kind);
+        if (structureIsStatic(def) || length(s.position - eye) > kFigureRange) continue;
+        StructureDraw draw{.time = time, .bedModel = bedModel}; // owner not here: undyed wool
         for (const PlayerInfo& p : roster)
-            if (p.id == b.owner) blanket = kPlayerColors[p.color % kPlayerColorCount];
-        if (models) { // model from the file; blanket somewhat muted as with the fallback model (0.85)
-            models->push_back({.model = ModelId::Bed,
-                               .position = {b.x, bedGroundHeight(world, b.x, b.z, b.yaw), b.z}, // like the collision
-                               .yaw = b.yaw,
-                               .tint = linearColorFromHex(blanket) * 0.85f});
-        } else {
-            appendBed(mesh, {b.x, world.terrain().heightAt(b.x, b.z), b.z}, b.yaw, blanket);
-        }
+            if (p.id == s.owner) draw.blanket = kPlayerColors[p.color % kPlayerColorCount];
+        appendStructure(mesh, figures, def, s, &world.terrain(), draw);
     }
     for (auto& [id, m] : monsters_) {
         if (m.samples.empty() || length(m.pose.feet - eye) > kFigureRange) continue;

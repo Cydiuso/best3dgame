@@ -73,18 +73,18 @@ struct LogCollider {        // lying (or obliquely lying) tree trunk or its crow
     float radius;           // m
     bool  walkable = true;  // trunk: step over low ones, walk on top. Crown (false): branches, you cannot get through
 };
-// Building piece that stops the movement (defense, rules/Building.h): axis-aligned box, because it is only rotated in
-// 90° steps
+// Something in the 2 m grid that stops the movement – a structure there (rules/Structure.h: a wall, a door, a
+// palisade) or a block of a map: axis-aligned box, because it is only rotated in 90° steps
 struct BoxCollider {
     float    minX, minZ, maxX, maxZ; // m
     float    bottom, top;            // m
     bool     door = false;           // players walk through, enemies do not
-    uint16_t piece = 0;              // piece the box belongs to (enemies attack it)
+    uint16_t structure = 0;          // structure the box belongs to (enemies in whose way it stands attack it)
     Vec3     velocity{};             // m/s: a block the logic moves (scene/LiveObjects.h) carries who stands on it
 };
 
-// Furniture like the bed (rules/Defense.h bedColliders): box rotated arbitrarily about the vertical axis. Stops the
-// movement; you can stand on top (jump up – higher than a step)
+// A structure that stands free (rules/Structure.h, e.g. a bed): box rotated arbitrarily about the vertical axis. Stops
+// the movement; you can stand on top (jump up – higher than a step)
 struct TurnedBox {
     float x = 0, z = 0;                // center (m)
     float halfWidth = 0, halfLength = 0; // half extent across (local x) and along (local z), m
@@ -190,9 +190,9 @@ struct MoveObstacles {
     float crowdDistance = 0.0f;           // m between the centers to the crowd
     std::span<const LogCollider> logs;    // felled trunks: block, low ones can be stepped over,
                                           // you can stand on all of them
-    std::span<const BoxCollider> boxes;   // building pieces (walls, doors, palisades, workbenches)
+    std::span<const BoxCollider> boxes;   // structures in the grid (walls, doors, palisades) and blocks of the map
     std::span<const uint8_t>     felled;  // per tree 1 = felled (Forest::felledFlags): only the stump blocks
-    std::span<const TurnedBox>   furniture; // beds (only for players; enemies walk through, their pathfinder does not know them)
+    std::span<const TurnedBox>   furniture; // structures that stand free (only for players; enemies walk through, their pathfinder does not know them)
     std::span<const ShapeCollider> shapes;  // shapes of the map with collision (only for players, like the beds)
     bool throughDoors = true;             // doors let through (players yes, enemies no)
     bool roamFree = false;                // may leave the player area (enemies in defense mode)
@@ -223,8 +223,9 @@ struct PlayerState {
     float velForward = 0, velRight = 0, velY = 0;
     bool  onGround = true;
     uint16_t stamina = kMaxStamina; // tenths of a point
-    // Lies in bed (defense): only the server decides (action LieDown), then the figure lies still, yaw is the direction
-    // of the bed (head end), feet the foot point on the mattress. Walking or jumping: get up, next to the bed
+    // Lies in a structure one can rest in (rules/Structure.h, a bed): only the server decides (action LieDown), then
+    // the figure lies still, yaw is the direction of the structure (head end), feet the foot point on top of it.
+    // Walking or jumping: get up, next to it
     bool  lying = false;
     // Side view (rules/SideScroller.h): counters in ticks for the jump leniency, flags and powers.
     // Part of the state, so prediction and server compute exactly the same (go with the snapshot)

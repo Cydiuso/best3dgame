@@ -474,36 +474,18 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
-std::vector<Piece> WorldStore::loadBuildings() const {
-    std::vector<Piece> pieces;
+std::vector<WorldStore::OldPiece> WorldStore::loadOldBuildings() const {
+    std::vector<OldPiece> pieces;
     KeyValues v;
     if (!readKeyValues(info_.dir / "buildings.txt", v)) return pieces;
     std::istringstream in(v["pieces"]); // "kind,i,j,direction,durability" per piece
-    for (std::string token; in >> token && pieces.size() < (size_t)kMaxPieces;) {
-        int kind = 0, i = 0, j = 0, dir = 0, health = 0;
-        if (std::sscanf(token.c_str(), "%d,%d,%d,%d,%d", &kind, &i, &j, &dir, &health) != 5) continue;
-        if (kind < 0 || kind >= kPieceKinds || std::abs(i) > 1000 || std::abs(j) > 1000) continue;
-        Piece p;
-        p.id = (uint16_t)(pieces.size() + 1);
-        p.kind = (PieceKind)kind;
-        p.i = (int16_t)i;
-        p.j = (int16_t)j;
-        p.dir = (uint8_t)(dir & 3);
-        p.health = (uint16_t)std::clamp(health, pieceDef(p.kind).maxHealth > 0 ? 1 : 0, pieceDef(p.kind).maxHealth);
+    for (std::string token; in >> token && pieces.size() < (size_t)kMaxStructures;) {
+        OldPiece p;
+        if (std::sscanf(token.c_str(), "%d,%d,%d,%d,%d", &p.kind, &p.i, &p.j, &p.dir, &p.health) != 5) continue;
+        if (p.kind < 0 || p.kind >= 6 || std::abs(p.i) > 1000 || std::abs(p.j) > 1000) continue;
         pieces.push_back(p);
     }
     return pieces;
-}
-
-bool WorldStore::saveBuildings(std::span<const Piece> pieces, std::string& error) const {
-    std::string list;
-    for (const Piece& p : pieces)
-        list += std::format("{}{},{},{},{},{}", list.empty() ? "" : " ", (int)p.kind, p.i, p.j, (int)p.dir, p.health);
-    return writeFileAtomic(info_.dir / "buildings.txt",
-                           std::format("# best3dgame building pieces: kind (0 floor, 1 wooden wall, 2 stone wall, 3 door, "
-                                       "4 palisade, 5 workbench), field i/j (2 m), direction, durability\npieces={}\n",
-                                       list),
-                           error);
 }
 
 bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
@@ -515,16 +497,6 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                                        treeCount, list),
                            error);
 }
-
-namespace {
-// Beds as lines "bedN=key,x,z,direction"
-std::string bedLines(const std::vector<DefenseRecord::Bed>& beds) {
-    std::string out;
-    for (size_t i = 0; i < beds.size() && i < (size_t)kMaxBeds; ++i)
-        out += std::format("bed{}={},{:.2f},{:.2f},{:.3f}\n", i, beds[i].key, beds[i].x, beds[i].z, beds[i].yaw);
-    return out;
-}
-} // namespace
 
 DefenseRecord WorldStore::loadDefense() const {
     DefenseRecord d;
@@ -553,21 +525,29 @@ DefenseRecord WorldStore::loadDefense() const {
         d.startZ = z;
         if (parseNumber(v["nexusHealth"], health)) d.oldNexusHealth = (int)std::min<unsigned>(health, 100);
     }
-    // Structures: structure0, structure1, ... = x,y,z,direction,health,object|template|name
+    // Structures: structure0, structure1, ... = x,y,z,direction,health,object|template|name|owner|built (the last
+    // two are missing in older files)
     for (int i = 0; i < kMaxStructures; ++i) {
         const std::string line = v[std::format("structure{}", i)];
         if (line.empty()) break;
         DefenseRecord::Structure s;
-        const size_t first = line.find('|'), second = first == std::string::npos ? first : line.find('|', first + 1);
-        if (second == std::string::npos ||
-            std::sscanf(line.c_str(), "%f,%f,%f,%f,%d,%u", &s.x, &s.y, &s.z, &s.yaw, &s.health, &s.entity) != 6)
+        std::vector<std::string> parts;
+        for (size_t at = 0; at <= line.size();) {
+            const size_t bar = std::min(line.find('|', at), line.size());
+            parts.push_back(line.substr(at, bar - at));
+            at = bar + 1;
+        }
+        if (parts.size() < 3 ||
+            std::sscanf(parts[0].c_str(), "%f,%f,%f,%f,%d,%u", &s.x, &s.y, &s.z, &s.yaw, &s.health, &s.entity) != 6)
             continue;
-        s.templateName = line.substr(first + 1, second - first - 1);
-        s.name = line.substr(second + 1);
+        s.templateName = parts[1];
+        s.name = parts[2];
+        if (parts.size() > 3 && isValidPlayerKey(parts[3])) s.owner = parts[3];
+        s.built = parts.size() > 4 && parts[4] == "1";
         if (std::abs(s.x) < 2000 && std::abs(s.z) < 2000 && std::isfinite(s.y)) d.structures.push_back(std::move(s));
     }
-    // Beds: bed0, bed1, ... = key,x,z,direction
-    for (int i = 0; i < kMaxBeds; ++i) {
+    // Beds of an older save state: bed0, bed1, ... = key,x,z,direction
+    for (int i = 0; i < 64; ++i) {
         const std::string line = v[std::format("bed{}", i)];
         if (line.empty()) break;
         DefenseRecord::Bed bed;
@@ -591,7 +571,8 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     std::string guards; // defeated guards of the map (line missing while all stand)
     for (uint32_t id : d.guardsDefeated) guards += std::format("{}{}", guards.empty() ? "guardsDefeated=" : ",", id);
     if (!guards.empty()) guards += "\n";
-    // Structures as lines "structureN=x,y,z,direction,health,object|template|name" ('|' cannot be part of a name here)
+    // Structures as lines "structureN=x,y,z,direction,health,object|template|name|owner|built" ('|' cannot be part of
+    // a name here)
     auto plain = [](std::string text) {
         std::replace(text.begin(), text.end(), '|', '/');
         std::erase_if(text, [](char c) { return c == '\n' || c == '\r'; });
@@ -600,18 +581,23 @@ bool WorldStore::saveDefense(const DefenseRecord& d, std::string& error) const {
     std::string structures;
     for (size_t i = 0; i < d.structures.size() && i < (size_t)kMaxStructures; ++i) {
         const DefenseRecord::Structure& s = d.structures[i];
-        structures += std::format("structure{}={:.2f},{:.2f},{:.2f},{:.3f},{},{}|{}|{}\n", i, s.x, s.y, s.z, s.yaw, s.health,
-                                  s.entity, plain(s.templateName), plain(s.name));
+        structures += std::format("structure{}={:.2f},{:.2f},{:.2f},{:.3f},{},{}|{}|{}|{}|{}\n", i, s.x, s.y, s.z, s.yaw,
+                                  s.health, s.entity, plain(s.templateName), plain(s.name), s.owner, s.built ? 1 : 0);
     }
+    // (an older save state: its building pieces are structures in defense.txt from now on)
+    std::error_code ec;
+    if (fs::exists(info_.dir / "buildings.txt", ec))
+        fs::rename(info_.dir / "buildings.txt", info_.dir / "buildings-before-structures.txt", ec);
     return writeFileAtomic(info_.dir / "defense.txt",
                            std::format("# best3dgame match: kind of the phase (0 setup, 1 prepare, 3 won, 4 lost) "
                                        "and its name in the project with duration (-1 without time limit), the "
                                        "start place, variables of the logic (var.NAME), the structures "
-                                       "(x,y,z,direction,health,object of the map|template|name)\n"
+                                       "(x,y,z,direction,health,object of the map|template|name|player key of the "
+                                       "owner|1 = built by a player)\n"
                                        "phase={}\nphaseName={}\nphaseSeconds={:.0f}\nstartX={:.2f}\nstartZ={:.2f}\n"
-                                       "{}{}{}{}",
+                                       "{}{}{}",
                                        (int)d.phase, d.phaseName, d.phaseSeconds, d.startX, d.startZ, variables,
-                                       structures, guards, bedLines(d.beds)),
+                                       structures, guards),
                            error);
 }
 

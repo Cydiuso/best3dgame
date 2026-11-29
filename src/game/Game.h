@@ -22,7 +22,6 @@
 #include "rules/CharacterGraph.h"
 #include "scene/LiveObjects.h"
 #include "game/DefenseView.h"
-#include "rules/Building.h"
 #include "rules/Resources.h"
 #include "rules/SideScroller.h"
 #include "game/FpsCounter.h"
@@ -111,14 +110,15 @@ struct GameOptions {
     bool        defense = false;    // --defense: new worlds in the defense game mode
     std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
     bool        ready = false;      // --ready: vote "ready" right away in the defense
-    bool        rest = false;       // --rest: lie down in the own bed as soon as it is within reach (tests)
+    bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)
     std::vector<int> debugDefense;  // --debug-defense N[,N...]: these debug commands one after the other to the server
     bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
     std::string chat;               // --chat TEXT: send this chat line after connecting (tests, e.g. "/ki ...")
     std::string language;           // --lang CODE: language of the interface (en, de, ...) instead of the saved one;
                                     // test runs are English without it (core/Text.h)
     int         craft = -1;         // --craft N: craft recipe N as soon as possible (tests)
-    int         build = -1;         // --build N: place building piece N in front of the figure once (tests)
+    std::string place;              // --place NAME: place a structure of this template in front of the figure once (tests)
+    bool        tearDown = false;   // --tear-down: tear down the structure the figure looks at once (tests)
     std::optional<Race> race;      // --race: race for new characters instead of the saved one
     std::vector<InputCode> hold;  // --hold KEYS: these keys and gamepad buttons are held for the whole run (tests of the bindings)
     int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
@@ -231,7 +231,7 @@ private:
     // Scene from the editor (--scene): terrain (custom map or seed valley), trees, objects in it
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {});
-    void uploadBuildingMesh(); // static things of the scene and the building pieces of the defense as one fixed mesh
+    void uploadBuildingMesh(); // static things of the scene and the structures that are building pieces as one fixed mesh
     // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)
     // Model files of a match: those the templates name, then those the objects of the map name (map: may be null)
@@ -272,7 +272,7 @@ private:
     int  findMonster() const; // defense: ID of the forest creature in front of you within reach, -1 if none
     void updateDefense(float dt); // defense: voting (V), enemies, effects
     void drawDefenseHud(float s, const Camera& camera);
-    bool nearOwnBed() const; // defense: own bed within reach (kBedReach), you could lie down in it
+    int  restStructure() const; // a structure within reach one could lie down in (StructureDef::rest): its id, -1 = none
     void drawMinimap(float s);
     // Chat (GameChat.cpp)
     struct ChatEntry {
@@ -297,10 +297,11 @@ private:
     float drawMaterials(float s);                   // resource pouch at the bottom right; returns its left edge
     void drawActionBar(float s, float rightEdge);   // defense: actions with icon and key
     void drawCrafting(float s); // defense: recipes left of the character view
-    void onBuildings(const BuildingsMsg& msg);
-    void updateBuilding();       // build mode: choose a piece, rotate, build, tear down
-    Piece buildCandidate() const; // piece at the spot you look at
-    std::string buildProblem(const Piece& piece) const; // empty = may be built (as the server checks)
+    void onStructures(const StructuresMsg& msg); // a new state of the structures: their collision, the fixed mesh
+    void updateBuilding();       // build mode: choose a template, rotate, place, tear down
+    std::vector<int> buildKinds() const;       // the templates players place (their numbers), in their order
+    StructureView buildCandidate() const;      // the chosen one at the spot you look at
+    std::string buildProblem(const StructureView& spot) const; // empty = may be placed (as the server checks)
     void drawBuildHud(float s);
     // Quick bar: key 1..6 equips the item from the top bag row (or swaps it)
     void useHotbar(int index);
@@ -466,14 +467,13 @@ private:
     std::vector<ResourceNode> resources_; // defense: gathering spots (from the world, as at the server)
     ResourceField          resourceField_; // ... and which are currently taken (from the server)
     int                    swingResource_ = -1; // gathering spot the current blow goes against
-    // Building system (defense): state from the server (BuildingsMsg, possibly in parts), collision, build mode (G)
-    std::vector<Piece>       pieces_;
-    std::vector<BoxCollider> pieceBoxes_;
-    uint32_t                 piecesRevision_ = 0;
-    std::vector<Piece>       piecesIncoming_;      // parts of a new revision until all are here
-    uint32_t                 incomingRevision_ = 0, incomingParts_ = 0;
+    // Structures of the match (rules/Structure.h; their state: defense_): the collision of those in the grid with
+    // the blocks of the scene, of those that stand free, what the fixed mesh shows of them, and the build mode (G)
+    std::vector<BoxCollider> gridBoxes_;
+    std::vector<TurnedBox>   furniture_;
+    std::vector<uint64_t>    staticLooks_;        // per structure in the fixed mesh: id, spot and visible wear
     bool                     buildMode_ = false;
-    int                      buildKind_ = (int)PieceKind::WoodWall;
+    int                      buildKind_ = 0;      // index among buildKinds()
     int                      buildRotation_ = 0;
     bool                   defenseOptionsSent_ = false; // --ready / --debug-defense already sent
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
@@ -492,9 +492,8 @@ private:
     // content of the server): without one its keys do nothing and nothing of it is drawn
     bool                   has(MatchFeature feature) const { return playStyles_.has(feature); }
     // Templates of the structures of the match (rules/Structure.h; index = number of the template, from the content of
-    // the server) and the spots they take (beds and building pieces keep out, as on the server)
+    // the server)
     std::vector<StructureDef> structureDefs_;
-    std::vector<KeepClear> takenSpots() const { return keepClearOf(defense_.structures(), structureDefs_); }
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
@@ -553,7 +552,7 @@ private:
     float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
     bool                   wasSideView_ = false; // the own character played jump and run in the last frame
-    std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of pieceBoxes_)
+    std::vector<BoxCollider> sceneBlocks_;  // blocks of the scene (collision; are part of gridBoxes_)
     std::vector<ShapeCollider> sceneShapes_; // shapes of the scene with collision (as on the server)
     std::vector<RoadSegment>   sceneRoads_;  // roads of the scene (driving off them is slower; as on the server)
     // Loose objects of the map (world/PropPhysics.h): the same physics as on the server with the own figure where the
@@ -567,8 +566,8 @@ private:
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in DefenseState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: structures,
-                                                // gathering spots and building pieces come from there
-    MeshData               sceneStatic_;        // static things of the scene (stay when the building pieces change)
+                                                // gathering spots and the structures come from there
+    MeshData               sceneStatic_;        // static things of the scene (stay when the structures change)
     Player                 player_;
     PlayerInventory        inventory_;
     CharacterScreen        character_;
@@ -595,7 +594,7 @@ private:
     GameAudio              audio_;
     MeshData               dynamicObjects_;
     MeshData               toonObjects_; // figures in anime style (toon.frag)
-    std::vector<ModelInstance> modelInstances_; // models from files in this frame (beds), anew every frame
+    std::vector<ModelInstance> modelInstances_; // models from files in this frame (beds, models of the project), anew every frame
     GameOptions            options_;
 
     Screen              screen_ = Screen::MainMenu;

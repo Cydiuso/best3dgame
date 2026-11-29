@@ -26,3 +26,91 @@ property "body_radius" 1.3
 property "height" 3.2
 property "size" 1
 property "glow_color" #6FD3FF
+# What players build (build mode of the game, key G; in this order): structures that stand in the 2 m grid - on an
+# edge between two cells (walls, the door) or on a cell (floor, palisade, workbench) -, each with a collision box, a
+# cost from the bag (half comes back when it is torn down) and the look of a built-in model. Enemies in whose way one
+# stands break through it. health 0 = it cannot be hurt
+template "Holzwand" structure
+property "health" 150
+property "body_radius" 1
+property "height" 2.9
+property "grid" edge
+property "box_width" 2
+property "box_depth" 0.3
+property "box_height" 2.6
+property "placeable" 1
+property "cost" "Wood 4"
+property "look" wood_wall
+template "Steinwand" structure
+property "health" 400
+property "body_radius" 1
+property "height" 2.9
+property "grid" edge
+property "box_width" 2
+property "box_depth" 0.3
+property "box_height" 2.6
+property "placeable" 1
+property "cost" "Stone 6"
+property "look" stone_wall
+# (players walk through a door, enemies do not)
+template "Tür" structure
+property "health" 120
+property "body_radius" 1
+property "height" 2.9
+property "grid" edge
+property "box_width" 2
+property "box_depth" 0.3
+property "box_height" 2.6
+property "door" 1
+property "placeable" 1
+property "cost" "Wood 4"
+property "look" door
+# (no box: figures walk over it; it lies below what else stands in its cell)
+template "Holzboden" structure
+property "health" 0
+property "body_radius" 1
+property "height" 0.5
+property "grid" cell
+property "placeable" 1
+property "cost" "Wood 2"
+property "look" floor
+template "Palisade" structure
+property "health" 100
+property "body_radius" 1
+property "height" 2.2
+property "grid" cell
+property "box_width" 1.6
+property "box_depth" 1.6
+property "box_height" 1.7
+property "placeable" 1
+property "cost" "Wood 3"
+property "look" palisade
+# (station "workbench": the recipes that need one work within 4 m of it; at most four in a match)
+template "Werkbank" structure
+property "health" 200
+property "body_radius" 1
+property "height" 1.6
+property "grid" cell
+property "box_width" 1.6
+property "box_depth" 0.8
+property "box_height" 1
+property "placeable" 1
+property "cost" "Wood 6, Stone 3"
+property "limit" 4
+property "station" "workbench"
+property "look" workbench
+# The bed: it stands free, one per player (a second one moves it) - who it belongs to starts next to it at every
+# round and after a defeat, and lying in it (the key "Use") heals 10 health per second. Enemies do not care about it.
+# The action "Bett" of the character places it (rune GameMode); the build mode offers it too
+template "Bett" structure
+property "health" 0
+property "body_radius" 0.8
+property "height" 1.2
+property "box_width" 1.2
+property "box_depth" 2.3
+property "box_height" 0.55
+property "placeable" 1
+property "per_player" 1
+property "spawn" 1
+property "rest" 10
+property "look" bed

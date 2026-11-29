@@ -11,7 +11,7 @@ camera "ChaseCamera"
 hud "Hud"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Runen"
-# What the match takes from inside the engine (beds gathering building crafting): none
+# What the match takes from inside the engine (gathering crafting): none
 features
 phase "Erkunden" attack
 rune "GameMode"

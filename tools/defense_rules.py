@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes what the example project "Verteidigung" says about rounds, the vote and the nexus
+"""Writes what the example project "Verteidigung" says about rounds, the vote, the nexus and the beds
 (assets/projects/verteidigung/runes).
 
-None of it is code of the engine: the round, the vote "ready", the nexus and the messages of the phases are rules and
-a HUD like those of any project. The script writes
+None of it is code of the engine: the round, the vote "ready", the nexus, the key that sets up a bed and the messages
+of the phases are rules and a HUD like those of any project. The script writes
 
   - the rune "Hud" (kind HUD, the built-in HUD stays on): the box at the top with round, phase, clock, vote and the
     health of the nexus; victory and defeat large in the middle;
@@ -12,7 +12,9 @@ a HUD like those of any project. The script writes
     the character "Verteidiger" flips the value "Bereit" of a player; when all players have it the custom event
     "Alle bereit" starts the attack. And the nexus: a structure of the template "Nexus" the rules place at the start
     place, the enemies of a wave get the order to attack it, its health goes to the HUD rune, and the action "Nexus
-    versetzen" moves it once before the first round.
+    versetzen" moves it once before the first round. And the bed: the action "Bett" lets the player place a structure
+    of the template "Bett" in front of them (the template limits it to one per player: a second one moves it); whether
+    a player has one goes to the HUD rune as their value "Bett".
 
 Both are graphs like any other and can be edited in the editor. Rebuild the program afterwards (the project is
 embedded).
@@ -283,6 +285,34 @@ chain(fixed, begin_here, told)
 refused = node("match.announce_player", 40 + 5 * COL, y + ROW, text="{name}: Hier kann der Nexus nicht stehen.")
 data(pressed, "player", refused, "player")
 flow(worked, refused, "false")
+y += 5 * ROW
+
+# The bed is no part of the engine either: a structure of the template "Bett" - one per player, its owner starts at it
+# and can lie in it (all of that says the template). The build mode offers it like the walls; this key is the short way
+section("A player presses the action \"Bett\": their bed in front of them (they have one already: it moves there)")
+pressed = node("event.player_action", 40, y, name="Bett")
+bed = node("player.place_structure", 40 + COL, y, template="Bett")
+data(pressed, "player", bed, "player")
+flow(pressed, bed)
+worked = node("flow.branch", 40 + 2 * COL, y)
+data(bed, "placed", worked, "condition")
+flow(bed, worked)
+refused = node("match.announce_player", 40 + 3 * COL, y, text="{name}: Hier kann kein Bett stehen.")
+data(pressed, "player", refused, "player")
+flow(worked, refused, "false")
+y += 2 * ROW
+
+section("Whether a player has a bed, for the HUD rune (their value \"Bett\"): when one is placed or torn down, when they join")
+for row, (event, values) in enumerate([("event.structure_built", {"template": "Bett"}),
+                                       ("event.structure_torn_down", {"template": "Bett"}),
+                                       ("event.player_joined", {})]):
+    happened = node(event, 40, y + 2 * row * ROW, **values)
+    beds = node("player.structure_count", 40, y + (2 * row + 1) * ROW, template="Bett")
+    data(happened, "player", beds, "player")
+    remember = node("player.set_value", 40 + COL, y + 2 * row * ROW, name="Bett")
+    data(happened, "player", remember, "player")
+    data(beds, "count", remember, "value")
+    flow(happened, remember)
 
 with open(path, "w", encoding="utf-8", newline="\n") as f:
     f.write(head + MARK + "\n" + "\n".join(lines).lstrip("\n") + "\n")
@@ -411,9 +441,11 @@ for out, color, row in [("true", "#6FD3FF", 0), ("false", "#FF7A4A", 1)]:
     flow(is_healthy, bar, out)
     flow(bar, draw(40 + 4 * COL, y + row * ROW, "Nexus {} / 100", TOP + 84, 0.9, DIM, (nexus, "value")))
 
-section("Before the first round, while the nexus has not been moved: the key for it, below the box")
+section("Below the box: what there is to do - the key for the nexus, the key for the bed")
 y += 4 * ROW
-frame("Aufbau: Taste zum Versetzen des Nexus", 20, y - 40, 6 * COL, 3 * ROW, 6)
+frame("Unter dem Kasten: Tasten für Nexus und Bett", 20, y - 40, 7 * COL, 7 * ROW, 6)
+hints = node("flow.sequence", 40 + COL, y - 30)   # (first the nexus, then the bed)
+flow(more, hints, "then3")
 at_setup = node("compare.equal", 40, y + ROW, b=0)
 data(phase, "value", at_setup, "a")
 unmoved = node("compare.equal", 40, y + 2 * ROW, b=0)
@@ -422,10 +454,27 @@ movable = node("compare.and", 40 + COL, y + ROW)
 data(at_setup, "result", movable, "a")
 data(unmoved, "result", movable, "b")
 is_movable = when(40 + 2 * COL, y, movable)
-flow(more, is_movable, "then3")
+flow(hints, is_movable, "then1")
 below = node("hud.box", 40 + 3 * COL, y, x=0, y=TOP + 108, width=WIDTH, height=24, anchor=8, color="#000000", opacity=0.5)
 flow(is_movable, below, "true")
 flow(below, draw(40 + 4 * COL, y, "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)", TOP + 113, 0.9, DIM))
+# While the players prepare and the own player has no bed yet: the key for it (one row lower while the row of the
+# nexus stands)
+y += 4 * ROW
+no_bed = node("compare.equal", 40, y, b=0)
+data(value(40, y + ROW, "Bett"), "value", no_bed, "a")
+wanted = node("compare.and", 40 + COL, y)
+data(no_bed, "result", wanted, "a")
+data(voting, "result", wanted, "b")
+is_wanted = when(40 + 2 * COL, y, wanted)
+flow(hints, is_wanted, "then2")
+lower = when(40 + 3 * COL, y, movable)
+flow(is_wanted, lower, "true")
+for out, top, row in [("true", TOP + 134, 0), ("false", TOP + 108, 1)]:
+    below = node("hud.box", 40 + 4 * COL, y + row * ROW, x=0, y=top, width=WIDTH, height=24, anchor=8, color="#000000",
+                 opacity=0.5)
+    flow(lower, below, out)
+    flow(below, draw(40 + 5 * COL, y + row * ROW, "{key Bett}: Bett aufstellen (dort wachst du auf)", top + 5, 0.9, DIM))
 
 out = os.path.join(RUNES, "Hud.rune")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
@@ -433,6 +482,6 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
             "# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top\n"
             "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
             "# shows it reads from the variables the rune GameMode shows \"for a HUD rune\" (Phase, Runde, Runden, Bereite,\n"
-            "# Spieler, Nexus, Versetzt) and from the own value \"Bereit\".\n"
+            "# Spieler, Nexus, Versetzt) and from the own values \"Bereit\" and \"Bett\".\n"
             "rune 1 hud\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
 print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

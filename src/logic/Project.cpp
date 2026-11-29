@@ -158,11 +158,19 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
             if (w[0] == "property" && w.size() >= 3 && !templates.empty()) {
                 // Properties with text (model): the base type says which they are
                 const BaseTypeDef* type = findBaseType(templates.back().base);
-                for (const PropertyDef& def : type->properties)
-                    if (propertyHasText(def.kind) && w[1] == def.key) {
+                for (const PropertyDef& def : type->properties) {
+                    if (w[1] != def.key) continue;
+                    if (propertyHasText(def.kind)) {
                         templates.back().setText(w[1], w[2]);
                         return true;
                     }
+                    if (def.kind == PropertyKind::Choice) // by the key of the option (a number works too)
+                        for (size_t option = 0; option < def.options.size(); ++option)
+                            if (w[2] == def.options[option].key) {
+                                templates.back().set(w[1], (double)option);
+                                return true;
+                            }
+                }
                 if (parseNumberText(w[2], value)) {
                     // (older files: the damage to structures was the damage to the nexus)
                     templates.back().set(w[1] == "nexus_damage" ? "structure_damage" : w[1], value);
@@ -216,6 +224,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
+    bool featuresNamed = false, oldBeds = false, oldBuilding = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
@@ -225,7 +234,14 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
-            else if (w[0] == "features") p.features = parseFeatures(std::span(w).subspan(1));
+            else if (w[0] == "features") {
+                p.features = parseFeatures(std::span(w).subspan(1));
+                featuresNamed = true;
+                for (const std::string& key : std::span(w).subspan(1)) {
+                    oldBeds |= key == "beds";
+                    oldBuilding |= key == "building";
+                }
+            }
             else if (w[0] == "assets") p.assetsListed = true;
             else if (w[0] == "asset" && w.size() > 2) p.assets.push_back({w[1], w[2], w.size() > 3 ? w[3] : std::string()});
             else if (w[0] == "scene-folder" && w.size() > 2) p.sceneFolders.push_back({w[1], w[2]});
@@ -235,6 +251,22 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error)) return false;
+    // An older project whose matches had the beds and the building of the engine: those are structures of templates
+    // now (rules/Structure.h) – it gets the templates the engine used to bring
+    if (!featuresNamed) oldBeds = oldBuilding = true;
+    auto missing = [&](std::string_view name) {
+        return std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == name; });
+    };
+    const bool builds = std::ranges::any_of(p.templates, [](const AssetTemplate& t) {
+        return t.base == "structure" && t.value("placeable") != 0;
+    });
+    if (oldBuilding && !builds)
+        for (const auto& [name, look] : std::initializer_list<std::pair<const char*, StructureLook>>{
+                 {"Wooden floor", StructureLook::Floor}, {"Wooden wall", StructureLook::WoodWall},
+                 {"Stone wall", StructureLook::StoneWall}, {"Door", StructureLook::Door},
+                 {"Palisade", StructureLook::Palisade}, {"Workbench", StructureLook::Workbench}})
+            if (missing(name)) p.templates.push_back(Project::structurePreset(name, look));
+    if (oldBeds && !builds && missing("Bed")) p.templates.push_back(Project::structurePreset("Bed", StructureLook::Bed));
     for (const auto& [name, folder] : templateFolders)
         for (AssetTemplate& t : p.templates)
             if (t.name == name) t.folder = folder;
@@ -321,7 +353,7 @@ std::span<const BaseTypeDef> baseTypes() {
         {"enemy", trKey("Enemy"),
          {
              {"health", trKey("Health"), 55, 1, 60000, "", trKey("Health points when appearing")},
-             {"damage", trKey("Damage"), 7, 0, 10000, "", trKey("per blow against players; building pieces take one and a half times as much")},
+             {"damage", trKey("Damage"), 7, 0, 10000, "", trKey("per blow against players; structures in its way take one and a half times as much")},
              {"structure_damage", trKey("Damage to structures"), 3, 0, 1000, "",
               trKey("per blow against a structure it has the order to attack")},
              {"speed", trKey("Speed"), 0.45, 0.05, 2, "", trKey("Share of the walking speed of the players (1 = 5 m/s)")},
@@ -352,11 +384,49 @@ std::span<const BaseTypeDef> baseTypes() {
              {"body_radius", trKey("Foot radius"), 1.3, 0.2, 20, "m",
               trKey("Enemies strike from its edge; nothing else is placed inside")},
              {"height", trKey("Height"), 3.2, 0.5, 40, "m", trKey("for the health bar and name tag")},
+             {"grid", trKey("Stands"), 0, 0, 2, "",
+              trKey("Free: anywhere, facing any way. Or snapped into the 2 m grid, turned in quarter turns: on a cell (a "
+                    "floor, a palisade) or on an edge between two cells (a wall, a door)"),
+              PropertyKind::Choice, false,
+              {{"free", trKey("Free")}, {"cell", trKey("Grid cell")}, {"edge", trKey("Grid edge")}}},
+             {"box_width", trKey("Box width"), 0, 0, 20, "m",
+              trKey("Collision: a box around its center, this wide (along an edge of the grid), \"Box depth\" deep and "
+                    "\"Box height\" high. 0 = none: figures walk through it. In the grid it stops everyone and the enemies "
+                    "go around it or break through; one that stands free only stops players, who can stand on it")},
+             {"box_depth", trKey("Box depth"), 0, 0, 20, "m", trKey("along the direction it faces")},
+             {"box_height", trKey("Box height"), 0, 0, 20, "m", trKey("above the ground; 0 = no collision")},
+             {"door", trKey("Door"), 0, 0, 1, "", trKey("Players walk through its box, enemies do not"), PropertyKind::Flag},
+             {"placeable", trKey("Players place it"), 0, 0, 1, "",
+              trKey("It stands in the build mode of the game: players place it in front of themselves and tear it down again"),
+              PropertyKind::Flag},
+             {"cost", trKey("Cost"), 0, 0, 0, "",
+              trKey("what placing it costs, e.g. \"Wood 4, Stone 3\" (at most two items); half comes back when it is torn down"),
+              PropertyKind::Text},
+             {"limit", trKey("Max. per match"), 0, 0, 640, "", trKey("At most this many in a match; 0 = any number")},
+             {"per_player", trKey("Max. per player"), 0, 0, 64, "",
+              trKey("At most this many per player; 0 = any number. With a limit it belongs to who placed it, only they tear it down, and one more replaces their oldest")},
+             {"spawn", trKey("Owner starts here"), 0, 0, 1, "",
+              trKey("Who it belongs to starts next to it: at a new round and after a defeat"), PropertyKind::Flag},
+             {"rest", trKey("Rest"), 0, 0, 1000, "",
+              trKey("Health per second for who lies in it (the key \"Use\" next to it). 0 = nobody can lie in it. It needs a "
+                    "box: you lie on top of it")},
+             {"station", trKey("Station"), 0, 0, 0, "",
+              trKey("what it serves as for who stands within 4 m, e.g. \"workbench\": recipes ask for it"), PropertyKind::Text},
+             {"look", trKey("Look"), 0, 0, 7, "", trKey("The built-in model (a custom model replaces it)"), PropertyKind::Choice,
+              true,
+              {{"crystal", trKey("Crystal on a base")},
+               {"floor", trKey("Wooden floor")},
+               {"wood_wall", trKey("Wooden wall")},
+               {"stone_wall", trKey("Stone wall")},
+               {"door", trKey("Door")},
+               {"palisade", trKey("Palisade")},
+               {"workbench", trKey("Workbench")},
+               {"bed", trKey("Bed")}}},
              {"size", trKey("Size"), 1.0, 0.2, 10.0, "", trKey("Factor on the model"), PropertyKind::Number, true},
              {"glow_color", trKey("Glow color"), 0x6FD3FF, 0, 0xFFFFFF, "",
               trKey("Crystal of the built-in model (it turns red when badly damaged)"), PropertyKind::Color, true},
              {"model", trKey("Model"), 0, 0, 0, "",
-              trKey("custom model instead of the crystal on its stone base: .glb from Blender in the folder \"models\" of the project"),
+              trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
     };
@@ -774,11 +844,20 @@ std::string Project::templatesText() const {
         const BaseTypeDef* type = findBaseType(t.base);
         for (const TemplateProperty& p : t.properties) {
             PropertyKind kind = PropertyKind::Number; // colors of the base type as "#RRGGBB", models as text
+            const char*  option = nullptr;           // a choice: the key of the option
             if (type)
                 for (const PropertyDef& def : type->properties)
-                    if (p.name == def.key) kind = def.kind;
+                    if (p.name == def.key) {
+                        kind = def.kind;
+                        if (kind == PropertyKind::Choice && p.value >= 0 && (size_t)p.value < def.options.size())
+                            option = def.options[(size_t)p.value].key;
+                    }
             if (propertyHasText(kind)) {
                 if (!p.text.empty()) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
+                continue;
+            }
+            if (kind == PropertyKind::Choice && option) {
+                text += std::format("property {} {}\n", quoteText(p.name), option);
                 continue;
             }
             text += std::format("property {} {}\n", quoteText(p.name),
@@ -803,7 +882,7 @@ static std::string projectFileText(const Project& p) {
     if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
-    projectText += "# What the match still takes from inside the engine (beds gathering building crafting)\n";
+    projectText += "# What the match still takes from inside the engine (gathering crafting)\n";
     projectText += p.features ? std::format("features {}\n", featuresText(p.features)) : std::string("features\n");
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
@@ -938,16 +1017,118 @@ std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate
             continue;
         }
         const float size = std::clamp((float)t.value("size", 1.0), 0.2f, 10.0f);
-        defs.push_back({.name = t.name,
-                        .structure = true,
-                        .health = (int)std::clamp(t.value("health", basic.health), 0.0, 60000.0),
-                        .radius = std::clamp((float)t.value("body_radius", basic.radius), 0.2f, 20.0f),
-                        .height = std::clamp((float)t.value("height", basic.height), 0.5f, 40.0f),
-                        .scale = size,
-                        .glow = (uint32_t)std::clamp(t.value("glow_color", basic.glow), 0.0, 16777215.0),
-                        .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()});
+        auto metres = [&](const char* key) { return std::clamp((float)t.value(key, 0.0), 0.0f, 20.0f); };
+        StructureDef def{.name = t.name,
+                         .structure = true,
+                         .health = (int)std::clamp(t.value("health", basic.health), 0.0, 60000.0),
+                         .radius = std::clamp((float)t.value("body_radius", basic.radius), 0.2f, 20.0f),
+                         .height = std::clamp((float)t.value("height", basic.height), 0.5f, 40.0f),
+                         .scale = size,
+                         .glow = (uint32_t)std::clamp(t.value("glow_color", basic.glow), 0.0, 16777215.0),
+                         .look = (StructureLook)std::clamp((int)t.value("look", 0.0), 0, kStructureLooks - 1),
+                         .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()};
+        def.grid = (StructureGrid)std::clamp((int)t.value("grid", 0.0), 0, 2);
+        def.boxWidth = metres("box_width");
+        def.boxDepth = metres("box_depth");
+        def.boxHeight = metres("box_height");
+        def.door = t.value("door", 0.0) != 0.0;
+        def.placeable = t.value("placeable", 0.0) != 0.0;
+        def.cost = parseCost(t.text("cost"));
+        def.limit = (int)std::clamp(t.value("limit", 0.0), 0.0, (double)kMaxStructures);
+        def.perPlayer = (int)std::clamp(t.value("per_player", 0.0), 0.0, 64.0);
+        def.spawn = t.value("spawn", 0.0) != 0.0;
+        def.rest = def.hasBox() ? std::clamp((float)t.value("rest", 0.0), 0.0f, 1000.0f) : 0.0f; // (you lie on its box)
+        def.station = t.text("station");
+        defs.push_back(std::move(def));
     }
     return defs;
+}
+
+std::array<Ingredient, 2> Project::parseCost(std::string_view text, std::string* problem) {
+    // "Wood 4, Stone 3": names of items as displayed in English (the logic names them the same way), each with a count
+    std::array<Ingredient, 2> cost{};
+    const auto items = itemNames();
+    size_t used = 0;
+    while (!text.empty()) {
+        const size_t comma = text.find(',');
+        std::string_view part = text.substr(0, comma);
+        text = comma == std::string_view::npos ? std::string_view() : text.substr(comma + 1);
+        while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+        while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+        if (part.empty()) continue;
+        const size_t space = part.rfind(' ');
+        double count = 1;
+        std::string_view name = part;
+        if (space != std::string_view::npos && parseNumberText(part.substr(space + 1), count)) name = part.substr(0, space);
+        while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
+        const auto item = std::ranges::find_if(items, [&](const auto& entry) { return entry.first == name; });
+        if (item == items.end() || count < 1 || used >= cost.size()) {
+            if (problem)
+                *problem = item == items.end() ? std::format("the item \"{}\" does not exist", name)
+                           : count < 1         ? std::string("a count must be at least 1")
+                                               : std::string("at most two items");
+            continue;
+        }
+        cost[used++] = {(ItemId)item->second, (int)std::min(count, 9999.0)};
+    }
+    return cost;
+}
+
+AssetTemplate Project::structurePreset(std::string_view name, StructureLook look) {
+    AssetTemplate t{.name = std::string(name), .base = "structure"};
+    t.fillDefaults();
+    t.set("look", (double)look);
+    auto box = [&](StructureGrid grid, double width, double depth, double height) {
+        t.set("grid", (double)grid);
+        t.set("box_width", width);
+        t.set("box_depth", depth);
+        t.set("box_height", height);
+    };
+    auto built = [&](double health, double radius, double barHeight, std::string_view cost) {
+        t.set("health", health);
+        t.set("body_radius", radius);
+        t.set("height", barHeight);
+        t.set("placeable", 1);
+        t.setText("cost", cost);
+    };
+    switch (look) {
+    case StructureLook::Crystal: break; // (the defaults: a thing with 100 health that stands free)
+    case StructureLook::Floor:
+        built(0, 1.0, 0.5, "Wood 2");
+        box(StructureGrid::Cell, 0, 0, 0);
+        break;
+    case StructureLook::WoodWall:
+        built(150, 1.0, 2.9, "Wood 4");
+        box(StructureGrid::Edge, 2.0, 0.3, 2.6);
+        break;
+    case StructureLook::StoneWall:
+        built(400, 1.0, 2.9, "Stone 6");
+        box(StructureGrid::Edge, 2.0, 0.3, 2.6);
+        break;
+    case StructureLook::Door:
+        built(120, 1.0, 2.9, "Wood 4");
+        box(StructureGrid::Edge, 2.0, 0.3, 2.6);
+        t.set("door", 1);
+        break;
+    case StructureLook::Palisade:
+        built(100, 1.0, 2.2, "Wood 3");
+        box(StructureGrid::Cell, 1.6, 1.6, 1.7);
+        break;
+    case StructureLook::Workbench:
+        built(200, 1.0, 1.6, "Wood 6, Stone 3");
+        box(StructureGrid::Cell, 1.6, 0.8, 1.0);
+        t.set("limit", 4);
+        t.setText("station", "workbench");
+        break;
+    case StructureLook::Bed:
+        built(0, 0.8, 1.2, "");
+        box(StructureGrid::Free, 1.2, 2.3, 0.55);
+        t.set("per_player", 1);
+        t.set("spawn", 1);
+        t.set("rest", 10);
+        break;
+    }
+    return t;
 }
 
 std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> templates) {

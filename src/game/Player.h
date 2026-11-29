@@ -50,7 +50,7 @@ public:
     // Dead: no more movement (the server ignores the keys then too)
     void setFrozen(bool frozen) { frozen_ = frozen; }
     // Obstacles for the next simulation steps (other figures, lying trunks); also apply when reconciling
-    // furniture: beds; felled: Forest::felledFlags (applies until the next call – set anew every frame)
+    // furniture: structures that stand free; felled: Forest::felledFlags (applies until the next call – set anew every frame)
     void setObstacles(std::vector<Vec3> players, std::vector<LogCollider> logs, std::vector<BoxCollider> boxes = {},
                       std::vector<TurnedBox> furniture = {}, std::span<const uint8_t> felled = {},
                       std::span<const ShapeCollider> shapes = {}, std::span<const RoadSegment> roads = {}) {
@@ -59,8 +59,8 @@ public:
         obstacleFelled_ = felled;
         obstaclePlayers_ = std::move(players);
         obstacleLogs_ = std::move(logs);
-        obstacleBoxes_ = std::move(boxes);         // building pieces (defense)
-        obstacleFurniture_ = std::move(furniture); // beds (defense)
+        obstacleBoxes_ = std::move(boxes);         // structures in the grid, blocks
+        obstacleFurniture_ = std::move(furniture); // structures that stand free
     }
     // Other vehicles (movement Drive) where they are on the server now – like setObstacles, anew every frame
     void setVehicles(std::vector<VehicleBody> vehicles) { obstacleVehicles_ = std::move(vehicles); }
