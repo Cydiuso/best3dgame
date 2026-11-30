@@ -256,36 +256,11 @@ void Editor::fitWindowToPage() {
         if (!editorMaximized_ && !testRun) editorSize_[0] = window_->clientWidth(), editorSize_[1] = window_->clientHeight();
         resizeToLauncher();
     } else {
-        window_->resize(testRun ? 1600 : editorSize_[0], testRun ? 900 : editorSize_[1], !testRun && editorMaximized_);
+        // First the editor's size, then maximized: otherwise "restore" would give back the small window of the selection
+        window_->resize(testRun ? 1600 : editorSize_[0], testRun ? 900 : editorSize_[1], false);
+        if (!testRun && editorMaximized_) window_->resize(editorSize_[0], editorSize_[1], true);
     }
     launcherShown_ = launcher;
-}
-
-// A window manager may give the new window another size once it is shown: the KWin script "Remember Window Positions"
-// gives it the one it had when it was last closed – the editor's, often maximized, for the small project selection, or
-// the selection's for the editor – and tries that again a second later. In the first seconds the window takes back
-// what it asked for (a few times at most: no endless fight with the window manager). Called when the size changed
-void Editor::keepStartSize() {
-    if (startSizeKept_ >= 6 || time_ > 3.0 || options_.maxFrames > 0 || window_->isMinimized()) return;
-    const float scale = window_->displayScale() * (float)uiScalePercent_ / 100.0f;
-    const bool maximized = !launcherShown_ && editorMaximized_;
-    const float width = launcherShown_ ? kLauncherW * scale : (float)editorSize_[0];
-    const float height = launcherShown_ ? kLauncherH * scale : (float)editorSize_[1];
-    const int w = window_->clientWidth(), h = window_->clientHeight();
-    // (KWin may also make a maximized window smaller while it keeps counting as maximized)
-    const bool shrunk = maximized && window_->isMaximized() && (w < startMaxSize_[0] - 2 || h < startMaxSize_[1] - 2);
-    if (window_->isMaximized()) {
-        startMaxSize_[0] = std::max(startMaxSize_[0], w);
-        startMaxSize_[1] = std::max(startMaxSize_[1], h);
-    }
-    const bool wrong = shrunk || window_->isMaximized() != maximized ||
-                       (!maximized && (std::abs((float)w - width) > 2.0f || std::abs((float)h - height) > 2.0f));
-    if (!wrong) return;
-    ++startSizeKept_;
-    logInfo("Editor: the window manager gave the window {} x {}{}, taking back what it asked for", w, h,
-            window_->isMaximized() ? " (maximized)" : "");
-    if (launcherShown_) resizeToLauncher();
-    else window_->resize(editorSize_[0], editorSize_[1], maximized && !shrunk); // (shrunk: out of it, maximized next)
 }
 
 void Editor::resizeToLauncher() {

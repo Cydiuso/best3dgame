@@ -1469,10 +1469,7 @@ int Editor::run(const EditorOptions& options) {
             clock.tick();
             continue;
         }
-        if (window_->consumeResized()) {
-            renderer_.onWindowResized();
-            keepStartSize();
-        }
+        if (window_->consumeResized()) renderer_.onWindowResized();
         if (!testRun) { // (the window may move to another display)
             const float scale = window_->displayScale();
             if (scale != displayScale_)
