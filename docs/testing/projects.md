@@ -1,0 +1,211 @@
+# Testing projects
+
+Projects in the editor and in the game: visual logic, templates, settings of a world, an empty project, items/recipes/
+gathering spots, structures, the look of enemies, guards, a map in the project. Editor basics: [editor.md](editor.md).
+
+```sh
+B=build/linux-Release
+```
+
+Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
+(loads it; a name without a project begins as a copy of the example "Verteidigung" – that is what the recipes below
+build on; an empty project: `new-project NAME`). Script steps: `workspace scene|project|logic|templates`
+(opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
+POSITION` (the active tab to this place; 1 = right after the project), `detach-tab` (the active rune tab into a window
+of its own; a test run with `--screenshot F` also writes its picture as `F.window.bmp`, the output names "Tab window:
+RUNE"), `dock-tab` (the first tab window back into the main window), `tab-menu` (the right click menu of the active
+tab), `project
+NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
+rune GameMode of the example from 143),
+`value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
+e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
+nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `select-nodes NO [NO ...]`, `copy-nodes`, `cut-nodes`, `duplicate-nodes`,
+`delete-nodes` (the selected ones), `paste-nodes X Y` (also into the rune of another tab), comments: `comment X Y W H
+[TEXT]`, `comment-around [TEXT]` (around the selected nodes), `select-comment NO`, `comment-color NO 0..8`,
+`delete-comment NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
+the scene": the map opens, a click on a volume sets the pin) and `volume-pick-name NAME` (as that click on this volume),
+`drop-open ID` opens the drop-down list of a field shown (as a click on it; ids: `parent`, `template`, `figure`, `scene rune`, `name LABEL` for a choice of names such as `name Character` or `name Scene`, `name node N LABEL` for a value of node N, `option TEMPLATE KEY` and `model TEMPLATE` in a template tab), for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
+(create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
+every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
+(asset browser: this folder), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
+NAME`; characters and cameras (rules/PlayStyle.h): `character-rune PATH` / `camera-rune PATH` (create if new, open its
+tab), `style PATH LINE` (a line as in the rune file: `style Lauf movement side`, `style Lauf figure sprout`, `style Lauf
+rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
+`project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY [KEY2 [PAD]]` (an action of a
+character with its standard keys: key, alternative key, gamepad button – names as in core/InputCode.cpp, e.g. `q`,
+`space`, `mouse-right`, `pad-rb`, `-` = none), `style-graph 0|1` (the tab of a character shows
+its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
+`project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
+`property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
+live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
+gather; in a template tab: open its tab),
+`property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
+reach, attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; structure:
+health, body_radius, height, grid free|cell|edge, box_width, box_depth, box_height, door 0|1, placeable 0|1, cost
+"Wood 4, Stone 3", limit, per_player, spawn 0|1, rest, station, look crystal|floor|wood_wall|stone_wall|door|palisade|
+workbench|bed, size, glow_color, model; `property T look wood_wall preset` also fills in the values that fit the look,
+as the button below the preview; item: look cap|helmet|hat|necklace|tunic|armor|gloves|trousers|plated_trousers|
+shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets, color, accent_color, surface
+cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
+chops 0|1, mine, light 0|1, from_trees 0|1, description; recipe: result, count, needs "Holz 3, Stein 2", station;
+gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
+none|scattered|under_trees|rocky|veins, density; the displayed English
+name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` = valley from
+seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
+`rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
+tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
+Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection) – delete test
+projects afterwards. Scenes belong to their project
+(projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
+example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
+shared folder userDataDir()/scenes, as a built-in example or in any project folder.
+```sh
+$B/best3dgame_editor --workspace logic --frames 60 --novsync --script 'project Probe; template Brocken; property Brocken \
+  health 200; value 18 template Brocken; value 36 template Brocken; value 26 b 5; save-project' --screenshot /tmp/l.bmp
+$B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1 --frames 600 --novsync  # "5 Brocken ... health 200"
+```
+The server names the project, its building blocks and the size of the program when loading, on errors in a graph every
+error (that rune does not run, the rest of the project does; every player who joins reads it in the chat) and when
+ending "Logic: N events, M instructions, x ms in total". Admin commands `logic` (project, map, phases, features,
+problems, settings, variables, effort) and `variable NAME VALUE`.
+
+Settings of a world (what whoever creates one chooses for its matches – the engine brings none, a project defines
+them: page "Project" of the editor, section "Settings of a world"; project.txt `setting NAME STANDARD "TEXT = NUMBER,
+..."`, at most 8 with at most 8 options each): script steps `setting NAME "Easy = 0.75, Normal = 1" [STANDARD]`
+(create or change; an option without "=" is a number that is its own text), `rename-setting NAME NEW_NAME` (the nodes
+follow), `delete-setting NAME`, `project-scroll UNITS` (the page Project scrolled down, to look at the section). The
+rules read them with the node "Setting of the world" (`node match.setting X Y`, `value NO setting NAME`; a name the
+project lacks is an error of the rune). The game shows the settings of the chosen project on the page "New world"
+(more than fit beside game mode, project and area: the button "Settings of the match (N) ..." shows them in place of
+the landscape), `--setting NAME=NUMBER` sets one for test worlds and for `best3dgame_server` (any number, also one
+that is no option); the world keeps them in world.txt (`setting:NAME=NUMBER`). Server: "Settings of the world: Runden
+= 10 (10 Runden), ...", API `setting` (all with their options) and `setting NAME NUMBER` (changes and saves it; the
+rules read it when they ask next, the example at the start of a match: `restart`). Older things are taken over: a
+rune with the nodes "match.setting_rounds", "_difficulty", "_prepare" asks for the settings "Rounds", "Difficulty",
+"Preparation time", which its project gets when loaded; a world with the levels rounds/difficulty/prepare in its
+world.txt keeps what they meant if the project has a setting with exactly the values of then. Test of a rule that
+makes guards stronger: "Enemy appears" -> "Set strength of the enemy" with the value of a setting.
+```sh
+$B/best3dgame --world /tmp/s --defense --setting Runden=5 --setting Schwierigkeit=1.6 --ready --frames 400 --novsync
+$B/best3dgame_editor --workspace project --frames 160 --novsync --script 'project Probe; setting Leben \
+  "1 Leben = 1, 3 Leben = 3" 3; node match.setting 100 3000; value 198 setting Leben; project-scroll 400; save-project' \
+  --screenshot /tmp/p.bmp
+$B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Schwierigkeit" --screenshot /tmp/n.bmp
+```
+
+An empty project (no templates: no items, nothing to gather, craft or build; test that a project stands on its own):
+the editor's `new-project NAME` writes it; played, the picture shows only health, bag and minimap, the server names
+"0 templates (0 items, 0 recipes, 0 kinds of gathering spots)", and
+enemies (`B3DAI 1 spawn 2 0 12`, then `monsters`) guard the place they appear at. A project that is missing or has a
+rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
+```sh
+XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
+XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --defense --project Leer --frames 300 --time 13 --screenshot /tmp/leer.bmp
+```
+
+Items, recipes and gathering spots (templates of the base types "item", "recipe", "gather"; the example "Verteidigung"
+has 16 items, 12 recipes and 4 kinds of spots): an item says where it is worn and how it looks (`look`), its values,
+what it can do in the hand (`chops`, `mine`, `light`), whether it is a resource in the pouch (`resource`, the first
+six) and whether felling trees gives it (`from_trees`); its number in a match is its place among the item templates,
+save states name items by their names. A recipe names its result, what it needs ("Holz 3, Stein 2") and the station
+(a structure nearby whose template has that `station`; empty = by hand); the list in the character window shows the
+recipes in template order. A gathering spot says its look, the item and the amount per pick or blow, whether it is
+mined (`mined`, `hits`), `regrow` and where the valley from the seed has them (`spread`; on a map `place gather X Z
+TEMPLATE`). The server names "N templates (I items, R recipes, G kinds of gathering spots)" and "Match: N gathering
+spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: Holz 43, Stein 48, ...". Test: `--gather`,
+`--debug-defense 4`, `--craft N` ("Crafting Rezept: Steinaxt"; the server "... crafted Steinaxt"), server API
+`player 0` (bag and resources by name), `logic` (items, recipes, gathering_kinds, gathering_spots), `resources -1`,
+`give PLAYER_ID ITEM_ID COUNT`. Older things are taken over: a project that named the features gathering or crafting
+gets the templates the engine used to bring (English names), a scene with "gather.*" objects loads them with the
+template "look:KEY", a player's save state with item numbers becomes the items of the project that look like the
+standard items of then. Free play (a world without --defense) keeps the standard items of the engine.
+```sh
+$B/best3dgame --world /tmp/c --defense --frames 400 --novsync --debug-defense 4 --craft 0 --place Holzwand --pos 10 -55
+$B/best3dgame_editor --workspace templates --frames 320 --novsync --script 'project Probe; template Splitter item; \
+  property Splitter look nuggets; property Splitter resource 1; template Splitterader gather; property Splitterader \
+  look ore_vein; property Splitterader item Splitter; property Splitterader mined 1; property Splitterader spread rocky; \
+  template SplitterRezept recipe; property SplitterRezept result Splitter; property SplitterRezept needs "Stein 1"; \
+  save-project' --screenshot /tmp/t.bmp
+```
+
+Structures (rules/Structure.h: what stands in a match – what the rules place, what a map brings, what players build,
+what enemies get the order to attack; the nexus, the walls and the beds of "Verteidigung" are structures): a template
+of the base type "structure" (`template Turm structure`; the template tab shows it in the preview) says everything –
+health (0 = cannot be hurt), foot radius, height of its health bar; `grid` free | cell | edge (free: anywhere, any
+direction; in the 2 m grid on a cell or an edge between two, quarter turns); its collision box (box_width, box_depth,
+box_height; in the grid it stops everyone and the paths of the enemies know it, free it only stops players, who can
+stand on it; `door`: players walk through); `placeable` (players place it in the build mode: G, Tab chooses among
+these templates in their order, R turns, left click places, right click tears down – half the cost back) with `cost`
+("Wood 4, Stone 3": English item names, at most two), `limit` (per match) and `per_player` (then it belongs to who
+placed it, only they tear it down, one more replaces their oldest); `spawn` (its owner starts next to it) and `rest`
+(health per second lying in it, the key "Use"); `station` ("workbench": the recipes that need one work within 4 m);
+the look: `look` = a built-in model (crystal, floor, wood_wall, stone_wall, door, palisade, workbench, bed) or a .glb,
+size, glow_color. `property T look bed preset` (the button "Use the values that fit this look") fills in what such a
+thing usually is. On a map `place structure X Z TEMPLATE` (the rules know it by the name of the object; one of a
+template in the grid snaps into it), in the rules the nodes "Place structure" / "Remove structure" / "Health of the
+structure" / "Set health of the structure" / "Place of the structure" / "Let the player place a structure" (as if
+they built it: in front of them, paid, with the limits) / "Structures of the player", the events "Structure is hit" /
+"Structure is destroyed" / "Player places a structure" / "Player tears down a structure", the order "Order: attack a
+structure" (give it in "Enemy appears"; its pin "Guard" tells the enemies the map placed), "All players to where they
+start" and "Start place" / "Set start place". Enemies strike what stands in their way in the grid (one and a half
+times their damage); a new match keeps what players built, takes away what the rules placed and puts back what the
+map placed. Server API: `structures [TEMPLATE]` (those that stand free or have a name, per template how many; with a
+template the first 40 of it: id, name, template, place, health, owner, built, attackers), `structure place TEMPLATE X
+Z [NAME] | build PLAYER_ID TEMPLATE | health NAME N | remove NAME|#ID | start X Z`, `order ENEMY_ID attack NAME`,
+`player ID` ("start", "structures", "lying"). The server names "Structure "Nexus" (Nexus) placed at ...", "NAME placed
+a Bett at ..." and at the start every named structure with its health and how many players built; a save state from
+before structures (defense.txt with nexusX/nexusHealth and bedN lines, buildings.txt) becomes structures of the
+templates of the project: "Nexus", and the first with the look of each bed and building piece. Older scenes with
+"piece.*" objects load as structures with the template "look:KEY" (the first template of the project with that look);
+an older project that named the features beds or building gets templates "Bed", "Wooden wall" ... Test (the example,
+on a server): `spawn 3 0 14` in the attack puts three enemies in front of player 0, `monsters` names the order
+"attack", `structures` the falling health; `structure health Nexus 4` and the next blow ends the match ("Phase:
+Verloren"), `restart` places it anew; `structure build 0 Bett` then `player 0`.
+```sh
+$B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'project Turmprobe; template Turm structure;   property Turm health 250; property Turm glow_color #FFB040; property Turm size 1.5; save-project' --screenshot /tmp/t.bmp
+$B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place village 90 0; save; workspace logic; map Testkarte; save-project'
+$B/best3dgame --world /tmp/t --defense --project Turmprobe --frames 400 --novsync --pos 8 16 --view -20 -8  # "2 structures placed from the map"
+$B/best3dgame --world /tmp/b --defense --frames 300 --novsync --debug-defense 4 --place Werkbank --pos 10 -55  # "Placing Werkbank at ..."
+```
+
+Look of the enemies (template: size, width, antlers, colors, custom model): `--workspace templates` shows the preview of
+the selected template on the right (real renderer, studio) – image with `--screenshot`. A test model is written by
+`python tools/test_model.py FOLDER/best3dgame/projects/NAME/models/golem.glb` (golem made of boxes, 8 KB). In the game
+the output at the end names every enemy with the name of its template; the server "Content for the clients: N
+templates, M models"; a client without the files loads the model from the server (folder cache/models).
+```sh
+$B/best3dgame_editor --workspace templates --frames 160 --novsync --script 'project Probe; template Brocken; property \
+  Brocken size 1.6; property Brocken body_color #2B2B30; property Brocken antlers 0; template Golem; property \
+  Golem model golem.glb; value 18 template Golem; value 36 template Golem; save-project' --screenshot /tmp/v.bmp
+$B/best3dgame --world /tmp/w --defense --project Probe --debug-defense 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
+  --time 13 --screenshot /tmp/g.bmp   # 6 brings the village to 40 m: the enemies walk through the picture
+```
+
+Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with
+`project NAME`; `browse Templates` shows the cards of the templates in the asset browser), scene as the map of the
+project. The server names "Defense: N guards placed from the map (M defeated)", the output of the game at the end every
+guard with health and spot ("0 enemies left": they do not count towards the wave). Combat: stand next to the guard and
+`--attack`; defeated ones stand in defense.txt (`guardsDefeated=`). Server API: `guards` (list), `guards reset`,
+`monsters` names "guard".
+```sh
+$B/best3dgame_editor --new custom --frames 400 --novsync --cam 0 18 34 0 -24 --script 'project Wacht; template Brocken; \
+  property Brocken health 120; place structure 0 0 Nexus; place spawn 4 4; place village 90 0; place enemy 14 -6 Brocken; \
+  browse Templates; select 4; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/w.bmp
+$B/best3dgame --world /tmp/w --defense --project Wacht --frames 5000 --novsync --pos 9 -5 --view 100 0 --attack \
+  --screenshot /tmp/k.bmp   # "... defeated a Brocken"; without --attack and further away the guard stays put
+```
+
+Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
+a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, structures", "Content for
+the clients: ... KB" and "N structures placed from the map"; the client "Map ... loaded from the server (KB in s)" – it does
+not need the files (test: a client with another data folder). Under Windows `LOCALAPPDATA=FOLDER` replaces the
+XDG_DATA_HOME of the examples (only set it for the game, server and editor, not for the whole shell – otherwise other
+programs set themselves up there too).
+```sh
+XDG_DATA_HOME=/tmp/k $B/best3dgame_editor --new custom --frames 1000 --novsync --script "sculpt raise 40 -40 25 6; \
+  place structure 0 0 Nexus; place spawn 6 6; place village 90 0; place village -90 20; place tree.oak -8 -4; \
+  project Arena; place gather 10 4 Fels; place structure 5 0 Holzwand; save; workspace logic; map Testkarte; save-project"
+XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --defense --project Arena --debug-defense 1 --frames 900 --novsync
+XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
+XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
+```

@@ -573,4 +573,5 @@ src/server/     dedicated server and saving of the worlds
 shaders/        GLSL shaders (compiled into the program)
 ```
 
-More details on the architecture and on the rules for changes are in [CLAUDE.md](CLAUDE.md).
+More details on the architecture are in [docs/architecture.md](docs/architecture.md), the rules for changes and how to
+test them in [CLAUDE.md](CLAUDE.md) and [docs/testing](docs/testing).

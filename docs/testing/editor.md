@@ -1,0 +1,67 @@
+# Testing the editor
+
+The test mode of best3dgame_editor and its script steps (`--script`). Projects, runes and templates in the editor:
+[projects.md](projects.md).
+
+```sh
+B=build/linux-Release
+```
+
+Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
+(`--frames 30 --screenshot F` shows it); --new custom|seed creates a scene, --scene NAME opens one, --project NAME /
+--workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
+--script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
+parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
+color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
+tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it was copied); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; group; duplicate; delete;
+box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
+steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
+corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
+0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its
+gizmo M m outwards); `road ID WIDTH CLOSED` and `road-point ID` (width and loop of a road, "Add point" at it);
+gizmo move|rotate|scale; snap 0|1 [METRES [DEGREES]] (the setting of the strip above the scene); `place` lands on the top object at that spot (like a click from above);
+panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
+editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
+otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
+`play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor) – two-players starts best3dgame_server on port 8191 with
+`--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
+editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
+(`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
+"Light", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
+"Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
+assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project|favorites` chooses the
+tab, `asset-favorite PATH` adds a card to the favorites or removes it, `asset-favorites [recent]` shows them (or what was
+used last).
+Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
+the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
+with spaces in quotes),
+`asset-template FOLDER|- [BASE_TYPE]`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
+folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
+template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
+all|scenes|runes|templates|prefabs|models`, and to
+look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the
+resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
+the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
+(a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
+(project selection; a test run without a script starts there, in its small window 1080 x 680),
+`new-project NAME [empty|defense|side|runes|race]` (without: empty) and `open-project NAME` (as on that page),
+`project-search TEXT`, `project-menu NAME` (the right click menu of a card), `project-picture NAME FILE|-` (as an image
+file dropped onto its card; `-` removes its own picture), `project-picture view` (in a project: the view of the scene
+becomes its picture), `projects-folder PATH|-` (the folder of the projects; `-` = the standard one), `scenes` (list of the scenes),
+`save-all` (button "Save": scene and project), `wait N` (N steps in which nothing happens, 3 frames each – e.g. after
+`play-mode editor; play` until the match runs: `wait 100; rune GameMode` then shows what ran), `size NAME UNITS` (size of an area: scene-left, scene-right,
+scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),
+`theme KEY`,
+`menu` (open the menu of the title bar), `options` (open the options), `ui-scale PERCENT` (50..200), `font-size PERCENT`
+(80..125), `graphics NAME LEVEL` (shadows, antialiasing, render-scale, reflections, clouds, light-shafts, bloom,
+occlusion). Check new editor pages also with `ui-scale 150; font-size 125`. The interface of the editor has a fixed
+size (one unit = one pixel at 100 %, times the scale of the display; test runs: 1) – a test window of 1600 x 900 or
+larger shows the areas small, crop the screenshot instead of shrinking it.
+Colors: `--theme graphite|slate|light|bronze` (test runs use graphite) – check new editor pages in a dark and in the
+light theme, never use fixed colors there (editor/ui/EditorTheme.h, `th()`). Frames and script steps of a test run count from the
+moment the thumbnails are done (a new data folder renders them first).
+```sh
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --cam 0 22 45 0 -20 \
+  --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
+XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
+```
