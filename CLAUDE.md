@@ -291,7 +291,7 @@ nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this tex
 [TEXT]`, `comment-around [TEXT]` (around the selected nodes), `select-comment NO`, `comment-color NO 0..8`,
 `delete-comment NO`, `volume-list NO` (opens the list of the volumes of the map at the pin "Volume"), `volume-pick NO` (its entry "Pick in
 the scene": the map opens, a click on a volume sets the pin) and `volume-pick-name NAME` (as that click on this volume),
-for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
+`drop-open ID` opens the drop-down list of a field shown (as a click on it; ids: `parent`, `template`, `figure`, `scene rune`, `name LABEL` for a choice of names such as `name Character` or `name Scene`, `name node N LABEL` for a value of node N, `option TEMPLATE KEY` and `model TEMPLATE` in a template tab), for any open drop-down list `drop-search TEXT`, `drop-pick TEXT` (label or value of an entry), `drop-close`, runes: `rune PATH`
 (create if new and open it in its tab; nodes, values and links then go into it), `project-rune PATH 0|1` (runs in
 every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (rune of the open scene), `delete-rune PATH`, `rune-browse [FOLDER]`
 (asset browser: this folder), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
@@ -1353,7 +1353,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                everything (updateDropList first in the frame, drawDropList last, also in tab windows), check mark at the
                value that applies, a search field on top, keys, wheel; entries marked as an action (with an icon)
                stand above the values, then "Recently used" (the last 3 values chosen in lists of the same usedKey –
-               the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons. The pin "Volume" of the
+               the volumes: per project –, saved in panels.txt as "used KEY<tab>VALUE"). Use it for new choices instead of rows of buttons; Editor::dropRow is the same as a framed row with its label like Ui::choice – every choice among names (runes, templates, objects, model files, the options of a property, figures; Editor::pickName) is one, the arrows of Ui::choice stay for a few fixed levels (brush, movement, view, kind of a phase, options of the editor). The pin "Volume" of the
                logic uses it (EditorRunes.cpp) with the action "Pick in the scene" (opens the map, the volume under
                the mouse glows, a click sets the pin and the rune tab comes back).
                Context menus and renaming in place (ui/EditorPopup.cpp): openPopup(items) at the mouse (PopupItem: label,

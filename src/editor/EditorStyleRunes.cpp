@@ -37,7 +37,7 @@ Icon Editor::runeIcon(RuneKind kind) {
 bool Editor::runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,
                         float w) {
     const std::string before = value;
-    pickName(label, value, project_.runesOfKind(kind), empty, x, y, w);
+    pickName(label, value, project_.runesOfKind(kind), empty, x, y, w, {}, "runes " + project_.name, runeIcon(kind));
     return value != before;
 }
 
@@ -142,12 +142,18 @@ void Editor::drawStyleWorkspace() {
                              "The view follows the vehicle; a camera from behind fits.")
                         : tr("Walking, sprinting, jumping and swimming freely in 3D; the mouse turns the view."));
         heading(x0, y, tr("Figure"));
-        const auto at = std::ranges::find(kFigureChoices, c.figure);
-        const int index = at == std::end(kFigureChoices) ? 0 : (int)(at - std::begin(kFigureChoices));
-        const std::string modelName = isKart(c.figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(c.figure)).name))
-                                                       : std::string(tr(figureName(c.figure)));
-        if (const int step = ui_->choice(tr("Model"), modelName, x0, y, colW, rowH, index, (int)std::size(kFigureChoices))) {
-            c.figure = kFigureChoices[std::clamp(index + step, 0, (int)std::size(kFigureChoices) - 1)];
+        auto modelName = [](uint8_t figure) {
+            return isKart(figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(figure)).name))
+                                  : std::string(tr(figureName(figure)));
+        };
+        std::vector<DropItem> figures;
+        for (const uint8_t figure : kFigureChoices)
+            figures.push_back({.value = std::to_string(figure), .label = modelName(figure)});
+        std::string chosen;
+        if (dropRow("figure", tr("Model"), modelName(c.figure), std::to_string(c.figure), std::move(figures), x0, y, colW,
+                    rowH, chosen) &&
+            chosen != std::to_string(c.figure)) {
+            c.figure = (uint8_t)std::stoi(chosen);
             projectChanged();
         }
         y += rowH + rowGap;

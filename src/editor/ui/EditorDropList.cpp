@@ -172,6 +172,27 @@ bool Editor::dropField(const std::string& id, std::string_view shown, const std:
     return false;
 }
 
+bool Editor::dropRow(const std::string& id, std::string_view label, std::string_view shown, const std::string& current,
+                     std::vector<DropItem> items, float x, float y, float w, float h, std::string& chosen, bool problem,
+                     std::string_view empty, std::string_view usedKey) {
+    const float S = s(), line = std::max(1.0f, std::round(S));
+    // The field takes what the label leaves, between half and two thirds of the row (a longer label is shortened)
+    const float labelW = Overlay::textWidth(label, S);
+    const float fieldW = std::round(std::clamp(w - labelW - 24 * S, w * 0.5f, w * 0.66f));
+    const float labelPart = w - fieldW;
+    const Input& in = window_->input();
+    const bool hot = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + labelPart && in.mouseY() >= y &&
+                     in.mouseY() < y + h;
+    // A click on the label opens the list too (the whole row is the target, as with the other rows)
+    if (hot && in.wasMouseClicked() && !dropOpen(id)) openDropList(id);
+    overlay_->rect(x, y, labelPart, h, th().ui.field);
+    if (hot) overlay_->rect(x, y, labelPart, h, th().hover);
+    overlay_->outline(x, y, labelPart + line, h, line, th().ui.fieldBorder);
+    overlay_->text(x + 12 * S, y + (h - Overlay::lineHeight(S)) * 0.5f, fitText(label, labelPart - 18 * S, S),
+                   hot || dropOpen(id) ? th().text : th().textDim, S);
+    return dropField(id, shown, current, std::move(items), x + labelPart, y, fieldW, h, chosen, problem, empty, usedKey);
+}
+
 // The keys on the first value that fits the search (after typing)
 void Editor::dropSearchChanged() {
     dropScroll_ = 0;
@@ -332,10 +353,12 @@ void Editor::drawDropList() {
 // Script steps (test runs) for the open list: drop-search TEXT (as typed), drop-pick TEXT (the entry with this label
 // or value; else the first containing it), drop-close
 bool Editor::runDropScript(const std::vector<std::string>& w) {
-    if (w[0] != "drop-search" && w[0] != "drop-pick" && w[0] != "drop-close") return false;
+    if (w[0] != "drop-open" && w[0] != "drop-search" && w[0] != "drop-pick" && w[0] != "drop-close") return false;
     std::string text;
     for (size_t i = 1; i < w.size(); ++i) text += (i > 1 ? " " : "") + w[i];
-    if (dropId_.empty()) {
+    if (w[0] == "drop-open") { // the list of the field with this id (e.g. "parent", "name Scene"), as a click on it
+        openDropList(text);
+    } else if (dropId_.empty()) {
         logInfo("Editor script: {} - no list is open", w[0]);
     } else if (w[0] == "drop-search") {
         dropSearch_ = text;

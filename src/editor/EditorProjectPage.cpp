@@ -15,30 +15,24 @@
 
 using namespace logic_ui;
 
-// Choice from a list of names (arrows); empty: first level "empty" with this text
+// Choice from a list of names (a drop-down row); empty: first entry "empty" with this text
 bool Editor::pickName(std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
-                      float x, float& y, float w) {
+                      float x, float& y, float w, std::string_view id, std::string_view usedKey, Icon icon, bool translate) {
     const float rowH = kRowH * s(), gap = 6 * s();
-    std::vector<std::string> options;
-    if (empty) options.emplace_back();
-    options.insert(options.end(), names.begin(), names.end());
-    if (options.empty()) return false;
-    const auto it = std::find(options.begin(), options.end(), value);
-    const int at = it == options.end() ? -1 : (int)(it - options.begin());
-    const std::string shown = at < 0 ? (value.empty() ? "?" : value + " ?") : value.empty() ? empty : value;
-    // Room for the longest name between the arrows, as far as the label leaves it (the usual share of the row cuts
-    // names off in a narrow inspector); the same for every level, so the arrows do not jump while switching
-    const float S = s();
-    float longest = Overlay::textWidth(shown, S, FontStyle::Bold);
-    for (const std::string& option : options)
-        longest = std::max(longest, Overlay::textWidth(option.empty() && empty ? std::string_view(empty) : option, S, FontStyle::Bold));
-    const float room = w - 26 * S - Overlay::textWidth(label, S) - 2 * ui_->choiceArrowWidth();
-    const float usual = std::clamp(w * 0.4f - 18 * S, 80 * S, 190 * S);
-    const float valueWidth = longest + 10 * S > usual ? std::max(std::min(longest + 10 * S, room), 50 * S) : 0;
-    const int step = ui_->choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size(), valueWidth);
+    std::vector<DropItem> items;
+    if (empty) items.push_back({.value = std::string(), .label = empty});
+    for (const std::string& name : names)
+        items.push_back({.value = name, .label = translate ? tr(name) : std::string(), .icon = icon});
+    if (items.empty()) return false;
+    const bool known = value.empty() ? empty != nullptr : std::ranges::find(names, value) != names.end();
+    const std::string name = translate ? tr(value) : value;
+    const std::string shown = !known ? (value.empty() ? std::string("?") : name + " ?") : value.empty() ? std::string(empty) : name;
+    std::string chosen;
+    const bool picked = dropRow(std::format("name {}", id.empty() ? label : id), label, shown, value, std::move(items), x,
+                                y, w, rowH, chosen, !known, {}, usedKey);
     y += rowH + gap;
-    if (step == 0) return false;
-    value = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
+    if (!picked || chosen == value) return false;
+    value = chosen;
     return true;
 }
 

@@ -935,23 +935,12 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         overlay_->text(x, y, text, th().accent, S, true, FontStyle::Bold);
         y += 22 * S;
     };
-    // Choice from a list of names (arrows); empty: first level "empty" with this text
+    // Choice from a list of names (a drop-down row) for a value of the selected node; empty: first entry with this text
     // translate: the names are English texts of the game (items) – shown translated, stored as they are
     auto pick = [&](std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
                     bool translate = false) {
-        std::vector<std::string> options;
-        if (empty) options.emplace_back();
-        options.insert(options.end(), names.begin(), names.end());
-        if (options.empty()) return false;
-        const auto it = std::find(options.begin(), options.end(), value);
-        const int at = it == options.end() ? -1 : (int)(it - options.begin());
-        const std::string name = translate ? tr(value) : value;
-        const std::string shown = at < 0 ? (value.empty() ? "?" : name + " ?") : value.empty() ? empty : name;
-        const int step = ui_->choice(label, shown, x, y, w, rowH, std::max(at, 0), (int)options.size());
-        y += rowH + gap;
-        if (step == 0) return false;
-        value = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
-        return true;
+        return pickName(label, value, names, empty, x, y, w, std::format("node {} {}", logicSelected_, label), {},
+                        Icon::Count, translate);
     };
 
     if (!graph.find(logicSelected_) && graph.findComment(commentSelected_)) {
@@ -1020,7 +1009,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                         if ((e.live || !e.rune.empty()) && std::ranges::find(names, e.name) == names.end()) names.push_back(e.name);
                 if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
                 const std::string before = value.text;
-                pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w);
+                pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w,
+                         std::format("node {} {}", node->id, pin.key));
                 if (value.text != before) projectChanged();
             } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
                 // Name of a volume of the map: chosen from the list instead of typed
@@ -1358,6 +1348,21 @@ void Editor::drawTemplatesWorkspace() {
             hintY = ry + rowH + 2 * S;
         }
     };
+    // One of the options of a property (a look, the grid ...): a drop-down row. Returns true when another was chosen
+    auto optionRow = [&](TemplateProperty& p, const PropertyDef& def, float rx, float ry, float rw) {
+        const int at = std::clamp((int)p.value, 0, (int)def.options.size() - 1);
+        std::vector<DropItem> options;
+        for (size_t k = 0; k < def.options.size(); ++k)
+            options.push_back({.value = std::to_string(k), .label = tr(def.options[k].name)});
+        std::string chosen;
+        if (!dropRow(std::format("option {} {}", t.name, def.key), tr(def.name), tr(def.options[(size_t)at].name),
+                     std::to_string(at), std::move(options), rx, ry, rw, rowH, chosen) ||
+            chosen == std::to_string(at))
+            return false;
+        p.value = std::clamp(std::stoi(chosen), 0, (int)def.options.size() - 1);
+        projectChanged();
+        return true;
+    };
     int removeProperty = -1;
     bool own = false;
     for (size_t i = 0; i < t.properties.size(); ++i) {
@@ -1379,12 +1384,7 @@ void Editor::drawTemplatesWorkspace() {
             }
         };
         if (def && def->kind == PropertyKind::Choice) { // one of its options
-            const int at = std::clamp((int)p.value, 0, (int)def->options.size() - 1);
-            if (const int step = ui_->choice(tr(def->name), tr(def->options[(size_t)at].name), x, y, fieldW, rowH, at,
-                                            (int)def->options.size())) {
-                p.value = std::clamp(at + step, 0, (int)def->options.size() - 1);
-                projectChanged();
-            }
+            optionRow(p, *def, x, y, fieldW);
             hover(y);
             y += rowH + gap;
             continue;
@@ -1481,16 +1481,18 @@ void Editor::drawTemplatesWorkspace() {
                             modelChoices_.push_back(name);
                     std::sort(modelChoices_.begin(), modelChoices_.end());
                 }
-                std::vector<std::string> options{std::string()};
-                options.insert(options.end(), modelChoices_.begin(), modelChoices_.end());
-                const auto it = std::find(options.begin(), options.end(), p.text);
-                const int at = it == options.end() ? -1 : (int)(it - options.begin());
                 // (without a file: the built-in model of the base type)
-                const std::string shown = !p.text.empty() ? (at < 0 ? p.text + " ?" : p.text)
-                                          : t.base == "structure" ? tr("(built-in)") : tr("Forest creature");
-                if (const int step = ui_->choice(tr("Model"), shown, lookX, ly, std::min(lookW, 330 * S), rowH, std::max(at, 0),
-                                                (int)options.size())) {
-                    p.text = options[(size_t)std::clamp(at + step, 0, (int)options.size() - 1)];
+                const std::string builtIn = t.base == "structure" ? tr("(built-in)") : tr("Forest creature");
+                std::vector<DropItem> options{{.value = std::string(), .label = builtIn}};
+                for (const std::string& file : modelChoices_)
+                    options.push_back({.value = file, .icon = kindIcon(AssetKind::ModelFile)});
+                const bool known = p.text.empty() || std::ranges::find(modelChoices_, p.text) != modelChoices_.end();
+                const std::string shown = p.text.empty() ? builtIn : known ? p.text : p.text + " ?";
+                std::string chosen;
+                if (dropRow(std::format("model {}", t.name), tr("Model"), shown, p.text, std::move(options), lookX, ly,
+                            std::min(lookW, 330 * S), rowH, chosen, !known) &&
+                    chosen != p.text) {
+                    p.text = chosen;
                     projectChanged();
                     reloadProjectModels();
                 }
@@ -1513,13 +1515,8 @@ void Editor::drawTemplatesWorkspace() {
             }
             if (def->kind == PropertyKind::Choice) {
                 // The built-in model, and a button that fills in what fits it: grid, box, cost ... (a wall, a bed)
-                const int at = std::clamp((int)p.value, 0, (int)def->options.size() - 1);
                 const float choiceW = std::min(lookW, 330 * S);
-                if (const int step = ui_->choice(tr(def->name), tr(def->options[(size_t)at].name), lookX, ly, choiceW, rowH, at,
-                                                (int)def->options.size())) {
-                    p.value = std::clamp(at + step, 0, (int)def->options.size() - 1);
-                    projectChanged();
-                }
+                optionRow(p, *def, lookX, ly, choiceW);
                 ly += rowH + gap;
                 if (std::string_view(def->key) == "look" && t.base == "structure") {
                     if (ui_->button(tr("Use the values that fit this look"), lookX, ly, choiceW, rowH)) {

@@ -565,9 +565,13 @@ private:
     float drawProjectRunesColumn(float x, float y, float w); // runes of the project, templates
     std::string runeToAdd_;                // choice "Add" in the list of the runes of the project
     float projectPageScroll_ = 0, projectPageHeight_ = 0; // the page scrolls when it is longer than the window
-    // Choice from a list of names (arrows) at y, which moves below it; empty: first level "empty" with this text
+    // Choice from a list of names (a drop-down row, dropRow) at y, which moves below it; empty: first entry "empty"
+    // with this text. id tells the row apart from others of the same label (default: the label); usedKey: see
+    // dropField; icon in front of every name; translate: the names are English texts of the game (items) – shown
+    // translated, stored as they are. Returns true when another name was chosen
     bool pickName(std::string_view label, std::string& value, const std::vector<std::string>& names, const char* empty,
-                  float x, float& y, float w);
+                  float x, float& y, float w, std::string_view id = {}, std::string_view usedKey = {},
+                  Icon icon = Icon::Count, bool translate = false);
 
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
     void loadProject(const std::string& name);
@@ -908,6 +912,11 @@ private:
     bool dropField(const std::string& id, std::string_view shown, const std::string& current, std::vector<DropItem> items,
                    float x, float y, float w, float h, std::string& chosen, bool problem = false, std::string_view empty = {},
                    std::string_view usedKey = {});
+    // A row as Ui::choice draws it – framed, the label on the left – whose value is a drop-down field on the right
+    // instead of the arrows: for choosing among names (runes, templates, objects, files, looks). Arguments as dropField
+    bool dropRow(const std::string& id, std::string_view label, std::string_view shown, const std::string& current,
+                 std::vector<DropItem> items, float x, float y, float w, float h, std::string& chosen, bool problem = false,
+                 std::string_view empty = {}, std::string_view usedKey = {});
     bool dropOpen(std::string_view id) const { return !dropId_.empty() && dropId_ == id; }
     void openDropList(const std::string& id) { dropRequest_ = id; } // opens with the next frame the field is drawn
     void updateDropList(); // first in the frame of its window

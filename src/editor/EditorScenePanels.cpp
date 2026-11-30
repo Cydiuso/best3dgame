@@ -340,18 +340,15 @@ void Editor::drawInspector() {
         y += 40 * S + gap;
         // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
         {
-            std::vector<std::string> runes{std::string()};
-            for (const std::string& path : project_.runesOfKind(RuneKind::Logic)) runes.push_back(path);
-            const auto at = std::ranges::find(runes, scene_->rune);
-            const int index = at == runes.end() ? 0 : (int)(at - runes.begin());
-            const std::string shown = scene_->rune.empty() ? tr("(none)") : at == runes.end() ? scene_->rune + " ?" : scene_->rune;
-            if (const int step = ui_->choice(tr("Rune"), shown, x, y, w, rowH, index, (int)runes.size()))
-                assignRune(runes[(size_t)std::clamp(index + step, 0, (int)runes.size() - 1)]);
-            y += rowH + gap;
-            if (!scene_->rune.empty() && at != runes.end() && ui_->button(tr("Open the rune"), x, y, w, rowH))
-                openRune(scene_->rune);
-            if (!scene_->rune.empty() && at != runes.end()) y += rowH + gap;
-            if (at == runes.end()) {
+            const std::vector<std::string> runes = project_.runesOfKind(RuneKind::Logic);
+            std::string rune = scene_->rune;
+            if (pickName(tr("Rune"), rune, runes, tr("(none)").c_str(), x, y, w, "scene rune", "runes " + project_.name,
+                         runeIcon(RuneKind::Logic)))
+                assignRune(rune);
+            const bool known = scene_->rune.empty() || std::ranges::find(runes, scene_->rune) != runes.end();
+            if (!scene_->rune.empty() && known && ui_->button(tr("Open the rune"), x, y, w, rowH)) openRune(scene_->rune);
+            if (!scene_->rune.empty() && known) y += rowH + gap;
+            if (!known) {
                 overlay_->text(x, y, fitText(tr("Not a rune of this project"), w, S * 0.9f), th().error, S * 0.9f);
                 y += 20 * S;
             }
@@ -410,10 +407,15 @@ void Editor::drawInspector() {
         const auto it = std::find(names.begin(), names.end(), e->templateName);
         const int at = it == names.end() ? -1 : (int)(it - names.begin());
         const std::string shown = at >= 0 ? e->templateName : e->templateName.empty() ? tr("(first)") : e->templateName + " ?";
-        const int step = ui_->choice(tr("Template"), shown, x, y, w, rowH, std::max(at, 0), std::max(1, (int)names.size()));
-        if (step != 0 && !names.empty()) {
+        std::vector<DropItem> items;
+        for (const std::string& n : names) items.push_back({.value = n, .icon = kindIcon(def->kind)});
+        std::string chosen;
+        if (dropRow("template", tr("Template"), shown, e->templateName, std::move(items), x, y, w, rowH, chosen,
+                    at < 0 && !e->templateName.empty(), tr("The project has no template of this kind yet."),
+                    "templates " + project_.name) &&
+            chosen != e->templateName) {
             const std::string before = e->templateName;
-            e->templateName = names[(size_t)std::clamp(std::max(at, 0) + (at < 0 ? 0 : step), 0, (int)names.size() - 1)];
+            e->templateName = chosen;
             // (an enemy is named like its template as long as it is not named separately; a structure keeps its name –
             // the rules know it by that)
             if (def->kind == AssetKind::Enemy && (e->name == before || e->name == tr("Enemy") || e->name == "Enemy"))
@@ -429,24 +431,28 @@ void Editor::drawInspector() {
 
     // Parent: all that are not itself or one of its children
     // (in tree order everything below an object follows it directly with a larger depth)
-    std::vector<uint32_t> parents{0};
+    // In the list they stand as in the tree, indented by their depth, each with the icon of its kind
+    std::vector<DropItem> parents{{.value = "0", .label = tr("(none)")}};
     std::vector<int> depths;
     const std::vector<uint32_t> order = scene_->treeOrder(&depths);
     for (size_t i = 0; i < order.size(); ++i) {
         if (order[i] != e->id) {
-            parents.push_back(order[i]);
+            const SceneEntity* candidate = scene_->find(order[i]);
+            const AssetDef* kind = candidate ? findAsset(candidate->asset) : nullptr;
+            parents.push_back({.value = std::to_string(order[i]),
+                               .label = std::string((size_t)depths[i] * 3, ' ') + (candidate ? candidate->name : "?"),
+                               .icon = kind ? kindIcon(kind->kind) : Icon::Count});
             continue;
         }
         const int own = depths[i];
         while (i + 1 < order.size() && depths[i + 1] > own) ++i;
     }
-    const auto at = std::find(parents.begin(), parents.end(), e->parent);
-    const int index = at == parents.end() ? 0 : (int)(at - parents.begin());
     const SceneEntity* parent = scene_->find(e->parent);
-    const int step = ui_->choice(tr("Parent"), parent ? parent->name : tr("(none)"), x, y, w, rowH, index, (int)parents.size());
-    if (step != 0) {
-        const int next = std::clamp(index + step, 0, (int)parents.size() - 1);
-        if (scene_->reparent(e->id, parents[(size_t)next], world_->terrain())) markChanged(true);
+    std::string chosen;
+    if (dropRow("parent", tr("Parent"), parent ? parent->name : tr("(none)"), std::to_string(e->parent), std::move(parents),
+                x, y, w, rowH, chosen) &&
+        chosen != std::to_string(e->parent)) {
+        if (scene_->reparent(e->id, (uint32_t)std::stoul(chosen), world_->terrain())) markChanged(true);
         e = scene_->find(selected_);
     }
     y += rowH + gap;
