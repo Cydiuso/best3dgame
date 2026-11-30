@@ -769,6 +769,7 @@ void Server::updateBots(double now) {
         if (const DriveRules* drive = style.driveRules(); drive && c.life.alive()) {
             const DriveAiAction action = driveAlongRoad(c.driver, c.state, vehicleRules(*drive, c.state.figure), roads_, otherVehicles_);
             cmd.buttons = action.command.buttons;
+            cmd.steer = action.command.steer; // (a computer player steers by the amount it wants, not by keys)
             if (action.lost) { // it does not find back by itself: onto the road, standing (a jump for the clients)
                 c.state.feet = action.backAt;
                 c.state.yaw = action.backYaw;

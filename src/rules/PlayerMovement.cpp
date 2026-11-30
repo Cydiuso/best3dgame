@@ -755,8 +755,8 @@ static void resolveVehicle(PlayerState& s, const DriveRules& r, const World& wor
     }
 }
 
-// The steering of a vehicle one step on, towards where the keys point (both in units of kFullSteer): away from the
-// middle in DriveRules::steerIn, back to it – also on the way to the other side – in steerOut (0 = at once)
+// The steering of a vehicle one step on, towards target (both in units of kFullSteer): away from the middle in
+// DriveRules::steerIn, back to it – also on the way to the other side – in steerOut (0 = at once)
 static int steerTowards(int steer, int target, const DriveRules& r, float dt) {
     auto stepOf = [&](float seconds) {
         return seconds <= 0 ? 2 * kFullSteer : std::max(1, (int)std::lround((float)kFullSteer * dt / seconds));
@@ -788,7 +788,10 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     const bool  obeys = !spinning && !held;
     const float throttle = obeys ? axis(cmd.buttons, kButtonForward, kButtonBack) : 0.0f;
     const float steerKeys = obeys ? axis(cmd.buttons, kButtonRight, kButtonLeft) : 0.0f; // where the keys point
-    s.steer = (int8_t)steerTowards(s.steer, (int)steerKeys * kFullSteer, r, dt);
+    const int   steerWanted = !obeys                                    ? 0
+                              : cmd.steer != PlayerCommand::kKeySteer ? std::clamp((int)cmd.steer, -kFullSteer, kFullSteer)
+                                                                      : (int)steerKeys * kFullSteer;
+    s.steer = (int8_t)steerTowards(s.steer, steerWanted, r, dt);
     const float steer = (float)s.steer / (float)kFullSteer;
     const bool  handbrake = (cmd.buttons & kButtonJump) != 0 || !obeys;
     float&      v = s.velForward;
@@ -797,7 +800,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     // part of the state, so the prediction earns it in the same step as the server)
     uint8_t& drift = s.jumpBuffer;
     if (drift == 255) drift = 0; // (a new state starts with "no jump buffered")
-    if (obeys && handbrake && steerKeys != 0 && s.onGround && std::abs(v) > r.steerSpeed) {
+    if (obeys && handbrake && steerWanted != 0 && s.onGround && std::abs(v) > r.steerSpeed) {
         if (drift < 250) ++drift;
     } else {
         if (obeys && !handbrake && drift >= kDriftChargeTicks && v > 0) v += r.driftBoost;

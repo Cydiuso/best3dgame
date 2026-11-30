@@ -403,9 +403,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself
-               stays the right pass), steers at a point ahead beside the middle by its own line (pure pursuit: it
-               holds the key until PlayerState::steer stands where the arc through that point needs it – an even
-               steering through a bend instead of taps that turn it in jolts), passes vehicles in front beside them, brakes before a bend its speed does not allow (steering rad/s limits speed x bend),
+               stays the right pass), steers at a point ahead beside the middle by its own line (pure pursuit: the
+               arc through that point gives the steering it wants, PlayerCommand::steer – an even steering through a
+               bend instead of taps of the keys that turn it in jolts), passes vehicles in front beside them, brakes before a bend its speed does not allow (steering rad/s limits speed x bend),
                backs up when stuck and reports "lost" – the server then puts it back on the road. roadUnder: the pass
                of a road a figure is on, by distance and height),
                powers (rules/SideScroller.h SidePower, PlayerState::powers – part of the state, so the prediction moves
