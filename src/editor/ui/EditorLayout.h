@@ -17,6 +17,7 @@ inline constexpr float kHeaderH = 20;                    // title strip of an ar
 inline constexpr float kBarGap = 3;                      // above and below a button in a bar
 inline constexpr float kButtonPad = 8;                   // left and right of the label of a button in a bar
 inline constexpr float kPad = 8, kRowH = 22;             // edge of an area; row of a form (field, choice, button)
+inline constexpr float kLauncherW = 1080, kLauncherH = 680; // window of the project selection (units)
 inline constexpr float kGrip = 5;                        // pixels around an edge in which you grab it
 
 class Overlay;

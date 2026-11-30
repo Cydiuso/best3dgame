@@ -1076,6 +1076,37 @@ void Editor::runScript(int frame) {
         }
         return;
     }
+    // The project selection: its search, the folder of the projects (- = the standard one), the picture of a project
+    // (as an image file dropped onto its card; - = remove its own), and in a project its view as its picture
+    if (cmd == "project-search") {
+        std::getline(in >> std::ws, projectSearch_);
+        return;
+    }
+    if (cmd == "projects-folder") {
+        std::string dir;
+        std::getline(in >> std::ws, dir);
+        changeProjectsFolder(dir == "-" ? std::filesystem::path() : std::filesystem::path(std::u8string(dir.begin(), dir.end())));
+        return;
+    }
+    if (cmd == "project-picture") { // project-picture view | project-picture NAME FILE|-
+        std::string name, file;
+        in >> name;
+        if (name == "view") {
+            wishPicture(PictureWish::Own);
+            return;
+        }
+        std::getline(in >> std::ws, file);
+        if (file == "-") removeOwnPicture(name);
+        else setOwnPicture(name, std::filesystem::path(std::u8string(file.begin(), file.end())));
+        refreshProjects();
+        return;
+    }
+    if (cmd == "project-menu") { // the right click menu of a card
+        std::string name;
+        std::getline(in >> std::ws, name);
+        projectMenu(name);
+        return;
+    }
     if (cmd == "scenes") { // list of the scenes
         closeScene();
         return;
@@ -1365,8 +1396,20 @@ int Editor::run(const EditorOptions& options) {
     // Without the system's frame: the editor draws its own title bar (drawTitleBar)
     window_->setAppId("best3dgame-editor"); // (not the game's: desktop rules for its window must not hit the editor)
     window_->setHidden(options.hidden && testRun);
-    if (testRun) window_->create("best3dgame Editor", 1600, 900, {}, DisplayMode::Windowed, false, true);
-    else window_->create("best3dgame Editor", 1600, 900, startMonitor_, DisplayMode::Windowed, startMaximized_, true);
+    // Straight into a project (named on the command line, or the option "open the last project at the start"): the window
+    // of the editor right away, otherwise first the small one of the project selection (fitWindowToPage)
+    const bool direct = !options.openScene.empty() || !options.newScene.empty() || !options.project.empty() ||
+                        !options.workspace.empty() || !options.script.empty();
+    launcherShown_ = !direct && !(openLastAtStart_ && !recent_.empty());
+    const int width = launcherShown_ ? (int)kLauncherW : testRun ? 1600 : editorSize_[0];
+    const int height = launcherShown_ ? (int)kLauncherH : testRun ? 900 : editorSize_[1];
+    if (testRun) window_->create("best3dgame Editor", width, height, {}, DisplayMode::Windowed, false, true);
+    else window_->create("best3dgame Editor", width, height, startMonitor_, DisplayMode::Windowed,
+                         startMaximized_ && !launcherShown_, true);
+    if (launcherShown_ && !testRun && window_->displayScale() != 1.0f) { // (a dense display: the same size in units)
+        const float scale = window_->displayScale() * (float)uiScalePercent_ / 100.0f;
+        window_->resize((int)std::lround(kLauncherW * scale), (int)std::lround(kLauncherH * scale), false);
+    }
     renderer_.init(mainWindow_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
         // Like the game at the first start (Game::chooseIntegratedGpuPreset): ray tracing costs many times as much
@@ -1386,8 +1429,6 @@ int Editor::run(const EditorOptions& options) {
 
     // Named on the command line what to edit: straight into the project (the example if none is named). Otherwise the
     // project selection. Building a world waits for the thumbnails (whenReady)
-    const bool direct = !options.openScene.empty() || !options.newScene.empty() || !options.project.empty() ||
-                        !options.workspace.empty() || !options.script.empty();
     if (direct) {
         whenReady([this] {
             const EditorOptions& o = options_;
@@ -1409,11 +1450,21 @@ int Editor::run(const EditorOptions& options) {
             if (e.name == recent_.front()) openProject(e.name);
     }
 
+    bool closing = false; // the window was closed (it goes once the picture of the project is taken)
     Clock clock;
     int frames = 0; // counted from the moment the thumbnails are done (test runs: script and --frames start there)
     double measured = 0;
     int measuredFrames = 0;
-    while (window_->processMessages()) {
+    while (true) {
+        // Closing the window: first the picture of the open project (its scene as it is shown, a few frames)
+        if (!window_->processMessages()) {
+            if (!closing) {
+                closing = true;
+                if (page_ == Page::Editor && !testRun && !game_) wishPicture(PictureWish::Auto);
+            }
+            if (!pictureBusy()) break;
+        }
+        fitWindowToPage();
         if (window_->isMinimized()) {
             window_->waitForMessages();
             clock.tick();
@@ -1447,7 +1498,8 @@ int Editor::run(const EditorOptions& options) {
         }
         // Files dragged onto the window: a model becomes an asset of the open project
         for (const std::string& file : window_->takeDroppedFiles())
-            if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
+            if (page_ == Page::Projects) dropOnProjects(std::filesystem::path(std::u8string(file.begin(), file.end())));
+            else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
@@ -1554,7 +1606,7 @@ int Editor::run(const EditorOptions& options) {
             frame.particles = particles_;
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
-            if (!thumbnails() && !outline_.empty()) frame.outline = &outline_;
+            if (!thumbnails() && !outline_.empty() && !pictureBusy()) frame.outline = &outline_; // (not in a picture)
         } else if (!optionsOpen_ && page_ == Page::Editor && workspace_ == Workspace::Templates && previewW_ > 0) {
             // Preview of the chosen template: only the model in front of a plain background, in the section next to the
             // values
@@ -1570,6 +1622,7 @@ int Editor::run(const EditorOptions& options) {
             frame.camera = camera_;
             frame.studioBackground = linearColorFromHex(th().backdrop);
         }
+        updatePicture(sceneShown && !thumbnails() && !(game_ && gameFrameReady_));
         renderer_.drawFrame(frame);
         if (testRun && !busy && ++frames >= options.maxFrames) break;
         // While a game started here is being played (its window has the focus, not one of the editor) the editor

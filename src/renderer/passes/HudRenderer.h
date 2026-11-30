@@ -30,7 +30,7 @@ public:
     // frames still read the atlas (only happens when a new font size is needed).
     void uploadFont(const VulkanContext& ctx);
     // Color images (Overlay::image): whole atlas kImageAtlasSize² as RGBA bytes (sRGB-encoded); waits for the GPU
-    static constexpr uint32_t kImageAtlasSize = 1024;
+    static constexpr uint32_t kImageAtlasSize = 2048;
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)

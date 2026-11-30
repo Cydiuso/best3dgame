@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -1515,7 +1516,39 @@ int Project::templateIndex(std::string_view templateName) const {
     return -1;
 }
 
-fs::path projectsDir() { return userDataDir() / "best3dgame" / "projects"; }
+namespace {
+// The chosen folder of the projects, read once per process (the server inside the game asks from its own thread)
+std::mutex                projectsDirMutex;
+std::optional<fs::path>   chosenProjectsDir;
+fs::path projectsFolderFile() { return userDataDir() / "best3dgame" / "projects-folder.txt"; }
+} // namespace
+
+fs::path standardProjectsDir() { return userDataDir() / "best3dgame" / "projects"; }
+
+fs::path projectsDir() {
+    const std::lock_guard lock(projectsDirMutex);
+    if (!chosenProjectsDir) {
+        std::ifstream in(projectsFolderFile(), std::ios::binary);
+        std::string line;
+        std::getline(in, line);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        chosenProjectsDir = line.empty() ? fs::path() : pathOf(line);
+    }
+    return chosenProjectsDir->empty() ? standardProjectsDir() : *chosenProjectsDir;
+}
+
+void setProjectsDir(const fs::path& dir) {
+    const std::lock_guard lock(projectsDirMutex);
+    const bool standard = dir.empty() || dir == standardProjectsDir();
+    chosenProjectsDir = standard ? fs::path() : dir;
+    std::error_code ec;
+    if (standard) {
+        fs::remove(projectsFolderFile(), ec);
+        return;
+    }
+    fs::create_directories(projectsFolderFile().parent_path(), ec);
+    std::ofstream(projectsFolderFile(), std::ios::binary) << utf8Of(dir) << "\n";
+}
 
 std::vector<std::string> listProjects() {
     std::vector<std::string> names;

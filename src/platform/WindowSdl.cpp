@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/Log.h"
@@ -367,6 +368,21 @@ void Window::toggleMaximized() {
     if (!window_) return;
     if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(window_);
     else SDL_MaximizeWindow(window_);
+}
+
+void Window::resize(int clientWidth, int clientHeight, bool maximized) {
+    if (!window_) return;
+    if (maximized) {
+        SDL_MaximizeWindow(window_);
+        return;
+    }
+    if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(window_);
+    // SDL sizes windows in points; the drawing surface may have more pixels (dense displays)
+    const float density = std::max(SDL_GetWindowPixelDensity(window_), 0.25f);
+    SDL_SetWindowSize(window_, (int)std::lround((float)clientWidth / density), (int)std::lround((float)clientHeight / density));
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+    SDL_SetWindowPosition(window_, (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display), (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    resized_ = true;
 }
 
 // A press on the own title bar went to the window manager (moving the window) – the program did not get it.

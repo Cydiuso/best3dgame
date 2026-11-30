@@ -329,7 +329,12 @@ constexpr bool isBuiltinProject(std::string_view name) {
     return false;
 }
 
-std::filesystem::path    projectsDir(); // userDataDir()/best3dgame/projekte
+// Folder of the projects: userDataDir()/best3dgame/projects, or the folder the user chose in the project selection of
+// the editor (setProjectsDir). The choice lies in userDataDir()/best3dgame/projects-folder.txt, so the game, the server
+// and the editor all find the projects in the same place
+std::filesystem::path    projectsDir();
+std::filesystem::path    standardProjectsDir();
+void                     setProjectsDir(const std::filesystem::path& dir); // empty = the standard folder
 std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)
 std::filesystem::path    projectDirFor(std::string_view name);
 // Valid name of a model file: only a file name (no path) with the extension .glb

@@ -150,7 +150,11 @@ void Editor::loadSettings() {
         if (key == "left" || key == "right" || key == "bottom") key = "scene-" + key; // names before the workspaces
         for (int i = 0; i < kSizeCount; ++i)
             if (key == sizeName((Size)i) && number > 0) size_[i] = number;
-        if (key == "maximized") startMaximized_ = number != 0;
+        if (key == "maximized") startMaximized_ = editorMaximized_ = number != 0;
+        else if (key == "editor-size") { // the window of the editor when it is not maximized (pixels)
+            int w = 0, h = 0;
+            if (std::sscanf(value.c_str(), "%d %d", &w, &h) == 2 && w >= 640 && h >= 400) editorSize_[0] = w, editorSize_[1] = h;
+        }
         else if (key == "monitor") startMonitor_ = value;
         else if (key == "language") language_ = value;
         else if (key == "theme") themeKey_ = value;
@@ -203,7 +207,12 @@ void Editor::saveSettings() const {
     std::filesystem::create_directories(settingsFile().parent_path(), ec);
     std::ofstream out(settingsFile());
     for (int i = 0; i < kSizeCount; ++i) out << std::format("{} {:.0f}\n", sizeName((Size)i), size_[i]);
-    out << std::format("maximized {}\nmonitor {}\n", window_->isMaximized() ? 1 : 0, window_->monitorName());
+    // The window of the editor – while the small window of the project selection is shown, as the editor had it
+    const bool maximized = launcherShown_ ? editorMaximized_ : window_->isMaximized();
+    int size[2] = {editorSize_[0], editorSize_[1]};
+    if (!launcherShown_ && !maximized) size[0] = window_->clientWidth(), size[1] = window_->clientHeight();
+    out << std::format("maximized {}\nmonitor {}\neditor-size {} {}\n", maximized ? 1 : 0, window_->monitorName(), size[0],
+                       size[1]);
     if (!language_.empty()) out << "language " << language_ << "\n";
     if (!themeKey_.empty()) out << "theme " << themeKey_ << "\n";
     out << std::format("interface-size {}\nfont-size {}\nopen-last {}\nasset-sort {}\nasset-tab {}\n", uiScalePercent_,
@@ -410,6 +419,7 @@ void Editor::drawStatusBar() {
 // Save and play: the same in every workspace
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::saveAll() {
+    wishPicture(PictureWish::Auto); // the view of the scene as the picture of the project (if it is shown)
     const bool scene = scene_ && changed_, project = projectDirty_;
     if (!scene && !project) {
         say(tr("Nothing to save - everything is saved"), 3);

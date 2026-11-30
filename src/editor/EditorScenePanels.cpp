@@ -362,6 +362,10 @@ void Editor::drawInspector() {
         if (runeChoice(tr("Camera"), scene_->camera, RuneKind::Camera, tr("of the project").c_str(), x, y, w))
             changed_ = true;
         y += 2 * gap;
+        // The picture of the project in the project selection: this view (otherwise the editor takes it by itself
+        // when saving and closing)
+        if (ui_->button(tr("This view as the picture of the project"), x, y, w, rowH)) wishPicture(PictureWish::Own);
+        y += rowH + gap;
         // What mouse and keys do stands on one page for the whole editor (EditorHelp.cpp)
         if (ui_->button(tr("Keys and mouse (F1)"), x, y, w, rowH)) helpOpen_ = true;
         y += rowH + gap;

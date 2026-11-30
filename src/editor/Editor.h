@@ -164,6 +164,7 @@ private:
     void  drawMenu();
     void  runMenu(const MenuItem& item);
     void  showProjectFolder();
+    void  showFolder(const std::filesystem::path& dir); // in the file manager of the system
     bool  menuOpen_ = false;
     int   menuHot_ = -1;
     float menuButtonW_ = 0;          // width of the button in the title bar (pixels, from the last frame)
@@ -193,15 +194,53 @@ private:
     // --- Project selection and list of the scenes (EditorProjects.cpp) ---
     enum class Page { Projects, Editor };
     struct ProjectEntry {
-        std::string name, map;
+        std::string name;
         bool        example = false;  // built in and not changed by the user
-        bool        sideView = false;
-        int         templates = 0, nodes = 0;
-        std::string changed;          // date of the last change (empty for an example)
         std::filesystem::file_time_type time{};
+        int         preview = -1;     // cell of its picture in the image atlas (-1 = none: a placeholder)
     };
     void refreshProjects();
     void drawProjectsPage();
+    void drawProjectCards(float x, float y, float w, float h, std::string& open);
+    void drawProjectsFolder(float x, float y, float w);
+    void projectMenu(const std::string& name);     // right click on a card
+    void duplicateProject(const std::string& name);
+    void deleteProject(const std::string& name);   // (a changed example goes back to the built-in one)
+    void changeProjectsFolder(const std::filesystem::path& dir); // empty = the standard folder
+
+    // --- Pictures of the projects (EditorProjects.cpp): a card in the project selection shows one – the picture the
+    // user gave the project (an image file dropped onto its card, or "Use the current view as its picture": the file
+    // preview.png/.jpg/.bmp in the folder of the project, it goes along with the project), otherwise the view of its
+    // scene the editor took when it was saved, closed or left (userDataDir()/editor/previews, only on this machine).
+    // In the image atlas from kPreviewStripTop; a project beyond its cells shows the placeholder ---
+    enum class PictureWish { None, Auto, Own };
+    static std::filesystem::path ownPicture(const std::string& project); // the user's picture of it, empty = none
+    static std::filesystem::path autoPicture(const std::string& project);
+    void  loadProjectPictures();                   // the pictures of projectList_ into the atlas
+    bool  setOwnPicture(const std::string& project, const std::filesystem::path& image); // copy an image file
+    void  removeOwnPicture(const std::string& project);
+    void  wishPicture(PictureWish wish);           // take the view of the scene with the next pictures (if shown)
+    void  updatePicture(bool sceneShown);          // per frame: request the capture, store it when it is there
+    bool  pictureBusy() const { return pictureWish_ != PictureWish::None; }
+    PictureWish pictureWish_ = PictureWish::None;
+    int         pictureFrames_ = 0;                // frames waited for it
+    bool        pictureRequested_ = false;
+    bool        closeAfterPicture_ = false;        // close the project as soon as its picture is taken
+    int         pictureRect_[4] = {};              // section of the scene in the window when it was requested
+
+    // --- The window: small while the project selection is shown (like the launchers of other engines), the size of
+    // the editor while a project is open (fitWindowToPage) ---
+    void  fitWindowToPage();
+    bool  launcherShown_ = false;                  // the window has the size of the project selection
+    bool  editorMaximized_ = false;                // the editor's window as it was before the selection made it small
+    int   editorSize_[2] = {1600, 900};            // pixels
+    std::string projectSearch_;                    // filter of the cards
+    std::string projectHot_;                       // the card under the mouse (an image dropped there is its picture)
+    double      projectClickAt_ = -10;             // last click on a card (a double click opens it)
+    void        dropOnProjects(const std::filesystem::path& file); // a file dragged onto the project selection
+    void        leaveProject();                    // back to the selection (closeProject, after the picture)
+    bool        folderEditing_ = false;            // the field to type another folder of the projects is open
+    std::string folderText_;
     void openProject(const std::string& name);   // load it and show its map
     void closeProject();                         // back to the project selection
     void createProject();

@@ -5,6 +5,7 @@
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
 #include <xinput.h>   // gamepads
 
+#include <algorithm>
 #include <cstring>
 
 #include "core/Log.h"
@@ -115,6 +116,28 @@ void Window::minimize() {
 
 void Window::toggleMaximized() {
     if (hwnd_) ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
+}
+
+void Window::resize(int clientWidth, int clientHeight, bool maximized) {
+    if (!hwnd_) return;
+    if (maximized) {
+        ShowWindow(hwnd_, SW_MAXIMIZE);
+        return;
+    }
+    if (IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+    // The frame around the drawing surface as it is now (an own title bar has none), then centered on the work area
+    RECT outer{}, inner{};
+    GetWindowRect(hwnd_, &outer);
+    GetClientRect(hwnd_, &inner);
+    const int w = clientWidth + (outer.right - outer.left) - (inner.right - inner.left);
+    const int h = clientHeight + (outer.bottom - outer.top) - (inner.bottom - inner.top);
+    MONITORINFO info{.cbSize = sizeof(MONITORINFO)};
+    GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &info);
+    const RECT& work = info.rcWork;
+    const int x = work.left + std::max(0, (int)(work.right - work.left - w) / 2);
+    const int y = work.top + std::max(0, (int)(work.bottom - work.top - h) / 2);
+    SetWindowPos(hwnd_, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    resized_ = true;
 }
 
 // Fullscreen and borderless switch the window to WS_POPUP: no frame to replace there

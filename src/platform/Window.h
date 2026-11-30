@@ -89,6 +89,9 @@ public:
     bool isMaximized() const;
     void minimize();
     void toggleMaximized();
+    // Maximized, or restored with a drawing surface of this size (pixels), centered on its monitor (editor: the
+    // small window of the project selection, the large one of the editor). Wayland: the compositor places it
+    void resize(int clientWidth, int clientHeight, bool maximized);
 
     // Own title bar (create with ownTitleBar): the strip at the top of the drawing surface, height pixels high and
     // from x0 to x1 (pixels), moves the window when dragged; a double click maximizes it. Outside of x0..x1 lie the

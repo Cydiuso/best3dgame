@@ -53,9 +53,12 @@ enum class Icon {
 inline constexpr float kIconSize = 16;      // edge of an icon in UI units (the drawings fill a 24 x 24 grid)
 inline constexpr float kIconLargeSize = 40; // the same drawings large, e.g. on the cards of the asset browser
 // Pixel row of the image atlas (HudRenderer::kImageAtlasSize) from which the icons lie; above it the thumbnails
-// (from 768: six rows of thumbnails = 48 assets above it, four rows of icon cells = 64 cells: every icon small, and
+// (from 768: six rows of thumbnails = 96 assets above it, four rows of icon cells = 128 cells: every icon small, and
 // large those the cards of the asset browser show – kLargeIcons in EditorIcons.cpp)
 inline constexpr int kIconStripTop = 768;
+// From this row the pictures of the projects (project selection, EditorProjects.cpp): cells of kPreviewW x kPreviewH
+inline constexpr int kPreviewStripTop = 1024;
+inline constexpr int kPreviewW = 320, kPreviewH = 180;
 
 // The drawing of an icon (read once)
 const SvgIcon& editorIcon(Icon which);

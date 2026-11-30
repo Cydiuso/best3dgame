@@ -186,7 +186,7 @@ constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon
                                 Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
                                 Icon::Crystal, Icon::Rock};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
-                  kIconsPerRow * (((int)HudRenderer::kImageAtlasSize - kIconStripTop) / kIconCell),
+                  kIconsPerRow * ((kPreviewStripTop - kIconStripTop) / kIconCell),
               "the strip of the atlas holds every icon small and the large ones");
 
 // Number of the large picture of an icon, -1 = it has none

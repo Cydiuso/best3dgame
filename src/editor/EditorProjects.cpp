@@ -1,29 +1,44 @@
-// Project selection (the page the editor starts with) and the list of the scenes of the workspace Scene.
+// Project selection (the page the editor starts with, in a small window of its own like the launchers of other
+// engines), the pictures of the projects, and the list of the scenes of the workspace Scene.
 //
 // As in the project browsers of Unreal, Unity Hub and Godot: first you choose what you work on, everything else –
-// scenes, logic, templates – belongs to the open project. A project plays on one scene, its map; the scenes themselves
-// lie in one folder shared by all projects (scene/Scene.h), so the list shows all of them and marks the map.
+// scenes, logic, templates – belongs to the open project. The projects are cards with a picture and their name; a
+// right click on one offers what can be done with it, an image file dropped onto it becomes its picture, a folder
+// dropped onto the window becomes the folder of the projects.
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <format>
+#include <fstream>
 
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
+#include "editor/ui/EditorIcons.h"
 #include "editor/ui/EditorLayout.h"
 #include "platform/Keys.h"
+#include "renderer/image/ImageFile.h"
+#include "renderer/passes/HudRenderer.h"
 #include "world/WorldSettings.h"
+
+namespace fs = std::filesystem;
 
 namespace {
 constexpr float kMapSizes[] = {64.0f, 128.0f, 256.0f, 512.0f}; // half edge length (m) of a new custom map
 constexpr const char* kMapSizeNames[] = {"128 m", "256 m", "512 m", "1024 m"};
+constexpr int kPreviewsPerRow = (int)HudRenderer::kImageAtlasSize / kPreviewW;
+constexpr int kPreviewCells = kPreviewsPerRow * (((int)HudRenderer::kImageAtlasSize - kPreviewStripTop) / kPreviewH);
+constexpr const char* kPictureExtensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
+constexpr int kPictureWaitFrames = 12; // a picture that does not come by then is given up
 
-std::string utf8Of(const std::filesystem::path& p) {
+std::string utf8Of(const fs::path& p) {
     const std::u8string s = p.u8string();
     return std::string(s.begin(), s.end());
 }
+
+fs::path pathOfUtf8(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
 
 std::string trimmed(std::string text) {
     text.erase(0, text.find_first_not_of(' '));
@@ -31,13 +46,68 @@ std::string trimmed(std::string text) {
     return text;
 }
 
-// "3 days ago" – how long ago a file was changed
-std::string ageText(std::filesystem::file_time_type time) {
-    const auto age = std::filesystem::file_time_type::clock::now() - time;
-    const long long minutes = std::chrono::duration_cast<std::chrono::minutes>(age).count();
-    if (minutes < 60) return tr("changed just now");
-    if (minutes < 60 * 24) return trn("changed {} hour ago", "changed {} hours ago", minutes / 60);
-    return trn("changed {} day ago", "changed {} days ago", minutes / (60 * 24));
+std::string lowered(std::string text) {
+    for (char& c : text) c = (char)std::tolower((unsigned char)c);
+    return text;
+}
+
+bool isPictureFile(const fs::path& file) {
+    const std::string ext = lowered(utf8Of(file.extension()));
+    return std::find(std::begin(kPictureExtensions), std::end(kPictureExtensions), ext) != std::end(kPictureExtensions);
+}
+
+// The section x, y, w, h of an RGBA image (rows from the top) into a cell of kPreviewW x kPreviewH: the largest part
+// of it with that shape from its middle, each pixel of the cell the mean of its block
+void fillCell(std::vector<uint32_t>& atlas, int cell, const uint32_t* rgba, int stride, int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    const float aspect = (float)kPreviewW / (float)kPreviewH;
+    int cw = w, ch = h;
+    if ((float)w / (float)h > aspect) cw = std::max(1, (int)((float)h * aspect));
+    else ch = std::max(1, (int)((float)w / aspect));
+    x += (w - cw) / 2;
+    y += (h - ch) / 2;
+    const int cx = (cell % kPreviewsPerRow) * kPreviewW, cy = kPreviewStripTop + (cell / kPreviewsPerRow) * kPreviewH;
+    const size_t atlasSize = HudRenderer::kImageAtlasSize;
+    for (int ty = 0; ty < kPreviewH; ++ty)
+        for (int tx = 0; tx < kPreviewW; ++tx) {
+            const int sx0 = x + tx * cw / kPreviewW, sx1 = std::max(sx0 + 1, x + (tx + 1) * cw / kPreviewW);
+            const int sy0 = y + ty * ch / kPreviewH, sy1 = std::max(sy0 + 1, y + (ty + 1) * ch / kPreviewH);
+            uint32_t sum[3] = {}, count = 0;
+            for (int sy = sy0; sy < sy1; ++sy)
+                for (int sx = sx0; sx < sx1; ++sx) {
+                    const uint32_t c = rgba[(size_t)sy * (size_t)stride + (size_t)sx];
+                    sum[0] += c & 0xFF, sum[1] += (c >> 8) & 0xFF, sum[2] += (c >> 16) & 0xFF;
+                    ++count;
+                }
+            atlas[(size_t)(cy + ty) * atlasSize + (size_t)(cx + tx)] =
+                (sum[0] / count) | ((sum[1] / count) << 8) | ((sum[2] / count) << 16) | 0xFF000000u;
+        }
+}
+
+// A picture as a BMP file of kPreviewW x kPreviewH (24 bits; rows from the bottom as BMP has them)
+bool writePictureBmp(const fs::path& path, const std::vector<uint32_t>& atlas, int cell) {
+    const uint32_t w = kPreviewW, h = kPreviewH, rowSize = (w * 3 + 3) & ~3u;
+    std::string file(54 + (size_t)rowSize * h, '\0');
+    auto put32 = [&](size_t at, uint32_t v) { std::memcpy(&file[at], &v, 4); };
+    file[0] = 'B', file[1] = 'M';
+    put32(2, (uint32_t)file.size());
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, w);
+    put32(22, h);
+    file[26] = 1, file[28] = 24;
+    const int cx = (cell % kPreviewsPerRow) * kPreviewW, cy = kPreviewStripTop + (cell / kPreviewsPerRow) * kPreviewH;
+    for (uint32_t y = 0; y < h; ++y)
+        for (uint32_t x = 0; x < w; ++x) {
+            const uint32_t c = atlas[(size_t)(cy + (int)(h - 1 - y)) * HudRenderer::kImageAtlasSize + (size_t)cx + x];
+            char* d = &file[54 + (size_t)y * rowSize + x * 3];
+            d[0] = (char)(c >> 16), d[1] = (char)(c >> 8), d[2] = (char)c;
+        }
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    std::ofstream out(path, std::ios::binary);
+    out << file;
+    return (bool)out;
 }
 } // namespace
 
@@ -51,34 +121,145 @@ void Editor::refreshProjects() {
     const std::vector<std::string> own = listProjects();
     projectList_.clear();
     for (const std::string& name : projectNames()) {
-        std::string note;
-        const Project p = Project::forName(name, note);
         ProjectEntry e;
         e.name = name;
-        e.map = p.map;
-        e.sideView = p.playStyles({}, {}).character(0).movement == Movement::Side;
-        e.templates = (int)p.templates.size();
-        for (const Rune& rune : p.runes) e.nodes += (int)rune.graph.nodes.size();
         e.example = std::find(own.begin(), own.end(), name) == own.end();
-        if (!e.example) {
-            std::error_code ec;
-            for (const char* file : {"project.txt", "templates.txt"}) {
-                const auto time = std::filesystem::last_write_time(projectDirFor(name) / file, ec);
-                if (!ec) e.time = std::max(e.time, time);
-            }
-            e.changed = ageText(e.time);
+        std::error_code ec;
+        for (const char* file : {"project.txt", "templates.txt"}) {
+            const auto time = fs::last_write_time(projectDirFor(name) / file, ec);
+            if (!ec) e.time = std::max(e.time, time);
         }
         projectList_.push_back(std::move(e));
     }
-    // The one opened last first, then the own ones (newest first), then the untouched examples
+    // The ones opened last first (in that order), then the own ones (newest first), then the untouched examples
+    auto recentRank = [&](const std::string& name) {
+        const auto at = std::find(recent_.begin(), recent_.end(), name);
+        return at == recent_.end() ? (int)recent_.size() : (int)(at - recent_.begin());
+    };
     std::stable_sort(projectList_.begin(), projectList_.end(), [&](const ProjectEntry& a, const ProjectEntry& b) {
-        if ((a.name == lastProject_) != (b.name == lastProject_)) return a.name == lastProject_;
+        if (recentRank(a.name) != recentRank(b.name)) return recentRank(a.name) < recentRank(b.name);
         if (a.example != b.example) return !a.example;
         return a.time > b.time;
     });
     projectSelected_ = 0;
     for (size_t i = 0; i < projectList_.size(); ++i)
         if (projectList_[i].name == selected) projectSelected_ = (int)i;
+    loadProjectPictures();
+}
+
+fs::path Editor::ownPicture(const std::string& project) {
+    std::error_code ec;
+    for (const char* ext : kPictureExtensions)
+        if (const fs::path file = projectDirFor(project) / (std::string("preview") + ext); fs::exists(file, ec)) return file;
+    return {};
+}
+
+fs::path Editor::autoPicture(const std::string& project) {
+    // (by the place of the project: two folders of projects can have one of the same name)
+    const std::string where = utf8Of(projectDirFor(project));
+    uint64_t hash = 1469598103934665603ull;
+    for (char c : where) hash = (hash ^ (uint8_t)c) * 1099511628211ull;
+    return userDataDir() / "editor" / "previews" / std::format("{:016x}.bmp", hash);
+}
+
+void Editor::loadProjectPictures() {
+    if (thumbAtlas_.size() != (size_t)HudRenderer::kImageAtlasSize * HudRenderer::kImageAtlasSize) return;
+    int cell = 0;
+    for (ProjectEntry& e : projectList_) {
+        e.preview = -1;
+        if (cell >= kPreviewCells) continue;
+        fs::path file = ownPicture(e.name);
+        std::error_code ec;
+        if (file.empty() && fs::exists(autoPicture(e.name), ec)) file = autoPicture(e.name);
+        if (file.empty()) continue;
+        const ImageFile image = loadImageFile(file, 4);
+        if (!image.valid()) continue;
+        std::vector<uint32_t> rgba((size_t)image.width * (size_t)image.height);
+        std::memcpy(rgba.data(), image.pixels.data(), rgba.size() * 4);
+        fillCell(thumbAtlas_, cell, rgba.data(), image.width, 0, 0, image.width, image.height);
+        e.preview = cell++;
+    }
+    renderer_.uploadUiImages(thumbAtlas_);
+}
+
+bool Editor::setOwnPicture(const std::string& project, const fs::path& image) {
+    if (!loadImageFile(image, 4).valid()) {
+        say(trf("{} is no image the editor can read (PNG, JPG or BMP)", utf8Of(image.filename())));
+        return false;
+    }
+    removeOwnPicture(project);
+    const fs::path target = projectDirFor(project) / ("preview" + lowered(utf8Of(image.extension())));
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    fs::copy_file(image, target, fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+        say(trf("Cannot copy the picture: {}", ec.message()));
+        return false;
+    }
+    say(trf("{} has a picture of its own now", project));
+    return true;
+}
+
+void Editor::removeOwnPicture(const std::string& project) {
+    std::error_code ec;
+    for (const char* ext : kPictureExtensions) fs::remove(projectDirFor(project) / (std::string("preview") + ext), ec);
+}
+
+void Editor::wishPicture(PictureWish wish) {
+    if (pictureWish_ == PictureWish::Own) return; // (the user's wish stays)
+    pictureWish_ = wish;
+    pictureFrames_ = 0;
+    pictureRequested_ = false;
+}
+
+void Editor::updatePicture(bool sceneShown) {
+    if (pictureWish_ == PictureWish::None) return;
+    auto done = [&] {
+        pictureWish_ = PictureWish::None;
+        pictureRequested_ = false;
+        if (std::exchange(closeAfterPicture_, false)) leaveProject();
+    };
+    if (++pictureFrames_ > kPictureWaitFrames || (!pictureRequested_ && !sceneShown)) { // nothing to take
+        if (pictureWish_ == PictureWish::Own) say(tr("Only the view of a scene can become the picture - open the scene"));
+        done();
+        return;
+    }
+    if (!pictureRequested_) { // grab this frame (without the interface); the section of the scene in it
+        renderer_.requestCapture();
+        pictureRequested_ = true;
+        pictureRect_[0] = (int)viewLeft(), pictureRect_[1] = (int)viewTop();
+        pictureRect_[2] = (int)(viewRight() - viewLeft()), pictureRect_[3] = (int)(viewBottom() - viewTop());
+        return;
+    }
+    std::vector<uint32_t> rgba;
+    uint32_t w = 0, h = 0;
+    if (!renderer_.takeCapture(rgba, w, h)) return;
+    const int x = std::clamp(pictureRect_[0], 0, (int)w), y = std::clamp(pictureRect_[1], 0, (int)h);
+    const int cw = std::min(pictureRect_[2], (int)w - x), ch = std::min(pictureRect_[3], (int)h - y);
+    // The last cell of the strip holds it on its way into the file (the cards take theirs anew afterwards)
+    const int cell = kPreviewCells - 1;
+    fillCell(thumbAtlas_, cell, rgba.data(), (int)w, x, y, cw, ch);
+    const bool own = pictureWish_ == PictureWish::Own;
+    const fs::path file = own ? projectDirFor(project_.name) / "preview.bmp" : autoPicture(project_.name);
+    if (own) removeOwnPicture(project_.name);
+    if (!writePictureBmp(file, thumbAtlas_, cell)) logInfo("Editor: cannot write the picture {}", utf8Of(file));
+    else if (own) say(tr("The current view is the picture of the project now"));
+    done();
+}
+
+void Editor::fitWindowToPage() {
+    const bool launcher = page_ == Page::Projects;
+    if (launcher == launcherShown_) return;
+    const bool testRun = options_.maxFrames > 0;
+    if (launcher) { // remember how the editor had its window
+        editorMaximized_ = window_->isMaximized();
+        if (!editorMaximized_ && !testRun) editorSize_[0] = window_->clientWidth(), editorSize_[1] = window_->clientHeight();
+        const float scale = testRun ? 1.0f : window_->displayScale() * (float)uiScalePercent_ / 100.0f;
+        window_->resize((int)std::lround(kLauncherW * scale), (int)std::lround(kLauncherH * scale), false);
+    } else {
+        window_->resize(testRun ? 1600 : editorSize_[0], testRun ? 900 : editorSize_[1], !testRun && editorMaximized_);
+    }
+    launcherShown_ = launcher;
 }
 
 void Editor::openProject(const std::string& name) {
@@ -109,9 +290,16 @@ void Editor::openProject(const std::string& name) {
 }
 
 void Editor::closeProject() {
+    if (closeAfterPicture_) return; // (on its way already)
     if ((projectDirty_ || (scene_ && changed_)) &&
         !confirmed("close-project", tr("Unsaved changes - save first (Ctrl+S), or click again to discard them")))
         return;
+    // First the picture of the project: its scene as it is shown right now (if it is shown), then back to the selection
+    wishPicture(PictureWish::Auto);
+    closeAfterPicture_ = true;
+}
+
+void Editor::leaveProject() {
     if (!recoveryFound_) clearRecovery(); // (left in the normal way: the copy of the unsaved work is not needed)
     recoveryFound_ = false;
     scene_.reset();
@@ -161,62 +349,133 @@ void Editor::createProject() {
     openProject(name);
 }
 
+void Editor::duplicateProject(const std::string& name) {
+    std::string copy;
+    for (int n = 2; copy.empty() || std::any_of(projectList_.begin(), projectList_.end(), [&](const ProjectEntry& e) {
+                        return e.name == copy || projectDirFor(e.name) == projectDirFor(copy);
+                    });
+         ++n)
+        copy = std::format("{} {}", name, n);
+    // A project on disk: its whole folder (scenes, models, picture), then its name in it. An example: as "Create"
+    std::error_code ec;
+    const fs::path from = projectDirFor(name), to = projectDirFor(copy);
+    if (fs::exists(from / "project.txt", ec)) fs::copy(from, to, fs::copy_options::recursive, ec);
+    std::string note, error;
+    Project p = Project::forName(ec ? name : copy, note);
+    if (!fs::exists(to / "project.txt", ec)) p = Project::forName(name, note);
+    p.name = copy;
+    if (!p.map.empty() && !fs::exists(sceneDirFor(p.map, copy), ec)) // the map of an example: a copy of its own
+        if (std::optional<Scene> scene = loadSceneNamed(p.map, error)) {
+            scene->name = copy;
+            if (scene->save(sceneDirFor(copy, copy), error)) p.map = copy;
+        }
+    if (!p.save(to, error)) {
+        say(tr("Saving failed: ") + error);
+        return;
+    }
+    projectSelected_ = -1;
+    lastProject_ = copy;
+    refreshProjects();
+    for (size_t i = 0; i < projectList_.size(); ++i)
+        if (projectList_[i].name == copy) projectSelected_ = (int)i;
+    say(trf("Copied as {}", copy));
+}
+
+void Editor::deleteProject(const std::string& name) {
+    // Only a folder directly below the projects folder that holds a project
+    const fs::path dir = projectDirFor(name);
+    std::error_code ec;
+    if (dir.parent_path() != projectsDir() || !fs::exists(dir / "project.txt", ec)) return;
+    fs::remove_all(dir, ec);
+    fs::remove(autoPicture(name), ec);
+    std::erase(recent_, name);
+    say(ec ? trf("Cannot delete: {}", ec.message()) : trf("Project {} deleted", name));
+    refreshProjects();
+}
+
+void Editor::changeProjectsFolder(const fs::path& dir) {
+    std::error_code ec;
+    if (!dir.empty() && !fs::is_directory(dir, ec)) {
+        fs::create_directories(dir, ec);
+        if (ec) {
+            say(trf("Cannot use {}: {}", utf8Of(dir), ec.message()));
+            return;
+        }
+    }
+    setProjectsDir(dir);
+    folderEditing_ = false;
+    projectSelected_ = -1;
+    refreshProjects();
+    say(trf("Projects folder: {}", utf8Of(projectsDir())));
+}
+
+// A folder becomes the folder of the projects, an image the picture of the card under the mouse (or the selected one)
+void Editor::dropOnProjects(const fs::path& file) {
+    std::error_code ec;
+    if (fs::is_directory(file, ec)) {
+        changeProjectsFolder(file);
+        return;
+    }
+    std::string name = projectHot_;
+    if (name.empty() && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
+        name = projectList_[(size_t)projectSelected_].name;
+    if (name.empty() || !isPictureFile(file)) {
+        say(tr("Drop an image file onto a project to make it its picture, or a folder to keep the projects there"));
+        return;
+    }
+    if (setOwnPicture(name, file)) refreshProjects();
+}
+
+void Editor::projectMenu(const std::string& name) {
+    const auto at = std::find_if(projectList_.begin(), projectList_.end(), [&](const ProjectEntry& e) { return e.name == name; });
+    if (at == projectList_.end()) return;
+    const bool example = at->example, builtIn = isBuiltinProject(name);
+    std::vector<PopupItem> items;
+    items.push_back({.label = name});
+    items.push_back({.label = tr("Open"), .key = "Enter", .run = [this, name] { openProject(name); }});
+    items.push_back({.label = tr("Show the folder"), .run = [this, name] { showFolder(projectDirFor(name)); }, .enabled = !example});
+    items.push_back({.label = tr("Duplicate"), .run = [this, name] { duplicateProject(name); }});
+    items.push_back({.separator = true});
+    items.push_back({.label = tr("Picture: drop an image file onto the card")});
+    items.push_back({.label = tr("Remove its own picture"),
+                     .run = [this, name] {
+                         removeOwnPicture(name);
+                         refreshProjects();
+                     },
+                     .enabled = !ownPicture(name).empty()});
+    if (!example) {
+        items.push_back({.separator = true});
+        items.push_back({.label = builtIn ? tr("Reset to the example") : tr("Delete project"), .run = [this, name, builtIn] {
+                             if (confirmed("delete-project " + name,
+                                           builtIn ? trf("Click again to throw away your changes to {}", name)
+                                                   : trf("Click again to delete the files of the project {} for good", name)))
+                                 deleteProject(name);
+                         }});
+    }
+    openPopup(std::move(items));
+}
+
 void Editor::drawProjectsPage() {
     const float S = s(), W = (float)window_->clientWidth(), H = (float)window_->clientHeight();
     const Input& in = window_->input();
     overlay_->rect(0, 0, W, H, th().window);
-    const float w = std::min(W - 48 * S, 1120 * S), x0 = std::round((W - w) * 0.5f), y0 = titleBottom() + 26 * S;
-    overlay_->text(x0, y0, tr("Projects"), th().text, 1.7f * S, true, FontStyle::Bold);
-    overlay_->text(x0, y0 + 36 * S, tr("Choose what you work on. Scenes, logic and templates belong to the project."), th().textDim, S);
-    const float top = y0 + 68 * S, bottom = H - 44 * S, gap = 16 * S;
-    const float sideW = std::clamp(w * 0.36f, 300 * S, 400 * S), listW = w - sideW - gap;
-    const float line = std::max(1.0f, std::round(S));
+    const float pad = 20 * S, gap = 14 * S, rh = kRowH * 1.15f * S, rg = 8 * S;
+    const float x0 = pad, top = titleBottom() + 14 * S, footH = rh + 16 * S, bottom = H - footH;
+    const float sideW = std::clamp((W - 2 * pad) * 0.3f, 250 * S, 330 * S), listW = W - 2 * pad - sideW - gap;
 
-    // --- Left: the projects ---
-    panelGround(x0, top, listW, bottom - top);
-    overlay_->outline(x0, top, listW, bottom - top, line, th().border);
-    const float rowH = 56 * S, listTop = top + line, listBottom = bottom - line;
-    const bool overList = in.mouseX() >= x0 && in.mouseX() < x0 + listW && in.mouseY() >= listTop && in.mouseY() < listBottom;
-    if (overList && in.wheel() != 0) projectScroll_ -= in.wheel() * rowH;
-    projectScroll_ = std::clamp(projectScroll_, 0.0f, std::max(0.0f, (float)projectList_.size() * rowH - (listBottom - listTop)));
+    // --- Left: title, search, the cards ---
+    overlay_->text(x0, top, tr("Projects"), th().text, 1.5f * S, true, FontStyle::Bold);
+    const float searchW = std::min(listW * 0.5f, 260 * S);
+    ui_->textField(tr("Search"), projectSearch_, 60, x0 + listW - searchW, top, searchW, rh, 60 * S);
     std::string open;
-    for (size_t i = 0; i < projectList_.size(); ++i) {
-        const ProjectEntry& e = projectList_[i];
-        const float ry = listTop + (float)i * rowH - projectScroll_;
-        if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue; // only whole rows
-        const bool selected = (int)i == projectSelected_;
-        const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (selected) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
-        else if (hot) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
-        overlay_->rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
-        // Button first: a click on it must not count as a click on the row behind it
-        const std::string openLabel = tr("Open");
-        const float bw = Overlay::textWidth(openLabel, S, FontStyle::Bold) + 34 * S, bh = 28 * S;
-        const float bx = x0 + listW - bw - 12 * S, by = ry + (rowH - bh) * 0.5f;
-        const bool overButton = in.mouseX() >= bx && in.mouseX() < bx + bw && in.mouseY() >= by && in.mouseY() < by + bh;
-        if (ui_->button(openLabel, bx, by, bw, bh, selected)) open = e.name;
-        if (hot && !overButton && in.wasMouseClicked()) {
-            projectSelected_ = (int)i;
-            ui_->focus(-1);
-        }
-        const float textW = bx - x0 - 30 * S;
-        overlay_->text(x0 + 14 * S, ry + 9 * S, fitText(e.name, textW, 1.15f * S, FontStyle::Bold), th().text, 1.15f * S, true,
-                      FontStyle::Bold);
-        const std::string details =
-            std::format("{}  ·  {}  ·  {}  ·  {}", e.sideView ? tr("Side view") : tr("Free (3D)"),
-                        e.map.empty() ? tr("Valley from seed") : trf("Map: {}", e.map), trn("{} template", "{} templates", e.templates),
-                        trn("{} node", "{} nodes", e.nodes));
-        const std::string& state = e.example ? tr("Example") : e.changed;
-        const float stateW = Overlay::textWidth(state, S * 0.9f);
-        overlay_->text(x0 + 14 * S, ry + 32 * S, fitText(details, textW - stateW - 16 * S, S * 0.9f), th().textDim, S * 0.9f);
-        overlay_->text(bx - 16 * S - stateW, ry + 32 * S, state, e.example ? th().accent : th().textDim, S * 0.9f);
-    }
+    const float cardsTop = top + rh + 12 * S;
+    drawProjectCards(x0, cardsTop, listW, bottom - cardsTop, open);
     if (!ui_->typing() && in.wasKeyPressed(VK_RETURN) && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
         open = projectList_[(size_t)projectSelected_].name;
 
-    // --- Right: new project, the selected one, settings ---
-    const float sx = x0 + listW + gap, rh = kRowH * 1.15f * S, rg = 8 * S, inner = sideW - 24 * S;
-    float y = top;
+    // --- Right: new project, the one selected, the options ---
+    const float sx = x0 + listW + gap, inner = sideW - 24 * S, line = std::max(1.0f, std::round(S));
+    float y = cardsTop;
     auto section = [&](std::string_view title, float height) { // framed block, returns the y of its content
         panelGround(sx, y, sideW, height);
         overlay_->outline(sx, y, sideW, height, line, th().border);
@@ -227,7 +486,7 @@ void Editor::drawProjectsPage() {
     const float headH = std::round(kHeaderH * S) + 20 * S;
     {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
-        ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 84 * S);
+        ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 74 * S);
         cy += rh + rg;
         // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
         static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
@@ -239,28 +498,11 @@ void Editor::drawProjectsPage() {
         if (ui_->button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();
     }
     if (projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size()) {
-        const ProjectEntry e = projectList_[(size_t)projectSelected_];
-        float cy = section(e.name, headH + (e.example ? 44 * S : 2 * (rh + rg) - 4 * S));
-        if (e.example)
-            wrappedText(*overlay_, sx + 12 * S, cy, inner, tr("Built-in example. Your changes are saved as your own copy."),
-                        th().textDim, S * 0.9f);
-        else overlay_->text(sx + 12 * S, cy + 4 * S, fitPath(utf8Of(projectDirFor(e.name)), inner, S * 0.9f), th().textDim, S * 0.9f);
-        cy += rh;
-        if (!e.example) {
-            // A changed example goes back to the built-in one, another project is gone
-            const bool builtIn = isBuiltinProject(e.name);
-            if (ui_->button(builtIn ? tr("Reset to the example") : tr("Delete project"), sx + 12 * S, cy, inner, rh) &&
-                confirmed("delete-project " + e.name, trf("Click again to delete the files of the project {} for good", e.name))) {
-                // Only a folder directly below the projects folder that holds a project
-                const std::filesystem::path dir = projectDirFor(e.name);
-                std::error_code ec;
-                if (dir.parent_path() == projectsDir() && std::filesystem::exists(dir / "project.txt", ec)) {
-                    std::filesystem::remove_all(dir, ec);
-                    say(ec ? trf("Cannot delete: {}", ec.message()) : trf("Project {} deleted", e.name));
-                    refreshProjects();
-                }
-            }
-        }
+        const std::string name = projectList_[(size_t)projectSelected_].name;
+        float cy = section(name, headH + 2 * (rh + rg) - rg);
+        if (ui_->button(tr("Open"), sx + 12 * S, cy, inner, rh, true)) open = name;
+        cy += rh + rg;
+        if (ui_->button(tr("More ..."), sx + 12 * S, cy, inner, rh)) projectMenu(name);
     }
     // Theme, language, sizes, graphics of the preview: the options (also in the menu of the title bar)
     if (ui_->button(tr("Options ..."), sx, y, sideW, rh)) {
@@ -269,22 +511,107 @@ void Editor::drawProjectsPage() {
         ui_->focus(-1);
     }
 
-    // --- Bottom: where the files lie; while the thumbnails are rendered, how far they are ---
-    const float footY = H - 30 * S;
-    if (thumbnailsPending() && thumbTotal_ > 0) {
+    // --- Bottom: the folder of the projects; while the thumbnails are rendered, how far they are ---
+    drawProjectsFolder(x0, H - footH + 8 * S, W - 2 * pad);
+    if (!open.empty()) openProject(open);
+}
+
+void Editor::drawProjectCards(float x0, float y0, float w, float h, std::string& open) {
+    const float S = s(), line = std::max(1.0f, std::round(S));
+    const Input& in = window_->input();
+    panelGround(x0, y0, w, h);
+    overlay_->outline(x0, y0, w, h, line, th().border);
+    // Cards in columns as wide as fit (about 210 units), the picture 16:9 above the name
+    const float pad = 12 * S, gap = 12 * S;
+    const int columns = std::max(1, (int)((w - 2 * pad + gap) / (210 * S + gap)));
+    const float cardW = std::floor((w - 2 * pad - gap * (float)(columns - 1)) / (float)columns);
+    const float picH = std::round(cardW * (float)kPreviewH / (float)kPreviewW), cardH = picH + 30 * S;
+    std::vector<size_t> shown; // the cards the search leaves
+    const std::string search = lowered(trimmed(projectSearch_));
+    for (size_t i = 0; i < projectList_.size(); ++i)
+        if (search.empty() || lowered(projectList_[i].name).find(search) != std::string::npos) shown.push_back(i);
+    const int rows = ((int)shown.size() + columns - 1) / columns;
+    const bool over = in.mouseX() >= x0 && in.mouseX() < x0 + w && in.mouseY() >= y0 && in.mouseY() < y0 + h;
+    if (over && in.wheel() != 0) projectScroll_ -= in.wheel() * (cardH + gap) * 0.5f;
+    projectScroll_ = std::clamp(projectScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) + pad - gap - (h - pad)));
+    if (shown.empty())
+        overlay_->text(x0 + pad, y0 + pad, search.empty() ? tr("No projects in this folder yet") : tr("No project fits the search"),
+                       th().textDim, S);
+    projectHot_.clear();
+    const float atlas = (float)HudRenderer::kImageAtlasSize;
+    for (size_t k = 0; k < shown.size(); ++k) {
+        const ProjectEntry& e = projectList_[shown[k]];
+        const float cx = x0 + pad + (float)((int)k % columns) * (cardW + gap);
+        const float cy = y0 + pad + (float)((int)k / columns) * (cardH + gap) - projectScroll_;
+        if (cy + cardH < y0 || cy > y0 + h) continue;
+        const bool selected = (int)shown[k] == projectSelected_;
+        const bool hot = over && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH &&
+                         cy >= y0 - 1 && cy + cardH <= y0 + h + 1;
+        if (hot) projectHot_ = e.name;
+        overlay_->rect(cx, cy, cardW, cardH, selected ? th().selection : hot ? th().hover : th().panel);
+        // Only cards fully inside are drawn with their picture (the overlay has no clipping): those at the edge plain
+        const bool whole = cy >= y0 + line && cy + cardH <= y0 + h - line;
+        if (whole && e.preview >= 0) {
+            const float u = (float)((e.preview % kPreviewsPerRow) * kPreviewW) / atlas;
+            const float v = (float)(kPreviewStripTop + (e.preview / kPreviewsPerRow) * kPreviewH) / atlas;
+            overlay_->image(cx + 4 * S, cy + 4 * S, cardW - 8 * S, picH - 8 * S, u, v, u + (float)kPreviewW / atlas,
+                            v + (float)kPreviewH / atlas, selected || hot ? 0xFFFFFFFF : 0xE6E6E6FF);
+        } else if (whole) {
+            overlay_->rect(cx + 4 * S, cy + 4 * S, cardW - 8 * S, picH - 8 * S, th().window);
+            iconCentered(Icon::Project, cx + cardW * 0.5f, cy + picH * 0.5f, th().textDim, true);
+        }
+        if (whole)
+            overlay_->text(cx + 8 * S, cy + picH + 5 * S, fitText(e.name, cardW - 16 * S, 1.05f * S, FontStyle::Bold),
+                           th().text, 1.05f * S, true, FontStyle::Bold);
+        if (hot && in.wasMouseClicked()) { // a second click on the same card soon after opens it
+            if (selected && time_ - projectClickAt_ < 0.45) open = e.name;
+            projectClickAt_ = time_;
+            projectSelected_ = (int)shown[k];
+            ui_->focus(-1);
+        }
+        if (hot && in.wasRightClicked()) {
+            projectSelected_ = (int)shown[k];
+            projectMenu(e.name);
+        }
+    }
+}
+
+void Editor::drawProjectsFolder(float x0, float y, float w) {
+    const float S = s(), rh = kRowH * 1.15f * S;
+    if (thumbnailsPending() && thumbTotal_ > 0) { // the previews of the assets are being rendered behind this page
         const int done = thumbTotal_ - (int)thumbQueue_.size();
         const std::string text = waiting_.empty() ? trf("Rendering the previews of the assets: {} of {}", done, thumbTotal_)
                                                   : trf("Opening as soon as the previews are rendered: {} of {}", done, thumbTotal_);
-        const float tw = overlay_->text(x0, footY, text, th().accent, S * 0.9f);
+        const float tw = overlay_->text(x0, y + 4 * S, text, th().accent, S * 0.9f);
         const float barX = x0 + tw + 14 * S, barW = 160 * S, barH = std::max(2.0f, 4 * S);
-        overlay_->rect(barX, footY + 7 * S, barW, barH, th().ui.fieldBorder);
-        overlay_->rect(barX, footY + 7 * S, barW * (float)done / (float)thumbTotal_, barH, th().accent);
-    } else if (time_ < statusUntil_ && !status_.empty()) {
-        overlay_->text(x0, footY, fitText(status_, w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
-    } else {
-        overlay_->text(x0, footY, fitText(trf("Projects lie in {}", utf8Of(projectsDir())), w, S * 0.9f), th().textDim, S * 0.9f);
+        overlay_->rect(barX, y + 11 * S, barW, barH, th().ui.fieldBorder);
+        overlay_->rect(barX, y + 11 * S, barW * (float)done / (float)thumbTotal_, barH, th().accent);
+        return;
     }
-    if (!open.empty()) openProject(open);
+    if (time_ < statusUntil_ && !status_.empty()) {
+        overlay_->text(x0, y + 4 * S, fitText(status_, w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
+        return;
+    }
+    const std::string useLabel = tr("Use"), standardLabel = tr("Standard folder"), changeLabel = tr("Change ...");
+    auto bw = [&](const std::string& label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S; };
+    if (folderEditing_) { // a path typed in (or a folder dropped onto the window)
+        const float buttons = bw(useLabel) + bw(standardLabel) + 16 * S;
+        ui_->textField(tr("Folder"), folderText_, 400, x0, y, w - buttons, rh, 60 * S);
+        float bx = x0 + w - buttons + 8 * S;
+        if (ui_->button(useLabel, bx, y, bw(useLabel), rh, true)) changeProjectsFolder(pathOfUtf8(trimmed(folderText_)));
+        bx += bw(useLabel) + 8 * S;
+        if (ui_->button(standardLabel, bx, y, bw(standardLabel), rh)) changeProjectsFolder({});
+        if (window_->input().wasKeyPressed(VK_ESCAPE)) folderEditing_ = false;
+        return;
+    }
+    const float button = bw(changeLabel);
+    overlay_->text(x0, y + 4 * S, fitText(trf("Projects folder: {}", utf8Of(projectsDir())), w - button - 12 * S, S * 0.9f),
+                   th().textDim, S * 0.9f);
+    if (ui_->button(changeLabel, x0 + w - button, y, button, rh)) {
+        folderEditing_ = true;
+        folderText_ = utf8Of(projectsDir());
+        ui_->focusNextText(true);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

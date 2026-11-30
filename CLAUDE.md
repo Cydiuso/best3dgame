@@ -251,7 +251,11 @@ look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` 
 resting mouse, at the top left), `asset-back` / `asset-forward` (the folder shown before / after, as the side buttons of
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
-(project selection), `new-project NAME [empty|defense|side|runes|race]` (without: empty) and `open-project NAME` (as on that page), `scenes` (list of the scenes),
+(project selection; a test run without a script starts there, in its small window 1080 x 680),
+`new-project NAME [empty|defense|side|runes|race]` (without: empty) and `open-project NAME` (as on that page),
+`project-search TEXT`, `project-menu NAME` (the right click menu of a card), `project-picture NAME FILE|-` (as an image
+file dropped onto its card; `-` removes its own picture), `project-picture view` (in a project: the view of the scene
+becomes its picture), `projects-folder PATH|-` (the folder of the projects; `-` = the standard one), `scenes` (list of the scenes),
 `save-all` (button "Save": scene and project), `wait N` (N steps in which nothing happens, 3 frames each – e.g. after
 `play-mode editor; play` until the match runs: `wait 100; rune GameMode` then shows what ran), `size NAME UNITS` (size of an area: scene-left, scene-right,
 scene-bottom, logic-left, logic-right, logic-problems, logic-variables, templates-list, templates-values, assets-tree),
@@ -317,7 +321,8 @@ name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, 
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
 `rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
-Projects lie in userDataDir()/best3dgame/projects – delete test projects afterwards. Scenes belong to their project
+Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection) – delete test
+projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
 example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
 shared folder userDataDir()/scenes, as a built-in example or in any project folder.
@@ -1206,10 +1211,23 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
-               (EditorProjects.cpp: projects as rows – the one opened last first, built-in examples marked –, new
+               in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
+               Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the
+               size of the editor – maximized as it was, "editor-size" in panels.txt – when a project opens;
+               platform/Window::resize). EditorProjects.cpp: the projects as cards with a picture and their name (the
+               ones opened last first), a search above them, a right click (or "More ...") = menu: open, show the
+               folder, duplicate (the whole folder), remove its own picture, delete / reset to the example; new
                project: empty (Project::empty, the default) or a copy of an example (a map it brings is copied as a
-               scene of the project's name), delete,
-               button to the options); everything else needs an open project.
+               scene of the project's name); button to the options; at the bottom the folder of the projects with
+               "Change ..." (logic/Project.h setProjectsDir: kept in userDataDir()/best3dgame/projects-folder.txt,
+               so game and server find the projects there too; a folder dropped onto the window does the same).
+               Pictures of the projects: the user's own (an image file dropped onto a card, or "This view as the
+               picture of the project" in the inspector of the scene: preview.png/.jpg/.bmp in the folder of the
+               project) or else the view of its scene the editor takes on Ctrl+S, when the project is closed and
+               when the editor is left (Editor::wishPicture/updatePicture: a capture of the frame without the
+               interface, cut to the scene; userDataDir()/editor/previews, keyed by the place of the project); they
+               lie in the image atlas from kPreviewStripTop (cells kPreviewW x kPreviewH, 30 of them; the atlas is
+               2048² since). Everything else needs an open project.
                Building blocks of its interface lie in src/editor/ui (theme, icons and their SVG reader, dimensions
                and text helpers, context menus/explanations/key wait, drop-down list); the workspaces and pages that use
                them stay in src/editor.

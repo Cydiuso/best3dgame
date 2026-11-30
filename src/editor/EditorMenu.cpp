@@ -167,8 +167,9 @@ void Editor::runMenu(const MenuItem& item) {
 
 // Opens the folder of the project in the file manager of the system (there the models of the templates belong, and
 // the files can be copied or sent on). A project never saved has no folder yet
-void Editor::showProjectFolder() {
-    const std::filesystem::path dir = projectDirFor(project_.name);
+void Editor::showProjectFolder() { showFolder(projectDirFor(project_.name)); }
+
+void Editor::showFolder(const std::filesystem::path& dir) {
     std::error_code ec;
     if (!std::filesystem::exists(dir, ec)) {
         say(tr("The project has no folder yet - save it first"));
@@ -182,7 +183,7 @@ void Editor::showProjectFolder() {
     std::string error;
     processRunning(folderProcess_); // clean up the one from last time
     if (program.empty() || !startProcess(program, {utf8Of(dir)}, userDataDir() / "editor" / "open.log", folderProcess_, error))
-        say(trf("The project lies in {}", utf8Of(dir)), 10); // no file manager found: at least name the place
+        say(trf("The folder is {}", utf8Of(dir)), 10); // no file manager found: at least name the place
     else say(trf("Folder opened: {}", utf8Of(dir)));
 }
 
