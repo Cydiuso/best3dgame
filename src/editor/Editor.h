@@ -231,7 +231,12 @@ private:
     // --- The window: small while the project selection is shown (like the launchers of other engines), the size of
     // the editor while a project is open (fitWindowToPage) ---
     void  fitWindowToPage();
+    void  resizeToLauncher();
+    void  keepStartSize();
     bool  launcherShown_ = false;                  // the window has the size of the project selection
+    int   startSizeKept_ = 0;                      // how often the window manager's size at the start was overridden
+    int   startMaxSize_[2] = {};                   // the largest size seen maximized at the start (pixels)
+    bool  startingInProject_ = false;              // started straight into a project: no small window meanwhile
     bool  editorMaximized_ = false;                // the editor's window as it was before the selection made it small
     int   editorSize_[2] = {1600, 900};            // pixels
     std::string projectSearch_;                    // filter of the cards

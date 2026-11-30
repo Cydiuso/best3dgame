@@ -1401,15 +1401,13 @@ int Editor::run(const EditorOptions& options) {
     const bool direct = !options.openScene.empty() || !options.newScene.empty() || !options.project.empty() ||
                         !options.workspace.empty() || !options.script.empty();
     launcherShown_ = !direct && !(openLastAtStart_ && !recent_.empty());
+    startingInProject_ = !launcherShown_; // (the selection stays the page until the thumbnails are done)
     const int width = launcherShown_ ? (int)kLauncherW : testRun ? 1600 : editorSize_[0];
     const int height = launcherShown_ ? (int)kLauncherH : testRun ? 900 : editorSize_[1];
     if (testRun) window_->create("best3dgame Editor", width, height, {}, DisplayMode::Windowed, false, true);
     else window_->create("best3dgame Editor", width, height, startMonitor_, DisplayMode::Windowed,
                          startMaximized_ && !launcherShown_, true);
-    if (launcherShown_ && !testRun && window_->displayScale() != 1.0f) { // (a dense display: the same size in units)
-        const float scale = window_->displayScale() * (float)uiScalePercent_ / 100.0f;
-        window_->resize((int)std::lround(kLauncherW * scale), (int)std::lround(kLauncherH * scale), false);
-    }
+    if (launcherShown_ && !testRun) resizeToLauncher(); // (the same size in units: a dense display, interface size)
     renderer_.init(mainWindow_, {.msaaSamples = 4, .shadows = ShadowMode::Ray, .vsync = options.vsync});
     if (renderer_.integratedGpu()) {
         // Like the game at the first start (Game::chooseIntegratedGpuPreset): ray tracing costs many times as much
@@ -1449,6 +1447,7 @@ int Editor::run(const EditorOptions& options) {
         for (const ProjectEntry& e : projectList_)
             if (e.name == recent_.front()) openProject(e.name);
     }
+    whenReady([this] { startingInProject_ = false; }); // (after the opening: if it did not open, the small window)
 
     bool closing = false; // the window was closed (it goes once the picture of the project is taken)
     Clock clock;
@@ -1470,7 +1469,10 @@ int Editor::run(const EditorOptions& options) {
             clock.tick();
             continue;
         }
-        if (window_->consumeResized()) renderer_.onWindowResized();
+        if (window_->consumeResized()) {
+            renderer_.onWindowResized();
+            keepStartSize();
+        }
         if (!testRun) { // (the window may move to another display)
             const float scale = window_->displayScale();
             if (scale != displayScale_)

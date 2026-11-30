@@ -1214,7 +1214,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the
                size of the editor – maximized as it was, "editor-size" in panels.txt – when a project opens;
-               platform/Window::resize). EditorProjects.cpp: the projects as cards with a picture and their name (the
+               platform/Window::resize; a start straight into a project keeps the editor's size meanwhile. A window
+               manager that gives a new window the size of the last time – the KWin script "Remember Window
+               Positions" – is overruled in the first 3 s: Editor::keepStartSize). EditorProjects.cpp: the projects as cards with a picture and their name (the
                ones opened last first), a search above them, a right click (or "More ...") = menu: open, show the
                folder, duplicate (the whole folder), remove its own picture, delete / reset to the example; new
                project: empty (Project::empty, the default) or a copy of an example (a map it brings is copied as a
