@@ -95,6 +95,7 @@ private:
         PlayerAnimation    animation;
         CarLook            car;       // a vehicle: how it leans, steers and rolls
         float              turnRate = 0; // rad/s: how its heading turns (smoothed; for moving it on)
+        float              lead = 0;     // s: how far it is moved on now (follows the wish of the game softly)
         bool               valid = false;
         uint8_t            chops = 0; // last seen blow counter (new value -> play the blow)
         uint8_t            lives = 0; // revivals: new value -> jump to the camp instead of gliding
@@ -107,6 +108,7 @@ private:
     std::vector<PlayerInfo>   roster_;
     bool                      hasRoster_ = false;
     double                    serverTime_ = 0; // estimated current server tick
+    double                    clockError_ = 0; // ticks the clock is behind the snapshots (averaged), still to make up
     bool                      timeSynced_ = false;
     uint32_t                  latestTick_ = 0;
     std::vector<Shown>        shown_;

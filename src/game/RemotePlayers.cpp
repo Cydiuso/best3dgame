@@ -16,6 +16,9 @@
 namespace {
 constexpr double kInterpolationDelay = 0.1 * kTickRate; // 100 ms in ticks
 constexpr size_t kMaxSamples = 40;                       // ~1.3 s at 30 Hz
+constexpr double kClockCatchUp = 1.5;                    // 1/s: share of the deviation of the clock made up per second
+constexpr float  kMaxLead = 0.35f;                       // s: a vehicle is moved on at most this far
+constexpr float  kLeadSmoothing = 0.5f;                  // s: time constant with which the lead follows the ping
 
 float lerpAngle(float a, float b, float t) { return a + std::remainder(b - a, 2.0f * kPi) * t; }
 
@@ -27,6 +30,14 @@ PlayerState interpolate(const PlayerState& a, const PlayerState& b, float t) {
     s.velForward = a.velForward + (b.velForward - a.velForward) * t;
     s.velRight = a.velRight + (b.velRight - a.velRight) * t;
     return s;
+}
+
+// How fast the heading turns at sample k (rad/s): from the samples before and after it
+template <class Samples> float turnRateAt(const Samples& samples, size_t k) {
+    const size_t before = k > 0 ? k - 1 : k, after = k + 1 < samples.size() ? k + 1 : k;
+    if (samples[after].tick == samples[before].tick) return 0.0f;
+    return std::remainder(samples[after].state.yaw - samples[before].state.yaw, 2.0f * kPi) /
+           ((float)(samples[after].tick - samples[before].tick) / (float)kTickRate);
 }
 
 const PlayerInfo* findInfo(const std::vector<PlayerInfo>& roster, uint8_t id) {
@@ -43,6 +54,7 @@ void RemotePlayers::clear() {
     swings_.clear();
     hasRoster_ = false;
     timeSynced_ = false;
+    clockError_ = 0;
     latestTick_ = 0;
 }
 
@@ -50,10 +62,17 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
     if (timeSynced_ && snapshot.serverTick - latestTick_ >= 0x80000000u) return; // outdated/swapped
     latestTick_ = snapshot.serverTick;
 
-    // Follow the server time: large deviation -> jump, otherwise adjust gently
-    double diff = (double)snapshot.serverTick - serverTime_;
-    if (!timeSynced_ || std::abs(diff) > kTickRate) serverTime_ = snapshot.serverTick;
-    else serverTime_ += diff * 0.1;
+    // Follow the server time: a large deviation jumps, a small one only goes into clockError_ (averaged over the
+    // snapshots), which update works off a little in every frame. Adjusting the clock itself per snapshot would make it
+    // jump 30 times per second: a snapshot is noticed only in the next frame, so the deviation varies by up to a frame
+    // – and a vehicle at 30 m/s moves half a meter per tick
+    const double diff = (double)snapshot.serverTick - serverTime_;
+    if (!timeSynced_ || std::abs(diff) > kTickRate) {
+        serverTime_ = snapshot.serverTick;
+        clockError_ = 0;
+    } else {
+        clockError_ += (diff - clockError_) * 0.1;
+    }
     timeSynced_ = true;
 
     std::set<uint8_t> present;
@@ -115,7 +134,12 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
 
 void RemotePlayers::update(float frameTime, const std::function<float(const Vec3&)>& ground,
                            const std::function<float(const PlayerState&)>& lead) {
-    if (timeSynced_) serverTime_ += frameTime * kTickRate;
+    if (timeSynced_) {
+        // The clock runs with the frames and catches up with the averaged deviation within about a second
+        const double fix = clockError_ * std::min(1.0, (double)frameTime * kClockCatchUp);
+        serverTime_ += frameTime * kTickRate + fix;
+        clockError_ -= fix;
+    }
     const double renderTick = serverTime_ - kInterpolationDelay;
 
     shown_.clear();
@@ -124,27 +148,29 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
         if (r.samples.empty()) continue;
 
         // Find the two samples around renderTick; hold at the edge outside of them
-        const Sample* a = &r.samples.front();
-        const Sample* b = a;
-        for (const Sample& s : r.samples) {
-            if ((double)s.tick <= renderTick) a = &s;
-            if ((double)s.tick >= renderTick) {
-                b = &s;
-                break;
-            }
-            b = &s;
+        size_t ia = 0, ib = 0;
+        for (size_t k = 0; k < r.samples.size(); ++k) {
+            if ((double)r.samples[k].tick <= renderTick) ia = k;
+            ib = k;
+            if ((double)r.samples[k].tick >= renderTick) break;
         }
+        const Sample* a = &r.samples[ia];
+        const Sample* b = &r.samples[ib];
         float t = 0;
         if (b->tick != a->tick) t = (float)std::clamp((renderTick - a->tick) / (double)(b->tick - a->tick), 0.0, 1.0);
         r.current = interpolate(a->state, b->state, t);
 
         // Moved on to the present (vehicles): along the arc it drives – its motion turned by half of what its heading
-        // turns in that time. The turning is smoothed: steering changes at once, the picture must not jump with it
-        const float turning = b->tick != a->tick ? std::remainder(b->state.yaw - a->state.yaw, 2.0f * kPi) /
-                                                       ((float)(b->tick - a->tick) / (float)kTickRate)
-                                                 : 0.0f;
+        // turns in that time. How fast it turns is known at every sample (from its neighbors) and blended between two
+        // of them, so it changes without steps; smoothed on top: steering changes at once, the picture must not jump
+        const float turning = turnRateAt(r.samples, ia) + (turnRateAt(r.samples, ib) - turnRateAt(r.samples, ia)) * t;
         r.turnRate += (turning - r.turnRate) * (1.0f - std::exp(-12.0f * frameTime));
-        if (const float ahead = lead ? std::clamp(lead(r.current), 0.0f, 0.35f) : 0.0f; ahead > 0) {
+        // How far ahead: it follows the wish of the game (100 ms + ping) softly – the ping is measured anew several
+        // times per second, and every millisecond it changes by moves a vehicle at 30 m/s by 3 cm at once
+        const float wanted = lead ? std::clamp(lead(r.current), 0.0f, kMaxLead) : 0.0f;
+        if (wanted <= 0 || r.lead <= 0) r.lead = wanted; // (begins or ends at once: not a vehicle any more)
+        else r.lead += (wanted - r.lead) * (1.0f - std::exp(-frameTime / kLeadSmoothing));
+        if (const float ahead = r.lead; ahead > 0) {
             PlayerState halfway = r.current;
             halfway.yaw += r.turnRate * ahead * 0.5f;
             const Vec3 motion = worldVelocity(halfway);
