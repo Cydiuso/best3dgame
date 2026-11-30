@@ -755,6 +755,24 @@ static void resolveVehicle(PlayerState& s, const DriveRules& r, const World& wor
     }
 }
 
+// The steering of a vehicle one step on, towards where the keys point (both in units of kFullSteer): away from the
+// middle in DriveRules::steerIn, back to it – also on the way to the other side – in steerOut (0 = at once)
+static int steerTowards(int steer, int target, const DriveRules& r, float dt) {
+    auto stepOf = [&](float seconds) {
+        return seconds <= 0 ? 2 * kFullSteer : std::max(1, (int)std::lround((float)kFullSteer * dt / seconds));
+    };
+    if (steer == target) return steer;
+    const bool outward = steer == 0 ? true : (target > steer) == (steer > 0); // away from the middle
+    if (outward) {
+        const int step = stepOf(r.steerIn);
+        return target > steer ? std::min(target, steer + step) : std::max(target, steer - step);
+    }
+    // Towards the middle (and through it, if the other key is held): never beyond 0 in the same step
+    const int step = stepOf(r.steerOut);
+    const int stop = (target > 0) == (steer > 0) ? target : 0;
+    return steer > stop ? std::max(stop, steer - step) : std::min(stop, steer + step);
+}
+
 // Movement "Drive" (rules/PlayStyle.h DriveRules): a vehicle. The heading is part of the state (s.yaw) and turns by
 // the steering keys – the view direction of the command does not steer. velForward/velRight are the motion along and
 // across the body: turning the body keeps the motion as it was (rotated into the new frame), the grip then takes the
@@ -769,7 +787,9 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     const bool  boosted = (s.powers & kPowerBoost) != 0 && !spinning && !held;
     const bool  obeys = !spinning && !held;
     const float throttle = obeys ? axis(cmd.buttons, kButtonForward, kButtonBack) : 0.0f;
-    const float steer = obeys ? axis(cmd.buttons, kButtonRight, kButtonLeft) : 0.0f;
+    const float steerKeys = obeys ? axis(cmd.buttons, kButtonRight, kButtonLeft) : 0.0f; // where the keys point
+    s.steer = (int8_t)steerTowards(s.steer, (int)steerKeys * kFullSteer, r, dt);
+    const float steer = (float)s.steer / (float)kFullSteer;
     const bool  handbrake = (cmd.buttons & kButtonJump) != 0 || !obeys;
     float&      v = s.velForward;
     auto slowBy = [&](float amount) { v = v > 0 ? std::max(0.0f, v - amount) : std::min(0.0f, v + amount); };
@@ -777,7 +797,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     // part of the state, so the prediction earns it in the same step as the server)
     uint8_t& drift = s.jumpBuffer;
     if (drift == 255) drift = 0; // (a new state starts with "no jump buffered")
-    if (obeys && handbrake && steer != 0 && s.onGround && std::abs(v) > r.steerSpeed) {
+    if (obeys && handbrake && steerKeys != 0 && s.onGround && std::abs(v) > r.steerSpeed) {
         if (drift < 250) ++drift;
     } else {
         if (obeys && !handbrake && drift >= kDriftChargeTicks && v > 0) v += r.driftBoost;

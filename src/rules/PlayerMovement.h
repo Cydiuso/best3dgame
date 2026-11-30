@@ -217,6 +217,8 @@ struct PlayerCommand {
     uint8_t  actions = 0; // actions of the character held in this step (bit = index in CharacterStyle::actions)
 };
 
+constexpr int kFullSteer = 120; // PlayerState::steer at full steering (a whole number per step: no rounding drift)
+
 struct PlayerState {
     Vec3  feet;                // position of the feet
     float yaw = 0, pitch = 0;  // view direction (radians)
@@ -234,6 +236,9 @@ struct PlayerState {
     uint8_t sideFlags = 0;     // SideFlag
     uint8_t powers = 0;        // SidePower – granted by the server (logic)
     uint8_t figure = 255;      // chosen figure (SideScroller.h kSideFigures; 255 = none, then like the race)
+    // A vehicle (movement Drive): where its steering stands, -kFullSteer (left) .. kFullSteer (right). Moves towards
+    // the keys over DriveRules::steerIn/steerOut; whole numbers, so server and prediction compute exactly the same
+    int8_t  steer = 0;
     // How the player plays (rules/PlayStyle.h): number of the character and of the camera among the PlayStyles of the
     // match (0 = the default). Only the server changes them (logic); the movement depends on the character
     uint8_t character = 0, camera = 0;

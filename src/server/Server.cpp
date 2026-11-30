@@ -773,6 +773,7 @@ void Server::updateBots(double now) {
                 c.state.feet = action.backAt;
                 c.state.yaw = action.backYaw;
                 c.state.velForward = c.state.velRight = c.state.velY = 0;
+                c.state.steer = 0;
                 c.state.onGround = true;
                 ++c.life.lives;
                 serverLog("Computer player {} is put back on the road at ({:.0f}, {:.0f})", c.name, action.backAt.x, action.backAt.z);

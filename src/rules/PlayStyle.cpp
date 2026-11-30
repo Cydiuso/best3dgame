@@ -58,6 +58,12 @@ std::span<const StyleField<DriveRules>> driveFields() {
         {"steering", trKey("Steering"), &DriveRules::steering, 0.2f, 8.0f, "rad/s", trKey("How fast it turns at full steering.")},
         {"steer_speed", trKey("Full steering from"), &DriveRules::steerSpeed, 0.5f, 40.0f, "m/s",
          trKey("Below this speed it turns less; standing not at all.")},
+        {"steer_in", trKey("Steering in"), &DriveRules::steerIn, 0.0f, 1.0f, "s",
+         trKey("Time from straight ahead to full steering while a key is held: the steering moves there smoothly "
+               "instead of jumping. 0 = at once.")},
+        {"steer_out", trKey("Steering back"), &DriveRules::steerOut, 0.0f, 1.0f, "s",
+         trKey("Time from full steering back to straight ahead when the key is let go or the other one is pressed. "
+               "0 = at once.")},
         {"grip", trKey("Grip"), &DriveRules::grip, 0.0f, 40.0f, "1/s", trKey("How fast sliding sideways dies out. Low = drifts a lot.")},
         {"drift_grip", trKey("Grip with the handbrake"), &DriveRules::driftGrip, 0.0f, 40.0f, "1/s",
          trKey("The same while the jump key is held (handbrake): low = it drifts.")},

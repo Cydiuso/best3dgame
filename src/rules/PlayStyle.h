@@ -46,6 +46,11 @@ struct DriveRules {
     float coasting = 4.0f;      // m/s² rolling out without a key
     float steering = 2.3f;      // rad/s turning at full steering
     float steerSpeed = 8.0f;    // m/s from which the full steering applies (slower: less)
+    // The keys are digital, so the steering moves to where they point instead of jumping there – as racing games do it
+    // for the keyboard (a steering speed; back to the middle and against the turn faster than into it). Otherwise a
+    // tap of one step would turn the vehicle at once by a jolt (computer players steer by such taps). 0 = at once
+    float steerIn = 0.15f;      // s from straight ahead to full steering
+    float steerOut = 0.08f;     // s from full steering back to straight ahead (letting go, or the other key)
     float grip = 9.0f;          // 1/s: how fast sliding sideways dies out
     float driftGrip = 1.2f;     // 1/s with the handbrake
     float wallBounce = 0.3f;    // share of the speed into a wall that comes back

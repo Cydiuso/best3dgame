@@ -88,9 +88,10 @@ Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes
 arcade race over three laps on a figure-eight track against five computer players, with items. Nothing of it is
 racing code in the engine – only building blocks any project can use: the character "Auto" has the movement Drive
 (rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule KEY VALUE" lines with top_speed,
-acceleration, steering, grip, drift_grip, wall_bounce, body_radius, body_length, boost_speed, boost_push, drift_boost
-...; W/S gas
-and brake, A/D steer, Space handbrake – drifting for kDriftChargeTicks and letting go gives a kick forward –; the
+acceleration, steering, steer_in, steer_out, grip, drift_grip, wall_bounce, body_radius, body_length, boost_speed,
+boost_push, drift_boost ...; W/S gas
+and brake, A/D steer – the steering moves to the keys in steer_in and back in steer_out, PlayerState::steer, as racing
+games do it for the keyboard –, Space handbrake – drifting for kDriftChargeTicks and letting go gives a kick forward –; the
 heading is part of the state, the mouse does not steer), the action "Einsatz" (F) and "figure choice": at the start
 every player chooses the car (kFigureCar) or a kart with one of the five figures at the wheel (kFigureKart + figure,
 rules/SideScroller.h; the sprout too) – a row of the six on a stage behind the own place, the camera in front of it

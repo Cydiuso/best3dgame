@@ -16,6 +16,7 @@ constexpr float kStuckSeconds = 1.2f;  // s stuck until it backs up
 constexpr float kReverseSeconds = 1.1f;
 constexpr float kLostSeconds = 4.0f;   // s lost until it is put back on the road
 constexpr float kLostBeside = 14.0f;   // m beside a road that count as having lost it
+constexpr float kSteerGain = 1.5f;     // steering beyond what the arc through the point needs (it lags behind the keys)
 
 float pieceLength(const RoadSegment& r) { return std::hypot(r.bx - r.ax, r.bz - r.az); }
 
@@ -191,10 +192,17 @@ DriveAiAction driveAlongRoad(DriveBrain& brain, const PlayerState& self, const D
         if (error > 0.05f) buttons |= kButtonLeft;
         else if (error < -0.05f) buttons |= kButtonRight;
     } else {
-        // Steering is a key: pressed while the point lies further aside than the car turns in one step
-        const float dead = 0.5f * rules.steering * kTickDt + 0.012f;
-        if (error > dead) buttons |= kButtonRight;
-        else if (error < -dead) buttons |= kButtonLeft;
+        // Steering: the arc through the point (pure pursuit: curvature 2 sin(error) / distance) gives how far the
+        // steering should stand; the key is held while it stands short of that and let go when it is beyond (the
+        // steering moves over DriveRules::steerIn/steerOut, PlayerState::steer). So it holds a bend with an even
+        // steering, as a player does with the keys – tapping a key whenever the point lies aside made it turn in jolts
+        const float distance = std::max(std::sqrt(tx * tx + tz * tz), 1.0f);
+        const float rolling = std::clamp(std::abs(speed) / std::max(rules.steerSpeed, 0.1f), 0.05f, 1.0f);
+        const float turnWanted = 2.0f * std::sin(std::clamp(error, -1.5f, 1.5f)) / distance * std::max(std::abs(speed), 1.0f);
+        const float share = std::clamp(kSteerGain * turnWanted / (rules.steering * rolling), -1.0f, 1.0f);
+        const int   want = (int)std::lround(share * (float)kFullSteer);
+        if (self.steer < want) buttons |= kButtonRight;
+        else if (self.steer > want) buttons |= kButtonLeft;
         if (speed > allowed + 1.5f) buttons |= kButtonBack; // brake for the bend
         else if (speed < std::min(allowed, cruise)) buttons |= kButtonForward;
     }
