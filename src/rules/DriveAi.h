@@ -27,6 +27,11 @@ struct DriveBrain {
     float    reverseFor = 0;  // > 0: it still backs up for this long
     float    lostFor = 0;     // s far from every road or stuck for good
     float    time = 0;        // s it has been driving (its line sways slowly)
+    // What it aims at and how it steers change smoothly, as with a driver: a vehicle to pass moves its line aside at
+    // kSideSpeed instead of at once, and the steering it wants follows the arc through its point over kSteerFollow
+    // (that point jumps when it passes from one piece of road to the next, or another vehicle comes into view)
+    float    offset = 0;      // m beside the middle of the road it aims at now
+    float    steer = 0;       // -1..1: the steering it gives (PlayerCommand::steer)
     uint32_t sequence = 0;
 };
 

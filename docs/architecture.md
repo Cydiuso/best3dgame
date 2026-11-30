@@ -405,7 +405,8 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself
                stays the right pass), steers at a point ahead beside the middle by its own line (pure pursuit: the
                arc through that point gives the steering it wants, PlayerCommand::steer – an even steering through a
-               bend instead of taps of the keys that turn it in jolts), passes vehicles in front beside them, brakes before a bend its speed does not allow (steering rad/s limits speed x bend),
+               bend instead of taps of the keys that turn it in jolts; that steering follows the arc smoothly and a
+               vehicle to pass moves its line aside at kSideSpeed – no jerks when the point it aims at jumps), passes vehicles in front beside them, brakes before a bend its speed does not allow (steering rad/s limits speed x bend),
                backs up when stuck and reports "lost" – the server then puts it back on the road. roadUnder: the pass
                of a road a figure is on, by distance and height),
                powers (rules/SideScroller.h SidePower, PlayerState::powers – part of the state, so the prediction moves

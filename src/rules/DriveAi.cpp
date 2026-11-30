@@ -16,6 +16,8 @@ constexpr float kStuckSeconds = 1.2f;  // s stuck until it backs up
 constexpr float kReverseSeconds = 1.1f;
 constexpr float kLostSeconds = 4.0f;   // s lost until it is put back on the road
 constexpr float kLostBeside = 14.0f;   // m beside a road that count as having lost it
+constexpr float kSideSpeed = 4.0f;     // m/s it moves its line aside to pass (and back)
+constexpr float kSteerFollow = 0.08f;  // s: time constant of the steering it wants following the arc through its point
 constexpr float kSteerGain = 1.5f;     // steering beyond what the arc through the point needs (the steering lags behind)
 
 float pieceLength(const RoadSegment& r) { return std::hypot(r.bx - r.ax, r.bz - r.az); }
@@ -138,6 +140,9 @@ DriveAiAction driveAlongRoad(DriveBrain& brain, const PlayerState& self, const D
         offset += (side > 0 ? -1.0f : 1.0f) * missing * 1.4f;
     }
     offset = std::clamp(offset, -room, room);
+    const float side = kSideSpeed * kTickDt; // (a lane change, not a jump)
+    brain.offset = std::clamp(std::clamp(offset, brain.offset - side, brain.offset + side), -room, room);
+    offset = brain.offset;
     const float tx = ahead.x - ahead.dz * offset - self.feet.x, tz = ahead.z + ahead.dx * offset - self.feet.z; // right of the road = (-dz, dx)
     const float error = std::remainder(std::atan2(tx, -tz) - self.yaw, 2.0f * kPi); // > 0: the point lies to the right
 
@@ -187,6 +192,7 @@ DriveAiAction driveAlongRoad(DriveBrain& brain, const PlayerState& self, const D
     uint8_t buttons = 0;
     if (brain.reverseFor > 0) {
         brain.reverseFor -= kTickDt;
+        brain.steer = 0; // (backing up it steers by the keys)
         buttons |= kButtonBack;
         // (backwards the steering works the other way round: the key away from the point turns the nose towards it)
         if (error > 0.05f) buttons |= kButtonLeft;
@@ -200,7 +206,8 @@ DriveAiAction driveAlongRoad(DriveBrain& brain, const PlayerState& self, const D
         const float rolling = std::clamp(std::abs(speed) / std::max(rules.steerSpeed, 0.1f), 0.05f, 1.0f);
         const float turnWanted = 2.0f * std::sin(std::clamp(error, -1.5f, 1.5f)) / distance * std::max(std::abs(speed), 1.0f);
         const float share = std::clamp(kSteerGain * turnWanted / (rules.steering * rolling), -1.0f, 1.0f);
-        action.command.steer = (int16_t)std::lround(share * (float)kFullSteer);
+        brain.steer += (share - brain.steer) * (1.0f - std::exp(-kTickDt / kSteerFollow));
+        action.command.steer = (int16_t)std::lround(brain.steer * (float)kFullSteer);
         if (speed > allowed + 1.5f) buttons |= kButtonBack; // brake for the bend
         else if (speed < std::min(allowed, cruise)) buttons |= kButtonForward;
     }
