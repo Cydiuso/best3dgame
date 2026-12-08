@@ -1506,7 +1506,8 @@ int Editor::run(const EditorOptions& options) {
         // Files dragged onto the window: a model becomes an asset of the open project
         for (const std::string& file : window_->takeDroppedFiles())
             if (page_ == Page::Projects) dropOnProjects(std::filesystem::path(std::u8string(file.begin(), file.end())));
-            else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
+            else if (page_ == Page::Editor && importImageFile(std::filesystem::path(std::u8string(file.begin(), file.end())))) {
+            } else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it

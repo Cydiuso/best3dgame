@@ -189,7 +189,7 @@ const char* cameraViewName(CameraView view) {
     switch (view) {
     case CameraView::ThirdPerson: return trKey("Third person");
     case CameraView::Side: return trKey("From the side");
-    case CameraView::Screen: return trKey("Only the HUD (2D)");
+    case CameraView::Screen: return trKey("Only the screen (2D)");
     case CameraView::FirstPerson: break;
     }
     return trKey("First person");
@@ -208,23 +208,33 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
-void appendHudText(const HudStyle& style, std::string& out) {
+void appendScreenText(const ScreenStyle& style, std::string& out) {
     out += std::format("builtin {}\n", style.builtin ? 1 : 0);
     if (style.pointer) out += "pointer 1\n";
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
-std::vector<std::string> hudButtonNames(const LogicGraph& graph) {
+std::vector<std::string> screenButtonNames(const LogicGraph& graph) {
     std::vector<std::string> names;
     for (const LogicNode& node : graph.nodes) {
-        if (node.type != "hud.button" || node.values.empty()) continue;
+        if (node.type != "screen.button" || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the name)
         if (std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
     return names;
 }
 
-bool parseHudLine(const std::vector<std::string>& w, HudStyle& style) {
+std::vector<std::string> screenImageNames(const LogicGraph& graph) {
+    std::vector<std::string> names;
+    for (const LogicNode& node : graph.nodes) {
+        if (node.type != "screen.image" || node.values.empty()) continue;
+        const std::string& name = node.values[0].text; // (input 0: the file)
+        if (!name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
+    }
+    return names;
+}
+
+bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
     if (w.size() >= 2 && w[0] == "builtin") {
         style.builtin = w[1] != "0";
         return true;
@@ -324,9 +334,9 @@ std::string playStylesText(const PlayStyles& styles) {
         out += std::format("camera {}\n", quoteText(c.name));
         appendCameraText(c, out);
     }
-    if (!styles.hud.name.empty()) {
-        out += std::format("hud {}\n", quoteText(styles.hud.name));
-        appendHudText(styles.hud, out);
+    if (!styles.screen.name.empty()) {
+        out += std::format("screen {}\n", quoteText(styles.screen.name));
+        appendScreenText(styles.screen, out);
     }
     return out;
 }
@@ -335,7 +345,7 @@ PlayStyles parsePlayStyles(std::string_view text) {
     PlayStyles styles;
     styles.characters.clear();
     styles.cameras.clear();
-    enum class Block { None, Character, Camera, Hud } block = Block::None;
+    enum class Block { None, Character, Camera, Screen } block = Block::None;
     for (size_t pos = 0; pos < text.size();) {
         size_t end = text.find('\n', pos);
         if (end == std::string_view::npos) end = text.size();
@@ -348,11 +358,11 @@ PlayStyles parsePlayStyles(std::string_view text) {
         } else if (w[0] == "camera" && w.size() > 1 && styles.cameras.size() < 250) {
             styles.cameras.push_back({.name = w[1]});
             block = Block::Camera;
-        } else if (w[0] == "hud" && w.size() > 1) {
-            styles.hud = {.name = w[1]};
-            block = Block::Hud;
-        } else if (block == Block::Hud) {
-            parseHudLine(w, styles.hud);
+        } else if (w[0] == "screen" && w.size() > 1) {
+            styles.screen = {.name = w[1]};
+            block = Block::Screen;
+        } else if (block == Block::Screen) {
+            parseScreenLine(w, styles.screen);
         } else if (block == Block::Character) {
             parseCharacterLine(w, styles.characters.back());
         } else if (block == Block::Camera) {

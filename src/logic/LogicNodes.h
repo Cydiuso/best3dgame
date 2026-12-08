@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -13,8 +14,8 @@
 // - The rules of a match only run when something happens (event nodes), never per frame, and only where the rules are
 // decided (on the server; the single-player game has its server inside the game).
 // - Three small exceptions run more often, each one program of a few dozen instructions (microseconds):
-//   the graph of a camera rune (NodeDomain::Camera, game/CameraGraph.h) and that of a HUD rune (NodeDomain::Hud,
-//   game/HudGraph.h) per frame on the client – they only read what the client knows anyway and only set the camera or
+//   the graph of a camera rune (NodeDomain::Camera, game/CameraGraph.h) and that of a screen rune (NodeDomain::Screen,
+//   game/ScreenGraph.h) per frame on the client – they only read what the client knows anyway and only set the camera or
 //   draw the HUD, they decide nothing about the game; and the graph of a character rune (NodeDomain::Character,
 //   rules/CharacterGraph.h) per simulation step of a player, on the server and in the prediction of the client with
 //   the same code and the same state (its variables travel in PlayerState::memory).
@@ -53,9 +54,9 @@ constexpr bool pinNeedsLink(PinType type) {
     return type == PinType::Player || type == PinType::Enemy || type == PinType::Place || type == PinType::Vector;
 }
 // Where a node works: in the rules of a match (server), in the graph of a camera rune (client, per frame), of a
-// character rune (per simulation step, server and prediction), of a HUD rune (client, per frame) or in all of them
+// character rune (per simulation step, server and prediction), of a screen rune (client, per frame) or in all of them
 // (math, flow, variables). The compiler refuses nodes of another side
-enum class NodeDomain : uint8_t { Match, Camera, Character, Hud, Any };
+enum class NodeDomain : uint8_t { Match, Camera, Character, Screen, Any };
 const char* nodeDomainError(NodeDomain side); // text of the error for a node that does not belong on this side
 
 enum class NodeKind : uint8_t {
@@ -153,12 +154,12 @@ enum class LogicEvent : uint8_t {
     // Graph of a character rune (per simulation step):
     CharacterStep,  // seconds of the step
     CharacterAction, // name (an action of the character was pressed in this step)
-    // Graph of a HUD rune (client):
-    HudFrame,       // seconds since the last frame, time (s)
+    // Graph of a screen rune (client):
+    ScreenFrame,       // seconds since the last frame, time (s)
     // Rules of a match, continued:
     ProjectileHit,  // player (who shot), name, hit (the player it met; only computed if a rule asks)
     FigureChosen,   // player (confirmed the figure choice of their character: a figure, the car, a kart)
-    ButtonPressed,  // player, name, number (clicked a button of the HUD rune: node "Draw button")
+    ButtonPressed,  // player, name, number (clicked a button of the screen rune: node "Draw button")
     Count,
 };
 
@@ -212,11 +213,13 @@ enum class LogicFn : uint16_t {
     // Graph of a character rune (rules/CharacterGraph.cpp):
     CharInput, CharActionHeld, CharMotion, CharView, CharStamina,
     CharSetSpeed, CharSetJump, CharSetGravity, CharJump, CharPush, CharUseStamina,
-    // Graph of a HUD rune (game/HudGraph.cpp):
-    HudHealth, HudStamina, HudValue, HudMatch, HudItemCount, HudScreen,
-    HudText, HudBar, HudBox,
-    HudEntry,                 // name, index -> value: an entry of a list of the rules shown "for a HUD rune"
-    HudButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered
+    // Graph of a screen rune (game/ScreenGraph.cpp):
+    ScreenHealth, ScreenStamina, ScreenValue, ScreenMatch, ScreenItemCount, ScreenSize,
+    ScreenText, ScreenBar, ScreenBox,
+    ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
+    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered
+    ScreenImage,                 // image, x, y, width, height, anchor, color, opacity
+    ScreenCircle,                // x, y, size, anchor, color, opacity
     // Graphs on the client (camera, HUD): an action of the own character is held
     OwnActionHeld,
     // Rules of a match, continued (server/ServerRunes.cpp):
@@ -261,6 +264,9 @@ constexpr bool nodeFits(const NodeDef& def, NodeDomain side) {
 
 std::span<const NodeDef> nodeCatalog();
 const NodeDef*           findNodeDef(std::string_view key);
+// The key a node has today: the nodes of the screen rune were "hud.NAME" when it was called the screen rune (rune files
+// of then are read, a graph keeps the key of today)
+std::string              currentNodeKey(std::string_view key);
 // Older rune files had three nodes for settings the engine itself brought (rounds, difficulty, preparation time).
 // They are the node "Setting of the world" now: the name of the setting such a key stands for, otherwise nullptr
 // (LogicGraph::parseLine converts the node, Project::load adds the setting to a project that lacks it)

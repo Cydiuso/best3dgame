@@ -169,15 +169,15 @@ void Server::loadProject() {
     std::vector<std::string> report;
     characterGraphs_.load(styles_, &report); // what a character does per step (rules/CharacterGraph.h)
     for (const std::string& line : report) serverLog("{}", line);
-    if (!styles_.hud.name.empty())
-        serverLog("HUD \"{}\": {} nodes{}", styles_.hud.name, styles_.hud.graph.nodes.size(),
-                  styles_.hud.builtin ? "" : ", without the built-in HUD");
+    if (!styles_.screen.name.empty())
+        serverLog("Screen rune \"{}\": {} nodes{}", styles_.screen.name, styles_.screen.graph.nodes.size(),
+                  styles_.screen.builtin ? "" : ", without the built-in HUD");
     logics_.assign(programs.size(), LogicVm());
     for (size_t i = 0; i < programs.size(); ++i) logics_[i].load(std::move(programs[i]));
     // Played in the editor: it watches which nodes run (logic/LogicWatch.h); otherwise nothing is noted
     for (LogicVm& vm : logics_) vm.setWatched(LogicWatch::active());
     logicScopes_ = std::move(scopes);
-    for (Client& c : clients_) c.hudDirty = true;
+    for (Client& c : clients_) c.screenDirty = true;
     monsterDefs_ = project_.monsterDefs();
     structureDefs_ = project_.structureDefs();
     if (structureDefs_.empty()) structureDefs_.push_back({}); // (defOf never looks into an empty list)
@@ -311,7 +311,7 @@ void Server::runLogic(double now) {
     bool changed = false;
     for (LogicVm& vm : logics_) changed |= vm.takeVariablesChanged();
     if (changed)
-        for (Client& c : clients_) c.hudDirty = true; // variables shown "for a HUD rune" go to the clients
+        for (Client& c : clients_) c.screenDirty = true; // variables shown "for a screen rune" go to the clients
     if (matchSave_) {
         matchSave_ = false;
         saveMatch();

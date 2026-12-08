@@ -194,8 +194,8 @@ void Server::handleUseObject(Client& client, int object) {
     fireObjectLogic(LogicEvent::ObjectUsed, object, {(double)(&client - clients_.data()), logicTextOf(o.name)});
 }
 
-void Server::handleHudButton(Client& client, int button, int number) {
-    const std::vector<std::string> names = hudButtonNames(styles_.hud.graph); // (a few nodes: only on a click)
+void Server::handleButton(Client& client, int button, int number) {
+    const std::vector<std::string> names = screenButtonNames(styles_.screen.graph); // (a few nodes: only on a click)
     if (button < 0 || (size_t)button >= names.size()) return;
     fireLogic(LogicEvent::ButtonPressed, {(double)(&client - clients_.data()), logicTextOf(names[(size_t)button]), (double)number});
 }
@@ -335,22 +335,50 @@ double* Server::playerValue(Client& c, const std::string& name, bool create) {
     for (auto& [key, value] : c.values)
         if (key == name) return &value;
     if (!create || name.empty() || c.values.size() >= 24) return nullptr;
-    c.values.emplace_back(name.substr(0, kMaxHudNameBytes), 0.0);
+    c.values.emplace_back(name.substr(0, kMaxScreenNameBytes), 0.0);
     return &c.values.back().second;
 }
 
-void Server::sendHud(Client& c, double now) {
-    c.hudDirty = false;
-    c.hudSentAt = now;
-    HudMsg msg;
-    for (const auto& [name, value] : c.values)
-        if (msg.values.size() < (size_t)kMaxHudValues) msg.values.push_back({name, (float)value});
-    for (const LogicVm& vm : logics_) // (a list: one value per entry, NAME[1], NAME[2], ...)
-        vm.forEachValue([&](const LogicProgram::Variable& v, int, const std::string& name, double value) {
-            if (v.show == LogicVariable::Show::Hud && msg.values.size() < (size_t)kMaxHudValues)
-                msg.values.push_back({name.substr(0, kMaxHudNameBytes), (float)value});
-        });
-    if (!msg.values.empty()) send(c, msg);
+static_assert(kMaxScreenListEntries >= kMaxListEntries); // a whole list of the rules fits into a message
+
+void Server::sendScreenValues(Client& c, double now) {
+    c.screenDirty = false;
+    c.screenSentAt = now;
+    // The values of the player, then what the rules show: single values by name, a list as one block. All of it has
+    // to fit into one message - what does not is left out and the players are told once
+    ScreenMsg msg;
+    int room = kMaxScreenBytes;
+    bool all = true;
+    auto addValue = [&](const std::string& name, double value) {
+        const ScreenMsg::Value entry{name.substr(0, kMaxScreenNameBytes), (float)value};
+        if (msg.values.size() >= (size_t)kMaxScreenValues || ScreenMsg::bytesOf(entry) > room) return all = false, void();
+        room -= ScreenMsg::bytesOf(entry);
+        msg.values.push_back(entry);
+    };
+    for (const auto& [name, value] : c.values) addValue(name, value);
+    for (const LogicVm& vm : logics_)
+        for (const LogicProgram::Variable& v : vm.program().variables) {
+            if (v.show != LogicVariable::Show::Screen) continue;
+            if (v.size <= 1) {
+                addValue(v.name, vm.value(v));
+                continue;
+            }
+            ScreenMsg::List list{.name = v.name.substr(0, kMaxScreenNameBytes)};
+            for (int e = 0; e < v.size && e < kMaxScreenListEntries; ++e) list.entries.push_back((float)vm.value(v, e));
+            if (msg.lists.size() >= (size_t)kMaxScreenLists || list.bytes() > room) {
+                all = false;
+                continue;
+            }
+            room -= list.bytes();
+            msg.lists.push_back(std::move(list));
+        }
+    static const char* const kTooMuch = trKey("The rules show more values for the screen rune than fit into one message.");
+    if (!all && std::ranges::find(projectProblems_, kTooMuch) == projectProblems_.end()) {
+        projectProblems_.push_back(kTooMuch);
+        serverLog("ERROR: the rules show more values \"for a screen rune\" than fit into one message ({} bytes) - some are missing",
+                  kMaxScreenBytes);
+    }
+    if (!msg.values.empty() || !msg.lists.empty()) send(c, msg);
 }
 
 void Server::sendSound(Client& c, std::string_view name, float loudness, const Vec3* at) {
@@ -423,7 +451,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 const double next = fn == LogicFn::SetPlayerValue ? in[2] : *value + in[2];
                 if (std::isfinite(next) && next != *value) {
                     *value = next;
-                    c->hudDirty = true;
+                    c->screenDirty = true;
                 }
                 out[0] = *value;
             }
@@ -718,6 +746,6 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
             out[4] = live_.hiddenNow(index) ? 0 : 1;
         }
         break;
-    default: break; // nodes of the camera, character and HUD runes: the compiler refuses those in the rules
+    default: break; // nodes of the camera, character and screen runes: the compiler refuses those in the rules
     }
 }

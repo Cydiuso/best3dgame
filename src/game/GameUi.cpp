@@ -1492,17 +1492,17 @@ void Game::drawHud(const Camera& camera) {
     if (inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
     drawHurtFlash();
 
-    // The HUD of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
+    // The Screen of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
     // built-in HUD below
-    const bool builtin = hudGraph_.builtin();
-    if (hudGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
+    const bool builtin = screenGraph_.builtin();
+    if (screenGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
         const MatchState& match = match_.state();
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
         const bool pointer = input.isPointer() && input.isMouseCaptured();
         std::vector<std::string> actionKeys; // what the player presses for each action ("{key NAME}" in a text)
         for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
-        hudGraph_.draw({.health = ownHealth_,
+        screenGraph_.draw({.health = ownHealth_,
                         .maxHealth = maxHealth(inventory_.view().equipment()),
                         .stamina = (float)player_.state().stamina / (float)kMaxStamina,
                         .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
@@ -1525,7 +1525,7 @@ void Game::drawHud(const Camera& camera) {
                         .clicked = pointer && input.wasMouseClicked()},
                        o);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
-        for (const HudGraph::Press& press : hudGraph_.takePresses()) actions_.pressButton(press.button, press.number);
+        for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
@@ -1535,7 +1535,7 @@ void Game::drawHud(const Camera& camera) {
     }
     if (builtin && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
-    else if (!builtin) {} // (the HUD rune draws what the project wants to show)
+    else if (!builtin) {} // (the screen rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
     if (builtin && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
@@ -1757,7 +1757,7 @@ void Game::drawDamageNumbers(const Camera& camera) {
 }
 
 // What the engine draws of a match by itself: what a structure to rest in offers, health bars above the enemies nearby
-// and above damaged structures. Round, phase, clock and the health of the nexus are drawn by the HUD rune of the
+// and above damaged structures. Round, phase, clock and the health of the nexus are drawn by the screen rune of the
 // project (the example "Verteidigung": its rune "Hud")
 void Game::drawMatchHud(float s, const Camera& camera) {
     Overlay& o = overlay_;

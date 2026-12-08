@@ -3,7 +3,7 @@
 # Countdown with the cars held, laps over the checkpoints CP1..CP4 and "Ziel" in order, the place of every player four
 # times per second, items from the item boxes (action "Einsatz"), boost strips, and the next race some seconds after the
 # first car finished.
-# Values per player (the HUD rune shows them): Runde, Checkpoint, Rundenzeit, Platz, Fahrer, Item, Ziel (the place it
+# Values per player (the screen rune shows them): Runde, Checkpoint, Rundenzeit, Platz, Fahrer, Item, Ziel (the place it
 # finished at, 0 = still driving); Fortschritt, Rundenstart and Rennstart are for the rules
 rune 1
 variable "Im Ziel" number 0

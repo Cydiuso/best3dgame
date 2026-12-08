@@ -34,8 +34,8 @@ rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`),
 `project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY [KEY2 [PAD]]` (an action of a
 character with its standard keys: key, alternative key, gamepad button – names as in core/InputCode.cpp, e.g. `q`,
 `space`, `mouse-right`, `pad-rb`, `-` = none), `style-graph 0|1` (the tab of a character shows
-its graph instead of its values; nodes go into it like into any rune), `hud-rune PATH`, `style PATH builtin 0|1`,
-`project-hud PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
+its graph instead of its values; nodes go into it like into any rune), `screen-rune PATH`, `style PATH builtin 0|1`,
+`project-screen PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
 live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
 gather; in a template tab: open its tab),

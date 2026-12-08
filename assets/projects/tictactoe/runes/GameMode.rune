@@ -8,9 +8,9 @@ comment 3 20 600 2430 560 6 "Spieler kommt dazu: wer X und O spielt (Wert "Zeich
 comment 4 20 1260 2970 760 5 "Feld geklickt: leer, Runde läuft, der Spieler ist am Zug (allein: beide Zeichen)"
 comment 5 20 2120 3240 1000 3 "Pruefen: die acht Linien (Zeilen, Spalten, Diagonalen) - drei gleiche gewinnen, volles Brett = unentschieden"
 comment 6 20 3220 1080 300 7 "Knopf "Neue Runde": nur wenn die Runde vorbei ist"
-variable "Brett" number 0 list=9 saved show=hud
-variable "Zug" number 1 saved show=hud
-variable "Sieger" number 0 saved show=hud
+variable "Brett" number 0 list=9 saved show=screen
+variable "Zug" number 1 saved show=screen
+variable "Sieger" number 0 saved show=screen
 variable "Zuege" number 0 saved
 variable "Beginnt" number 1 saved
 variable "HatX" number 0

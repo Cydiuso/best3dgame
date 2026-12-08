@@ -125,8 +125,8 @@ const unsigned char kTicTacToeTemplates[] = {
 const unsigned char kTicTacToeGameMode[] = {
 #include "tictactoe-gamemode.rune.inc"
 };
-const unsigned char kTicTacToeHud[] = {
-#include "tictactoe-hud.rune.inc"
+const unsigned char kTicTacToeScreen[] = {
+#include "tictactoe-screen.rune.inc"
 };
 const unsigned char kTicTacToeCamera[] = {
 #include "tictactoe-brett.rune.inc"
@@ -218,7 +218,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
         if (w[0] == "rune") { // "rune 1 KIND": version and kind (without: logic)
             rune.kind = w.size() > 2 && w[2] == "character" ? RuneKind::Character
                         : w.size() > 2 && w[2] == "camera"  ? RuneKind::Camera
-                        : w.size() > 2 && w[2] == "hud"     ? RuneKind::Hud
+                        : w.size() > 2 && (w[2] == "screen" || w[2] == "hud") ? RuneKind::Screen
                                                             : RuneKind::Logic;
             if (rune.kind == RuneKind::Camera) rune.camera.resetFor(CameraView::FirstPerson);
             return true;
@@ -232,8 +232,8 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
             for (const char* key : {"view", "distance", "height", "lead", "fov"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
-        if (rune.kind == RuneKind::Hud && (w[0] == "builtin" || w[0] == "pointer"))
-            return parseHudLine(w, rune.hud) || true;
+        if (rune.kind == RuneKind::Screen && (w[0] == "builtin" || w[0] == "pointer"))
+            return parseScreenLine(w, rune.screen) || true;
         return rune.graph.parseLine(w, problem);
     });
 }
@@ -366,7 +366,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
-            else if (w[0] == "hud" && w.size() > 1) p.hudRune = w[1];
+            else if ((w[0] == "screen" || w[0] == "hud") && w.size() > 1) p.screenRune = w[1]; // ("hud": its older name)
             else if (w[0] == "features") {
                 // (older projects named here what their matches took from inside the engine; all of it is templates
                 // now, and the line stays empty)
@@ -815,7 +815,7 @@ Project Project::builtinTicTacToe() {
     return parseExample(text(kTicTacToeProject_, sizeof(kTicTacToeProject_)),
                         text(kTicTacToeTemplates, sizeof(kTicTacToeTemplates)),
                         {{kExampleRune, text(kTicTacToeGameMode, sizeof(kTicTacToeGameMode))},
-                         {"Hud", text(kTicTacToeHud, sizeof(kTicTacToeHud))},
+                         {"Bildschirm", text(kTicTacToeScreen, sizeof(kTicTacToeScreen))},
                          {"Brett", text(kTicTacToeCamera, sizeof(kTicTacToeCamera))}},
                         kTicTacToeProject);
 }
@@ -939,7 +939,7 @@ std::string_view runeKindKey(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return "character";
     case RuneKind::Camera: return "camera";
-    case RuneKind::Hud: return "hud";
+    case RuneKind::Screen: return "screen";
     case RuneKind::Logic: break;
     }
     return "logic";
@@ -949,7 +949,7 @@ const char* runeKindName(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return trKey("Character");
     case RuneKind::Camera: return trKey("Camera");
-    case RuneKind::Hud: return trKey("HUD");
+    case RuneKind::Screen: return trKey("Screen");
     case RuneKind::Logic: break;
     }
     return trKey("Logic");
@@ -993,10 +993,10 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
         }
     }
     if (camera) styles.cameras.front().graph = camera->graph;
-    if (const Rune* hud = rune(hudRune, RuneKind::Hud)) {
-        styles.hud = hud->hud;
-        styles.hud.name = hud->path;
-        styles.hud.graph = hud->graph;
+    if (const Rune* hud = rune(screenRune, RuneKind::Screen)) {
+        styles.screen = hud->screen;
+        styles.screen.name = hud->path;
+        styles.screen.graph = hud->graph;
     }
     return styles;
 }
@@ -1129,7 +1129,7 @@ static std::string projectFileText(const Project& p) {
         projectText += std::format("map {}\n", quoteText(p.map));
     if (!p.characterRune.empty()) projectText += std::format("character {}\n", quoteText(p.characterRune));
     if (!p.cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(p.cameraRune));
-    if (!p.hudRune.empty()) projectText += std::format("hud {}\n", quoteText(p.hudRune));
+    if (!p.screenRune.empty()) projectText += std::format("screen {}\n", quoteText(p.screenRune));
     projectText += "# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs\n";
     projectText += std::format("mode {}\n", quoteText(p.mode.name));
     // (older versions of the engine brought systems – beds, building, gathering, crafting – a project named here; they
@@ -1165,7 +1165,7 @@ static std::string runeFileText(const Rune& rune) {
                                    runeKindKey(rune.kind), runeKindKey(rune.kind));
     if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
     else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
-    else if (rune.kind == RuneKind::Hud) appendHudText(rune.hud, text);
+    else if (rune.kind == RuneKind::Screen) appendScreenText(rune.screen, text);
     rune.graph.appendText(text); // (the graphs inside the styles are empty in a rune: this is it)
     return text;
 }
@@ -1607,6 +1607,15 @@ bool isModelFileName(std::string_view name) {
     std::string end(name.substr(name.size() - 4));
     for (char& c : end) c = (char)std::tolower((unsigned char)c);
     return end == ".glb";
+}
+
+bool isImageFileName(std::string_view name) {
+    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
+    for (char c : name)
+        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
+    std::string lower(name);
+    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+    return lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".bmp");
 }
 
 int Project::templateIndex(std::string_view templateName) const {

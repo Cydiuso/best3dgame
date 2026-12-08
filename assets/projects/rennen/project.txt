@@ -4,14 +4,14 @@
 # forward -, F uses the item), the camera "Verfolger" follows behind it. The rune GameMode holds the cars for a
 # countdown, counts the laps (the volumes CP1..CP4 must be passed in order, then "Ziel"), ranks the players four times
 # per second, hands out items at the item boxes (boost, a rocket, a shield) and starts the next race some seconds after
-# the first car finished. The HUD rune shows place, lap, lap time, item and speed. The map is the scene "Rennen"
+# the first car finished. The screen rune shows place, lap, lap time, item and speed. The map is the scene "Rennen"
 # (assets/scenes/rennen, written by tools/race_track.py); the runes GameMode, Hud and Verfolger are written by
 # tools/race_rules.py.
 name "Rennen"
 map "Rennen"
 character "Auto"
 camera "Verfolger"
-hud "Hud"
+screen "Hud"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Rennen"
 # (older versions of the engine brought systems a project named here: none)

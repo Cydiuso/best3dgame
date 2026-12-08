@@ -380,9 +380,12 @@ smooth band with curbs and markings through its points – select the road, "Pun
 points like any object (lift a point and the road climbs to it as a ramp; over another road it becomes a bridge);
 beside the road the car is slower.
 
-**Games in 2D:** a camera with the view *Nur das HUD (2D)* shows no world at all, only what the HUD rune draws, and a
-HUD rune with *Mauszeiger* turns the mouse into a pointer for its **buttons** (node *Knopf zeichnen*; a click reaches
-the rules as *Spieler drückt einen Knopf*). A variable with several **entries** is a list – the fields of a board. The
+**Games in 2D:** a camera with the view *Nur der Bildschirm (2D)* shows no world at all, only what the screen rune
+(*Bildschirm-Rune*: the HUD of a game in 3D, the whole picture of a game in 2D) draws, and a
+screen rune with *Mauszeiger* turns the mouse into a pointer for its **buttons** (node *Knopf zeichnen*; a click reaches
+the rules as *Spieler drückt einen Knopf*). A variable with several **entries** is a list – the fields of a board. *Bild zeichnen* draws an image file of the
+project (drop a PNG, JPG or BMP onto the editor), *Kreis zeichnen* a game piece. A project whose cameras all show
+only the screen has no world: none is generated, a match starts at once. The
 included project **TicTacToe** is made of exactly these (`--match --project TicTacToe`): the first player plays X, the
 second O, whoever is alone sets both; three in a line win, *Neue Runde* starts the next round.
 

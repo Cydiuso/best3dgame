@@ -1,7 +1,7 @@
 # best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
 # The rules of the example "Runen": the abilities behind the keys of the character, what the HUD counts, day and night
 rune 1
-variable "Besiegt" number 0 show=hud
+variable "Besiegt" number 0 show=screen
 
 # --- New match ---
 node 1 event.match_start 40 40

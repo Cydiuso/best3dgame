@@ -184,7 +184,7 @@ bool parseNumberText(std::string_view text, double& value) {
 
 namespace {
 const char* showName(LogicVariable::Show show) {
-    return show == LogicVariable::Show::Hud ? "hud" : "";
+    return show == LogicVariable::Show::Screen ? "screen" : "";
 }
 
 // Index of the pin with this key, -1 = none
@@ -251,7 +251,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             if (w[i] == "saved") v.saved = true;
             else if (w[i].starts_with("list=") && parseNumberText(std::string_view(w[i]).substr(5), entries))
                 v.size = (int)std::clamp(entries, 1.0, (double)kMaxListEntries);
-            else if (w[i] == "show=hud" || w[i] == "show=round" || w[i] == "show=rounds") v.show = LogicVariable::Show::Hud;
+            else if (w[i] == "show=screen" || w[i] == "show=hud" || w[i] == "show=round" || w[i] == "show=rounds") v.show = LogicVariable::Show::Screen;
         }
         variables.push_back(std::move(v));
         return true;
@@ -274,7 +274,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         if (!findNodeDef(w[2])) return error = std::format("unknown node kind \"{}\"", w[2]), false;
         if (find((uint32_t)a)) return error = std::format("node {} exists twice", a), false;
         const char* oldSetting = oldSettingNode(w[2]); // (see there: it is the node "Setting of the world" now)
-        const uint32_t id = add(oldSetting ? "match.setting" : w[2], (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
+        const uint32_t id = add(oldSetting ? "match.setting" : currentNodeKey(w[2]), (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
         nodes.back().id = (uint32_t)a;
         if (oldSetting) nodes.back().values[0].text = oldSetting;
         (void)id;

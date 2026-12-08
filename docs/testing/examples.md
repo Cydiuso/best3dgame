@@ -52,7 +52,7 @@ $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinL
 Runes beyond the rules (third built-in example "Runen", assets/projects/runen + assets/scenes/runen; a new project
 starts from it with `new-project NAME runes`): a door and a sundial to use (E), a lift, a trap (live objects with their
 own runes), an enemy with the behavior rune "Archer" (keeps its distance, shoots), the character "Hero" with own keys
-(Q dash, F fireball, R heal) and a graph (dash, a second jump in the air), the camera "ChaseCamera" and the HUD rune
+(Q dash, F fireball, R heal) and a graph (dash, a second jump in the air), the camera "ChaseCamera" and the screen rune
 "Hud". Three areas of the map (volumes with a floor plate) switch the camera while a player stands in them (rules in
 its GameMode: "Player enters a volume" -> "Set camera", leaving or being defeated -> "ChaseCamera"): "Draufsicht" at
 (40, 20) = TopDown (18 m above the feet, straight down, turns with the view), "Ich-Sicht" at (-40, 20) = Eyes (first
@@ -63,7 +63,7 @@ saves a project that changed, so playing an unchanged example leaves no copy (ol
 Test: `B3DAI 1 teleport 0 40 20` (about 5 s after the client started, before it has not joined), `character` names
 the camera of every player. The server names every rune when loading ("Rune ... as the behavior of ...", "Rune ... of objects of the map",
 "Character ...: graph with N nodes", "HUD ...", "Map: N live objects"), the game at the end "Character graph: N runs,
-x instructions and y microseconds per run", "HUD graph: ...", and per live object "Object "Tor": offset (...)".
+x instructions and y microseconds per run", "Screen graph: ...", and per live object "Object "Tor": offset (...)".
 `--act N` presses action N of the own character once per second (tests the graph of the character and the rules).
 `--hold KEYS` holds keys and gamepad buttons while playing as if the player kept them down (names as in
 core/InputCode.cpp, separated by commas: `--hold w,shift`, `--hold pad-ls-up,pad-a`, `--hold pad-rb`) – it goes
@@ -113,7 +113,7 @@ in order; four times per second every player's way driven (lap + "Way along the 
 (volumes "Turbo N"); who finishes is named, 20 s after the first one the next race begins. Five computer players join
 with the first human (node "Set computer players"). Test of the waiting: `--ui "wait 500; key space"` keeps a second client
 choosing for ~8 s (wait counts frames; Start-Process needs the argument in quotes) – `logic` names the phase "Wahl" and
-`bots` speeds 0 until then. The HUD rune shows place, lap, lap time, item, speed and the
+`bots` speeds 0 until then. The screen rune shows place, lap, lap time, item, speed and the
 countdown instead of the built-in HUD. The track is written by `python tools/race_track.py` (a road with 28 points as
 a closed loop, a bridge over the crossing, volumes, eight start places = the grid in the order of the players, item
 boxes, boost strips, a slalom of cones, a pyramid of crates, trees, a gantry at the start), the runes GameMode, Hud and
@@ -136,19 +136,27 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 ```
 
 A game in 2D (fifth built-in example "TicTacToe", assets/projects/tictactoe; `new-project NAME tictactoe`): the camera
-"Brett" has the view "Only the HUD (2D)" (`view screen`: no world is drawn – the frame is a cleared image and
+"Brett" has the view "Only the screen (2D)" (`view screen`: no world is drawn – the frame is a cleared image and
 the HUD, GPU ~0.2 ms – and, as no camera of the project shows a world and it has no map, none is generated either:
-the log says "0 trees", the API `logic` says `"landscape":false`, "New world" offers no landscape for it), the HUD rune "Hud" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
-1..9 and a button "Neu", the rune GameMode decides: the first player gets the value "Zeichen" 1 (X), the second 2 (O),
+the log says "0 trees", the API `logic` says `"landscape":false`, "New world" offers no landscape for it), the screen rune "Bildschirm" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
+1..9 (an X is a text, an O a ring of two nodes "Draw circle") and a button "Neu", the rune GameMode decides: the first player gets the value "Zeichen" 1 (X), the second 2 (O),
 the others 0 (they watch); alone one sets both. The board is the list variable "Brett" (nine entries, in the API and the
 save file "Brett[1]".."Brett[9]"), "Zug" who moves, "Sieger" 0 running / 1 X / 2 O / 3 draw. The runes are written by
 `python tools/tictactoe_rules.py` (rebuild afterwards). In a test run the API `button
-PLAYER_ID NAME NUMBER` is the click (without a name it lists the buttons of the HUD rune) - it calls the rules directly;
+PLAYER_ID NAME NUMBER` is the click (without a name it lists the buttons of the screen rune) - it calls the rules directly;
 the `--ui` step `click-at X Y` clicks a pixel of the window and so also tests the way over the network (at 1280 x 720
-the middle cell is at 640 343, its neighbours 77 pixels apart). The HUD fits the smallest
+the middle cell is at 640 343, its neighbours 77 pixels apart). The picture fits the smallest
 layout of the interface (960 x 540 units: cells of 100 units). In the editor the tab Scene of such a project is "Screen":
-the HUD rune drawn with the start values, no list of scenes (`new-project T tictactoe` and a screenshot show it); the
+the screen rune drawn with the start values, no list of scenes (`new-project T tictactoe` and a screenshot show it); the
 script step `play` plays it without an open scene.
+
+Images and large lists have no built-in example (an embedded project has no image files) - test them with a copy:
+`new-project T tictactoe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the
+project, as when dropped onto the editor) and a node `screen.image` with `value N "image" "FILE.png"` in its
+runes/Bildschirm.rune; a variable `list=200 show=screen` in GameMode.rune arrives whole (node `screen.entry`). The log
+of the server says "Content for the clients: ..., 1 images", that of the game "Screen rune: 1 images" - and names an
+image that is missing or too large (2 MB). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
+in project.txt) loads unchanged and is saved with the names of today.
 ```sh
 $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &

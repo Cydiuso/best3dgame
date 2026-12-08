@@ -34,6 +34,10 @@ public:
     void image(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF) {
         quads_.push_back({x, y, w, h, u0 + 2.0f, v0, u1 + 2.0f, v1, tint}); // u from 2 = image atlas (hud.frag)
     }
+    // Color image from the sprite atlas (Renderer::uploadScreenSprites: what a screen rune draws), like image()
+    void sprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF) {
+        quads_.push_back({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint}); // u from 4 = sprite atlas (hud.frag)
+    }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.

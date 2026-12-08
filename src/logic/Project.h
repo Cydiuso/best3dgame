@@ -152,11 +152,11 @@ bool isSettingName(std::string_view name);
 //   its own keys) – and a graph that runs per simulation step (rules/CharacterGraph.h).
 // - Camera: how the picture follows the player (CameraStyle: first person, third person, from the side) – and a graph
 //   that runs per frame (game/CameraGraph.h).
-// - Hud: what the player sees on top of the picture – a graph that draws per frame (game/HudGraph.h).
+// - Hud: what the player sees on top of the picture – a graph that draws per frame (game/ScreenGraph.h).
 // The project names a default character and camera, a scene can name its own for when it is the map, the logic switches
 // them per player ("Set character", "Set camera"). File: projects/NAME/runes/FOLDER/NAME.rune ("rune 1 KIND", then the
 // lines of the graph or of the style)
-enum class RuneKind : uint8_t { Logic, Character, Camera, Hud };
+enum class RuneKind : uint8_t { Logic, Character, Camera, Screen };
 std::string_view runeKindKey(RuneKind kind); // in the file: "logic", "character", "camera", "hud"
 const char*      runeKindName(RuneKind kind); // displayed
 struct Rune {
@@ -168,12 +168,12 @@ struct Rune {
     LogicGraph     graph;
     CharacterStyle character; // kind Character (name = path when the server packs it)
     CameraStyle    camera;    // kind Camera: the view and its values
-    HudStyle       hud;       // kind Hud
+    ScreenStyle    screen;    // kind Screen
     // Which nodes its graph may use
     NodeDomain side() const {
         return kind == RuneKind::Camera      ? NodeDomain::Camera
                : kind == RuneKind::Character ? NodeDomain::Character
-               : kind == RuneKind::Hud       ? NodeDomain::Hud
+               : kind == RuneKind::Screen       ? NodeDomain::Screen
                                              : NodeDomain::Match;
     }
     std::string name() const;   // last part of the path
@@ -208,7 +208,7 @@ struct Project {
     std::string                map;
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
-    std::string                hudRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
+    std::string                screenRune; // HUD of a match (path of a rune of the kind Hud; empty = the built-in one alone)
     // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
     // without values (core/Text.h trKey), empty = all is well. The server tells the players
     std::string                problem;
@@ -271,12 +271,12 @@ struct Project {
     static Project builtinDefense();
     static Project builtinSideScroller();
     // Third example "Runen" (assets/projects/runen + assets/scenes/runen): what runes do beyond the rules – objects
-    // of the map with their own runes, behavior of enemies, a character with a graph and own keys, a HUD rune
+    // of the map with their own runes, behavior of enemies, a character with a graph and own keys, a screen rune
     static Project builtinRunes();
     // Fourth example "Rennen" (assets/projects/rennen + assets/scenes/rennen): an arcade race on a figure-eight track –
-    // a character with the movement Drive, laps counted by volumes in a rune, a HUD rune
+    // a character with the movement Drive, laps counted by volumes in a rune, a screen rune
     static Project builtinRace();
-    // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the HUD", a HUD rune
+    // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the screen", a screen rune
     // with buttons and the mouse pointer, the board as a list variable of the rules
     static Project builtinTicTacToe();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
@@ -361,3 +361,7 @@ std::filesystem::path    projectDirFor(std::string_view name);
 // Valid name of a model file: only a file name (no path) with the extension .glb
 bool isModelFileName(std::string_view name);
 constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is not sent to the clients
+// Valid name of an image file a screen rune draws (folder "images" of the project): only a file name with the
+// extension .png, .jpg, .jpeg or .bmp
+bool isImageFileName(std::string_view name);
+constexpr size_t kMaxImageFileBytes = 2u << 20; // an image larger than this is not sent to the clients

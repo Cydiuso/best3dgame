@@ -63,8 +63,8 @@ const char kCharacter[] = {
 const char kCamera[] = {
 #include "icon-camera.svg.inc"
 };
-const char kHud[] = {
-#include "icon-hud.svg.inc"
+const char kScreen[] = {
+#include "icon-screen.svg.inc"
 };
 const char kChevronRight[] = {
 #include "icon-chevron-right.svg.inc"
@@ -153,7 +153,7 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"template", kTemplate},
     {"character", kCharacter},
     {"camera", kCamera},
-    {"hud", kHud},
+    {"screen", kScreen},
     {"chevron-right", kChevronRight},
     {"eye", kEye},
     {"eye-off", kEyeOff},
@@ -183,7 +183,7 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
 constexpr int  kIconCell = 64;
 constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
 constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Scene, Icon::Template, Icon::Character,
-                                Icon::Camera,  Icon::Hud,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
+                                Icon::Camera,  Icon::Screen,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
                                 Icon::Crystal, Icon::Rock};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=
                   kIconsPerRow * ((kPreviewStripTop - kIconStripTop) / kIconCell),

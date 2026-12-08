@@ -357,10 +357,32 @@ void Server::buildContent() {
             pack.files.push_back({name, std::move(bytes)});
         }
     }
+    // The image files the screen rune draws (folder "images" of the project), the same way
+    const std::filesystem::path imageDir = projectDirFor(store_.project()) / "images";
+    size_t images = 0;
+    for (const std::string& name : screenImageNames(styles_.screen.graph)) {
+        if (!isImageFileName(name)) {
+            serverLog("ERROR: the screen rune draws \"{}\", which is not the name of an image file (.png, .jpg, .bmp)", name);
+            continue;
+        }
+        std::ifstream in(imageDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (!in || bytes.empty()) {
+            serverLog("ERROR: image \"{}\" missing in {} - the screen rune draws nothing for it", name, pathToUtf8(imageDir));
+        } else if (bytes.size() > kMaxImageFileBytes || bytes.size() > room) {
+            serverLog("ERROR: image \"{}\" is too large at {:.1f} MB (at most {} MB) - the screen rune draws nothing for it",
+                      name, (double)bytes.size() / (1024.0 * 1024.0), kMaxImageFileBytes >> 20);
+        } else {
+            room -= bytes.size();
+            pack.files.push_back({name, std::move(bytes)});
+            ++images;
+        }
+    }
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
-    serverLog("Content for the clients: {} templates{}{}, {:.1f} KB", project_.templates.size(),
-              pack.files.empty() ? std::string() : std::format(", {} models", pack.files.size()),
+    serverLog("Content for the clients: {} templates{}{}{}, {:.1f} KB", project_.templates.size(),
+              pack.files.size() == images ? std::string() : std::format(", {} models", pack.files.size() - images),
+              images == 0 ? std::string() : std::format(", {} images", images),
               scene_ ? std::format(" and the map \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
 }
 
@@ -441,7 +463,7 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             continue;
         }
         if (a.kind == PlayerAction::Kind::Button) {
-            if (matchMode()) handleHudButton(client, a.target, a.posX);
+            if (matchMode()) handleButton(client, a.target, a.posX);
             continue;
         }
         if (a.kind == PlayerAction::Kind::LieDown) {

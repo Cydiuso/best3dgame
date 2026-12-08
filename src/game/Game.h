@@ -18,7 +18,7 @@
 #include "world/Forest.h"
 #include "world/LogPhysics.h"
 #include "game/CameraGraph.h"
-#include "game/HudGraph.h"
+#include "game/ScreenGraph.h"
 #include "rules/CharacterGraph.h"
 #include "scene/LiveObjects.h"
 #include "game/MatchView.h"
@@ -501,11 +501,11 @@ private:
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
-    // A game in 2D: the camera of the player shows no world, only the HUD rune (CameraView::Screen)
+    // A game in 2D: the camera of the player shows no world, only the screen rune (CameraView::Screen)
     bool                   screenView() const { return screen_ == Screen::Playing && ownCamera().view == CameraView::Screen; }
-    // The mouse is a pointer for the buttons of the HUD rune while playing (HudStyle::pointer)
+    // The mouse is a pointer for the buttons of the screen rune while playing (ScreenStyle::pointer)
     bool                   pointerMode() const {
-        return screen_ == Screen::Playing && playStyles_.hud.pointer && hudGraph_.active() && !character_.isOpen();
+        return screen_ == Screen::Playing && playStyles_.screen.pointer && screenGraph_.active() && !character_.isOpen();
     }
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt, double serverTime,
                             const Wind& wind, bool bedModel);
@@ -523,9 +523,10 @@ private:
     bool                   anySignal_ = false;
     void                   onSignals(const SignalMsg& msg);
     // Graphs of the character runes (rules/CharacterGraph.h): the one of the own character runs in every predicted
-    // step, exactly as on the server; and the graph of the HUD rune of the project (game/HudGraph.h), per frame
+    // step, exactly as on the server; and the graph of the screen rune of the project (game/ScreenGraph.h), per frame
     CharacterGraphs        characterGraphs_;
-    HudGraph               hudGraph_;
+    ScreenGraph               screenGraph_;
+    ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them
     float                  frameSeconds_ = 0; // of the frame being drawn (the HUD graph asks for it)
     // Live objects of the map (scene/LiveObjects.h): the server sends where each is (ObjectsMsg), the picture glides
     // there; their colliders take part in the prediction like the fixed ones

@@ -18,6 +18,7 @@
 #include "editor/Editor.h"
 #include "editor/ui/EditorIcons.h"
 #include "editor/ui/EditorLayout.h"
+#include "net/Content.h"
 #include "platform/Keys.h"
 #include "renderer/image/ImageFile.h"
 #include "renderer/passes/HudRenderer.h"
@@ -634,9 +635,9 @@ void Editor::closeScene() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The screen of a game in 2D: what its HUD rune draws, in a picture of the game window (16:9) – instead of the scenes,
+// The screen of a game in 2D: what its screen rune draws, in a picture of the game window (16:9) – instead of the scenes,
 // which such a game does not need. The rune runs here as in the game, with the start values of the variables the rules
-// show "for a HUD rune"; the values of the own player (node "Set value of the player") are not there yet.
+// show "for a screen rune"; the values of the own player (node "Set value of the player") are not there yet.
 // ---------------------------------------------------------------------------------------------------------------------
 bool Editor::screenProject() const { return !project_.hasWorld(); }
 
@@ -645,23 +646,23 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const Input& in = window_->input();
     overlay_->rect(px0, py0, px1 - px0, py1 - py0, th().window);
     const float x0 = std::round(px0 + 24 * S), w = px1 - px0 - 48 * S, y0 = py0 + 18 * S;
-    const Rune* hud = project_.findRune(project_.hudRune);
-    if (hud && hud->kind != RuneKind::Hud) hud = nullptr;
+    const Rune* hud = project_.findRune(project_.screenRune);
+    if (hud && hud->kind != RuneKind::Screen) hud = nullptr;
 
     // Title, what the page shows, the way to the rune
     overlay_->text(x0, y0, tr("Screen"), th().text, 1.5f * S, true, FontStyle::Bold);
     float textW = w;
     if (hud) {
-        const std::string label = tr("Edit the HUD rune");
+        const std::string label = tr("Edit the screen rune");
         const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
         if (ui_->button(label, x0 + w - bw, y0, bw, kRowH * 1.15f * S, true)) openRune(hud->path);
         textW = w - bw - 16 * S;
     }
-    const std::string first = hud ? trf("{} is a game in 2D: its camera shows only the HUD, the HUD rune {} draws this screen.",
+    const std::string first = hud ? trf("{} is a game in 2D: its camera shows only the screen, the screen rune {} draws this screen.",
                                          project_.name, hud->path)
-                                   : trf("{} is a game in 2D: its camera shows only the HUD.", project_.name);
+                                   : trf("{} is a game in 2D: its camera shows only the screen.", project_.name);
     const std::string second = hud ? tr("Here with the start values of the match - the buttons react while playing (F5).")
-                                   : tr("Choose a HUD rune on the page Project: it draws the screen.");
+                                   : tr("Choose a screen rune on the page Project: it draws the screen.");
     overlay_->text(x0, y0 + 34 * S, fitText(first, textW, S), th().textDim, S);
     overlay_->text(x0, y0 + 34 * S + Overlay::lineHeight(S), fitText(second, textW, S), th().textDim, S);
 
@@ -677,28 +678,48 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const std::string key = std::format("{}\n{}\n{}", project_.name, hud->path, projectRevision_);
     if (key != screenKey_) {
         screenKey_ = key;
-        HudStyle style = hud->hud;
+        ScreenStyle style = hud->screen;
         style.name = hud->path;
         style.graph = hud->graph;
-        screenHud_.load(style);
-        HudMsg start; // the start values of what the rules show, as a match sends them (Server::sendHud)
+        // Its images, as a server sends them (Server::buildContent): into the renderer when a file changed
+        ContentPack pack;
+        std::string imagesKey;
+        const std::filesystem::path imageDir = projectDirFor(project_.name) / "images";
+        for (const std::string& name : screenImageNames(style.graph)) {
+            if (!isImageFileName(name)) continue;
+            const std::filesystem::path file = imageDir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+            std::ifstream in(file, std::ios::binary);
+            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (bytes.empty()) continue;
+            std::error_code ec;
+            imagesKey += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
+            pack.files.push_back({name, std::move(bytes)});
+        }
+        if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
+            screenImagesKey_ = imagesKey;
+            screenSprites_.build(pack);
+            renderer_.uploadScreenSprites(screenSprites_.pixels());
+        }
+        screenPreview_.load(style, &screenSprites_);
+        ScreenMsg start; // the start values of what the rules show, as a match sends them (Server::sendScreenValues)
         for (const std::string& path : project_.projectRunes)
             if (const Rune* rune = project_.findRune(path))
-                for (const LogicVariable& v : rune->graph.variables)
-                    for (int e = 0; v.show == LogicVariable::Show::Hud && e < v.size; ++e)
-                        if (start.values.size() < (size_t)kMaxHudValues)
-                            start.values.push_back({v.size > 1 ? std::format("{}[{}]", v.name, e + 1) : v.name, (float)v.value});
-        screenHud_.setValues(start);
+                for (const LogicVariable& v : rune->graph.variables) {
+                    if (v.show != LogicVariable::Show::Screen) continue;
+                    if (v.size > 1) start.lists.push_back({v.name, std::vector<float>((size_t)v.size, (float)v.value)});
+                    else start.values.push_back({v.name, (float)v.value});
+                }
+        screenPreview_.setValues(start);
     }
-    if (!screenHud_.active()) {
-        const std::string empty = tr("The HUD rune draws nothing yet");
+    if (!screenPreview_.active()) {
+        const std::string empty = tr("The screen rune draws nothing yet");
         overlay_->text(std::round(px + (pw - Overlay::textWidth(empty, S)) * 0.5f), std::round(py + ph * 0.5f), empty,
                        th().textDim, S);
         return;
     }
     // As in the game (Game::uiScale at 100 %): the buttons light up under the mouse, a click only tells what it would do
     const bool inside = in.mouseX() >= px && in.mouseX() < px + pw && in.mouseY() >= py && in.mouseY() < py + ph;
-    HudGraph::Frame frame{.width = pw, .height = ph, .scale = std::min(ph / 720.0f, pw / 960.0f), .seconds = 1.0f / 60.0f,
+    ScreenGraph::Frame frame{.width = pw, .height = ph, .scale = std::min(ph / 720.0f, pw / 960.0f), .seconds = 1.0f / 60.0f,
                           .time = time_};
     if (inside) {
         frame.pointerX = in.mouseX() - px;
@@ -708,10 +729,10 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
     Overlay::setTextScale(1.0f);
     screenOverlay_.clear();
-    screenHud_.draw(frame, screenOverlay_);
+    screenPreview_.draw(frame, screenOverlay_);
     Overlay::setTextScale(textScale);
     overlay_->append(screenOverlay_, px, py);
-    if (!screenHud_.takePresses().empty())
+    if (!screenPreview_.takePresses().empty())
         say(tr("The buttons react while playing (F5): the rules of the match decide what a click does"));
 }
 

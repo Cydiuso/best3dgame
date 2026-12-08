@@ -152,7 +152,7 @@ void Editor::newRuneEntry(bool folder, RuneKind kind) {
     const std::string base = folder                        ? tr("New folder")
                              : kind == RuneKind::Character ? tr("New character")
                              : kind == RuneKind::Camera    ? tr("New camera")
-                             : kind == RuneKind::Hud       ? tr("New HUD")
+                             : kind == RuneKind::Screen       ? tr("New screen")
                                                            : tr("New rune");
     const std::string name = freeEntryName(assetFolder_, base);
     if (folder ? !createRuneFolder(assetFolder_, name) : !createRune(assetFolder_, name, kind)) return;
@@ -227,12 +227,12 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
                   th().textDim, S);
     y += 20 * S;
     const std::string path = rune->path; // (renaming changes it)
-    if (rune->kind == RuneKind::Hud) { // the HUD of the project
+    if (rune->kind == RuneKind::Screen) { // the Screen of the project
         if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
         y += rowH + gap;
-        const bool ofProject = project_.hudRune == path;
-        if (ui_->checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
-            project_.hudRune = ofProject ? std::string() : path;
+        const bool ofProject = project_.screenRune == path;
+        if (ui_->checkbox(tr("Screen of the project"), ofProject, x, y, w, rowH)) {
+            project_.screenRune = ofProject ? std::string() : path;
             projectChanged();
         }
         y += rowH + gap;

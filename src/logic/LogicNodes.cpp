@@ -27,7 +27,7 @@ const char* nodeDomainError(NodeDomain side) {
     switch (side) {
     case NodeDomain::Camera: return trKey("This node does not work in the graph of a camera rune");
     case NodeDomain::Character: return trKey("This node does not work in the graph of a character rune");
-    case NodeDomain::Hud: return trKey("This node does not work in the graph of a HUD rune");
+    case NodeDomain::Screen: return trKey("This node does not work in the graph of a screen rune");
     default: return trKey("This node does not work in the rules of a match");
     }
 }
@@ -486,7 +486,7 @@ std::vector<NodeDef> buildCatalog() {
               "a kart) - also when they change it later with C. E.g. start a countdown once everyone has chosen."),
         event("event.button_pressed", "Player pressed a button", LogicEvent::ButtonPressed, {{"name", "Name", T::Text}},
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"number", "Number", T::Number}},
-              "A player clicked a button the HUD rune draws (node \"Draw button\"; name empty = any). The number is "
+              "A player clicked a button the screen rune draws (node \"Draw button\"; name empty = any). The number is "
               "the one of the button, e.g. the field of a board. Check here whether the player may do it."),
 
         // ------------------------------------------------------------------------------------ Events: behavior of enemies
@@ -548,7 +548,7 @@ std::vector<NodeDef> buildCatalog() {
         value("player.value", "Value of the player", "Players", LogicFn::PlayerValue,
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"value", "Value", T::Number}},
               "A number the rules keep per player under this name (0 until set): a resource, a score, the time of a "
-              "cooldown. A HUD rune shows it with \"Value of the match\"."),
+              "cooldown. A screen rune shows it with \"Value of the match\"."),
         action("player.set_value", "Set value of the player", "Players", LogicFn::SetPlayerValue,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {}, ""),
         action("player.change_value", "Change value of the player", "Players", LogicFn::ChangePlayerValue,
@@ -819,38 +819,38 @@ std::vector<NodeDef> buildCatalog() {
                {{"enough", "Enough", T::Bool}}, "Takes this many points if the figure has them; Enough tells whether."),
 
         // ---------------------------------------------------------------------------------------------------- HUD
-        event("hud.frame", "Draw the HUD", LogicEvent::HudFrame, {},
+        event("screen.frame", "Draw the screen", LogicEvent::ScreenFrame, {},
               {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
               "Runs for every picture. Draw here what the player should see: texts, bars, boxes."),
-        event("hud.signal", "Signal arrives", LogicEvent::CameraSignal, {{"name", "Name", T::Text}},
+        event("screen.signal", "Signal arrives", LogicEvent::CameraSignal, {{"name", "Name", T::Text}},
               {{"name", "Name", T::Text}, {"number", "Number", T::Number}},
               "The rules of the match sent this player a signal (node \"Signal to the camera\"; name empty = any). "
               "Remember it in a variable, e.g. the strength of a shake."),
-        value("hud.health", "Own health", "HUD", LogicFn::HudHealth, {},
+        value("screen.health", "Own health", "Screen", LogicFn::ScreenHealth, {},
               {{"health", "Health", T::Number}, {"max", "Maximum", T::Number}, {"share", "Share", T::Number}}, "Share: 1 = full, 0 = defeated."),
-        value("hud.stamina", "Own stamina", "HUD", LogicFn::HudStamina, {}, {{"share", "Share", T::Number}}, "1 = full."),
-        value("hud.value", "Value of the match", "HUD", LogicFn::HudValue, {{"name", "Name", T::Text}}, {{"value", "Value", T::Number}},
+        value("screen.stamina", "Own stamina", "Screen", LogicFn::ScreenStamina, {}, {{"share", "Share", T::Number}}, "1 = full."),
+        value("screen.value", "Value of the match", "Screen", LogicFn::ScreenValue, {{"name", "Name", T::Text}}, {{"value", "Value", T::Number}},
               "A value of the own player (\"Set value of the player\") or a variable of the rules that is shown \"for a "
-              "HUD rune\", by its name."),
-        value("hud.match", "State of the match", "HUD", LogicFn::HudMatch, {},
+              "screen rune\", by its name."),
+        value("screen.match", "State of the match", "Screen", LogicFn::ScreenMatch, {},
               {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}},
               "Time left of the phase (-1 = no limit), enemies left."),
-        value("hud.motion", "Own movement", "HUD", LogicFn::OwnMotion, {},
+        value("screen.motion", "Own movement", "Screen", LogicFn::OwnMotion, {},
               {{"speed", "Speed", T::Number}, {"forward", "Forward", T::Number}, {"on_ground", "On the ground", T::Bool}},
               "How fast the own figure moves in m/s (forward: negative when it rolls backwards) - e.g. a speedometer."),
-        value("hud.power", "Own power", "HUD", LogicFn::OwnPower, {{"power", "Power", T::Number, 2}},
+        value("screen.power", "Own power", "Screen", LogicFn::OwnPower, {{"power", "Power", T::Number, 2}},
               {{"result", "Result", T::Bool}},
               "Whether the own figure has this power right now (numbers as in \"Give power\")."),
-        value("hud.item_count", "Own items", "HUD", LogicFn::HudItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
+        value("screen.item_count", "Own items", "Screen", LogicFn::ScreenItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
               {{"count", "Count", T::Number}}, "How many of this item the own player carries."),
-        value("hud.action_held", "Action is held", "HUD", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
+        value("screen.action_held", "Action is held", "Screen", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
               {{"result", "Result", T::Bool}},
               "Whether the player holds the key of this action of their character right now (a map or a list that "
               "shows while the key is down). The player chooses the key in the options of the game."),
-        value("hud.screen", "Size of the screen", "HUD", LogicFn::HudScreen, {},
+        value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
-        action("hud.text", "Draw text", "HUD", LogicFn::HudText,
+        action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
                 {"number2", "Second number", T::Number}},
@@ -859,27 +859,39 @@ std::vector<NodeDef> buildCatalog() {
                "as minutes and seconds. {key NAME} names the key the player chose for the action NAME of their "
                "character. x and y count from the anchor into the screen, in units of the interface. Anchor like the "
                "number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = bottom left, 3 = bottom right."),
-        action("hud.bar", "Draw bar", "HUD", LogicFn::HudBar,
+        action("screen.bar", "Draw bar", "Screen", LogicFn::ScreenBar,
                {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
                 {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},
                {}, "A bar filled to this share (0..1), on a dark ground. Anchor like the number pad (7 = top left)."),
-        action("hud.box", "Draw box", "HUD", LogicFn::HudBox,
+        action("screen.box", "Draw box", "Screen", LogicFn::ScreenBox,
                {{"x", "x", T::Number, 8}, {"y", "y", T::Number, 8}, {"width", "Width", T::Number, 200}, {"height", "Height", T::Number, 60},
                 {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6}},
                {}, "A filled rectangle as the ground for texts and bars. Draw it first."),
-        value("hud.entry", "Entry of a list of the match", "HUD", LogicFn::HudEntry,
+        value("screen.entry", "Entry of a list of the match", "Screen", LogicFn::ScreenEntry,
               {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
-              "An entry of a list of the rules (a variable with several entries) that is shown \"for a HUD rune\", "
+              "An entry of a list of the rules (a variable with several entries) that is shown \"for a screen rune\", "
               "counted from 1."),
-        action("hud.button", "Draw button", "HUD", LogicFn::HudButton,
+        action("screen.button", "Draw button", "Screen", LogicFn::ScreenButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 40}, {"anchor", "Anchor", T::Number, 5},
                 {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1}},
                {{"hovered", "Mouse over it", T::Bool}},
-               "A box with a text that the player can click (the HUD rune needs \"Mouse pointer\"): the rules get the "
+               "A box with a text that the player can click (the screen rune needs \"Mouse pointer\"): the rules get the "
                "event \"Player pressed a button\" with its name and number. {} in the text is replaced by the number. "
                "Anchor like the number pad (5 = center)."),
+        action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
+               {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
+                {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
+                {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1}},
+               {},
+               "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
+               "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
+               "= it follows the other. The color tints it (white = as it is)."),
+        action("screen.circle", "Draw circle", "Screen", LogicFn::ScreenCircle,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 40},
+                {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1}},
+               {}, "A filled circle of this diameter: a game piece, a light, a dot. A ring is a circle with a smaller one on it."),
     };
 }
 
@@ -890,7 +902,7 @@ void assignDomains(std::vector<NodeDef>& catalog) {
         const std::string_view key = def.key, category = def.category;
         if (key.starts_with("camera.")) def.domain = NodeDomain::Camera;
         else if (key.starts_with("character.")) def.domain = NodeDomain::Character;
-        else if (key.starts_with("hud.")) def.domain = NodeDomain::Hud;
+        else if (key.starts_with("screen.")) def.domain = NodeDomain::Screen;
         else if (key == "flow.for_each_player" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
         else if (key == "event.custom" || category == "Flow" || category == "Variables" || category == "Math" ||
                  category == "Comparison" || category == "Vectors" || category == "Places")
@@ -916,9 +928,17 @@ const char* oldSettingNode(std::string_view key) {
     return nullptr;
 }
 
+std::string currentNodeKey(std::string_view key) {
+    if (key == "hud.screen") return "screen.size";
+    if (key.starts_with("hud.")) return "screen." + std::string(key.substr(4));
+    return std::string(key);
+}
+
 const NodeDef* findNodeDef(std::string_view key) {
     if (key == "player.all_to_beds") key = "player.all_to_start"; // (its key in older rune files)
     if (oldSettingNode(key)) key = "match.setting";
+    const std::string current = key.starts_with("hud.") ? currentNodeKey(key) : std::string();
+    if (!current.empty()) key = current;
     for (const NodeDef& def : nodeCatalog())
         if (key == def.key) return &def;
     return nullptr;

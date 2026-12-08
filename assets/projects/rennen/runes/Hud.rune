@@ -1,8 +1,8 @@
-# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
 # the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
 # at the finish in the middle
-rune 1 hud
+rune 1 screen
 builtin 0
 comment 1 20 20 2160 290 4 "Oben links: Platz, Runde, letzte Runde"
 comment 2 20 360 2160 300 3 "Unten rechts: Tempo"
@@ -10,10 +10,10 @@ comment 3 20 720 1620 540 8 "Unten links: Item"
 comment 4 20 1320 1890 560 1 "Mitte: Warten auf die Wahl, Countdown und Zieleinlauf"
 
 # --- Top left: place, lap, time of the last lap ---
-node 1 hud.frame 40 60
+node 1 screen.frame 40 60
 node 2 flow.sequence 310 60
 flow 1 "out" 2
-node 3 hud.box 580 60
+node 3 screen.box 580 60
 value 3 "x" 4
 value 3 "y" 86
 value 3 "width" 236
@@ -22,9 +22,9 @@ value 3 "anchor" 7
 value 3 "color" "#101418"
 value 3 "opacity" 0.65
 flow 2 "then1" 3
-node 4 hud.value 850 230
+node 4 screen.value 850 230
 value 4 "name" "Platz"
-node 5 hud.text 850 60
+node 5 screen.text 850 60
 value 5 "text" "Platz {}"
 value 5 "x" 16
 value 5 "y" 90
@@ -32,9 +32,9 @@ value 5 "anchor" 7
 value 5 "size" 2.0
 value 5 "color" "#F2D8A0"
 data 4 "value" 5 "number"
-node 6 hud.value 1120 230
+node 6 screen.value 1120 230
 value 6 "name" "Fahrer"
-node 7 hud.text 1120 60
+node 7 screen.text 1120 60
 value 7 "text" "von {}"
 value 7 "x" 160
 value 7 "y" 108
@@ -42,9 +42,9 @@ value 7 "anchor" 7
 value 7 "size" 1.0
 value 7 "color" "#B8C4D0"
 data 6 "value" 7 "number"
-node 8 hud.value 1390 230
+node 8 screen.value 1390 230
 value 8 "name" "Runde"
-node 9 hud.text 1390 60
+node 9 screen.text 1390 60
 value 9 "text" "Runde {} / 3"
 value 9 "x" 16
 value 9 "y" 138
@@ -52,9 +52,9 @@ value 9 "anchor" 7
 value 9 "size" 1.1
 value 9 "color" "#D8E4F0"
 data 8 "value" 9 "number"
-node 10 hud.value 1660 230
+node 10 screen.value 1660 230
 value 10 "name" "Rundenzeit"
-node 11 hud.text 1660 60
+node 11 screen.text 1660 60
 value 11 "text" "Letzte Runde: {} s"
 value 11 "x" 16
 value 11 "y" 162
@@ -70,7 +70,7 @@ flow 9 "out" 11
 # --- Bottom right: the speed in km/h; a word while the boost lasts ---
 node 12 flow.sequence 310 400
 flow 2 "then2" 12
-node 13 hud.box 580 400
+node 13 screen.box 580 400
 value 13 "x" 12
 value 13 "y" 12
 value 13 "width" 176
@@ -79,13 +79,13 @@ value 13 "anchor" 3
 value 13 "color" "#101418"
 value 13 "opacity" 0.65
 flow 12 "then1" 13
-node 14 hud.motion 580 570
+node 14 screen.motion 580 570
 node 15 math.mul 850 570
 value 15 "b" 3.6
 data 14 "speed" 15 "a"
 node 16 math.round 1120 570
 data 15 "result" 16 "number"
-node 17 hud.text 1120 400
+node 17 screen.text 1120 400
 value 17 "text" "{} km/h"
 value 17 "x" 26
 value 17 "y" 22
@@ -94,12 +94,12 @@ value 17 "size" 1.8
 value 17 "color" "#F2F2F2"
 data 16 "result" 17 "number"
 flow 13 "out" 17
-node 18 hud.power 1390 570
+node 18 screen.power 1390 570
 value 18 "power" 2
 node 19 flow.branch 1390 400
 data 18 "result" 19 "condition"
 flow 12 "then2" 19
-node 20 hud.text 1660 400
+node 20 screen.text 1660 400
 value 20 "text" "TURBO"
 value 20 "x" 0
 value 20 "y" 96
@@ -111,7 +111,7 @@ flow 19 "true" 20
 # --- Bottom left: the item the player holds (the key is the standard of the action "Einsatz" of the character) ---
 node 21 flow.sequence 310 760
 flow 12 "then3" 21
-node 22 hud.value 310 930
+node 22 screen.value 310 930
 value 22 "name" "Item"
 node 23 compare.equal 580 860
 value 23 "b" 1
@@ -119,7 +119,7 @@ data 22 "value" 23 "a"
 node 24 flow.branch 850 760
 data 23 "result" 24 "condition"
 flow 21 "then1" 24
-node 25 hud.box 1120 760
+node 25 screen.box 1120 760
 value 25 "x" 12
 value 25 "y" 12
 value 25 "width" 190
@@ -128,7 +128,7 @@ value 25 "anchor" 1
 value 25 "color" "#101418"
 value 25 "opacity" 0.65
 flow 24 "true" 25
-node 26 hud.text 1390 760
+node 26 screen.text 1390 760
 value 26 "text" "[F] Turbo"
 value 26 "x" 26
 value 26 "y" 22
@@ -142,7 +142,7 @@ data 22 "value" 27 "a"
 node 28 flow.branch 850 920
 data 27 "result" 28 "condition"
 flow 21 "then2" 28
-node 29 hud.box 1120 920
+node 29 screen.box 1120 920
 value 29 "x" 12
 value 29 "y" 12
 value 29 "width" 190
@@ -151,7 +151,7 @@ value 29 "anchor" 1
 value 29 "color" "#101418"
 value 29 "opacity" 0.65
 flow 28 "true" 29
-node 30 hud.text 1390 920
+node 30 screen.text 1390 920
 value 30 "text" "[F] Rakete"
 value 30 "x" 26
 value 30 "y" 22
@@ -165,7 +165,7 @@ data 22 "value" 31 "a"
 node 32 flow.branch 850 1080
 data 31 "result" 32 "condition"
 flow 21 "then3" 32
-node 33 hud.box 1120 1080
+node 33 screen.box 1120 1080
 value 33 "x" 12
 value 33 "y" 12
 value 33 "width" 190
@@ -174,7 +174,7 @@ value 33 "anchor" 1
 value 33 "color" "#101418"
 value 33 "opacity" 0.65
 flow 32 "true" 33
-node 34 hud.text 1390 1080
+node 34 screen.text 1390 1080
 value 34 "text" "[F] Schild"
 value 34 "x" 26
 value 34 "y" 22
@@ -186,8 +186,8 @@ flow 33 "out" 34
 # --- In the middle: the countdown before the start (or who the others wait for), and the place at the finish ---
 node 35 flow.sequence 310 1360
 flow 2 "then3" 35
-node 36 hud.match 310 1530
-node 37 hud.value 310 1640
+node 36 screen.match 310 1530
+node 37 screen.value 310 1640
 value 37 "name" "Wartet"
 node 38 compare.equal 580 1640
 value 38 "b" 0
@@ -203,7 +203,7 @@ data 36 "seconds" 41 "number"
 node 42 flow.branch 580 1360
 data 40 "result" 42 "condition"
 flow 35 "then1" 42
-node 43 hud.text 850 1360
+node 43 screen.text 850 1360
 value 43 "text" "{}"
 value 43 "x" 0
 value 43 "y" -90
@@ -218,7 +218,7 @@ data 37 "value" 44 "a"
 node 45 flow.branch 1120 1750
 data 44 "result" 45 "condition"
 flow 35 "then3" 45
-node 46 hud.box 1390 1750
+node 46 screen.box 1390 1750
 value 46 "x" 0
 value 46 "y" -80
 value 46 "width" 400
@@ -227,7 +227,7 @@ value 46 "anchor" 5
 value 46 "color" "#101418"
 value 46 "opacity" 0.7
 flow 45 "true" 46
-node 47 hud.text 1390 1830
+node 47 screen.text 1390 1830
 value 47 "text" "Warte auf die Fahrzeugwahl: {}"
 value 47 "x" 0
 value 47 "y" -92
@@ -236,7 +236,7 @@ value 47 "size" 1.8
 value 47 "color" "#F2D8A0"
 data 37 "value" 47 "number"
 flow 46 "out" 47
-node 48 hud.text 1660 1830
+node 48 screen.text 1660 1830
 value 48 "text" "Start spätestens in {} s"
 value 48 "x" 0
 value 48 "y" -60
@@ -245,7 +245,7 @@ value 48 "size" 1.2
 value 48 "color" "#C8C0B0"
 data 41 "result" 48 "number"
 flow 47 "out" 48
-node 49 hud.value 580 1650
+node 49 screen.value 580 1650
 value 49 "name" "Ziel"
 node 50 compare.greater 850 1650
 value 50 "b" 0
@@ -253,7 +253,7 @@ data 49 "value" 50 "a"
 node 51 flow.branch 1120 1560
 data 50 "result" 51 "condition"
 flow 35 "then2" 51
-node 52 hud.text 1390 1560
+node 52 screen.text 1390 1560
 value 52 "text" "Im Ziel: Platz {}"
 value 52 "x" 0
 value 52 "y" -90

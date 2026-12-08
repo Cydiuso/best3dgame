@@ -135,7 +135,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     };
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
     styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
-    styleRow(tr("HUD"), project_.hudRune, RuneKind::Hud, tr("Standard: built in").c_str());
+    styleRow(tr("Screen"), project_.screenRune, RuneKind::Screen, tr("Standard: built in").c_str());
     const PlayStyles styles = project_.playStyles({}, {});
     const CharacterStyle& character = styles.character(0);
     y += wrappedText(*overlay_, x, y, w,
@@ -145,11 +145,11 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          tr(cameraViewName(styles.camera(0).view))),
                      th().textDim, S * 0.9f) + gap;
     const float half = (w - 2 * gap) / 3;
-    if (ui_->button(tr("+ HUD"), x + 2 * (half + gap), y, half, rowH)) {
+    if (ui_->button(tr("+ Screen"), x + 2 * (half + gap), y, half, rowH)) {
         assetFolder_.clear();
-        newRuneEntry(false, RuneKind::Hud);
+        newRuneEntry(false, RuneKind::Screen);
         if (project_.findRune(cardChosen_)) {
-            project_.hudRune = cardChosen_;
+            project_.screenRune = cardChosen_;
             openRune(cardChosen_);
         }
     }

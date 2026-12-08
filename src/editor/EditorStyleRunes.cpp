@@ -28,7 +28,7 @@ Icon Editor::runeIcon(RuneKind kind) {
     switch (kind) {
     case RuneKind::Character: return Icon::Character;
     case RuneKind::Camera: return Icon::Camera;
-    case RuneKind::Hud: return Icon::Hud;
+    case RuneKind::Screen: return Icon::Screen;
     case RuneKind::Logic: break;
     }
     return Icon::Rune;
@@ -50,7 +50,7 @@ void Editor::renameRuneReferences(const std::string& before, const std::string& 
     };
     follow(project_.characterRune, false);
     follow(project_.cameraRune, false);
-    follow(project_.hudRune, false);
+    follow(project_.screenRune, false);
     for (AssetTemplate& t : project_.templates) // the behavior of the enemies of a template
         if (t.text("behavior") == before) {
             t.setText("behavior", after);
@@ -312,7 +312,7 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
     }
     if (c.view == CameraView::Screen)
         y += wrappedText(*overlay_, x, y, w,
-                         tr("No picture of the world: only what the HUD rune draws is seen - a game in 2D (a board, "
+                         tr("No picture of the world: only what the screen rune draws is seen - a game in 2D (a board, "
                             "cards). Draw a box over the whole screen as its ground."),
                          th().textDim, S * 0.9f) + gap;
     y += wrappedText(*overlay_, x, y, w,
@@ -376,12 +376,12 @@ void Editor::drawCharacterInspector(float x, float& y, float w) {
     }
 }
 
-// Inspector of a HUD rune while no node is selected: its name, whether the built-in HUD stays, where it is used
-void Editor::drawHudInspector(float x, float& y, float w) {
+// Inspector of a screen rune while no node is selected: its name, whether the built-in HUD stays, where it is used
+void Editor::drawScreenInspector(float x, float& y, float w) {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
     const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
-    overlay_->text(x, y, tr("HUD"), th().accent, S, true, FontStyle::Bold);
+    overlay_->text(x, y, tr("Screen"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
     const std::string path = rune->path;
     std::string name = rune->name();
@@ -390,39 +390,40 @@ void Editor::drawHudInspector(float x, float& y, float w) {
     y += rowH + gap;
     rune = project_.findRune(runeOpen_); // (renaming changed the path)
     if (!rune) return;
-    if (ui_->checkbox(tr("Built-in HUD too"), rune->hud.builtin, x, y, w, rowH)) {
-        rune->hud.builtin = !rune->hud.builtin;
+    if (ui_->checkbox(tr("Built-in HUD too"), rune->screen.builtin, x, y, w, rowH)) {
+        rune->screen.builtin = !rune->screen.builtin;
         projectChanged();
     }
     y += rowH + gap;
     // The mouse as a pointer for the buttons of the HUD instead of turning the view
-    if (ui_->checkbox(tr("Mouse pointer"), rune->hud.pointer, x, y, w, rowH)) {
-        rune->hud.pointer = !rune->hud.pointer;
+    if (ui_->checkbox(tr("Mouse pointer"), rune->screen.pointer, x, y, w, rowH)) {
+        rune->screen.pointer = !rune->screen.pointer;
         projectChanged();
     }
     y += rowH + gap;
-    const bool ofProject = project_.hudRune == rune->path;
-    if (ui_->checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
-        project_.hudRune = ofProject ? std::string() : rune->path;
+    const bool ofProject = project_.screenRune == rune->path;
+    if (ui_->checkbox(tr("Screen of the project"), ofProject, x, y, w, rowH)) {
+        project_.screenRune = ofProject ? std::string() : rune->path;
         projectChanged();
     }
     y += rowH + 2 * gap;
     y += wrappedText(*overlay_, x, y, w,
-                     tr("The graph runs for every picture at each player: start with \"Draw the HUD\" and draw texts, "
+                     tr("The graph runs for every picture at each player: start with \"Draw the screen\" and draw texts, "
                         "bars and boxes. Positions count in units of the interface from an anchor (7 = top left, 5 = "
                         "center, 3 = bottom right), so it fits every window. Values come from the own figure and from the "
                         "rules (\"Value of the match\")."),
                      th().textDim, S * 0.9f) + gap;
     y += wrappedText(*overlay_, x, y, w,
-                     rune->hud.builtin ? tr("The health bar, the action bar and the map of the game stay.")
+                     rune->screen.builtin ? tr("The health bar, the action bar and the map of the game stay.")
                                        : tr("Only what this graph draws is shown (plus messages and chat)."),
                      th().textDim, S * 0.9f) + 2 * gap;
     if (ui_->button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
     y += rowH;
 }
 
-// Script steps (--script): character-rune PATH / camera-rune PATH / hud-rune PATH (create if new, open its tab),
-// style-graph 0|1 (the tab of a character shows its graph), project-hud PATH|-, style PATH LINE ...
+// Script steps (--script): character-rune PATH / camera-rune PATH / screen-rune PATH (create if new, open its tab; "hud-rune" and
+// "project-hud" are the older names of the two steps for the screen rune),
+// style-graph 0|1 (the tab of a character shows its graph), project-screen PATH|-, style PATH LINE ...
 // (one line as in the rune file, e.g. "style Character movement side", "style Cam view third", "style Cam distance 6"),
 // project-character PATH|-, project-camera PATH|-, scene-character PATH|-, scene-camera PATH|-; for older scripts
 // play side|standard (the project's character plays jump and run or freely) and rule KEY VALUE (a rule of it)
@@ -440,15 +441,15 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         return rune && rune->kind == kind ? rune : nullptr;
     };
     auto reference = [&](const std::string& word) { return word == "-" ? std::string() : word; };
-    if ((w[0] == "character-rune" || w[0] == "camera-rune" || w[0] == "hud-rune") && w.size() > 1) {
-        const RuneKind kind = w[0] == "character-rune" ? RuneKind::Character : w[0] == "camera-rune" ? RuneKind::Camera : RuneKind::Hud;
+    if ((w[0] == "character-rune" || w[0] == "camera-rune" || w[0] == "screen-rune" || w[0] == "hud-rune") && w.size() > 1) {
+        const RuneKind kind = w[0] == "character-rune" ? RuneKind::Character : w[0] == "camera-rune" ? RuneKind::Camera : RuneKind::Screen;
         if (ensure(w[1], kind)) openRune(w[1]);
         else logInfo("Editor script: {} exists with another kind", w[1]);
         styleGraph_ = false;
     } else if (w[0] == "style-graph" && w.size() > 1) {
         styleGraph_ = w[1] != "0";
-    } else if (w[0] == "project-hud" && w.size() > 1) {
-        project_.hudRune = reference(w[1]);
+    } else if ((w[0] == "project-screen" || w[0] == "project-hud") && w.size() > 1) {
+        project_.screenRune = reference(w[1]);
         projectChanged();
     } else if (w[0] == "style" && w.size() > 3) {
         Rune* rune = project_.findRune(w[1]);
@@ -456,8 +457,8 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         bool ok = false;
         const bool graphLine = line[0] == "node" || line[0] == "value" || line[0] == "flow" || line[0] == "data" || line[0] == "variable";
         if (rune && rune->kind == RuneKind::Character && !graphLine) ok = parseCharacterLine(line, rune->character);
-        if (rune && rune->kind == RuneKind::Hud && (line[0] == "builtin" || line[0] == "pointer"))
-            ok = parseHudLine(line, rune->hud);
+        if (rune && rune->kind == RuneKind::Screen && (line[0] == "builtin" || line[0] == "pointer"))
+            ok = parseScreenLine(line, rune->screen);
         if (rune && rune->kind == RuneKind::Camera) {
             if (line[0] == "view") { // a new view brings its values (as in the editor)
                 CameraStyle view;

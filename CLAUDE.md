@@ -60,7 +60,7 @@ multilingual: the English text stands in the source and is the key, every furthe
    past ~1000–1500 lines – then split it by topic. No files for a single small function, no header for one struct.
    Every file says at its top what it holds.
 11. **A project stands on its own; an example is only a project.** Nothing of a genre goes into the engine – only
-   building blocks any project can use (nodes, values of characters and cameras, HUD runes, assets, templates). Every
+   building blocks any project can use (nodes, values of characters and cameras, screen runes, assets, templates). Every
    built-in example must be something a user could rebuild by hand in the editor from an empty project: its
    project.txt, runes, templates and map, nothing else – if an example needs something the editor cannot make or a
    rune cannot say, that is a missing building block, not a reason for special code, and never a switch in the
@@ -149,7 +149,7 @@ Where the details are (read the file of the topic before testing it):
 - [docs/testing/projects.md](docs/testing/projects.md) – projects: logic and template script steps, settings of a
   world, an empty project, items/recipes/gathering spots, structures, the look of enemies, guards, a map in the project.
 - [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Runen"
-  (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a HUD of buttons, lists).
+  (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a screen rune of buttons and circles, lists).
 - [docs/CONCEPT.md](docs/CONCEPT.md) – the concept of the defense.
 
 ## Architecture
@@ -167,14 +167,14 @@ src/net/       Socket (UDP), Protocol (messages), NetClient, Content (templates,
 src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), Trees, Grass, Forest (felling,
                LogPhysics with Jolt), PropPhysics (loose objects), WorldSettings, DayCycle, Wind
 src/logic/     Visual logic and projects: templates, runes (graphs compiled to bytecode, LogicVm), node catalog
-               (LogicNodes), Project files; four sides: match (server), character, camera, HUD
+               (LogicNodes), Project files; four sides: match (server), character, camera, screen (the HUD or a game in 2D)
 src/rules/     Rules shared by server and prediction: PlayerMovement, PlayStyle (characters, cameras, driving),
                CharacterGraph, SideScroller, Structure, Match, Resources, Crafting, Equipment, Pathing, Combat,
                Race, Faction, NpcAi, DriveAi
 src/scene/     Scene (maps: terrain, assets, volumes, roads, shapes, blocks, pickups), LiveObjects, Prefabs
 --- game only ---
 src/game/      Game (main loop, screens, HUD; GameUi), Player + prediction, RemotePlayers, Bindings, MatchView,
-               GameAudio, SkyLight, GrassField, CameraGraph, HudGraph, ModelViewer, TouchControls
+               GameAudio, SkyLight, GrassField, CameraGraph, ScreenGraph, ModelViewer, TouchControls
 src/ui/        Ui (immediate mode widgets, UiColor), TextEdit, CharacterScreen, ItemIcons
 src/editor/    best3dgame_editor: one class in files by topic (projects, tabs, scene, assets, logic, history,
                play in the editor ...); src/editor/ui its building blocks (theme, icons, layout, popups, drop-down list)

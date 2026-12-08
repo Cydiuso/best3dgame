@@ -1,17 +1,17 @@
 # best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
 # The rules of the game mode; project.txt names this rune, so every match of the project runs it
 rune 1
-# Shown "for a HUD rune": the rune Hud draws round, phase and the vote from them
-variable "Runde" number 1 saved show=hud
-variable "Runden" number 10 saved show=hud
-variable "Phase" number 0 saved show=hud
-variable "Bereite" number 0 show=hud
-variable "Spieler" number 1 show=hud
+# Shown "for a screen rune": the rune Hud draws round, phase and the vote from them
+variable "Runde" number 1 saved show=screen
+variable "Runden" number 10 saved show=screen
+variable "Phase" number 0 saved show=screen
+variable "Bereite" number 0 show=screen
+variable "Spieler" number 1 show=screen
 variable "Zahl" number 0
-# The nexus (a structure of the template "Nexus"): its health for the HUD rune, whether it was moved, whether the
+# The nexus (a structure of the template "Nexus"): its health for the screen rune, whether it was moved, whether the
 # players were warned that it is badly damaged
-variable "Nexus" number 100 saved show=hud
-variable "Versetzt" number 0 saved show=hud
+variable "Nexus" number 100 saved show=screen
+variable "Versetzt" number 0 saved show=screen
 variable "Gewarnt" number 0 saved
 
 # --- New match: start values, first phase without a time limit ---
@@ -252,7 +252,7 @@ node 86 compare.or 580 3000
 data 84 "result" 86 "a"
 data 85 "result" 86 "b"
 
-# --- A phase begins: its number for the HUD rune, a message to everyone, the vote starts anew or ends ---
+# --- A phase begins: its number for the screen rune, a message to everyone, the vote starts anew or ends ---
 node 87 event.phase_begin 40 3330
 value 87 "phase" "Aufbau"
 node 88 variable.set 310 3330 "Phase"
@@ -359,7 +359,7 @@ node 122 flow.trigger 850 4760
 value 122 "name" "Bereit prüfen"
 flow 121 "out" 122
 
-# --- Who is ready? The HUD rune shows the count; all of them: the custom event "Alle bereit" (the attack begins) ---
+# --- Who is ready? The screen rune shows the count; all of them: the custom event "Alle bereit" (the attack begins) ---
 node 123 event.custom 40 5090
 value 123 "name" "Bereit prüfen"
 node 124 variable.set 310 5090 "Zahl"
@@ -453,7 +453,7 @@ value 154 "name" "Nexus"
 data 152 "enemy" 154 "enemy"
 flow 153 "false" 154
 
-# --- The nexus is hit: its health for the HUD rune; badly damaged: a warning, once per match ---
+# --- The nexus is hit: its health for the screen rune; badly damaged: a warning, once per match ---
 node 155 event.structure_hit 40 6520
 value 155 "name" "Nexus"
 node 156 variable.set 310 6520 "Nexus"
@@ -479,14 +479,14 @@ node 163 variable.set 1120 6520 "Gewarnt"
 value 163 "value" 1
 flow 162 "out" 163
 
-# --- The nexus falls: the HUD rune shows 0 (the rule above by hand ends the match) ---
+# --- The nexus falls: the screen rune shows 0 (the rule above by hand ends the match) ---
 node 164 event.structure_destroyed 40 6960
 value 164 "name" "Nexus"
 node 165 variable.set 310 6960 "Nexus"
 value 165 "value" 0
 flow 164 "out" 165
 
-# --- A player joins: the health of the nexus for the HUD rune as it is now (a match from a save state, the server API) ---
+# --- A player joins: the health of the nexus for the screen rune as it is now (a match from a save state, the server API) ---
 node 166 event.player_joined 40 7180
 node 167 variable.set 310 7180 "Nexus"
 node 168 structure.health 40 7290
@@ -557,7 +557,7 @@ value 188 "text" "{name}: Hier kann kein Bett stehen."
 data 185 "player" 188 "player"
 flow 187 "false" 188
 
-# --- Whether a player has a bed, for the HUD rune (their value "Bett"): when one is placed or torn down, when they join ---
+# --- Whether a player has a bed, for the screen rune (their value "Bett"): when one is placed or torn down, when they join ---
 node 189 event.structure_built 40 8280
 value 189 "template" "Bett"
 node 190 player.structure_count 40 8390

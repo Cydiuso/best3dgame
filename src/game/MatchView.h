@@ -41,7 +41,7 @@ public:
     void clear();
     bool active() const { return hasState_; } // a match is running (MatchMsg received)
 
-    // (What a phase means, the project says in its own words: its runes "Message to everyone", its HUD rune)
+    // (What a phase means, the project says in its own words: its runes "Message to everyone", its screen rune)
     void onMatch(const MatchMsg& msg);
     // A part of the structures of the match (they arrive in parts with a revision). true: a new state is complete and
     // taken over – positions of those in the grid and the full health come from the templates and the terrain

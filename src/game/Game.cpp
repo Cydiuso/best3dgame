@@ -496,7 +496,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             options_.freeCamera->yaw += options_.cameraTurn * dt;
             camera = *options_.freeCamera;
         }
-        // A game in 2D (camera view "Only the HUD") has no picture of the world: nothing of it is built
+        // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, dt, serverTime, wind, bedModel);
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
@@ -751,8 +751,8 @@ int Game::end() {
                     graph.aborted ? " - ABORTED runs (endless loop?)" : "");
     };
     runeCost("Character graph", characterGraphs_.stats());
-    runeCost("HUD graph", hudGraph_.stats());
-    if (isHeadless() && hudGraph_.active()) logInfo("HUD graph: {} texts, bars and boxes in the last frame", hudGraph_.drawn());
+    runeCost("Screen graph", screenGraph_.stats());
+    if (isHeadless() && screenGraph_.active()) logInfo("Screen graph: {} texts, bars and boxes in the last frame", screenGraph_.drawn());
     if (isHeadless() && !live_.empty())
         for (const LiveObject& object : live_.objects())
             logInfo("Object \"{}\": offset ({:.2f}, {:.2f}, {:.2f}), turn {:.0f}{}", object.name, object.offset.x, object.offset.y,
@@ -1153,7 +1153,7 @@ void Game::onSignals(const SignalMsg& msg) {
         lastSignal_ = s.id;
         if (s.kind == SignalMsg::Kind::Runes) { // to the graphs of the own camera and of the HUD
             cameraGraphs_.signal(player_.state().camera, s.name, s.number);
-            hudGraph_.signal(s.name, s.number);
+            screenGraph_.signal(s.name, s.number);
         } else if (!audio_.named(s.name, s.number, s.kind == SignalMsg::Kind::SoundAt ? &s.at : nullptr)) {
             logInfo("The rules play the sound \"{}\", which does not exist", s.name);
         } else if (isHeadless()) {
@@ -1355,7 +1355,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     playStyles_ = {}; // characters and cameras only come with the content of a server
     cameraGraphs_.clear();
     characterGraphs_.clear();
-    hudGraph_.clear();
+    screenGraph_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
@@ -1695,7 +1695,13 @@ void Game::updateNetwork(double now) {
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);
             for (const std::string& line : report) logInfo("{}", line);
-            hudGraph_.load(playStyles_.hud);
+            // The images of the screen rune (they came with the content) and its disc: into the renderer once
+            if (!playStyles_.screen.graph.nodes.empty()) {
+                screenSprites_.build(pack);
+                renderer_.uploadScreenSprites(screenSprites_.pixels());
+                if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
+            }
+            screenGraph_.load(playStyles_.screen, &screenSprites_);
             player_.setScript(&characterGraphs_);
             player_.setTestAction(options_.act);
             anySignal_ = false;
@@ -1834,8 +1840,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onProps(*props);
         } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
             if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
-        } else if (auto* hud = std::get_if<HudMsg>(&message)) {
-            if (screen_ == Screen::Playing) hudGraph_.setValues(*hud);
+        } else if (auto* hud = std::get_if<ScreenMsg>(&message)) {
+            if (screen_ == Screen::Playing) screenGraph_.setValues(*hud);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
             if (screen_ == Screen::Playing && res->nodeCount == resources_.size())
                 resourceField_.apply(res->first, res->end, res->taken, res->damaged, res->revision);
@@ -3287,7 +3293,7 @@ void Game::runUiScript(int frame) {
         input.onKey(key, true);
         input.onKey(key, false);
     };
-    if (verb == "click-at") { // click-at X Y: a click at that pixel of the window (e.g. a button of the HUD rune)
+    if (verb == "click-at") { // click-at X Y: a click at that pixel of the window (e.g. a button of the screen rune)
         float x = 0, y = 0;
         std::istringstream(arg) >> x >> y;
         click(x, y);

@@ -8,7 +8,7 @@ name "Runen"
 map "Runen"
 character "Hero"
 camera "ChaseCamera"
-hud "Hud"
+screen "Hud"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 mode "Runen"
 # (older versions of the engine brought systems a project named here: none)

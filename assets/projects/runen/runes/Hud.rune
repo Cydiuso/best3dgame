@@ -1,9 +1,9 @@
-# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Draws on top of the built-in HUD: a box at the top right with what the rules count, and the health as a wide bar
-rune 1 hud
+rune 1 screen
 builtin 1
-node 1 hud.frame 40 40
-node 2 hud.box 300 40
+node 1 screen.frame 40 40
+node 2 screen.box 300 40
 value 2 "x" 12
 value 2 "y" 178
 value 2 "width" 210
@@ -11,26 +11,26 @@ value 2 "height" 62
 value 2 "anchor" 9
 value 2 "color" "#101418"
 value 2 "opacity" 0.65
-node 3 hud.value 300 300
+node 3 screen.value 300 300
 value 3 "name" "Besiegt"
-node 4 hud.text 560 40
+node 4 screen.text 560 40
 value 4 "text" "Besiegt: {}"
 value 4 "x" 24
 value 4 "y" 188
 value 4 "anchor" 9
 value 4 "size" 1
 value 4 "color" "#F2D8A0"
-node 5 hud.value 560 300
+node 5 screen.value 560 300
 value 5 "name" "Heilungen"
-node 6 hud.text 820 40
+node 6 screen.text 820 40
 value 6 "text" "Heilungen: {}"
 value 6 "x" 24
 value 6 "y" 212
 value 6 "anchor" 9
 value 6 "size" 1
 value 6 "color" "#9FE8B0"
-node 7 hud.health 820 300
-node 8 hud.bar 1080 40
+node 7 screen.health 820 300
+node 8 screen.bar 1080 40
 value 8 "x" 0
 value 8 "y" 118
 value 8 "width" 260

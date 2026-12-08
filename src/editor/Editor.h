@@ -248,12 +248,14 @@ private:
     void createProject();
     void drawScenesPage(float x0, float y0, float x1, float y1);
     // A game in 2D (the camera of the project shows only the HUD, CameraView::Screen, and there is no map) has no scene
-    // to edit: the workspace Scene shows its screen instead – the HUD rune drawn as the player sees it, with the start
+    // to edit: the workspace Scene shows its screen instead – the screen rune drawn as the player sees it, with the start
     // values of the match (drawScreenPage, EditorProjects.cpp)
     bool screenProject() const;
     void drawScreenPage(float x0, float y0, float x1, float y1);
-    HudGraph                  screenHud_;     // the HUD rune of that page, compiled when screenKey_ changes
+    ScreenGraph                  screenPreview_;     // the screen rune of that page, compiled when screenKey_ changes
     Overlay                   screenOverlay_; // what it draws, moved into the page
+    ScreenSprites             screenSprites_;   // the images of that rune, as the renderer has them
+    std::string               screenImagesKey_; // names, sizes and dates of the image files they were built from
     std::string               screenKey_;     // project, rune and projectRevision_ it was compiled for
     Page                      page_ = Page::Projects;
     std::vector<ProjectEntry> projectList_;
@@ -715,7 +717,7 @@ private:
     void drawStyleWorkspace();                       // tab of a character rune: its values (styleGraph_: its canvas)
     void drawCameraInspector(float x, float& y, float w); // a camera rune, no node selected
     void drawCharacterInspector(float x, float& y, float w); // a character rune showing its graph, no node selected
-    void drawHudInspector(float x, float& y, float w);       // a HUD rune, no node selected
+    void drawScreenInspector(float x, float& y, float w);       // a screen rune, no node selected
     // The nodes of all runes whose pin pinKey ("volume", "object") names this thing of the scene, as buttons that open
     // the rune at the node (inspector of a volume or live object); ownRune: the rune of the object itself, listed first
     void drawRuneUses(std::string_view pinKey, const std::string& name, const std::string& ownRune, float x, float& y, float w);
@@ -822,6 +824,9 @@ private:
     bool runPrefabScript(const std::vector<std::string>& words);
     // A model file (.glb) becomes an asset: copied into the folder "models" of the project if it lies elsewhere
     bool importModelFile(const std::filesystem::path& file);
+    // An image file (.png, .jpg, .bmp) into the folder "images" of the project, for the node "Draw image" of a screen
+    // rune; false if it is no image (then nothing is said)
+    bool importImageFile(const std::filesystem::path& file);
     int  importModelFolder();                    // every .glb of that folder that is not an asset yet; returns how many
     void openSceneEntry(const std::string& name); // open this scene (asks before unsaved changes are lost)
     // Scenes as files (EditorSceneFiles.cpp): they work on the folder of the scene right away and are not undone with

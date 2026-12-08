@@ -693,13 +693,13 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok();
          }},
         {"button", "PLAYER_ID [NAME [NUMBER]]",
-         "As if the player had clicked a button of the HUD rune (node \"Draw button\"): the event \"Player pressed a "
+         "As if the player had clicked a button of the screen rune (node \"Draw button\"): the event \"Player pressed a "
          "button\" of the rules with its name and number; without a name: the names of the buttons",
          [](Server& s, std::string& args, double) {
              if (!s.matchMode()) return fail("Only in a match of a project.");
              int player = -1;
              if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
-             const std::vector<std::string> names = hudButtonNames(s.styles_.hud.graph);
+             const std::vector<std::string> names = screenButtonNames(s.styles_.screen.graph);
              while (!args.empty() && args.front() == ' ') args.erase(0, 1);
              if (args.empty()) {
                  std::string list;
@@ -711,12 +711,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              const size_t split = args.find_last_of(' ');
              if (split != std::string::npos && parse(std::string_view(args).substr(split + 1), value)) args.resize(split);
              while (!args.empty() && args.back() == ' ') args.pop_back();
-             if (std::ranges::find(names, args) == names.end()) return fail("The HUD rune has no button of this name.");
+             if (std::ranges::find(names, args) == names.end()) return fail("The screen rune has no button of this name.");
              s.fireLogic(LogicEvent::ButtonPressed, {(double)player, s.logicTextOf(args), (double)value});
              return ok();
          }},
         {"value", "PLAYER_ID [NAME [NUMBER]]",
-         "Values the rules keep per player (nodes \"Value of the player\"; a HUD rune shows them): all of them, one, or "
+         "Values the rules keep per player (nodes \"Value of the player\"; a screen rune shows them): all of them, one, or "
          "set one",
          [](Server& s, std::string& args, double) {
              int player = -1;
@@ -727,7 +727,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (!name.empty() && number(args, value)) {
                  if (double* slot = s.playerValue(*c, name, true)) {
                      *slot = value;
-                     c->hudDirty = true;
+                     c->screenDirty = true;
                  }
              }
              std::string list;
@@ -990,7 +990,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      found = true;
                  }
              if (!found) return fail("This variable does not exist (names: command logic).");
-             for (Client& c : s.clients_) c.hudDirty = true; // (one shown "for a HUD rune")
+             for (Client& c : s.clients_) c.screenDirty = true; // (one shown "for a screen rune")
              s.saveMatch();
              serverLog("API: Variable {} = {}", name, value);
              return ok();

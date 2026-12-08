@@ -290,7 +290,7 @@ set(EMBED_FILES
   "projects/tictactoe/project.txt|tictactoe-project.txt"
   "projects/tictactoe/templates.txt|tictactoe-templates.txt"
   "projects/tictactoe/runes/GameMode.rune|tictactoe-gamemode.rune"
-  "projects/tictactoe/runes/Hud.rune|tictactoe-hud.rune"
+  "projects/tictactoe/runes/Bildschirm.rune|tictactoe-screen.rune"
   "projects/tictactoe/runes/Brett.rune|tictactoe-brett.rune"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
@@ -309,7 +309,7 @@ endforeach()
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template character camera hud chevron-right eye eye-off lock search prefab model crosshair check
+    options quit rune scene template character camera screen chevron-right eye eye-off lock search prefab model crosshair check
     group volume tree light spawn rock wall road star crystal house cone)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})
@@ -515,8 +515,8 @@ set(SOURCES
   src/models/PlayerModel.h
   src/game/CameraGraph.cpp
   src/game/CameraGraph.h
-  src/game/HudGraph.cpp
-  src/game/HudGraph.h
+  src/game/ScreenGraph.cpp
+  src/game/ScreenGraph.h
   src/game/RemotePlayers.cpp
   src/game/MatchView.cpp
   src/game/RemotePlayers.h

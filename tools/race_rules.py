@@ -15,7 +15,7 @@ What the rules do (nothing of it is racing code in the engine – only its build
     CP1..CP4 and "Ziel" in order. Who finishes is named; some seconds after the first one the next race begins.
   - Computer players (node "Set computer players"): BOTS of them join when the first human does.
   - The place: four times per second every player's way driven (lap + share of the road) becomes the value
-    "Fortschritt", the rank by it the value "Platz" (the HUD rune shows it).
+    "Fortschritt", the rank by it the value "Platz" (the screen rune shows it).
   - Items: an item box gives one of three (value "Item": 1 Turbo, 2 Rakete, 3 Schild), the action "Einsatz" of the
     character uses it. The rocket spins out the car it hits unless that has a shield. Boost strips on the road.
 """
@@ -423,7 +423,7 @@ head = f"""# best3dgame rune: a graph of visual logic (edit it in the editor: do
 # Countdown with the cars held, laps over the checkpoints CP1..CP4 and "Ziel" in order, the place of every player four
 # times per second, items from the item boxes (action "Einsatz"), boost strips, and the next race some seconds after the
 # first car finished.
-# Values per player (the HUD rune shows them): Runde, Checkpoint, Rundenzeit, Platz, Fahrer, Item, Ziel (the place it
+# Values per player (the screen rune shows them): Runde, Checkpoint, Rundenzeit, Platz, Fahrer, Item, Ziel (the place it
 # finished at, 0 = still driving); Fortschritt, Rundenstart and Rennstart are for the rules
 rune 1
 variable "Im Ziel" number 0
@@ -431,26 +431,26 @@ variable "Im Ziel" number 0
 write("GameMode", head)
 
 # ======================================================================================================================
-# The HUD rune: place, lap and lap time at the top left, the item at the bottom left, the speed at the bottom right,
+# The screen rune: place, lap and lap time at the top left, the item at the bottom left, the speed at the bottom right,
 # the countdown and the place at the finish in the middle
 # ======================================================================================================================
 def hud_text(x, y, words, px, py, anchor, size, color, number=None):
-    n = node("hud.text", x, y, text=words, x=px, y=py, anchor=anchor, size=size, color=color)
+    n = node("screen.text", x, y, text=words, x=px, y=py, anchor=anchor, size=size, color=color)
     if number:
         data(number[0], number[1], n, "number")
     return n
 
 def hud_value(x, y, name):
-    return node("hud.value", x, y, name=name)
+    return node("screen.value", x, y, name=name)
 
 section("Top left: place, lap, time of the last lap")
 TOP = 86  # units from the top: below the lines of the game about its speed and the world
 y = 60
 frame("Oben links: Platz, Runde, letzte Runde", 20, y - 40, 8 * COL, 290, 4)
-draw = node("hud.frame", 40, y)
+draw = node("screen.frame", 40, y)
 parts = node("flow.sequence", 40 + COL, y)
 flow(draw, parts)
-ground = node("hud.box", 40 + 2 * COL, y, x=4, y=TOP, width=236, height=104, anchor=7, color="#101418", opacity=0.65)
+ground = node("screen.box", 40 + 2 * COL, y, x=4, y=TOP, width=236, height=104, anchor=7, color="#101418", opacity=0.65)
 flow(parts, ground, "then1")
 place = hud_text(40 + 3 * COL, y, "Platz {}", 16, TOP + 4, 7, 2.0, "#F2D8A0", (hud_value(40 + 3 * COL, y + 170, "Platz"), "value"))
 of = hud_text(40 + 4 * COL, y, "von {}", 160, TOP + 22, 7, 1.0, "#B8C4D0", (hud_value(40 + 4 * COL, y + 170, "Fahrer"), "value"))
@@ -463,15 +463,15 @@ y = 400
 frame("Unten rechts: Tempo", 20, y - 40, 8 * COL, 300, 3)
 more = node("flow.sequence", 40 + COL, y)
 flow(parts, more, "then2")
-ground = node("hud.box", 40 + 2 * COL, y, x=12, y=12, width=176, height=58, anchor=3, color="#101418", opacity=0.65)
+ground = node("screen.box", 40 + 2 * COL, y, x=12, y=12, width=176, height=58, anchor=3, color="#101418", opacity=0.65)
 flow(more, ground, "then1")
-motion = node("hud.motion", 40 + 2 * COL, y + 170)
+motion = node("screen.motion", 40 + 2 * COL, y + 170)
 kmh = node("math.mul", 40 + 3 * COL, y + 170, b=3.6)
 data(motion, "speed", kmh, "a")
 whole = node("math.round", 40 + 4 * COL, y + 170)
 data(kmh, "result", whole, "number")
 flow(ground, hud_text(40 + 4 * COL, y, "{} km/h", 26, 22, 3, 1.8, "#F2F2F2", (whole, "result")))
-boosted = node("hud.power", 40 + 5 * COL, y + 170, power=POWER_BOOST)
+boosted = node("screen.power", 40 + 5 * COL, y + 170, power=POWER_BOOST)
 branch = node("flow.branch", 40 + 5 * COL, y)
 data(boosted, "result", branch, "condition")
 flow(more, branch, "then2")
@@ -490,7 +490,7 @@ for k, (words, color) in enumerate((("[F] Turbo", "#FFB040"), ("[F] Rakete", "#F
     branch = node("flow.branch", 40 + 3 * COL, row)
     data(is_it, "result", branch, "condition")
     flow(items, branch, f"then{k + 1}")
-    ground = node("hud.box", 40 + 4 * COL, row, x=12, y=12, width=190, height=50, anchor=1, color="#101418", opacity=0.65)
+    ground = node("screen.box", 40 + 4 * COL, row, x=12, y=12, width=190, height=50, anchor=1, color="#101418", opacity=0.65)
     flow(branch, ground, "true")
     flow(ground, hud_text(40 + 5 * COL, row, words, 26, 22, 1, 1.5, color))
 
@@ -499,7 +499,7 @@ y = 1360
 frame("Mitte: Warten auf die Wahl, Countdown und Zieleinlauf", 20, y - 40, 7 * COL, 560, 1)
 middle = node("flow.sequence", 40 + COL, y)
 flow(parts, middle, "then3")
-match = node("hud.match", 40 + COL, y + 170)
+match = node("screen.match", 40 + COL, y + 170)
 waiting = hud_value(40 + COL, y + 280, "Wartet")
 nobody = node("compare.equal", 40 + 2 * COL, y + 280, b=0)
 data(waiting, "value", nobody, "a")
@@ -520,7 +520,7 @@ data(waiting, "value", choosing, "a")
 branch = node("flow.branch", 40 + 4 * COL, y + 390)
 data(choosing, "result", branch, "condition")
 flow(middle, branch, "then3")
-shade = flow(branch, node("hud.box", 40 + 5 * COL, y + 390, x=0, y=-80, width=400, height=62, anchor=5, color="#101418",
+shade = flow(branch, node("screen.box", 40 + 5 * COL, y + 390, x=0, y=-80, width=400, height=62, anchor=5, color="#101418",
                           opacity=0.7), "true")
 told = flow(shade, hud_text(40 + 5 * COL, y + 470, "Warte auf die Fahrzeugwahl: {}", 0, -92, 5, 1.8, "#F2D8A0",
                             (waiting, "value")))
@@ -533,11 +533,11 @@ data(arrived, "result", branch, "condition")
 flow(middle, branch, "then2")
 flow(branch, hud_text(40 + 5 * COL, y + 200, "Im Ziel: Platz {}", 0, -90, 5, 3.0, "#9FE8B0", (done, "value")), "true")
 
-write("Hud", """# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+write("Hud", """# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
 # the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
 # at the finish in the middle
-rune 1 hud
+rune 1 screen
 builtin 0
 """)
 

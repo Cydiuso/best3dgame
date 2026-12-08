@@ -1104,8 +1104,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        if (ui_->checkbox(tr("For a HUD rune"), v.show == LogicVariable::Show::Hud, x, y, w, rowH)) {
-            v.show = v.show == LogicVariable::Show::Hud ? LogicVariable::Show::None : LogicVariable::Show::Hud;
+        if (ui_->checkbox(tr("For a screen rune"), v.show == LogicVariable::Show::Screen, x, y, w, rowH)) {
+            v.show = v.show == LogicVariable::Show::Screen ? LogicVariable::Show::None : LogicVariable::Show::Screen;
             projectChanged();
         }
         y += rowH + 2 * gap;
@@ -1141,8 +1141,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         drawCharacterInspector(x, y, w);
         return;
     }
-    if (rune && rune->kind == RuneKind::Hud) {
-        drawHudInspector(x, y, w);
+    if (rune && rune->kind == RuneKind::Screen) {
+        drawScreenInspector(x, y, w);
         return;
     }
     if (!rune) {

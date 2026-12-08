@@ -9,10 +9,10 @@ comment frame of its own. Rebuild the program afterwards (the project is embedde
 
 A game in 2D, made only of building blocks of the engine:
 
-  - The camera "Brett" has the view "Only the HUD (2D)": no picture of the world, only what the HUD rune draws.
-  - The board is the list variable "Brett" (nine entries: 0 empty, 1 X, 2 O), shown "for a HUD rune". "Zug" says who
+  - The camera "Brett" has the view "Only the screen (2D)": no picture of the world, only what the screen rune draws.
+  - The board is the list variable "Brett" (nine entries: 0 empty, 1 X, 2 O), shown "for a screen rune". "Zug" says who
     is to move (1 X, 2 O), "Sieger" how the round ended (0 still running, 1 X, 2 O, 3 a draw).
-  - The HUD rune draws the board as nine buttons "Feld" 1..9 (node "Draw button"; the rune turns on the mouse pointer)
+  - The screen rune draws the board as nine buttons "Feld" 1..9 (node "Draw button"; the rune turns on the mouse pointer)
     and the signs on them; a click becomes the event "Player pressed a button" of the rules on the server.
   - Players: the first one plays X, the second O, everyone else watches (value "Zeichen" of the player). Whoever is
     alone sets both signs in turn. After a round the button "Neue Runde" starts the next one; the beginner alternates.
@@ -87,9 +87,9 @@ def entry(list_name, x, y, index):
     return n
 
 # =============================================================================================================== rules
-lines.append("variable \"Brett\" number 0 list=9 saved show=hud")
-lines.append("variable \"Zug\" number 1 saved show=hud")
-lines.append("variable \"Sieger\" number 0 saved show=hud")
+lines.append("variable \"Brett\" number 0 list=9 saved show=screen")
+lines.append("variable \"Zug\" number 1 saved show=screen")
+lines.append("variable \"Sieger\" number 0 saved show=screen")
 lines.append("variable \"Zuege\" number 0 saved")
 lines.append("variable \"Beginnt\" number 1 saved")
 lines.append("variable \"HatX\" number 0")
@@ -285,25 +285,26 @@ GOLD, TEAL, PALE = "#E8BE6A", "#8FD0C8", "#F2D8A0"
 # beyond 540 units of the menus, the HUD is 0.7 of those): the board, the title and the line below fit into that
 # The board fits the smallest layout of the interface (960 x 540 units): title above, status and button below
 SIZE, GAP = 100, 10
+RING, RING_WIDTH = 58, 9  # the O: diameter and width of its ring (units)
 PITCH = SIZE + GAP
 BOARD_Y = -24  # middle of the board above the middle of the screen (units)
 
 section("Every picture: the ground, the title and who you are; then the board; then the state of the round")
 y = 60
 frame("Grund, Titel, eigenes Zeichen", 20, y - 40, 9 * COL, 560, 2)
-hud = node("hud.frame", 40, y)
+hud = node("screen.frame", 40, y)
 order = node("flow.sequence", 40 + COL, y)
 flow(hud, order)
-screen = node("hud.screen", 40 + COL, y + 2 * ROW)
-ground = node("hud.box", 40 + 2 * COL, y, x=0, y=0, anchor=7, color=BACKGROUND, opacity=1)
+screen = node("screen.size", 40 + COL, y + 2 * ROW)
+ground = node("screen.box", 40 + 2 * COL, y, x=0, y=0, anchor=7, color=BACKGROUND, opacity=1)
 data(screen, "width", ground, "width")
 data(screen, "height", ground, "height")
 flow(order, ground, "then1")
-title = node("hud.text", 40 + 3 * COL, y, text="Tic Tac Toe", x=0, y=20, anchor=8, size=2.2, color=PALE)
+title = node("screen.text", 40 + 3 * COL, y, text="Tic Tac Toe", x=0, y=20, anchor=8, size=2.2, color=PALE)
 flow(ground, title)
-mine = node("hud.value", 40 + 4 * COL, y + 2 * ROW, name="Zeichen")
-wins = node("hud.value", 40 + 4 * COL, y + 3 * ROW, name="Siege")
-score = node("hud.text", 40 + 4 * COL, y, text="Siege: {}", x=24, y=56, anchor=7, size=1.3, color=PALE)
+mine = node("screen.value", 40 + 4 * COL, y + 2 * ROW, name="Zeichen")
+wins = node("screen.value", 40 + 4 * COL, y + 3 * ROW, name="Siege")
+score = node("screen.text", 40 + 4 * COL, y, text="Siege: {}", x=24, y=56, anchor=7, size=1.3, color=PALE)
 data(wins, "value", score, "number")
 flow(title, score)
 for k, (value, label, color) in enumerate(((1, "Du spielst X", GOLD), (2, "Du spielst O", TEAL))):
@@ -311,14 +312,14 @@ for k, (value, label, color) in enumerate(((1, "Du spielst X", GOLD), (2, "Du sp
     branch = node("flow.branch", 40 + (5 + 2 * k) * COL, y)
     data(is_it, "result", branch, "condition")
     flow(score if k == 0 else previous, branch, "out" if k == 0 else "false")
-    flow(branch, node("hud.text", 40 + (6 + 2 * k) * COL, y, text=label, x=24, y=24, anchor=7, size=1.3, color=color), "true")
+    flow(branch, node("screen.text", 40 + (6 + 2 * k) * COL, y, text=label, x=24, y=24, anchor=7, size=1.3, color=color), "true")
     previous = branch
-flow(previous, node("hud.text", 40 + 8 * COL, y + ROW, text="Du schaust zu", x=24, y=24, anchor=7, size=1.3,
+flow(previous, node("screen.text", 40 + 8 * COL, y + ROW, text="Du schaust zu", x=24, y=24, anchor=7, size=1.3,
                     color="#B5AA96"), "false")
 
 section("The board: nine buttons \"Feld\" 1..9 in three rows, the sign of each field on it")
 y = 720
-frame("Brett: neun Knöpfe \"Feld\" 1..9, darauf X oder O", 20, y - 40, 7 * COL, 720, 4)
+frame("Brett: neun Knöpfe \"Feld\" 1..9, darauf X oder O", 20, y - 40, 8 * COL, 720, 4)
 fields = node("flow.repeat", 40, y, count=9)
 flow(order, fields, "then2")
 i = (fields, "index")
@@ -332,12 +333,12 @@ y_at = compare("math.add", 40 + 4 * COL, y + 5 * ROW,
               (compare("math.mul", 40 + 4 * COL, y + 4 * ROW,
                        (compare("math.sub", 40 + 3 * COL, y + 4 * ROW, (row, "result"), None, b=1), "result"), None,
                        b=PITCH), "result"), None, b=BOARD_Y)
-button = node("hud.button", 40 + COL, y, name="Feld", text="", width=SIZE, height=SIZE, anchor=5, color=CELL)
+button = node("screen.button", 40 + COL, y, name="Feld", text="", width=SIZE, height=SIZE, anchor=5, color=CELL)
 data(fields, "index", button, "number")
 data(x_at, "result", button, "x")
 data(y_at, "result", button, "y")
 flow(fields, button, "loop")
-sign = node("hud.entry", 40 + 5 * COL, y + 3 * ROW, name="Brett")  # (below the text "O")
+sign = node("screen.entry", 40 + 5 * COL, y + 3 * ROW, name="Brett")  # (below the text "O")
 data(fields, "index", sign, "index")
 previous = button
 for k, (value, label, color) in enumerate(((1, "X", GOLD), (2, "O", TEAL))):
@@ -345,7 +346,14 @@ for k, (value, label, color) in enumerate(((1, "X", GOLD), (2, "O", TEAL))):
     branch = node("flow.branch", 40 + (2 + 2 * k) * COL, y)
     data(is_it, "result", branch, "condition")
     flow(previous, branch, "out" if k == 0 else "false")
-    shown = node("hud.text", 40 + (3 + 2 * k) * COL, y, text=label, anchor=5, size=3.1, color=color)
+    if label == "X":
+        shown = node("screen.text", 40 + (3 + 2 * k) * COL, y, text=label, anchor=5, size=3.1, color=color)
+    else:  # the O is a ring: a circle, and a smaller one in the color of the field on it
+        shown = node("screen.circle", 40 + (3 + 2 * k) * COL, y, size=RING, anchor=5, color=color)
+        hole = node("screen.circle", 40 + (4 + 2 * k) * COL, y, size=RING - 2 * RING_WIDTH, anchor=5, color=CELL)
+        data(x_at, "result", hole, "x")
+        data(y_at, "result", hole, "y")
+        flow(shown, hole)
     data(x_at, "result", shown, "x")
     data(y_at, "result", shown, "y")
     flow(branch, shown, "true")
@@ -356,8 +364,8 @@ y = 1560
 frame("Unten: wer am Zug ist oder wie die Runde endete; Knopf \"Neue Runde\"", 20, y - 40, 8 * COL, 740, 6)
 below = node("flow.sequence", 40, y)
 flow(order, below, "then3")
-winner = node("hud.value", 40, y + 2 * ROW, name="Sieger")
-turn = node("hud.value", 40, y + 4 * ROW, name="Zug")
+winner = node("screen.value", 40, y + 2 * ROW, name="Sieger")
+turn = node("screen.value", 40, y + 4 * ROW, name="Zug")
 running = compare("compare.equal", 40 + COL, y + ROW, (winner, "value"), None, b=0)
 during = node("flow.branch", 40 + COL, y)
 data(running, "result", during, "condition")
@@ -367,35 +375,35 @@ whose = node("flow.branch", 40 + 2 * COL, y + 3 * ROW)
 data(x_turn, "result", whose, "condition")
 flow(during, whose, "true")
 STATUS = dict(x=0, y=92, anchor=2, size=1.6)
-flow(whose, node("hud.text", 40 + 3 * COL, y + 3 * ROW, text="X ist am Zug", color=GOLD, **STATUS), "true")
-flow(whose, node("hud.text", 40 + 3 * COL, y + 4 * ROW, text="O ist am Zug", color=TEAL, **STATUS), "false")
+flow(whose, node("screen.text", 40 + 3 * COL, y + 3 * ROW, text="X ist am Zug", color=GOLD, **STATUS), "true")
+flow(whose, node("screen.text", 40 + 3 * COL, y + 4 * ROW, text="O ist am Zug", color=TEAL, **STATUS), "false")
 was_draw = compare("compare.equal", 40 + 2 * COL, y + ROW, (winner, "value"), None, b=3)
 draw = node("flow.branch", 40 + 2 * COL, y)
 data(was_draw, "result", draw, "condition")
 flow(during, draw, "false")
-flow(draw, node("hud.text", 40 + 3 * COL, y, text="Unentschieden!", color=PALE, **STATUS), "true")
+flow(draw, node("screen.text", 40 + 3 * COL, y, text="Unentschieden!", color=PALE, **STATUS), "true")
 x_won = compare("compare.equal", 40 + 3 * COL, y + 2 * ROW, (winner, "value"), None, b=1)
 who_won = node("flow.branch", 40 + 3 * COL, y + ROW)
 data(x_won, "result", who_won, "condition")
 flow(draw, who_won, "false")
-flow(who_won, node("hud.text", 40 + 4 * COL, y + ROW, text="X gewinnt!", color=GOLD, **STATUS), "true")
-flow(who_won, node("hud.text", 40 + 4 * COL, y + 2 * ROW, text="O gewinnt!", color=TEAL, **STATUS), "false")
+flow(who_won, node("screen.text", 40 + 4 * COL, y + ROW, text="X gewinnt!", color=GOLD, **STATUS), "true")
+flow(who_won, node("screen.text", 40 + 4 * COL, y + 2 * ROW, text="O gewinnt!", color=TEAL, **STATUS), "false")
 over = compare("compare.not_equal", 40 + COL, y + 6 * ROW, (winner, "value"), None, b=0)
 show_again = node("flow.branch", 40 + COL, y + 5 * ROW)
 data(over, "result", show_again, "condition")
 flow(below, show_again, "then2")
-flow(show_again, node("hud.button", 40 + 2 * COL, y + 5 * ROW, name="Neu", text="Neue Runde", x=0, y=24, width=240,
+flow(show_again, node("screen.button", 40 + 2 * COL, y + 5 * ROW, name="Neu", text="Neue Runde", x=0, y=24, width=240,
                       height=56, anchor=2, color="#3A2A18", size=1.5), "true")
 
-write("Hud", "# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)\n"
+write("Bildschirm", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
       "# The whole picture of the example \"TicTacToe\" (written by tools/tictactoe_rules.py): ground, title, the board as\n"
       "# nine buttons, the state of the round. The mouse is a pointer (\"pointer 1\") for the buttons\n"
-      "rune 1 hud\n"
+      "rune 1 screen\n"
       "builtin 0\n"
       "pointer 1\n")
 
 # ============================================================================================================= camera
 write("Brett", "# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)\n"
-      "# A game in 2D: no picture of the world, only what the HUD rune draws\n"
+      "# A game in 2D: no picture of the world, only what the screen rune draws\n"
       "rune 1 camera\n"
       "view screen\n")

@@ -144,7 +144,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                list" / "Set entry of a list" (NodeKind::GetEntry/SetEntry -> LogicOp::Entry/SetEntry with the first
                register and the count as operands, index from 1, outside the list 0 / nothing) read and write one,
                "Set variable" fills all. Outside the rules every entry is a value of its own named NAME[INDEX]
-               (entryName, LogicVm::forEachValue, LogicProgram::value): saving, the values for a HUD (HudMsg), the
+               (entryName, LogicVm::forEachValue, LogicProgram::value): saving, the values for a HUD (ScreenMsg), the
                API `logic`/`variable`, watching from the editor. A character rune has no lists (PlayerState::memory).
                Performance: the rules of a match only run on an event and only on the server (ServerLogic.cpp) – never
                per frame; what runs per tick over many things (AI, pathfinding, combat) stays C++ and is triggered by
@@ -152,11 +152,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                implementation in ServerLogic.cpp; offer nothing there that would have to run per frame.
                Four sides (NodeDomain, assignDomains in LogicNodes.cpp): Match = rules on the server, Camera = the
                graph of a camera rune (client, per frame), Character = the graph of a character rune (per simulation
-               step of a player, server and prediction), Hud = the graph of a HUD rune (client, per frame), Any = flow,
+               step of a player, server and prediction), Hud = the graph of a screen rune (client, per frame), Any = flow,
                variables, math, comparison, vectors, places; compileLogic(..., side) refuses nodes of another side
                (nodeDomainError), the editor only offers the fitting ones. Camera, character and HUD are the exceptions
                that run more often than on an event: each one small program (~10-20 instructions, a few microseconds;
-               game/CameraGraph.h, rules/CharacterGraph.h, game/HudGraph.h) – new nodes for them must stay that cheap. PinType::Vector (x, y, z – three registers, pinSlots); math for it:
+               game/CameraGraph.h, rules/CharacterGraph.h, game/ScreenGraph.h) – new nodes for them must stay that cheap. PinType::Vector (x, y, z – three registers, pinSlots); math for it:
                sine/cosine, remainder, blend, noise (smooth random curve), approach (frame-rate independent following),
                vectors (make/split, add, scale, blend, "Move along the axes" of a view direction, direction from
                angles, angles to a point); evalLogicOp with up to kLogicOpInputs/kLogicOpOutputs values.
@@ -190,7 +190,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                flee, attack a structure, stay, as usual = guard the spot it appeared at – the movement stays C++ in
                updateMonsters), "Enemy shoots",
                remember/remembered (four numbers per enemy). Abilities: event "Player triggers an action" (a key of
-               the character), values per player by name (Client::values -> HudMsg), push, teleport, item count/take,
+               the character), values per player by name (Client::values -> ScreenMsg), push, teleport, item count/take,
                projectiles (Server::Projectile: straight, hurt the first enemy or player, event "Projectile lands";
                one a player shot also ends at the first other player if a rule asks for "Projectile hits a player" –
                wantsProjectileHit_, it does not hurt by itself; from a vehicle it starts at the front and follows the
@@ -289,7 +289,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                place). Its walls, floor, door, palisade and workbench are templates players place, its bed too
                (one per player, the owner starts at it, lying in it heals); the action "Bett" (B) of the character
                lets the player place it ("Let the player place a structure"), and the rules keep the value "Bett" of
-               every player (how many they own) for the hint of the HUD rune.
+               every player (how many they own) for the hint of the screen rune.
                Settings of a world (Project::settings, ProjectSetting: a name, options = a text for the player and
                the number the rules get, the standard): what a project lets the creator of a world choose. The
                server resolves them when the project loads (Server::resolveSettings -> settingValues_: the number
@@ -299,11 +299,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "Schwierigkeit" and "Vorbereitung"; its rules scale the waves with them. Nothing in the engine reads
                a setting by its name.
                Rounds and the vote are no engine code: the example "Verteidigung" counts its rounds in variables of
-               its rune GameMode shown "for a HUD rune" (Runde, Runden, Phase, Bereite, Spieler), the vote is the
+               its rune GameMode shown "for a screen rune" (Runde, Runden, Phase, Bereite, Spieler), the vote is the
                action "Bereit" (V) of its character "Verteidiger" – the rules flip the value "Bereit" of the player
                and trigger the custom event "Alle bereit" when all have it (checked on the key, once per second while
                the vote runs, when a player joins) –, the messages of the phases are "Message to everyone", and its
-               HUD rune "Hud" draws the box at the top (round, phase, clock, vote, bar of the nexus), victory and
+               screen rune "Hud" draws the box at the top (round, phase, clock, vote, bar of the nexus), victory and
                defeat. tools/defense_rules.py writes the rune Hud and the lower part of GameMode (nodes from 83, also
                the rules of the nexus; the
                upper part is written by hand – the test recipes name its nodes 18, 26, 36). The server API `phase`
@@ -336,10 +336,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
                PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
                options of the game: game/Bindings) and a graph; CameraStyle = first person, third person, from the side with
-               distance, height, lead, view angle and a graph, or "Only the HUD (2D)" (CameraView::Screen: no picture
+               distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
                of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
                clears the image and draws the overlay, FrameData::screenOnly; the figure stays unseen in the world);
-               HudStyle = the HUD rune of the project (graph, built-in HUD on/off, "pointer": the mouse is a visible
+               ScreenStyle = the screen rune of the project (graph, built-in HUD on/off, "pointer": the mouse is a visible
                pointer while playing instead of turning the view – Window::setMousePointer, Input::isPointer, its clicks
                then belong to the buttons of the HUD, not to blows or building); PlayStyles = the table of a match,
                text for the content.
@@ -452,8 +452,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                with a letter; fixed are only Esc/Start (menu), Enter (chat) and the F keys of the debug tools.
                Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
-               Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and HUD runes
-               (camera.action_held, hud.action_held: LogicFn::OwnActionHeld) read the own actions on the client),
+               Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
+               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client),
                TouchControls (phone: stick on the left, swiping on the right, buttons -> hold commands of the
                bindings (Bindings::force); fingers come via WindowSdl, android/README.md),
                SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
@@ -466,7 +466,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                floor/dirt exactly where grass is missing),
                RemotePlayers (interpolation; vehicles moved on to the present), MatchView (a match: its state and forest creatures from the server,
                interpolated, animation; drawMatchHud: what a structure to rest in offers, health bars of enemies and damaged
-               structures – round, phase and the health of its nexus are drawn by the HUD rune of the project), resource pouch (Inventory::materials without
+               structures – round, phase and the health of its nexus are drawn by the screen rune of the project), resource pouch (Inventory::materials without
                a limit, not in the bag – addItem/countItem/removeItems route the resources of the match there; bottom right
                drawMaterials), action bar (drawActionBar, icons drawActionIcon: gathering, crafting, building while the
                project has gathering spots, recipes, templates players place), minimap (GameUi
@@ -478,15 +478,26 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the own one centered, the others from where they are up to 110 m – trackVehicles, fed by
                Game::updateVehicles together with effects/VehicleEffects),
                ModelViewer (main menu "Models", --viewer: figures/trees/banner one by one with the real renderer),
-               HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
+               ScreenGraph (the screen rune: what a project draws on the screen of a player – the HUD of a game in
+               3D, the whole picture of a game in 2D. It was called the HUD rune: files with the kind "hud", node
+               keys "hud.NAME", "show=hud" and the project line "hud" are still read (currentNodeKey), the editor
+               script steps "hud-rune"/"project-hud" still work. The graph runs per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
                numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{key NAME}" = what the player presses for
-               the action NAME of their character, Bindings::actionLabel); values of the rules by name from HudMsg, an
-               entry of a list by "Entry of a list of the match" (NAME[INDEX]); HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
+               the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
+               entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as one block – a board
+               of up to 256 fields, one byte per entry while they are whole numbers 0..255; the server fills a
+               message up to kMaxScreenBytes and tells the players if the rules show more); "Draw image" draws an
+               image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
+               names with the content, the editor takes a dropped file, importImageFile), "Draw circle" a filled
+               circle; both are sprites from ScreenSprites (same file): the images packed into one atlas next to
+               a white disc, uploaded once per project to a second image atlas of the HudRenderer
+               (Renderer::uploadScreenSprites, Overlay::sprite: 16 MB of GPU memory; its own atlas so the game
+               inside the editor leaves the editor's thumbnails alone); ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
-               (number of its name among hudButtonNames – the same list on client and server, from the graph in the
+               (number of its name among screenButtonNames – the same list on client and server, from the graph in the
                content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;
-               the server fires "Player pressed a button" (Server::handleHudButton, API `button`))
+               the server fires "Player pressed a button" (Server::handleButton, API `button`))
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;
@@ -801,8 +812,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
                list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map, every camera CameraView::Screen), where the tab
-               is "Screen" and shows drawScreenPage (EditorProjects.cpp): the HUD rune in a 16:9 picture of the game
-               window, run by a HudGraph of its own with the start values of the variables shown for the HUD), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               is "Screen" and shows drawScreenPage (EditorProjects.cpp): the screen rune in a 16:9 picture of the game
+               window, run by a ScreenGraph of its own with the start values of the variables shown for the HUD), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
                pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –; several nodes at once
                (EditorLogicSelect.cpp: logicSelected_ = the one the inspector shows, logicAlso_ the others – Shift or

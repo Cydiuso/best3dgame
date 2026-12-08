@@ -318,7 +318,7 @@ void Server::resetMatch(double now) {
     if (!live_.empty()) objectsChanged();
     for (Client& c : clients_) {
         c.values.clear();
-        c.hudDirty = true;
+        c.screenDirty = true;
     }
     for (LogicVm& vm : logics_) vm.resetVariables();
     enterPhase(0, -1.0f, false); // the first phase, unless the rule below chooses another
@@ -1012,8 +1012,8 @@ void Server::updateMatch(double now) {
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();
-    for (Client& c : clients_) // values for the HUD rune: after a change (at most 10/s) and every 2 s
-        if (c.connected() && ((c.hudDirty && now - c.hudSentAt >= 0.1) || now - c.hudSentAt >= 2.0)) sendHud(c, now);
+    for (Client& c : clients_) // values for the screen rune: after a change (at most 10/s) and every 2 s
+        if (c.connected() && ((c.screenDirty && now - c.screenSentAt >= 0.1) || now - c.screenSentAt >= 2.0)) sendScreenValues(c, now);
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s
     // per player)
     const int monsterInterval = monstersQuiet_ && !monsters_.empty() ? kTickRate / 2 : kMonsterInterval;

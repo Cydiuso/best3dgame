@@ -32,6 +32,9 @@ public:
     // Color images (Overlay::image): whole atlas kImageAtlasSize² as RGBA bytes (sRGB-encoded); waits for the GPU
     static constexpr uint32_t kImageAtlasSize = 2048;
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
+    // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
+    // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
+    void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
     static constexpr int kMaxTargets = 5;
@@ -59,6 +62,9 @@ private:
     VkImage               images_ = VK_NULL_HANDLE; // image atlas (RGBA8), set 0 binding 1
     VkDeviceMemory        imagesMemory_ = VK_NULL_HANDLE;
     VkImageView           imagesView_ = VK_NULL_HANDLE;
+    VkImage               sprites_ = VK_NULL_HANDLE; // sprite atlas (RGBA8), set 0 binding 2
+    VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
+    VkImageView           spritesView_ = VK_NULL_HANDLE;
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused

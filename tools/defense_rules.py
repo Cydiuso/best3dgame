@@ -11,10 +11,10 @@ of the phases are rules and a HUD like those of any project. The script writes
     hand and keep their numbers): what a phase tells the HUD and the players, and the vote – the action "Bereit" of
     the character "Verteidiger" flips the value "Bereit" of a player; when all players have it the custom event
     "Alle bereit" starts the attack. And the nexus: a structure of the template "Nexus" the rules place at the start
-    place, the enemies of a wave get the order to attack it, its health goes to the HUD rune, and the action "Nexus
+    place, the enemies of a wave get the order to attack it, its health goes to the screen rune, and the action "Nexus
     versetzen" moves it once before the first round. And the bed: the action "Bett" lets the player place a structure
     of the template "Bett" in front of them (the template limits it to one per player: a second one moves it); whether
-    a player has one goes to the HUD rune as their value "Bett".
+    a player has one goes to the screen rune as their value "Bett".
 
 Both are graphs like any other and can be edited in the editor. Rebuild the program afterwards (the project is
 embedded).
@@ -93,8 +93,8 @@ voting = node("compare.or", 40 + 2 * COL, Y)
 data(setup, "result", voting, "a")
 data(prepare, "result", voting, "b")
 
-# What a phase tells the HUD rune (variable "Phase") and the players (a line in the chat)
-section("A phase begins: its number for the HUD rune, a message to everyone, the vote starts anew or ends")
+# What a phase tells the screen rune (variable "Phase") and the players (a line in the chat)
+section("A phase begins: its number for the screen rune, a message to everyone, the vote starts anew or ends")
 y = Y + 3 * ROW
 SAY = {
     "Aufbau": ("Aufbau: Bett aufstellen, sammeln und bauen - dann abstimmen. {} Runden.", "Runden"),
@@ -143,7 +143,7 @@ flow(allowed, flip, "true")
 flow(flip, node("flow.trigger", 40 + 3 * COL, y, name="Bereit prüfen"))
 y += 3 * ROW
 
-section("Who is ready? The HUD rune shows the count; all of them: the custom event \"Alle bereit\" (the attack begins)")
+section("Who is ready? The screen rune shows the count; all of them: the custom event \"Alle bereit\" (the attack begins)")
 check = node("event.custom", 40, y, name="Bereit prüfen")
 zero = node("variable.set", 40 + COL, y, variable="Zahl", value=0)
 each = node("flow.for_each_player", 40 + 2 * COL, y)
@@ -218,7 +218,7 @@ data(appears, "enemy", order, "enemy")
 flow(guard, order, "false")
 y += 2 * ROW
 
-section("The nexus is hit: its health for the HUD rune; badly damaged: a warning, once per match")
+section("The nexus is hit: its health for the screen rune; badly damaged: a warning, once per match")
 hit = node("event.structure_hit", 40, y, name="Nexus")
 show = node("variable.set", 40 + COL, y, variable="Nexus")
 data(hit, "health", show, "value")
@@ -238,12 +238,12 @@ flow(warn, say, "true")
 flow(say, node("variable.set", 40 + 4 * COL, y, variable="Gewarnt", value=1))
 y += 4 * ROW
 
-section("The nexus falls: the HUD rune shows 0 (the rule above by hand ends the match)")
+section("The nexus falls: the screen rune shows 0 (the rule above by hand ends the match)")
 fallen = node("event.structure_destroyed", 40, y, name="Nexus")
 flow(fallen, node("variable.set", 40 + COL, y, variable="Nexus", value=0))
 y += 2 * ROW
 
-section("A player joins: the health of the nexus for the HUD rune as it is now (a match from a save state, the server API)")
+section("A player joins: the health of the nexus for the screen rune as it is now (a match from a save state, the server API)")
 joined = node("event.player_joined", 40, y)
 refresh = node("variable.set", 40 + COL, y, variable="Nexus")
 data(node("structure.health", 40, y + ROW, name="Nexus"), "health", refresh, "value")
@@ -302,7 +302,7 @@ data(pressed, "player", refused, "player")
 flow(worked, refused, "false")
 y += 2 * ROW
 
-section("Whether a player has a bed, for the HUD rune (their value \"Bett\"): when one is placed or torn down, when they join")
+section("Whether a player has a bed, for the screen rune (their value \"Bett\"): when one is placed or torn down, when they join")
 for row, (event, values) in enumerate([("event.structure_built", {"template": "Bett"}),
                                        ("event.structure_torn_down", {"template": "Bett"}),
                                        ("event.player_joined", {})]):
@@ -328,11 +328,11 @@ TOP, WIDTH = 8, 300   # the box: units from the top, and its width (centered)
 
 
 def value(x, y, name):
-    return node("hud.value", x, y, name=name)
+    return node("screen.value", x, y, name=name)
 
 
 def draw(x, y, words, py, size, color, first=None, second=None, anchor=8):
-    n = node("hud.text", x, y, text=words, x=0, y=py, anchor=anchor, size=size, color=color)
+    n = node("screen.text", x, y, text=words, x=0, y=py, anchor=anchor, size=size, color=color)
     if first:
         data(first[0], first[1], n, "number")
     if second:
@@ -348,12 +348,12 @@ def when(x, y, condition, pin="result"):
 
 section("Every picture: the ground of the box, then its rows")
 frame("Jedes Bild: Kasten oben in der Mitte", 20, 20, 5 * COL, 3 * ROW, 4)
-frame_event = node("hud.frame", 40, 60)
+frame_event = node("screen.frame", 40, 60)
 phase = value(40, 60 + ROW, "Phase")
 round_now, rounds = value(40, 60 + 2 * ROW, "Runde"), value(40, 60 + 3 * ROW, "Runden")
-match = node("hud.match", 40, 60 + 4 * ROW)
+match = node("screen.match", 40, 60 + 4 * ROW)
 nexus = value(40, 60 + 5 * ROW, "Nexus")
-ground = node("hud.box", 40 + COL, 60, x=0, y=TOP, width=WIDTH, height=104, anchor=8, color="#000000", opacity=0.5)
+ground = node("screen.box", 40 + COL, 60, x=0, y=TOP, width=WIDTH, height=104, anchor=8, color="#000000", opacity=0.5)
 flow(frame_event, ground)
 parts = node("flow.sequence", 40 + 2 * COL, 60)
 flow(ground, parts)
@@ -436,7 +436,7 @@ data(share, "result", healthy, "a")
 is_healthy = when(40 + 2 * COL, y, healthy)
 flow(more, is_healthy, "then2")
 for out, color, row in [("true", "#6FD3FF", 0), ("false", "#FF7A4A", 1)]:
-    bar = node("hud.bar", 40 + 3 * COL, y + row * ROW, x=0, y=TOP + 72, width=WIDTH - 24, height=8, anchor=8, color=color)
+    bar = node("screen.bar", 40 + 3 * COL, y + row * ROW, x=0, y=TOP + 72, width=WIDTH - 24, height=8, anchor=8, color=color)
     data(share, "result", bar, "share")
     flow(is_healthy, bar, out)
     flow(bar, draw(40 + 4 * COL, y + row * ROW, "Nexus {} / 100", TOP + 84, 0.9, DIM, (nexus, "value")))
@@ -455,7 +455,7 @@ data(at_setup, "result", movable, "a")
 data(unmoved, "result", movable, "b")
 is_movable = when(40 + 2 * COL, y, movable)
 flow(hints, is_movable, "then1")
-below = node("hud.box", 40 + 3 * COL, y, x=0, y=TOP + 108, width=WIDTH, height=24, anchor=8, color="#000000", opacity=0.5)
+below = node("screen.box", 40 + 3 * COL, y, x=0, y=TOP + 108, width=WIDTH, height=24, anchor=8, color="#000000", opacity=0.5)
 flow(is_movable, below, "true")
 flow(below, draw(40 + 4 * COL, y, "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)", TOP + 113, 0.9, DIM))
 # While the players prepare and the own player has no bed yet: the key for it (one row lower while the row of the
@@ -471,17 +471,17 @@ flow(hints, is_wanted, "then2")
 lower = when(40 + 3 * COL, y, movable)
 flow(is_wanted, lower, "true")
 for out, top, row in [("true", TOP + 134, 0), ("false", TOP + 108, 1)]:
-    below = node("hud.box", 40 + 4 * COL, y + row * ROW, x=0, y=top, width=WIDTH, height=24, anchor=8, color="#000000",
+    below = node("screen.box", 40 + 4 * COL, y + row * ROW, x=0, y=top, width=WIDTH, height=24, anchor=8, color="#000000",
                  opacity=0.5)
     flow(lower, below, out)
     flow(below, draw(40 + 5 * COL, y + row * ROW, "{key Bett}: Bett aufstellen (dort wachst du auf)", top + 5, 0.9, DIM))
 
 out = os.path.join(RUNES, "Hud.rune")
 with open(out, "w", encoding="utf-8", newline="\n") as f:
-    f.write("# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)\n"
+    f.write("# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
             "# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top\n"
             "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
-            "# shows it reads from the variables the rune GameMode shows \"for a HUD rune\" (Phase, Runde, Runden, Bereite,\n"
+            "# shows it reads from the variables the rune GameMode shows \"for a screen rune\" (Phase, Runde, Runden, Bereite,\n"
             "# Spieler, Nexus, Versetzt) and from the own values \"Bereit\" and \"Bett\".\n"
-            "rune 1 hud\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
+            "rune 1 screen\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
 print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

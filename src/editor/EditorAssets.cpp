@@ -706,6 +706,29 @@ bool Editor::importModelFile(const std::filesystem::path& file) {
     return true;
 }
 
+bool Editor::importImageFile(const std::filesystem::path& file) {
+    const std::u8string wide = file.filename().u8string();
+    const std::string name(wide.begin(), wide.end());
+    if (!isImageFileName(name)) return false;
+    const std::filesystem::path dir = projectDirFor(project_.name) / "images", target = dir / file.filename();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (!std::filesystem::equivalent(file, target, ec)) {
+        ec.clear();
+        std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            say(trf("Cannot copy {} into the project: {}", name, ec.message()), 6);
+            return true;
+        }
+    }
+    if (std::filesystem::file_size(target, ec) > kMaxImageFileBytes)
+        say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxImageFileBytes >> 20), 8);
+    else
+        say(trf("{} is now an image of the project: the node \"Draw image\" of a screen rune draws it by this name", name), 8);
+    screenKey_.clear(); // (the page Screen reads the images anew)
+    return true;
+}
+
 int Editor::importModelFolder() {
     int added = 0;
     std::error_code ec;
@@ -786,7 +809,7 @@ void Editor::entryTip(const AssetEntry& entry) {
         if (project_.runsInProject(rune.path)) add(tr("Runs in every match of the project"), th().accent);
         if (project_.characterRune == rune.path) add(tr("Character of the project"), th().accent);
         if (project_.cameraRune == rune.path) add(tr("Camera of the project"), th().accent);
-        if (project_.hudRune == rune.path) add(tr("HUD of the project"), th().accent);
+        if (project_.screenRune == rune.path) add(tr("Screen of the project"), th().accent);
         if (scene_ && (scene_->rune == rune.path || scene_->character == rune.path || scene_->camera == rune.path))
             add(trf("In the scene {}", scene_->name), th().accent);
         if (lines.size() == before && rune.kind == RuneKind::Logic) add(tr("Runs in no match yet"));
@@ -918,7 +941,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Rune"), .run = [this] { newRuneEntry(false); }});
     items.push_back({.label = tr("Character"), .run = [this] { newRuneEntry(false, RuneKind::Character); }});
     items.push_back({.label = tr("Camera"), .run = [this] { newRuneEntry(false, RuneKind::Camera); }});
-    items.push_back({.label = tr("HUD"), .run = [this] { newRuneEntry(false, RuneKind::Hud); }});
+    items.push_back({.label = tr("Screen"), .run = [this] { newRuneEntry(false, RuneKind::Screen); }});
     items.push_back({.label = tr("Enemy template"), .run = [this] { newTemplate(assetFolder_); }});
     items.push_back({.label = tr("Structure template"), .run = [this] { newTemplate(assetFolder_, "structure"); }});
     items.push_back({.label = tr("Item template"), .run = [this] { newTemplate(assetFolder_, "item"); }});
@@ -1285,7 +1308,7 @@ void Editor::drawAssets() {
                 const bool used = rune && ((scene_ && (scene_->rune == rune->path || scene_->character == rune->path ||
                                                        scene_->camera == rune->path)) ||
                                            project_.runsInProject(rune->path) || project_.characterRune == rune->path ||
-                                           project_.cameraRune == rune->path || project_.hudRune == rune->path);
+                                           project_.cameraRune == rune->path || project_.screenRune == rune->path);
                 // A scene: the map of the project in the accent color; the open one says so
                 const bool map = sceneCard && project_.map == name, open = sceneCard && scene_ && scene_->name == name;
                 const Icon picture = entry.kind == EntryKind::Folder               ? Icon::Folder
@@ -1708,8 +1731,9 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         makePrefab();
     } else if (w[0] == "asset-models") { // every .glb of the project's folder "models" becomes an asset
         importModelFolder();
-    } else if (w[0] == "asset-import" && w.size() > 1) { // asset-import FILE.glb (as dropping it onto the window)
-        importModelFile(std::filesystem::path(std::u8string(w[1].begin(), w[1].end())));
+    } else if (w[0] == "asset-import" && w.size() > 1) { // asset-import FILE.glb | FILE.png (as dropping it onto the window)
+        const std::filesystem::path file(std::u8string(w[1].begin(), w[1].end()));
+        if (!importImageFile(file)) importModelFile(file);
     } else if (w[0] == "asset-place" && w.size() > 3) { // asset-place PATH X Z: as clicking the card, then into the scene
         if (entryAt(w[1], entry) && world_) {
             const float px = std::strtof(w[2].c_str(), nullptr), pz = std::strtof(w[3].c_str(), nullptr);

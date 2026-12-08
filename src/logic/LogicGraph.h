@@ -36,9 +36,9 @@ constexpr int kMaxListEntries = 256; // entries of a list variable (a board of 1
 
 // Variable of the game mode (visible to all rules)
 struct LogicVariable {
-    // Hud = the value goes to the clients, where the graph of a HUD rune reads it by its name (node "Value of the
+    // Hud = the value goes to the clients, where the graph of a screen rune reads it by its name (node "Value of the
     // match"). (Older rune files say "show=round" / "show=rounds" for a HUD the engine once drew itself: read as Hud)
-    enum class Show : uint8_t { None, Hud };
+    enum class Show : uint8_t { None, Screen };
     std::string name;
     PinType     type = PinType::Number; // number or truth
     double      value = 0;              // start value (of every entry of a list)

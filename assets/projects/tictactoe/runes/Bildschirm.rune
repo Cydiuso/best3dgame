@@ -1,19 +1,19 @@
-# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # The whole picture of the example "TicTacToe" (written by tools/tictactoe_rules.py): ground, title, the board as
 # nine buttons, the state of the round. The mouse is a pointer ("pointer 1") for the buttons
-rune 1 hud
+rune 1 screen
 builtin 0
 pointer 1
 comment 1 20 20 2430 560 2 "Grund, Titel, eigenes Zeichen"
-comment 2 20 680 1890 720 4 "Brett: neun Knöpfe "Feld" 1..9, darauf X oder O"
+comment 2 20 680 2160 720 4 "Brett: neun Knöpfe "Feld" 1..9, darauf X oder O"
 comment 3 20 1520 2160 740 6 "Unten: wer am Zug ist oder wie die Runde endete; Knopf "Neue Runde""
 
 # --- Every picture: the ground, the title and who you are; then the board; then the state of the round ---
-node 1 hud.frame 40 60
+node 1 screen.frame 40 60
 node 2 flow.sequence 310 60
 flow 1 "out" 2
-node 3 hud.screen 310 300
-node 4 hud.box 580 60
+node 3 screen.size 310 300
+node 4 screen.box 580 60
 value 4 "x" 0
 value 4 "y" 0
 value 4 "anchor" 7
@@ -22,7 +22,7 @@ value 4 "opacity" 1
 data 3 "width" 4 "width"
 data 3 "height" 4 "height"
 flow 2 "then1" 4
-node 5 hud.text 850 60
+node 5 screen.text 850 60
 value 5 "text" "Tic Tac Toe"
 value 5 "x" 0
 value 5 "y" 20
@@ -30,11 +30,11 @@ value 5 "anchor" 8
 value 5 "size" 2.2
 value 5 "color" "#F2D8A0"
 flow 4 "out" 5
-node 6 hud.value 1120 300
+node 6 screen.value 1120 300
 value 6 "name" "Zeichen"
-node 7 hud.value 1120 420
+node 7 screen.value 1120 420
 value 7 "name" "Siege"
-node 8 hud.text 1120 60
+node 8 screen.text 1120 60
 value 8 "text" "Siege: {}"
 value 8 "x" 24
 value 8 "y" 56
@@ -49,7 +49,7 @@ data 6 "value" 9 "a"
 node 10 flow.branch 1390 60
 data 9 "result" 10 "condition"
 flow 8 "out" 10
-node 11 hud.text 1660 60
+node 11 screen.text 1660 60
 value 11 "text" "Du spielst X"
 value 11 "x" 24
 value 11 "y" 24
@@ -63,7 +63,7 @@ data 6 "value" 12 "a"
 node 13 flow.branch 1930 60
 data 12 "result" 13 "condition"
 flow 10 "false" 13
-node 14 hud.text 2200 60
+node 14 screen.text 2200 60
 value 14 "text" "Du spielst O"
 value 14 "x" 24
 value 14 "y" 24
@@ -71,7 +71,7 @@ value 14 "anchor" 7
 value 14 "size" 1.3
 value 14 "color" "#8FD0C8"
 flow 13 "true" 14
-node 15 hud.text 2200 180
+node 15 screen.text 2200 180
 value 15 "text" "Du schaust zu"
 value 15 "x" 24
 value 15 "y" 24
@@ -110,7 +110,7 @@ data 23 "result" 24 "a"
 node 25 math.add 1120 1320
 value 25 "b" -24
 data 24 "result" 25 "a"
-node 26 hud.button 310 720
+node 26 screen.button 310 720
 value 26 "name" "Feld"
 value 26 "text" ""
 value 26 "width" 100
@@ -121,7 +121,7 @@ data 16 "index" 26 "number"
 data 22 "result" 26 "x"
 data 25 "result" 26 "y"
 flow 16 "loop" 26
-node 27 hud.entry 1390 1080
+node 27 screen.entry 1390 1080
 value 27 "name" "Brett"
 data 16 "index" 27 "index"
 node 28 compare.equal 580 840
@@ -130,7 +130,7 @@ data 27 "value" 28 "a"
 node 29 flow.branch 580 720
 data 28 "result" 29 "condition"
 flow 26 "out" 29
-node 30 hud.text 850 720
+node 30 screen.text 850 720
 value 30 "text" "X"
 value 30 "anchor" 5
 value 30 "size" 3.1
@@ -144,100 +144,106 @@ data 27 "value" 31 "a"
 node 32 flow.branch 1120 720
 data 31 "result" 32 "condition"
 flow 29 "false" 32
-node 33 hud.text 1390 720
-value 33 "text" "O"
+node 33 screen.circle 1390 720
+value 33 "size" 58
 value 33 "anchor" 5
-value 33 "size" 3.1
 value 33 "color" "#8FD0C8"
+node 34 screen.circle 1660 720
+value 34 "size" 40
+value 34 "anchor" 5
+value 34 "color" "#26363F"
+data 22 "result" 34 "x"
+data 25 "result" 34 "y"
+flow 33 "out" 34
 data 22 "result" 33 "x"
 data 25 "result" 33 "y"
 flow 32 "true" 33
 
 # --- Below the board: who is to move or how the round ended; the button for the next round ---
-node 34 flow.sequence 40 1560
-flow 2 "then3" 34
-node 35 hud.value 40 1800
-value 35 "name" "Sieger"
-node 36 hud.value 40 2040
-value 36 "name" "Zug"
-node 37 compare.equal 310 1680
-value 37 "b" 0
-data 35 "value" 37 "a"
-node 38 flow.branch 310 1560
-data 37 "result" 38 "condition"
-flow 34 "then1" 38
-node 39 compare.equal 580 2040
-value 39 "b" 1
-data 36 "value" 39 "a"
-node 40 flow.branch 580 1920
-data 39 "result" 40 "condition"
-flow 38 "true" 40
-node 41 hud.text 850 1920
-value 41 "text" "X ist am Zug"
-value 41 "color" "#E8BE6A"
-value 41 "x" 0
-value 41 "y" 92
-value 41 "anchor" 2
-value 41 "size" 1.6
-flow 40 "true" 41
-node 42 hud.text 850 2040
-value 42 "text" "O ist am Zug"
-value 42 "color" "#8FD0C8"
+node 35 flow.sequence 40 1560
+flow 2 "then3" 35
+node 36 screen.value 40 1800
+value 36 "name" "Sieger"
+node 37 screen.value 40 2040
+value 37 "name" "Zug"
+node 38 compare.equal 310 1680
+value 38 "b" 0
+data 36 "value" 38 "a"
+node 39 flow.branch 310 1560
+data 38 "result" 39 "condition"
+flow 35 "then1" 39
+node 40 compare.equal 580 2040
+value 40 "b" 1
+data 37 "value" 40 "a"
+node 41 flow.branch 580 1920
+data 40 "result" 41 "condition"
+flow 39 "true" 41
+node 42 screen.text 850 1920
+value 42 "text" "X ist am Zug"
+value 42 "color" "#E8BE6A"
 value 42 "x" 0
 value 42 "y" 92
 value 42 "anchor" 2
 value 42 "size" 1.6
-flow 40 "false" 42
-node 43 compare.equal 580 1680
-value 43 "b" 3
-data 35 "value" 43 "a"
-node 44 flow.branch 580 1560
-data 43 "result" 44 "condition"
-flow 38 "false" 44
-node 45 hud.text 850 1560
-value 45 "text" "Unentschieden!"
-value 45 "color" "#F2D8A0"
-value 45 "x" 0
-value 45 "y" 92
-value 45 "anchor" 2
-value 45 "size" 1.6
-flow 44 "true" 45
-node 46 compare.equal 850 1800
-value 46 "b" 1
-data 35 "value" 46 "a"
-node 47 flow.branch 850 1680
-data 46 "result" 47 "condition"
-flow 44 "false" 47
-node 48 hud.text 1120 1680
-value 48 "text" "X gewinnt!"
-value 48 "color" "#E8BE6A"
-value 48 "x" 0
-value 48 "y" 92
-value 48 "anchor" 2
-value 48 "size" 1.6
-flow 47 "true" 48
-node 49 hud.text 1120 1800
-value 49 "text" "O gewinnt!"
-value 49 "color" "#8FD0C8"
+flow 41 "true" 42
+node 43 screen.text 850 2040
+value 43 "text" "O ist am Zug"
+value 43 "color" "#8FD0C8"
+value 43 "x" 0
+value 43 "y" 92
+value 43 "anchor" 2
+value 43 "size" 1.6
+flow 41 "false" 43
+node 44 compare.equal 580 1680
+value 44 "b" 3
+data 36 "value" 44 "a"
+node 45 flow.branch 580 1560
+data 44 "result" 45 "condition"
+flow 39 "false" 45
+node 46 screen.text 850 1560
+value 46 "text" "Unentschieden!"
+value 46 "color" "#F2D8A0"
+value 46 "x" 0
+value 46 "y" 92
+value 46 "anchor" 2
+value 46 "size" 1.6
+flow 45 "true" 46
+node 47 compare.equal 850 1800
+value 47 "b" 1
+data 36 "value" 47 "a"
+node 48 flow.branch 850 1680
+data 47 "result" 48 "condition"
+flow 45 "false" 48
+node 49 screen.text 1120 1680
+value 49 "text" "X gewinnt!"
+value 49 "color" "#E8BE6A"
 value 49 "x" 0
 value 49 "y" 92
 value 49 "anchor" 2
 value 49 "size" 1.6
-flow 47 "false" 49
-node 50 compare.not_equal 310 2280
-value 50 "b" 0
-data 35 "value" 50 "a"
-node 51 flow.branch 310 2160
-data 50 "result" 51 "condition"
-flow 34 "then2" 51
-node 52 hud.button 580 2160
-value 52 "name" "Neu"
-value 52 "text" "Neue Runde"
-value 52 "x" 0
-value 52 "y" 24
-value 52 "width" 240
-value 52 "height" 56
-value 52 "anchor" 2
-value 52 "color" "#3A2A18"
-value 52 "size" 1.5
-flow 51 "true" 52
+flow 48 "true" 49
+node 50 screen.text 1120 1800
+value 50 "text" "O gewinnt!"
+value 50 "color" "#8FD0C8"
+value 50 "x" 0
+value 50 "y" 92
+value 50 "anchor" 2
+value 50 "size" 1.6
+flow 48 "false" 50
+node 51 compare.not_equal 310 2280
+value 51 "b" 0
+data 36 "value" 51 "a"
+node 52 flow.branch 310 2160
+data 51 "result" 52 "condition"
+flow 35 "then2" 52
+node 53 screen.button 580 2160
+value 53 "name" "Neu"
+value 53 "text" "Neue Runde"
+value 53 "x" 0
+value 53 "y" 24
+value 53 "width" 240
+value 53 "height" 56
+value 53 "anchor" 2
+value 53 "color" "#3A2A18"
+value 53 "size" 1.5
+flow 52 "true" 53

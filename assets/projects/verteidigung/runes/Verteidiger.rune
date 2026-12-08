@@ -2,7 +2,7 @@
 # The character of the defense: free movement in first person as the standard one, plus three keys of its own. The
 # rules (rune GameMode) hear the action "Bereit" and flip the value "Bereit" of the player, on "Nexus versetzen" they
 # move the nexus in front of the player (once, before the first round), and on "Bett" the player places their bed (a
-# structure of the template "Bett") in front of them; the HUD rune names the keys.
+# structure of the template "Bett") in front of them; the screen rune names the keys.
 rune 1 character
 movement free
 figure race

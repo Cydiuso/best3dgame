@@ -116,7 +116,7 @@ enum class CameraView : uint8_t {
     FirstPerson, // through the eyes of the figure
     ThirdPerson, // behind and above the figure, it turns with the view
     Side,        // from the side onto the play plane, follows with a lead in the running direction
-    // A game in 2D: no picture of the world at all, only what the HUD rune draws (a board, cards, a menu). The figure
+    // A game in 2D: no picture of the world at all, only what the screen rune draws (a board, cards, a menu). The figure
     // stays in the world unseen; the renderer clears the image and draws the HUD on it (Renderer: FrameData::screenOnly)
     Screen,
 };
@@ -134,9 +134,9 @@ struct CameraStyle {
 };
 
 // --- HUD ---
-// What the player sees on top of the picture: the graph of a HUD rune (nodes of NodeDomain::Hud) draws texts, bars and
-// boxes for every picture on the client (game/HudGraph.h), from the own figure, values the rules publish and signals
-struct HudStyle {
+// What the player sees on top of the picture: the graph of a screen rune (nodes of NodeDomain::Screen) draws texts, bars and
+// boxes for every picture on the client (game/ScreenGraph.h), from the own figure, values the rules publish and signals
+struct ScreenStyle {
     std::string name;           // path of the rune; empty = none (the built-in HUD alone)
     bool        builtin = true; // the built-in HUD of the game is drawn too
     // The mouse shows a pointer while playing instead of turning the view: for the buttons of the HUD (node "Draw
@@ -147,7 +147,10 @@ struct HudStyle {
 // The names of the buttons of a HUD graph (nodes "Draw button"), each once, in the order of the nodes: a click goes to
 // the server as the number of its name in this list (PlayerAction::Kind::Button) - client and server have the
 // same graph from the content, so they count the same
-std::vector<std::string> hudButtonNames(const LogicGraph& graph);
+std::vector<std::string> screenButtonNames(const LogicGraph& graph);
+// The image files a screen graph draws (nodes "Draw image"), each once: the server sends these files of the project
+// to the clients with the content
+std::vector<std::string> screenImageNames(const LogicGraph& graph);
 
 // Adjustable values (editor: number fields; file: "KEY VALUE")
 template <typename Style> struct StyleField {
@@ -182,17 +185,17 @@ const char*      cameraViewName(CameraView view); // displayed
 // the lines of the rune's graph (LogicGraph). Parse functions: false = the line is not theirs (also not one of the graph)
 void appendCharacterText(const CharacterStyle& style, std::string& out);
 void appendCameraText(const CameraStyle& style, std::string& out);
-void appendHudText(const HudStyle& style, std::string& out);
+void appendScreenText(const ScreenStyle& style, std::string& out);
 bool parseCharacterLine(const std::vector<std::string>& words, CharacterStyle& style);
 bool parseCameraLine(const std::vector<std::string>& words, CameraStyle& style);
-bool parseHudLine(const std::vector<std::string>& words, HudStyle& style);
+bool parseScreenLine(const std::vector<std::string>& words, ScreenStyle& style);
 
 // Characters and cameras of a match; the first of each is the default (the map's, otherwise the project's, otherwise
 // free movement in first person). Index = PlayerState::character / ::camera
 struct PlayStyles {
     std::vector<CharacterStyle> characters{CharacterStyle{}};
     std::vector<CameraStyle>    cameras{CameraStyle{}};
-    HudStyle                    hud; // the HUD rune of the project
+    ScreenStyle                 screen; // the screen rune of the project
 
     const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
     const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }

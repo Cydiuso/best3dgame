@@ -126,10 +126,10 @@ private:
         uint64_t    inVolumes = 0;      // volumes of the map the player stands in (bit = index in volumes_)
         uint64_t    touching = 0;       // live objects of the map the player touches (bit = index in live_)
         // Values the rules keep per player under a name (nodes "Value of the player": resources, score, cooldowns).
-        // They go to the HUD rune of this client (HudMsg)
+        // They go to the screen rune of this client (ScreenMsg)
         std::vector<std::pair<std::string, double>> values;
-        bool        hudDirty = true;
-        double      hudSentAt = -100;
+        bool        screenDirty = true;
+        double      screenSentAt = -100;
         double      powerUntil[kPowerCount] = {}; // per power: > 0 = then it expires (PlayerState::powers)
     };
 
@@ -241,8 +241,8 @@ private:
     void        sendObjects();
     int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
     void        handleUseObject(Client& client, int object);
-    // A button of the HUD rune (number of its name among hudButtonNames) -> event "Player pressed a button"
-    void        handleHudButton(Client& client, int button, int number);
+    // A button of the screen rune (number of its name among screenButtonNames) -> event "Player pressed a button"
+    void        handleButton(Client& client, int button, int number);
     void        mergeBoxes();                       // boxes_ = structures in the grid + blocks of the map + live blocks; furniture_
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
@@ -273,9 +273,9 @@ private:
     // Hurt an enemy (blow, projectile, logic): events "Enemy is hit" / "Enemy was defeated". player: -1 = nobody
     bool        damageMonster(Monster& m, int damage, int player, double now);
     Monster*    monsterById(double id);
-    // Values of a player by name, and what goes to the HUD rune of a client
+    // Values of a player by name, and what goes to the screen rune of a client
     double*     playerValue(Client& c, const std::string& name, bool create);
-    void        sendHud(Client& c, double now);
+    void        sendScreenValues(Client& c, double now);
     void        sendSound(Client& c, std::string_view name, float loudness, const Vec3* at);
     bool                      wasNight_ = false;   // events "Day begins" / "Night begins"
     CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)

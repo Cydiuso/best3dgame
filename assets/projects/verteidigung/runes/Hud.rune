@@ -1,9 +1,9 @@
-# best3dgame rune (hud; edit it in the editor: asset browser, tab Runes)
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top
 # with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it
-# shows it reads from the variables the rune GameMode shows "for a HUD rune" (Phase, Runde, Runden, Bereite,
+# shows it reads from the variables the rune GameMode shows "for a screen rune" (Phase, Runde, Runden, Bereite,
 # Spieler, Nexus, Versetzt) and from the own values "Bereit" and "Bett".
-rune 1 hud
+rune 1 screen
 builtin 1
 comment 1 20 20 1350 330 4 "Jedes Bild: Kasten oben in der Mitte"
 comment 2 20 790 1890 440 1 "Zeile 1: Runde, am Ende Sieg oder Niederlage"
@@ -13,17 +13,17 @@ comment 5 20 2550 1620 330 5 "Nexus: Balken und Zahl"
 comment 6 20 2990 1890 770 6 "Unter dem Kasten: Tasten für Nexus und Bett"
 
 # --- Every picture: the ground of the box, then its rows ---
-node 1 hud.frame 40 60
-node 2 hud.value 40 170
+node 1 screen.frame 40 60
+node 2 screen.value 40 170
 value 2 "name" "Phase"
-node 3 hud.value 40 280
+node 3 screen.value 40 280
 value 3 "name" "Runde"
-node 4 hud.value 40 390
+node 4 screen.value 40 390
 value 4 "name" "Runden"
-node 5 hud.match 40 500
-node 6 hud.value 40 610
+node 5 screen.match 40 500
+node 6 screen.value 40 610
 value 6 "name" "Nexus"
-node 7 hud.box 310 60
+node 7 screen.box 310 60
 value 7 "x" 0
 value 7 "y" 8
 value 7 "width" 300
@@ -44,7 +44,7 @@ data 2 "value" 10 "a"
 node 11 flow.branch 310 830
 data 10 "result" 11 "condition"
 flow 8 "then1" 11
-node 12 hud.text 580 830
+node 12 screen.text 580 830
 value 12 "text" "Runde {} von {}"
 value 12 "x" 0
 value 12 "y" 14
@@ -60,7 +60,7 @@ data 2 "value" 13 "a"
 node 14 flow.branch 850 940
 data 13 "result" 14 "condition"
 flow 11 "false" 14
-node 15 hud.text 1120 940
+node 15 screen.text 1120 940
 value 15 "text" "Gewonnen"
 value 15 "x" 0
 value 15 "y" 14
@@ -68,7 +68,7 @@ value 15 "anchor" 8
 value 15 "size" 1.25
 value 15 "color" "#9CD88C"
 flow 14 "true" 15
-node 16 hud.text 1390 940
+node 16 screen.text 1390 940
 value 16 "text" "Alle {} Runden überstanden"
 value 16 "x" 0
 value 16 "y" 38
@@ -77,7 +77,7 @@ value 16 "size" 1.0
 value 16 "color" "#9CD88C"
 data 4 "value" 16 "number"
 flow 15 "out" 16
-node 17 hud.text 1660 940
+node 17 screen.text 1660 940
 value 17 "text" "Sieg!"
 value 17 "x" 0
 value 17 "y" -150
@@ -85,7 +85,7 @@ value 17 "anchor" 5
 value 17 "size" 3.0
 value 17 "color" "#F2E2A8"
 flow 16 "out" 17
-node 18 hud.text 1120 1050
+node 18 screen.text 1120 1050
 value 18 "text" "Verloren"
 value 18 "x" 0
 value 18 "y" 14
@@ -93,7 +93,7 @@ value 18 "anchor" 8
 value 18 "size" 1.25
 value 18 "color" "#F0A090"
 flow 14 "false" 18
-node 19 hud.text 1390 1050
+node 19 screen.text 1390 1050
 value 19 "text" "Der Nexus fiel in Runde {}"
 value 19 "x" 0
 value 19 "y" 38
@@ -102,7 +102,7 @@ value 19 "size" 1.0
 value 19 "color" "#F0A090"
 data 3 "value" 19 "number"
 flow 18 "out" 19
-node 20 hud.text 1660 1050
+node 20 screen.text 1660 1050
 value 20 "text" "Der Nexus ist gefallen"
 value 20 "x" 0
 value 20 "y" -150
@@ -112,9 +112,9 @@ value 20 "color" "#F0B0A0"
 flow 19 "out" 20
 
 # --- Row 2: the phase - who is ready, or how many enemies are left ---
-node 21 hud.value 40 1490
+node 21 screen.value 40 1490
 value 21 "name" "Bereite"
-node 22 hud.value 40 1600
+node 22 screen.value 40 1600
 value 22 "name" "Spieler"
 node 23 compare.equal 310 1380
 value 23 "b" 0
@@ -122,7 +122,7 @@ data 2 "value" 23 "a"
 node 24 flow.branch 580 1380
 data 23 "result" 24 "condition"
 flow 8 "then2" 24
-node 25 hud.text 850 1380
+node 25 screen.text 850 1380
 value 25 "text" "Aufbau · bereit: {} von {}"
 value 25 "x" 0
 value 25 "y" 38
@@ -138,7 +138,7 @@ data 2 "value" 26 "a"
 node 27 flow.branch 580 1490
 data 26 "result" 27 "condition"
 flow 24 "false" 27
-node 28 hud.text 850 1490
+node 28 screen.text 850 1490
 value 28 "text" "Vorbereitung · bereit: {} von {}"
 value 28 "x" 0
 value 28 "y" 38
@@ -154,7 +154,7 @@ data 2 "value" 29 "a"
 node 30 flow.branch 580 1600
 data 29 "result" 30 "condition"
 flow 27 "false" 30
-node 31 hud.text 850 1600
+node 31 screen.text 850 1600
 value 31 "text" "Angriff · {} Gegner übrig"
 value 31 "x" 0
 value 31 "y" 38
@@ -171,7 +171,7 @@ data 2 "value" 32 "a"
 node 33 flow.branch 310 1930
 data 32 "result" 33 "condition"
 flow 9 "then1" 33
-node 34 hud.value 310 2040
+node 34 screen.value 310 2040
 value 34 "name" "Bereit"
 node 35 compare.greater 580 2040
 value 35 "b" 0
@@ -185,7 +185,7 @@ flow 33 "true" 37
 node 38 flow.branch 850 1930
 data 36 "result" 38 "condition"
 flow 37 "true" 38
-node 39 hud.text 1120 1930
+node 39 screen.text 1120 1930
 value 39 "text" "{m:ss} · Du bist bereit · {key Bereit}: doch nicht"
 value 39 "x" 0
 value 39 "y" 58
@@ -194,7 +194,7 @@ value 39 "size" 0.9
 value 39 "color" "#9CD88C"
 data 5 "seconds" 39 "number"
 flow 38 "true" 39
-node 40 hud.text 1390 1930
+node 40 screen.text 1390 1930
 value 40 "text" "Du bist bereit · {key Bereit}: doch nicht"
 value 40 "x" 0
 value 40 "y" 58
@@ -205,7 +205,7 @@ flow 38 "false" 40
 node 41 flow.branch 850 2040
 data 36 "result" 41 "condition"
 flow 37 "false" 41
-node 42 hud.text 1120 2040
+node 42 screen.text 1120 2040
 value 42 "text" "{m:ss} · {key Bereit}: bereit für die Runde"
 value 42 "x" 0
 value 42 "y" 58
@@ -214,7 +214,7 @@ value 42 "size" 0.9
 value 42 "color" "#A8A090"
 data 5 "seconds" 42 "number"
 flow 41 "true" 42
-node 43 hud.text 1390 2040
+node 43 screen.text 1390 2040
 value 43 "text" "{key Bereit}: bereit für die Runde"
 value 43 "x" 0
 value 43 "y" 58
@@ -228,7 +228,7 @@ flow 33 "false" 44
 node 45 flow.branch 850 2260
 data 36 "result" 45 "condition"
 flow 44 "true" 45
-node 46 hud.text 1120 2260
+node 46 screen.text 1120 2260
 value 46 "text" "noch {m:ss}"
 value 46 "x" 0
 value 46 "y" 58
@@ -248,7 +248,7 @@ data 47 "result" 48 "a"
 node 49 flow.branch 580 2590
 data 48 "result" 49 "condition"
 flow 9 "then2" 49
-node 50 hud.bar 850 2590
+node 50 screen.bar 850 2590
 value 50 "x" 0
 value 50 "y" 80
 value 50 "width" 276
@@ -257,7 +257,7 @@ value 50 "anchor" 8
 value 50 "color" "#6FD3FF"
 data 47 "result" 50 "share"
 flow 49 "true" 50
-node 51 hud.text 1120 2590
+node 51 screen.text 1120 2590
 value 51 "text" "Nexus {} / 100"
 value 51 "x" 0
 value 51 "y" 92
@@ -266,7 +266,7 @@ value 51 "size" 0.9
 value 51 "color" "#A8A090"
 data 6 "value" 51 "number"
 flow 50 "out" 51
-node 52 hud.bar 850 2700
+node 52 screen.bar 850 2700
 value 52 "x" 0
 value 52 "y" 80
 value 52 "width" 276
@@ -275,7 +275,7 @@ value 52 "anchor" 8
 value 52 "color" "#FF7A4A"
 data 47 "result" 52 "share"
 flow 49 "false" 52
-node 53 hud.text 1120 2700
+node 53 screen.text 1120 2700
 value 53 "text" "Nexus {} / 100"
 value 53 "x" 0
 value 53 "y" 92
@@ -293,7 +293,7 @@ value 55 "b" 0
 data 2 "value" 55 "a"
 node 56 compare.equal 40 3250
 value 56 "b" 0
-node 57 hud.value 40 3360
+node 57 screen.value 40 3360
 value 57 "name" "Versetzt"
 data 57 "value" 56 "a"
 node 58 compare.and 310 3140
@@ -302,7 +302,7 @@ data 56 "result" 58 "b"
 node 59 flow.branch 580 3030
 data 58 "result" 59 "condition"
 flow 54 "then1" 59
-node 60 hud.box 850 3030
+node 60 screen.box 850 3030
 value 60 "x" 0
 value 60 "y" 116
 value 60 "width" 300
@@ -311,7 +311,7 @@ value 60 "anchor" 8
 value 60 "color" "#000000"
 value 60 "opacity" 0.5
 flow 59 "true" 60
-node 61 hud.text 1120 3030
+node 61 screen.text 1120 3030
 value 61 "text" "{key Nexus versetzen}: Nexus hierher versetzen (nur einmal)"
 value 61 "x" 0
 value 61 "y" 121
@@ -321,7 +321,7 @@ value 61 "color" "#A8A090"
 flow 60 "out" 61
 node 62 compare.equal 40 3470
 value 62 "b" 0
-node 63 hud.value 40 3580
+node 63 screen.value 40 3580
 value 63 "name" "Bett"
 data 63 "value" 62 "a"
 node 64 compare.and 310 3470
@@ -333,7 +333,7 @@ flow 54 "then2" 65
 node 66 flow.branch 850 3470
 data 58 "result" 66 "condition"
 flow 65 "true" 66
-node 67 hud.box 1120 3470
+node 67 screen.box 1120 3470
 value 67 "x" 0
 value 67 "y" 142
 value 67 "width" 300
@@ -342,7 +342,7 @@ value 67 "anchor" 8
 value 67 "color" "#000000"
 value 67 "opacity" 0.5
 flow 66 "true" 67
-node 68 hud.text 1390 3470
+node 68 screen.text 1390 3470
 value 68 "text" "{key Bett}: Bett aufstellen (dort wachst du auf)"
 value 68 "x" 0
 value 68 "y" 147
@@ -350,7 +350,7 @@ value 68 "anchor" 8
 value 68 "size" 0.9
 value 68 "color" "#A8A090"
 flow 67 "out" 68
-node 69 hud.box 1120 3580
+node 69 screen.box 1120 3580
 value 69 "x" 0
 value 69 "y" 116
 value 69 "width" 300
@@ -359,7 +359,7 @@ value 69 "anchor" 8
 value 69 "color" "#000000"
 value 69 "opacity" 0.5
 flow 66 "false" 69
-node 70 hud.text 1390 3580
+node 70 screen.text 1390 3580
 value 70 "text" "{key Bett}: Bett aufstellen (dort wachst du auf)"
 value 70 "x" 0
 value 70 "y" 121

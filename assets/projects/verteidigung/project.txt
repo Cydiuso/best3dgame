@@ -2,7 +2,7 @@
 # Rounds, the vote "ready", the nexus and what a phase tells the players are rules of this project like those of any
 # other: the rune GameMode (its lower part and the rune Hud are written by tools/defense_rules.py), the keys of the
 # vote, for moving the nexus and for the bed are actions of the character "Verteidiger", the box at the top of the
-# picture is drawn by the HUD rune "Hud". The nexus is a structure of the template "Nexus" (templates.txt) the rules
+# picture is drawn by the screen rune "Hud". The nexus is a structure of the template "Nexus" (templates.txt) the rules
 # place; the walls, floors, doors, palisades, the workbench and the bed are structures too - of templates players
 # place (build mode of the game).
 name "Verteidigung"
@@ -29,4 +29,4 @@ rune "GameMode"
 # The camera: first person that shakes when the nexus is hit (its graph; the rules send the signal "shake")
 camera "ShakeCamera"
 character "Verteidiger"
-hud "Hud"
+screen "Hud"

@@ -24,7 +24,7 @@ enum class Icon {
     Template, // a template (asset with properties)
     Character, // a rune of the kind Character (movement and figure)
     Camera,   // a rune of the kind Camera
-    Hud,      // a rune of the kind HUD
+    Screen,   // a rune of the kind Screen
     ChevronRight, // a folded row: there is more below it
     Eye, // list of the objects: shown in the editor
     EyeOff, // ... hidden in the editor
