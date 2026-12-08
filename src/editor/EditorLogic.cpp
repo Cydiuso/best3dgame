@@ -390,6 +390,11 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "select-node") {
         logicSelected_ = (uint32_t)number(1);
         variableSelected_ = -1;
+    } else if (w[0] == "select-variable" && w.size() >= 2) { // select-variable NAME: its values in the inspector
+        logicSelected_ = 0;
+        variableSelected_ = -1;
+        for (size_t i = 0; i < graph.variables.size(); ++i)
+            if (graph.variables[i].name == w[1]) variableSelected_ = (int)i;
     } else if (w[0] == "volume-list" && w.size() >= 2) { // volume-list NODE: open the list of volumes at its pin
         logicSelected_ = (uint32_t)number(1);
         variableSelected_ = -1;
@@ -820,8 +825,7 @@ void Editor::addLogicNode(const NodeDef& def) {
     const float S = s(), z = kZooms[logicZoom_] * S;
     LogicGraph& graph = logicGraph();
     std::string param;
-    const bool usesVariable = def.kind == NodeKind::GetVariable || def.kind == NodeKind::SetVariable ||
-                              def.kind == NodeKind::ChangeVariable;
+    const bool usesVariable = nodeUsesVariable(def.kind);
     if (usesVariable) {
         if (graph.variables.empty()) {
             say(tr("First create a variable at the bottom left"), 3);
@@ -970,8 +974,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                              th().accent, S * 0.9f) + gap;
         }
         if (def->help[0]) y += wrappedText(*overlay_, x, y, w, tr(def->help), th().textDim, S * 0.9f) + gap;
-        const bool usesVariable = def->kind == NodeKind::GetVariable || def->kind == NodeKind::SetVariable ||
-                                  def->kind == NodeKind::ChangeVariable;
+        const bool usesVariable = nodeUsesVariable(def->kind);
         if (usesVariable) {
             std::vector<std::string> names;
             for (const LogicVariable& v : graph.variables) names.push_back(v.name);
@@ -1089,6 +1092,13 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             }
         }
         y += rowH + gap;
+        // More than one entry: a list (the fields of a board); its nodes are "Entry of a list" and "Set entry of a list"
+        float entries = (float)v.size;
+        if (numberField(tr("Entries"), entries, x, y, w, rowH)) {
+            v.size = std::clamp((int)std::lround(entries), 1, kMaxListEntries);
+            projectChanged();
+        }
+        y += rowH + gap;
         if (ui_->checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
             v.saved = !v.saved;
             projectChanged();
@@ -1100,8 +1110,10 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         }
         y += rowH + 2 * gap;
         const float third = (w - 2 * gap) / 3;
-        const char* kNodes[] = {"variable.get", "variable.set", "variable.change"};
-        const char* kLabels[] = {trKey("Get"), trKey("Set"), trKey("Change")};
+        const bool list = v.size > 1;
+        const char* kNodes[] = {list ? "list.get" : "variable.get", list ? "list.set" : "variable.set",
+                                list ? "variable.set" : "variable.change"};
+        const char* kLabels[] = {trKey("Get"), trKey("Set"), list ? trKey("Set all") : trKey("Change")};
         for (int i = 0; i < 3; ++i)
             if (ui_->button(tr(kLabels[i]), x + (float)i * (third + gap), y, third, rowH))
                 if (const NodeDef* def = findNodeDef(kNodes[i])) {

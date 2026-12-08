@@ -23,6 +23,9 @@ public:
     // Windows virtual key code, e.g. 'W', VK_SPACE, VK_SHIFT
     bool isKeyDown(int virtualKey) const { return captured_ && passes(virtualKey) && keys_[virtualKey & 0xFF]; }
     bool isMouseCaptured() const { return captured_; }
+    // Pointer mode (Window::setMousePointer): the game is active but the mouse is a visible pointer – its motion turns
+    // nothing (mouseDeltaX/Y stay 0), the position counts (mouseX/Y)
+    bool isPointer() const { return pointer_; }
 
     // Mouse motion in the current frame (raw input, unaccelerated)
     float mouseDeltaX() const { return frameDx_; }
@@ -118,7 +121,7 @@ public:
         keys_[k] = down;
     }
     void injectLook(float dx, float dy) {
-        if (!captured_) return;
+        if (!captured_ || pointer_) return;
         frameDx_ += dx;
         frameDy_ += dy;
     }
@@ -173,7 +176,7 @@ public:
         if (down) padActive_ = false;
     }
     void onMouseMove(float dx, float dy) {
-        if (!captured_) return;
+        if (!captured_ || pointer_) return;
         pendingDx_ += dx;
         pendingDy_ += dy;
     }
@@ -250,6 +253,10 @@ public:
         captured_ = captured;
         pendingDx_ = pendingDy_ = frameDx_ = frameDy_ = 0;
     }
+    void setPointer(bool pointer) {
+        pointer_ = pointer;
+        pendingDx_ = pendingDy_ = frameDx_ = frameDy_ = 0;
+    }
     void releaseAllKeys() {
         keys_.fill(false);
         pad_.fill(false);
@@ -263,6 +270,7 @@ private:
     std::array<bool, 256> keys_{};
     std::array<bool, 256> pendingPressed_{}, framePressed_{};
     bool        captured_ = false;
+    bool        pointer_ = false;
     bool        textMode_ = false;
     bool        swallowed_ = false; // swallowFrame: until the next frame
     float       pendingDx_ = 0, pendingDy_ = 0;

@@ -61,6 +61,12 @@ bool PlayerInventory::useObject(uint16_t object) {
     return true;
 }
 
+bool PlayerInventory::pressHudButton(uint8_t button, int16_t number) {
+    if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
+    pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::HudButton, .target = button, .posX = number});
+    return true;
+}
+
 bool PlayerInventory::chooseFigure(uint8_t figure) {
     if (!online_ || !hasServerState_ || pending_.size() >= (size_t)kMaxInventoryActions) return false;
     pending_.push_back({.sequence = nextSequence_++, .kind = InventoryAction::Kind::ChooseFigure, .to = figure});

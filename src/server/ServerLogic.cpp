@@ -324,7 +324,7 @@ void Server::noteWatched(size_t program) {
     const LogicVm& vm = logics_[program];
     const std::string& name = logicRunes_[program];
     std::vector<std::pair<std::string, double>> variables;
-    for (const LogicProgram::Variable& v : vm.program().variables) variables.emplace_back(v.name, vm.value(v));
+    vm.forEachValue([&](const auto&, int, std::string name, double value) { variables.emplace_back(std::move(name), value); });
     LogicWatch::note(std::string_view(name).substr(0, name.find(" @ ")), vm.ranNodes(), std::move(variables));
 }
 

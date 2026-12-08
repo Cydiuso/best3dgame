@@ -1062,7 +1062,7 @@ void Editor::runScript(int frame) {
         closeProject();
         return;
     }
-    // new-project NAME [empty|defense|side|runes|race] (without: empty); open-project NAME
+    // new-project NAME [empty|defense|side|runes|race|tictactoe] (without: empty); open-project NAME
     if (cmd == "new-project" || cmd == "open-project") {
         std::string name, base;
         in >> name >> base;
@@ -1070,7 +1070,8 @@ void Editor::runScript(int frame) {
             openProject(name);
         } else {
             newProjectName_ = name;
-            newProjectBase_ = base == "defense" ? 1 : base == "side" ? 2 : base == "runes" ? 3 : base == "race" ? 4 : 0;
+            newProjectBase_ = base == "defense" ? 1 : base == "side" ? 2 : base == "runes" ? 3 : base == "race" ? 4
+                              : base == "tictactoe" ? 5 : 0;
             refreshProjects();
             createProject();
         }
@@ -1125,6 +1126,22 @@ void Editor::runScript(int frame) {
         updateHistory(true); // (the step before it is a change of its own)
         if (cmd == "undo") undo();
         else redo();
+        return;
+    }
+    // Playing needs no open scene (a project without a map, e.g. a 2D game, plays as a match)
+    if (cmd == "play") { // like the button "Play (F5)": the open scene alone, otherwise the project as a match
+        play();
+        return;
+    }
+    if (cmd == "play-stop") { // like Shift+F5: end the game in the editor
+        stopPlayInEditor();
+        return;
+    }
+    if (cmd == "play-mode") { // play-mode editor|window|fullscreen|two-players: what Play / F5 starts
+        std::string mode;
+        in >> mode;
+        for (int i = 0; i < (int)PlayMode::Count; ++i)
+            if (mode == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
         return;
     }
     if (!scene_) return;
@@ -1350,15 +1367,6 @@ void Editor::runScript(int frame) {
         deleteSelection();
     } else if (cmd == "save") {
         saveScene();
-    } else if (cmd == "play") { // like the button "Play (F5)" in the area scene (starts the game as a separate program)
-        playScene();
-    } else if (cmd == "play-stop") { // like Shift+F5: end the game in the editor
-        stopPlayInEditor();
-    } else if (cmd == "play-mode") { // play-mode editor|window|fullscreen|two-players: what Play / F5 starts
-        std::string mode;
-        in >> mode;
-        for (int i = 0; i < (int)PlayMode::Count; ++i)
-            if (mode == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
     }
 }
 

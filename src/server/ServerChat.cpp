@@ -692,6 +692,29 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.fireLogic(LogicEvent::PlayerAction, {(double)player, s.logicTextOf(args)});
              return ok();
          }},
+        {"button", "PLAYER_ID [NAME [NUMBER]]",
+         "As if the player had clicked a button of the HUD rune (node \"Draw button\"): the event \"Player pressed a "
+         "button\" of the rules with its name and number; without a name: the names of the buttons",
+         [](Server& s, std::string& args, double) {
+             if (!s.matchMode()) return fail("Only in a match of a project.");
+             int player = -1;
+             if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
+             const std::vector<std::string> names = hudButtonNames(s.styles_.hud.graph);
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             if (args.empty()) {
+                 std::string list;
+                 for (const std::string& name : names) list += std::format("{}{}", list.empty() ? "" : ",", jsonString(name));
+                 return ok(std::format("\"buttons\":[{}]", list));
+             }
+             // The name may contain spaces: a last word that is a number is the number of the button
+             int value = 0;
+             const size_t split = args.find_last_of(' ');
+             if (split != std::string::npos && parse(std::string_view(args).substr(split + 1), value)) args.resize(split);
+             while (!args.empty() && args.back() == ' ') args.pop_back();
+             if (std::ranges::find(names, args) == names.end()) return fail("The HUD rune has no button of this name.");
+             s.fireLogic(LogicEvent::ButtonPressed, {(double)player, s.logicTextOf(args), (double)value});
+             return ok();
+         }},
         {"value", "PLAYER_ID [NAME [NUMBER]]",
          "Values the rules keep per player (nodes \"Value of the player\"; a HUD rune shows them): all of them, one, or "
          "set one",
@@ -885,9 +908,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string&, double) {
              if (!s.matchMode()) return fail("Only in a match of a project.");
              std::string variables, phases;
-             for (LogicVm& vm : s.logics_)
-                 for (const LogicProgram::Variable& v : vm.program().variables)
-                     variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(v.name), vm.value(v));
+             for (LogicVm& vm : s.logics_) // (a list: one value per entry, "NAME[1]", ...)
+                 vm.forEachValue([&](const auto&, int, const std::string& name, double value) {
+                     variables += std::format("{}{}:{}", variables.empty() ? "" : ",", jsonString(name), value);
+                 });
              for (const ModePhase& p : s.project_.mode.phases)
                  phases += std::format("{}{}", phases.empty() ? "" : ",", jsonString(p.name));
              std::string runes;
@@ -947,7 +971,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok(std::format("\"settings\":[{}]", list));
          }},
-        {"variable", "NAME VALUE", "Set a logic variable, e.g. Runde 5 (names: command logic)",
+        {"variable", "NAME VALUE",
+         "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic)",
          [](Server& s, std::string& args, double) {
              if (!s.matchMode()) return fail("Only in a match of a project.");
              // The name may contain spaces: the last word is the value
@@ -959,8 +984,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              while (!name.empty() && name.back() == ' ') name.pop_back();
              bool found = false;
              for (LogicVm& vm : s.logics_)
-                 if (const LogicProgram::Variable* variable = vm.program().variable(name)) {
-                     vm.setValue(*variable, value);
+                 if (const auto [variable, entry] = vm.program().value(name); variable) {
+                     vm.setValue(*variable, value, entry);
                      found = true;
                  }
              if (!found) return fail("This variable does not exist (names: command logic).");

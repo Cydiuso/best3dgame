@@ -116,6 +116,9 @@ enum class CameraView : uint8_t {
     FirstPerson, // through the eyes of the figure
     ThirdPerson, // behind and above the figure, it turns with the view
     Side,        // from the side onto the play plane, follows with a lead in the running direction
+    // A game in 2D: no picture of the world at all, only what the HUD rune draws (a board, cards, a menu). The figure
+    // stays in the world unseen; the renderer clears the image and draws the HUD on it (Renderer: FrameData::screenOnly)
+    Screen,
 };
 struct CameraStyle {
     std::string name;
@@ -136,8 +139,15 @@ struct CameraStyle {
 struct HudStyle {
     std::string name;           // path of the rune; empty = none (the built-in HUD alone)
     bool        builtin = true; // the built-in HUD of the game is drawn too
+    // The mouse shows a pointer while playing instead of turning the view: for the buttons of the HUD (node "Draw
+    // button"; a board game, a menu of the rules). Esc still opens the pause menu
+    bool        pointer = false;
     LogicGraph  graph;
 };
+// The names of the buttons of a HUD graph (nodes "Draw button"), each once, in the order of the nodes: a click goes to
+// the server as the number of its name in this list (InventoryAction::Kind::HudButton) - client and server have the
+// same graph from the content, so they count the same
+std::vector<std::string> hudButtonNames(const LogicGraph& graph);
 
 // Adjustable values (editor: number fields; file: "KEY VALUE")
 template <typename Style> struct StyleField {
@@ -168,8 +178,8 @@ std::string_view cameraViewKey(CameraView view); // "first", "third", "side"
 const char*      cameraViewName(CameraView view); // displayed
 
 // As lines (rune files and content): "movement side", "figure choice", "speed 1", "jump 1", "rule KEY VALUE", "action
-// NAME KEY" / "view third", "distance 4.5", "height 1", "fov 0", "lead 3" / "builtin 1", each followed by the lines of
-// the rune's graph (LogicGraph). Parse functions: false = the line is not theirs (also not one of the graph)
+// NAME KEY" / "view third", "distance 4.5", "height 1", "fov 0", "lead 3" / "builtin 1", "pointer 1", each followed by
+// the lines of the rune's graph (LogicGraph). Parse functions: false = the line is not theirs (also not one of the graph)
 void appendCharacterText(const CharacterStyle& style, std::string& out);
 void appendCameraText(const CameraStyle& style, std::string& out);
 void appendHudText(const HudStyle& style, std::string& out);

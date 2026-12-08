@@ -8,6 +8,7 @@
 #include "logic/Project.h"
 #include "renderer/overlay/Overlay.h"
 #include "rules/Equipment.h"
+#include "ui/Ui.h"
 
 namespace {
 constexpr int kMaxDraws = 200; // texts, bars and boxes per frame (a loop that draws without end stops here)
@@ -28,6 +29,16 @@ void place(const HudGraph::Frame& f, double anchor, float x, float y, float w, f
 
 uint32_t withAlpha(uint32_t rgb, float alpha) {
     return rgb << 8 | (uint32_t)std::lround(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
+}
+
+// A color a quarter of the way to white (a button under the mouse pointer)
+uint32_t lighter(uint32_t rgb) {
+    uint32_t out = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        const uint32_t c = (rgb >> shift) & 0xFF;
+        out |= (c + (255 - c) / 4) << shift;
+    }
+    return out;
 }
 
 // The text of "Draw text" with its placeholders filled in: "{}" and "{m:ss}" take the numbers in order (the first,
@@ -71,6 +82,8 @@ void HudGraph::clear() {
     vm_ = LogicVm();
     values_.clear();
     colors_.clear();
+    buttonOfText_.clear();
+    presses_.clear();
     builtin_ = true;
 }
 
@@ -91,6 +104,12 @@ void HudGraph::load(const HudStyle& style) {
         double value = 0;
         const std::string hex = text.size() == 6 ? "#" + text : text;
         colors_.push_back(hex.size() == 7 && hex[0] == '#' && parseNumberText(hex, value) ? (uint32_t)value & 0xFFFFFFu : 0xFFFFFFu);
+    }
+    // Which text names which button (the click goes to the server as the number of the name: hudButtonNames)
+    const std::vector<std::string> buttons = hudButtonNames(style.graph);
+    for (const std::string& text : program.texts) {
+        const auto it = std::ranges::find(buttons, text);
+        buttonOfText_.push_back(it == buttons.end() || buttons.size() > 255 ? -1 : (int)(it - buttons.begin()));
     }
     vm_.load(std::move(program));
 }
@@ -121,11 +140,16 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
         out[0] = in[0] + (in[1] - in[0]) * rng_.uniform();
         return;
     }
-    if (fn == LogicFn::HudValue) { // also while a signal runs
+    if (fn == LogicFn::HudValue || fn == LogicFn::HudEntry) { // also while a signal runs
         out[0] = 0;
-        if (in[0] >= 0 && (size_t)in[0] < texts.size())
-            for (const HudMsg::Value& v : values_)
-                if (v.name == texts[(size_t)in[0]]) out[0] = v.value;
+        if (in[0] < 0 || (size_t)in[0] >= texts.size()) return;
+        // An entry of a list comes from the server as NAME[INDEX] (logic/LogicProgram.h entryName)
+        const std::string name = fn == LogicFn::HudValue ? texts[(size_t)in[0]]
+                                 : std::isfinite(in[1]) && in[1] >= 1 && in[1] <= kMaxListEntries
+                                     ? std::format("{}[{}]", texts[(size_t)in[0]], (int)in[1])
+                                     : std::string();
+        for (const HudMsg::Value& v : values_)
+            if (v.name == name) out[0] = v.value;
         return;
     }
     if (!frame_) return;
@@ -187,6 +211,33 @@ void HudGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<co
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
         overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
+        break;
+    }
+    case LogicFn::HudButton: { // name, number, text, x, y, width, height, anchor, color, size -> hovered
+        out[0] = 0;
+        if (++drawn_ > kMaxDraws) break;
+        const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
+        float left, top;
+        place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
+        const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
+        out[0] = over ? 1 : 0;
+        // Under the pointer a bit lighter, with a frame in the accent of the interface (as the buttons of the menus)
+        const uint32_t ground = color(in[8]);
+        overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));
+        const float edge = std::max(1.0f, std::round(f.scale));
+        overlay_->outline(left, top, w, h, edge, over ? UiColor::kAccent : UiColor::kPanelBorder);
+        if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
+            const double numbers[2] = {in[1], 0};
+            const std::string text = filled(texts[(size_t)in[2]], numbers, f);
+            const float size = number(in[9], 0.4, 6.0) * f.scale;
+            overlay_->text(left + (w - Overlay::textWidth(text, size, FontStyle::Bold)) * 0.5f,
+                           top + (h - Overlay::lineHeight(size)) * 0.5f, text, UiColor::kText, size, true, FontStyle::Bold);
+        }
+        // The click: only one per frame (the last button drawn lies on top), only a button with a name the server knows
+        const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
+        if (over && f.clicked && button >= 0) {
+            presses_.assign(1, {(uint8_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
+        }
         break;
     }
     default: break; // a node of another side: the compiler refuses those in a HUD graph

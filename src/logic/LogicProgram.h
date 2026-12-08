@@ -52,7 +52,8 @@ struct LogicProgram {
     struct Variable {
         std::string         name;
         PinType             type = PinType::Number;
-        uint16_t            reg = 0;
+        uint16_t            reg = 0;   // the first entry
+        uint16_t            size = 1;  // entries (more than 1: a list in the registers reg .. reg + size - 1)
         bool                saved = false;
         LogicVariable::Show show = LogicVariable::Show::None;
     };
@@ -67,7 +68,14 @@ struct LogicProgram {
     std::vector<uint32_t>    origin, originAlso;
 
     const Variable* variable(std::string_view name) const;
+    // A variable or an entry of a list by the name saving, the HUD and the server API use for it (entryName): the
+    // variable and the entry (0 = the first; -1 = none of that name)
+    std::pair<const Variable*, int> value(std::string_view name) const;
 };
+
+// Name of one value of a variable outside the rules (saving, HUD, server API, watching): the name of a single value,
+// NAME[INDEX] for an entry of a list (index from 0 here, written from 1 as the nodes count)
+std::string entryName(const LogicProgram::Variable& v, int index);
 
 // Compiles the graph. On errors (errors not empty) the program is empty – then no rule runs.
 // texts: the texts of programs compiled before (they keep their numbers, new ones are appended) – several programs
@@ -98,8 +106,14 @@ public:
     void run(LogicEvent event, std::span<const double> args, LogicHost& host);
 
     const LogicProgram& program() const { return program_; }
-    double value(const LogicProgram::Variable& v) const { return registers_[v.reg]; }
-    void   setValue(const LogicProgram::Variable& v, double value) { registers_[v.reg] = value; }
+    // A value of a variable: entry 0 .. size - 1 of a list
+    double value(const LogicProgram::Variable& v, int entry = 0) const { return registers_[v.reg + (size_t)entry]; }
+    void   setValue(const LogicProgram::Variable& v, double value, int entry = 0) { registers_[v.reg + (size_t)entry] = value; }
+    // Every value of every variable by its name outside the rules (entryName): fn(variable, entry, name, value)
+    template <typename Fn> void forEachValue(Fn&& fn) const {
+        for (const LogicProgram::Variable& v : program_.variables)
+            for (int e = 0; e < v.size; ++e) fn(v, e, entryName(v, e), value(v, e));
+    }
     // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }
     const Stats& stats() const { return stats_; }

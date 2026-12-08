@@ -16,6 +16,20 @@ const LogicProgram::Variable* LogicProgram::variable(std::string_view name) cons
     return nullptr;
 }
 
+std::pair<const LogicProgram::Variable*, int> LogicProgram::value(std::string_view name) const {
+    const size_t open = name.find('[');
+    if (open == std::string_view::npos || !name.ends_with(']')) return {variable(name), 0};
+    const Variable* list = variable(name.substr(0, open));
+    double index = 0;
+    if (!list || !parseNumberText(name.substr(open + 1, name.size() - open - 2), index) || index < 1 || index > list->size)
+        return {nullptr, -1};
+    return {list, (int)index - 1};
+}
+
+std::string entryName(const LogicProgram::Variable& v, int index) {
+    return v.size > 1 ? std::format("{}[{}]", v.name, index + 1) : v.name;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Compiler
 // ---------------------------------------------------------------------------------------------------------------------
@@ -85,7 +99,12 @@ private:
         for (const LogicVariable& v : g_.variables) {
             if (v.name.empty()) errors_.push_back({0, trKey("A variable has no name")});
             if (p_.variable(v.name)) errors_.push_back({0, packText("The variable \"{}\" exists twice", v.name)});
-            p_.variables.push_back({v.name, v.type, newRegister(v.value), v.saved, v.show});
+            const int size = std::clamp(v.size, 1, kMaxListEntries);
+            if (size > 1 && side_ == NodeDomain::Character)
+                errors_.push_back({0, packText("\"{}\": a character rune has no lists (its variables travel with "
+                                               "every step of the player)", v.name)});
+            p_.variables.push_back({v.name, v.type, newRegister(v.value), (uint16_t)size, v.saved, v.show});
+            for (int e = 1; e < size; ++e) newRegister(v.value); // the further entries of a list follow the first
         }
     }
 
@@ -107,13 +126,18 @@ private:
             info.inReg.assign(info.in.size(), 0);
             info.execOut.assign(nodeExecOutputs(info.def->kind).size(), -1);
             const NodeKind kind = info.def->kind;
-            const bool usesVariable = kind == NodeKind::GetVariable || kind == NodeKind::SetVariable ||
-                                      kind == NodeKind::ChangeVariable;
+            const bool usesVariable = nodeUsesVariable(kind);
+            const bool entryNode = kind == NodeKind::GetEntry || kind == NodeKind::SetEntry;
             const LogicProgram::Variable* var = usesVariable ? p_.variable(node.param) : nullptr;
             if (usesVariable && !var) {
                 error(info, node.param.empty() ? trKey("No variable chosen") : packText("The variable \"{}\" does not exist", node.param));
             } else if (kind == NodeKind::ChangeVariable && var->type != PinType::Number) {
                 error(info, packText("\"{}\" is not a number", node.param));
+            } else if (entryNode && var->size < 2) {
+                error(info, packText("\"{}\" is no list (give it more than one entry)", node.param));
+            } else if (!entryNode && kind != NodeKind::SetVariable && var && var->size > 1) {
+                error(info, packText("\"{}\" is a list: use the nodes \"Entry of a list\" and \"Set entry of a list\"",
+                                     node.param));
             }
             if (kind == NodeKind::GetVariable) { // reads the variable's register directly, without any code
                 info.outReg.push_back(var ? var->reg : 0);
@@ -257,6 +281,11 @@ private:
     }
 
     void emitOperation(const Info& info) {
+        if (info.def->kind == NodeKind::GetEntry) { // (the variable exists: collectNodes reported it otherwise)
+            const LogicProgram::Variable* list = p_.variable(info.node->param);
+            emit(LogicOp::Entry, info.outReg[0], {list->reg, list->size, info.inReg[0]});
+            return;
+        }
         if (info.def->native) emitNative(info, (LogicFn)info.def->code);
         else emit((LogicOp)info.def->code, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], operands(info));
     }
@@ -266,7 +295,8 @@ private:
         for (int from : info.inFrom) {
             if (from < 0) continue;
             const Info& source = infos_[(size_t)from];
-            if (source.def->kind != NodeKind::Pure || source.fold == Fold::Constant || !done.insert(from).second) continue;
+            const bool computed = source.def->kind == NodeKind::Pure || source.def->kind == NodeKind::GetEntry;
+            if (!computed || source.fold == Fold::Constant || !done.insert(from).second) continue;
             emitPureInputs(source, done);
             const uint32_t user = std::exchange(current_, source.node->id);
             emitOperation(source);
@@ -302,8 +332,16 @@ private:
         case NodeKind::ChangeVariable: {
             emitPureInputs(info);
             const LogicProgram::Variable* var = p_.variable(info.node->param);
-            if (info.def->kind == NodeKind::SetVariable) emit(LogicOp::Move, var->reg, {info.inReg[0]});
+            if (info.def->kind == NodeKind::SetVariable) // (a list: every entry)
+                for (int e = 0; e < var->size; ++e) emit(LogicOp::Move, (uint16_t)(var->reg + e), {info.inReg[0]});
             else emit(LogicOp::Add, var->reg, {var->reg, info.inReg[0]});
+            proceed(next[0]);
+            break;
+        }
+        case NodeKind::SetEntry: {
+            emitPureInputs(info);
+            const LogicProgram::Variable* list = p_.variable(info.node->param);
+            emit(LogicOp::SetEntry, 0, {list->reg, list->size, info.inReg[0], info.inReg[1]});
             proceed(next[0]);
             break;
         }
@@ -424,7 +462,8 @@ LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, 
 void LogicVm::load(LogicProgram program) {
     program_ = std::move(program);
     registers_ = program_.registers;
-    endVariable_ = (uint16_t)program_.variables.size(); // variables occupy the first registers
+    endVariable_ = 0; // variables occupy the first registers (a list several)
+    for (const LogicProgram::Variable& v : program_.variables) endVariable_ = (uint16_t)(v.reg + v.size);
     variablesChanged_ = true;
 }
 
@@ -491,6 +530,19 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             stack[sp++] = pc;
             pc = a[0];
             break;
+        case LogicOp::Entry: { // first, count, index (from 1)
+            const double index = r[a[2]];
+            r[dst] = index >= 1 && index < a[1] + 1.0 ? r[a[0] + (uint32_t)index - 1] : 0.0;
+            break;
+        }
+        case LogicOp::SetEntry: { // first, count, index (from 1), value
+            const double index = r[a[2]];
+            if (index >= 1 && index < a[1] + 1.0) {
+                r[a[0] + (uint32_t)index - 1] = r[a[3]];
+                variablesChanged_ = true;
+            }
+            break;
+        }
         case LogicOp::Native: {
             double in[kMaxNativeInputs], out[kMaxNativeOutputs] = {};
             for (uint32_t i = 1; i < count; ++i) in[i - 1] = r[a[i]];

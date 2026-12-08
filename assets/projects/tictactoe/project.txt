@@ -1,0 +1,16 @@
+# best3dgame project (example): Tic Tac Toe - a game in 2D and the simplest test of the building blocks for it.
+# The camera "Brett" shows no world (view "Only the HUD"), the HUD rune "Hud" draws the board as nine buttons and
+# turns on the mouse pointer, the rune GameMode decides on the server: the first player plays X, the second O, the
+# others watch; alone one sets both signs. Three in a line win, after a round the button "Neue Runde" starts the next
+# one. The board is the list variable "Brett" (nine entries). The runes are written by tools/tictactoe_rules.py.
+name "TicTacToe"
+camera "Brett"
+hud "Hud"
+# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+mode "TicTacToe"
+# (older versions of the engine brought systems a project named here: none)
+features
+# Player area of a match: radius in m (nobody walks here: the smallest)
+area 100
+phase "Spiel" attack
+rune "GameMode"

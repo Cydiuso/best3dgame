@@ -187,7 +187,7 @@ void Editor::tabMenu(size_t index) {
 
 std::string Editor::tabLabel(const DocTab& tab) const {
     switch (tab.kind) {
-    case Workspace::Scene: return scene_ ? scene_->name + (changed_ ? " *" : "") : tr("Scene");
+    case Workspace::Scene: return scene_ ? scene_->name + (changed_ ? " *" : "") : screenProject() ? tr("Screen") : tr("Scene");
     case Workspace::Project: return tr("Project");
     case Workspace::Logic: return tab.name.substr(tab.name.rfind('/') == std::string::npos ? 0 : tab.name.rfind('/') + 1);
     case Workspace::Templates: return tab.name;

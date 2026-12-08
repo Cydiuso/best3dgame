@@ -240,10 +240,8 @@ void Server::loadMatch() {
         for (size_t index = 0; index < logics_.size(); ++index) { // every rune of the match: variables by name
             LogicVm& vm = logics_[index];
             if (logicScopes_[index].object >= 0) continue;
-            for (const LogicProgram::Variable& v : vm.program().variables) {
-                const auto it = std::ranges::find_if(record.variables, [&](const auto& saved) { return saved.first == v.name; });
-                if (it != record.variables.end() && v.saved) vm.setValue(v, it->second);
-            }
+            for (const auto& [name, value] : record.variables) // (an entry of a list as NAME[INDEX])
+                if (const auto [v, entry] = vm.program().value(name); v && v->saved) vm.setValue(*v, value, entry);
         }
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
@@ -285,8 +283,9 @@ void Server::saveMatch() {
                                      .owner = s.ownerKey, .built = s.built});
     for (size_t index = 0; index < logics_.size(); ++index) {
         if (logicScopes_[index].object >= 0) continue; // (runes of objects begin anew with the map)
-        for (const LogicProgram::Variable& v : logics_[index].program().variables)
-            if (v.saved) record.variables.emplace_back(v.name, logics_[index].value(v));
+        logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+            if (v.saved) record.variables.emplace_back(std::move(name), value);
+        });
     }
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;

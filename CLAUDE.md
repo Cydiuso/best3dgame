@@ -149,7 +149,7 @@ Where the details are (read the file of the topic before testing it):
 - [docs/testing/projects.md](docs/testing/projects.md) – projects: logic and template script steps, settings of a
   world, an empty project, items/recipes/gathering spots, structures, the look of enemies, guards, a map in the project.
 - [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Runen"
-  (**use it for tests of runes and the editor**) and "Rennen" (racing).
+  (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a HUD of buttons, lists).
 - [docs/CONCEPT.md](docs/CONCEPT.md) – the concept of the defense.
 
 ## Architecture

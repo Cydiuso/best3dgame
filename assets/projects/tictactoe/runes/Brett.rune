@@ -1,0 +1,5 @@
+# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
+# A game in 2D: no picture of the world, only what the HUD rune draws
+rune 1 camera
+view screen
+

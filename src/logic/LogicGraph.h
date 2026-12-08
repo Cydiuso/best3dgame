@@ -32,6 +32,8 @@ struct LogicLink {
     bool     exec = false;
 };
 
+constexpr int kMaxListEntries = 256; // entries of a list variable (a board of 16 x 16)
+
 // Variable of the game mode (visible to all rules)
 struct LogicVariable {
     // Hud = the value goes to the clients, where the graph of a HUD rune reads it by its name (node "Value of the
@@ -39,7 +41,10 @@ struct LogicVariable {
     enum class Show : uint8_t { None, Hud };
     std::string name;
     PinType     type = PinType::Number; // number or truth
-    double      value = 0;              // start value
+    double      value = 0;              // start value (of every entry of a list)
+    // Entries: 1 = one value; more = a list (nodes "Entry of a list", "Set entry of a list"; e.g. the fields of a board).
+    // Elsewhere (saving, HUD, server API) its entries are named NAME[1], NAME[2], ... (logic/LogicProgram.h entryName)
+    int         size = 1;
     bool        saved = false;          // saved with the match
     Show        show = Show::None;
 };

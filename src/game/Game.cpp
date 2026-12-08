@@ -4,6 +4,7 @@
 #include "net/Content.h"
 
 #include <algorithm>
+#include <sstream>
 #include <tuple>
 #include <chrono>
 #include <charconv>
@@ -403,6 +404,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     Camera camera = menuCamera();
     torchFlames_.clear();
     lights_.clear();
+    window_.setMousePointer(pointerMode()); // a HUD with buttons: the mouse is a pointer while playing
     // Phone: stick and buttons become keys and mouse before the game reads the input
     const bool touchPlaying = screen_ == Screen::Playing && window_.input().isMouseCaptured() &&
                               !character_.isOpen() && !chatOpen_ && !debugPanel_;
@@ -494,91 +496,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             options_.freeCamera->yaw += options_.cameraTurn * dt;
             camera = *options_.freeCamera;
         }
-        // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
-        walkers_.clear();
-        walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
-        for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
-        for (const MatchView::Shown& m : match_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
-        grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-        if (!worldSettings_.isMatch()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
-        match_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
-                              modelInstances_, camera.position, structureDefs_);
-        if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
-            const StructureView spot = buildCandidate();
-            appendStructure(dynamicObjects_, modelInstances_, structureDef(structureDefs_, spot.kind), spot,
-                            &world_->terrain(), {.time = time_, .ghost = true, .ok = buildProblem(spot).empty()});
-        }
-        // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
-        for (size_t i = 0; i < resources_.size(); ++i) {
-            const ResourceNode& n = resources_[i];
-            const float range = n.look >= GatherLook::Rock ? 140.0f : 60.0f;
-            const Vec3 d = n.pos - camera.position;
-            if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
-            if (n.kind < gatherDefs_.size() && gatherDefs_[n.kind].modelIndex >= 0) {
-                // Its own model file, in the size of the spot – smaller the more has been mined, like the built-in rock
-                const float left = 1.0f - 0.45f * (float)resourceField_.hits((int)i) / (float)std::max<int>(n.hits, 1);
-                modelInstances_.push_back({.model = (ModelId)gatherDefs_[n.kind].modelIndex, .position = n.pos, .yaw = n.yaw,
-                                           .scale = n.size * left});
-                continue;
-            }
-            appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
-        }
-        // The choice of a vehicle stands on the grid among the others: they leave the stage while it is open
-        const Vec3 stage = choosing_ && choosingVehicle() ? choiceStage() : Vec3{};
-        remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
-            return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
-        }, &modelInstances_);
-        treeFx_.appendChips(dynamicObjects_);
-        treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
-                              [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
-        combatFx_.appendBlood(dynamicObjects_);
-        if (showCollision_) {
-            std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
-            for (const RemotePlayers::Shown& p : remotes_.shown()) // (vehicles: their outline, from the obstacles)
-                if (!playStyles_.character(p.character).driveRules()) figures.push_back({p.feet, kPlayerRadius});
-            for (const MatchView::Shown& m : match_.shown())
-                if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
-            appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
-        }
-        // Ambience from the server time (everyone sees the same)
-        if (showAmbience_)
-            ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
-        else particles_.clear();
-        combatFx_.appendParticles(particles_); // impact: flash and sparks
-        vehicleFx_.appendParticles(particles_); // vehicles: tire smoke, dust, sparks of a boost
-        if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
-        else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
-        // Torches: flames (particles) and light, from the server time – the same for everyone
-        addTestTorches();
-        for (const TorchFlame& torch : torchFlames_)
-            addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
-        // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
-        for (const ProjectilesMsg::Projectile& p : projectiles_)
-            addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
-        if (scene_) // scene: models, torches (the static things lie fixed in GPU memory)
-        {
-            appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
-                               dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
-                               projectModelFiles_);
-            // Loose objects where the physics has them (built anew per frame: a few dozen small meshes)
-            for (size_t i = 0; i < props_.size(); ++i) {
-                const PropPose pose = props_.pose(i);
-                appendLooseProp(dynamicObjects_, props_.kind(i), pose.position + propShift_[i],
-                                normalize(propTurn_[i] * pose.rotation));
-            }
-            // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
-            for (const LiveObject& object : live_.objects())
-                appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
-            // Placed enemies and structures: in the match they come from the server, otherwise they just stand there
-            if (!sceneMatch_) {
-                appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
-                                   modelInstances_);
-                appendSceneStructures(*scene_, world_->terrain(), {}, time_, bedModel, dynamicObjects_, modelInstances_);
-            } else // pickups: what currently lies there (the server keeps track)
-                for (size_t i = 0; i < scenePickups_.size(); ++i)
-                    if (!(match_.state().pickupsTaken >> i & 1u))
-                        appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
-        }
+        // A game in 2D (camera view "Only the HUD") has no picture of the world: nothing of it is built
+        if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, dt, serverTime, wind, bedModel);
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
         // Test runs without --menu show the game (headless the mouse cannot be captured)
@@ -614,6 +533,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
         .models = modelInstances_,
         .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
+        .screenOnly = screenView() && !choosing_ && !character_.isOpen(), // a game in 2D: only the HUD
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
         .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
@@ -627,6 +547,97 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         return false;
     }
     return true;
+}
+
+// What the world of a match shows in this frame (figures, enemies, structures, gathering spots, effects, ambience,
+// torches, the objects of the map): built anew every frame into dynamicObjects_, modelInstances_, particles_, lights_
+void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt,
+                              double serverTime, const Wind& wind, bool bedModel) {
+    // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
+    walkers_.clear();
+    walkers_.push_back({0xFFFFFFFFu, firstPerson.position - Vec3{0, eyeHeight, 0}});
+    for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
+    for (const MatchView::Shown& m : match_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
+    grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
+    if (!worldSettings_.isMatch()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
+    match_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
+                          modelInstances_, camera.position, structureDefs_);
+    if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
+        const StructureView spot = buildCandidate();
+        appendStructure(dynamicObjects_, modelInstances_, structureDef(structureDefs_, spot.kind), spot,
+                        &world_->terrain(), {.time = time_, .ghost = true, .ok = buildProblem(spot).empty()});
+    }
+    // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
+    for (size_t i = 0; i < resources_.size(); ++i) {
+        const ResourceNode& n = resources_[i];
+        const float range = n.look >= GatherLook::Rock ? 140.0f : 60.0f;
+        const Vec3 d = n.pos - camera.position;
+        if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
+        if (n.kind < gatherDefs_.size() && gatherDefs_[n.kind].modelIndex >= 0) {
+            // Its own model file, in the size of the spot – smaller the more has been mined, like the built-in rock
+            const float left = 1.0f - 0.45f * (float)resourceField_.hits((int)i) / (float)std::max<int>(n.hits, 1);
+            modelInstances_.push_back({.model = (ModelId)gatherDefs_[n.kind].modelIndex, .position = n.pos, .yaw = n.yaw,
+                                       .scale = n.size * left});
+            continue;
+        }
+        appendResourceNode(dynamicObjects_, n, (int)i, resourceField_.hits((int)i));
+    }
+    // The choice of a vehicle stands on the grid among the others: they leave the stage while it is open
+    const Vec3 stage = choosing_ && choosingVehicle() ? choiceStage() : Vec3{};
+    remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
+        return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
+    }, &modelInstances_);
+    treeFx_.appendChips(dynamicObjects_);
+    treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
+                          [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
+    combatFx_.appendBlood(dynamicObjects_);
+    if (showCollision_) {
+        std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
+        for (const RemotePlayers::Shown& p : remotes_.shown()) // (vehicles: their outline, from the obstacles)
+            if (!playStyles_.character(p.character).driveRules()) figures.push_back({p.feet, kPlayerRadius});
+        for (const MatchView::Shown& m : match_.shown())
+            if (m.alive()) figures.push_back({m.feet, monsterDefOf(m.kind).radius});
+        appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
+    }
+    // Ambience from the server time (everyone sees the same)
+    if (showAmbience_)
+        ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
+    else particles_.clear();
+    combatFx_.appendParticles(particles_); // impact: flash and sparks
+    vehicleFx_.appendParticles(particles_); // vehicles: tire smoke, dust, sparks of a boost
+    if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
+    else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
+    // Torches: flames (particles) and light, from the server time – the same for everyone
+    addTestTorches();
+    for (const TorchFlame& torch : torchFlames_)
+        addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+    // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
+    for (const ProjectilesMsg::Projectile& p : projectiles_)
+        addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
+    if (scene_) // scene: models, torches (the static things lie fixed in GPU memory)
+    {
+        appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
+                           dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
+                           projectModelFiles_);
+        // Loose objects where the physics has them (built anew per frame: a few dozen small meshes)
+        for (size_t i = 0; i < props_.size(); ++i) {
+            const PropPose pose = props_.pose(i);
+            appendLooseProp(dynamicObjects_, props_.kind(i), pose.position + propShift_[i],
+                            normalize(propTurn_[i] * pose.rotation));
+        }
+        // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
+        for (const LiveObject& object : live_.objects())
+            appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
+        // Placed enemies and structures: in the match they come from the server, otherwise they just stand there
+        if (!sceneMatch_) {
+            appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
+                               modelInstances_);
+            appendSceneStructures(*scene_, world_->terrain(), {}, time_, bedModel, dynamicObjects_, modelInstances_);
+        } else // pickups: what currently lies there (the server keeps track)
+            for (size_t i = 0; i < scenePickups_.size(); ++i)
+                if (!(match_.state().pickupsTaken >> i & 1u))
+                    appendPickup(dynamicObjects_, scenePickups_[i].position, scenePickups_[i].kind, time_);
+    }
 }
 
 int Game::end() {
@@ -2030,7 +2041,9 @@ void Game::updatePlaying(float dt, double now) {
 void Game::updateChopping(float dt) {
     const Input& input = window_.input();
     // flying: only watch; side view: you jump on enemies, there is no blow
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying() && !sideView();
+    // (pointer mode or 2D: the click belongs to the buttons of the HUD)
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !flying() && !sideView() &&
+                        !input.isPointer() && !screenView();
     // (the click that captures the mouse first does not count)
     if (bindings_.pressed(Command::Attack) && inGame && !buildMode_) chopHeld_ = true;
     if (!bindings_.held(Command::Attack) || !inGame) chopHeld_ = false;
@@ -2129,7 +2142,8 @@ std::string Game::buildProblem(const StructureView& spot) const {
 // rotate, left click: place, right click: tear down
 void Game::updateBuilding() {
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView() &&
+                        !input.isPointer() && !screenView(); // (the click belongs to the HUD)
     const PhaseKind phase = match_.state().phase;
     const std::vector<int> kinds = buildKinds();
     if (phase == PhaseKind::Won || phase == PhaseKind::Lost || kinds.empty()) buildMode_ = false;
@@ -2189,7 +2203,8 @@ void Game::updateMatch(float dt) {
         for (int command : options_.debugMatch) inventory_.debugMatch((uint8_t)command);
     }
     const Input& input = window_.input();
-    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView();
+    const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView() &&
+                        !input.isPointer() && !screenView(); // (the click belongs to the HUD)
     const bool over = phase == PhaseKind::Won || phase == PhaseKind::Lost;
     updateBuilding();
     if (!options_.place.empty() && inventory_.hasServerState() && match_.hasStructures()) {
@@ -3265,7 +3280,11 @@ void Game::runUiScript(int frame) {
         input.onKey(key, true);
         input.onKey(key, false);
     };
-    if (verb == "click" || verb == "next" || verb == "prev") {
+    if (verb == "click-at") { // click-at X Y: a click at that pixel of the window (e.g. a button of the HUD rune)
+        float x = 0, y = 0;
+        std::istringstream(arg) >> x >> y;
+        click(x, y);
+    } else if (verb == "click" || verb == "next" || verb == "prev") {
         if (const Ui::WidgetInfo* w = find()) {
             const float y = w->y + w->h * 0.5f;
             if (verb == "click") click(w->x + w->w * 0.5f, y);

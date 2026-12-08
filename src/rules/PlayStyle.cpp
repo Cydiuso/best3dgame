@@ -33,6 +33,7 @@ void CameraStyle::resetFor(CameraView v) {
     case CameraView::FirstPerson: distance = 0, height = 0, lead = 0; break;
     case CameraView::ThirdPerson: distance = 4.5f, height = 0.6f, lead = 0; break;
     case CameraView::Side: distance = 26.0f, height = 1.0f, lead = 3.0f, fov = 30.0f; break;
+    case CameraView::Screen: distance = 0, height = 0, lead = 0; break;
     }
 }
 
@@ -108,6 +109,7 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
     switch (view) {
     case CameraView::ThirdPerson: return third;
     case CameraView::Side: return side;
+    case CameraView::Screen: return {}; // (no picture of the world: nothing to adjust)
     case CameraView::FirstPerson: break;
     }
     return first;
@@ -177,6 +179,7 @@ std::string_view cameraViewKey(CameraView view) {
     switch (view) {
     case CameraView::ThirdPerson: return "third";
     case CameraView::Side: return "side";
+    case CameraView::Screen: return "screen";
     case CameraView::FirstPerson: break;
     }
     return "first";
@@ -186,6 +189,7 @@ const char* cameraViewName(CameraView view) {
     switch (view) {
     case CameraView::ThirdPerson: return trKey("Third person");
     case CameraView::Side: return trKey("From the side");
+    case CameraView::Screen: return trKey("Only the HUD (2D)");
     case CameraView::FirstPerson: break;
     }
     return trKey("First person");
@@ -206,12 +210,27 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
 
 void appendHudText(const HudStyle& style, std::string& out) {
     out += std::format("builtin {}\n", style.builtin ? 1 : 0);
+    if (style.pointer) out += "pointer 1\n";
     style.graph.appendText(out, false); // (comments stay in the editor)
+}
+
+std::vector<std::string> hudButtonNames(const LogicGraph& graph) {
+    std::vector<std::string> names;
+    for (const LogicNode& node : graph.nodes) {
+        if (node.type != "hud.button" || node.values.empty()) continue;
+        const std::string& name = node.values[0].text; // (input 0: the name)
+        if (std::ranges::find(names, name) == names.end()) names.push_back(name);
+    }
+    return names;
 }
 
 bool parseHudLine(const std::vector<std::string>& w, HudStyle& style) {
     if (w.size() >= 2 && w[0] == "builtin") {
         style.builtin = w[1] != "0";
+        return true;
+    }
+    if (w.size() >= 2 && w[0] == "pointer") {
+        style.pointer = w[1] != "0";
         return true;
     }
     std::string problem;
@@ -267,7 +286,10 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
 bool parseCameraLine(const std::vector<std::string>& w, CameraStyle& style) {
     if (w.size() < 2) return false;
     if (w[0] == "view") {
-        style.view = w[1] == "third" ? CameraView::ThirdPerson : w[1] == "side" ? CameraView::Side : CameraView::FirstPerson;
+        style.view = w[1] == "third"    ? CameraView::ThirdPerson
+                     : w[1] == "side"   ? CameraView::Side
+                     : w[1] == "screen" ? CameraView::Screen
+                                        : CameraView::FirstPerson;
         return true;
     }
     for (const auto& f : cameraFields(CameraView::Side))

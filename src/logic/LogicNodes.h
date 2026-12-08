@@ -71,7 +71,14 @@ enum class NodeKind : uint8_t {
     GetVariable,    // read a variable (LogicNode::param = name)
     SetVariable,    // set a variable
     ChangeVariable, // change a number variable by an amount
+    GetEntry,       // read an entry of a list (a variable with several entries; LogicNode::param = name)
+    SetEntry,       // set an entry of a list
 };
+// The node works on a variable of the graph (LogicNode::param names it)
+constexpr bool nodeUsesVariable(NodeKind kind) {
+    return kind == NodeKind::GetVariable || kind == NodeKind::SetVariable || kind == NodeKind::ChangeVariable ||
+           kind == NodeKind::GetEntry || kind == NodeKind::SetEntry;
+}
 
 // Steps of the bytecode. From Add on: pure computation steps (evalLogicOp) that the compiler also computes when all
 // inputs are fixed (constant folding).
@@ -97,6 +104,11 @@ enum class LogicOp : uint8_t {
     VectorOffset, // point, yaw, pitch, forward, right, up -> point moved along the axes of this view direction
     Direction,    // yaw, pitch -> unit vector
     Angles,       // from, to -> yaw, pitch, distance (the direction in which "to" lies)
+    // Lists (a variable with several entries in consecutive registers). The first two operands are no registers but
+    // the first register of the list and its number of entries; the index counts from 1, outside the list an entry
+    // reads 0 and is not written. Never folded by the compiler (the list changes while the rules run)
+    Entry,        // first, count, index -> value
+    SetEntry,     // first, count, index, value
 };
 constexpr int kLogicOpInputs = 8, kLogicOpOutputs = 4; // most values a computation step reads and writes
 // Computes a pure step (LogicOp from Add on): in = inputs (kLogicOpInputs), out = result (kLogicOpOutputs)
@@ -146,6 +158,7 @@ enum class LogicEvent : uint8_t {
     // Rules of a match, continued:
     ProjectileHit,  // player (who shot), name, hit (the player it met; only computed if a rule asks)
     FigureChosen,   // player (confirmed the figure choice of their character: a figure, the car, a kart)
+    ButtonPressed,  // player, name, number (clicked a button of the HUD rune: node "Draw button")
     Count,
 };
 
@@ -202,6 +215,8 @@ enum class LogicFn : uint16_t {
     // Graph of a HUD rune (game/HudGraph.cpp):
     HudHealth, HudStamina, HudValue, HudMatch, HudItemCount, HudScreen,
     HudText, HudBar, HudBox,
+    HudEntry,                 // name, index -> value: an entry of a list of the rules shown "for a HUD rune"
+    HudButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered
     // Graphs on the client (camera, HUD): an action of the own character is held
     OwnActionHeld,
     // Rules of a match, continued (server/ServerRunes.cpp):
@@ -254,7 +269,7 @@ const char*              oldSettingNode(std::string_view key);
 // Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {
     return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::Pure &&
-           kind != NodeKind::GetVariable;
+           kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
 }
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names
 std::span<const char* const> nodeExecOutputKeys(NodeKind kind); // the same in the file

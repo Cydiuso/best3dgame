@@ -335,6 +335,7 @@ void Editor::createProject() {
                 : newProjectBase_ == 2 ? Project::builtinSideScroller()
                 : newProjectBase_ == 3 ? Project::builtinRunes()
                 : newProjectBase_ == 4 ? Project::builtinRace()
+                : newProjectBase_ == 5 ? Project::builtinTicTacToe()
                                        : Project::empty(name);
     p.name = name;
     std::string error;
@@ -497,7 +498,7 @@ void Editor::drawProjectsPage() {
         cy += rh + rg;
         // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
         static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
-                                       trKey("Race##game")};
+                                       trKey("Race##game"), trKey("Tic Tac Toe")};
         constexpr int kBaseCount = (int)std::size(kBases);
         if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);
@@ -630,6 +631,92 @@ void Editor::closeScene() {
     sceneList_ = listScenes(project_.name);
     sceneListScroll_ = 0;
     ui_->focus(-1);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The screen of a game in 2D: what its HUD rune draws, in a picture of the game window (16:9) – instead of the scenes,
+// which such a game does not need. The rune runs here as in the game, with the start values of the variables the rules
+// show "for a HUD rune"; the values of the own player (node "Set value of the player") are not there yet.
+// ---------------------------------------------------------------------------------------------------------------------
+bool Editor::screenProject() const {
+    if (!project_.map.empty()) return false;
+    const Rune* camera = project_.findRune(project_.cameraRune);
+    return camera && camera->kind == RuneKind::Camera && camera->camera.view == CameraView::Screen;
+}
+
+void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
+    const float S = s();
+    const Input& in = window_->input();
+    overlay_->rect(px0, py0, px1 - px0, py1 - py0, th().window);
+    const float x0 = std::round(px0 + 24 * S), w = px1 - px0 - 48 * S, y0 = py0 + 18 * S;
+    const Rune* hud = project_.findRune(project_.hudRune);
+    if (hud && hud->kind != RuneKind::Hud) hud = nullptr;
+
+    // Title, what the page shows, the way to the rune
+    overlay_->text(x0, y0, tr("Screen"), th().text, 1.5f * S, true, FontStyle::Bold);
+    float textW = w;
+    if (hud) {
+        const std::string label = tr("Edit the HUD rune");
+        const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
+        if (ui_->button(label, x0 + w - bw, y0, bw, kRowH * 1.15f * S, true)) openRune(hud->path);
+        textW = w - bw - 16 * S;
+    }
+    const std::string first = hud ? trf("{} is a game in 2D: its camera shows only the HUD, the HUD rune {} draws this screen.",
+                                         project_.name, hud->path)
+                                   : trf("{} is a game in 2D: its camera shows only the HUD.", project_.name);
+    const std::string second = hud ? tr("Here with the start values of the match - the buttons react while playing (F5).")
+                                   : tr("Choose a HUD rune on the page Project: it draws the screen.");
+    overlay_->text(x0, y0 + 34 * S, fitText(first, textW, S), th().textDim, S);
+    overlay_->text(x0, y0 + 34 * S + Overlay::lineHeight(S), fitText(second, textW, S), th().textDim, S);
+
+    // The picture of the game window: as large as fits, 16:9
+    const float top = y0 + 46 * S + 2 * Overlay::lineHeight(S), bottom = py1 - 20 * S;
+    const float pw = std::round(std::max(1.0f, std::min(w, (bottom - top) * 16.0f / 9.0f))), ph = std::round(pw * 9.0f / 16.0f);
+    const float px = std::round(x0 + (w - pw) * 0.5f), py = std::round(top);
+    overlay_->rect(px, py, pw, ph, 0x0B0907FF); // what the game clears its picture to (Renderer recordScreenOnly)
+    overlay_->outline(px - 1, py - 1, pw + 2, ph + 2, std::max(1.0f, std::round(S)), th().border);
+    if (!hud) return;
+
+    // The rune, compiled anew when the project changed
+    const std::string key = std::format("{}\n{}\n{}", project_.name, hud->path, projectRevision_);
+    if (key != screenKey_) {
+        screenKey_ = key;
+        HudStyle style = hud->hud;
+        style.name = hud->path;
+        style.graph = hud->graph;
+        screenHud_.load(style);
+        HudMsg start; // the start values of what the rules show, as a match sends them (Server::sendHud)
+        for (const std::string& path : project_.projectRunes)
+            if (const Rune* rune = project_.findRune(path))
+                for (const LogicVariable& v : rune->graph.variables)
+                    for (int e = 0; v.show == LogicVariable::Show::Hud && e < v.size; ++e)
+                        if (start.values.size() < (size_t)kMaxHudValues)
+                            start.values.push_back({v.size > 1 ? std::format("{}[{}]", v.name, e + 1) : v.name, (float)v.value});
+        screenHud_.setValues(start);
+    }
+    if (!screenHud_.active()) {
+        const std::string empty = tr("The HUD rune draws nothing yet");
+        overlay_->text(std::round(px + (pw - Overlay::textWidth(empty, S)) * 0.5f), std::round(py + ph * 0.5f), empty,
+                       th().textDim, S);
+        return;
+    }
+    // As in the game (Game::uiScale at 100 %): the buttons light up under the mouse, a click only tells what it would do
+    const bool inside = in.mouseX() >= px && in.mouseX() < px + pw && in.mouseY() >= py && in.mouseY() < py + ph;
+    HudGraph::Frame frame{.width = pw, .height = ph, .scale = std::min(ph / 720.0f, pw / 960.0f), .seconds = 1.0f / 60.0f,
+                          .time = time_};
+    if (inside) {
+        frame.pointerX = in.mouseX() - px;
+        frame.pointerY = in.mouseY() - py;
+        frame.clicked = in.wasMouseClicked();
+    }
+    const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
+    Overlay::setTextScale(1.0f);
+    screenOverlay_.clear();
+    screenHud_.draw(frame, screenOverlay_);
+    Overlay::setTextScale(textScale);
+    overlay_->append(screenOverlay_, px, py);
+    if (!screenHud_.takePresses().empty())
+        say(tr("The buttons react while playing (F5): the rules of the match decide what a click does"));
 }
 
 void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {

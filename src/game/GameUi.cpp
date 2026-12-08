@@ -1449,7 +1449,7 @@ void Game::drawHud(const Camera& camera) {
     const float s = hudScale();
     const float H = (float)viewHeight();
     Overlay& o = overlay_;
-    if (inGameView()) {
+    if (inGameView() && !screenView()) { // (2D: there is no world to put names into)
         if (!(choosing_ && choosingVehicle())) drawNameTags(camera); // not over the panel in the pause menu (nor the choice)
         drawDamageNumbers(camera);
     }
@@ -1485,7 +1485,7 @@ void Game::drawHud(const Camera& camera) {
     for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(3 + i) * lh, debug[i], UiColor::kAccent, s);
 
     // The controls are under Optionen in the main menu, the game stays free of hints
-    if (inGameView() && !ownDead() && !sideView()) drawChopTarget(s);
+    if (inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
     drawHurtFlash();
 
     // The HUD of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
@@ -1493,6 +1493,9 @@ void Game::drawHud(const Camera& camera) {
     const bool builtin = hudGraph_.builtin();
     if (hudGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
         const MatchState& match = match_.state();
+        // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
+        const Input& input = window_.input();
+        const bool pointer = input.isPointer() && input.isMouseCaptured();
         std::vector<std::string> actionKeys; // what the player presses for each action ("{key NAME}" in a text)
         for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
         hudGraph_.draw({.health = ownHealth_,
@@ -1512,8 +1515,13 @@ void Game::drawHud(const Camera& camera) {
                         .speed = player_.state().horizontalSpeed(),
                         .forward = player_.state().velForward,
                         .onGround = player_.state().onGround,
-                        .powers = player_.state().powers},
+                        .powers = player_.state().powers,
+                        .pointerX = pointer ? input.mouseX() : -1.0f,
+                        .pointerY = pointer ? input.mouseY() : -1.0f,
+                        .clicked = pointer && input.wasMouseClicked()},
                        o);
+        // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
+        for (const HudGraph::Press& press : hudGraph_.takePresses()) inventory_.pressHudButton(press.button, press.number);
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;

@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "logic/LogicProgram.h"
@@ -17,6 +18,9 @@ struct Inventory;
 // (health, stamina, items), the state of the match and the values the rules publish (HudMsg: the values of the own
 // player, "Set value of the player", and variables shown "for a HUD rune"). Signals of the rules arrive as the event
 // "Signal arrives". The built-in HUD of the game is drawn too unless the rune turns it off.
+//
+// Buttons (node "Draw button") are boxes the player clicks with the mouse pointer (HudStyle::pointer): the game sends
+// the click to the server (InventoryAction::Kind::HudButton), where the rules get the event "Player pressed a button".
 //
 // Positions count in the units of the interface from an anchor into the screen (anchor as on the number pad: 7 = top
 // left, 5 = center, 3 = bottom right), so a HUD fits every window size and interface scale.
@@ -45,6 +49,15 @@ public:
         float   speed = 0, forward = 0;
         bool    onGround = true;
         uint8_t powers = 0;
+        // The mouse pointer (pixels; HudStyle::pointer) and whether the left button went down in this frame: buttons
+        // light up under it and take the click. Without a pointer (-1) nothing can be clicked
+        float   pointerX = -1, pointerY = -1;
+        bool    clicked = false;
+    };
+    // A button that was clicked: the number of its name among hudButtonNames() and the number of the button
+    struct Press {
+        uint8_t button = 0;
+        int16_t number = 0;
     };
 
     // Compiles the graph; errors go into the log and leave the HUD without a graph (the built-in one then applies)
@@ -57,6 +70,8 @@ public:
     void draw(const Frame& frame, Overlay& overlay);
     const LogicVm::Stats& stats() const { return vm_.stats(); }
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
+    // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
+    std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
 
     void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
 
@@ -65,6 +80,8 @@ private:
     bool                       builtin_ = true;
     std::vector<HudMsg::Value> values_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
+    std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
+    std::vector<Press>         presses_;
     const Frame*               frame_ = nullptr; // while the graph runs
     Overlay*                   overlay_ = nullptr;
     int                        drawn_ = 0;

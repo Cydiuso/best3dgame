@@ -438,6 +438,10 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             if (matchMode()) handleUseObject(client, a.tree);
             continue;
         }
+        if (a.kind == InventoryAction::Kind::HudButton) {
+            if (matchMode()) handleHudButton(client, a.target, a.posX);
+            continue;
+        }
         if (a.kind == InventoryAction::Kind::LieDown) {
             if (matchMode()) handleLieDown(client, a.tree);
             continue;

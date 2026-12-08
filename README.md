@@ -380,6 +380,12 @@ smooth band with curbs and markings through its points – select the road, "Pun
 points like any object (lift a point and the road climbs to it as a ramp; over another road it becomes a bridge);
 beside the road the car is slower.
 
+**Games in 2D:** a camera with the view *Nur das HUD (2D)* shows no world at all, only what the HUD rune draws, and a
+HUD rune with *Mauszeiger* turns the mouse into a pointer for its **buttons** (node *Knopf zeichnen*; a click reaches
+the rules as *Spieler drückt einen Knopf*). A variable with several **entries** is a list – the fields of a board. The
+included project **TicTacToe** is made of exactly these (`--match --project TicTacToe`): the first player plays X, the
+second O, whoever is alone sets both; three in a line win, *Neue Runde* starts the next round.
+
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Partie you choose the **project** (or `--project NAME`) and what it lets
 you set (or `--setting NAME=NUMBER`); the included

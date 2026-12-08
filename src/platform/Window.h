@@ -74,6 +74,9 @@ public:
     int clientHeight() const;
     // Capturing only works when the window has focus
     void setMouseCaptured(bool captured);
+    // While captured, show the mouse as a pointer instead of hiding it for turning the view (a HUD with buttons:
+    // HudStyle::pointer). Cheap when nothing changes: call it every frame
+    void setMousePointer(bool pointer);
     bool hasFocus() const;
 
     // A text field has focus: call every frame while typing should be possible. Only then is the system's text input

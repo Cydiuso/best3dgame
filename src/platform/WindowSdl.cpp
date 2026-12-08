@@ -430,7 +430,14 @@ void Window::setMouseCaptured(bool captured) {
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
     input_.setCaptured(captured);
-    SDL_SetWindowRelativeMouseMode(window_, captured); // hides the cursor and keeps it inside the window
+    // hides the cursor and keeps it inside the window (pointer mode: the cursor stays and moves freely)
+    SDL_SetWindowRelativeMouseMode(window_, captured && !input_.isPointer());
+}
+
+void Window::setMousePointer(bool pointer) {
+    if (pointer == input_.isPointer()) return;
+    input_.setPointer(pointer);
+    if (window_ && !hidden_ && input_.isMouseCaptured()) SDL_SetWindowRelativeMouseMode(window_, !pointer);
 }
 
 std::string Window::clipboardText() const {
@@ -526,7 +533,7 @@ void Window::handleEvent(const void* e) {
     case SDL_EVENT_MOUSE_MOTION:
         cursorX_ = event.motion.x;
         cursorY_ = event.motion.y;
-        if (input_.isMouseCaptured()) input_.onMouseMove(event.motion.xrel, event.motion.yrel);
+        if (input_.isMouseCaptured() && !input_.isPointer()) input_.onMouseMove(event.motion.xrel, event.motion.yrel);
         else input_.onCursor(event.motion.x * scale, event.motion.y * scale);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:

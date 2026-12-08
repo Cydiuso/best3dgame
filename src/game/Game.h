@@ -501,6 +501,14 @@ private:
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
+    // A game in 2D: the camera of the player shows no world, only the HUD rune (CameraView::Screen)
+    bool                   screenView() const { return screen_ == Screen::Playing && ownCamera().view == CameraView::Screen; }
+    // The mouse is a pointer for the buttons of the HUD rune while playing (HudStyle::pointer)
+    bool                   pointerMode() const {
+        return screen_ == Screen::Playing && playStyles_.hud.pointer && hudGraph_.active() && !character_.isOpen();
+    }
+    void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt, double serverTime,
+                            const Wind& wind, bool bedModel);
     // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes
     bool                   ownBodyShown() const {
         return sideView() || ownCamera().view != CameraView::FirstPerson || cameraAway_;

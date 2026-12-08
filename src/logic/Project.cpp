@@ -114,6 +114,23 @@ const unsigned char kRaceCamera[] = {
 const unsigned char kRaceHud[] = {
 #include "rennen-hud.rune.inc"
 };
+// Fifth example (assets/projects/tictactoe): a game in 2D - a camera without a world, a HUD of buttons, a list as the
+// board
+const unsigned char kTicTacToeProject_[] = {
+#include "tictactoe-project.txt.inc"
+};
+const unsigned char kTicTacToeTemplates[] = {
+#include "tictactoe-templates.txt.inc"
+};
+const unsigned char kTicTacToeGameMode[] = {
+#include "tictactoe-gamemode.rune.inc"
+};
+const unsigned char kTicTacToeHud[] = {
+#include "tictactoe-hud.rune.inc"
+};
+const unsigned char kTicTacToeCamera[] = {
+#include "tictactoe-brett.rune.inc"
+};
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -215,7 +232,8 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
             for (const char* key : {"view", "distance", "height", "lead", "fov"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
-        if (rune.kind == RuneKind::Hud && w[0] == "builtin") return parseHudLine(w, rune.hud) || true;
+        if (rune.kind == RuneKind::Hud && (w[0] == "builtin" || w[0] == "pointer"))
+            return parseHudLine(w, rune.hud) || true;
         return rune.graph.parseLine(w, problem);
     });
 }
@@ -792,6 +810,16 @@ Project Project::builtinRace() {
                         kRaceProject);
 }
 
+Project Project::builtinTicTacToe() {
+    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
+    return parseExample(text(kTicTacToeProject_, sizeof(kTicTacToeProject_)),
+                        text(kTicTacToeTemplates, sizeof(kTicTacToeTemplates)),
+                        {{kExampleRune, text(kTicTacToeGameMode, sizeof(kTicTacToeGameMode))},
+                         {"Hud", text(kTicTacToeHud, sizeof(kTicTacToeHud))},
+                         {"Brett", text(kTicTacToeCamera, sizeof(kTicTacToeCamera))}},
+                        kTicTacToeProject);
+}
+
 namespace {
 std::mutex             inMemoryMutex;
 std::optional<Project> inMemory; // Project::setInMemory
@@ -835,6 +863,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kRaceProject) {
         note = "Project \"Rennen\" (built-in)";
         return builtinRace();
+    } else if (name == kTicTacToeProject) {
+        note = "Project \"TicTacToe\" (built-in)";
+        return builtinTicTacToe();
     } else if (name == kDefaultProject) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();

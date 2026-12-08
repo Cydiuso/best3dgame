@@ -294,8 +294,9 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
     CameraStyle& c = rune->camera;
     heading(tr("View"));
     const int view = (int)c.view;
-    if (const int step = ui_->choice(tr("View"), tr(cameraViewName(c.view)), x, y, w, rowH, view, 3)) {
-        c.resetFor((CameraView)std::clamp(view + step, 0, 2)); // the values that fit the new view
+    constexpr int kViews = (int)CameraView::Screen + 1;
+    if (const int step = ui_->choice(tr("View"), tr(cameraViewName(c.view)), x, y, w, rowH, view, kViews)) {
+        c.resetFor((CameraView)std::clamp(view + step, 0, kViews - 1)); // the values that fit the new view
         projectChanged();
     }
     y += rowH + gap;
@@ -309,6 +310,11 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
         if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) hint_ = tr(field.help);
         y += rowH + 4 * S;
     }
+    if (c.view == CameraView::Screen)
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("No picture of the world: only what the HUD rune draws is seen - a game in 2D (a board, "
+                            "cards). Draw a box over the whole screen as its ground."),
+                         th().textDim, S * 0.9f) + gap;
     y += wrappedText(*overlay_, x, y, w,
                      rune->graph.nodes.empty()
                          ? tr("Without nodes the picture is this view. For a camera of your own start with \"Every "
@@ -389,6 +395,12 @@ void Editor::drawHudInspector(float x, float& y, float w) {
         projectChanged();
     }
     y += rowH + gap;
+    // The mouse as a pointer for the buttons of the HUD instead of turning the view
+    if (ui_->checkbox(tr("Mouse pointer"), rune->hud.pointer, x, y, w, rowH)) {
+        rune->hud.pointer = !rune->hud.pointer;
+        projectChanged();
+    }
+    y += rowH + gap;
     const bool ofProject = project_.hudRune == rune->path;
     if (ui_->checkbox(tr("HUD of the project"), ofProject, x, y, w, rowH)) {
         project_.hudRune = ofProject ? std::string() : rune->path;
@@ -444,7 +456,8 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         bool ok = false;
         const bool graphLine = line[0] == "node" || line[0] == "value" || line[0] == "flow" || line[0] == "data" || line[0] == "variable";
         if (rune && rune->kind == RuneKind::Character && !graphLine) ok = parseCharacterLine(line, rune->character);
-        if (rune && rune->kind == RuneKind::Hud && line[0] == "builtin") ok = parseHudLine(line, rune->hud);
+        if (rune && rune->kind == RuneKind::Hud && (line[0] == "builtin" || line[0] == "pointer"))
+            ok = parseHudLine(line, rune->hud);
         if (rune && rune->kind == RuneKind::Camera) {
             if (line[0] == "view") { // a new view brings its values (as in the editor)
                 CameraStyle view;

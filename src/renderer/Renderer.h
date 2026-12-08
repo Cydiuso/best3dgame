@@ -133,6 +133,9 @@ struct FrameData {
     // Studio (model viewer): only the figures in front of this color (linear) – without sky, terrain, trees, grass,
     // water, clouds and particles. Light and shadows of the figures stay
     std::optional<Vec3> studioBackground;
+    // A game in 2D (camera view "Only the HUD"): no scene at all – the image is cleared and only the overlay drawn
+    // (no shadows, no post-processing: almost nothing for the GPU)
+    bool             screenOnly = false;
     std::span<const TreeMotion> treeMotions;     // trees currently being felled, felled or growing back
     std::span<const ParticleInstance> particles; // ambience (fog, leaves, birds, ...), back to front
     std::span<const PointLight> lights;          // point lights (torches ...), clustered forward (LightClusters)
@@ -331,6 +334,8 @@ private:
     void prepareSceneCopy(VkCommandBuffer cmd);
     // After the scene: bloom, then final pass and HUD into the swapchain image
     void recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame);
+    void recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame); // FrameData::screenOnly
+    void finishCommands(VkCommandBuffer cmd, uint32_t imageIndex); // screenshot or present, further windows, end
     // Pipeline layouts of the world: set 0 depends on the shadow mode (shadow scene, shadow maps or empty)
     void createLayouts();
     void destroyLayouts();

@@ -272,6 +272,9 @@ struct Project {
     // Fourth example "Rennen" (assets/projects/rennen + assets/scenes/rennen): an arcade race on a figure-eight track –
     // a character with the movement Drive, laps counted by volumes in a rune, a HUD rune
     static Project builtinRace();
+    // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the HUD", a HUD rune
+    // with buttons and the mouse pointer, the board as a list variable of the rules
+    static Project builtinTicTacToe();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
     // built-in game, no map (the valley from the seed), free movement in first person. What a new project starts from
     static Project empty(std::string_view name);
@@ -333,8 +336,10 @@ inline constexpr std::string_view kDefaultProject = "Verteidigung";
 inline constexpr std::string_view kSideProject = "Sprunglauf";
 inline constexpr std::string_view kRunesProject = "Runen";
 inline constexpr std::string_view kRaceProject = "Rennen";
+inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
-inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject};
+inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
+                                                        kTicTacToeProject};
 constexpr bool isBuiltinProject(std::string_view name) {
     for (std::string_view builtin : kBuiltinProjects)
         if (name == builtin) return true;

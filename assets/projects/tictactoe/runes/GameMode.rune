@@ -1,0 +1,327 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the example "TicTacToe" (written by tools/tictactoe_rules.py): who plays X and O, a click on a
+# field, three in a line, a new round
+rune 1
+comment 1 20 20 1350 150 2 "Neue Partie: die erste Runde beginnt X"
+comment 2 20 220 2160 280 4 "Neue Runde: leeres Brett, der andere beginnt"
+comment 3 20 600 2430 560 6 "Spieler kommt dazu: wer X und O spielt (Wert "Zeichen" des Spielers, 0 = schaut zu)"
+comment 4 20 1260 2970 760 5 "Feld geklickt: leer, Runde läuft, der Spieler ist am Zug (allein: beide Zeichen)"
+comment 5 20 2120 3240 1000 3 "Pruefen: die acht Linien (Zeilen, Spalten, Diagonalen) - drei gleiche gewinnen, volles Brett = unentschieden"
+comment 6 20 3220 1080 300 7 "Knopf "Neue Runde": nur wenn die Runde vorbei ist"
+variable "Brett" number 0 list=9 saved show=hud
+variable "Zug" number 1 saved show=hud
+variable "Sieger" number 0 saved show=hud
+variable "Zuege" number 0 saved
+variable "Beginnt" number 1 saved
+variable "HatX" number 0
+variable "HatO" number 0
+
+# --- New match: the phase, then the first round (X begins: "Neue Runde" switches the beginner) ---
+node 1 event.match_start 40 60
+node 2 match.set_phase 310 60
+value 2 "phase" "Spiel"
+node 3 variable.set 580 60 "Beginnt"
+value 3 "value" 2
+node 4 flow.trigger 850 60
+value 4 "name" "Neue Runde"
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+
+# --- A new round: empty board, the other one begins ---
+node 5 event.custom 40 260
+value 5 "name" "Neue Runde"
+node 6 variable.set 310 260 "Brett"
+value 6 "value" 0
+node 7 variable.set 580 260 "Sieger"
+value 7 "value" 0
+node 8 variable.set 850 260 "Zuege"
+value 8 "value" 0
+node 9 variable.get 850 500 "Beginnt"
+node 10 math.sub 1120 380
+value 10 "a" 3
+data 9 "value" 10 "b"
+node 11 variable.set 1120 260 "Beginnt"
+data 10 "result" 11 "value"
+node 12 variable.set 1390 260 "Zug"
+node 13 variable.get 1390 380 "Beginnt"
+data 13 "value" 12 "value"
+node 14 variable.get 1390 500 "Beginnt"
+node 15 compare.equal 1660 380
+value 15 "b" 1
+data 14 "value" 15 "a"
+node 16 flow.branch 1660 260
+data 15 "result" 16 "condition"
+flow 5 "out" 6
+flow 6 "out" 7
+flow 7 "out" 8
+flow 8 "out" 11
+flow 11 "out" 12
+flow 12 "out" 16
+node 17 match.announce 1930 260
+value 17 "text" "Neue Runde - X beginnt."
+flow 16 "true" 17
+node 18 match.announce 1930 380
+value 18 "text" "Neue Runde - O beginnt."
+flow 16 "false" 18
+
+# --- A player joins: X if nobody plays X, otherwise O if nobody plays O, otherwise they watch ---
+node 19 event.player_joined 40 640
+node 20 player.set_value 310 640
+value 20 "name" "Zeichen"
+value 20 "value" 0
+data 19 "player" 20 "player"
+node 21 variable.set 580 640 "HatX"
+value 21 "value" 0
+node 22 variable.set 850 640 "HatO"
+value 22 "value" 0
+node 23 flow.for_each_player 1120 640
+flow 19 "out" 20
+flow 20 "out" 21
+flow 21 "out" 22
+flow 22 "out" 23
+node 24 flow.sequence 1390 640
+flow 23 "loop" 24
+node 25 player.value 1390 880
+value 25 "name" "Zeichen"
+data 23 "player" 25 "player"
+node 26 compare.equal 1660 760
+value 26 "b" 1
+data 25 "value" 26 "a"
+node 27 flow.branch 1660 640
+data 26 "result" 27 "condition"
+flow 24 "then1" 27
+node 28 variable.set 1930 640 "HatX"
+value 28 "value" 1
+flow 27 "true" 28
+node 29 compare.equal 1660 1000
+value 29 "b" 2
+data 25 "value" 29 "a"
+node 30 flow.branch 1660 880
+data 29 "result" 30 "condition"
+flow 24 "then2" 30
+node 31 variable.set 1930 880 "HatO"
+value 31 "value" 1
+flow 30 "true" 31
+node 32 variable.get 1120 1080 "HatX"
+node 33 compare.equal 1390 1080
+value 33 "b" 0
+data 32 "value" 33 "a"
+node 34 flow.branch 1390 1000
+data 33 "result" 34 "condition"
+flow 23 "done" 34
+node 35 player.set_value 1660 1020
+value 35 "name" "Zeichen"
+value 35 "value" 1
+data 19 "player" 35 "player"
+flow 34 "true" 35
+node 36 variable.get 1660 1180 "HatO"
+node 37 compare.equal 1930 1140
+value 37 "b" 0
+data 36 "value" 37 "a"
+node 38 flow.branch 1930 1020
+data 37 "result" 38 "condition"
+flow 34 "false" 38
+node 39 player.set_value 2200 1020
+value 39 "name" "Zeichen"
+value 39 "value" 2
+data 19 "player" 39 "player"
+flow 38 "true" 39
+
+# --- A field is clicked: only an empty one, while the round runs, by whoever is to move (alone: both signs) ---
+node 40 event.button_pressed 40 1300
+value 40 "name" "Feld"
+node 41 list.get 310 1540 "Brett"
+data 40 "number" 41 "index"
+node 42 compare.equal 580 1540
+value 42 "b" 0
+data 41 "value" 42 "a"
+node 43 variable.get 310 1660 "Sieger"
+node 44 compare.equal 580 1660
+value 44 "b" 0
+data 43 "value" 44 "a"
+node 45 player.value 310 1780
+value 45 "name" "Zeichen"
+data 40 "player" 45 "player"
+node 46 variable.get 310 1900 "Zug"
+node 47 compare.equal 580 1780
+data 45 "value" 47 "a"
+data 46 "value" 47 "b"
+node 48 player.count 310 2020
+node 49 compare.less_equal 580 2020
+value 49 "b" 1
+data 48 "count" 49 "a"
+node 50 compare.or 850 1900
+data 47 "result" 50 "a"
+data 49 "result" 50 "b"
+node 51 compare.and 850 1540
+data 42 "result" 51 "a"
+data 44 "result" 51 "b"
+node 52 compare.and 1120 1660
+data 51 "result" 52 "a"
+data 50 "result" 52 "b"
+node 53 flow.branch 310 1300
+data 52 "result" 53 "condition"
+flow 40 "out" 53
+node 54 list.set 580 1300 "Brett"
+data 40 "number" 54 "index"
+node 55 variable.get 580 1420 "Zug"
+data 55 "value" 54 "value"
+flow 53 "true" 54
+node 56 variable.change 850 1300 "Zuege"
+value 56 "by" 1
+node 57 sound.play 1120 1300
+value 57 "sound" "ui_click"
+value 57 "loudness" 1
+data 40 "player" 57 "player"
+node 58 flow.trigger 1390 1300
+value 58 "name" "Pruefen"
+flow 54 "out" 56
+flow 56 "out" 57
+flow 57 "out" 58
+node 59 variable.get 1390 1420 "Sieger"
+node 60 compare.equal 1660 1420
+value 60 "b" 0
+data 59 "value" 60 "a"
+node 61 flow.branch 1660 1300
+data 60 "result" 61 "condition"
+flow 58 "out" 61
+node 62 variable.get 1660 1540 "Zug"
+node 63 math.sub 1930 1420
+value 63 "a" 3
+data 62 "value" 63 "b"
+node 64 variable.set 1930 1300 "Zug"
+data 63 "result" 64 "value"
+flow 61 "true" 64
+node 65 variable.get 1660 1780 "Sieger"
+node 66 compare.equal 1930 1780
+value 66 "b" 3
+data 65 "value" 66 "a"
+node 67 flow.branch 1930 1660
+data 66 "result" 67 "condition"
+flow 61 "false" 67
+node 68 match.announce 2200 1660
+value 68 "text" "Unentschieden!"
+flow 67 "true" 68
+node 69 match.announce_player 2200 1900
+value 69 "text" "{name} gewinnt!"
+data 40 "player" 69 "player"
+node 70 player.change_value 2470 1900
+value 70 "name" "Siege"
+value 70 "amount" 1
+data 40 "player" 70 "player"
+flow 67 "false" 69
+flow 69 "out" 70
+
+# --- Judge the board: three equal signs in one of the eight lines win; a full board without them is a draw ---
+node 71 event.custom 40 2160
+value 71 "name" "Pruefen"
+node 72 flow.repeat 310 2160
+value 72 "count" 8
+flow 71 "out" 72
+node 73 compare.less_equal 310 2400
+value 73 "b" 3
+data 72 "index" 73 "a"
+node 74 compare.less_equal 310 2520
+value 74 "b" 6
+data 72 "index" 74 "a"
+node 75 compare.equal 310 2640
+value 75 "b" 7
+data 72 "index" 75 "a"
+node 76 math.mul 310 2760
+value 76 "b" 3
+data 72 "index" 76 "a"
+node 77 math.sub 580 2760
+value 77 "b" 2
+data 76 "result" 77 "a"
+node 78 math.sub 580 2880
+value 78 "b" 3
+data 72 "index" 78 "a"
+node 79 math.select 580 2640
+value 79 "if_true" 1
+value 79 "otherwise" 3
+data 75 "result" 79 "condition"
+node 80 math.select 850 2640
+data 74 "result" 80 "condition"
+data 78 "result" 80 "if_true"
+data 79 "result" 80 "otherwise"
+node 81 math.select 1120 2520
+data 73 "result" 81 "condition"
+data 77 "result" 81 "if_true"
+data 80 "result" 81 "otherwise"
+node 82 math.select 580 3000
+value 82 "if_true" 4
+value 82 "otherwise" 2
+data 75 "result" 82 "condition"
+node 83 math.select 850 3000
+value 83 "if_true" 3
+data 74 "result" 83 "condition"
+data 82 "result" 83 "otherwise"
+node 84 math.select 1120 2880
+value 84 "if_true" 1
+data 73 "result" 84 "condition"
+data 83 "result" 84 "otherwise"
+node 85 math.add 1390 2760
+data 81 "result" 85 "a"
+data 84 "result" 85 "b"
+node 86 math.add 1390 2880
+data 85 "result" 86 "a"
+data 84 "result" 86 "b"
+node 87 list.get 1660 2520 "Brett"
+data 81 "result" 87 "index"
+node 88 list.get 1660 2760 "Brett"
+data 85 "result" 88 "index"
+node 89 list.get 1660 2880 "Brett"
+data 86 "result" 89 "index"
+node 90 compare.not_equal 1930 2520
+value 90 "b" 0
+data 87 "value" 90 "a"
+node 91 compare.equal 1930 2640
+data 87 "value" 91 "a"
+data 88 "value" 91 "b"
+node 92 compare.equal 1930 2760
+data 88 "value" 92 "a"
+data 89 "value" 92 "b"
+node 93 compare.and 2200 2520
+data 90 "result" 93 "a"
+data 91 "result" 93 "b"
+node 94 compare.and 2200 2640
+data 93 "result" 94 "a"
+data 92 "result" 94 "b"
+node 95 flow.branch 580 2160
+data 94 "result" 95 "condition"
+flow 72 "loop" 95
+node 96 variable.set 850 2160 "Sieger"
+data 87 "value" 96 "value"
+flow 95 "true" 96
+node 97 variable.get 2200 2280 "Sieger"
+node 98 compare.equal 2470 2280
+value 98 "b" 0
+data 97 "value" 98 "a"
+node 99 variable.get 2200 2400 "Zuege"
+node 100 compare.greater_equal 2470 2400
+value 100 "b" 9
+data 99 "value" 100 "a"
+node 101 flow.branch 2470 2160
+node 102 compare.and 2740 2280
+data 98 "result" 102 "a"
+data 100 "result" 102 "b"
+data 102 "result" 101 "condition"
+flow 72 "done" 101
+node 103 variable.set 3010 2160 "Sieger"
+value 103 "value" 3
+flow 101 "true" 103
+
+# --- The button "Neue Runde": only when the round is over ---
+node 104 event.button_pressed 40 3260
+value 104 "name" "Neu"
+node 105 variable.get 40 3380 "Sieger"
+node 106 compare.not_equal 310 3380
+value 106 "b" 0
+data 105 "value" 106 "a"
+node 107 flow.branch 310 3260
+data 106 "result" 107 "condition"
+flow 104 "out" 107
+node 108 flow.trigger 580 3260
+value 108 "name" "Neue Runde"
+flow 107 "true" 108

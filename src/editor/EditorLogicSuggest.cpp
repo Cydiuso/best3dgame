@@ -50,13 +50,19 @@ std::vector<Editor::NodeSuggestion> Editor::nodeSuggestions() const {
     const NodeDomain side = shown ? shown->side() : NodeDomain::Match;
     for (const NodeDef& def : nodeCatalog()) {
         if (!nodeFits(def, side)) continue; // a camera rune has other nodes than the rules of a match
-        const bool usesVariable = def.kind == NodeKind::GetVariable || def.kind == NodeKind::SetVariable ||
-                                  def.kind == NodeKind::ChangeVariable;
+        const bool usesVariable = nodeUsesVariable(def.kind);
         const size_t variants = usesVariable ? graph.variables.size() : 1;
         for (size_t v = 0; v < variants; ++v) {
             LogicNode probe; // what the node would look like (its pins depend on the variable)
             probe.type = def.key;
-            if (usesVariable) probe.param = graph.variables[v].name;
+            if (usesVariable) {
+                // Entry nodes only for lists, the other variable nodes (but "Set variable": fills a list) only for single
+                // values
+                const bool isList = graph.variables[v].size > 1;
+                const bool entry = def.kind == NodeKind::GetEntry || def.kind == NodeKind::SetEntry;
+                if (entry != isList && !(isList && def.kind == NodeKind::SetVariable)) continue;
+                probe.param = graph.variables[v].name;
+            }
             int pin = -1;
             if (suggestFrom_.exec) {
                 if (suggestFrom_.output ? nodeHasExecIn(def.kind) : !nodeExecOutputs(def.kind).empty()) pin = 0;

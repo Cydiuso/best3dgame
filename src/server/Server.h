@@ -241,6 +241,8 @@ private:
     void        sendObjects();
     int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
     void        handleUseObject(Client& client, int object);
+    // A button of the HUD rune (number of its name among hudButtonNames) -> event "Player pressed a button"
+    void        handleHudButton(Client& client, int button, int number);
     void        mergeBoxes();                       // boxes_ = structures in the grid + blocks of the map + live blocks; furniture_
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object

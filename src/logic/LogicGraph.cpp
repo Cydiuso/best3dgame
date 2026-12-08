@@ -42,6 +42,7 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
     if (def->kind == NodeKind::SetVariable) return {{"value", trKey("Value"), type}};
+    if (def->kind == NodeKind::SetEntry) return {def->in[0], {"value", trKey("Value"), type}};
     if (def->kind == NodeKind::ChangeVariable) return {{"by", trKey("By"), PinType::Number, 1}};
     return def->in;
 }
@@ -49,7 +50,7 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
 std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
-    if (def->kind == NodeKind::GetVariable) {
+    if (def->kind == NodeKind::GetVariable || def->kind == NodeKind::GetEntry) {
         const LogicVariable* var = variable(node.param);
         return {{"value", trKey("Value"), var ? var->type : PinType::Number}};
     }
@@ -198,6 +199,7 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
     for (const LogicVariable& v : variables) {
         out += std::format("variable {} {} {}", quoteText(v.name), v.type == PinType::Bool ? "bool" : "number",
                            numberText(v.value));
+        if (v.size > 1) out += std::format(" list={}", v.size);
         if (v.saved) out += " saved";
         if (v.show != LogicVariable::Show::None) out += std::format(" show={}", showName(v.show));
         out += "\n";
@@ -245,7 +247,10 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         v.name = w[1];
         v.type = w[2] == "bool" ? PinType::Bool : PinType::Number;
         for (size_t i = 4; i < w.size(); ++i) {
+            double entries = 0;
             if (w[i] == "saved") v.saved = true;
+            else if (w[i].starts_with("list=") && parseNumberText(std::string_view(w[i]).substr(5), entries))
+                v.size = (int)std::clamp(entries, 1.0, (double)kMaxListEntries);
             else if (w[i] == "show=hud" || w[i] == "show=round" || w[i] == "show=rounds") v.show = LogicVariable::Show::Hud;
         }
         variables.push_back(std::move(v));

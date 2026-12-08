@@ -241,10 +241,13 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                                a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
                                a.kind == InventoryAction::Kind::RemoveStructure ||
-                               a.kind == InventoryAction::Kind::LieDown) {
+                               a.kind == InventoryAction::Kind::LieDown || a.kind == InventoryAction::Kind::UseObject) {
                         w.u16(a.tree);
                     } else if (a.kind == InventoryAction::Kind::Craft) {
                         w.u8(a.to);
+                    } else if (a.kind == InventoryAction::Kind::HudButton) { // which button, its number
+                        w.u8(a.target);
+                        w.u16((uint16_t)a.posX);
                     } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
@@ -330,10 +333,14 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.to = r.u8();
             } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
                        a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
-                       a.kind == InventoryAction::Kind::RemoveStructure || a.kind == InventoryAction::Kind::LieDown) {
+                       a.kind == InventoryAction::Kind::RemoveStructure || a.kind == InventoryAction::Kind::LieDown ||
+                       a.kind == InventoryAction::Kind::UseObject) {
                 a.tree = r.u16();
             } else if (a.kind == InventoryAction::Kind::Craft) {
                 a.to = r.u8();
+            } else if (a.kind == InventoryAction::Kind::HudButton) {
+                a.target = r.u8();
+                a.posX = (int16_t)r.u16();
             } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();

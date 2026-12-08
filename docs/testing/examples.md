@@ -1,7 +1,7 @@
 # Testing the built-in examples
 
 The example projects "Sprunglauf" (jump and run), "Runen" (runes beyond the rules – use it for tests of runes and the
-editor) and "Rennen" (racing). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
+editor), "Rennen" (racing) and "TicTacToe" (a game in 2D). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
 recipes in [projects.md](projects.md).
 
 ```sh
@@ -133,4 +133,26 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 # Bridge (the first pass goes over the second at the crossing): the computer players cross it at y up to 6.5 (`bots`);
 # shoving: the server ends with "Vehicles: N shoves between vehicles"; `--collision` draws the outline every vehicle
 # collides with, as a box around its body (it must sit on the model – also at speed, see RemotePlayers)
+```
+
+A game in 2D (fifth built-in example "TicTacToe", assets/projects/tictactoe; `new-project NAME tictactoe`): the camera
+"Brett" has the view "Only the HUD (2D)" (`view screen`: no world is built or drawn – the frame is a cleared image and
+the HUD, GPU ~0.2 ms), the HUD rune "Hud" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
+1..9 and a button "Neu", the rune GameMode decides: the first player gets the value "Zeichen" 1 (X), the second 2 (O),
+the others 0 (they watch); alone one sets both. The board is the list variable "Brett" (nine entries, in the API and the
+save file "Brett[1]".."Brett[9]"), "Zug" who moves, "Sieger" 0 running / 1 X / 2 O / 3 draw. The runes are written by
+`python tools/tictactoe_rules.py` (rebuild afterwards). In a test run the API `button
+PLAYER_ID NAME NUMBER` is the click (without a name it lists the buttons of the HUD rune) - it calls the rules directly;
+the `--ui` step `click-at X Y` clicks a pixel of the window and so also tests the way over the network (at 1280 x 720
+the middle cell is at 640 343, its neighbours 77 pixels apart). The HUD fits the smallest
+layout of the interface (960 x 540 units: cells of 100 units). In the editor the tab Scene of such a project is "Screen":
+the HUD rune drawn with the start values, no list of scenes (`new-project T tictactoe` and a screenshot show it); the
+script step `play` plays it without an open scene.
+```sh
+$B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp
+$B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &
+$B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp/ttt.bmp &   # X (and a second: O)
+# B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the
+# top row), logic (variables "Brett[1]".., "Sieger" 1), value 0 ("Zeichen", "Siege"), button 0 Neu (next round: O begins)
+# Two clients: button 1 Feld 5 while X is to move does nothing; a full board without a line: "Sieger" 3
 ```

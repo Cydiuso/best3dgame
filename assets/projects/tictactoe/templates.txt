@@ -1,0 +1,1 @@
+# best3dgame templates of the example "TicTacToe": none - the board is a variable of the rules, the picture the HUD

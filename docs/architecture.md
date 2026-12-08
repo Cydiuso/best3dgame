@@ -134,6 +134,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                bytecode when loading (like Blueprints: graph -> instructions -> bytecode; constants folded, math nodes
                before the action when needed, branches as jumps, loops and sequences as calls), LogicVm runs it per
                event (at most kLogicBudget instructions).
+               Lists: a variable with more than one entry (LogicVariable::size, file "variable NAME number 0 list=9",
+               at most kMaxListEntries; editor: "Entries") occupies that many registers in a row; the nodes "Entry of a
+               list" / "Set entry of a list" (NodeKind::GetEntry/SetEntry -> LogicOp::Entry/SetEntry with the first
+               register and the count as operands, index from 1, outside the list 0 / nothing) read and write one,
+               "Set variable" fills all. Outside the rules every entry is a value of its own named NAME[INDEX]
+               (entryName, LogicVm::forEachValue, LogicProgram::value): saving, the values for a HUD (HudMsg), the
+               API `logic`/`variable`, watching from the editor. A character rune has no lists (PlayerState::memory).
                Performance: the rules of a match only run on an event and only on the server (ServerLogic.cpp) – never
                per frame; what runs per tick over many things (AI, pathfinding, combat) stays C++ and is triggered by
                the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/LogicEvent +
@@ -324,8 +331,13 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
                PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
                options of the game: game/Bindings) and a graph; CameraStyle = first person, third person, from the side with
-               distance, height, lead, view angle and a graph; HudStyle = the HUD rune of the project (graph, built-in
-               HUD on/off); PlayStyles = the table of a match, text for the content.
+               distance, height, lead, view angle and a graph, or "Only the HUD (2D)" (CameraView::Screen: no picture
+               of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
+               clears the image and draws the overlay, FrameData::screenOnly; the figure stays unseen in the world);
+               HudStyle = the HUD rune of the project (graph, built-in HUD on/off, "pointer": the mouse is a visible
+               pointer while playing instead of turning the view – Window::setMousePointer, Input::isPointer, its clicks
+               then belong to the buttons of the HUD, not to blows or building); PlayStyles = the table of a match,
+               text for the content.
                CharacterGraph (CharacterGraphs, a MoveScript: simulatePlayer calls MoveObstacles::script at the start
                of every step – events "Every step" and "Action pressed", nodes read keys, movement, stamina and tune
                the step (StepTuning: speed, jump, gravity, jump now) or push. Server and prediction run the same
@@ -461,7 +473,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                HudGraph (the graph of the HUD rune per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
                numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{key NAME}" = what the player presses for
-               the action NAME of their character, Bindings::actionLabel); values of the rules by name from HudMsg; HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap)
+               the action NAME of their character, Bindings::actionLabel); values of the rules by name from HudMsg, an
+               entry of a list by "Entry of a list of the match" (NAME[INDEX]); HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
+               buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
+               (number of its name among hudButtonNames – the same list on client and server, from the graph in the
+               content – and the number of the button) that Game::drawHud sends as InventoryAction::Kind::HudButton;
+               the server fires "Player pressed a button" (Server::handleHudButton, API `button`))
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;
@@ -775,7 +792,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               list is shown – except in a game in 2D (screenProject: camera CameraView::Screen, no map), where the tab
+               is "Screen" and shows drawScreenPage (EditorProjects.cpp): the HUD rune in a 16:9 picture of the game
+               window, run by a HudGraph of its own with the start values of the variables shown for the HUD), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
                pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –; several nodes at once
                (EditorLogicSelect.cpp: logicSelected_ = the one the inspector shows, logicAlso_ the others – Shift or
@@ -890,7 +909,8 @@ src/effects/   TorchFire (flame, sparks and point light of a torch from position
                purely visual, client-side
 src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settings, RendererFrame.cpp flow of a frame,
                RendererLight.cpp FrameLight, RendererViews.cpp shadow maps/probe/mirror, RendererScreenshot.cpp;
-               shared helpers RendererDetail.h), Camera, Frustum, SceneConstants, *Data,
+               shared helpers RendererDetail.h; a frame without a scene for a game in 2D: FrameData::screenOnly ->
+               recordScreenOnly, the cleared swapchain image and the overlay, nothing else), Camera, Frustum, SceneConstants, *Data,
                ColorGrading (color table 32³: built in from sliders or textures/grading.* next to the program)
                Depth is reversed (reversed Z: 1 = near, 0 = far, depth test "greater"; perspectiveVk, viewDepth() in
                the shaders), view distance 20 km; shadow maps keep the normal depth

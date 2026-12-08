@@ -250,7 +250,8 @@ set(COMMON_SOURCES
 set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
-# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, German
+# Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, "Runen",
+# "Rennen", "TicTacToe", German
 set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
@@ -286,6 +287,11 @@ set(EMBED_FILES
   "projects/rennen/runes/Verfolger.rune|rennen-verfolger.rune"
   "projects/rennen/runes/Hud.rune|rennen-hud.rune"
   "scenes/rennen/scene.txt|rennen-scene.txt"
+  "projects/tictactoe/project.txt|tictactoe-project.txt"
+  "projects/tictactoe/templates.txt|tictactoe-templates.txt"
+  "projects/tictactoe/runes/GameMode.rune|tictactoe-gamemode.rune"
+  "projects/tictactoe/runes/Hud.rune|tictactoe-hud.rune"
+  "projects/tictactoe/runes/Brett.rune|tictactoe-brett.rune"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")

@@ -153,8 +153,13 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     gpuMarkCount_[frameIndex_] = 0;
     if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
     gpuMark(cmd, "start");
+    if (frame.screenOnly) { // a game in 2D: only the HUD on a cleared image
+        recordScreenOnly(cmd, imageIndex, frame);
+        gpuMark(cmd, "HUD");
+        finishCommands(cmd, imageIndex);
+        return;
+    }
 
-    VkImage image = swapchain_.image(imageIndex);
     const VkExtent2D extent = sceneExtent_; // targets of the scene (setSceneRect)
     // Studio: no clouds (also no cloud shadow on the figure), clearing with the background color
     const bool studio = frame.studioBackground.has_value();
@@ -389,7 +394,11 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     recordPostAndHud(cmd, imageIndex, frame);
     gpuMark(cmd, "post+HUD");
+    finishCommands(cmd, imageIndex);
+}
 
+void Renderer::finishCommands(VkCommandBuffer cmd, uint32_t imageIndex) {
+    VkImage image = swapchain_.image(imageIndex);
     if (!screenshotPath_.empty() && screenshotWindow_ < 0 && !screenshotBuffer_.buffer) {
         screenshotExtent_ = swapchain_.extent();
         recordScreenshotCopy(cmd, image); // likewise ends in PRESENT_SRC
@@ -405,6 +414,40 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
     recordOverlayWindows(cmd); // the interface of further windows (their own images)
     VK_CHECK(vkEndCommandBuffer(cmd));
+}
+
+void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {
+    const VkExtent2D extent = swapchain_.extent();
+    imageBarrier(cmd, swapchain_.image(imageIndex), {
+        .from = VK_IMAGE_LAYOUT_UNDEFINED,
+        .to = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .srcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .srcAccess = 0,
+        .dstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        .dstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+    });
+    const VkRenderingAttachmentInfo color{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = swapchain_.view(imageIndex),
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {{0.0035f, 0.0028f, 0.0021f, 1.0f}}}, // 0x0B0907 in sRGB, like the panels
+    };
+    const VkRenderingInfo info{
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {.extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+    };
+    vkCmdBeginRendering(cmd, &info);
+    const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
+    const VkRect2D scissor{.extent = extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    if (frame.overlay) hud_.record(ctx_, cmd, frameIndex_, extent, *frame.overlay);
+    vkCmdEndRendering(cmd);
 }
 
 void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const FrameData& frame) {

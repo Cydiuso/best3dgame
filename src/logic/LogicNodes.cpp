@@ -151,7 +151,8 @@ std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     static const char* const kLoop[] = {trKey("Loop"), trKey("Done")};
     switch (kind) {
     case NodeKind::Pure:
-    case NodeKind::GetVariable: return std::span<const char* const>(kNone, 0);
+    case NodeKind::GetVariable:
+    case NodeKind::GetEntry: return std::span<const char* const>(kNone, 0);
     case NodeKind::Branch: return kBranch;
     case NodeKind::Sequence: return kSequence;
     case NodeKind::ForEachPlayer:
@@ -167,7 +168,8 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     static const char* const kLoop[] = {"loop", "done"};
     switch (kind) {
     case NodeKind::Pure:
-    case NodeKind::GetVariable: return std::span<const char* const>(kOne, 0);
+    case NodeKind::GetVariable:
+    case NodeKind::GetEntry: return std::span<const char* const>(kOne, 0);
     case NodeKind::Branch: return kBranch;
     case NodeKind::Sequence: return kSequence;
     case NodeKind::ForEachPlayer:
@@ -285,6 +287,12 @@ std::vector<NodeDef> buildCatalog() {
         flow("variable.set", "Set variable", "Variables", K::SetVariable, {}, {}, "Gives the variable a value."),
         flow("variable.change", "Change variable", "Variables", K::ChangeVariable, {}, {},
              "Adds an amount to the variable (negative: subtracts)."),
+        flow("list.get", "Entry of a list", "Variables", K::GetEntry, {{"index", "Index", T::Number, 1}}, {},
+             "An entry of a variable with several entries (a list: \"Entries\" more than 1), counted from 1. Outside "
+             "the list: 0. E.g. the fields of a board."),
+        flow("list.set", "Set entry of a list", "Variables", K::SetEntry, {{"index", "Index", T::Number, 1}}, {},
+             "Gives one entry of the list a value (counted from 1; outside the list nothing happens). \"Set variable\" "
+             "gives every entry of a list the same value."),
 
         // ----------------------------------------------------------------------------------------------- Match
         action("match.set_phase", "Change phase", "Match", LogicFn::SetPhase,
@@ -476,6 +484,10 @@ std::vector<NodeDef> buildCatalog() {
               {{"player", "Player", T::Player}},
               "A player confirmed the choice at the start of their character (a figure of the jump and run, the car or "
               "a kart) - also when they change it later with C. E.g. start a countdown once everyone has chosen."),
+        event("event.button_pressed", "Player pressed a button", LogicEvent::ButtonPressed, {{"name", "Name", T::Text}},
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"number", "Number", T::Number}},
+              "A player clicked a button the HUD rune draws (node \"Draw button\"; name empty = any). The number is "
+              "the one of the button, e.g. the field of a board. Check here whether the player may do it."),
 
         // ------------------------------------------------------------------------------------ Events: behavior of enemies
         event("event.enemy_spawned", "Enemy appears", LogicEvent::EnemySpawned, {{"template", "Template", T::Template}},
@@ -855,6 +867,19 @@ std::vector<NodeDef> buildCatalog() {
                {{"x", "x", T::Number, 8}, {"y", "y", T::Number, 8}, {"width", "Width", T::Number, 200}, {"height", "Height", T::Number, 60},
                 {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6}},
                {}, "A filled rectangle as the ground for texts and bars. Draw it first."),
+        value("hud.entry", "Entry of a list of the match", "HUD", LogicFn::HudEntry,
+              {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
+              "An entry of a list of the rules (a variable with several entries) that is shown \"for a HUD rune\", "
+              "counted from 1."),
+        action("hud.button", "Draw button", "HUD", LogicFn::HudButton,
+               {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
+                {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
+                {"height", "Height", T::Number, 40}, {"anchor", "Anchor", T::Number, 5},
+                {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1}},
+               {{"hovered", "Mouse over it", T::Bool}},
+               "A box with a text that the player can click (the HUD rune needs \"Mouse pointer\"): the rules get the "
+               "event \"Player pressed a button\" with its name and number. {} in the text is replaced by the number. "
+               "Anchor like the number pad (5 = center)."),
     };
 }
 

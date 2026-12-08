@@ -247,13 +247,21 @@ private:
     void closeProject();                         // back to the project selection
     void createProject();
     void drawScenesPage(float x0, float y0, float x1, float y1);
+    // A game in 2D (the camera of the project shows only the HUD, CameraView::Screen, and there is no map) has no scene
+    // to edit: the workspace Scene shows its screen instead – the HUD rune drawn as the player sees it, with the start
+    // values of the match (drawScreenPage, EditorProjects.cpp)
+    bool screenProject() const;
+    void drawScreenPage(float x0, float y0, float x1, float y1);
+    HudGraph                  screenHud_;     // the HUD rune of that page, compiled when screenKey_ changes
+    Overlay                   screenOverlay_; // what it draws, moved into the page
+    std::string               screenKey_;     // project, rune and projectRevision_ it was compiled for
     Page                      page_ = Page::Projects;
     std::vector<ProjectEntry> projectList_;
     int                       projectSelected_ = 0;
     float                     projectScroll_ = 0, sceneListScroll_ = 0;
     std::string               newProjectName_;
     // What a new project starts from: 0 = empty (Project::empty – nothing of the built-in game), then copies of the
-    // examples: 1 = defense, 2 = jump and run, 3 = runes, 4 = race
+    // examples: 1 = defense, 2 = jump and run, 3 = runes, 4 = race, 5 = tic tac toe
     int                       newProjectBase_ = 0;
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes

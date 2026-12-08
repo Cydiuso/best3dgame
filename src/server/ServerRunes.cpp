@@ -194,6 +194,12 @@ void Server::handleUseObject(Client& client, int object) {
     fireObjectLogic(LogicEvent::ObjectUsed, object, {(double)(&client - clients_.data()), logicTextOf(o.name)});
 }
 
+void Server::handleHudButton(Client& client, int button, int number) {
+    const std::vector<std::string> names = hudButtonNames(styles_.hud.graph); // (a few nodes: only on a click)
+    if (button < 0 || (size_t)button >= names.size()) return;
+    fireLogic(LogicEvent::ButtonPressed, {(double)(&client - clients_.data()), logicTextOf(names[(size_t)button]), (double)number});
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Projectiles
 // ---------------------------------------------------------------------------------------------------------------------
@@ -339,10 +345,11 @@ void Server::sendHud(Client& c, double now) {
     HudMsg msg;
     for (const auto& [name, value] : c.values)
         if (msg.values.size() < (size_t)kMaxHudValues) msg.values.push_back({name, (float)value});
-    for (const LogicVm& vm : logics_)
-        for (const LogicProgram::Variable& v : vm.program().variables)
+    for (const LogicVm& vm : logics_) // (a list: one value per entry, NAME[1], NAME[2], ...)
+        vm.forEachValue([&](const LogicProgram::Variable& v, int, const std::string& name, double value) {
             if (v.show == LogicVariable::Show::Hud && msg.values.size() < (size_t)kMaxHudValues)
-                msg.values.push_back({v.name.substr(0, kMaxHudNameBytes), (float)vm.value(v)});
+                msg.values.push_back({name.substr(0, kMaxHudNameBytes), (float)value});
+        });
     if (!msg.values.empty()) send(c, msg);
 }
 
