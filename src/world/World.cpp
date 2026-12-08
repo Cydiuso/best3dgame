@@ -16,13 +16,20 @@ std::vector<Occluder> crownsOf(std::span<const Tree> trees) {
     for (const Tree& t : trees) occluders.push_back({t.x, t.z, t.crownRadius});
     return occluders;
 }
+
+// The ground of a world without a landscape (WorldSettings::empty): the smallest flat height grid
+std::shared_ptr<const HeightGrid> flatGround() {
+    auto grid = std::make_shared<HeightGrid>();
+    grid->reset(32.0f, 0.0f);
+    return grid;
+}
 } // namespace
 
 World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
     : seed_(seed),
       settings_(settings),
-      terrain_(seed, settings),
-      trees_(testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed, settings.trees)),
+      terrain_(settings.empty ? Terrain(seed, flatGround()) : Terrain(seed, settings)),
+      trees_(settings.empty ? std::vector<Tree>{} : testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed, settings.trees)),
       occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_)) {
     fitTrunks();
     buildTreeGrid();

@@ -41,7 +41,7 @@ Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
 }
 
 Terrain::Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid)
-    : seed_(seed), custom_(std::move(grid)), heightmap_(seed, 0.0f, 0) {
+    : seed_(seed), custom_(std::move(grid)), heightmap_(seed, 0.0f, 0, true) { // (the grid has the heights)
     // No pond: far out and deep down (all queries about it come up empty)
     pond_.radius = 0.0f;
     pond_.centerX = pond_.centerZ = 1.0e7f;

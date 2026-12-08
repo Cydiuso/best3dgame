@@ -35,7 +35,7 @@ public:
 
     // Sends all commands and inventory actions not yet acknowledged (older ones as repetition in case packets were
     // lost)
-    void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions, double now);
+    void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<PlayerAction>& actions, double now);
 
     // Send a chat line (the caller repeats it until the server acknowledges it)
     void sendChat(const ChatSendMsg& msg) const {

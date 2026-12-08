@@ -223,6 +223,10 @@ struct Project {
     std::string                areaSetting;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
+    // Whether a match of this project has a world at all. Not when it is a game on the screen: no map, and every
+    // camera of the project (there is at least the default one) shows only the screen rune (CameraView::Screen) -
+    // then no landscape is generated (WorldSettings::empty), the editor shows the screen instead of scenes
+    bool                       hasWorld() const;
     // The number a world has for a setting: what was chosen for it, otherwise its standard (a world from when the
     // engine itself had rounds, difficulty, preparation time and area: the value its level meant, if the setting has
     // exactly the four values of then – whatever its name)

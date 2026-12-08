@@ -933,10 +933,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  stats.instructions += vm.stats().instructions;
                  stats.seconds += vm.stats().seconds;
              }
-             return ok(std::format("\"project\":{},\"map\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
+             return ok(std::format("\"project\":{},\"map\":{},\"landscape\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
                                    "\"phase\":{},\"phases\":[{}],{},\"problems\":[{}],\"settings\":{{{}}},"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
                                    jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
+                                   s.world_.settings().empty ? "false" : "true",
                                    runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),
                                    jsonString(s.project_.mode.phases[(size_t)s.phaseIndex_].name), phases, features,

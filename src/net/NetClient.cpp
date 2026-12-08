@@ -184,12 +184,12 @@ void NetClient::requestContent(double now) {
     }
 }
 
-void NetClient::sendInput(const std::deque<PlayerCommand>& pending, const std::deque<InventoryAction>& actions,
+void NetClient::sendInput(const std::deque<PlayerCommand>& pending, const std::deque<PlayerAction>& actions,
                           double now) {
     if (status_ != Status::Connected || pending.empty()) return;
     InputMsg msg{.clientTimeMs = timeMs(now)};
     size_t first = pending.size() > (size_t)kMaxCommandsPerPacket ? pending.size() - kMaxCommandsPerPacket : 0;
     msg.commands.assign(pending.begin() + (ptrdiff_t)first, pending.end());
-    msg.actions.assign(actions.begin(), actions.begin() + (ptrdiff_t)std::min<size_t>(actions.size(), kMaxInventoryActions));
+    msg.actions.assign(actions.begin(), actions.begin() + (ptrdiff_t)std::min<size_t>(actions.size(), kMaxPlayerActions));
     send(msg);
 }

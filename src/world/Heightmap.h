@@ -32,7 +32,8 @@ public:
 
     // mountainScale: factor on the mountain height (WorldSettings, 1 = default); valleyMountains: level "Berge im Tal"
     // (0 none, 1 hills, 2 single mountains, 3 many mountains)
-    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f, int valleyMountains = 0);
+    // flat: all heights stay 0 and nothing is computed (a map with its own height grid never asks the heightmap)
+    explicit Heightmap(uint32_t seed, float mountainScale = 1.0f, int valleyMountains = 0, bool flat = false);
 
     // Contribution of the map to the terrain height at (x, z) in m (outside the map: edge value)
     float heightAt(float x, float z) const;

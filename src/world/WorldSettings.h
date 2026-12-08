@@ -45,6 +45,10 @@ struct WorldSettings {
     // areaRadius). The project of the world says it (Project::areaOf – a fixed radius or one of its settings); the
     // server puts it here when it builds the world, and the welcome carries it to the clients. Not in world.txt
     uint16_t areaMeters = 250;
+    // No landscape: a flat, bare ground without trees, grass, water and small details - nothing is generated from the
+    // seed. For a project that shows no world (a game on the screen, Project::hasWorld): the server puts it here when
+    // it builds the world and the welcome carries it to the clients, like the area. Not in world.txt
+    bool empty = false;
     // The settings of the project of the world as chosen for it (only what was chosen: a setting that is missing here
     // has the standard of the project). Only the server needs them – they do not travel in the welcome
     std::vector<MatchSetting> match;

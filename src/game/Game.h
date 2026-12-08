@@ -581,7 +581,8 @@ private:
                                                 // gathering spots and the structures come from there
     MeshData               sceneStatic_;        // static things of the scene (stay when the structures change)
     Player                 player_;
-    PlayerInventory        inventory_;
+    PlayerActions          actions_;   // what the player does, sent to the server until acknowledged
+    PlayerInventory        inventory_{actions_};
     CharacterScreen        character_;
     TouchControls          touch_; // phone: stick left, camera right, buttons (hold commands of bindings_)
     // Which key means what (options "Controls", saved with the settings): the game asks it for commands, never
@@ -758,6 +759,7 @@ private:
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
     std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
+    std::vector<uint8_t>     projectScreenOnly_; // per project: 1 = a game on the screen, no world (Project::hasWorld)
     std::vector<std::string> projectMaps_; // per project its map (scene), empty = valley from seed and settings
     // ... and the settings of its worlds (logic/Project.h ProjectSetting); for the project chosen on the page the
     // option chosen per setting (another project: its standards)

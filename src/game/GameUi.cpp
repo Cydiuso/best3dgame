@@ -856,6 +856,7 @@ void Game::drawNewWorldMenu() {
     // ProjectSetting: the rules of the match read what is chosen here)
     cy = sectionTitle(o, x, cy, tr("Game"), s);
     std::string map; // if the project brings a map (scene from the editor), the landscape comes from there
+    bool screenOnly = false; // the project is a game on the screen: no landscape, weather or time of day to choose
     // The settings of the project if they do not fit into this section (three rows: six places): then the lower part
     // of the page shows them instead of landscape, weather and time, and a button here switches between the two
     const std::vector<ProjectSetting>* lowerSettings = nullptr;
@@ -867,6 +868,7 @@ void Game::drawNewWorldMenu() {
         const std::vector<ProjectSetting>& own =
             n.isMatch() && (size_t)at < projectSettings_.size() ? projectSettings_[(size_t)at] : kNone;
         if (n.isMatch() && (size_t)at < projectMaps_.size()) map = projectMaps_[(size_t)at];
+        screenOnly = n.isMatch() && (size_t)at < projectScreenOnly_.size() && projectScreenOnly_[(size_t)at] != 0;
         if (n.isMatch() && newWorldOptionsOf_ != projectChoices_[(size_t)at]) { // another project: its standards
             newWorldOptionsOf_ = projectChoices_[(size_t)at];
             newWorldMatchPage_ = false;
@@ -924,6 +926,8 @@ void Game::drawNewWorldMenu() {
                                      sy, colW, bh, option, count, valueW);
             option = std::clamp(option + d, 0, count - 1);
         }
+    } else if (screenOnly) {
+        o.text(x, cy, fitText(tr("This project is a game on the screen: it has no landscape."), w, s), UiColor::kTextDim, s);
     } else {
     cy = sectionTitle(o, x, cy, map.empty() ? tr("Landscape, weather and time") : tr("Weather and time"), s);
     const Setting settings[] = {
@@ -1210,7 +1214,7 @@ void Game::drawDebugPanel() {
         setWind(weatherRuns ? windStrength(clock_, serverTime, worldSeed_) : -1.0f);
     }
     if (npcs) toggleNpcs();
-    if (matchCommand > 0) inventory_.debugMatch((uint8_t)matchCommand);
+    if (matchCommand > 0) actions_.debugMatch((uint8_t)matchCommand);
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
@@ -1296,7 +1300,7 @@ void Game::drawCrafting(float s) {
             ix += Overlay::textWidth(part, s * 0.85f) + 4 * s;
         }
         if (ui_.button(ok ? tr("Craft") : "–", x + w - m - buttonW, cy + (rowH - 26 * s) * 0.5f, buttonW, 26 * s) && ok)
-            inventory_.craftRecipe((uint8_t)i);
+            actions_.craftRecipe((uint8_t)i);
         cy += rowH + gap;
     }
     ui_.end();
@@ -1521,7 +1525,7 @@ void Game::drawHud(const Camera& camera) {
                         .clicked = pointer && input.wasMouseClicked()},
                        o);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
-        for (const HudGraph::Press& press : hudGraph_.takePresses()) inventory_.pressHudButton(press.button, press.number);
+        for (const HudGraph::Press& press : hudGraph_.takePresses()) actions_.pressButton(press.button, press.number);
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
@@ -1620,7 +1624,7 @@ void Game::drawChopTarget(float s) {
     const Tree& t = world_->trees()[(size_t)target];
     const Race race = player_.race();
     const int toughness = treeToughness(t);
-    const int pending = mode_ == Mode::Online ? inventory_.pendingChops(target) * raceDef(race).chopPower : 0;
+    const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * raceDef(race).chopPower : 0;
     const int damage = std::min(toughness, forest_.damage(target) + pending);
     const int left = hitsLeft(t, damage, race);
     const float y = cy + 22 * s, w = 110 * s, h = 6 * s;

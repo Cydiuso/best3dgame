@@ -200,7 +200,7 @@ When hosted the server runs in a second thread: server code must not share globa
   8172–8191 available). Dual-stack socket: IPv6 and IPv4, IPv4 internally as `::ffff:a.b.c.d`.
 - The client sends commands (`PlayerCommand`, 60/s) including all unconfirmed ones; the server simulates with the
   **same** `simulatePlayer()` and sends snapshots. The client reconciles and simulates open commands anew.
-- Actions (move an item, axe blow) run as `InventoryAction` with a sequence number, are repeated until confirmed; the
+- Actions (move an item, axe blow, a click on a button) run as `PlayerAction` with a sequence number, are repeated until confirmed; the
   server sends the complete state back. No reliability layer.
 - Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.

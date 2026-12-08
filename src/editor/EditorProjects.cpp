@@ -638,11 +638,7 @@ void Editor::closeScene() {
 // which such a game does not need. The rune runs here as in the game, with the start values of the variables the rules
 // show "for a HUD rune"; the values of the own player (node "Set value of the player") are not there yet.
 // ---------------------------------------------------------------------------------------------------------------------
-bool Editor::screenProject() const {
-    if (!project_.map.empty()) return false;
-    const Rune* camera = project_.findRune(project_.cameraRune);
-    return camera && camera->kind == RuneKind::Camera && camera->camera.view == CameraView::Screen;
-}
+bool Editor::screenProject() const { return !project_.hasWorld(); }
 
 void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const float S = s();

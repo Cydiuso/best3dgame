@@ -114,8 +114,9 @@ float cubic(float p0, float p1, float p2, float p3, float t) { // Catmull-Rom
 
 } // namespace
 
-Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains)
+Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bool flat)
     : seed_(seed), mountainScale_(mountainScale), values_((size_t)kCells * kCells) {
+    if (flat) return; // (all heights 0: nothing to compute - that saves most of the time a map takes to load)
     // Mountains in the valley: massifs (large mountains) and knolls, outside the core (start, camps) and before the
     // valley rim.
     // Level 1 only knolls, 2 plus single mountains, 3 many and higher ones

@@ -20,7 +20,7 @@ struct Inventory;
 // "Signal arrives". The built-in HUD of the game is drawn too unless the rune turns it off.
 //
 // Buttons (node "Draw button") are boxes the player clicks with the mouse pointer (HudStyle::pointer): the game sends
-// the click to the server (InventoryAction::Kind::HudButton), where the rules get the event "Player pressed a button".
+// the click to the server (PlayerAction::Kind::Button), where the rules get the event "Player pressed a button".
 //
 // Positions count in the units of the interface from an anchor into the screen (anchor as on the number pad: 7 = top
 // left, 5 = center, 3 = bottom right), so a HUD fits every window size and interface scale.

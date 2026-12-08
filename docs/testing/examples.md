@@ -136,8 +136,9 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 ```
 
 A game in 2D (fifth built-in example "TicTacToe", assets/projects/tictactoe; `new-project NAME tictactoe`): the camera
-"Brett" has the view "Only the HUD (2D)" (`view screen`: no world is built or drawn – the frame is a cleared image and
-the HUD, GPU ~0.2 ms), the HUD rune "Hud" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
+"Brett" has the view "Only the HUD (2D)" (`view screen`: no world is drawn – the frame is a cleared image and
+the HUD, GPU ~0.2 ms – and, as no camera of the project shows a world and it has no map, none is generated either:
+the log says "0 trees", the API `logic` says `"landscape":false`, "New world" offers no landscape for it), the HUD rune "Hud" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
 1..9 and a button "Neu", the rune GameMode decides: the first player gets the value "Zeichen" 1 (X), the second 2 (O),
 the others 0 (they watch); alone one sets both. The board is the list variable "Brett" (nine entries, in the API and the
 save file "Brett[1]".."Brett[9]"), "Zug" who moves, "Sieger" 0 running / 1 X / 2 O / 3 draw. The runes are written by

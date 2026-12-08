@@ -1355,6 +1355,13 @@ int Project::areaOf(const std::vector<MatchSetting>& chosen) const {
     return (int)std::clamp(meters, (double)WorldSettings::kMinArea, (double)WorldSettings::kMaxArea);
 }
 
+bool Project::hasWorld() const {
+    if (!map.empty()) return true;
+    const Rune* standard = findRune(cameraRune);
+    if (!standard || standard->kind != RuneKind::Camera) return true; // (the built-in camera looks into the world)
+    return std::ranges::any_of(runes, [](const Rune& r) { return r.kind == RuneKind::Camera && r.camera.view != CameraView::Screen; });
+}
+
 double ProjectSetting::standardValue() const {
     return options.empty() ? 0.0 : options[(size_t)std::clamp(standard, 0, (int)options.size() - 1)].value;
 }

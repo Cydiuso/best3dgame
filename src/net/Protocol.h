@@ -43,13 +43,13 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 61; // 61: buttons of a HUD rune (action HudButton: button and number), the action UseObject carries its object (was lost), lists among the variables shown for a HUD (values NAME[INDEX]); 60: the welcome names the radius of the player area in m (the project says it) instead of a level; 59: the steering of a vehicle moves to the keys over time (PlayerState::steer, rules steer_in/steer_out); 58: the welcome has no rounds, difficulty and preparation time any more (they are settings of a project, only the server knows them); 57: items, recipes and gathering spots are templates of the project (item numbers = places among its item templates, the pouch has six places, templates of the base types item, recipe, gather; the content has no line "features" any more); 56: beds and building pieces left the engine – they are structures of templates of the project (StructuresMsg in parts with owner and grid spot; no BuildingsMsg, no beds in MatchMsg; actions PlaceStructure/RemoveStructure instead of PlaceBed/Build/RemovePiece, LieDown names the structure; templates with look, grid, box, cost ...); 55: the nexus left the engine (MatchState without it, no action MoveNexus; new StructuresMsg: the structures of the project, rules/Structure.h); 54: rounds and the "ready" vote left the engine (MatchState without round, rounds, ready, voters; no action Vote; no event "All players are ready" – they are runes of a project now); 53: building blocks of the built-in game per project (content: line "features" – nexus, beds, vote, gathering, building, crafting, rounds; a match without one has none of it); 52: karts (figures kFigureKart + driver, own body and handling: vehicleRules), figure choice of vehicles; 51: vehicles collide with the outline of their body (rule body_length) instead of a circle; 50: powers of vehicles (boost, spin, hold) and roads with smooth heights change the movement; 49: loose objects with physics (PropsMsg); 48: runes for characters (PlayerCommand::actions, PlayerState::memory, ::actionsHeld), live objects (ObjectsMsg, action UseObject), projectiles (ProjectilesMsg), values for a HUD rune (HudMsg), sounds as signals; 47: signals of the rules to the camera graph of a client (SignalMsg), camera graphs in the content; 46: characters and cameras from runes (content: play styles; PlayerState::character, ::camera); 45: shapes in the scene of the content (assets "shape.*", lines "shape" and "ghost": collision of the players); 44: volumes in the scene of the content (asset "volume", line "box"); 43: texts of the server for the players are English packed texts the client translates (core/Text.h: reject and disconnect reasons, system lines in the chat); 42: English file formats in the content (scene, templates, play rules), keys of race and faction; 41: figure choice in side view (action ChooseFigure, PlayerState::figure); 40: play style side view (PlayerState: airTicks, jumpBuffer, sideFlags, powers; content with play style; MatchState::pickupsTaken); 39: content with model files, look of the enemies in the templates (colors, size, model); 38: content from the server (welcome: size and checksum; ContentRequest, Content – map and templates of the project); 37: project of the world in the welcome (game mode as a graph, enemy templates); 36: rivers follow a coarse route around mountains (different terrain); 35: trees fell trees (Fall::hang: trunk hangs on a tree); 34: firewood billets with physics (poses in LogsMsg, 10 per tree: crown breaks apart), crooked trunks; 33: physics of felled trunks (LogsMsg, billets with origin in ForestMsg); 32: lying in bed (action LieDown = 21, PlayerState::lying); 31: firewood billets (ForestMsg::billets, action PickBillet); 30: an enemy's blow missed (MonsterView::missed); 29: chat (ChatSend, Chat); 28: material bag in the inventory (InventoryMsg); 27: building system (BuildingsMsg, actions Build/RemovePiece); 26: resources and crafting (ResourcesMsg, actions Gather/Mine/Craft, new tools); 25: beds, moving the nexus (actions with position, beds in MatchMsg); 24: defense (welcome: game mode; MatchMsg, MonstersMsg, actions Vote/HitMonster); 23: springs (spring pool, rock spring, mountain lake, waterfall); 22: rivers on slopes (fall line, pools and steps); 21: rivers flow into nearby lakes (different terrain); 20: flying (kButtonFly, kButtonDown in the command); 19: lakes, rivers, mountains in the valley (welcome); 18: day/night length in minutes (u16); 17: world settings (welcome: mountains, water, forest, ...; clock: weather type, day/night length); 16: new mountain shapes (heightmap: collision far out differs); 15: item torch (ID 28); before that 14: wind strength and cloud offset in the clock (snapshot), DebugWind
+constexpr uint16_t kProtocolVersion = 62; // 62: the welcome says that the world has no landscape (WorldSettings::empty: a game on the screen), the action HudButton is named Button; 61: buttons of a HUD rune (action HudButton: button and number), the action UseObject carries its object (was lost), lists among the variables shown for a HUD (values NAME[INDEX]); 60: the welcome names the radius of the player area in m (the project says it) instead of a level; 59: the steering of a vehicle moves to the keys over time (PlayerState::steer, rules steer_in/steer_out); 58: the welcome has no rounds, difficulty and preparation time any more (they are settings of a project, only the server knows them); 57: items, recipes and gathering spots are templates of the project (item numbers = places among its item templates, the pouch has six places, templates of the base types item, recipe, gather; the content has no line "features" any more); 56: beds and building pieces left the engine – they are structures of templates of the project (StructuresMsg in parts with owner and grid spot; no BuildingsMsg, no beds in MatchMsg; actions PlaceStructure/RemoveStructure instead of PlaceBed/Build/RemovePiece, LieDown names the structure; templates with look, grid, box, cost ...); 55: the nexus left the engine (MatchState without it, no action MoveNexus; new StructuresMsg: the structures of the project, rules/Structure.h); 54: rounds and the "ready" vote left the engine (MatchState without round, rounds, ready, voters; no action Vote; no event "All players are ready" – they are runes of a project now); 53: building blocks of the built-in game per project (content: line "features" – nexus, beds, vote, gathering, building, crafting, rounds; a match without one has none of it); 52: karts (figures kFigureKart + driver, own body and handling: vehicleRules), figure choice of vehicles; 51: vehicles collide with the outline of their body (rule body_length) instead of a circle; 50: powers of vehicles (boost, spin, hold) and roads with smooth heights change the movement; 49: loose objects with physics (PropsMsg); 48: runes for characters (PlayerCommand::actions, PlayerState::memory, ::actionsHeld), live objects (ObjectsMsg, action UseObject), projectiles (ProjectilesMsg), values for a HUD rune (HudMsg), sounds as signals; 47: signals of the rules to the camera graph of a client (SignalMsg), camera graphs in the content; 46: characters and cameras from runes (content: play styles; PlayerState::character, ::camera); 45: shapes in the scene of the content (assets "shape.*", lines "shape" and "ghost": collision of the players); 44: volumes in the scene of the content (asset "volume", line "box"); 43: texts of the server for the players are English packed texts the client translates (core/Text.h: reject and disconnect reasons, system lines in the chat); 42: English file formats in the content (scene, templates, play rules), keys of race and faction; 41: figure choice in side view (action ChooseFigure, PlayerState::figure); 40: play style side view (PlayerState: airTicks, jumpBuffer, sideFlags, powers; content with play style; MatchState::pickupsTaken); 39: content with model files, look of the enemies in the templates (colors, size, model); 38: content from the server (welcome: size and checksum; ContentRequest, Content – map and templates of the project); 37: project of the world in the welcome (game mode as a graph, enemy templates); 36: rivers follow a coarse route around mountains (different terrain); 35: trees fell trees (Fall::hang: trunk hangs on a tree); 34: firewood billets with physics (poses in LogsMsg, 10 per tree: crown breaks apart), crooked trunks; 33: physics of felled trunks (LogsMsg, billets with origin in ForestMsg); 32: lying in bed (action LieDown = 21, PlayerState::lying); 31: firewood billets (ForestMsg::billets, action PickBillet); 30: an enemy's blow missed (MonsterView::missed); 29: chat (ChatSend, Chat); 28: material bag in the inventory (InventoryMsg); 27: building system (BuildingsMsg, actions Build/RemovePiece); 26: resources and crafting (ResourcesMsg, actions Gather/Mine/Craft, new tools); 25: beds, moving the nexus (actions with position, beds in MatchMsg); 24: defense (welcome: game mode; MatchMsg, MonstersMsg, actions Vote/HitMonster); 23: springs (spring pool, rock spring, mountain lake, waterfall); 22: rivers on slopes (fall line, pools and steps); 21: rivers flow into nearby lakes (different terrain); 20: flying (kButtonFly, kButtonDown in the command); 19: lakes, rivers, mountains in the valley (welcome); 18: day/night length in minutes (u16); 17: world settings (welcome: mountains, water, forest, ...; clock: weather type, day/night length); 16: new mountain shapes (heightmap: collision far out differs); 15: item torch (ID 28); before that 14: wind strength and cloud offset in the clock (snapshot), DebugWind
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
 constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // server ticks between snapshots (60/2 = 30 Hz)
-constexpr int      kMaxInventoryActions = 8;    // unacknowledged actions per client
+constexpr int      kMaxPlayerActions = 8;    // unacknowledged actions per client
 constexpr int      kMaxForestTrees = 65535;     // tree numbers are uint16
 constexpr int      kForestFelledPerMsg = 340;   // felled trees per ForestMsg (more: spread over several messages)
 constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40, kForestBilletsPerMsg = 40;
@@ -108,43 +108,46 @@ struct ConnectMsg {
     Faction     faction = Faction::Grove; // chosen faction (applies on every join)
 };
 
-// Player action that the server executes reliably and in order:
+// Player action that the server executes reliably and in order (the client repeats it until it is acknowledged,
+// game/PlayerActions.h):
 //   Move: drag an item from slot from to slot to (see moveItem)
-//   Chop: axe blow against tree tree (index into World::trees)
+//   Chop: axe blow against the tree index (index into World::trees)
 //   Attack: blow against the player with ID target
 //   DebugNpcs: debug switch, to = 1 stops all NPCs, 0 lets them continue (applies to all players)
-//   DebugTime: set the time of day, tree = share of the day-night cycle in 1/65535 (applies to all players)
+//   DebugTime: set the time of day, index = share of the day-night cycle in 1/65535 (applies to all players)
 //   DebugMoon: set the moon phase, to = phase in 1/255
 //   DebugClockStop: to = 1 stops time, 0 lets it continue
 //   DebugClouds: fix the cloud cover, to = 0..254 (0 clear .. 254 overcast), 255 = weather changes by itself
 //   DebugCirrus: fix the amount of cirrus clouds, to as with DebugClouds
 //   DebugWind: fix the wind strength, to = 0..254 (0 calm .. 254 storm), 255 = changes with the weather
-//   HitMonster: blow against enemy tree (MonsterView::id)
+//   HitMonster: blow against the enemy index (MonsterView::id)
 //   DebugMatch: debug, to = 1 next phase immediately, 2 defeat all enemies, 3 restart the match, 4 give resources,
 //                 5 wall in the first structure, 6 bring enemies closer, 7 halve own health, 8 ten enemies immediately (tests)
-//   Gather: pick up gathering spot tree by hand (branch, stone); Mine: pickaxe blow against spot tree
-//   PickBillet: pick up billet target of the chopped trunk tree
+//   Gather: pick up the gathering spot index by hand (branch, stone); Mine: pickaxe blow against the spot index
+//   PickBillet: pick up billet target of the chopped trunk index
 //   Craft: craft recipe to (its place among the recipes of the project)
 //   PlaceStructure: place a structure of the template to (one players place, rules/Structure.h) – in the grid at the
 //                   cell or edge posX/posZ with the direction target, free at posX/posZ (dm) facing target (1/256 turn)
-//   RemoveStructure: tear down the structure tree
-//   LieDown: lie down in the structure tree (within reach; getting up via movement, see PlayerState::lying)
+//   RemoveStructure: tear down the structure index
+//   LieDown: lie down in the structure index (within reach; getting up via movement, see PlayerState::lying)
 //   ChooseFigure: side view – play with figure to (rules/SideScroller.h, PlayerState::figure)
-//   UseObject: "use" (E) at the live object tree of the map (scene/LiveObjects.h; the logic decides what happens)
-struct InventoryAction {
+//   UseObject: "use" (E) at the live object index of the map (scene/LiveObjects.h; the logic decides what happens)
+//   Button: a click on a button of the screen rune - target = the number of its name (screenButtonNames), posX = the
+//           number of the button; the rules get the event "Player pressed a button"
+struct PlayerAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
         DebugClouds = 7, DebugCirrus = 8, DebugWind = 9, /* 10: free (once a vote) */ HitMonster = 11, DebugMatch = 12,
         /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
-        HudButton = 24 // a button of the HUD rune: target = number of its name (hudButtonNames), posX = its number
+        Button = 24
     };
     static constexpr uint8_t kLastKind = 24;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
-    uint16_t tree = 0;
+    uint16_t index = 0; // which tree, enemy, spot, structure or object (per kind, see above)
     uint8_t  target = 0;
     int16_t  posX = 0, posZ = 0; // PlaceStructure: cell, or position in dm
 };
@@ -152,7 +155,7 @@ struct InventoryAction {
 struct InputMsg {
     uint32_t                     clientTimeMs = 0; // comes back in the snapshot -> ping
     std::vector<PlayerCommand>   commands;         // oldest first
-    std::vector<InventoryAction> actions;          // unacknowledged inventory actions, oldest first
+    std::vector<PlayerAction> actions;          // unacknowledged actions, oldest first
 };
 
 struct ClientDisconnectMsg {};
@@ -228,7 +231,7 @@ struct ServerDisconnectMsg {
 
 // Complete inventory of the receiving player
 struct InventoryMsg {
-    uint32_t  ackAction = 0; // last processed InventoryAction (rejected ones count too)
+    uint32_t  ackAction = 0; // last processed PlayerAction (rejected ones count too)
     uint32_t  revision = 0;  // counts every change on the server
     uint32_t  grants = 0;    // counts changes that did not come from the player (e.g. wood) – not predictable
     Inventory inventory;

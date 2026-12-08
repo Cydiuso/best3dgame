@@ -53,7 +53,9 @@ World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
     WorldSettings settings = store.settings();
     if (settings.isMatch()) { // how large the player area is, the project says (a map: at most as large as it is)
         std::string note;
-        settings.areaMeters = (uint16_t)Project::forName(store.project(), note).areaOf(settings.match);
+        const Project project = Project::forName(store.project(), note);
+        settings.areaMeters = (uint16_t)project.areaOf(settings.match);
+        settings.empty = !scene && !project.hasWorld(); // a game on the screen: no landscape
     }
     if (scene) return std::move(*scene->makeWorld(settings));
     return World(store.seed(), settings);
@@ -390,7 +392,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
         client.credit -= 1.0f;
     }
 
-    handleInventoryActions(client, msg.actions, now);
+    handlePlayerActions(client, msg.actions, now);
 }
 
 void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& obstacles) {
@@ -407,46 +409,46 @@ void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& 
     applyVehicleHits(otherVehicles_); // a shoved vehicle: its motion changes (and in the list for the next command)
 }
 
-void Server::handleInventoryActions(Client& client, const std::vector<InventoryAction>& actions, double now) {
+void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>& actions, double now) {
     // Strictly in order; skip repetitions of already processed actions
-    for (const InventoryAction& a : actions) {
+    for (const PlayerAction& a : actions) {
         if (a.sequence != client.lastAction + 1) continue;
         client.lastAction = a.sequence;
         client.inventoryDirty = true; // acknowledge even if the action was invalid
 
-        if (a.kind == InventoryAction::Kind::Chop) {
-            handleChop(client, a.tree, now);
+        if (a.kind == PlayerAction::Kind::Chop) {
+            handleChop(client, a.index, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::Attack) {
+        if (a.kind == PlayerAction::Kind::Attack) {
             handleAttack(client, a.target, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::HitMonster) {
-            if (matchMode()) handleHitMonster(client, a.tree, now);
+        if (a.kind == PlayerAction::Kind::HitMonster) {
+            if (matchMode()) handleHitMonster(client, a.index, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugMatch) {
+        if (a.kind == PlayerAction::Kind::DebugMatch) {
             if (matchMode()) handleDebugMatch(client, a.to, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::PickBillet) {
-            handlePickBillet(client, a.tree, a.target);
+        if (a.kind == PlayerAction::Kind::PickBillet) {
+            handlePickBillet(client, a.index, a.target);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::UseObject) {
-            if (matchMode()) handleUseObject(client, a.tree);
+        if (a.kind == PlayerAction::Kind::UseObject) {
+            if (matchMode()) handleUseObject(client, a.index);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::HudButton) {
+        if (a.kind == PlayerAction::Kind::Button) {
             if (matchMode()) handleHudButton(client, a.target, a.posX);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::LieDown) {
-            if (matchMode()) handleLieDown(client, a.tree);
+        if (a.kind == PlayerAction::Kind::LieDown) {
+            if (matchMode()) handleLieDown(client, a.index);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::ChooseFigure) {
+        if (a.kind == PlayerAction::Kind::ChooseFigure) {
             // Only one the character offers (rules/PlayStyle.h figureChoices: a figure of the jump and run, a car or
             // a kart); the figure goes to everyone with the state (snapshot), the race stays
             const std::span<const uint8_t> offered = figureChoices(styles_.character(client.character));
@@ -458,59 +460,59 @@ void Server::handleInventoryActions(Client& client, const std::vector<InventoryA
             }
             continue;
         }
-        if (a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine) {
-            if (matchMode()) handleGather(client, a.tree, a.kind == InventoryAction::Kind::Mine, now);
+        if (a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine) {
+            if (matchMode()) handleGather(client, a.index, a.kind == PlayerAction::Kind::Mine, now);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::PlaceStructure) {
+        if (a.kind == PlayerAction::Kind::PlaceStructure) {
             if (matchMode()) handlePlaceStructure(client, a.to, a.posX, a.posZ, a.target);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::RemoveStructure) {
-            if (matchMode()) handleRemoveStructure(client, a.tree);
+        if (a.kind == PlayerAction::Kind::RemoveStructure) {
+            if (matchMode()) handleRemoveStructure(client, a.index);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::Craft) {
+        if (a.kind == PlayerAction::Kind::Craft) {
             if (matchMode()) handleCraft(client, a.to);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugTime) { // debug menu: time of day, applies to everyone
-            clock_.time = (float)a.tree / 65535.0f * clock_.cycleSeconds();
+        if (a.kind == PlayerAction::Kind::DebugTime) { // debug menu: time of day, applies to everyone
+            clock_.time = (float)a.index / 65535.0f * clock_.cycleSeconds();
             if (clock_.time >= clock_.cycleSeconds()) clock_.time = 0;
             serverLog("{} sets the clock to {}", client.name, clockText(clock_));
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugClockStop) {
+        if (a.kind == PlayerAction::Kind::DebugClockStop) {
             if (clock_.stopped != (a.to != 0)) {
                 clock_.stopped = a.to != 0;
                 serverLog("{} {} the time", client.name, clock_.stopped ? "stopped" : "resumed");
             }
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugClouds) {
+        if (a.kind == PlayerAction::Kind::DebugClouds) {
             clock_.clouds = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
             if (clock_.clouds < 0) serverLog("{} lets the weather change again", client.name);
             else serverLog("{} sets the cloud cover to {:.0f} %", client.name, clock_.clouds * 100.0f);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugCirrus) {
+        if (a.kind == PlayerAction::Kind::DebugCirrus) {
             clock_.cirrus = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
             if (clock_.cirrus < 0) serverLog("{} lets the cirrus clouds change again", client.name);
             else serverLog("{} sets the cirrus clouds to {:.0f} %", client.name, clock_.cirrus * 100.0f);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugWind) {
+        if (a.kind == PlayerAction::Kind::DebugWind) {
             clock_.wind = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
             if (clock_.wind < 0) serverLog("{} lets the wind change with the weather again", client.name);
             else serverLog("{} sets the wind to {:.0f} %", client.name, clock_.wind * 100.0f);
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugMoon) {
+        if (a.kind == PlayerAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
             serverLog("{} sets the moon to {}", client.name, moonPhaseName(clock_.moonPhase));
             continue;
         }
-        if (a.kind == InventoryAction::Kind::DebugNpcs) {
+        if (a.kind == PlayerAction::Kind::DebugNpcs) {
             if (npcsPaused_ != (a.to != 0)) {
                 npcsPaused_ = a.to != 0;
                 playerListDirty_ = true; // all clients show the switch

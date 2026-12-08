@@ -145,7 +145,7 @@ struct HudStyle {
     LogicGraph  graph;
 };
 // The names of the buttons of a HUD graph (nodes "Draw button"), each once, in the order of the nodes: a click goes to
-// the server as the number of its name in this list (InventoryAction::Kind::HudButton) - client and server have the
+// the server as the number of its name in this list (PlayerAction::Kind::Button) - client and server have the
 // same graph from the content, so they count the same
 std::vector<std::string> hudButtonNames(const LogicGraph& graph);
 

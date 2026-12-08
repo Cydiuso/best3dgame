@@ -589,7 +589,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     }, &modelInstances_);
     treeFx_.appendChips(dynamicObjects_);
     treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
-                          [&](int tree, int index) { return inventory_.pendingBillet(tree, index); });
+                          [&](int tree, int index) { return actions_.pendingBillet(tree, index); });
     combatFx_.appendBlood(dynamicObjects_);
     if (showCollision_) {
         std::vector<CollisionFigure> figures; // not the own one: the camera sits inside it
@@ -760,7 +760,7 @@ int Game::end() {
     if (mode_ == Mode::Online) {
         if (isHeadless())
             logInfo("Largest prediction correction: {:.4f} m, inventory mispredictions {}, open {}, ping {} ms",
-                    player_.maxCorrection(), inventory_.mispredictions(), inventory_.pendingActions().size(),
+                    player_.maxCorrection(), inventory_.mispredictions(), actions_.pending().size(),
                     net_.pingMs());
         net_.disconnect();
     }
@@ -1030,7 +1030,7 @@ void Game::updateCharacterChoice() {
         }
     }
     const std::span<const uint8_t> figures = choiceFigures();
-    if (choicePending_ && choice_ < (int)figures.size() && (mode_ != Mode::Online || inventory_.chooseFigure(figures[(size_t)choice_]))) {
+    if (choicePending_ && choice_ < (int)figures.size() && (mode_ != Mode::Online || actions_.chooseFigure(figures[(size_t)choice_]))) {
         choicePending_ = false;
         const uint8_t figure = figures[(size_t)choice_];
         player_.setFigure(figure); // the prediction computes with the new figure right away (the server likewise)
@@ -1332,10 +1332,13 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     renderer_.uploadTrees(trees);
     // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
-    const MeshData props = customMap ? MeshData{} : buildProps(*world_, seed);
+    const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed);
     renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
-    grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)
+    if (worldSettings_.empty) // (a world without a landscape: bare everywhere)
+        grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
+    else
+        grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)
     buildCamps();
     logInfo("{} (seed {}): {} trees ({} models, {} triangles), props {} triangles, terrain up to {:.0f} km, "
             "loaded in {:.0f} ms",
@@ -1419,7 +1422,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     player_.reset(spawn, false);
     // The race belongs to the save state (as online): whoever has been in this world before stays what they were
     player_.setRace(record ? record->race : race_);
-    inventory_.reset(record ? record->inventory : starterInventory(), false);
+    actions_.reset(false);
+    inventory_.reset(record ? record->inventory : starterInventory());
     localEarlierPlay_ = record ? record->playSeconds : 0.0;
     localFirstSeen_ = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     applyEquipOption();
@@ -1536,6 +1540,7 @@ void Game::openNewWorld() {
     projectChoices_.assign(std::begin(kBuiltinProjects), std::end(kBuiltinProjects)); // the built-in examples
     for (const std::string& name : listProjects())
         if (!isBuiltinProject(name)) projectChoices_.push_back(name);
+    projectScreenOnly_.clear();
     projectMaps_.clear(); // if a project brings its own map, the page shows no landscape to choose
     projectSettings_.clear();
     newWorldOptionsOf_ = "\n"; // (no project: the page takes the standards of the one chosen)
@@ -1544,6 +1549,7 @@ void Game::openNewWorld() {
         std::string note;
         Project project = Project::forName(name, note);
         projectMaps_.push_back(project.map);
+        projectScreenOnly_.push_back(project.hasWorld() ? 0 : 1);
         projectSettings_.push_back(std::move(project.settings));
     }
     screen_ = Screen::NewWorld;
@@ -1726,7 +1732,8 @@ void Game::updateNetwork(double now) {
             hasCombatState_ = false;
             hurtAt_ = hitAt_ = -100;
             lastHealth_.clear();
-            inventory_.reset({}, true); // content comes from the server shortly
+            actions_.reset(true);
+            inventory_.reset({}); // content comes from the server shortly
             equipApplied_ = false;
             forest_.reset(world_->trees().size()); // state comes from the server shortly
             treeFx_.clear();
@@ -1793,7 +1800,7 @@ void Game::updateNetwork(double now) {
             for (std::string& e : events) notify(std::move(e));
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
-            const bool known = inventory_.hasServerState();
+            const bool known = actions_.hasServerState();
             // Resources the server has given (what lies in the pouch: wood, stone ...) as a message
             const std::array<ItemId, kPouchSlots> kTracked = items().pouch;
             int before[kPouchSlots];
@@ -1880,7 +1887,7 @@ void Game::updatePlaying(float dt, double now) {
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
     // --time/--moon online: set them at the server like the sliders in the debug menu (once, as soon as connected)
-    if (clockPending_ && mode_ == Mode::Online && inventory_.hasServerState()) {
+    if (clockPending_ && mode_ == Mode::Online && actions_.hasServerState()) {
         clockPending_ = false;
         const WorldClock wanted = clockAtHours(options_.timeHours >= 0 ? options_.timeHours : clock_.hours(),
                                                options_.moonPhase >= 0 ? options_.moonPhase : clock_.moonPhase, clock_);
@@ -1890,7 +1897,7 @@ void Game::updatePlaying(float dt, double now) {
         if (options_.cirrus >= -1) setCirrus(options_.cirrus);
         if (options_.wind >= -1) setWind(options_.wind);
     }
-    if (npcsPending_ >= 0 && inventory_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
+    if (npcsPending_ >= 0 && actions_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
         npcsPending_ = -1;
     }
@@ -1998,7 +2005,7 @@ void Game::updatePlaying(float dt, double now) {
 
     // Keep simulating while paused too (without input): online the world keeps running after all
     int steps = player_.update(input, bindings_, *world_, dt);
-    if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), inventory_.pendingActions(), now);
+    if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), actions_.pending(), now);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
     remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
@@ -2165,7 +2172,7 @@ void Game::updateBuilding() {
         const StructureView spot = buildCandidate();
         const std::string problem = buildProblem(spot);
         if (!problem.empty()) notify(trf("Not possible here: {}.", problem), UiColor::kError);
-        else inventory_.placeStructure(spot);
+        else actions_.placeStructure(spot);
     }
     if (bindings_.pressed(Command::BuildRemove)) {
         const int index = findStructure(match_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
@@ -2174,7 +2181,7 @@ void Game::updateBuilding() {
         if (phase == PhaseKind::Attack) notify(tr("Nothing is torn down during the attack."), UiColor::kError);
         else if (structureDef(structureDefs_, s.kind).perPlayer > 0 && s.owner != ownId())
             notify(tr("That belongs to someone else."), UiColor::kError);
-        else inventory_.removeStructure(s.id);
+        else actions_.removeStructure(s.id);
     }
 }
 
@@ -2195,19 +2202,19 @@ void Game::updateMatch(float dt) {
     match_.update(dt, remotes_.serverSeconds());
     const PhaseKind phase = match_.state().phase;
     const bool voting = phase == PhaseKind::Setup || phase == PhaseKind::Prepare;
-    if (!matchOptionsSent_ && inventory_.hasServerState()) { // --ready, --debug-match (tests)
+    if (!matchOptionsSent_ && actions_.hasServerState()) { // --ready, --debug-match (tests)
         matchOptionsSent_ = true;
         // --ready: a tap on the first action of the character – in the example "Verteidigung" that is "Bereit", the
         // vote for the next round
         if (options_.ready && voting) player_.tapTestAction(0);
-        for (int command : options_.debugMatch) inventory_.debugMatch((uint8_t)command);
+        for (int command : options_.debugMatch) actions_.debugMatch((uint8_t)command);
     }
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView() &&
                         !input.isPointer() && !screenView(); // (the click belongs to the HUD)
     const bool over = phase == PhaseKind::Won || phase == PhaseKind::Lost;
     updateBuilding();
-    if (!options_.place.empty() && inventory_.hasServerState() && match_.hasStructures()) {
+    if (!options_.place.empty() && actions_.hasServerState() && match_.hasStructures()) {
         // --place NAME (tests): a structure of this template in front of the figure, as soon as the bag pays for it
         const auto def = std::ranges::find_if(structureDefs_, [&](const StructureDef& d) {
             return d.structure && d.placeable && d.name == options_.place;
@@ -2223,7 +2230,7 @@ void Game::updateMatch(float dt) {
             spot.grid = def->inGrid();
             const std::string problem = buildProblem(spot);
             if (!problem.empty()) logInfo("Placing not possible: {}", problem);
-            else if (inventory_.placeStructure(spot))
+            else if (actions_.placeStructure(spot))
                 logInfo("Placing {} at ({:.1f}, {:.1f})", def->name, spot.position.x, spot.position.z);
             options_.place.clear();
         }
@@ -2235,20 +2242,20 @@ void Game::updateMatch(float dt) {
             const ResourceNode& n = resources_[i];
             if (n.mined || !resourceField_.available((int)i, now_)) continue;
             if (std::hypot(n.pos.x - feet.x, n.pos.z - feet.z) > kGatherReach) continue;
-            if (inventory_.gather((uint16_t)i, false)) lastAutoGather_ = time_;
+            if (actions_.gather((uint16_t)i, false)) lastAutoGather_ = time_;
             break;
         }
     }
     if (options_.craft >= 0 && (size_t)options_.craft < recipes_.size() &&
-        canCraft(inventory_.view(), recipes_[(size_t)options_.craft]) && inventory_.craftRecipe((uint8_t)options_.craft)) {
+        canCraft(inventory_.view(), recipes_[(size_t)options_.craft]) && actions_.craftRecipe((uint8_t)options_.craft)) {
         logInfo("Crafting {}", recipes_[(size_t)options_.craft].name);
         options_.craft = -1;
     }
-    if (options_.tearDown && inventory_.hasServerState() && match_.hasStructures() && time_ > 2.0f) {
+    if (options_.tearDown && actions_.hasServerState() && match_.hasStructures() && time_ > 2.0f) {
         // --tear-down (tests): the structure the figure looks at, as the key of the build mode
         const int index = findStructure(match_.structures(), structureDefs_, player_.state().feet, player_.camera().yaw);
         if (index < 0) logInfo("Tearing down: nothing in front of the figure");
-        else if (inventory_.removeStructure(match_.structures()[(size_t)index].id))
+        else if (actions_.removeStructure(match_.structures()[(size_t)index].id))
             logInfo("Tearing down structure {} ({})", match_.structures()[(size_t)index].id,
                     structureDef(structureDefs_, match_.structures()[(size_t)index].kind).name);
         options_.tearDown = false;
@@ -2257,12 +2264,12 @@ void Game::updateMatch(float dt) {
     // one can rest in (a bed), lie down in it (the server checks the same way)
     if (inGame && !over && !billetTaken_ && bindings_.pressed(Command::Use)) {
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, true, now_);
-        if (node >= 0) inventory_.gather((uint16_t)node, false);
-        else if (const int object = usableObject(); object >= 0) inventory_.useObject((uint16_t)object); // a lever, a door
-        else if (const int rest = restStructure(); rest >= 0) inventory_.lieDown((uint16_t)rest);
+        if (node >= 0) actions_.gather((uint16_t)node, false);
+        else if (const int object = usableObject(); object >= 0) actions_.useObject((uint16_t)object); // a lever, a door
+        else if (const int rest = restStructure(); rest >= 0) actions_.lieDown((uint16_t)rest);
     }
     if (options_.rest) // --rest (tests)
-        if (const int rest = restStructure(); rest >= 0 && inventory_.lieDown((uint16_t)rest)) options_.rest = false;
+        if (const int rest = restStructure(); rest >= 0 && actions_.lieDown((uint16_t)rest)) options_.rest = false;
     for (const MatchView::Event& e : match_.takeEvents()) {
         const Vec3 at = e.at + Vec3{0, 1.2f, 0};
         switch (e.kind) {
@@ -2507,26 +2514,26 @@ void Game::toggleClockStopped() {
 
 void Game::sendClockDebug() {
     if (mode_ != Mode::Online || now_ - lastClockSend_ < 0.1) return; // not every frame while dragging
-    if (pendingTime_ >= 0 && inventory_.debugTime((uint16_t)std::lround(pendingTime_ / clock_.cycleSeconds() * 65535.0f))) {
+    if (pendingTime_ >= 0 && actions_.debugTime((uint16_t)std::lround(pendingTime_ / clock_.cycleSeconds() * 65535.0f))) {
         pendingTime_ = -1;
         lastClockSend_ = now_;
     }
-    if (pendingStop_ >= 0 && inventory_.debugClockStop(pendingStop_ == 1)) pendingStop_ = -1;
-    if (pendingMoon_ >= 0 && inventory_.debugMoon((uint8_t)std::lround(pendingMoon_ * 255.0f))) {
+    if (pendingStop_ >= 0 && actions_.debugClockStop(pendingStop_ == 1)) pendingStop_ = -1;
+    if (pendingMoon_ >= 0 && actions_.debugMoon((uint8_t)std::lround(pendingMoon_ * 255.0f))) {
         pendingMoon_ = -1;
         lastClockSend_ = now_;
     }
     if (pendingClouds_ >= -1 &&
-        inventory_.debugClouds(pendingClouds_ < 0 ? 255 : (uint8_t)std::lround(pendingClouds_ * 254.0f))) {
+        actions_.debugClouds(pendingClouds_ < 0 ? 255 : (uint8_t)std::lround(pendingClouds_ * 254.0f))) {
         pendingClouds_ = -2;
         lastClockSend_ = now_;
     }
     if (pendingCirrus_ >= -1 &&
-        inventory_.debugCirrus(pendingCirrus_ < 0 ? 255 : (uint8_t)std::lround(pendingCirrus_ * 254.0f))) {
+        actions_.debugCirrus(pendingCirrus_ < 0 ? 255 : (uint8_t)std::lround(pendingCirrus_ * 254.0f))) {
         pendingCirrus_ = -2;
         lastClockSend_ = now_;
     }
-    if (pendingWind_ >= -1 && inventory_.debugWind(pendingWind_ < 0 ? 255 : (uint8_t)std::lround(pendingWind_ * 254.0f))) {
+    if (pendingWind_ >= -1 && actions_.debugWind(pendingWind_ < 0 ? 255 : (uint8_t)std::lround(pendingWind_ * 254.0f))) {
         pendingWind_ = -2;
         lastClockSend_ = now_;
     }
@@ -2640,7 +2647,7 @@ void Game::toggleNpcs() {
     if (mode_ == Mode::Local) {
         npcsPaused_ = pause;
         sendLocalPlayerList();
-    } else if (!inventory_.debugNpcs(pause)) { // online the switch applies as soon as the server confirms it
+    } else if (!actions_.debugNpcs(pause)) { // online the switch applies as soon as the server confirms it
         return;
     }
     notify(pause ? tr("Debug: NPCs stopped") : tr("Debug: NPCs run again"), UiColor::kAccent);
@@ -2670,16 +2677,16 @@ void Game::startSwing() {
 void Game::chooseSwingTarget() {
     if (const int enemy = findEnemy(); enemy >= 0) {
         if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
-        if (mode_ == Mode::Local || inventory_.attack((uint8_t)enemy)) swingVictim_ = enemy;
+        if (mode_ == Mode::Local || actions_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
     if (const int monster = findMonster(); monster >= 0) { // a match: forest creatures
-        if (inventory_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
+        if (actions_.hitMonster((uint16_t)monster)) swingVictim_ = 1000 + monster;
         return;
     }
     if (minePower(inventory_.view().slots[kSlotTool]) > 0) { // pickaxe: rocks and ore
         const int node = findResource(resources_, resourceField_, player_.state().feet, player_.camera().yaw, false, now_);
-        if (node >= 0 && inventory_.gather((uint16_t)node, true)) swingResource_ = node;
+        if (node >= 0 && actions_.gather((uint16_t)node, true)) swingResource_ = node;
         return;
     }
     if (!canChop(inventory_.view().slots[kSlotTool])) return; // battle axe or fist: only into the air
@@ -2687,11 +2694,11 @@ void Game::chooseSwingTarget() {
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
     if (swingTarget_ < 0) { // no standing tree: maybe a lying trunk to chop up
         const int log = forest_.findLog(*world_, s.feet, player_.camera().yaw, now_);
-        if (log >= 0 && (mode_ != Mode::Online || inventory_.chop(log))) swingLog_ = log;
+        if (log >= 0 && (mode_ != Mode::Online || actions_.chop(log))) swingLog_ = log;
         return;
     }
     if (mode_ != Mode::Online) return;
-    if (!inventory_.chop(swingTarget_)) {
+    if (!actions_.chop(swingTarget_)) {
         swingTarget_ = -1;
         return;
     }
@@ -2810,9 +2817,9 @@ void Game::updateBillets() {
     if (!key && !test) return;
     int index = 0;
     const int tree = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
-    if (tree < 0 || now_ - forest_.billetsSince(tree) < kBilletFlight || inventory_.pendingBillet(tree, index)) return;
+    if (tree < 0 || now_ - forest_.billetsSince(tree) < kBilletFlight || actions_.pendingBillet(tree, index)) return;
     if (mode_ == Mode::Online) {
-        if (!inventory_.pickBillet(tree, index)) return;
+        if (!actions_.pickBillet(tree, index)) return;
     } else {
         inventory_.grant(items().wood, kWoodPerBillet);
     }

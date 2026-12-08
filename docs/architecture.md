@@ -111,7 +111,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                in the snapshot. Also: the game mode (free play or a match of a project), the size of the area of
                a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the
                world defines (MatchSetting: name and number; only the server needs them, they are not in the
-               Welcome)),
+               Welcome), and WorldSettings::empty – no landscape: World then is a flat, bare ground with no
+               trees, water or details and nothing is generated from the seed (a few hundred ms instead of well
+               over a second to load; the server sets it for a project without a world, Project::hasWorld – no
+               map and every camera shows only the screen rune –, the Welcome carries it; the game keeps the grass
+               bare, the menu "New world" offers no landscape, weather or time). A map with its own height
+               grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength; the server keeps it;
                weather from the server time), Wind (strength, direction, gust pattern from server time + seed; the
                server keeps the cloud shift in the clock; windGust the same in common.glsl – tree.vert/grass.vert,
@@ -431,7 +436,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                the movement: the rules ask for it, the others see a ring of light). The server gives and takes them
                (Server::givePower/takePower, each with its own time: Client::powerUntil)
 --- game only ---
-src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerInventory (prediction),
+src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerActions (what the player does that the
+               server must carry out in order - a blow, building, a click on a button of the screen rune, moving an
+               item: queued with a sequence number and sent with the input until acknowledged), PlayerInventory
+               (the bag, its moves predicted),
                Bindings (keys the player can change: the game never asks Input for a fixed key but bindings_ for a
                command – held(Command::Jump), pressed(Command::Use), actionHeld(i) for the actions of the character
                played, label(command) for hints, which names the gamepad's button while the gamepad is in use. Every
@@ -477,7 +485,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                entry of a list by "Entry of a list of the match" (NAME[INDEX]); HudStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
                (number of its name among hudButtonNames – the same list on client and server, from the graph in the
-               content – and the number of the button) that Game::drawHud sends as InventoryAction::Kind::HudButton;
+               content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;
                the server fires "Player pressed a button" (Server::handleHudButton, API `button`))
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
@@ -792,7 +800,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown – except in a game in 2D (screenProject: camera CameraView::Screen, no map), where the tab
+               list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map, every camera CameraView::Screen), where the tab
                is "Screen" and shows drawScreenPage (EditorProjects.cpp): the HUD rune in a 16:9 picture of the game
                window, run by a HudGraph of its own with the start values of the variables shown for the HUD), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
@@ -1046,7 +1054,7 @@ When hosted the server runs in a second thread: server code must not share globa
   8172–8191 available). Dual-stack socket: IPv6 and IPv4, IPv4 internally as `::ffff:a.b.c.d`.
 - The client sends commands (`PlayerCommand`, 60/s) including all unconfirmed ones; the server simulates with the
   **same** `simulatePlayer()` and sends snapshots. The client reconciles and simulates open commands anew.
-- Actions (move an item, axe blow) run as `InventoryAction` with a sequence number, are repeated until confirmed; the
+- Actions (move an item, axe blow, a click on a button) run as `PlayerAction` with a sequence number, are repeated until confirmed; the
   server sends the complete state back. No reliability layer.
 - Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.

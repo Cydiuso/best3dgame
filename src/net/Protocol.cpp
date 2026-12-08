@@ -218,37 +218,37 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.u8(c.buttons);
                     w.u8(c.actions);
                 }
-                size_t actions = std::min<size_t>(m.actions.size(), kMaxInventoryActions);
+                size_t actions = std::min<size_t>(m.actions.size(), kMaxPlayerActions);
                 w.u8((uint8_t)actions);
                 for (size_t i = 0; i < actions; ++i) {
-                    const InventoryAction& a = m.actions[i];
+                    const PlayerAction& a = m.actions[i];
                     w.u32(a.sequence);
                     w.u8((uint8_t)a.kind);
-                    if (a.kind == InventoryAction::Kind::Chop) {
-                        w.u16(a.tree);
-                    } else if (a.kind == InventoryAction::Kind::PickBillet) {
-                        w.u16(a.tree);
+                    if (a.kind == PlayerAction::Kind::Chop) {
+                        w.u16(a.index);
+                    } else if (a.kind == PlayerAction::Kind::PickBillet) {
+                        w.u16(a.index);
                         w.u8(a.target);
-                    } else if (a.kind == InventoryAction::Kind::Attack) {
+                    } else if (a.kind == PlayerAction::Kind::Attack) {
                         w.u8(a.target);
-                    } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
-                               a.kind == InventoryAction::Kind::DebugClockStop ||
-                               a.kind == InventoryAction::Kind::DebugClouds ||
-                               a.kind == InventoryAction::Kind::DebugCirrus ||
-                               a.kind == InventoryAction::Kind::DebugWind ||
-                               a.kind == InventoryAction::Kind::DebugMatch) {
+                    } else if (a.kind == PlayerAction::Kind::DebugNpcs || a.kind == PlayerAction::Kind::DebugMoon ||
+                               a.kind == PlayerAction::Kind::DebugClockStop ||
+                               a.kind == PlayerAction::Kind::DebugClouds ||
+                               a.kind == PlayerAction::Kind::DebugCirrus ||
+                               a.kind == PlayerAction::Kind::DebugWind ||
+                               a.kind == PlayerAction::Kind::DebugMatch) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
-                               a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
-                               a.kind == InventoryAction::Kind::RemoveStructure ||
-                               a.kind == InventoryAction::Kind::LieDown || a.kind == InventoryAction::Kind::UseObject) {
-                        w.u16(a.tree);
-                    } else if (a.kind == InventoryAction::Kind::Craft) {
+                    } else if (a.kind == PlayerAction::Kind::DebugTime || a.kind == PlayerAction::Kind::HitMonster ||
+                               a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine ||
+                               a.kind == PlayerAction::Kind::RemoveStructure ||
+                               a.kind == PlayerAction::Kind::LieDown || a.kind == PlayerAction::Kind::UseObject) {
+                        w.u16(a.index);
+                    } else if (a.kind == PlayerAction::Kind::Craft) {
                         w.u8(a.to);
-                    } else if (a.kind == InventoryAction::Kind::HudButton) { // which button, its number
+                    } else if (a.kind == PlayerAction::Kind::Button) { // which button, its number
                         w.u8(a.target);
                         w.u16((uint16_t)a.posX);
-                    } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
+                    } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
                         w.u8(a.to);
@@ -312,36 +312,36 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             c.actions = r.u8();
         }
         int actions = r.u8();
-        if (actions > kMaxInventoryActions) return std::nullopt;
+        if (actions > kMaxPlayerActions) return std::nullopt;
         m.actions.resize(actions);
-        for (InventoryAction& a : m.actions) {
+        for (PlayerAction& a : m.actions) {
             a.sequence = r.u32();
             uint8_t kind = r.u8();
-            if (kind > InventoryAction::kLastKind) return std::nullopt;
-            a.kind = (InventoryAction::Kind)kind;
-            if (a.kind == InventoryAction::Kind::Chop) {
-                a.tree = r.u16();
-            } else if (a.kind == InventoryAction::Kind::PickBillet) {
-                a.tree = r.u16();
+            if (kind > PlayerAction::kLastKind) return std::nullopt;
+            a.kind = (PlayerAction::Kind)kind;
+            if (a.kind == PlayerAction::Kind::Chop) {
+                a.index = r.u16();
+            } else if (a.kind == PlayerAction::Kind::PickBillet) {
+                a.index = r.u16();
                 a.target = r.u8();
-            } else if (a.kind == InventoryAction::Kind::Attack) {
+            } else if (a.kind == PlayerAction::Kind::Attack) {
                 a.target = r.u8();
-            } else if (a.kind == InventoryAction::Kind::DebugNpcs || a.kind == InventoryAction::Kind::DebugMoon ||
-                       a.kind == InventoryAction::Kind::DebugClockStop || a.kind == InventoryAction::Kind::DebugClouds ||
-                       a.kind == InventoryAction::Kind::DebugCirrus || a.kind == InventoryAction::Kind::DebugWind ||
-                       a.kind == InventoryAction::Kind::DebugMatch) {
+            } else if (a.kind == PlayerAction::Kind::DebugNpcs || a.kind == PlayerAction::Kind::DebugMoon ||
+                       a.kind == PlayerAction::Kind::DebugClockStop || a.kind == PlayerAction::Kind::DebugClouds ||
+                       a.kind == PlayerAction::Kind::DebugCirrus || a.kind == PlayerAction::Kind::DebugWind ||
+                       a.kind == PlayerAction::Kind::DebugMatch) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::DebugTime || a.kind == InventoryAction::Kind::HitMonster ||
-                       a.kind == InventoryAction::Kind::Gather || a.kind == InventoryAction::Kind::Mine ||
-                       a.kind == InventoryAction::Kind::RemoveStructure || a.kind == InventoryAction::Kind::LieDown ||
-                       a.kind == InventoryAction::Kind::UseObject) {
-                a.tree = r.u16();
-            } else if (a.kind == InventoryAction::Kind::Craft) {
+            } else if (a.kind == PlayerAction::Kind::DebugTime || a.kind == PlayerAction::Kind::HitMonster ||
+                       a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine ||
+                       a.kind == PlayerAction::Kind::RemoveStructure || a.kind == PlayerAction::Kind::LieDown ||
+                       a.kind == PlayerAction::Kind::UseObject) {
+                a.index = r.u16();
+            } else if (a.kind == PlayerAction::Kind::Craft) {
                 a.to = r.u8();
-            } else if (a.kind == InventoryAction::Kind::HudButton) {
+            } else if (a.kind == PlayerAction::Kind::Button) {
                 a.target = r.u8();
                 a.posX = (int16_t)r.u16();
-            } else if (a.kind == InventoryAction::Kind::PlaceStructure) {
+            } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();
                 a.to = r.u8();
@@ -390,7 +390,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
-                w.u8(m.world.mode);
+                w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0))); // (bit 7: no landscape)
                 w.u16(m.world.areaMeters);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
@@ -689,6 +689,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
         m.world.mode = r.u8();
+        m.world.empty = (m.world.mode & 0x80) != 0;
+        m.world.mode &= 0x7F;
         m.world.areaMeters = r.u16();
         m.world.clamp();
         m.serverTick = r.u32();
