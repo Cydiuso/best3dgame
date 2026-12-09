@@ -65,3 +65,14 @@ XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --new custom --frames 90 --novsync --
   --script "sculpt raise 0 -10 25 6; place tree.oak -8 -4; place light.torch 2 16; save" --screenshot /tmp/e.bmp
 XDG_DATA_HOME=/tmp/ed $B/best3dgame --scene Testkarte --frames 60 --novsync --cam 0 32 28 0 -32 --screenshot /tmp/s.bmp
 ```
+
+The page "Screen" (EditorScreen.cpp: the screen rune as the player sees it, and where its things stand): a game in 2D
+shows it in the workspace Scene, a project with a world opens it with `screen-page` (`screen-page off` closes it;
+button "Arrange on the screen" in the inspector of the screen rune). `screen-window N` chooses the shape of the
+picture (0 = 16:9, 1 = 21:9, 2 = 4:3, 3 = a phone upright), `screen-size N` the size of the interface (0 = 50 %, 1 =
+100 %, 2 = 130 %), `screen-menu PAGE` shows the menu on that page (`screen-menu off`: the screen alone),
+`screen-pick X Y` picks the thing at that share of the picture (0..1; the log says "picked on the screen: node N of
+the rune ..." - for a thing a building block of a package drew, the node "Run a rune"), `screen-move DX DY` moves the
+picked node by units of the interface (to the right and down), as dragging or the arrow keys do. `game-key
+esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
+game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).

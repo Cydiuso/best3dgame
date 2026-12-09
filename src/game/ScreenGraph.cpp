@@ -178,6 +178,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = 0;
+    things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     frame_ = nullptr;
@@ -323,6 +324,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[6], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
         menu_->setTheme(themeFor(look_.field));
+        note(left, top, w, h);
         // (the game changes it after the graph: the size of the interface or the language must not change in between)
         const int step = shown.isSwitch ? (menu_->checkbox(shown.label, shown.on, left, top, w, h) ? 1 : 0)
                                         : menu_->choice(shown.label, shown.value, left, top, w, h, shown.position, shown.count);
@@ -342,6 +344,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
         overlay_->text(left, top, text, withAlpha(color(in[6]), 1.0f), size, true, FontStyle::Bold);
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenBar: { // share, x, y, width, height, anchor, color
@@ -352,6 +355,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float edge = std::max(1.0f, f.scale);
         overlay_->rect(left - edge, top - edge, w + 2 * edge, h + 2 * edge, 0x0A0C10C8);
         overlay_->rect(left, top, w * number(in[0], 0.0, 1.0), h, withAlpha(color(in[6]), 1.0f));
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity
@@ -360,6 +364,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
         overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size -> hovered, clicked
@@ -377,6 +382,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         const uint32_t ground = color(in[8]);
         out[0] = over ? 1 : 0;
+        note(left, top, w, h);
         if (menu_) { // in the menu a widget of the interface: the keys and a gamepad choose it too (its text has the
                      // size of the interface)
             lastButton_ = ground;
@@ -418,6 +424,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[5], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
         overlay_->sprite(left, top, w, h, sprite.u0, sprite.v0, sprite.u1, sprite.v1,
                          withAlpha(color(in[6]), number(in[7], 0.0, 1.0)));
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenCircle: { // x, y, size, anchor, color, opacity
@@ -427,6 +434,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[3], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), size, size, left, top);
         overlay_->sprite(left, top, size, size, disc_.u0, disc_.v0, disc_.u1, disc_.v1,
                          withAlpha(color(in[4]), number(in[5], 0.0, 1.0)));
+        note(left, top, size, size);
         break;
     }
     default: break; // a node of another side: the compiler refuses those in a HUD graph

@@ -1,0 +1,382 @@
+// The page "Screen" of the editor: the screen rune of the project drawn as the player sees it - and an editor for
+// where its things stand (Editor::drawScreenPage, its script steps).
+//
+// The picture is shown in the shape and size the user chooses (a wide screen, a phone upright, a small or large
+// interface): a screen rune says positions in units of the interface from one of nine anchors, so one arrangement
+// must fit them all - here that can be seen at once. A click picks the node that drew the thing under the mouse,
+// dragging or the arrow keys move it (its fixed x and y from its anchor), the panel at the right changes x, y and
+// the anchor as numbers. Picked is always a node of a rune of the project: for a thing a building block of a package
+// drew, the node "Run a rune" that runs it. The graph itself is edited in the tab of the rune ("Show in the rune").
+//
+// A game in 2D has no scene: the workspace Scene shows this page in its place. A project with a world opens it from
+// the inspector of its screen rune ("Arrange on the screen").
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <format>
+#include <fstream>
+
+#include "core/Log.h"
+#include "core/Text.h"
+#include "editor/Editor.h"
+#include "editor/ui/EditorLayout.h"
+#include "net/Content.h"
+#include "platform/Keys.h"
+#include "renderer/image/ImageFile.h"
+
+namespace {
+// The pin of a node by its key, whatever its case ("x" of "Draw text", "X" of a building block): -1 = none
+int pinOf(const std::vector<PinDef>& pins, std::string_view key) {
+    for (size_t i = 0; i < pins.size(); ++i)
+        if (pins[i].type == PinType::Number && std::ranges::equal(std::string_view(pins[i].key), key, [](char a, char b) {
+                return std::tolower((unsigned char)a) == std::tolower((unsigned char)b);
+            }))
+            return (int)i;
+    return -1;
+}
+
+// What the settings of the program look like in the preview of a menu (the editor has none of them)
+struct PreviewSettings final : ScreenSettings {
+    bool settingShown(std::string_view key, Shown& shown) override {
+        shown = {.label = std::string(key), .value = "...", .isSwitch = key == "vsync" || key == "ai_chat", .on = true};
+        return true;
+    }
+    void changeSetting(std::string_view, int) override {}
+};
+} // namespace
+
+// Moves the picked node: dx to the right, dy down, in units of the interface. Its x and y count from its anchor, so
+// to the right is less for an anchor at the right edge. false = it has no place of its own or it is computed
+bool Editor::screenMove(double dx, double dy) {
+    Rune* rune = project_.findRune(screenPickRune_);
+    LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
+    if (!node) return false;
+    const std::vector<PinDef> pins = rune->graph.inputs(*node);
+    const int x = pinOf(pins, "x"), y = pinOf(pins, "y"), a = pinOf(pins, "anchor");
+    if (x < 0 || y < 0 || rune->graph.inputLink(node->id, (uint8_t)x) || rune->graph.inputLink(node->id, (uint8_t)y)) return false;
+    node->values.resize(pins.size());
+    const int anchor = a >= 0 ? std::clamp((int)std::lround(node->values[(size_t)a].number), 1, 9) : 7;
+    const int column = (anchor - 1) % 3, row = (anchor - 1) / 3; // column 0 = left; row 0 = bottom
+    node->values[(size_t)x].number = std::round(node->values[(size_t)x].number + (column == 2 ? -dx : dx));
+    node->values[(size_t)y].number = std::round(node->values[(size_t)y].number + (row == 0 ? -dy : dy));
+    ++screenEdits_;
+    return true;
+}
+
+void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    const Input& in = window_->input();
+    overlay_->rect(px0, py0, px1 - px0, py1 - py0, th().window);
+    const float x0 = std::round(px0 + 24 * S), w = px1 - px0 - 48 * S, y0 = py0 + 18 * S;
+    const Rune* hud = project_.findRune(project_.screenRune);
+    if (hud && hud->kind != RuneKind::Screen) hud = nullptr;
+
+    // Title and the ways from here: the graph of the rune, back to the scene
+    overlay_->text(x0, y0, tr("Screen"), th().text, 1.5f * S, true, FontStyle::Bold);
+    float right = x0 + w;
+    if (hud) {
+        const std::string label = tr("Edit the screen rune");
+        const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
+        if (ui_->button(label, right - bw, y0, bw, kRowH * 1.15f * S, true)) openRune(hud->path);
+        right -= bw + 10 * S;
+    }
+    if (screenPageOpen_ && !screenProject()) {
+        const std::string label = tr("Back to the scene");
+        const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
+        if (ui_->button(label, right - bw, y0, bw, kRowH * 1.15f * S)) screenPageOpen_ = false;
+    }
+    const std::string first =
+        !hud              ? tr("Choose a screen rune on the page Project: it draws the screen.")
+        : screenProject() ? trf("{} is a game in 2D: the screen rune {} draws its whole picture.", project_.name, hud->path)
+                          : trf("The screen rune {} draws this on top of the picture of the world.", hud->path);
+    overlay_->text(x0, y0 + 34 * S, fitText(first, w, S), th().textDim, S);
+
+    // What is shown: the shape of the window, the size of the interface, the screen alone or the menu on a page
+    static constexpr struct {
+        const char* name;
+        float       aspect;
+    } kShapes[] = {{"16:9", 16.0f / 9.0f}, {"21:9", 21.0f / 9.0f}, {"4:3", 4.0f / 3.0f}, {trKey("9:16 (phone)"), 9.0f / 16.0f}};
+    static constexpr int kSizes[] = {50, 100, 130}; // percent: the setting "Interface size" of the game
+    constexpr int kShapeCount = (int)std::size(kShapes), kSizeCount = (int)std::size(kSizes);
+    screenShape_ = std::clamp(screenShape_, 0, kShapeCount - 1);
+    screenSize_ = std::clamp(screenSize_, 0, kSizeCount - 1);
+    const float barY = y0 + 40 * S + Overlay::lineHeight(S), third = (w - 2 * gap) / 3;
+    screenShape_ = std::clamp(screenShape_ + ui_->choice(tr("Window"), tr(kShapes[screenShape_].name), x0, barY, third, rowH,
+                                                         screenShape_, kShapeCount),
+                              0, kShapeCount - 1);
+    screenSize_ = std::clamp(screenSize_ + ui_->choice(tr("Interface size"), std::format("{} %", kSizes[screenSize_]),
+                                                       x0 + third + gap, barY, third, rowH, screenSize_, kSizeCount),
+                             0, kSizeCount - 1);
+    screenMenuPage_ = std::clamp(
+        screenMenuPage_ + ui_->choice(tr("Shows"), screenMenuPage_ < 0 ? tr("the screen") : trf("the menu, page {}", screenMenuPage_),
+                                      x0 + 2 * (third + gap), barY, third, rowH),
+        -1, 9);
+
+    // The picture of the game window: as large as fits beside the panel of the picked thing
+    const float sideW = 250 * S, top = barY + rowH + 14 * S, bottom = py1 - 20 * S, roomW = w - sideW - 16 * S;
+    const float aspect = kShapes[screenShape_].aspect;
+    const float pw = std::round(std::max(1.0f, std::min(roomW, (bottom - top) * aspect))), ph = std::round(pw / aspect);
+    const float px = std::round(x0 + (roomW - pw) * 0.5f), py = std::round(top);
+    overlay_->rect(px, py, pw, ph, 0x0B0907FF); // what the game clears its picture to (Renderer recordScreenOnly)
+    overlay_->outline(px - 1, py - 1, pw + 2, ph + 2, std::max(1.0f, std::round(S)), th().border);
+    const float sideX = x0 + w - sideW;
+    if (!hud) return;
+
+    // The rune, compiled anew when the project changed: its whole graph, with the runes it uses and runs
+    const std::string key = std::format("{}\n{}\n{}\n{}", project_.name, hud->path, projectRevision_, screenEdits_);
+    if (key != screenKey_) {
+        screenKey_ = key;
+        const ScreenStyle style = project_.screenStyle(*hud, &screenSources_);
+        // Its images, as a server sends them (Server::buildContent): into the renderer when a file changed
+        ContentPack pack;
+        std::string imagesKey;
+        const std::filesystem::path imageDir = projectDirFor(project_.name) / "images";
+        for (const std::string& name : screenImageNames(style.graph)) {
+            if (!isImageFileName(name)) continue;
+            const std::filesystem::path file = imageDir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+            std::ifstream file_in(file, std::ios::binary);
+            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file_in)), std::istreambuf_iterator<char>());
+            if (bytes.empty()) continue;
+            std::error_code ec;
+            imagesKey += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
+            pack.files.push_back({name, std::move(bytes)});
+        }
+        if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
+            screenImagesKey_ = imagesKey;
+            screenSprites_.build(pack);
+            renderer_.uploadScreenSprites(screenSprites_.pixels());
+        }
+        screenPreview_.load(style, &screenSprites_);
+        screenPreview_.setRecording(true); // (which node drew what: for picking)
+        ScreenMsg start; // the start values of what the rules show, as a match sends them (Server::sendScreenValues)
+        for (const std::string& path : project_.projectRunes)
+            if (const Rune* rune = project_.findRune(path))
+                for (const LogicVariable& v : rune->graph.variables) {
+                    if (v.show != LogicVariable::Show::Screen) continue;
+                    if (v.size > 1) start.lists.push_back({v.name, std::vector<float>((size_t)v.size, (float)v.value)});
+                    else start.values.push_back({v.name, (float)v.value});
+                }
+        screenPreview_.setValues(start);
+    }
+    if (!screenPreview_.active()) {
+        const std::string empty = tr("The screen rune draws nothing yet");
+        overlay_->text(std::round(px + (pw - Overlay::textWidth(empty, S)) * 0.5f), std::round(py + ph * 0.5f), empty,
+                       th().textDim, S);
+        return;
+    }
+    // As in the game (Game::uiScale): the height of the window over 720 times the size of the interface, never larger
+    // than the layout of 960 x 540 units fits
+    const float scale = std::min({ph / 720.0f * (float)kSizes[screenSize_] / 100.0f, pw / 960.0f, ph / 540.0f});
+    PreviewSettings settings;
+    ScreenGraph::Frame frame{.width = pw, .height = ph, .scale = scale, .seconds = 1.0f / 60.0f, .time = time_};
+    frame.world = "Welt", frame.port = "8172", frame.address = "-", frame.internet = "-", frame.network = "-";
+    frame.settings = &settings;
+    const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
+    Overlay::setTextScale(1.0f);
+    screenOverlay_.clear();
+    screenPreview_.draw(frame, screenOverlay_);
+    if (screenMenuPage_ >= 0) { // the menu on top, as with Esc - its widgets only as a picture
+        screenPreview_.showMenuPage(screenMenuPage_);
+        screenUi_.setInert(true);
+        screenUi_.begin(screenOverlay_, in, *window_, scale, time_);
+        screenPreview_.drawMenu(frame, screenOverlay_, screenUi_);
+        screenUi_.end();
+    }
+    Overlay::setTextScale(textScale);
+    overlay_->append(screenOverlay_, px, py);
+    if (screenMenuPage_ >= 0 && !screenPreview_.hasMenu())
+        overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no menu (event \"Draw the menu\")"), th().textDim, S);
+
+    // --- Picking: the node of a rune of the project behind each thing drawn (the innermost one that is the project's)
+    struct Picked {
+        std::string rune;
+        uint32_t    node = 0;
+    };
+    auto sourceOf = [&](const ScreenGraph::Thing& thing) {
+        for (auto id = thing.nodes.rbegin(); id != thing.nodes.rend(); ++id) {
+            const Project::GraphSource* from = nullptr;
+            for (const Project::GraphSource& source : screenSources_)
+                if (*id > source.offset && (!from || source.offset >= from->offset)) from = &source;
+            if (from && !from->path.starts_with(kPackageMark)) return Picked{from->path, *id - from->offset};
+        }
+        return Picked{};
+    };
+    const std::vector<ScreenGraph::Thing>& things = screenPreview_.things();
+    const bool inside = in.mouseX() >= px && in.mouseX() < px + pw && in.mouseY() >= py && in.mouseY() < py + ph;
+    float atX = in.mouseX() - px, atY = in.mouseY() - py;
+    bool pickNow = inside && in.wasMouseClicked() && !screenDragging_;
+    const bool byScript = screenScriptPick_.has_value();
+    if (byScript) { // (a test script: as a click there, without a drag)
+        atX = screenScriptPick_->first * pw, atY = screenScriptPick_->second * ph;
+        pickNow = true;
+        screenScriptPick_.reset();
+    }
+    // The topmost thing under the pointer - a ground that covers nearly the whole picture only if nothing else is there
+    Picked under;
+    for (int pass = 0; pass < 2 && under.node == 0 && (inside || pickNow); ++pass)
+        for (auto thing = things.rbegin(); thing != things.rend() && under.node == 0; ++thing) {
+            if (atX < thing->x || atX >= thing->x + thing->w || atY < thing->y || atY >= thing->y + thing->h) continue;
+            if (pass == 0 && thing->w * thing->h > 0.85f * pw * ph) continue;
+            under = sourceOf(*thing);
+        }
+    if (pickNow) {
+        screenPickRune_ = under.rune;
+        screenPickNode_ = under.node;
+        const Rune* rune = project_.findRune(screenPickRune_);
+        const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
+        if (node) logInfo("Editor: picked on the screen: node {} of the rune \"{}\" ({})", node->id, screenPickRune_, node->type);
+        if (node && !byScript) { // dragging begins: where the mouse and the node are now
+            const std::vector<PinDef> pins = rune->graph.inputs(*node);
+            const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y");
+            screenDragging_ = nx >= 0 && ny >= 0 && (size_t)std::max(nx, ny) < node->values.size();
+            screenDragMoved_ = false;
+            if (screenDragging_) {
+                screenDragMouseX_ = in.mouseX(), screenDragMouseY_ = in.mouseY();
+                screenDragX_ = node->values[(size_t)nx].number, screenDragY_ = node->values[(size_t)ny].number;
+            }
+        }
+    }
+    Rune* pickedRune = project_.findRune(screenPickRune_);
+    LogicNode* picked = pickedRune ? pickedRune->graph.find(screenPickNode_) : nullptr;
+    if (!picked) screenPickNode_ = 0, screenDragging_ = false;
+    if (screenDragging_ && picked) {
+        if (in.isMouseDown()) { // to where the mouse is: the place at the start plus the way of the mouse, in units
+            const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
+            const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
+            const int anchor = na >= 0 ? std::clamp((int)std::lround(picked->values[(size_t)na].number), 1, 9) : 7;
+            const double dx = std::round((in.mouseX() - screenDragMouseX_) / scale), dy = std::round((in.mouseY() - screenDragMouseY_) / scale);
+            const double toX = screenDragX_ + ((anchor - 1) % 3 == 2 ? -dx : dx), toY = screenDragY_ + ((anchor - 1) / 3 == 0 ? -dy : dy);
+            const bool free = !pickedRune->graph.inputLink(picked->id, (uint8_t)nx) && !pickedRune->graph.inputLink(picked->id, (uint8_t)ny);
+            if (free && (toX != picked->values[(size_t)nx].number || toY != picked->values[(size_t)ny].number)) {
+                picked->values[(size_t)nx].number = toX;
+                picked->values[(size_t)ny].number = toY;
+                screenDragMoved_ = true;
+                ++screenEdits_;
+            }
+        } else {
+            screenDragging_ = false;
+            if (screenDragMoved_) projectChanged(); // one step of the history for the whole drag
+        }
+    }
+    // The arrow keys move the picked thing by one unit (Shift: ten)
+    if (picked && !screenDragging_ && inside && !ui_->typing()) {
+        const double step = in.isKeyHeld(VK_SHIFT) ? 10 : 1;
+        const double dx = (in.wasKeyPressed(VK_RIGHT) ? step : 0) - (in.wasKeyPressed(VK_LEFT) ? step : 0);
+        const double dy = (in.wasKeyPressed(VK_DOWN) ? step : 0) - (in.wasKeyPressed(VK_UP) ? step : 0);
+        if ((dx != 0 || dy != 0) && screenMove(dx, dy)) projectChanged();
+    }
+    // Frames: the picked thing (all that its node drew), and what a click would pick
+    float l = 1e9f, t = 1e9f, r = -1e9f, b = -1e9f;
+    for (const ScreenGraph::Thing& thing : things) {
+        const Picked from = sourceOf(thing);
+        const bool isPicked = picked && from.node == screenPickNode_ && from.rune == screenPickRune_;
+        const bool isUnder = !screenDragging_ && under.node != 0 && from.node == under.node && from.rune == under.rune;
+        if (isPicked && thing.w * thing.h <= 0.85f * pw * ph)
+            l = std::min(l, thing.x), t = std::min(t, thing.y), r = std::max(r, thing.x + thing.w), b = std::max(b, thing.y + thing.h);
+        else if (isUnder && !isPicked)
+            overlay_->outline(px + thing.x, py + thing.y, thing.w, thing.h, std::max(1.0f, std::round(S)), th().textDim);
+    }
+    if (r > l) overlay_->outline(px + l - 2 * S, py + t - 2 * S, r - l + 4 * S, b - t + 4 * S, std::max(2.0f, 2 * S), th().accent);
+
+    // --- The panel of the picked thing: its node, x, y and anchor as numbers
+    float y = top;
+    panelGround(sideX, top, sideW, bottom - top);
+    overlay_->outline(sideX, top, sideW, bottom - top, std::max(1.0f, std::round(S)), th().border);
+    const float ix = sideX + 12 * S, iw = sideW - 24 * S;
+    y += 12 * S;
+    if (!picked) {
+        wrappedText(*overlay_, ix, y, iw,
+                    tr("Click a thing in the picture: the node that drew it is picked. Drag it or use the arrow keys to "
+                       "move it. Its place counts in units of the interface from its anchor - try the other windows and "
+                       "sizes above: it must fit them all."),
+                    th().textDim, S * 0.9f);
+        return;
+    }
+    const NodeDef* def = findNodeDef(picked->type);
+    overlay_->text(ix, y, fitText(def ? tr(def->name) + (picked->param.empty() ? "" : ": " + picked->param) : picked->type, iw, S),
+                   th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    overlay_->text(ix, y, fitText(trf("Rune {}  ·  node {}", screenPickRune_, picked->id), iw, S * 0.9f), th().textDim, S * 0.9f);
+    y += 24 * S;
+    const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
+    picked->values.resize(pins.size());
+    const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
+    const bool computed = nx < 0 || ny < 0 || pickedRune->graph.inputLink(picked->id, (uint8_t)nx) ||
+                          pickedRune->graph.inputLink(picked->id, (uint8_t)ny);
+    if (computed) {
+        y += wrappedText(*overlay_, ix, y, iw, tr("Its place is computed in the graph (a connected pin) - change it there."),
+                         th().textDim, S * 0.9f) + gap;
+    } else {
+        for (const int pinIndex : {nx, ny}) {
+            float number = (float)picked->values[(size_t)pinIndex].number;
+            if (numberField(pinIndex == nx ? "x" : "y", number, ix, y, iw, rowH)) {
+                picked->values[(size_t)pinIndex].number = number;
+                projectChanged();
+            }
+            y += rowH + gap;
+        }
+        if (na >= 0 && !pickedRune->graph.inputLink(picked->id, (uint8_t)na)) {
+            // The anchor as on the number pad; a thing with one box keeps its place in the picture when it changes
+            static constexpr const char* kAnchors[] = {trKey("bottom left"), trKey("bottom center"), trKey("bottom right"),
+                                                       trKey("left##anchor"), trKey("center##anchor"), trKey("right##anchor"),
+                                                       trKey("top left"),    trKey("top center"),    trKey("top right")};
+            const int anchor = std::clamp((int)std::lround(picked->values[(size_t)na].number), 1, 9);
+            if (const int step = ui_->choice(tr("Anchor"), tr(kAnchors[anchor - 1]), ix, y, iw, rowH, anchor - 1, 9); step != 0) {
+                const int to = std::clamp(anchor + step, 1, 9);
+                picked->values[(size_t)na].number = to;
+                if (r > l && picked->type.starts_with("screen.")) {
+                    const float bw = r - l, bh = b - t;
+                    const int column = (to - 1) % 3, row = (to - 1) / 3;
+                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / scale);
+                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / scale);
+                }
+                projectChanged();
+            }
+            y += rowH + gap;
+        }
+    }
+    y += gap;
+    if (ui_->button(tr("Show in the rune"), ix, y, iw, rowH)) openRuneAt(screenPickRune_, screenPickNode_);
+    y += rowH + 2 * gap;
+    wrappedText(*overlay_, ix, y, iw,
+                tr("x and y count from the anchor into the picture: with an anchor at the right or at the bottom they "
+                   "grow to the left or upwards. Inside a building block of a package the node that runs it is picked."),
+                th().textDim, S * 0.9f);
+}
+
+// Script steps for the page "Screen": screen-page [off], screen-window N, screen-size N, screen-menu PAGE|off,
+// screen-pick X Y (shares of the picture, 0..1), screen-move DX DY (units of the interface); and game-key
+// esc|enter|up|down|left|right: a key for the game played inside the editor
+bool Editor::runScreenScript(const std::vector<std::string>& w) {
+    auto number = [&](size_t i) {
+        double value = 0;
+        if (i < w.size()) parseNumberText(w[i], value);
+        return value;
+    };
+    if (w[0] == "screen-page") {
+        screenPageOpen_ = w.size() < 2 || w[1] != "off";
+        if (screenPageOpen_) openTab(Workspace::Scene);
+    } else if (w[0] == "screen-window") {
+        screenShape_ = (int)number(1);
+    } else if (w[0] == "screen-size") {
+        screenSize_ = (int)number(1);
+    } else if (w[0] == "screen-menu") {
+        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? (int)number(1) : -1;
+    } else if (w[0] == "screen-pick") {
+        screenScriptPick_ = {(float)number(1), (float)number(2)};
+    } else if (w[0] == "screen-move") {
+        if (screenMove(number(1), number(2))) projectChanged();
+        else logInfo("Editor: nothing picked on the screen that can be moved");
+    } else if (w[0] == "game-key" && w.size() > 1) { // a key for the game played inside the editor (its menu: esc)
+        static constexpr std::pair<const char*, int> kKeys[] = {{"esc", VK_ESCAPE}, {"enter", VK_RETURN}, {"up", VK_UP},
+                                                                {"down", VK_DOWN},  {"left", VK_LEFT},    {"right", VK_RIGHT}};
+        for (const auto& [name, key] : kKeys)
+            if (w[1] == name) {
+                window_->input().onKey(key, true);
+                window_->input().onKey(key, false);
+            }
+    } else {
+        return false;
+    }
+    return true;
+}

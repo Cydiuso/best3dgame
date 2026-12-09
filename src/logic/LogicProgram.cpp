@@ -505,6 +505,7 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
     const auto start = std::chrono::steady_clock::now();
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
+        if (watched_) chain_.assign(1, entry->node);
         if (!execute(*entry, host)) {
             if (stats_.aborted++ < 5)
                 logInfo("Logic: a rule was aborted after {} instructions (endless loop?)", kLogicBudget);
@@ -529,6 +530,8 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             if (pc == entry.bodyPc) noteRan(entry.node);
             noteRan(program_.origin[pc]);
             noteRan(program_.originAlso[pc]);
+            if (chain_.empty()) chain_.push_back(0);
+            if (program_.origin[pc] != 0) chain_.back() = program_.origin[pc];
         }
         const uint32_t  head = code[pc];
         const LogicOp   op = (LogicOp)(head & 0xFF);
@@ -542,6 +545,7 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
                 return true;
             }
             pc = stack[--sp];
+            if (watched_ && chain_.size() > 1) chain_.pop_back();
             break;
         case LogicOp::Jump: pc = a[0]; break;
         case LogicOp::JumpIfNot:
@@ -554,6 +558,7 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             if (sp == (int)std::size(stack)) return false; // nested too deeply
             stack[sp++] = pc;
             pc = a[0];
+            if (watched_) chain_.push_back(0);
             break;
         case LogicOp::Entry: { // first, count, index (from 1)
             const double index = r[a[2]];

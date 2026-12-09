@@ -164,6 +164,19 @@ public:
     int  menuPage() const { return menuPage_; }
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
+    // For the editor's screen page: note for everything drawn where it is (pixels) and which node drew it - behind
+    // the nodes that called into that one, the outermost first (LogicVm::nodeChain). things(): those of the last
+    // draw() and drawMenu() together, in the order drawn. showMenuPage: the page drawMenu() draws next
+    struct Thing {
+        float                 x = 0, y = 0, w = 0, h = 0;
+        std::vector<uint32_t> nodes;
+    };
+    void setRecording(bool on) {
+        recording_ = on;
+        vm_.setWatched(on);
+    }
+    const std::vector<Thing>& things() const { return things_; }
+    void showMenuPage(int page) { menuPage_ = page; }
     const LogicVm::Stats& stats() const { return vm_.stats(); }
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
@@ -188,6 +201,11 @@ private:
     std::vector<Press>         presses_;
     std::vector<Command>       commands_;
     std::vector<SettingStep>   settingSteps_;
+    bool                       recording_ = false;
+    std::vector<Thing>         things_;
+    void note(float x, float y, float w, float h) {
+        if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
+    }
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
     bool                       hasMenu_ = false;
     Ui*                        menu_ = nullptr;

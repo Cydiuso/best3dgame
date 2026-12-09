@@ -882,8 +882,18 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
                list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map, every camera CameraView::Screen), where the tab
-               is "Screen" and shows drawScreenPage (EditorProjects.cpp): the screen rune in a 16:9 picture of the game
-               window, run by a ScreenGraph of its own with the start values of the variables shown for the HUD), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               is "Screen" and shows drawScreenPage (EditorScreen.cpp; a project with a world opens it from the inspector
+               of its screen rune, Editor::screenPageOpen_): the screen rune as the player sees it, run by a
+               ScreenGraph of its own with the start values of the variables shown for the HUD - in the shape of
+               window and the size of the interface the user chooses (16:9, 21:9, 4:3, a phone; 50/100/130 %),
+               alone or with its menu on a page (drawn by an inert Ui: Ui::setInert) - and an editor of where
+               its things stand: the preview records what was drawn where and by which node
+               (ScreenGraph::setRecording/things; LogicVm::nodeChain = the running node behind the nodes that
+               called into it), Project::screenStyle tells which rune each node of the merged graph came from
+               (GraphSource), so a click picks the innermost node that belongs to a rune of the project (for a
+               thing a building block of a package drew: the node "Run a rune"); dragging, the arrow keys or the
+               panel change its fixed x, y and anchor (Editor::screenMove: x and y count from the anchor) - one
+               step of the history per drag), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
                pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –; several nodes at once
                (EditorLogicSelect.cpp: logicSelected_ = the one the inspector shows, logicAlso_ the others – Shift or

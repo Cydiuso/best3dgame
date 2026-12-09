@@ -119,7 +119,7 @@ uint32_t LogicGraph::add(std::string_view type, float x, float y, std::string_vi
     return nodes.back().id;
 }
 
-void LogicGraph::merge(const LogicGraph& part) {
+uint32_t LogicGraph::merge(const LogicGraph& part) {
     uint32_t offset = 0;
     for (const LogicNode& node : nodes) offset = std::max(offset, node.id);
     for (LogicNode node : part.nodes) {
@@ -135,6 +135,7 @@ void LogicGraph::merge(const LogicGraph& part) {
         if (!variable(v.name)) variables.push_back(v);
     for (const RunePart& p : part.parts)
         if (!this->part(p.path)) parts.push_back(p);
+    return offset;
 }
 
 void LogicGraph::remove(uint32_t id) {

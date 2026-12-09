@@ -24,10 +24,10 @@ kind of game sits in C++, it is a missing building block.
   with a German file.
 - "Show a part of the built-in HUD": a screen without the built-in HUD keeps single parts of it.
 - The lines at the top left: only the performance in a project (Game::drawPerformance).
+- The page "Screen" of the editor arranges the screen rune with the mouse (EditorScreen.cpp).
 
 ## Next steps towards the generic engine (in this order)
 
-1. **A visual editor for the screen rune** (see below: the user asked for it).
 2. **The built-in HUD as building blocks.** The parts can only be switched (ScreenGraph::part) and stand where the
    engine puts them. Next: nodes that draw one at a place and size ("Draw the map", "Draw the quick bar": the
    functions in GameUi.cpp take a rectangle), then a package "Hud" with a standard screen made of them, and
@@ -42,22 +42,25 @@ kind of game sits in C++, it is a missing building block.
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game): an event "Draw
    the title screen" with nodes "Start a world", "Join a server". The main menu of the engine stays its launcher.
 
-## Editing the screen in the editor (the user asked; not built)
+## The page "Screen" of the editor: what is still missing
 
-- **A visual editor for the screen rune makes sense and fits the resolutions**, because positions already are
-  resolution independent: units of the interface from one of nine anchors. So the editor can let the user drag what a
-  node drew and write the result back as anchor + x/y of that node. Begin with the page "Screen" of the editor
-  (Editor::drawScreenPage runs a ScreenGraph on a 16:9 picture): remember per drawn thing the node that drew it
-  (LogicVm knows the running node: LogicWatch), click selects that node, dragging changes its fixed x/y (only where
-  the pin is not connected), snapping picks the nearest anchor. Show the picture in several shapes and sizes (16:9,
-  21:9, 4:3, a phone upright; 50 % and 130 %) – that is the check the user cannot do by eye today. The menu needs a
-  switch "show the menu, page N" there.
+Built: the screen rune in several shapes and sizes of the window, with its menu on a page; a click picks the node
+that drew a thing, dragging/arrow keys/numbers move it, the anchor can be changed (EditorScreen.cpp). Missing:
+
+- Only the place: width, height, size of the text, color and the text itself are edited in the graph ("Show in the
+  rune"). A panel with all fixed values of the picked node would save the way.
+- Nothing can be added or deleted on the page (a text, a box, a button: "add here" would create the node and link it
+  behind the last one of the event).
+- No snapping to other things or to the edges, no guides, no multi-selection, no resizing by handles.
+- The preview knows only the start values of the rules: no way to try other values (a countdown, a full bar, a won
+  match) or a hosting session for the connection page. The settings rows show their keys instead of real values.
+- A thing whose place is computed (a connected pin, a loop like the board of TicTacToe) cannot be moved: the page
+  says so. A loop draws many things from one node - they are picked together.
 - **Things on the screen as assets (the fields of TicTacToe)**: possible, but it is a second model beside the nodes –
   a "screen scene" of placed elements (a template of a base type "screen element": box/image/text, clickable, a
   number), which runes address by name ("Set text of element", "Element was clicked"), like objects of a map. Worth
-  it for games on the screen with many pieces (cards, boards, inventories); not for a HUD. Decide after the visual
-  editor exists: it is the same tool with a list of elements instead of nodes. Until then a board is a loop of
-  "Draw button" (as TicTacToe does).
+  it for games on the screen with many pieces (cards, boards, inventories); not for a HUD. It would be this page with
+  a list of elements instead of nodes. Until then a board is a loop of "Draw button" (as TicTacToe does).
 
 ## Menus: what is still missing
 
@@ -99,6 +102,4 @@ predicts with the same rules", the two platforms and the phone; runes are the ex
   stick + A, and a click on every entry once (all five examples, alone and when hosting).
 - "Max. FPS" as a setting of a menu steps through usual limits (30 ... 240, unlimited); only the options page of the
   engine takes any number. Fine unless someone misses a value.
-- The menu of a project while playing inside the editor (a second Esc opens it there: Game::pauseMenu_) was not
-  run by a test – the editor script has no step for a key of the game. Add one (`game-key esc`) and check it.
 - `tools/server-ui`: nothing to do for the menu (client only). A server needs the packages of its project installed (the projects it uses): the server UI does not show or check that yet.

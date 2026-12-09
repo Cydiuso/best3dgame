@@ -319,7 +319,7 @@ bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
     // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
-    if (runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w)) return true;
+    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;

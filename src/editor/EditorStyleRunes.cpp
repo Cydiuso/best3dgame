@@ -451,6 +451,12 @@ void Editor::drawScreenInspector(float x, float& y, float w) {
                      rune->screen.builtin ? tr("The health bar, the action bar and the map of the game stay.")
                                        : tr("Only what this graph draws is shown (plus messages and chat)."),
                      th().textDim, S * 0.9f) + 2 * gap;
+    // Where things stand is easier to say with the mouse: the page "Screen" shows the picture, dragging moves them
+    if (project_.screenRune == rune->path && ui_->button(tr("Arrange on the screen"), x, y, w, rowH)) {
+        screenPageOpen_ = true;
+        openTab(Workspace::Scene);
+    }
+    y += rowH + gap;
     if (ui_->button(tr("Project settings"), x, y, w, rowH)) openTab(Workspace::Project);
     y += rowH;
 }

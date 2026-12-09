@@ -415,6 +415,13 @@ Texts of a screen rune get translated where the project or its package brings a 
 `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts
 of it (health and quick bar, map, resources, marks of the match).
 
+**Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
+scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as
+the player sees it. Click a thing to pick the node that drew it, drag it or use the arrow keys (Shift: ten units), or
+type x, y and choose the anchor at the right. Above the picture you choose the shape of the window (16:9, 21:9, 4:3,
+a phone upright), the size of the interface (50, 100, 130 %) and whether the menu is shown and on which page – places
+are units of the interface from an anchor, so one arrangement has to fit them all.
+
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Partie you choose the **project** (or `--project NAME`) and what it lets
 you set (or `--setting NAME=NUMBER`); the included

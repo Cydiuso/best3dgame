@@ -64,6 +64,8 @@ public:
     const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // from the last frame
 
     void           setTheme(const UiTheme& theme) { theme_ = theme; }
+    // Only a picture: its widgets are drawn but take neither mouse nor keys (the editor's preview of a menu)
+    void           setInert(bool inert) { inert_ = inert; }
     const UiTheme& theme() const { return theme_; }
 
     // primary: the one main action of a bar or page (filled in accent color)
@@ -124,7 +126,8 @@ private:
     bool report(int index, bool hot, bool triggered); // remembers highlight and triggering, returns triggered
     // Show focus or trigger with Enter only while the keyboard is being used – otherwise the first button would always
     // look as if under the mouse
-    bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index; }
+    bool keyboardFocus(int index) const { return keyboardMode_ && focus_ == index && !inert_; }
+    bool          inert_ = false;
     bool takeFocusAndClick(int index, float x, float y, float w, float h);
 
     UiTheme       theme_;

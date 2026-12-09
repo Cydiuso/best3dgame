@@ -257,6 +257,23 @@ private:
     ScreenSprites             screenSprites_;   // the images of that rune, as the renderer has them
     std::string               screenImagesKey_; // names, sizes and dates of the image files they were built from
     std::string               screenKey_;     // project, rune and projectRevision_ it was compiled for
+    // The page as an editor of the screen: what it shows (shape and size of the picture; the menu and its page) and
+    // what is picked - the node of a rune of the project that drew the thing under the mouse. Dragging moves it: its
+    // x and y from its anchor, in units of the interface (so the result fits every window)
+    bool                      screenPageOpen_ = false; // shown in a project with a world too (inspector of the rune)
+    int                       screenShape_ = 0, screenSize_ = 1; // which shape and size of the picture (drawScreenPage)
+    int                       screenMenuPage_ = -1;    // -1 = the screen alone, otherwise the menu on that page
+    std::string               screenPickRune_;         // the picked node: its rune and its number there (0 = none)
+    uint32_t                  screenPickNode_ = 0;
+    bool                      screenDragging_ = false, screenDragMoved_ = false;
+    float                     screenDragMouseX_ = 0, screenDragMouseY_ = 0; // the mouse when the drag began ...
+    double                    screenDragX_ = 0, screenDragY_ = 0;           // ... and x and y of the node then
+    int                       screenEdits_ = 0;        // changes while dragging: the preview is compiled anew
+    std::optional<std::pair<float, float>> screenScriptPick_; // script step "screen-pick": where (share of the picture)
+    std::vector<Project::GraphSource> screenSources_;  // which rune the nodes of the preview came from
+    Ui                        screenUi_;               // draws the widgets of the menu in the preview (inert)
+    bool                      screenMove(double dx, double dy); // the picked node by units of the interface
+    bool                      runScreenScript(const std::vector<std::string>& words);
     Page                      page_ = Page::Projects;
     std::vector<ProjectEntry> projectList_;
     int                       projectSelected_ = 0;

@@ -269,8 +269,15 @@ struct Project {
     // Tells every graph what the other runes of its kind look like as building blocks (LogicGraph::parts: the
     // variables they mark as input and output) - after loading and after every change of a rune (the editor)
     void refreshParts();
-    // The graph a rune runs with: its own and those of the runes it uses (and theirs: at most kMaxRuneUses in all)
-    LogicGraph graphOf(const Rune& rune) const;
+    // The graph a rune runs with: its own and those of the runes it uses and runs (and theirs: at most kMaxRuneUses
+    // in all). sources: which rune every node of it came from (node numbers above `offset` up to the next entry;
+    // the number in its own rune = the number here - offset) - the first is the rune itself
+    struct GraphSource {
+        std::string path;
+        uint32_t    offset = 0;
+    };
+    LogicGraph graphOf(const Rune& rune, std::vector<GraphSource>* sources = nullptr) const;
+    ScreenStyle screenStyle(const Rune& rune, std::vector<GraphSource>* sources) const;
     // The package of this name (its runes and language files, as a Project without a game): from packagesDir(), or
     // the built-in "Standard"
     static std::optional<Project> package(std::string_view name);

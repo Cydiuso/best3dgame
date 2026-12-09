@@ -122,6 +122,9 @@ public:
     void setWatched(bool on) { watched_ = on; }
     bool watched() const { return watched_; }
     std::span<const uint32_t> ranNodes() const { return ran_; }
+    // While watched and inside run(): the node whose instruction runs, behind the nodes that called into it (custom
+    // events, "Run a rune"), the outermost first - for a host that wants to know who asked (the editor's screen page)
+    std::span<const uint32_t> nodeChain() const { return chain_; }
 
 private:
     bool execute(const LogicProgram::Entry& entry, LogicHost& host);
@@ -136,4 +139,5 @@ private:
     Stats               stats_;
     bool                watched_ = false;
     std::vector<uint32_t> ran_; // nodes of the last run() (only while watched)
+    std::vector<uint32_t> chain_; // see nodeChain()
 };

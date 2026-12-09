@@ -116,7 +116,7 @@ struct LogicGraph {
     // Takes the nodes, links and variables of another graph in (a rune that uses another: Project::graphOf). Its nodes
     // get numbers behind those of this graph; a variable both name is one variable (the first one says its start
     // value), so the two graphs share it. Comments stay behind
-    void merge(const LogicGraph& part);
+    uint32_t merge(const LogicGraph& part); // returns what was added to the node numbers of the part
     // Text of the project file: lines "variable ...", "node ...", "value ...", "flow ...", "data ...", "comment ..."
     // (comments: only for the file of a rune and the clipboard, not for what a match is sent)
     void appendText(std::string& out, bool comments = true) const;

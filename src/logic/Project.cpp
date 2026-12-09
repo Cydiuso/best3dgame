@@ -1113,7 +1113,7 @@ void Project::refreshParts() {
 }
 
 // The graph a rune runs with: its own and those of the runes it uses or runs ("Run a rune"), and theirs
-LogicGraph Project::graphOf(const Rune& rune) const {
+LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources) const {
     // The runes a graph runs, and the flows "This rune is run" named after their rune (so the caller finds them)
     // ... and its pins are its own: named "RUNE:NAME" here, so that two runes may both have an input "x"
     auto prepared = [](const Rune& r, std::vector<std::string>& open) {
@@ -1135,6 +1135,7 @@ LogicGraph Project::graphOf(const Rune& rune) const {
     };
     std::vector<std::string> open = rune.uses;
     LogicGraph graph = prepared(rune, open);
+    if (sources) sources->assign(1, {rune.path, 0});
     std::vector<std::string> done{rune.path};
     while (!open.empty() && (int)done.size() <= kMaxRuneUses) {
         const std::string path = std::move(open.front());
@@ -1144,7 +1145,8 @@ LogicGraph Project::graphOf(const Rune& rune) const {
         const Rune* part = findRune(path);
         if (!part || part->kind != rune.kind) continue; // (missing or of another kind: the editor says so)
         open.insert(open.end(), part->uses.begin(), part->uses.end());
-        graph.merge(prepared(*part, open));
+        const uint32_t offset = graph.merge(prepared(*part, open));
+        if (sources) sources->push_back({part->path, offset});
     }
     graph.parts.clear(); // (the graph has everything itself now: a rune that is missing shows as an error)
     return graph;
@@ -1186,10 +1188,12 @@ std::vector<std::string> Project::usableRunes(RuneKind kind, std::string_view ex
 }
 
 // A screen rune as a match gets it: its whole graph, and what the texts it draws are called in other languages
-ScreenStyle Project::screenStyle(const Rune& rune) const {
+ScreenStyle Project::screenStyle(const Rune& rune) const { return screenStyle(rune, nullptr); }
+
+ScreenStyle Project::screenStyle(const Rune& rune, std::vector<GraphSource>* sources) const {
     ScreenStyle style = rune.screen;
     style.name = rune.path;
-    style.graph = graphOf(rune);
+    style.graph = graphOf(rune, sources);
     std::vector<std::string_view> drawn; // the texts of its nodes (names of values and buttons too: they rarely differ)
     for (const LogicNode& node : style.graph.nodes)
         for (const PinValue& value : node.values)
