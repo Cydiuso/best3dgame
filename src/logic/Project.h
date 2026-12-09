@@ -250,9 +250,11 @@ struct Project {
     std::string sceneFolder(std::string_view scene) const;
     void        setSceneFolder(std::string_view scene, std::string_view folder);
     std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
-    // Packages: other projects whose runes this one may use (project.txt "use NAME"; the built-in "Standard" brings
-    // a menu). A package is a project like any other - made to be used instead of played. Their runes are loaded
-    // with the project (loadPackages; not saved with it) and named "@NAME/PATH" (kPackageMark)
+    // Packages: collections of runes a project may build with (project.txt "use NAME"). A package is no project -
+    // it has its own place (packagesDir()/NAME, or built into the program: "Standard" brings the menus and their
+    // building blocks) and nothing of a game: no mode, no map, no templates. A project never uses another project.
+    // The runes of its packages are loaded with the project (loadPackages; not saved with it) and named
+    // "@NAME/PATH" (kPackageMark)
     std::vector<std::string>   packages;
     std::vector<Rune>          packageRunes;
     // What texts of the screen rune are called in other languages: the files lang/CODE.txt of the project folder
@@ -264,11 +266,15 @@ struct Project {
     };
     std::vector<Language>      languages;
     void loadPackages(); // fills packageRunes and adds the languages of the packages
+    // Tells every graph what the other runes of its kind look like as building blocks (LogicGraph::parts: the
+    // variables they mark as input and output) - after loading and after every change of a rune (the editor)
+    void refreshParts();
     // The graph a rune runs with: its own and those of the runes it uses (and theirs: at most kMaxRuneUses in all)
     LogicGraph graphOf(const Rune& rune) const;
-    // The project of this name as a package: from the folder of the projects, or the built-in "Standard"
+    // The package of this name (its runes and language files, as a Project without a game): from packagesDir(), or
+    // the built-in "Standard"
     static std::optional<Project> package(std::string_view name);
-    static Project builtinStandard(); // the package "Standard" (assets/projects/standard): a menu, free play
+    static Project builtinStandard(); // the package "Standard" (assets/packages/standard): menus and their building blocks
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
@@ -384,6 +390,7 @@ inline constexpr char             kPackageMark = '@';        // first character 
 inline constexpr std::string_view kStandardPackage = "Standard";
 inline constexpr int              kMaxRuneUses = 16;         // runes one rune is made of at most
 std::filesystem::path    projectsDir();
+std::filesystem::path    packagesDir(); // the packages the user installed: userDataDir()/best3dgame/packages/NAME
 std::filesystem::path    standardProjectsDir();
 void                     setProjectsDir(const std::filesystem::path& dir); // empty = the standard folder
 std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)

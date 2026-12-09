@@ -16,8 +16,10 @@ kind of game sits in C++, it is a missing building block.
   and "Session", the look by "Colors of the menu". The engine has no menu in C++ any more – a project without one and
   free play get runes of the built-in package "Standard" (Game::menuGraph). Pages of the engine a menu opens (key
   bindings) are drawn in its colors.
-- Runes use runes (Rune::uses, Project::graphOf) and projects use projects as packages (Project::packages,
-  "@NAME/PATH"); every example has its menu in a rune "Menu" of its own.
+- A rune is made of runes: it uses them (Rune::uses) or runs them as building blocks with values ("Run a rune": the
+  pins are the variables the rune marks as input/output; text variables). Packages hold runes for several projects
+  (folder "packages" beside "projects", built in: assets/packages/standard) - a package is no project. The menus of
+  the five examples are put together from the building blocks of "Standard" (26-43 nodes each instead of ~100).
 - Language files of a project (lang/CODE.txt) translate the texts of its screen rune; the package "Standard" is English
   with a German file.
 - "Show a part of the built-in HUD": a screen without the built-in HUD keeps single parts of it.
@@ -25,12 +27,7 @@ kind of game sits in C++, it is a missing building block.
 
 ## Next steps towards the generic engine (in this order)
 
-1. **Parts with inputs and outputs.** A used rune is merged whole; values reach it only through shared variables, and
-   texts and colors not at all (they are fixed in the nodes). So the package menu has one look and one set of entries.
-   Wanted: a node "Run a rune" whose pins are the inputs and outputs the part declares (variables marked input/
-   output; text and color among them) – needs nodes with pins per instance in the editor (NodeDef is static today)
-   and text variables in LogicProgram. With it "a button with what it does", "an options page" become real building
-   blocks and the five menus shrink to their look.
+1. **A visual editor for the screen rune** (see below: the user asked for it).
 2. **The built-in HUD as building blocks.** The parts can only be switched (ScreenGraph::part) and stand where the
    engine puts them. Next: nodes that draw one at a place and size ("Draw the map", "Draw the quick bar": the
    functions in GameUi.cpp take a rectangle), then a package "Hud" with a standard screen made of them, and
@@ -67,9 +64,10 @@ kind of game sits in C++, it is a missing building block.
 - **A new project gets the menu of the package without saying so.** The editor could add `use "Standard"` and a
   screen rune that uses "@Standard/Menu" to a new project, with "Make it my own" (copy the rune into the project) –
   packages are referenced, copying is the user's step.
-- **Packages in the editor are a text field** (project page "Packages"); their runes can be used and chosen but not
-  opened. Wanted: a list with the projects there are, the runes of a package in the asset browser (read-only), and
-  the copy above. Packages of packages are not loaded (one level).
+- **Packages in the editor are a text field** (project page "Packages"); their runes can be used, run and chosen
+  but not opened. Wanted: a list of the installed packages, their runes in the asset browser (read-only), "Make it
+  my own" (copy a rune into the project), and making a package from runes of a project. Packages of packages are not
+  loaded (one level).
 - **The key bindings are still a page of the engine** (drawn in the colors of the menu). As a building block: "Draw
   a key binding" (a row per command or action). The page also lists commands a project may not have (chop, build):
   show only what its character and templates use.
@@ -83,12 +81,17 @@ kind of game sits in C++, it is a missing building block.
 - **Existing copies of the examples keep their old screen rune** (e.g. the user's `projects/Sprunglauf`): they get
   the menu of the package. The editor could offer "Take the runes of the example".
 
-## Sharing building blocks ("plugins"): decided so far
+## Sharing building blocks: decided so far
 
-Packages are referenced, not copied: a project names the projects it uses, the server needs them installed and sends
-the merged graphs to the clients as before. A package is a project like any other (no folder type of its own). Not
-wanted: code plugins (DLLs/scripts) – they break "the server is authoritative, the client predicts with the same
-rules", the two platforms and the phone; runes are the extension language.
+Packages are the only way: a project names the packages it uses, never another project (the user wanted a way of its
+own, like plugins/extensions). A package is referenced, not copied; the server needs it installed and sends the
+merged graphs to the clients as before. Open: the editor cannot make or open a package yet (they are written as
+files or by a tool), there is no list of installed packages, no version, and a package holds only runes and language
+files (templates, images, models: later). Pins of "Run a rune" are numbers, truths and texts - no players, places or
+vectors yet, and a building block cannot be given a flow ("what the button does" is a number, see "Entry"). Names of
+pins show as they are written (they go through tr() in the editor: a test run with --lang reports them as
+untranslated). Not wanted: code plugins (DLLs/scripts) – they break "the server is authoritative, the client
+predicts with the same rules", the two platforms and the phone; runes are the extension language.
 
 ## Smaller things left open
 

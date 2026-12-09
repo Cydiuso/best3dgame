@@ -136,7 +136,8 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
     styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
     styleRow(tr("Screen"), project_.screenRune, RuneKind::Screen, tr("Standard: built in").c_str());
-    // Packages: other projects whose runes this one may use (e.g. "Standard": the plain menu), names with commas
+    // Packages: collections of runes this project may build with (e.g. "Standard": the menus and their building
+    // blocks; a package is no project - logic/Project.h), names with commas
     {
         std::string names;
         for (const std::string& package : project_.packages) names += (names.empty() ? "" : ", ") + package;

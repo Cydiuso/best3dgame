@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <format>
+#include <utility>
 
 LogicNode* LogicGraph::find(uint32_t id) {
     for (LogicNode& n : nodes)
@@ -36,9 +37,55 @@ uint32_t LogicGraph::addComment(float x, float y, float w, float h, std::string_
     return comments.back().id;
 }
 
+const RunePart* LogicGraph::part(std::string_view path) const {
+    for (const RunePart& p : parts)
+        if (p.path == path) return &p;
+    return nullptr;
+}
+
+namespace {
+// The pins of "Run a rune": one per variable the rune marks as input (or as output), named like it, with its start
+// value as the default - from the parts the project told the graph, otherwise from the variables of that rune in this
+// graph itself (LogicVariable::owner). (The names point into the graph: they live as long as it is not changed)
+std::vector<PinDef> partPins(const LogicGraph& graph, std::string_view path, LogicVariable::Pin which) {
+    std::vector<PinDef> pins;
+    auto add = [&](const LogicVariable& v) {
+        const char* name = v.name.c_str() + (v.name.size() - v.pinName().size());
+        pins.push_back({name, name, v.type, v.value, v.text.c_str()});
+    };
+    if (const RunePart* part = graph.part(path)) {
+        for (const LogicVariable& v : which == LogicVariable::Pin::Input ? part->inputs : part->outputs) add(v);
+    } else {
+        for (const LogicVariable& v : graph.variables)
+            if (v.pin == which && v.owner == path) add(v);
+    }
+    return pins;
+}
+} // namespace
+
+bool LogicGraph::canRun(std::string_view path) const {
+    if (path.empty()) return false;
+    if (part(path)) return true;
+    for (const LogicNode& node : nodes)
+        if (node.type == "event.run" && node.param == path) return true;
+    return std::ranges::any_of(variables, [&](const LogicVariable& v) { return v.owner == path; });
+}
+
+void LogicGraph::resolveParts() {
+    for (LogicNode& node : nodes) { // fixed values for the pins as they are now (new ones: the start value)
+        if (node.type != "flow.run_rune") continue;
+        const std::vector<PinDef> pins = inputs(node);
+        for (size_t i = node.values.size(); i < pins.size(); ++i) node.values.push_back({pins[i].value, pins[i].text});
+        node.values.resize(pins.size());
+    }
+    std::string error;
+    for (const std::vector<std::string>& words : std::exchange(pending, {})) parseLine(words, error);
+}
+
 std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
+    if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Input);
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
     if (def->kind == NodeKind::SetVariable) return {{"value", trKey("Value"), type}};
@@ -50,6 +97,7 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
 std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
+    if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Output);
     if (def->kind == NodeKind::GetVariable || def->kind == NodeKind::GetEntry) {
         const LogicVariable* var = variable(node.param);
         return {{"value", trKey("Value"), var ? var->type : PinType::Number}};
@@ -85,6 +133,8 @@ void LogicGraph::merge(const LogicGraph& part) {
     }
     for (const LogicVariable& v : part.variables)
         if (!variable(v.name)) variables.push_back(v);
+    for (const RunePart& p : part.parts)
+        if (!this->part(p.path)) parts.push_back(p);
 }
 
 void LogicGraph::remove(uint32_t id) {
@@ -213,8 +263,11 @@ int pinIndex(const std::vector<PinDef>& pins, std::string_view key) {
 
 void LogicGraph::appendText(std::string& out, bool withComments) const {
     for (const LogicVariable& v : variables) {
-        out += std::format("variable {} {} {}", quoteText(v.name), v.type == PinType::Bool ? "bool" : "number",
-                           numberText(v.value));
+        out += std::format("variable {} {} {}", quoteText(v.name),
+                           v.type == PinType::Bool ? "bool" : v.type == PinType::Text ? "text" : "number",
+                           v.type == PinType::Text ? quoteText(v.text) : numberText(v.value));
+        if (v.pin != LogicVariable::Pin::None) out += v.pin == LogicVariable::Pin::Input ? " in" : " out";
+        if (!v.owner.empty()) out += " of " + quoteText(v.owner);
         if (v.size > 1) out += std::format(" list={}", v.size);
         if (v.saved) out += " saved";
         if (v.show != LogicVariable::Show::None) out += std::format(" show={}", showName(v.show));
@@ -259,12 +312,17 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
     auto number = [&](size_t i, double& value) { return i < w.size() && parseNumberText(w[i], value); };
     if (w[0] == "variable") {
         LogicVariable v;
-        if (w.size() < 4 || !number(3, v.value)) return error = "variable NAME number|bool START_VALUE", false;
+        if (w.size() < 4 || (w[2] != "text" && !number(3, v.value)))
+            return error = "variable NAME number|bool|text START_VALUE", false;
         v.name = w[1];
-        v.type = w[2] == "bool" ? PinType::Bool : PinType::Number;
+        v.type = w[2] == "bool" ? PinType::Bool : w[2] == "text" ? PinType::Text : PinType::Number;
+        if (v.type == PinType::Text) v.text = w[3];
         for (size_t i = 4; i < w.size(); ++i) {
             double entries = 0;
             if (w[i] == "saved") v.saved = true;
+            else if (w[i] == "in") v.pin = LogicVariable::Pin::Input;
+            else if (w[i] == "out") v.pin = LogicVariable::Pin::Output;
+            else if (w[i] == "of" && i + 1 < w.size()) v.owner = w[++i];
             else if (w[i].starts_with("list=") && parseNumberText(std::string_view(w[i]).substr(5), entries))
                 v.size = (int)std::clamp(entries, 1.0, (double)kMaxListEntries);
             else if (w[i] == "show=screen" || w[i] == "show=hud" || w[i] == "show=round" || w[i] == "show=rounds") v.show = LogicVariable::Show::Screen;
@@ -299,6 +357,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
     if (w[0] == "value") {
         LogicNode* node = w.size() >= 4 && number(1, a) ? find((uint32_t)a) : nullptr;
         if (!node) return error = "value NO PIN VALUE: node missing", false;
+        if (node->type == "flow.run_rune" && !canRun(node->param)) return pending.push_back(w), true; // (see pending)
         const std::vector<PinDef> pins = inputs(*node);
         const int pin = pinIndex(pins, w[2]);
         if (pin < 0) return error = std::format("node {} has no input \"{}\"", a, w[2]), false;
@@ -313,6 +372,8 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         const LogicNode* from = w.size() >= (exec ? 4u : 5u) && number(1, a) ? find((uint32_t)a) : nullptr;
         const LogicNode* to = from && number(toAt, b) ? find((uint32_t)b) : nullptr;
         if (!from || !to) return error = std::format("{}: node missing", w[0]), false;
+        if (!exec && ((from->type == "flow.run_rune" && !canRun(from->param)) || (to->type == "flow.run_rune" && !canRun(to->param))))
+            return pending.push_back(w), true; // (see pending)
         LogicLink link{.from = from->id, .to = to->id, .exec = exec};
         if (exec) {
             const auto outs = nodeExecOutputKeys(findNodeDef(from->type)->kind);

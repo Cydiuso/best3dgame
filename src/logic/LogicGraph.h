@@ -40,8 +40,20 @@ struct LogicVariable {
     // match"). (Older rune files say "show=round" / "show=rounds" for a HUD the engine once drew itself: read as Hud)
     enum class Show : uint8_t { None, Screen };
     std::string name;
-    PinType     type = PinType::Number; // number or truth
+    PinType     type = PinType::Number; // number, truth or text
     double      value = 0;              // start value (of every entry of a list)
+    std::string text;                   // start value of a text (a text, a color "#RRGGBB", the name of an image)
+    // A pin of the rune when another runs it as a building block (node "Run a rune"): the caller sets an input
+    // before the rune runs and reads an output afterwards. file: "in" / "out"
+    enum class Pin : uint8_t { None, Input, Output };
+    Pin         pin = Pin::None;
+    // Only in the graph a rune runs with (Project::graphOf: its own graph and those of the runes it uses and runs):
+    // the rune a pin belongs to. There the variable is named "RUNE:NAME", so two runes may both have an input "x"
+    // (file: of "RUNE"). pinName() = the name of the pin
+    std::string owner;
+    std::string_view pinName() const {
+        return owner.empty() ? std::string_view(name) : std::string_view(name).substr(std::min(name.size(), owner.size() + 1));
+    }
     // Entries: 1 = one value; more = a list (nodes "Entry of a list", "Set entry of a list"; e.g. the fields of a board).
     // Elsewhere (saving, HUD, server API) its entries are named NAME[1], NAME[2], ... (logic/LogicProgram.h entryName)
     int         size = 1;
@@ -59,11 +71,26 @@ struct LogicComment {
 };
 inline constexpr float kCommentHeadH = 26, kCommentMinW = 120, kCommentMinH = 60; // units
 
+// What a rune looks like to a rune that runs it (node "Run a rune"): its path and the variables it marks as pins,
+// inputs first. The project fills this in for every graph (Project::refreshParts) - it is not part of the file
+struct RunePart {
+    std::string                path;
+    std::vector<LogicVariable> inputs, outputs;
+};
 struct LogicGraph {
     std::vector<LogicNode>     nodes;
     std::vector<LogicLink>     links;
     std::vector<LogicVariable> variables;
     std::vector<LogicComment>  comments;
+    std::vector<RunePart>      parts; // the runes this one can run (see RunePart)
+    const RunePart*            part(std::string_view path) const;
+    // "Run a rune" finds that rune: among the parts (a graph being edited) or in this graph itself (the graph a rune
+    // runs with has the variables and the flows "This rune is run" of all its runes)
+    bool                       canRun(std::string_view path) const;
+    // Lines of the file that name pins of a rune not known yet (runes are read one by one: "value" and "data" at a
+    // node "Run a rune"). resolveParts() takes them over once the project has told the graph its parts
+    std::vector<std::vector<std::string>> pending;
+    void                       resolveParts();
 
     LogicNode*           find(uint32_t id);
     const LogicNode*     find(uint32_t id) const;

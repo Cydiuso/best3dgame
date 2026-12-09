@@ -74,6 +74,11 @@ enum class NodeKind : uint8_t {
     ChangeVariable, // change a number variable by an amount
     GetEntry,       // read an entry of a list (a variable with several entries; LogicNode::param = name)
     SetEntry,       // set an entry of a list
+    // A rune as a building block (LogicNode::param = path of the rune; logic/LogicGraph.h RunePart):
+    RunRune,        // run that rune: its inputs are set from the pins, its flows "This rune is run" run, its outputs
+                    // are read - the pins are the variables the rune marks as input and output
+    RunEntry,       // start of a flow in the rune that is run (LogicNode::param = its own path, set when the graphs
+                    // are put together: Project::graphOf)
 };
 // The node works on a variable of the graph (LogicNode::param names it)
 constexpr bool nodeUsesVariable(NodeKind kind) {
@@ -288,8 +293,8 @@ const char*              oldSettingNode(std::string_view key);
 
 // Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {
-    return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::Pure &&
-           kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
+    return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::RunEntry &&
+           kind != NodeKind::Pure && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
 }
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names
 std::span<const char* const> nodeExecOutputKeys(NodeKind kind); // the same in the file

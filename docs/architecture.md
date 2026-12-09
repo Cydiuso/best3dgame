@@ -166,17 +166,30 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                project names the runes every match runs (Project::projectRunes, project.txt "rune PATH" in order; the
                examples: "GameMode" = the rules of their game mode), a scene one more as its own (Scene::rune, line
                "rune PATH", like the level blueprint of Unreal) for when it is the map (Project::matchRunes).
-               A rune uses other runes of its kind (Rune::uses, file line "use PATH", editor: inspector of the rune
-               "Uses the runes"): its program is compiled from all their graphs (Project::graphOf ->
-               LogicGraph::merge: node numbers of the parts behind its own, variables of the same name shared) –
-               their events run with it, "Trigger custom event" reaches their custom events; so a menu, a bar or
-               a rule is built once (compileRune, playStyles and screenStyle take the merged graph: server,
-               content and editor see the same; no cost at runtime). There are no inputs and outputs of a part
-               yet – values go through shared variables. A project uses other projects as packages
-               (Project::packages, project.txt "use NAME", editor: project page "Packages"): their runes are loaded
-               with it (loadPackages -> packageRunes, path "@NAME/PATH", not saved with it) and can be used like
-               its own; a package is a project like any other (Project::package: a folder among the projects, or
-               the built-in "Standard" – assets/projects/standard: the plain menu and the screen of free play).
+               A rune is built from other runes of its kind in two ways. It uses them (Rune::uses, file line
+               "use PATH", editor: inspector of the rune "Uses the runes"): their events run with it, "Trigger
+               custom event" reaches their custom events, variables of the same name are shared - e.g. the rune
+               "Menu" of an example, which its screen rune uses. Or it runs them as building blocks with values
+               (node "Run a rune", NodeKind::RunRune, LogicNode::param = the path): the pins of that node are the
+               variables the rune marks as input or output (LogicVariable::pin, file "in"/"out"; a variable can be
+               a text now - a text, a color, the name of an image: the number of its text in the program, as a
+               text pin has it), the flows "This rune is run" (NodeKind::RunEntry) of that rune run. Both become
+               one program: Project::graphOf merges the graphs (LogicGraph::merge: node numbers of the parts
+               behind its own), names the entries after their rune and makes the pins of a rune its own
+               variables "RUNE:NAME" (LogicVariable::owner - two building blocks may both have an input "x");
+               the compiler turns "Run a rune" into moves into those variables, calls of the entries and moves
+               out (LogicProgram.cpp) - no cost beyond that, the same on server, client and in the editor
+               (compileRune, playStyles and screenStyle take the merged graph; the content carries it). While a
+               graph is edited it knows the other runes as LogicGraph::parts (Project::refreshParts after loading
+               and after every change); lines of a rune file that name pins of a rune read later wait in
+               LogicGraph::pending. Packages: collections of runes a project builds with (Project::packages,
+               project.txt "use NAME", editor: project page "Packages"; their runes are loaded with the project
+               as packageRunes, path "@NAME/PATH", and never saved with it). A package is no project and a project
+               never uses another project: a package has its own place (packagesDir(): the folder "packages"
+               beside the projects, NAME/runes and NAME/lang) or is built in - "Standard"
+               (assets/packages/standard, Project::builtinStandard): the plain menu, the menu of free play and
+               the building blocks all menus are made of ("Entry" = a button and what it does, "DisplayOptions",
+               "GraphicsOptions", "Connection").
                Language files of a project (folder "lang", CODE.txt with lines "English" = "Translation";
                Project::languages, those of the packages behind its own) say what the texts of its screen rune
                are called – Project::screenStyle puts those the graph draws into ScreenStyle::translations

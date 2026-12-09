@@ -103,8 +103,12 @@ private:
             if (size > 1 && side_ == NodeDomain::Character)
                 errors_.push_back({0, packText("\"{}\": a character rune has no lists (its variables travel with "
                                                "every step of the player)", v.name)});
-            p_.variables.push_back({v.name, v.type, newRegister(v.value), (uint16_t)size, v.saved, v.show});
-            for (int e = 1; e < size; ++e) newRegister(v.value); // the further entries of a list follow the first
+            // (a text is the number of its text in the program, as a text pin has it)
+            const double start = v.type == PinType::Text ? textIndex(v.text) : v.value;
+            const bool text = v.type == PinType::Text; // (its number means nothing outside this program: not saved, not shown)
+            p_.variables.push_back({v.name, v.type, newRegister(start), (uint16_t)size, v.saved && !text,
+                                    text ? LogicVariable::Show::None : v.show});
+            for (int e = 1; e < size; ++e) newRegister(start); // the further entries of a list follow the first
         }
     }
 
@@ -129,6 +133,8 @@ private:
             const bool usesVariable = nodeUsesVariable(kind);
             const bool entryNode = kind == NodeKind::GetEntry || kind == NodeKind::SetEntry;
             const LogicProgram::Variable* var = usesVariable ? p_.variable(node.param) : nullptr;
+            if (kind == NodeKind::RunRune && !g_.canRun(node.param))
+                error(info, node.param.empty() ? trKey("No rune chosen") : packText("The rune \"{}\" does not exist", node.param));
             if (usesVariable && !var) {
                 error(info, node.param.empty() ? trKey("No variable chosen") : packText("The variable \"{}\" does not exist", node.param));
             } else if (kind == NodeKind::ChangeVariable && var->type != PinType::Number) {
@@ -322,7 +328,26 @@ private:
         current_ = info.node->id;
         const std::vector<int> next = info.execOut; // copy: infos_ stays, but this way it is independent of info
         switch (info.def->kind) {
-        case NodeKind::CustomEvent: proceed(next[0]); break;
+        case NodeKind::CustomEvent:
+        case NodeKind::RunEntry: proceed(next[0]); break;
+        case NodeKind::RunRune: { // inputs into the variables of the rune, its flows, its outputs into the pins
+            emitPureInputs(info);
+            const std::string& path = info.node->param;
+            // (in the graph a rune runs with the pins of a rune are its variables "RUNE:NAME")
+            auto pinVariable = [&](const PinDef& pin) { return p_.variable(path + ":" + pin.key); };
+            for (size_t i = 0; i < info.in.size(); ++i)
+                if (const LogicProgram::Variable* var = pinVariable(info.in[i])) emit(LogicOp::Move, var->reg, {info.inReg[i]});
+            for (size_t i = 0; i < infos_.size(); ++i) {
+                const Info& other = infos_[i];
+                if (other.def->kind != NodeKind::RunEntry || other.node->param != path) continue;
+                emitTo(LogicOp::Call, {}, (int)i);
+                p_.originAlso[p_.code.size() - 2] = other.node->id; // (the call: header and its target)
+            }
+            for (size_t i = 0; i < info.out.size(); ++i)
+                if (const LogicProgram::Variable* var = pinVariable(info.out[i])) emit(LogicOp::Move, info.outReg[i], {var->reg});
+            proceed(next[0]);
+            break;
+        }
         case NodeKind::Action:
             emitPureInputs(info);
             emitOperation(info);

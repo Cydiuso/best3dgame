@@ -218,11 +218,16 @@ XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1
 XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
 ```
 
-Runes that use runes, packages, language files: a rune file names the runes whose graphs belong to it (`use "PATH"`,
-editor: inspector of the rune, "Uses the runes"), project.txt the projects whose runes it may use (`use "NAME"`,
-editor: project page "Packages"; their runes are `@NAME/PATH`). The built-in package "Standard" brings the plain menu:
-a project with `use "Standard"` and a screen rune with `use "@Standard/Menu"` shows it (`--menu --page pause`), and
-`--lang de` shows its German texts from the language file of the package (a project brings its own in `lang/de.txt`:
-lines `"English" = "Deutsch"` for the texts its screen rune draws). A screen rune with `builtin 0` and nodes
+Runes made of runes, packages, language files: a rune file names the runes whose graphs belong to it (`use "PATH"`,
+editor: inspector of the rune, "Uses the runes") and runs others as building blocks (`node N flow.run_rune X Y
+"PATH"`, its pins by the names of the variables that rune marks: `value N "Text" "Weiter"`, `data N "Twice" M "Top"`;
+the rune that is run: `variable "Text" text "" in`, `variable "Twice" number 0 out`, `node 1 event.run X Y`).
+project.txt names the packages (`use "NAME"`, editor: project page "Packages"; their runes are `@NAME/PATH`). A
+package is a folder `packages/NAME` beside the folder `projects` in the test data (`runes/*.rune`, `lang/CODE.txt`) -
+never a project. The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune
+with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
+language file of the package (a project brings its own in `lang/de.txt`: lines `"English" = "Deutsch"` for the texts
+its screen rune draws). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
+A screen rune with `builtin 0` and nodes
 `screen.show_part` (`value N "part" 1` .. 4) shows only those parts of the built-in HUD. A project without any menu
-gets "Menu" of the package by itself; a folder "Standard" among the projects replaces the built-in package.
+gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.

@@ -1,0 +1,131 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, a building block of the built-in package "Standard": another screen rune runs
+# it with the node "Run a rune" - its variables marked "in" are the pins there.
+# The connection: who hosts and the addresses friends enter, or the server one is connected to; the players;
+# the host's switch for the AI in the chat. From Y on, 130 units high
+rune 1 screen
+builtin 1
+variable "X" number 0 in
+variable "Y" number 0 in
+variable "Width" number 420 in
+variable "Anchor" number 5 in
+variable "Color" text "#F2EBDD" in
+variable "Dim" text "#B5AA96" in
+comment 1 20 20 1640 1800 5 "Who hosts, the addresses for friends, the players, the host's switch for the AI"
+node 1 event.run 40 60
+node 2 flow.sequence 310 60
+flow 1 "out" 2
+node 3 screen.session 40 300
+node 4 flow.branch 580 60
+data 3 "hosting" 4 "condition"
+flow 2 "then1" 4
+node 5 screen.text 850 60
+value 5 "text" "You are hosting {world} · port {port} UDP"
+value 5 "size" 1
+node 6 variable.get 850 360 "X"
+data 6 "value" 5 "x"
+node 7 variable.get 850 430 "Anchor"
+data 7 "value" 5 "anchor"
+node 8 variable.get 850 500 "Color"
+data 8 "value" 5 "color"
+node 9 math.add 850 190
+value 9 "b" 0
+node 10 variable.get 715 260 "Y"
+data 10 "value" 9 "a"
+data 9 "result" 5 "y"
+node 11 screen.text 1120 60
+value 11 "text" "Internet (IPv6): {internet}"
+value 11 "size" 1
+node 12 variable.get 1120 360 "X"
+data 12 "value" 11 "x"
+node 13 variable.get 1120 430 "Anchor"
+data 13 "value" 11 "anchor"
+node 14 variable.get 1120 500 "Color"
+data 14 "value" 11 "color"
+node 15 math.add 1120 190
+value 15 "b" 22
+node 16 variable.get 985 260 "Y"
+data 16 "value" 15 "a"
+data 15 "result" 11 "y"
+node 17 screen.text 1390 60
+value 17 "text" "Home network: {network}"
+value 17 "size" 1
+node 18 variable.get 1390 360 "X"
+data 18 "value" 17 "x"
+node 19 variable.get 1390 430 "Anchor"
+data 19 "value" 17 "anchor"
+node 20 variable.get 1390 500 "Color"
+data 20 "value" 17 "color"
+node 21 math.add 1390 190
+value 21 "b" 44
+node 22 variable.get 1255 260 "Y"
+data 22 "value" 21 "a"
+data 21 "result" 17 "y"
+flow 4 "true" 5
+flow 5 "out" 11
+flow 11 "out" 17
+node 23 flow.branch 580 660
+data 3 "online" 23 "condition"
+flow 4 "false" 23
+node 24 screen.text 850 660
+value 24 "text" "Server {world} · {address} · {} ms"
+value 24 "size" 1
+node 25 variable.get 850 960 "X"
+data 25 "value" 24 "x"
+node 26 variable.get 850 1030 "Anchor"
+data 26 "value" 24 "anchor"
+node 27 variable.get 850 1100 "Color"
+data 27 "value" 24 "color"
+node 28 math.add 850 790
+value 28 "b" 0
+node 29 variable.get 715 860 "Y"
+data 29 "value" 28 "a"
+data 28 "result" 24 "y"
+data 3 "ping" 24 "number"
+flow 23 "true" 24
+node 30 screen.text 1120 660
+value 30 "text" "Singleplayer · {world}"
+value 30 "size" 1
+node 31 variable.get 1120 960 "X"
+data 31 "value" 30 "x"
+node 32 variable.get 1120 1030 "Anchor"
+data 32 "value" 30 "anchor"
+node 33 variable.get 1120 1100 "Color"
+data 33 "value" 30 "color"
+node 34 math.add 1120 790
+value 34 "b" 0
+node 35 variable.get 985 860 "Y"
+data 35 "value" 34 "a"
+data 34 "result" 30 "y"
+flow 23 "false" 30
+node 36 screen.text 580 1260
+value 36 "text" "Players online: {}"
+value 36 "size" 1
+node 37 variable.get 580 1560 "X"
+data 37 "value" 36 "x"
+node 38 variable.get 580 1630 "Anchor"
+data 38 "value" 36 "anchor"
+node 39 variable.get 580 1700 "Dim"
+data 39 "value" 36 "color"
+node 40 math.add 580 1390
+value 40 "b" 66
+node 41 variable.get 445 1460 "Y"
+data 41 "value" 40 "a"
+data 40 "result" 36 "y"
+data 3 "players" 36 "number"
+flow 2 "then2" 36
+node 42 screen.setting 850 1260
+value 42 "setting" "ai_chat"
+value 42 "height" 30
+node 43 variable.get 850 1560 "X"
+data 43 "value" 42 "x"
+node 44 variable.get 850 1630 "Width"
+data 44 "value" 42 "width"
+node 45 variable.get 850 1700 "Anchor"
+data 45 "value" 42 "anchor"
+node 46 math.add 850 1390
+value 46 "b" 100
+node 47 variable.get 715 1460 "Y"
+data 47 "value" 46 "a"
+data 46 "result" 42 "y"
+flow 36 "out" 42

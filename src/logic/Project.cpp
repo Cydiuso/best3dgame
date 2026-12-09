@@ -71,13 +71,25 @@ const unsigned char kRaceMenu[] = {
 const unsigned char kTicTacToeMenu[] = {
 #include "tictactoe-menu.rune.inc"
 };
-// The package "Standard" (assets/projects/standard): the menu for a project that draws none and the screen of free
+// The package "Standard" (assets/packages/standard): the menu for a project that draws none and the screen of free
 // play, with their German texts
 const unsigned char kStandardMenu[] = {
 #include "standard-menu.rune.inc"
 };
 const unsigned char kStandardFreePlay[] = {
 #include "standard-freeplay.rune.inc"
+};
+const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
+#include "standard-entry.rune.inc"
+};
+const unsigned char kStandardDisplay[] = {
+#include "standard-displayoptions.rune.inc"
+};
+const unsigned char kStandardGraphics[] = {
+#include "standard-graphicsoptions.rune.inc"
+};
+const unsigned char kStandardConnection[] = {
+#include "standard-connection.rune.inc"
 };
 const unsigned char kStandardGerman[] = {
 #include "standard-lang-de.txt.inc"
@@ -864,9 +876,10 @@ Project Project::builtinTicTacToe() {
                         kTicTacToeProject);
 }
 
-// The package "Standard": no game, only runes other projects use - "Menu" (a plain menu with options, graphics and
-// connection: what a project gets that draws none) and "FreePlay" (the screen of a world without a project: the
-// built-in HUD and its menu). English with a German language file, like the engine
+// The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
+// connection: what a project gets that draws none), "FreePlay" (the screen of a world without a project: the
+// built-in HUD and its menu) and the building blocks menus are made of ("Run a rune": "Entry", "DisplayOptions",
+// "GraphicsOptions", "Connection"). English with a German language file, like the engine
 Project Project::builtinStandard() {
     Project p;
     p.name = std::string(kStandardPackage);
@@ -874,13 +887,18 @@ Project Project::builtinStandard() {
     p.assetsListed = true;
     std::string error;
     for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
-                                     {"FreePlay", embedded(kStandardFreePlay, sizeof(kStandardFreePlay))}}) {
+                                     {"FreePlay", embedded(kStandardFreePlay, sizeof(kStandardFreePlay))},
+                                     {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
+                                     {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
+                                     {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},
+                                     {"Connection", embedded(kStandardConnection, sizeof(kStandardConnection))}}) {
         Rune rune{.path = std::string(path)};
         if (!parseRune(text, path, rune, error)) fatal("The built-in package Standard is broken: {}", error);
         p.runes.push_back(std::move(rune));
     }
     p.languages.push_back(parseProjectLanguage("de", embedded(kStandardGerman, sizeof(kStandardGerman))));
     p.sortRunes();
+    p.refreshParts();
     return p;
 }
 
@@ -1015,15 +1033,36 @@ static Project::Language parseProjectLanguage(std::string_view code, std::string
     return language;
 }
 
+// A package is no project: it lies in a folder of its own beside the projects (packagesDir()/NAME: runes below
+// "runes", language files below "lang") or is built into the program. It has no game mode, no map and no templates -
+// only runes other projects build with
 std::optional<Project> Project::package(std::string_view name) {
     std::error_code ec;
-    const fs::path dir = projectDirFor(name);
-    if (fs::exists(dir / "project.txt", ec)) {
-        std::string error;
-        return load(dir, error);
+    const fs::path dir = packagesDir() / pathOf(name);
+    const fs::path runesDir = dir / "runes";
+    if (name.empty() || name.find_first_of("/\\") != std::string_view::npos || !fs::is_directory(runesDir, ec))
+        return name == kStandardPackage ? std::optional<Project>(builtinStandard()) : std::nullopt;
+    Project p;
+    p.name = std::string(name);
+    p.mode.name = p.name;
+    p.assetsListed = true;
+    bool ok = false;
+    std::string error;
+    for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_directory(ec) || it->path().extension() != ".rune") continue;
+        std::string relative = utf8Of(it->path().lexically_relative(runesDir));
+        std::replace(relative.begin(), relative.end(), '\\', '/');
+        Rune rune;
+        rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
+        if (parseRune(readFile(it->path(), ok), relative, rune, error)) p.runes.push_back(std::move(rune));
+        else logInfo("Package \"{}\": {}", name, error); // (a broken rune is left out, the others work)
     }
-    if (name == kStandardPackage) return builtinStandard();
-    return std::nullopt;
+    for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().extension() == ".txt")
+            p.languages.push_back(parseProjectLanguage(utf8Of(it->path().stem()), readFile(it->path(), ok)));
+    p.sortRunes();
+    p.refreshParts();
+    return p;
 }
 
 void Project::loadPackages() {
@@ -1032,13 +1071,17 @@ void Project::loadPackages() {
         if (name == this->name) continue; // (not itself)
         std::optional<Project> package = Project::package(name);
         if (!package) {
-            if (problem.empty()) problem = trKey("A project this one uses is missing - what it brings (e.g. the menu) is not there.");
+            if (problem.empty()) problem = trKey("A package this project uses is missing - what it brings (e.g. the menu) is not there.");
             continue;
         }
         for (Rune& rune : package->runes) {
-            // (what a rune of the package uses is a rune of the package too, unless it names another one)
-            for (std::string& used : rune.uses)
-                if (!used.starts_with(kPackageMark)) used = std::format("{}{}/{}", kPackageMark, name, used);
+            // (what a rune of the package uses or runs is a rune of the package too, unless it names another one)
+            auto ofPackage = [&](std::string& path) {
+                if (!path.empty() && !path.starts_with(kPackageMark)) path = std::format("{}{}/{}", kPackageMark, name, path);
+            };
+            for (std::string& used : rune.uses) ofPackage(used);
+            for (LogicNode& node : rune.graph.nodes)
+                if (node.type == "flow.run_rune") ofPackage(node.param);
             rune.path = std::format("{}{}/{}", kPackageMark, name, rune.path);
             packageRunes.push_back(std::move(rune));
         }
@@ -1048,12 +1091,51 @@ void Project::loadPackages() {
             else mine->texts.insert(mine->texts.end(), theirs.texts.begin(), theirs.texts.end());
         }
     }
+    refreshParts();
 }
 
+void Project::refreshParts() {
+    for (std::vector<Rune>* all : {&runes, &packageRunes})
+        for (Rune& rune : *all) {
+            rune.graph.parts.clear();
+            for (const std::vector<Rune>* others : {&runes, &packageRunes})
+                for (const Rune& other : *others) {
+                    if (other.kind != rune.kind || other.path == rune.path) continue;
+                    RunePart part{.path = other.path};
+                    // (a rune of a package names its neighbours without the mark: "@NAME/" is added when it is loaded)
+                    for (const LogicVariable& v : other.graph.variables)
+                        if (v.pin != LogicVariable::Pin::None)
+                            (v.pin == LogicVariable::Pin::Input ? part.inputs : part.outputs).push_back(v);
+                    rune.graph.parts.push_back(std::move(part));
+                }
+            rune.graph.resolveParts(); // (lines of its file that waited for these pins)
+        }
+}
+
+// The graph a rune runs with: its own and those of the runes it uses or runs ("Run a rune"), and theirs
 LogicGraph Project::graphOf(const Rune& rune) const {
-    LogicGraph graph = rune.graph;
-    std::vector<std::string> done{rune.path};
+    // The runes a graph runs, and the flows "This rune is run" named after their rune (so the caller finds them)
+    // ... and its pins are its own: named "RUNE:NAME" here, so that two runes may both have an input "x"
+    auto prepared = [](const Rune& r, std::vector<std::string>& open) {
+        LogicGraph graph = r.graph;
+        for (LogicVariable& v : graph.variables) {
+            if (v.pin == LogicVariable::Pin::None) continue;
+            const std::string before = v.name;
+            v.owner = r.path;
+            v.name = r.path + ":" + before;
+            for (LogicNode& node : graph.nodes)
+                if (node.param == before && findNodeDef(node.type) && nodeUsesVariable(findNodeDef(node.type)->kind))
+                    node.param = v.name;
+        }
+        for (LogicNode& node : graph.nodes) {
+            if (node.type == "flow.run_rune" && !node.param.empty()) open.push_back(node.param);
+            else if (node.type == "event.run") node.param = r.path;
+        }
+        return graph;
+    };
     std::vector<std::string> open = rune.uses;
+    LogicGraph graph = prepared(rune, open);
+    std::vector<std::string> done{rune.path};
     while (!open.empty() && (int)done.size() <= kMaxRuneUses) {
         const std::string path = std::move(open.front());
         open.erase(open.begin());
@@ -1061,9 +1143,10 @@ LogicGraph Project::graphOf(const Rune& rune) const {
         done.push_back(path);
         const Rune* part = findRune(path);
         if (!part || part->kind != rune.kind) continue; // (missing or of another kind: the editor says so)
-        graph.merge(part->graph);
         open.insert(open.end(), part->uses.begin(), part->uses.end());
+        graph.merge(prepared(*part, open));
     }
+    graph.parts.clear(); // (the graph has everything itself now: a rune that is missing shows as an error)
     return graph;
 }
 
@@ -1301,7 +1384,7 @@ static std::string projectFileText(const Project& p) {
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
-    if (!p.packages.empty()) projectText += "# Packages: other projects whose runes this one uses (their runes: \"@NAME/PATH\")\n";
+    if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
@@ -1790,6 +1873,9 @@ fs::path projectsFolderFile() { return userDataDir() / "best3dgame" / "projects-
 } // namespace
 
 fs::path standardProjectsDir() { return userDataDir() / "best3dgame" / "projects"; }
+
+// (beside the projects in the user folder - not inside the folder of the projects, which the user may move)
+fs::path packagesDir() { return userDataDir() / "best3dgame" / "packages"; }
 
 fs::path projectsDir() {
     const std::lock_guard lock(projectsDirMutex);

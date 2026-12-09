@@ -89,9 +89,10 @@ multilingual: the English text stands in the source and is the key, every furthe
    still work). "Defense" now only names the example. The menu of a match (Esc) went the same way: it is always
    a screen rune (event "Draw the menu", nodes of the category "Menu"; game/ScreenGraph.h) – every project draws its
    own with its options and its colors, a project without one and free play get runes of the built-in package
-   "Standard" (assets/projects/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
-   bag). Runes use runes (Rune::uses) and projects use projects as packages (Project::packages) so that a building
-   block is made once. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
+   "Standard" (assets/packages/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
+   bag). A building block is made once: runes use and run other runes ("Run a rune" with the
+   variables a rune marks as pins), packages hold runes for several projects (folder "packages" beside "projects",
+   built in: assets/packages/standard) - a package is no project, and a project never uses another project. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
    work and keep it current.
 
 ## Building and testing

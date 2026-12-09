@@ -156,9 +156,10 @@ middle, Runen a strip at the right edge, Sprunglauf a band at the bottom with th
 of its own: "Optionen" (the settings of the program this game needs – TicTacToe only display and sound), in the games
 with a world "Grafik" and "Steuerung" (the key bindings: a page of the engine), and "Verbindung" (who hosts, the
 addresses for friends, the host's switch for the AI). The menu is a rune "Menu" of its own in every example, which
-its screen rune uses (line `use "Menu"`; the log of a run counts the nodes of both). All of them and the built-in
-package "Standard" (assets/projects/standard: runes "Menu" and "FreePlay", lang/de.txt) are written by
-`python tools/menu_rules.py`; rebuild afterwards.
+its screen rune uses (line `use "Menu"`). Its buttons, rows of settings and the connection are building blocks of
+the built-in package "Standard" (assets/packages/standard: nodes "Run a rune" on "@Standard/Entry", ".../DisplayOptions",
+".../GraphicsOptions", ".../Connection"; every example says `use "Standard"` in its project.txt). All of it is written
+by `python tools/menu_rules.py`; rebuild afterwards.
 
 Images and large lists have no built-in example (an embedded project has no image files) - test them with a copy:
 `new-project T tictactoe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the

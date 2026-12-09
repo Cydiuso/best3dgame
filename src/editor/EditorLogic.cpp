@@ -129,6 +129,7 @@ bool Editor::projectPlayable() const {
 }
 
 void Editor::projectChanged() {
+    project_.refreshParts(); // (the pins of "Run a rune" follow the variables of the rune that is run)
     projectDirty_ = true;
     ++projectRevision_; // (the other windows that show a rune compile when they are drawn next)
     compileProject();
@@ -983,6 +984,18 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 projectChanged();
             }
         }
+        if (def->kind == NodeKind::RunRune) { // the rune it runs: another one of this kind, or one of a package
+            const Rune* open = project_.findRune(runeOpen_);
+            const std::vector<std::string> runes = project_.usableRunes(open ? open->kind : RuneKind::Logic, runeOpen_);
+            if (pick(tr("Rune"), node->param, runes, nullptr)) {
+                // other pins: what was connected or typed in for the old ones does not fit them
+                const uint32_t id = node->id;
+                std::erase_if(graph.links, [&](const LogicLink& l) { return !l.exec && (l.from == id || l.to == id); });
+                node->values.clear();
+                projectChanged(); // (fills in the start values of the new pins)
+                return;
+            }
+        }
         const std::vector<PinDef> pins = graph.inputs(*node);
         node->values.resize(pins.size());
         const LogicContext context = project_.context();
@@ -1074,12 +1087,19 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        if (ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, v.type == PinType::Bool, 2) != 0) {
-            v.type = v.type == PinType::Bool ? PinType::Number : PinType::Bool;
+        // Number, truth or text (a text, a color, the name of an image: what a text pin takes)
+        static constexpr PinType kKinds[] = {PinType::Number, PinType::Bool, PinType::Text};
+        const int kindAt = v.type == PinType::Bool ? 1 : v.type == PinType::Text ? 2 : 0;
+        if (const int step = ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, kindAt, 3); step != 0) {
+            v.type = kKinds[std::clamp(kindAt + step, 0, 2)];
             projectChanged();
         }
         y += rowH + gap;
-        if (v.type == PinType::Bool) {
+        if (v.type == PinType::Text) {
+            const std::string before = v.text;
+            ui_->textField(tr("Start value"), v.text, 80, x, y, w, rowH, labelW);
+            if (v.text != before) projectChanged();
+        } else if (v.type == PinType::Bool) {
             if (ui_->checkbox(tr("Start value"), v.value != 0, x, y, w, rowH)) {
                 v.value = v.value != 0 ? 0 : 1;
                 projectChanged();
@@ -1096,6 +1116,13 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         float entries = (float)v.size;
         if (numberField(tr("Entries"), entries, x, y, w, rowH)) {
             v.size = std::clamp((int)std::lround(entries), 1, kMaxListEntries);
+            projectChanged();
+        }
+        y += rowH + gap;
+        // A pin of this rune for a rune that runs it (node "Run a rune")
+        static constexpr const char* kPins[] = {trKey("no"), trKey("Input##pin"), trKey("Output##pin")};
+        if (const int step = ui_->choice(tr("Pin of the rune"), tr(kPins[(int)v.pin]), x, y, w, rowH, (int)v.pin, 3); step != 0) {
+            v.pin = (LogicVariable::Pin)std::clamp((int)v.pin + step, 0, 2);
             projectChanged();
         }
         y += rowH + gap;

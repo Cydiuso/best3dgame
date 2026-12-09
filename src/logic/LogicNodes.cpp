@@ -276,6 +276,14 @@ std::vector<NodeDef> buildCatalog() {
              {{"index", "Index", T::Number}}, "Runs \"Loop\" this many times (the index counts from 1), then \"Done\"."),
         flow("flow.trigger", "Trigger custom event", "Flow", K::Trigger, {{"name", "Name", T::Text}}, {},
              "Starts all nodes \"Custom event\" with this name and then continues here."),
+        flow("flow.run_rune", "Run a rune", "Flow", K::RunRune, {}, {},
+             "Runs another rune of this kind as a building block: its inputs are set from the pins here, its flows "
+             "\"This rune is run\" run, then its outputs can be read here. Choose the rune below; its pins are the "
+             "variables it marks as input or output. So a button with what it does, a page of a menu or a rule is "
+             "built once and used with other values wherever it is needed."),
+        flow("event.run", "This rune is run", "Events", K::RunEntry, {}, {},
+             "Start of a flow for when another rune runs this one (node \"Run a rune\"). What it gets is in the "
+             "variables marked as input, what it gives back in those marked as output."),
         action("flow.start_timer", "Start timer", "Flow", LogicFn::StartTimer,
                {{"name", "Name", T::Text}, {"seconds", "Seconds", T::Number, 10}, {"repeat", "Repeat", T::Bool}}, {},
                "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again)."),
@@ -966,7 +974,7 @@ void assignDomains(std::vector<NodeDef>& catalog) {
         else if (key.starts_with("character.")) def.domain = NodeDomain::Character;
         else if (key.starts_with("screen.")) def.domain = NodeDomain::Screen;
         else if (key == "flow.for_each_player" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
-        else if (key == "event.custom" || category == "Flow" || category == "Variables" || category == "Math" ||
+        else if (key == "event.custom" || key == "event.run" || category == "Flow" || category == "Variables" || category == "Math" ||
                  category == "Comparison" || category == "Vectors" || category == "Places")
             def.domain = NodeDomain::Any;
     }

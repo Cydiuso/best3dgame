@@ -402,13 +402,18 @@ a project that draws none gets the menu of the built-in package **Standard**, a 
 shown in the colors of that menu. The lines at the top left show the performance in every game; time, weather and
 connection only in worlds without a project (a project shows what it wants: nodes *Uhrzeit und Wetter*, *Sitzung*).
 
-**Building once, using often:** a rune can use other runes of its kind (inspector of the rune: *Benutzt die Runen*) –
-their graphs belong to it, their events run with it, *Eigenes Ereignis auslösen* reaches their custom events and
-variables of the same name are shared. Every included project has its menu in a rune *Menu* that its screen rune
-uses. A project can use other projects as **packages** (project page: *Pakete*, e.g. `Standard`); their runes appear
-as `@NAME/PATH`. Texts of a screen rune get translated where the project brings a language file (`lang/de.txt` in its
-folder, lines `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep
-single parts of it (health and quick bar, map, resources, marks of the match).
+**Building once, using often:** a rune can be made of other runes of its kind. It *uses* them (inspector of the rune:
+*Benutzt die Runen*) – their events run with it and variables of the same name are shared; every included project has
+its menu in a rune *Menu* that its screen rune uses. Or it *runs* them as building blocks with values (node *Rune
+ausführen*): the pins of the node are the variables that rune marks as *Eingang* or *Ausgang* (a variable can be a
+number, a truth or a text – a text, a color, an image), and its flows *Diese Rune wird ausgeführt* run. **Packages**
+are collections of such runes for several projects (project page: *Pakete*; their runes appear as `@NAME/PATH`). A
+package is not a project: it lies in the folder `packages` beside `projects` (`packages/NAME/runes`, `.../lang`). The
+built-in package `Standard` brings the menus and what they are made of – *Entry* (a button and what it does),
+*DisplayOptions*, *GraphicsOptions*, *Connection*; the menus of the included projects are put together from these.
+Texts of a screen rune get translated where the project or its package brings a language file (`lang/de.txt`, lines
+`"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts
+of it (health and quick bar, map, resources, marks of the match).
 
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Partie you choose the **project** (or `--project NAME`) and what it lets

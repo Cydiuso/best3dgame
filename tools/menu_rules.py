@@ -7,10 +7,12 @@ connection - are drawn behind a comparison with "Page of the menu"; the options 
 settings of the program this game needs (a game on the screen has no shadows to set). It can all be edited in the
 editor. This script only saves writing the same nodes five times by hand:
 
-  - add_menu() appends a menu to a graph that is being written.
+  - add_menu() appends a menu to the graph that is being written. Its buttons, its rows of settings and the connection
+    are building blocks: runes of the package "Standard" that are run with values (node "Run a rune") - "Entry",
+    "DisplayOptions", "GraphicsOptions", "Connection" (standard_parts writes them).
   - Run by itself it writes the rune "Menu" of each of the five examples - a screen rune with nothing but the menu,
     which the screen rune of the project uses (line "use") -, the screen runes "Hud" of "Runen" and "Sprunglauf", and
-    the built-in package "Standard" (assets/projects/standard): the plain menu for a project that draws none and the
+    the built-in package "Standard" (assets/packages/standard): the plain menu for a project that draws none and the
     screen of free play, in English with a German language file. Rebuild afterwards (everything is embedded).
 
     python tools/menu_rules.py
@@ -22,61 +24,84 @@ import os
 
 COL, ROW = 270, 120  # units between two nodes side by side and between two rows of the menu on the canvas
 LINE = 16            # height of a line of text of the size 1 in units of the interface (Overlay::kLineHeight)
+STEP = 34            # from one row of settings to the next (a row is 30 high)
+PACKAGE = "@Standard/"  # the building blocks of the menus are runes of the built-in package "Standard"
 
-# What a button does: the node and its fixed values
-CONTINUE = ("screen.close_menu", {})
-CHARACTER = ("screen.open_page", {"page": 3})
-DEBUG = ("screen.open_page", {"page": 4})
-CONTROLS = ("screen.open_page", {"page": 5})
-LEAVE = ("screen.leave", {})
-QUIT = ("screen.quit", {})
+# What a button does: the pins "Action" and "Page" of the building block "Entry" (see standard_parts)
+CONTINUE, LEAVE, QUIT = (1, 0), (2, 0), (3, 0)
+CHARACTER, DEBUG, CONTROLS = (5, 3), (5, 4), (5, 5)  # a page the engine brings ("Open a page of the game")
 
 
 def page(number):
     """A button that shows this page of the menu (0 = the first)."""
-    return ("screen.show_menu_page", {"page": number})
+    return (4, number)
 
 
 # The settings of the program by what they are for (keys of the node "Draw a setting")
 DISPLAY = ["language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume"]
+FIGURE = ["screen_shake", "minimap_turns"]  # ... of a game with a figure in a world (the pin "Extras" counts them)
 GRAPHICS = ["render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds", "light_shafts",
             "bloom", "occlusion", "color_grading"]
+CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 
 # Rows of a page (from top to bottom):
-#   ("text", words, color, size, {...})     a line; in the dict: "when": "hosting" | "client" | "local" (only for the
-#                                            host, for who is connected to a server, for who plays alone), "number":
-#                                            "players" | "ping" (what {} names), "share": True (it stands where the
-#                                            row before it stands: one of them shows)
-#   ("setting", key)                        a setting of the program
-#   ("button", label, what)                 what = CONTINUE, page(1), ...
+#   ("text", words, color, size)     a line
+#   ("button", label, what)          what = CONTINUE, page(1), ... - the building block "Entry"
+#   ("display", extras)              the settings of display and sound, plus the first `extras` of FIGURE
+#   ("graphics",)                    the settings of the graphics of a world
+#   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
 #   ("gap", units)
 
-
-GERMAN = dict(hosting="Du hostest {world} · Port {port} UDP", internet="Internet (IPv6): {internet}",
-              network="Heimnetz: {network}", client="Server {world} · {address} · {} ms", local="Einzelspieler · {world}",
-              players="Spieler online: {}", back="Zurück")
+# The texts of the building block "Connection" (the package is English; its language file says them in German)
 ENGLISH = dict(hosting="You are hosting {world} · port {port} UDP", internet="Internet (IPv6): {internet}",
                network="Home network: {network}", client="Server {world} · {address} · {} ms",
-               local="Singleplayer · {world}", players="Players online: {}", back="Back")
+               local="Singleplayer · {world}", players="Players online: {}")
+GERMAN = dict(hosting="Du hostest {world} · Port {port} UDP", internet="Internet (IPv6): {internet}",
+              network="Heimnetz: {network}", client="Server {world} · {address} · {} ms", local="Einzelspieler · {world}",
+              players="Spieler online: {}")
+
+lines, comments, variables = [], [], []
+next_node = [1]
 
 
-def connection_rows(text, dim, back=0, words=GERMAN):
-    """The rows of a page "connection": who hosts, the addresses for friends, the players, the host's switch."""
-    return [("text", words["hosting"], text, 1, {"when": "hosting"}),
-            ("text", words["client"], text, 1, {"when": "client", "number": "ping", "share": True}),
-            ("text", words["local"], text, 1, {"when": "local", "share": True}),
-            ("text", words["internet"], text, 1, {"when": "hosting"}),
-            ("text", words["network"], text, 1, {"when": "hosting"}),
-            ("text", words["players"], dim, 1, {"number": "players"}),
-            ("gap", 8),
-            ("setting", "ai_chat"),
-            ("button", words["back"], page(back))]
+def text(value):
+    return '"' + str(value).replace('"', '\\"') + '"'
 
 
-def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(), anchor=5,
-             at=(0, 0), size=(240, 36), gap=8, setting_width=420, frame=None, frame_color=3):
-    """Appends the menu to the graph that node/flow/data (the helpers of a generator) are writing, from x, y on the
-    canvas downwards. Returns the y below it.
+def node(what, at_x, at_y, /, param=None, **values):
+    i = next_node[0]
+    next_node[0] += 1
+    lines.append(f"node {i} {what} {at_x} {at_y}" + (f" {text(param)}" if param else ""))
+    for pin, value in values.items():
+        lines.append(f"value {i} {text(pin)} {text(value) if isinstance(value, str) else value}")
+    return i
+
+
+def flow(a, b, out="out"):
+    lines.append(f"flow {a} {text(out)} {b}")
+    return b
+
+
+def data(a, out, b, pin):
+    lines.append(f"data {a} {text(out)} {b} {text(pin)}")
+
+
+def frame(title, x, y, w, h, color):
+    comments.append(f"comment {len(comments) + 1} {x} {y} {w} {h} {color} {text(title)}")
+
+
+def pin(name, kind, start, way="in"):
+    """A variable of the rune that is a pin for whoever runs it."""
+    variables.append(f"variable {text(name)} {kind} {text(start) if kind == 'text' else start} {way}")
+
+
+def get(name, x, y):
+    return node("variable.get", x, y, param=name)
+
+
+def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(), anchor=5, at=(0, 0),
+             size=(240, 36), gap=8, setting_width=420, frame_color=3, package=PACKAGE):
+    """Appends a menu to the graph being written, from x, y on the canvas downwards. Returns the y below it.
 
     pages:   one dict per page of the menu, page 0 first: title, title_size, title_color, rows (see above), and for a
              page that differs from the rest anchor, at, row, boxes, size.
@@ -88,9 +113,10 @@ def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000",
              y = a column moves down by it, a row stands that far above the lower edge.
     ground:  color of the box over the whole picture, dim its opacity. boxes: more boxes behind the menu, each the pins
              of "Draw box"; "full_height": True makes one as high as the screen (a strip at the side), "full_width" as wide.
+    package: where the building blocks are: "@Standard/" for a project that uses the package, "" inside the package.
     """
     def hang(source, out, starts, sx):
-        """Runs all these sub-flows - (first node, y on the canvas) - from one output: sequences of three."""
+        """Runs all these flows - (first node, y on the canvas) - from one output: sequences of three."""
         if len(starts) == 1:
             flow(source, starts[0][0], out)
             return
@@ -101,9 +127,9 @@ def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000",
         if len(starts) > 3:
             hang(sequence, "then3", starts[2:], sx)
 
-    def draw_boxes(last, some, bx, by, screen):
-        """A chain of "Draw box" after `last` (None: a chain of its own). Returns (first, last, the x after it)."""
-        first = None
+    def draw_boxes(some, bx, by, screen):
+        """A chain of "Draw box". Returns (first, last, the x after it)."""
+        first = last = None
         for pins in some:
             box = node("screen.box", bx, by, **{k: v for k, v in pins.items() if not k.startswith("full_")})
             if pins.get("full_height"):
@@ -123,11 +149,11 @@ def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000",
     data(screen, "width", over, "width")
     data(screen, "height", over, "height")
     flow(look, over)
-    draw_boxes(over, boxes, x + 4 * COL, y, screen)
+    first, last, _ = draw_boxes(boxes, x + 4 * COL, y, screen)
+    if first:
+        flow(over, first)
     shown = node("screen.menu_page", x, y + 2 * ROW)
-    session = node("screen.session", x + COL, y + 2 * ROW)
-    if frame:
-        frame("Menü (Esc): Farben und Grund, dann die Seite", x - 20, y - 40, (5 + len(boxes)) * COL, 3 * ROW, frame_color)
+    frame("Menü (Esc): Farben und Grund, dann die Seite", x - 20, y - 40, (5 + len(boxes)) * COL, 3 * ROW, frame_color)
 
     starts = [(look, y)]
     block_y = y + 3 * ROW + 80
@@ -141,15 +167,18 @@ def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000",
             rows.insert(0, ("text", title, spec.get("title_color", colors["text"]), spec.get("title_size", 2.2)))
             rows.insert(1, ("gap", 8))
 
-        # How high every row is; the buttons of a page with row=True stand side by side on one
-        def tall(row):
+        def tall(row):  # how high a row is; the buttons of a page with row=True stand side by side on one
             kind = row[0]
             if kind == "text":
                 return LINE * row[3] + 6
-            if kind == "setting":
-                return 30 + 4
             if kind == "button":
                 return height + gap
+            if kind == "display":
+                return (len(DISPLAY) + row[1]) * STEP
+            if kind == "graphics":
+                return len(GRAPHICS) * STEP
+            if kind == "connection":
+                return CONNECTION_HEIGHT
             return row[1]
         buttons = [r for r in rows if r[0] == "button"]
         total = sum(tall(r) for r in rows if not (in_row and r[0] == "button")) + (height if in_row else 0)
@@ -158,153 +187,224 @@ def add_menu(node, flow, data, x, y, pages, *, colors, button, ground="#000000",
             """"y" of a thing of the height h whose top edge lies t units below the top of the page."""
             return round(ay + total - t - h) if in_row else round(ay - total / 2 + t + h / 2)
 
-        # On the canvas: the branch "is it this page", then one row per sub-flow
+        # On the canvas: the branch "is it this page", then its rows as one chain to the right
         is_page = node("compare.equal", x + COL, block_y + ROW, b=number)
         data(shown, "page", is_page, "a")
         branch = node("flow.branch", x + COL, block_y)
         data(is_page, "result", branch, "condition")
         starts.append((branch, block_y))
-        # ("plain": boxes, texts and settings run in one chain; a button or a text of the host is a sub-flow of its own)
-        subs, row_y, t = [], block_y, 0
-        first_plain, plain, plain_x = draw_boxes(None, spec.get("boxes", ()), x + 3 * COL, row_y, screen)
-        widest = plain_x
+        first, last, at_x = draw_boxes(spec.get("boxes", ()), x + 2 * COL, block_y, screen)
+        t = 0
         for row in rows:
-            kind, options = row[0], (row[-1] if isinstance(row[-1], dict) else {})
-            h = tall(row)
+            kind, h = row[0], tall(row)
             if kind == "gap":
                 t += h
                 continue
-            if options.get("share"):
-                t -= h
             if kind == "text":
-                words, color, text_size = row[1], row[2], row[3]
-                when = options.get("when")
-                at_x = plain_x if not when else x + 4 * COL
-                at_y = row_y if not when else block_y + (len(subs) + 1) * ROW
-                drawn = node("screen.text", at_x, at_y, text=words, x=ax, y=down(t, LINE * text_size), anchor=p_anchor,
-                             size=text_size, color=color)
-                if options.get("number"):
-                    data(session, options["number"], drawn, "number")
-                if when:  # only for the host, a client or who plays alone: branches of its own
-                    cond = node("flow.branch", x + 2 * COL + 135, at_y)
-                    data(session, "online" if when == "local" else "hosting", cond, "condition")
-                    if when == "client":  # not the host, but online
-                        online = node("flow.branch", x + 3 * COL, at_y)
-                        data(session, "online", online, "condition")
-                        flow(cond, online, "false")
-                        flow(online, drawn, "true")
-                    else:
-                        flow(cond, drawn, "true" if when == "hosting" else "false")
-                    subs.append((cond, at_y))
-                else:
-                    plain = flow(plain, drawn) if plain else drawn
-                    first_plain = first_plain or drawn
-                    plain_x += COL
-            elif kind == "setting":
-                drawn = node("screen.setting", plain_x, row_y, setting=row[1], x=ax, y=down(t, 30), width=setting_width,
-                             height=30, anchor=p_anchor)
-                plain = flow(plain, drawn) if plain else drawn
-                first_plain = first_plain or drawn
-                plain_x += COL
-            else:  # a button: -> branch on "Clicked" -> what it does
-                label, (what, values) = row[1], row[2]
-                at_y = block_y + (len(subs) + 1) * ROW
+                drawn = node("screen.text", at_x, block_y, text=row[1], x=ax, y=down(t, LINE * row[3]), anchor=p_anchor,
+                             size=row[3], color=row[2])
+            elif kind == "button":
                 if in_row:
                     count, index = len(buttons), buttons.index(row)
                     bx, by = round(ax + (index - (count - 1) / 2) * (width + gap)), down(total - height, height)
                 else:
                     bx, by = ax, down(t, height)
-                drawn = node("screen.button", x + 3 * COL, at_y, text=label, x=bx, y=by, width=width, height=height,
-                             anchor=p_anchor, color=button, size=1)
-                clicked = node("flow.branch", x + 4 * COL, at_y)
-                data(drawn, "pressed", clicked, "condition")
-                flow(drawn, clicked)
-                flow(clicked, node(what, x + 5 * COL, at_y, **values), "true")
-                subs.append((drawn, at_y))
-                if in_row:
-                    continue
-            widest = max(widest, plain_x)
-            t += h
-        if first_plain:
-            subs.insert(0, (first_plain, row_y))
-        hang(branch, "true", subs, x + 2 * COL)
-        bottom = block_y + (len(subs) + 1) * ROW
-        if frame:
-            frame(f"Menü, Seite {number}: {title or 'Einträge'}", x - 20, block_y - 40, max(widest - x, 6 * COL) + 40,
-                  bottom - block_y + 20, frame_color)
-        block_y = bottom + 80
+                action, shows = row[2]
+                drawn = node("flow.run_rune", at_x, block_y, param=package + "Entry", Text=row[1], X=bx, Y=by,
+                             Width=width, Height=height, Anchor=p_anchor, Color=button, Action=action, Page=shows)
+            elif kind == "display":
+                drawn = node("flow.run_rune", at_x, block_y, param=package + "DisplayOptions", X=ax, Y=down(t, 30),
+                             Width=setting_width, Anchor=p_anchor, Extras=row[1])
+            elif kind == "graphics":
+                drawn = node("flow.run_rune", at_x, block_y, param=package + "GraphicsOptions", X=ax, Y=down(t, 30),
+                             Width=setting_width, Anchor=p_anchor)
+            else:  # the connection
+                drawn = node("flow.run_rune", at_x, block_y, param=package + "Connection", X=ax, Y=down(t, LINE),
+                             Width=setting_width, Anchor=p_anchor, Color=row[1], Dim=row[2])
+            last = flow(last, drawn) if last else drawn
+            first = first or drawn
+            at_x += COL
+            if not (in_row and kind == "button"):
+                t += h
+        flow(branch, first, "true")
+        frame(f"Menü, Seite {number}: {title or 'Einträge'}", x - 20, block_y - 40, max(at_x - x, 6 * COL) + 40,
+              2 * ROW + 20, frame_color)
+        block_y += 2 * ROW + 100
     hang(event, "out", starts, x + COL)
     return block_y
 
 
 # ======================================================================================================================
 # Run by itself: the runes "Menu" of the five examples, the screen runes of "Runen" and "Sprunglauf", the package
-# "Standard"
+# "Standard" with the building blocks all of them are made of
 # ======================================================================================================================
 ASSETS = os.path.join(os.path.dirname(__file__), "..", "assets", "projects")
-lines, comments = [], []
-next_node = [1]
-
-
-def text(value):
-    return '"' + str(value).replace('"', '\\"') + '"'
-
-
-def node(what, at_x, at_y, /, **values):
-    i = next_node[0]
-    next_node[0] += 1
-    lines.append(f"node {i} {what} {at_x} {at_y}")
-    for pin, value in values.items():
-        lines.append(f"value {i} {text(pin)} {text(value) if isinstance(value, str) else value}")
-    return i
-
-
-def flow(a, b, out="out"):
-    lines.append(f"flow {a} {text(out)} {b}")
-    return b
-
-
-def data(a, out, b, pin):
-    lines.append(f"data {a} {text(out)} {b} {text(pin)}")
-
-
-def frame(title, x, y, w, h, color):
-    comments.append(f"comment {len(comments) + 1} {x} {y} {w} {h} {color} {text(title)}")
+PACKAGES = os.path.join(os.path.dirname(__file__), "..", "assets", "packages")  # (a package is no project)
 
 
 def write(project, name, head):
     """Writes what was built as the rune NAME of the project (head: its comment and the lines before the graph)."""
-    out = os.path.join(ASSETS, project, "runes", name + ".rune")
+    out = os.path.join(PACKAGES if project == "standard" else ASSETS, project, "runes", name + ".rune")
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    body = variables + comments + lines
     with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(head + "\n".join(comments) + ("\n" if comments else "") + "\n".join(lines) + ("\n" if lines else ""))
+        f.write(head + "\n".join(body) + ("\n" if body else ""))
     print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")
     lines.clear()
     comments.clear()
+    variables.clear()
     next_node[0] = 1
+
+
+PART = ("# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+        "# Written by tools/menu_rules.py, a building block of the built-in package \"Standard\": another screen rune runs\n"
+        "# it with the node \"Run a rune\" - its variables marked \"in\" are the pins there.\n")
+
+
+def standard_parts():
+    """The building blocks of a menu: runes that are run with values instead of being copied."""
+    # --- Entry: a button of the menu and what it does
+    for name, kind, start in [("Text", "text", ""), ("X", "number", 0), ("Y", "number", 0), ("Width", "number", 240),
+                              ("Height", "number", 36), ("Anchor", "number", 5), ("Color", "text", "#2A2118"),
+                              ("Action", "number", 1), ("Page", "number", 0)]:
+        pin(name, kind, start)
+    run = node("event.run", 40, 60)
+    button = node("screen.button", 40 + COL, 60, size=1)
+    for index, (name, to) in enumerate([("Text", "text"), ("X", "x"), ("Y", "y"), ("Width", "width"),
+                                        ("Height", "height"), ("Anchor", "anchor"), ("Color", "color")]):
+        data(get(name, 40 + (index % 4) * 200, 300 + (index // 4) * 80), "value", button, to)
+    clicked = node("flow.branch", 40 + 2 * COL, 60)
+    data(button, "pressed", clicked, "condition")
+    flow(flow(run, button), clicked)
+    # Action: 1 close the menu, 2 leave the match, 3 quit, 4 show the page "Page" of the menu, 5 open that page of
+    # the engine
+    source, out = clicked, "true"
+    for index, (number, what) in enumerate([(1, "screen.close_menu"), (2, "screen.leave"), (3, "screen.quit"),
+                                            (4, "screen.show_menu_page"), (5, "screen.open_page")]):
+        at_y = 60 + index * 2 * ROW
+        is_it = node("compare.equal", 40 + 3 * COL, at_y + ROW, b=number)
+        data(get("Action", 40 + 2 * COL, at_y + ROW), "value", is_it, "a")
+        which = node("flow.branch", 40 + 3 * COL, at_y)
+        data(is_it, "result", which, "condition")
+        flow(source, which, out)
+        does = node(what, 40 + 4 * COL, at_y)
+        if number >= 4:
+            data(get("Page", 40 + 4 * COL, at_y + ROW), "value", does, "page")
+        flow(which, does, "true")
+        source, out = which, "false"
+    frame("A button of the menu and what it does (Action: 1 continue, 2 leave, 3 quit, 4 page of the menu, 5 page of "
+          "the game)", 20, 20, 5 * COL + 20, 11 * ROW, 3)
+    write("standard", "Entry", PART + "# A button of a menu and what it does: Action 1 = close the menu, 2 = leave the match, "
+          "3 = quit, 4 = show the\n# page \"Page\" of the menu, 5 = open the page \"Page\" of the engine (3 character, 4 debug "
+          "panel, 5 key bindings)\nrune 1 screen\nbuiltin 1\n")
+
+    # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
+    def settings(name, keys, extras, about):
+        for pin_name, start in [("X", 0), ("Y", 0), ("Width", 420), ("Anchor", 5)] + ([("Extras", 0)] if extras else []):
+            pin(pin_name, "number", start)
+        last = node("event.run", 40, 60)
+        every = keys + extras
+        for index, key in enumerate(every):
+            col, at_y = 40 + (1 + index % 5) * COL, 60 + (index // 5) * 4 * ROW
+            row = node("screen.setting", col, at_y, setting=key, height=30)
+            for offset, (pin_name, to) in enumerate([("X", "x"), ("Width", "width"), ("Anchor", "anchor")]):
+                data(get(pin_name, col, at_y + (2 + offset) * 70 + 40), "value", row, to)
+            down = node("math.add", col, at_y + ROW + 20, b=index * STEP)
+            data(get("Y", col - 135, at_y + ROW + 60), "value", down, "a")
+            data(down, "result", row, "y")
+            if index >= len(keys):  # only for a game that has it: "Extras" says how many of them
+                wanted = node("compare.greater", col - 135, at_y - 60, b=index - len(keys))
+                data(get("Extras", col - 135, at_y - 120), "value", wanted, "a")
+                gate = node("flow.branch", col - 135, at_y)
+                data(wanted, "result", gate, "condition")
+                flow(last, gate)
+                flow(gate, row, "true")
+                last = row
+            else:
+                last = flow(last, row)
+        frame(about, 20, 20, 6 * COL + 40, ((len(every) + 4) // 5) * 4 * ROW + 40, 4)
+        write("standard", name, PART + f"# {about}\nrune 1 screen\nbuiltin 1\n")
+    settings("DisplayOptions", DISPLAY, FIGURE, "The settings of display and sound as rows from Y on (34 units each); "
+             "Extras = how many of screen shake and minimap follow")
+    settings("GraphicsOptions", GRAPHICS, [], "The settings of the graphics of a world as rows from Y on (34 units each)")
+
+    # --- Connection: who hosts, the addresses for friends, the players, the host's switch
+    for name, kind, start in [("X", "number", 0), ("Y", "number", 0), ("Width", "number", 420), ("Anchor", "number", 5),
+                              ("Color", "text", "#F2EBDD"), ("Dim", "text", "#B5AA96")]:
+        pin(name, kind, start)
+    run = node("event.run", 40, 60)
+    both = node("flow.sequence", 40 + COL, 60)
+    flow(run, both)
+    session = node("screen.session", 40, 60 + 2 * ROW)
+    count = [0]
+
+    def line(words, row, color, at_x, at_y, number=None):
+        """A line of text `row` lines below Y."""
+        count[0] += 1
+        drawn = node("screen.text", at_x, at_y, text=words, size=1)
+        for offset, (pin_name, to) in enumerate([("X", "x"), ("Anchor", "anchor"), (color, "color")]):
+            data(get(pin_name, at_x, at_y + 300 + offset * 70), "value", drawn, to)
+        down = node("math.add", at_x, at_y + 130, b=row * 22)
+        data(get("Y", at_x - 135, at_y + 200), "value", down, "a")
+        data(down, "result", drawn, "y")
+        if number:
+            data(session, number, drawn, "number")
+        return drawn
+    hosting = node("flow.branch", 40 + 2 * COL, 60)
+    data(session, "hosting", hosting, "condition")
+    flow(both, hosting, "then1")
+    host = [line(ENGLISH["hosting"], 0, "Color", 40 + 3 * COL, 60), line(ENGLISH["internet"], 1, "Color", 40 + 4 * COL, 60),
+            line(ENGLISH["network"], 2, "Color", 40 + 5 * COL, 60)]
+    flow(hosting, host[0], "true")
+    flow(flow(host[0], host[1]), host[2])
+    online = node("flow.branch", 40 + 2 * COL, 60 + 5 * ROW)
+    data(session, "online", online, "condition")
+    flow(hosting, online, "false")
+    flow(online, line(ENGLISH["client"], 0, "Color", 40 + 3 * COL, 60 + 5 * ROW, "ping"), "true")
+    flow(online, line(ENGLISH["local"], 0, "Color", 40 + 4 * COL, 60 + 5 * ROW), "false")
+    players = line(ENGLISH["players"], 3, "Dim", 40 + 2 * COL, 60 + 10 * ROW, "players")
+    flow(both, players, "then2")
+    switch = node("screen.setting", 40 + 3 * COL, 60 + 10 * ROW, setting="ai_chat", height=30)
+    for offset, (pin_name, to) in enumerate([("X", "x"), ("Width", "width"), ("Anchor", "anchor")]):
+        data(get(pin_name, 40 + 3 * COL, 60 + 10 * ROW + 300 + offset * 70), "value", switch, to)
+    down = node("math.add", 40 + 3 * COL, 60 + 10 * ROW + 130, b=3 * 22 + 34)
+    data(get("Y", 40 + 3 * COL - 135, 60 + 10 * ROW + 200), "value", down, "a")
+    data(down, "result", switch, "y")
+    flow(players, switch)
+    frame("Who hosts, the addresses for friends, the players, the host's switch for the AI", 20, 20, 6 * COL + 20,
+          15 * ROW, 5)
+    write("standard", "Connection", PART + "# The connection: who hosts and the addresses friends enter, or the server one "
+          f"is connected to; the players;\n# the host's switch for the AI in the chat. From Y on, {CONNECTION_HEIGHT} units "
+          "high\nrune 1 screen\nbuiltin 1\n")
 
 
 def menu(project, about, pages, **look):
     """The rune "Menu" of a project: a screen rune with nothing but the menu. The screen rune of the project uses it."""
-    add_menu(node, flow, data, 40, 40, pages, frame=frame, **look)
+    add_menu(40, 40, pages, **look)
     write(project, "Menu", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           f"# Written by tools/menu_rules.py. The menu of the project (Esc): {about}.\n"
-          "# The screen rune of the project uses this rune (its line \"use\"): the event \"Draw the menu\" here runs with it\n"
+          "# The screen rune of the project uses this rune (its line \"use\"): the event \"Draw the menu\" here runs with it.\n"
+          "# Buttons, settings and the connection are building blocks of the package \"Standard\" (nodes \"Run a rune\")\n"
           "rune 1 screen\nbuiltin 1\n")
 
 
-def options_pages(title_look, boxes, back, extra=(), texts=("Optionen", "Grafik", "Steuerung", "Zurück"), first=1):
-    """The pages "options" (display and sound, plus extra settings) and "graphics" of a game with a world."""
+def options_pages(title_look, boxes, back, extras=0, texts=("Optionen", "Grafik", "Steuerung", "Zurück"), first=1):
+    """The pages "options" (display and sound, plus `extras` of FIGURE) and "graphics" of a game with a world."""
     options, graphics, controls, back_word = texts
     return [dict(title=options, boxes=boxes(0), rows=[
-                *[("setting", key) for key in DISPLAY + list(extra)], ("gap", 8),
+                ("display", extras), ("gap", 8),
                 ("button", graphics, page(first + 1)), ("button", controls, CONTROLS), ("button", back_word, page(back))],
                  **title_look),
             dict(title=graphics, boxes=boxes(1), rows=[
-                *[("setting", key) for key in GRAPHICS], ("gap", 8), ("button", back_word, page(first))], **title_look)]
+                ("graphics",), ("gap", 8), ("button", back_word, page(first))], **title_look)]
+
+
+def connection_rows(color, dim, back=0, back_word="Zurück"):
+    return [("connection", color, dim), ("gap", 8), ("button", back_word, page(back))]
 
 
 def main():
+    standard_parts()
     # --- TicTacToe: in the middle on the ground of the board, in its colors; a game on the screen has only the
     # settings of the display and the sound
     ink, faint, pale = "#DCE8EA", "#7FA0AC", "#F2D8A0"
@@ -313,8 +413,7 @@ def main():
             ("text", "{world}", faint, 1), ("gap", 10),
             ("button", "Weiter", CONTINUE), ("button", "Optionen", page(1)), ("button", "Verbindung", page(2)),
             ("button", "Verlassen", LEAVE), ("button", "Spiel beenden", QUIT)]),
-        dict(title="Optionen", title_color=pale, rows=[
-            *[("setting", key) for key in DISPLAY], ("gap", 8), ("button", "Zurück", page(0))]),
+        dict(title="Optionen", title_color=pale, rows=[("display", 0), ("gap", 8), ("button", "Zurück", page(0))]),
         dict(title="Verbindung", title_color=pale, rows=connection_rows(ink, faint)),
     ], colors=dict(text=ink, accent="#8FD0C8", field="#0E1A20", border="#3A5560"), button="#26363F", anchor=5,
          ground="#14232B", dim=0.94, size=(260, 40), gap=10, frame_color=3)
@@ -330,7 +429,7 @@ def main():
             ("text", "{world}", grey, 1), ("gap", 10),
             ("button", "Weiterfahren", CONTINUE), ("button", "Optionen", page(1)), ("button", "Verbindung", page(3)),
             ("button", "Rennen verlassen", LEAVE), ("button", "Spiel beenden", QUIT)]),
-        *options_pages(dict(title_size=2.2), lambda _: grid(492), 0, ["screen_shake"],
+        *options_pages(dict(title_size=2.2), lambda _: grid(492), 0, 1,
                        ("OPTIONEN", "GRAFIK", "Steuerung", "Zurück")),
         dict(title="VERBINDUNG", title_size=2.2, boxes=grid(492), rows=connection_rows(chalk, grey)),
     ], colors=dict(text=chalk, accent="#E0564A", field="#101216", border="#4A4E58"), button="#2A2E36", anchor=4,
@@ -348,8 +447,7 @@ def main():
             ("button", "Weiter", CONTINUE), ("button", "Charakter und Tasche", CHARACTER),
             ("button", "Optionen", page(1)), ("button", "Verbindung", page(3)), ("button", "Verlassen", LEAVE),
             ("button", "Spiel beenden", QUIT)]),
-        *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0,
-                       ["screen_shake", "minimap_turns"]),
+        *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
         dict(title="Verbindung", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
     ], colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
@@ -366,7 +464,7 @@ def main():
             ("button", "Weiter", CONTINUE), ("button", "Charakter", CHARACTER), ("button", "Optionen", page(1)),
             ("button", "Verbindung", page(3)), ("button", "Debug-Leiste", DEBUG), ("button", "Verlassen", LEAVE),
             ("button", "Spiel beenden", QUIT)]),
-        *options_pages(dict(title_color="#D8C8F2"), lambda _: strip(500), 0, ["screen_shake", "minimap_turns"]),
+        *options_pages(dict(title_color="#D8C8F2"), lambda _: strip(500), 0, 2),
         dict(title="Verbindung", title_color="#D8C8F2", boxes=strip(500), rows=connection_rows(violet, pale)),
     ], colors=dict(text=violet, accent="#B090F0", field="#140F22", border="#4A3A6C"), button="#33284C", anchor=6,
          at=(40, 0), ground="#120E1C", dim=0.5, size=(220, 34), gap=8, frame_color=5)
@@ -421,10 +519,9 @@ def main():
     def standard_pages(entries, height):
         return [dict(title="Pause", title_size=2.4, boxes=panel(380, height), rows=[
                     ("text", "{world}", soft, 1), ("gap", 10), *entries]),
-                *options_pages(dict(title_size=2.2), lambda i: panel(480, 470 if i else 510), 0,
-                               ["screen_shake", "minimap_turns"], english),
+                *options_pages(dict(title_size=2.2), lambda i: panel(480, 470 if i else 510), 0, 2, english),
                 dict(title="Connection", title_size=2.2, boxes=panel(480, 300),
-                     rows=connection_rows(light, soft, words=ENGLISH))]
+                     rows=connection_rows(light, soft, back_word="Back"))]
     for name, entries, height, about in [
             ("Menu", [("button", "Continue", CONTINUE), ("button", "Options", page(1)), ("button", "Connection", page(3)),
                       ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)], 330,
@@ -434,7 +531,7 @@ def main():
                           ("button", "Options", page(1)), ("button", "Connection", page(3)),
                           ("button", "Debug panel", DEBUG), ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)],
              410, "# The screen of free play (a world without a project): the built-in HUD and its menu (Esc)\n")]:
-        add_menu(node, flow, data, 40, 40, standard_pages(entries, height), frame=frame, **standard)
+        add_menu(40, 40, standard_pages(entries, height), package="", **standard)
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\". English; lang/de.txt beside the\n"
               "# runes says the texts in German.\n" + about + "rune 1 screen\nbuiltin 1\n")
@@ -442,7 +539,7 @@ def main():
               "Graphics": "Grafik", "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste",
               "Leave": "Verlassen", "Quit the game": "Spiel beenden", "Back": "Zurück",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}
-    out = os.path.join(ASSETS, "standard", "lang", "de.txt")
+    out = os.path.join(PACKAGES, "standard", "lang", "de.txt")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("# best3dgame language file of a project: the texts its screen runes draw, in German\n"

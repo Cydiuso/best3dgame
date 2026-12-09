@@ -298,9 +298,13 @@ set(EMBED_FILES
   "projects/tictactoe/runes/Bildschirm.rune|tictactoe-screen.rune"
   "projects/tictactoe/runes/Brett.rune|tictactoe-brett.rune"
   "projects/tictactoe/runes/Menu.rune|tictactoe-menu.rune"
-  "projects/standard/runes/Menu.rune|standard-menu.rune"
-  "projects/standard/runes/FreePlay.rune|standard-freeplay.rune"
-  "projects/standard/lang/de.txt|standard-lang-de.txt"
+  "packages/standard/runes/Menu.rune|standard-menu.rune"
+  "packages/standard/runes/FreePlay.rune|standard-freeplay.rune"
+  "packages/standard/runes/Entry.rune|standard-entry.rune"
+  "packages/standard/runes/DisplayOptions.rune|standard-displayoptions.rune"
+  "packages/standard/runes/GraphicsOptions.rune|standard-graphicsoptions.rune"
+  "packages/standard/runes/Connection.rune|standard-connection.rune"
+  "packages/standard/lang/de.txt|standard-lang-de.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")

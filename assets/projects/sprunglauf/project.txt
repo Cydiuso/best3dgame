@@ -18,3 +18,6 @@ rune "GameMode"
 character "Character"
 camera "SideCamera"
 screen "Hud"
+# Packages this project uses: the menu is made of building blocks of the built-in package "Standard" (runes
+# "@Standard/..."; tools/menu_rules.py). A package is no project: it lies beside the projects (folder "packages")
+use "Standard"
