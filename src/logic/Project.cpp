@@ -52,6 +52,36 @@ const unsigned char kSideCharacter[] = { // runes/Character.rune: jump and run, 
 const unsigned char kSideCamera[] = { // runes/SideCamera.rune: from the side
 #include "sprunglauf-sidecamera.rune.inc"
 };
+const unsigned char kSideHud[] = { // runes/Hud.rune: the built-in HUD, and it uses the rune "Menu"
+#include "sprunglauf-hud.rune.inc"
+};
+// The menus of the examples: each a screen rune "Menu" their screen rune uses (tools/menu_rules.py)
+const unsigned char kDefenseMenu[] = {
+#include "verteidigung-menu.rune.inc"
+};
+const unsigned char kSideMenu[] = {
+#include "sprunglauf-menu.rune.inc"
+};
+const unsigned char kRunesMenu[] = {
+#include "runen-menu.rune.inc"
+};
+const unsigned char kRaceMenu[] = {
+#include "rennen-menu.rune.inc"
+};
+const unsigned char kTicTacToeMenu[] = {
+#include "tictactoe-menu.rune.inc"
+};
+// The package "Standard" (assets/projects/standard): the menu for a project that draws none and the screen of free
+// play, with their German texts
+const unsigned char kStandardMenu[] = {
+#include "standard-menu.rune.inc"
+};
+const unsigned char kStandardFreePlay[] = {
+#include "standard-freeplay.rune.inc"
+};
+const unsigned char kStandardGerman[] = {
+#include "standard-lang-de.txt.inc"
+};
 // Third example (assets/projects/runen): objects with runes, behavior, a character with a graph, a HUD
 const unsigned char kRunesProject_[] = {
 #include "runen-project.txt.inc"
@@ -234,6 +264,10 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
         }
         if (rune.kind == RuneKind::Screen && (w[0] == "builtin" || w[0] == "pointer"))
             return parseScreenLine(w, rune.screen) || true;
+        if (w[0] == "use" && w.size() > 1) { // "use PATH": the graph of that rune belongs to this one
+            if (std::ranges::find(rune.uses, w[1]) == rune.uses.end()) rune.uses.push_back(w[1]);
+            return true;
+        }
         return rune.graph.parseLine(w, problem);
     });
 }
@@ -364,6 +398,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 else p.areaSetting = w[1];
             }
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
+            else if (w[0] == "use" && w.size() > 1) p.packages.push_back(w[1]); // a project whose runes this one uses
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
             else if ((w[0] == "screen" || w[0] == "hud") && w.size() > 1) p.screenRune = w[1]; // ("hud": its older name)
@@ -468,6 +503,7 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
     }
     migratePlayStyle(p, play);
     p.sortRunes();
+    p.loadPackages();
     return p;
 }
 
@@ -763,12 +799,15 @@ std::string_view embedded(const unsigned char* bytes, size_t size) { // without 
 }
 } // namespace
 
+static Project::Language parseProjectLanguage(std::string_view code, std::string_view text);
+
 Project Project::builtinDefense() {
     return parseExample(embedded(kBuiltinProject, sizeof(kBuiltinProject)), embedded(kBuiltinTemplates, sizeof(kBuiltinTemplates)),
                         {{kExampleRune, embedded(kBuiltinRune, sizeof(kBuiltinRune))},
                          {"ShakeCamera", embedded(kBuiltinCamera, sizeof(kBuiltinCamera))},
                          {"Verteidiger", embedded(kBuiltinCharacter, sizeof(kBuiltinCharacter))},
-                         {"Hud", embedded(kBuiltinHud, sizeof(kBuiltinHud))}},
+                         {"Hud", embedded(kBuiltinHud, sizeof(kBuiltinHud))},
+                         {"Menu", embedded(kDefenseMenu, sizeof(kDefenseMenu))}},
                         kDefaultProject);
 }
 
@@ -776,7 +815,9 @@ Project Project::builtinSideScroller() {
     return parseExample(embedded(kSideProjectText, sizeof(kSideProjectText)), embedded(kSideTemplates, sizeof(kSideTemplates)),
                         {{kExampleRune, embedded(kSideRune, sizeof(kSideRune))},
                          {"Character", embedded(kSideCharacter, sizeof(kSideCharacter))},
-                         {"SideCamera", embedded(kSideCamera, sizeof(kSideCamera))}},
+                         {"SideCamera", embedded(kSideCamera, sizeof(kSideCamera))},
+                         {"Hud", embedded(kSideHud, sizeof(kSideHud))},
+                         {"Menu", embedded(kSideMenu, sizeof(kSideMenu))}},
                         kSideProject);
 }
 
@@ -790,6 +831,7 @@ Project Project::builtinRunes() {
                               {"Eyes", text(kRunesEyes, sizeof(kRunesEyes))},
                               {"Orbit", text(kRunesOrbit, sizeof(kRunesOrbit))},
                               {"Hud", text(kRunesHud, sizeof(kRunesHud))},
+                              {"Menu", text(kRunesMenu, sizeof(kRunesMenu))},
                               {"Archer", text(kRunesArcher, sizeof(kRunesArcher))},
                               {"Objects/Door", text(kRunesDoor, sizeof(kRunesDoor))},
                               {"Objects/Lift", text(kRunesLift, sizeof(kRunesLift))},
@@ -806,7 +848,8 @@ Project Project::builtinRace() {
                         {{kExampleRune, text(kRaceGameMode, sizeof(kRaceGameMode))},
                          {"Auto", text(kRaceCar, sizeof(kRaceCar))},
                          {"Verfolger", text(kRaceCamera, sizeof(kRaceCamera))},
-                         {"Hud", text(kRaceHud, sizeof(kRaceHud))}},
+                         {"Hud", text(kRaceHud, sizeof(kRaceHud))},
+                         {"Menu", text(kRaceMenu, sizeof(kRaceMenu))}},
                         kRaceProject);
 }
 
@@ -816,8 +859,29 @@ Project Project::builtinTicTacToe() {
                         text(kTicTacToeTemplates, sizeof(kTicTacToeTemplates)),
                         {{kExampleRune, text(kTicTacToeGameMode, sizeof(kTicTacToeGameMode))},
                          {"Bildschirm", text(kTicTacToeScreen, sizeof(kTicTacToeScreen))},
-                         {"Brett", text(kTicTacToeCamera, sizeof(kTicTacToeCamera))}},
+                         {"Brett", text(kTicTacToeCamera, sizeof(kTicTacToeCamera))},
+                         {"Menu", text(kTicTacToeMenu, sizeof(kTicTacToeMenu))}},
                         kTicTacToeProject);
+}
+
+// The package "Standard": no game, only runes other projects use - "Menu" (a plain menu with options, graphics and
+// connection: what a project gets that draws none) and "FreePlay" (the screen of a world without a project: the
+// built-in HUD and its menu). English with a German language file, like the engine
+Project Project::builtinStandard() {
+    Project p;
+    p.name = std::string(kStandardPackage);
+    p.mode.name = p.name;
+    p.assetsListed = true;
+    std::string error;
+    for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
+                                     {"FreePlay", embedded(kStandardFreePlay, sizeof(kStandardFreePlay))}}) {
+        Rune rune{.path = std::string(path)};
+        if (!parseRune(text, path, rune, error)) fatal("The built-in package Standard is broken: {}", error);
+        p.runes.push_back(std::move(rune));
+    }
+    p.languages.push_back(parseProjectLanguage("de", embedded(kStandardGerman, sizeof(kStandardGerman))));
+    p.sortRunes();
+    return p;
 }
 
 namespace {
@@ -932,7 +996,75 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     addOldSettings(p);
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
+    // Language files of the project: lang/CODE.txt
+    for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().extension() == ".txt")
+            p.languages.push_back(parseProjectLanguage(utf8Of(it->path().stem()), readFile(it->path(), ok)));
+    p.loadPackages();
     return p;
+}
+
+// A language file of a project: lines "English" = "Translation" ("#" begins a comment; as assets/lang)
+static Project::Language parseProjectLanguage(std::string_view code, std::string_view text) {
+    Project::Language language{.code = std::string(code)};
+    std::string error;
+    forEachLine(text, code, error, [&](const std::vector<std::string>& w, std::string&) {
+        if (w.size() == 3 && w[1] == "=" && !w[2].empty()) language.texts.emplace_back(w[0], w[2]);
+        return true;
+    });
+    return language;
+}
+
+std::optional<Project> Project::package(std::string_view name) {
+    std::error_code ec;
+    const fs::path dir = projectDirFor(name);
+    if (fs::exists(dir / "project.txt", ec)) {
+        std::string error;
+        return load(dir, error);
+    }
+    if (name == kStandardPackage) return builtinStandard();
+    return std::nullopt;
+}
+
+void Project::loadPackages() {
+    packageRunes.clear();
+    for (const std::string& name : packages) {
+        if (name == this->name) continue; // (not itself)
+        std::optional<Project> package = Project::package(name);
+        if (!package) {
+            if (problem.empty()) problem = trKey("A project this one uses is missing - what it brings (e.g. the menu) is not there.");
+            continue;
+        }
+        for (Rune& rune : package->runes) {
+            // (what a rune of the package uses is a rune of the package too, unless it names another one)
+            for (std::string& used : rune.uses)
+                if (!used.starts_with(kPackageMark)) used = std::format("{}{}/{}", kPackageMark, name, used);
+            rune.path = std::format("{}{}/{}", kPackageMark, name, rune.path);
+            packageRunes.push_back(std::move(rune));
+        }
+        for (Language& theirs : package->languages) { // the project's own texts come first
+            auto mine = std::ranges::find(languages, theirs.code, &Language::code);
+            if (mine == languages.end()) languages.push_back(std::move(theirs));
+            else mine->texts.insert(mine->texts.end(), theirs.texts.begin(), theirs.texts.end());
+        }
+    }
+}
+
+LogicGraph Project::graphOf(const Rune& rune) const {
+    LogicGraph graph = rune.graph;
+    std::vector<std::string> done{rune.path};
+    std::vector<std::string> open = rune.uses;
+    while (!open.empty() && (int)done.size() <= kMaxRuneUses) {
+        const std::string path = std::move(open.front());
+        open.erase(open.begin());
+        if (std::ranges::find(done, path) != done.end()) continue; // (each once, also when runes use each other)
+        done.push_back(path);
+        const Rune* part = findRune(path);
+        if (!part || part->kind != rune.kind) continue; // (missing or of another kind: the editor says so)
+        graph.merge(part->graph);
+        open.insert(open.end(), part->uses.begin(), part->uses.end());
+    }
+    return graph;
 }
 
 std::string_view runeKindKey(RuneKind kind) {
@@ -962,6 +1094,33 @@ std::vector<std::string> Project::runesOfKind(RuneKind kind) const {
     return paths;
 }
 
+std::vector<std::string> Project::usableRunes(RuneKind kind, std::string_view except) const {
+    std::vector<std::string> paths;
+    for (const std::vector<Rune>* all : {&runes, &packageRunes})
+        for (const Rune& r : *all)
+            if (r.kind == kind && r.path != except) paths.push_back(r.path);
+    return paths;
+}
+
+// A screen rune as a match gets it: its whole graph, and what the texts it draws are called in other languages
+ScreenStyle Project::screenStyle(const Rune& rune) const {
+    ScreenStyle style = rune.screen;
+    style.name = rune.path;
+    style.graph = graphOf(rune);
+    std::vector<std::string_view> drawn; // the texts of its nodes (names of values and buttons too: they rarely differ)
+    for (const LogicNode& node : style.graph.nodes)
+        for (const PinValue& value : node.values)
+            if (!value.text.empty()) drawn.push_back(value.text);
+    for (const Language& language : languages)
+        for (const auto& [english, text] : language.texts)
+            if (std::ranges::find(drawn, english) != drawn.end() &&
+                std::ranges::none_of(style.translations, [&](const ScreenStyle::Translation& t) {
+                    return t.language == language.code && t.english == english;
+                }))
+                style.translations.push_back({language.code, english, text});
+    return style;
+}
+
 PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view mapCamera) const {
     PlayStyles styles;
     styles.characters.clear();
@@ -975,7 +1134,7 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     if (!character) character = rune(characterRune, RuneKind::Character);
     styles.characters.push_back(character ? character->character : CharacterStyle{});
     styles.characters.back().name = character ? character->path : std::string();
-    if (character) styles.characters.back().graph = character->graph;
+    if (character) styles.characters.back().graph = graphOf(*character);
     const Rune* camera = rune(mapCamera, RuneKind::Camera);
     if (!camera) camera = rune(cameraRune, RuneKind::Camera);
     styles.cameras.push_back(camera ? camera->camera : CameraStyle{});
@@ -985,19 +1144,15 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
         if (r.kind == RuneKind::Character && styles.characters.size() < 250) {
             styles.characters.push_back(r.character);
             styles.characters.back().name = r.path;
-            styles.characters.back().graph = r.graph; // what it does per step goes to the clients with it
+            styles.characters.back().graph = graphOf(r); // what it does per step goes to the clients with it
         } else if (r.kind == RuneKind::Camera && styles.cameras.size() < 250) {
             styles.cameras.push_back(r.camera);
             styles.cameras.back().name = r.path;
-            styles.cameras.back().graph = r.graph; // what it does per frame goes to the clients with it
+            styles.cameras.back().graph = graphOf(r); // what it does per frame goes to the clients with it
         }
     }
-    if (camera) styles.cameras.front().graph = camera->graph;
-    if (const Rune* hud = rune(screenRune, RuneKind::Screen)) {
-        styles.screen = hud->screen;
-        styles.screen.name = hud->path;
-        styles.screen.graph = hud->graph;
-    }
+    if (camera) styles.cameras.front().graph = graphOf(*camera);
+    if (const Rune* hud = rune(screenRune, RuneKind::Screen)) styles.screen = screenStyle(*hud);
     return styles;
 }
 
@@ -1060,7 +1215,7 @@ void Project::setSceneFolder(std::string_view scene, std::string_view folder) {
 }
 
 Rune* Project::findRune(std::string_view path) {
-    for (Rune& r : runes)
+    for (Rune& r : path.starts_with(kPackageMark) ? packageRunes : runes)
         if (r.path == path) return &r;
     return nullptr;
 }
@@ -1146,6 +1301,8 @@ static std::string projectFileText(const Project& p) {
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
+    if (!p.packages.empty()) projectText += "# Packages: other projects whose runes this one uses (their runes: \"@NAME/PATH\")\n";
+    for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
     if (p.assetsListed) projectText += "assets 1\n";
@@ -1166,6 +1323,7 @@ static std::string runeFileText(const Rune& rune) {
     if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
     else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
     else if (rune.kind == RuneKind::Screen) appendScreenText(rune.screen, text);
+    for (const std::string& used : rune.uses) text += std::format("use {}\n", quoteText(used));
     rune.graph.appendText(text); // (the graphs inside the styles are empty in a rune: this is it)
     return text;
 }

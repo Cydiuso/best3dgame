@@ -1135,14 +1135,20 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     Rune* rune = project_.findRune(runeOpen_);
     if (rune && rune->kind == RuneKind::Camera) { // a camera: its view and values (EditorStyleRunes.cpp)
         drawCameraInspector(x, y, w);
+        y += 2 * gap;
+        drawRuneUses(x, y, w);
         return;
     }
     if (rune && rune->kind == RuneKind::Character) {
         drawCharacterInspector(x, y, w);
+        y += 2 * gap;
+        drawRuneUses(x, y, w);
         return;
     }
     if (rune && rune->kind == RuneKind::Screen) {
         drawScreenInspector(x, y, w);
+        y += 2 * gap;
+        drawRuneUses(x, y, w);
         return;
     }
     if (!rune) {
@@ -1168,7 +1174,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     const bool inProject = project_.runsInProject(current);
     if (ui_->checkbox(tr("Runs in every match of the project"), inProject, x, y, w, rowH))
         setRunsInProject(current, !inProject);
-    y += rowH + gap;
+    y += rowH + 2 * gap;
+    drawRuneUses(x, y, w);
     if (scene_) {
         const bool used = scene_->rune == current;
         overlay_->text(x, y, fitText(used ? trf("Used by the scene {}", scene_->name) : trf("Not used by the scene {}", scene_->name), w, S),

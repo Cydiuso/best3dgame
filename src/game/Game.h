@@ -144,7 +144,7 @@ struct GameOptions {
 // Main loop: input -> network -> update -> render.
 // Screens: main menu (play locally / host game / connect to server), world selection for hosting, connecting, game
 // (with pause menu and character view).
-class Game {
+class Game : private ScreenSettings {
 public:
     // The program best3dgame: the game with a window and a renderer of its own
     Game();
@@ -376,6 +376,19 @@ private:
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
     void   drawPauseMenu();
+    void   drawPerformance(); // the lines at the top left
+    // The menu of a match (GameUi.cpp) is a screen rune: the project's, or one of the built-in package "Standard"
+    // (logic/Project.h) - "FreePlay" in a world without a project, "Menu" for a project that draws none
+    void        drawProjectMenu();
+    ScreenGraph& menuGraph();
+    std::string leaveMessage() const;
+    ScreenGraph::Frame screenFrame(std::vector<std::string>& actionKeys);
+    void        runScreenCommands(ScreenGraph& graph);
+    // The settings of the program for the menu of a project (ScreenSettings; node "Draw a setting"): one place says
+    // per key what a setting shows and what a step does (GameUi.cpp)
+    bool settingShown(std::string_view key, ScreenSettings::Shown& shown) override { return setting(key, &shown, 0); }
+    void changeSetting(std::string_view key, int step) override { setting(key, nullptr, step); }
+    bool setting(std::string_view key, ScreenSettings::Shown* shown, int step);
     void   drawDebugPanel(); // narrow debug panel at the right edge (F2), the game stays visible
     void   toggleDebugPanel();
     void   drawCharacterScreen();
@@ -526,6 +539,8 @@ private:
     // step, exactly as on the server; and the graph of the screen rune of the project (game/ScreenGraph.h), per frame
     CharacterGraphs        characterGraphs_;
     ScreenGraph               screenGraph_;
+    ScreenGraph               standardMenu_, freePlayMenu_; // the menus of the package "Standard" (menuGraph)
+    bool                      standardLoaded_ = false;
     ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them
     float                  frameSeconds_ = 0; // of the frame being drawn (the HUD graph asks for it)
     // Live objects of the map (scene/LiveObjects.h): the server sends where each is (ObjectsMsg), the picture glides
@@ -625,6 +640,10 @@ private:
     Random              menuRandom_{1};
     bool                pauseShown_ = false;
     bool                pauseOptions_ = false; // the page "Optionen" is open in the pause menu
+    bool                optionsOnlyControls_ = false; // ... and shows only the key bindings (a project draws the rest)
+    // What a text of the screen rune can name of the session ("{world}", "{port}", "{address}", "{internet}",
+    // "{network}"; screenFrame)
+    std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs
     // the time in the local game (like the server online)

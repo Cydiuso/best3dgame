@@ -1,0 +1,16 @@
+# best3dgame language file of a project: the texts its screen runes draw, in German
+# (written by tools/menu_rules.py; lines "English" = "Translation", as assets/lang)
+"Continue" = "Weiterspielen"
+"Character" = "Charakter"
+"Options" = "Optionen"
+"Graphics" = "Grafik"
+"Controls" = "Steuerung"
+"Connection" = "Verbindung"
+"Debug panel" = "Debug-Leiste"
+"Leave" = "Verlassen"
+"Quit the game" = "Spiel beenden"
+"Back" = "Zurück"
+"You are hosting {world} · port {port} UDP" = "Du hostest {world} · Port {port} UDP"
+"Home network: {network}" = "Heimnetz: {network}"
+"Singleplayer · {world}" = "Einzelspieler · {world}"
+"Players online: {}" = "Spieler online: {}"

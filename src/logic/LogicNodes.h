@@ -160,6 +160,8 @@ enum class LogicEvent : uint8_t {
     ProjectileHit,  // player (who shot), name, hit (the player it met; only computed if a rule asks)
     FigureChosen,   // player (confirmed the figure choice of their character: a figure, the car, a kart)
     ButtonPressed,  // player, name, number (clicked a button of the screen rune: node "Draw button")
+    // Graph of a screen rune, continued (client):
+    ScreenMenu,     // seconds since the last frame, time (s): every picture while the menu of the game is open
     Count,
 };
 
@@ -217,7 +219,7 @@ enum class LogicFn : uint16_t {
     ScreenHealth, ScreenStamina, ScreenValue, ScreenMatch, ScreenItemCount, ScreenSize,
     ScreenText, ScreenBar, ScreenBox,
     ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
-    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered
+    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered, clicked
     ScreenImage,                 // image, x, y, width, height, anchor, color, opacity
     ScreenCircle,                // x, y, size, anchor, color, opacity
     // Graphs on the client (camera, HUD): an action of the own character is held
@@ -235,6 +237,18 @@ enum class LogicFn : uint16_t {
     // Rules of a match, continued: the figure choice of the players (rules/PlayStyle.h figureChoices)
     HasChosen,                // player -> truth
     AllChosen,                // -> truth, how many humans are still choosing
+    // Graph of a screen rune, continued (game/ScreenGraph.cpp): the menu a project draws itself (event ScreenMenu).
+    // What these ask for the game does after the graph ran (ScreenGraph::takeCommands)
+    ScreenOpenMenu, ScreenCloseMenu,
+    ScreenOpenPage,           // page: 1 all options, 3 character, 4 debug panel, 5 key bindings
+    ScreenLeave, ScreenQuit,  // leave the match (to the main menu), quit the program
+    ScreenSession,            // -> online, hosting, players, ping (ms)
+    ScreenMenuPage,           // -> the page of its menu the graph shows (0 = the first; Esc leads back to it)
+    ScreenShowMenuPage,       // page
+    ScreenColors,             // text, highlight, ground, border: the colors of buttons and settings
+    ScreenSetting,            // setting (key), text, x, y, width, height, anchor -> there: a setting of the program
+    ScreenSky,                // -> hour, clouds, wind
+    ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
     Count,
 };
 

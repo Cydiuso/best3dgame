@@ -136,6 +136,28 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
     styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
     styleRow(tr("Screen"), project_.screenRune, RuneKind::Screen, tr("Standard: built in").c_str());
+    // Packages: other projects whose runes this one may use (e.g. "Standard": the plain menu), names with commas
+    {
+        std::string names;
+        for (const std::string& package : project_.packages) names += (names.empty() ? "" : ", ") + package;
+        const std::string before = names;
+        ui_->textField(tr("Packages"), names, 80, x, y, w, rowH, 96 * S);
+        y += rowH + gap;
+        if (names != before) {
+            project_.packages.clear();
+            for (size_t pos = 0; pos <= names.size();) {
+                size_t end = names.find(',', pos);
+                if (end == std::string::npos) end = names.size();
+                std::string name = names.substr(pos, end - pos);
+                while (!name.empty() && name.front() == ' ') name.erase(0, 1);
+                while (!name.empty() && name.back() == ' ') name.pop_back();
+                if (!name.empty()) project_.packages.push_back(std::move(name));
+                pos = end + 1;
+            }
+            project_.loadPackages(); // (a name that is no project yet: its runes come once it is)
+            projectChanged();
+        }
+    }
     const PlayStyles styles = project_.playStyles({}, {});
     const CharacterStyle& character = styles.character(0);
     y += wrappedText(*overlay_, x, y, w,

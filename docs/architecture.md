@@ -165,7 +165,23 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). The
                project names the runes every match runs (Project::projectRunes, project.txt "rune PATH" in order; the
                examples: "GameMode" = the rules of their game mode), a scene one more as its own (Scene::rune, line
-               "rune PATH", like the level blueprint of Unreal) for when it is the map (Project::matchRunes). The
+               "rune PATH", like the level blueprint of Unreal) for when it is the map (Project::matchRunes).
+               A rune uses other runes of its kind (Rune::uses, file line "use PATH", editor: inspector of the rune
+               "Uses the runes"): its program is compiled from all their graphs (Project::graphOf ->
+               LogicGraph::merge: node numbers of the parts behind its own, variables of the same name shared) –
+               their events run with it, "Trigger custom event" reaches their custom events; so a menu, a bar or
+               a rule is built once (compileRune, playStyles and screenStyle take the merged graph: server,
+               content and editor see the same; no cost at runtime). There are no inputs and outputs of a part
+               yet – values go through shared variables. A project uses other projects as packages
+               (Project::packages, project.txt "use NAME", editor: project page "Packages"): their runes are loaded
+               with it (loadPackages -> packageRunes, path "@NAME/PATH", not saved with it) and can be used like
+               its own; a package is a project like any other (Project::package: a folder among the projects, or
+               the built-in "Standard" – assets/projects/standard: the plain menu and the screen of free play).
+               Language files of a project (folder "lang", CODE.txt with lines "English" = "Translation";
+               Project::languages, those of the packages behind its own) say what the texts of its screen rune
+               are called – Project::screenStyle puts those the graph draws into ScreenStyle::translations
+               (content lines "say CODE ENGLISH TEXT"), the client shows them in the language of the player. The
+
                server compiles them one after the other, each with the texts of those before (compileLogic texts: the
                same numbers for timer and volume names in all programs, Server::logicTexts_), and runs one LogicVm per
                rune (Server::logics_, logicRunes_): every event goes to all, variables of all are saved and in the API
@@ -497,7 +513,48 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
                (number of its name among screenButtonNames – the same list on client and server, from the graph in the
                content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;
-               the server fires "Player pressed a button" (Server::handleButton, API `button`))
+               the server fires "Player pressed a button" (Server::handleButton, API `button`). A button also says
+               "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
+               rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
+               The menu of a match (Esc) is the project's: the event "Draw the menu" (LogicEvent::ScreenMenu)
+               runs per frame while it is open, after "Draw the screen" and on top of it (ScreenGraph::drawMenu
+               between ui_.begin() and ui_.end(), Game::drawProjectMenu). There a button and "Draw a setting"
+               are widgets of the interface (Ui::button, ::choice, ::checkbox) in the colors the rune names (node
+               "Colors of the menu" -> ScreenGraph::themeFor, a UiTheme for the time of the graph): mouse, arrow
+               keys, Enter and so a gamepad (Game::padMenuKeys) choose them, they sound and test scripts find them
+               by label like those of the engine's menus. The graph draws its pages itself behind a comparison
+               with "Page of the menu" ("Show page of the menu"; ScreenGraph::menuPage_, 0 when the menu opens,
+               Esc leads back to it: menuBack in Game::updatePlaying). The other nodes of the category "Menu" say
+               what an entry does: "Close the menu", "Open the menu", "Open a page of the game" (1 all options,
+               3 character, 4 debug panel, 5 only the key bindings), "Leave the match", "Quit the game" – they
+               only ask (ScreenGraph::Command, takeCommands), the game carries it out after the graph
+               (Game::runScreenCommands). "Draw a setting" shows a setting of the program by its key
+               (ScreenSettings, implemented by Game::setting in GameUi.cpp: one place per key says what the row
+               shows and what a step does – language, display_mode, vsync, max_fps, background_fps,
+               interface_size, volume, screen_shake, minimap_turns, render_scale, shader_detail, antialiasing,
+               shadows, water_reflection, clouds, light_shafts, bloom, occlusion, color_grading, ai_chat for the
+               host); a change is applied after the graph (takeSettingSteps): the options of a game are the
+               choice of its project – a game on the screen shows no shadows. "Session" tells online/hosting/
+               players/ping, a text names "{world}", "{port}", "{internet}", "{network}" (what friends of a host
+               enter) and "{address}"; "Time and weather" hour, clouds and wind. The engine has no menu in C++:
+               the menu is always a screen rune (Game::menuGraph) – the project's, otherwise one of the built-in
+               package "Standard" (logic/Project.h: "FreePlay" in a world without a project, "Menu" for a project
+               whose screen rune has no event "Draw the menu"; nobody may be caught in a match). The engine only
+               keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
+               just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the
+               colors of the menu it was opened from (ScreenGraph::pageTheme and colors -> the UiTheme and
+               PageLook in GameUi.cpp). Every built-in example has its menu in a rune "Menu" of its own that its
+               screen rune uses (Rune::uses), with pages for options, graphics and connection
+               (tools/menu_rules.py writes them and the package). The texts of a screen rune are shown in the
+               language of the player where the project says them (ScreenStyle::translations from the language
+               files of the project and its packages, ScreenGraph::translate – made anew when the language
+               changes). Without the built-in HUD a rune asks for parts of it per picture ("Show a part of the
+               built-in HUD": ScreenGraph::part – vitals and quick bar, map, resources and actions, marks of the
+               match). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
+               after the first Esc) – a game in 2D is nothing but this picture. The lines at the top left
+               (Game::drawPerformance, on top of everything) are the performance in every game; weather,
+               connection and the debug switches only in free play – they are facts of a game, a project shows
+               what it wants with those nodes)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;

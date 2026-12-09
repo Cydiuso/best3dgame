@@ -2,9 +2,11 @@
 # Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top
 # with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it
 # shows it reads from the variables the rune GameMode shows "for a screen rune" (Phase, Runde, Runden, Bereite,
-# Spieler, Nexus, Versetzt) and from the own values "Bereit" and "Bett".
+# Spieler, Nexus, Versetzt) and from the own values "Bereit" and "Bett". The menu of the project (Esc) is the
+# rune "Menu" (tools/menu_rules.py), which this one uses.
 rune 1 screen
 builtin 1
+use "Menu"
 comment 1 20 20 1350 330 4 "Jedes Bild: Kasten oben in der Mitte"
 comment 2 20 790 1890 440 1 "Zeile 1: Runde, am Ende Sieg oder Niederlage"
 comment 3 20 1340 1890 440 2 "Zeile 2: Phase, Abstimmung oder Gegner"

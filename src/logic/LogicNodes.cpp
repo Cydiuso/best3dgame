@@ -876,10 +876,12 @@ std::vector<NodeDef> buildCatalog() {
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 40}, {"anchor", "Anchor", T::Number, 5},
                 {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1}},
-               {{"hovered", "Mouse over it", T::Bool}},
-               "A box with a text that the player can click (the screen rune needs \"Mouse pointer\"): the rules get the "
-               "event \"Player pressed a button\" with its name and number. {} in the text is replaced by the number. "
-               "Anchor like the number pad (5 = center)."),
+               {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool}},
+               "A box with a text that the player can click (while playing the screen rune needs \"Mouse pointer\"). With a "
+               "name the rules get the event \"Player pressed a button\" with its name and number. \"Clicked\" is true in "
+               "the picture of the click: what the screen itself does then (a branch behind the button), e.g. an entry of "
+               "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
+               "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
@@ -892,6 +894,66 @@ std::vector<NodeDef> buildCatalog() {
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 40},
                 {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1}},
                {}, "A filled circle of this diameter: a game piece, a light, a dot. A ring is a circle with a smaller one on it."),
+
+        // The menu of the game (Esc) is drawn by the project: the same nodes as for the screen, and what an entry does
+        event("screen.menu", "Draw the menu", LogicEvent::ScreenMenu, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
+              "Runs for every picture while the menu of the game is open (Esc), after \"Draw the screen\". Draw the menu "
+              "of your project here: a ground, a title, buttons - and behind every button what it does (\"Clicked\"). "
+              "For more than one page (options, connection) branch on \"Page of the menu\". A screen rune without this "
+              "event gets the plain menu of the engine."),
+        value("screen.menu_page", "Page of the menu", "Menu", LogicFn::ScreenMenuPage, {}, {{"page", "Page", T::Number}},
+              "Which page of its menu the screen shows: 0 when the menu opens. Esc leads from another page back to "
+              "page 0, from page 0 into the game."),
+        action("screen.show_menu_page", "Show page of the menu", "Menu", LogicFn::ScreenShowMenuPage,
+               {{"page", "Page", T::Number, 1}}, {},
+               "From the next picture on the menu shows this page (what an entry like \"Options\" or \"Back\" does). The "
+               "numbers are yours: draw every page behind a comparison with \"Page of the menu\"."),
+        action("screen.colors", "Colors of the menu", "Menu", LogicFn::ScreenColors,
+               {{"text", "Text", T::Text, 0, "f2ebdd"}, {"accent", "Highlight", T::Text, 0, "e8be6a"},
+                {"field", "Ground", T::Text, 0, "0b0907"}, {"border", "Border", T::Text, 0, "5a4632"}},
+               {},
+               "The colors of the buttons and settings drawn after it: their text, the highlight (the chosen one, a "
+               "set switch), the ground of a setting and its border. A button brings its own ground. Put it at the "
+               "start of \"Draw the menu\" so the menu fits the look of your game."),
+        action("screen.setting", "Draw a setting", "Menu", LogicFn::ScreenSetting,
+               {{"setting", "Setting", T::Text, 0, "volume"}, {"text", "Text", T::Text}, {"x", "x", T::Number},
+                {"y", "y", T::Number}, {"width", "Width", T::Number, 420}, {"height", "Height", T::Number, 30},
+                {"anchor", "Anchor", T::Number, 5}},
+               {{"there", "Exists", T::Bool}},
+               "A row of the menu that shows a setting of the program and lets the player change it (arrows or a "
+               "switch): put the ones your game needs onto its options page. Setting = its key: language, "
+               "display_mode, vsync, max_fps, background_fps, interface_size, volume, screen_shake, minimap_turns, "
+               "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
+               "occlusion, color_grading; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "
+               "(empty = the one of the game, translated). Only in \"Draw the menu\"."),
+        action("screen.open_menu", "Open the menu", "Menu", LogicFn::ScreenOpenMenu, {}, {},
+               "Opens the menu of the game as Esc does (e.g. a button on the screen of a game played with the pointer)."),
+        action("screen.close_menu", "Close the menu", "Menu", LogicFn::ScreenCloseMenu, {}, {},
+               "Closes the menu, the game goes on (the entry \"Continue\")."),
+        action("screen.open_page", "Open a page of the game", "Menu", LogicFn::ScreenOpenPage, {{"page", "Page", T::Number, 1}}, {},
+               "Shows a page the engine brings: 1 = all options (graphics, display, sound, keys), 3 = character and bag, "
+               "4 = debug panel, 5 = only the key bindings. \"Back\" there returns to the menu. The options you can also "
+               "draw yourself (\"Draw a setting\"), the connection too (\"Session\")."),
+        action("screen.leave", "Leave the match", "Menu", LogicFn::ScreenLeave, {}, {},
+               "Back to the main menu: ends the own world (it is saved), stops hosting or disconnects from the server."),
+        action("screen.quit", "Quit the game", "Menu", LogicFn::ScreenQuit, {}, {}, "Ends the program (the own world is saved)."),
+        value("screen.session", "Session", "Menu", LogicFn::ScreenSession, {},
+              {{"online", "Online", T::Bool}, {"hosting", "Hosting", T::Bool}, {"players", "Players", T::Number},
+               {"ping", "Ping", T::Number}},
+              "How this player plays: online on a server, hosting it for others, how many players are there, the ping in "
+              "ms. A text names the rest: {world} the world or the server, {port} its UDP port, {internet} and {network} "
+              "the addresses friends of a host enter (- = none), {address} the server a client is connected to."),
+        action("screen.show_part", "Show a part of the built-in HUD", "Screen", LogicFn::ScreenShowPart,
+               {{"part", "Part", T::Number, 1}}, {},
+               "Without \"Built-in HUD too\" the screen shows only what this graph draws - and the parts of the built-in "
+               "HUD it asks for here, in every picture it wants them: 1 = health, stamina and the quick bar, 2 = the "
+               "map, 3 = resources and the action bar, 4 = the marks of a match (health of enemies and structures; in "
+               "side view health, power and goal)."),
+        value("screen.sky", "Time and weather", "Screen", LogicFn::ScreenSky, {},
+              {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},
+              "The time of day as hours (0..24; {m:ss} of hour x 60 writes it as a clock) and how cloudy and windy it "
+              "is (0..1)."),
     };
 }
 

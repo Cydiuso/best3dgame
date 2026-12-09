@@ -21,6 +21,7 @@ What the rules do (nothing of it is racing code in the engine – only its build
 """
 import os
 
+
 LAPS = 3
 BOTS = 5
 COUNTDOWN = 4      # s the cars are held before the start
@@ -536,9 +537,10 @@ flow(branch, hud_text(40 + 5 * COL, y + 200, "Im Ziel: Platz {}", 0, -90, 5, 3.0
 write("Hud", """# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
 # the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
-# at the finish in the middle
+# at the finish in the middle. The menu of the project (Esc) is the rune "Menu" (tools/menu_rules.py), which this one uses
 rune 1 screen
 builtin 0
+use "Menu"
 """)
 
 # ======================================================================================================================

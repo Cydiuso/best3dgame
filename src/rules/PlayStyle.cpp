@@ -211,6 +211,8 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
 void appendScreenText(const ScreenStyle& style, std::string& out) {
     out += std::format("builtin {}\n", style.builtin ? 1 : 0);
     if (style.pointer) out += "pointer 1\n";
+    for (const ScreenStyle::Translation& t : style.translations)
+        out += std::format("say {} {} {}\n", t.language, quoteText(t.english), quoteText(t.text));
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
@@ -219,6 +221,7 @@ std::vector<std::string> screenButtonNames(const LogicGraph& graph) {
     for (const LogicNode& node : graph.nodes) {
         if (node.type != "screen.button" || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the name)
+        if (name.empty()) continue; // (a button the screen rune itself reacts to: an entry of its menu)
         if (std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
     return names;
@@ -241,6 +244,10 @@ bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
     }
     if (w.size() >= 2 && w[0] == "pointer") {
         style.pointer = w[1] != "0";
+        return true;
+    }
+    if (w.size() >= 4 && w[0] == "say") {
+        style.translations.push_back({w[1], w[2], w[3]});
         return true;
     }
     std::string problem;

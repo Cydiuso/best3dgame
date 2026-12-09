@@ -150,6 +150,16 @@ layout of the interface (960 x 540 units: cells of 100 units). In the editor the
 the screen rune drawn with the start values, no list of scenes (`new-project T tictactoe` and a screenshot show it); the
 script step `play` plays it without an open scene.
 
+Every example draws its own menu (Esc; `--menu --page pause` shows it, see [game.md](game.md)) in its own colors:
+TicTacToe in the middle on the ground of its board, Rennen a strip at the left edge, Verteidigung a wooden board in the
+middle, Runen a strip at the right edge, Sprunglauf a band at the bottom with the entries side by side. Each has pages
+of its own: "Optionen" (the settings of the program this game needs – TicTacToe only display and sound), in the games
+with a world "Grafik" and "Steuerung" (the key bindings: a page of the engine), and "Verbindung" (who hosts, the
+addresses for friends, the host's switch for the AI). The menu is a rune "Menu" of its own in every example, which
+its screen rune uses (line `use "Menu"`; the log of a run counts the nodes of both). All of them and the built-in
+package "Standard" (assets/projects/standard: runes "Menu" and "FreePlay", lang/de.txt) are written by
+`python tools/menu_rules.py`; rebuild afterwards.
+
 Images and large lists have no built-in example (an embedded project has no image files) - test them with a copy:
 `new-project T tictactoe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the
 project, as when dropped onto the editor) and a node `screen.image` with `value N "image" "FILE.png"` in its

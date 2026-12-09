@@ -711,6 +711,7 @@ private:
     // --- Character and camera runes (EditorStyleRunes.cpp): their tab is a form with the values ---
     static Icon runeIcon(RuneKind kind);
     // Choice among the runes of a kind (empty: first level with this text); true = changed
+    void drawRuneUses(float x, float& y, float w); // inspector of the open rune: the runes it uses
     bool runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,
                     float w);
     void renameRuneReferences(const std::string& before, const std::string& after); // project, scene, nodes

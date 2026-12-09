@@ -217,3 +217,12 @@ XDG_DATA_HOME=/tmp/k $B/best3dgame --world /tmp/k/w --match --project Arena --de
 XDG_DATA_HOME=/tmp/k $B/best3dgame_server --world /tmp/k/w2 --port 8180 --mode 1 --project Arena &
 XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   # loads map and templates from the server
 ```
+
+Runes that use runes, packages, language files: a rune file names the runes whose graphs belong to it (`use "PATH"`,
+editor: inspector of the rune, "Uses the runes"), project.txt the projects whose runes it may use (`use "NAME"`,
+editor: project page "Packages"; their runes are `@NAME/PATH`). The built-in package "Standard" brings the plain menu:
+a project with `use "Standard"` and a screen rune with `use "@Standard/Menu"` shows it (`--menu --page pause`), and
+`--lang de` shows its German texts from the language file of the package (a project brings its own in `lang/de.txt`:
+lines `"English" = "Deutsch"` for the texts its screen rune draws). A screen rune with `builtin 0` and nodes
+`screen.show_part` (`value N "part" 1` .. 4) shows only those parts of the built-in HUD. A project without any menu
+gets "Menu" of the package by itself; a folder "Standard" among the projects replaces the built-in package.

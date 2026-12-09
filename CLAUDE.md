@@ -86,7 +86,13 @@ multilingual: the English text stands in the source and is the key, every furthe
    player area is said by the project too (Project::areaMeters, or one of its settings: areaSetting). What used to be
    named after the defense and means any match is named so: --match, --debug-match, MatchState, MatchView,
    rules/Match.h, ServerMatch.cpp, match.txt (the older names of the options, of the API command and of the save file
-   still work). "Defense" now only names the example.
+   still work). "Defense" now only names the example. The menu of a match (Esc) went the same way: it is always
+   a screen rune (event "Draw the menu", nodes of the category "Menu"; game/ScreenGraph.h) – every project draws its
+   own with its options and its colors, a project without one and free play get runes of the built-in package
+   "Standard" (assets/projects/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
+   bag). Runes use runes (Rune::uses) and projects use projects as packages (Project::packages) so that a building
+   block is made once. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
+   work and keep it current.
 
 ## Building and testing
 
@@ -151,6 +157,8 @@ Where the details are (read the file of the topic before testing it):
 - [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Runen"
   (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a screen rune of buttons and circles, lists).
 - [docs/CONCEPT.md](docs/CONCEPT.md) – the concept of the defense.
+- [docs/TODO.md](docs/TODO.md) – open work towards a generic engine (what of a game still sits in the engine, how
+  projects could share building blocks) and other things left open; add to it what a task leaves undone.
 
 ## Architecture
 
@@ -186,7 +194,7 @@ src/server/    Server (60 Hz tick; ServerMatch, ServerStructures, ServerLogic, S
                WorldStore (saving), HostedServer (server thread in the game), AiRunner
 shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded .inc files
 tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py,
-               race_rules.py, jump_level.py, defense_rules.py, test_model.py)
+               race_rules.py, jump_level.py, defense_rules.py, tictactoe_rules.py, menu_rules.py, test_model.py)
 assets/        lang, the built-in example projects and scenes (embedded), icons (SVG), models (glTF), terrain textures
 ```
 

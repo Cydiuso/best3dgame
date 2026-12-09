@@ -71,6 +71,22 @@ uint32_t LogicGraph::add(std::string_view type, float x, float y, std::string_vi
     return nodes.back().id;
 }
 
+void LogicGraph::merge(const LogicGraph& part) {
+    uint32_t offset = 0;
+    for (const LogicNode& node : nodes) offset = std::max(offset, node.id);
+    for (LogicNode node : part.nodes) {
+        node.id += offset;
+        nodes.push_back(std::move(node));
+    }
+    for (LogicLink link : part.links) {
+        link.from += offset;
+        link.to += offset;
+        links.push_back(link);
+    }
+    for (const LogicVariable& v : part.variables)
+        if (!variable(v.name)) variables.push_back(v);
+}
+
 void LogicGraph::remove(uint32_t id) {
     std::erase_if(links, [&](const LogicLink& l) { return l.from == id || l.to == id; });
     std::erase_if(nodes, [&](const LogicNode& n) { return n.id == id; });

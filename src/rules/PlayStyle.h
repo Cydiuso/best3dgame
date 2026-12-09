@@ -143,8 +143,15 @@ struct ScreenStyle {
     // button"; a board game, a menu of the rules). Esc still opens the pause menu
     bool        pointer = false;
     LogicGraph  graph;
+    // What the texts of the graph are called in other languages (the language files of the project and of the
+    // projects it uses: folder "lang", Project::languages) - only filled for a match (Project::playStyles), only the
+    // texts the graph draws. The client shows a text in the language of the player (game/ScreenGraph.cpp)
+    struct Translation {
+        std::string language, english, text;
+    };
+    std::vector<Translation> translations;
 };
-// The names of the buttons of a HUD graph (nodes "Draw button"), each once, in the order of the nodes: a click goes to
+// The names of the buttons of a HUD graph (nodes "Draw button" with a name), each once, in the order of the nodes: a click goes to
 // the server as the number of its name in this list (PlayerAction::Kind::Button) - client and server have the
 // same graph from the content, so they count the same
 std::vector<std::string> screenButtonNames(const LogicGraph& graph);

@@ -41,6 +41,38 @@ bool Editor::runeChoice(std::string_view label, std::string& value, RuneKind kin
     return value != before;
 }
 
+// The runes the open rune uses (Rune::uses): their graphs belong to it - their events run with it, "Trigger custom
+// event" reaches their custom events, variables of the same name are shared. One row per rune (choosing "none" takes
+// it out) and an empty one to add another; runes of the packages of the project are offered too ("@NAME/PATH")
+void Editor::drawRuneUses(float x, float& y, float w) {
+    Rune* rune = project_.findRune(runeOpen_);
+    if (!rune) return;
+    const float S = s(), gap = 6 * S;
+    overlay_->text(x, y, tr("Uses the runes"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::vector<std::string> offered = project_.usableRunes(rune->kind, rune->path);
+    std::vector<std::string> uses = rune->uses;
+    uses.emplace_back(); // the row that adds one
+    for (size_t i = 0; i < uses.size(); ++i) {
+        const std::string before = uses[i];
+        pickName(i + 1 < uses.size() ? trf("Rune {}", i + 1) : tr("Add"), uses[i], offered, tr("(none)").c_str(), x, y, w, {},
+                 std::format("uses {} {}", rune->path, i), runeIcon(rune->kind));
+        if (uses[i] == before) continue;
+        std::erase(uses, std::string()); // (none chosen: that row goes, and the adding row with it)
+        std::vector<std::string> unique;
+        for (const std::string& path : uses)
+            if (std::ranges::find(unique, path) == unique.end()) unique.push_back(path);
+        rune->uses = std::move(unique);
+        projectChanged();
+        return;
+    }
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("The graphs of these runes belong to this one: their events run with it, \"Trigger custom "
+                        "event\" reaches their custom events, variables of the same name are shared. So a menu or a "
+                        "rule is built once and used in several runes."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+}
+
 // The project and the scene name runes by their path; a renamed or deleted rune takes these references along
 void Editor::renameRuneReferences(const std::string& before, const std::string& after) {
     auto follow = [&](std::string& path, bool scene) {
@@ -51,6 +83,8 @@ void Editor::renameRuneReferences(const std::string& before, const std::string& 
     follow(project_.characterRune, false);
     follow(project_.cameraRune, false);
     follow(project_.screenRune, false);
+    for (Rune& rune : project_.runes) // runes that use it
+        for (std::string& used : rune.uses) follow(used, false);
     for (AssetTemplate& t : project_.templates) // the behavior of the enemies of a template
         if (t.text("behavior") == before) {
             t.setText("behavior", after);

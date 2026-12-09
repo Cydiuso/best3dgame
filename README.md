@@ -389,6 +389,27 @@ only the screen has no world: none is generated, a match starts at once. The
 included project **TicTacToe** is made of exactly these (`--match --project TicTacToe`): the first player plays X, the
 second O, whoever is alone sets both; three in a line win, *Neue Runde* starts the next round.
 
+**The menu of a game (Esc)** belongs to its project too: the screen rune draws it in the event *Menü zeichnen* – a
+ground, a title, buttons – and behind every button a branch on its output *Angeklickt* says what the entry does (nodes
+of the category *Menü*: *Menü schließen*, *Seite des Menüs zeigen*, *Seite des Spiels öffnen*, *Partie verlassen*,
+*Spiel beenden*). A menu has as many pages as its project draws (*Seite des Menüs*): the **options** are rows
+*Einstellung zeichnen* with the settings of the program this game needs (language, display mode, volume, shadows ... – a
+game on the screen shows no shadows), the connection is texts with `{world}`, `{port}`, `{internet}`, `{network}` and
+the node *Sitzung*. *Farben des Menüs* gives buttons and settings the colors of the game. Mouse, arrow keys and Enter,
+or the stick and A of a gamepad, choose an entry; Esc leads back to the first page. The engine itself has no menu:
+a project that draws none gets the menu of the built-in package **Standard**, a world without a project its screen
+"FreePlay" – both are runes like any other. The engine only brings pages a menu may open (the key bindings, the bag),
+shown in the colors of that menu. The lines at the top left show the performance in every game; time, weather and
+connection only in worlds without a project (a project shows what it wants: nodes *Uhrzeit und Wetter*, *Sitzung*).
+
+**Building once, using often:** a rune can use other runes of its kind (inspector of the rune: *Benutzt die Runen*) –
+their graphs belong to it, their events run with it, *Eigenes Ereignis auslösen* reaches their custom events and
+variables of the same name are shared. Every included project has its menu in a rune *Menu* that its screen rune
+uses. A project can use other projects as **packages** (project page: *Pakete*, e.g. `Standard`); their runes appear
+as `@NAME/PATH`. Texts of a screen rune get translated where the project brings a language file (`lang/de.txt` in its
+folder, lines `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep
+single parts of it (health and quick bar, map, resources, marks of the match).
+
 **Speichern** (save) puts the project under `projects/NAME` in the user folder, **Spielen (F5)** starts a test world
 with it. When creating a world in the mode Partie you choose the **project** (or `--project NAME`) and what it lets
 you set (or `--setting NAME=NUMBER`); the included
@@ -409,7 +430,7 @@ in a few seconds). Only the machine the server runs on needs the project folder 
 
 **Spiel hosten** starts a server directly in the game, you play along yourself. Beforehand you choose a saved world
 (the same as under Einzelspieler, see [Worlds](#worlds)) or create a new one. The pause menu (Esc) shows the addresses
-your friends enter under "Server":
+your friends enter under "Server" (its entry *Verbindung* / "Connection"):
 
 - **Internet (IPv6)**, e.g. `[2001:db8::1]:8172` – the simplest way over the internet, without NAT and port
   forwarding. For it both sides need IPv6 (check on test-ipv6.com), and the host must allow incoming connections: in
@@ -463,7 +484,7 @@ screen shake and volume. Settings, name and player key lie under `~/.config/best
 In the multiplayer game (also when hosting) **Enter** opens the chat; everyone on the server sees the lines. With
 `/ki TEXT` you address the AI, e.g. `/ki spawn zwei Gegner vor mir`, `/ki töte alle`, `/ki starte das Level neu` (it
 answers in the language you write in). The AI is Claude Code on the host's machine (no extra cost): when hosting the
-server starts it by itself as soon as someone writes `/ki` (pause menu: "KI im Chat"; dedicated server: `--ai`).
+server starts it by itself as soon as someone writes `/ki` (pause menu, page "Connection": "KI im Chat"; dedicated server: `--ai`).
 Needed are a logged-in Claude Code and Node.js – details in [tools/mcp/README.md](tools/mcp/README.md). While it works
 on a request, the chat shows "KI überlegt ..." (AI is thinking).
 

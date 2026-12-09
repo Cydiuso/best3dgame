@@ -169,6 +169,11 @@ struct Rune {
     CharacterStyle character; // kind Character (name = path when the server packs it)
     CameraStyle    camera;    // kind Camera: the view and its values
     ScreenStyle    screen;    // kind Screen
+    // Runes of the same kind whose graphs belong to this one (file: "use PATH"): the program of the rune is made of
+    // all of them (Project::graphOf) - their events run too, "Trigger custom event" reaches their custom events,
+    // variables of the same name are shared. So a menu, a bar, a rule is built once and used in several runes. A path
+    // "@PROJECT/PATH" names a rune of a project this one uses (Project::packages)
+    std::vector<std::string> uses;
     // Which nodes its graph may use
     NodeDomain side() const {
         return kind == RuneKind::Camera      ? NodeDomain::Camera
@@ -245,6 +250,25 @@ struct Project {
     std::string sceneFolder(std::string_view scene) const;
     void        setSceneFolder(std::string_view scene, std::string_view folder);
     std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
+    // Packages: other projects whose runes this one may use (project.txt "use NAME"; the built-in "Standard" brings
+    // a menu). A package is a project like any other - made to be used instead of played. Their runes are loaded
+    // with the project (loadPackages; not saved with it) and named "@NAME/PATH" (kPackageMark)
+    std::vector<std::string>   packages;
+    std::vector<Rune>          packageRunes;
+    // What texts of the screen rune are called in other languages: the files lang/CODE.txt of the project folder
+    // (lines "English" = "Translation", as assets/lang) and those of its packages, the project's own first.
+    // Loaded with the project, not written by the editor
+    struct Language {
+        std::string code; // "de"
+        std::vector<std::pair<std::string, std::string>> texts;
+    };
+    std::vector<Language>      languages;
+    void loadPackages(); // fills packageRunes and adds the languages of the packages
+    // The graph a rune runs with: its own and those of the runes it uses (and theirs: at most kMaxRuneUses in all)
+    LogicGraph graphOf(const Rune& rune) const;
+    // The project of this name as a package: from the folder of the projects, or the built-in "Standard"
+    static std::optional<Project> package(std::string_view name);
+    static Project builtinStandard(); // the package "Standard" (assets/projects/standard): a menu, free play
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
@@ -257,11 +281,14 @@ struct Project {
     // Characters and cameras of a match: first the default (that of the map if it names one, otherwise the project's),
     // then every rune of the kind (rules/PlayStyle.h; the server sends them to the clients)
     PlayStyles playStyles(std::string_view mapCharacter, std::string_view mapCamera) const;
+    ScreenStyle screenStyle(const Rune& rune) const; // a screen rune as a match gets it (graph of all it uses, translations)
     std::vector<std::string> runesOfKind(RuneKind kind) const; // paths
+    // ... and those of the packages too ("@NAME/PATH"), without one rune: what a rune of this kind can use
+    std::vector<std::string> usableRunes(RuneKind kind, std::string_view except) const;
     // Compiled program of a rune; texts: those of the programs compiled before (LogicProgram::texts), so all programs
     // of a match know a timer or volume name by the same number
     LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
-        return compileLogic(rune.graph, context(), errors, std::move(texts), rune.side());
+        return compileLogic(graphOf(rune), context(), errors, std::move(texts), rune.side());
     }
     // Paths of the logic runes the templates name as the behavior of their enemies (each once)
     std::vector<std::string> behaviorRunes() const;
@@ -353,6 +380,9 @@ constexpr bool isBuiltinProject(std::string_view name) {
 // Folder of the projects: userDataDir()/best3dgame/projects, or the folder the user chose in the project selection of
 // the editor (setProjectsDir). The choice lies in userDataDir()/best3dgame/projects-folder.txt, so the game, the server
 // and the editor all find the projects in the same place
+inline constexpr char             kPackageMark = '@';        // first character of the path of a rune of a package
+inline constexpr std::string_view kStandardPackage = "Standard";
+inline constexpr int              kMaxRuneUses = 16;         // runes one rune is made of at most
 std::filesystem::path    projectsDir();
 std::filesystem::path    standardProjectsDir();
 void                     setProjectsDir(const std::filesystem::path& dir); // empty = the standard folder

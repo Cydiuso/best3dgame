@@ -1,9 +1,12 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
-# Draws on top of the built-in HUD: a box at the top right with what the rules count, and the health as a wide bar
+# Written by tools/menu_rules.py. Draws on top of the built-in HUD: a box at the top right with what the rules
+# count, and the health as a wide bar. The menu (Esc) is the rune "Menu", which this one uses
 rune 1 screen
 builtin 1
+use "Menu"
+comment 1 20 0 1390 400 2 "Jedes Bild: was die Regeln zählen, die Gesundheit als breiter Balken"
 node 1 screen.frame 40 40
-node 2 screen.box 300 40
+node 2 screen.box 310 40
 value 2 "x" 12
 value 2 "y" 178
 value 2 "width" 210
@@ -11,36 +14,36 @@ value 2 "height" 62
 value 2 "anchor" 9
 value 2 "color" "#101418"
 value 2 "opacity" 0.65
-node 3 screen.value 300 300
-value 3 "name" "Besiegt"
-node 4 screen.text 560 40
-value 4 "text" "Besiegt: {}"
-value 4 "x" 24
-value 4 "y" 188
-value 4 "anchor" 9
-value 4 "size" 1
-value 4 "color" "#F2D8A0"
-node 5 screen.value 560 300
-value 5 "name" "Heilungen"
-node 6 screen.text 820 40
-value 6 "text" "Heilungen: {}"
-value 6 "x" 24
-value 6 "y" 212
-value 6 "anchor" 9
-value 6 "size" 1
-value 6 "color" "#9FE8B0"
-node 7 screen.health 820 300
-node 8 screen.bar 1080 40
-value 8 "x" 0
-value 8 "y" 118
-value 8 "width" 260
-value 8 "height" 10
-value 8 "anchor" 2
-value 8 "color" "#C8443A"
+node 3 screen.text 580 40
+value 3 "text" "Besiegt: {}"
+value 3 "x" 24
+value 3 "y" 188
+value 3 "anchor" 9
+value 3 "size" 1
+value 3 "color" "#F2D8A0"
+node 4 screen.value 580 280
+value 4 "name" "Besiegt"
+data 4 "value" 3 "number"
+node 5 screen.text 850 40
+value 5 "text" "Heilungen: {}"
+value 5 "x" 24
+value 5 "y" 212
+value 5 "anchor" 9
+value 5 "size" 1
+value 5 "color" "#9FE8B0"
+node 6 screen.value 850 280
+value 6 "name" "Heilungen"
+data 6 "value" 5 "number"
+node 7 screen.bar 1120 40
+value 7 "x" 0
+value 7 "y" 118
+value 7 "width" 260
+value 7 "height" 10
+value 7 "anchor" 2
+value 7 "color" "#C8443A"
+node 8 screen.health 1120 280
+data 8 "share" 7 "share"
 flow 1 "out" 2
-flow 2 "out" 4
-flow 4 "out" 6
-flow 6 "out" 8
-data 3 "value" 4 "number"
-data 5 "value" 6 "number"
-data 7 "share" 8 "share"
+flow 2 "out" 3
+flow 3 "out" 5
+flow 5 "out" 7

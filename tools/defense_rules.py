@@ -23,6 +23,7 @@ embedded).
 """
 import os
 
+
 RUNES = os.path.join(os.path.dirname(__file__), "..", "assets", "projects", "verteidigung", "runes")
 MARK = "# === From here on written by tools/defense_rules.py (the nodes above are written by hand) ==="
 PHASES = ["Aufbau", "Vorbereitung", "Angriff", "Gewonnen", "Verloren"]   # the variable "Phase" counts them from 0
@@ -482,6 +483,7 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
             "# Written by tools/defense_rules.py. In addition to the built-in HUD (health, bag, minimap): the box at the top\n"
             "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
             "# shows it reads from the variables the rune GameMode shows \"for a screen rune\" (Phase, Runde, Runden, Bereite,\n"
-            "# Spieler, Nexus, Versetzt) and from the own values \"Bereit\" and \"Bett\".\n"
-            "rune 1 screen\nbuiltin 1\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
+            "# Spieler, Nexus, Versetzt) and from the own values \"Bereit\" and \"Bett\". The menu of the project (Esc) is the\n"
+            "# rune \"Menu\" (tools/menu_rules.py), which this one uses.\n"
+            "rune 1 screen\nbuiltin 1\nuse \"Menu\"\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
 print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

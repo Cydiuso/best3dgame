@@ -505,6 +505,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         // (inside the editor the free mouse belongs to the editor: the menu only on a second Esc)
         else if (!window_.input().isMouseCaptured() && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu))
             drawPauseMenu(); // can end the session
+        if (screen_ == Screen::Playing) drawPerformance();
         break;
     }
     }
@@ -1878,6 +1879,8 @@ void Game::updatePlaying(float dt, double now) {
     } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
         if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
         else if (!captured && pauseOptions_) pauseOptions_ = false; // back to the pause menu
+        // The menu on another page than its first: back to that one
+        else if (!captured && (!embedded_ || pauseMenu_) && menuGraph().menuBack()) ui_.focus(0);
         // Inside the editor Esc only frees the mouse (the game runs on, the editor around it can be used); a second
         // Esc opens the pause menu, a click into the game takes the mouse again (Game::frame)
         else if (embedded_ && captured) window_.setMouseCaptured(false);
@@ -2044,6 +2047,8 @@ void Game::updatePlaying(float dt, double now) {
     if (paused && !pauseShown_) {
         ui_.focus(0);
         pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-optionen
+        optionsOnlyControls_ = false;
+        menuGraph().menuOpened(); // the menu begins on its first page
     }
     pauseShown_ = paused;
 }

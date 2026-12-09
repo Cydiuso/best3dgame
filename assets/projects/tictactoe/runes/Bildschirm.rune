@@ -1,9 +1,11 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # The whole picture of the example "TicTacToe" (written by tools/tictactoe_rules.py): ground, title, the board as
-# nine buttons, the state of the round. The mouse is a pointer ("pointer 1") for the buttons
+# nine buttons, the state of the round. The mouse is a pointer ("pointer 1") for the buttons. And the menu of the
+# project (Esc) is the rune "Menu" (tools/menu_rules.py), which this one uses
 rune 1 screen
 builtin 0
 pointer 1
+use "Menu"
 comment 1 20 20 2430 560 2 "Grund, Titel, eigenes Zeichen"
 comment 2 20 680 2160 720 4 "Brett: neun Knöpfe "Feld" 1..9, darauf X oder O"
 comment 3 20 1520 2160 740 6 "Unten: wer am Zug ist oder wie die Runde endete; Knopf "Neue Runde""

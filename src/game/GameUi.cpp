@@ -21,10 +21,18 @@
 namespace {
 constexpr float kNameTagRange = 70.0f; // m, farther away the tag disappears in the fog
 
+// The colors of panels and of the texts on them: those of the engine - or, for a page the menu of a project opens
+// (the key bindings), those of that menu (Game::drawPauseMenu sets them for the time it draws the page)
+struct PageLook {
+    uint32_t panel = UiColor::kPanel, border = UiColor::kPanelBorder;
+    uint32_t text = UiColor::kText, textDim = UiColor::kTextDim, accent = UiColor::kAccent;
+};
+PageLook pageLook;
+
 // Panel with frame, centered
 void panel(Overlay& o, float x, float y, float w, float h, float s) {
-    o.rect(x, y, w, h, UiColor::kPanel);
-    o.outline(x, y, w, h, std::max(1.0f, s), UiColor::kPanelBorder);
+    o.rect(x, y, w, h, pageLook.panel);
+    o.outline(x, y, w, h, std::max(1.0f, s), pageLook.border);
 }
 
 uint32_t withAlpha(uint32_t rgba, float alpha) {
@@ -75,9 +83,9 @@ float wrappedText(Overlay& o, float x, float y, float maxWidth, std::string_view
 float pagePanel(Overlay& o, float x, float y, float w, float h, std::string_view title, float s) {
     panel(o, x, y, w, h, s);
     const float m = kPagePadding * s;
-    o.text(x + m, y + m - 4 * s, title, UiColor::kText, 2 * s, true, FontStyle::Title);
+    o.text(x + m, y + m - 4 * s, title, pageLook.text, 2 * s, true, FontStyle::Title);
     const float lineY = y + m + Overlay::lineHeight(2 * s) + 6 * s;
-    o.rect(x + m, lineY, w - 2 * m, std::max(1.0f, s), UiColor::kPanelBorder);
+    o.rect(x + m, lineY, w - 2 * m, std::max(1.0f, s), pageLook.border);
     return lineY + 20 * s;
 }
 
@@ -543,7 +551,13 @@ void Game::drawOptionsPage(const MenuArea& a) {
     const float s = uiScale(), m = kPagePadding * s, x = a.x + m, w = a.w - 2 * m;
     const float bh = kRowHeight * s;
     Overlay& o = overlay_;
-    float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("Options"), s);
+    // A project that draws its options itself opens only the key bindings here (node "Open a page of the game")
+    const bool onlyControls = optionsOnlyControls_ && screen_ == Screen::Playing;
+    float cy = pagePanel(o, a.x, a.y, a.w, a.h, onlyControls ? tr("Controls") : tr("Options"), s);
+    if (onlyControls) {
+        drawControlsOptions(x, cy, w, a.y + a.h - m);
+        return;
+    }
 
     // Tabs: everything on one page no longer fitted into the panel
     static constexpr const char* kTabs[] = {trKey("Graphics"), trKey("Display"), trKey("Sound"), trKey("Controls")};
@@ -660,7 +674,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     static constexpr const char* kColumns[kBindSlots] = {trKey("Key"), trKey("Alternative"), trKey("Gamepad")};
     for (int slot = 0; slot < kBindSlots; ++slot)
         o.textCentered(x + labelW + (float)slot * (keyW + gap) + keyW * 0.5f, cy, fitText(tr(kColumns[slot]), keyW, s * 0.9f),
-                       UiColor::kTextDim, s * 0.9f);
+                       pageLook.textDim, s * 0.9f);
     cy += Overlay::lineHeight(s * 0.9f) + 4 * s;
     // The rows share the room down to the hint: lower ones where a section has many (a large interface)
     const int count = (int)std::ranges::count_if(rows, [&](const Bindings::Row& r) { return (int)r.section == sections[(size_t)bindSection_]; });
@@ -672,7 +686,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
         if (cy + rh > bottom) break; // small window: better cut off than overflow
         // (the name of an action is content of the project and not translated)
         o.text(x, cy + (rh - lh) * 0.5f, fitText(row.action ? row.name : std::string(tr(row.name)), labelW - 8 * s, s),
-               UiColor::kText, s);
+               pageLook.text, s);
         for (int slot = 0; slot < kBindSlots; ++slot) {
             const float bx = x + labelW + (float)slot * (keyW + gap);
             const bool waiting = bindRow_ == (int)i && bindSlot_ == slot;
@@ -694,7 +708,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                                                                     : tr("Press a key or a mouse button · Backspace: none · Esc: leave it"))
                              : clash       ? tr("Red line: this key triggers another command too.")
                                            : tr("Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.");
-    if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? UiColor::kAccent : clash ? UiColor::kError : UiColor::kTextDim, s);
+    if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? pageLook.accent : clash ? UiColor::kError : pageLook.textDim, s);
 }
 
 // The place of the options waiting for a key takes the input of the frame before anything else sees it (first in the
@@ -1020,95 +1034,243 @@ void Game::drawConnecting() {
 // ---------------------------------------------------------------------------
 // Pause menu (the game keeps running, the mouse is free)
 // ---------------------------------------------------------------------------
+// The menu is a screen rune (event "Draw the menu", game/ScreenGraph.h): it draws the entries and its pages and says
+// what an entry does. The engine brings no menu in C++ - only pages a rune may open: its options (here; a project
+// usually draws its own and opens only the key bindings), the bag, the debug panel.
 void Game::drawPauseMenu() {
+    if (!pauseOptions_) {
+        drawProjectMenu();
+        return;
+    }
     const float s = uiScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
-
     o.rect(0, 0, W, H, 0x00000068);
-    if (pauseOptions_) { // the same page as in the main menu, "Back" below it
-        const float bh = 30 * s, gap = 10 * s;
-        const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
-        const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
-        drawOptionsPage({px, py, pw, ph - bh - gap});
-        const bool back = ui_.button(tr("Back"), px, py + ph - bh, pw, bh);
-        ui_.end();
-        if (back) pauseOptions_ = false;
-        return;
-    }
-    const bool online = mode_ == Mode::Online;
-    const bool hosting = online && host_.isRunning();
-    // When hosting two more rows: addresses for the friends (IPv6 is long, hence wider)
-    const float addressLines = hosting ? 2 * (Overlay::lineHeight(s) + 4 * s) : 0;
-    const float aiRow = hosting ? 40 * s : 0; // when hosting: switch "KI im Chat"
-    const float pw = std::min(W - 32 * s, (hosting ? 480 : 420) * s),
-                ph = (online ? 346 : 332) * s + addressLines + aiRow;
+    // A page of the engine, in the colors of the menu it was opened from
+    const ScreenGraph::Colors& colors = menuGraph().colors();
+    auto opaque = [](uint32_t rgb, uint32_t alpha = 0xFF) { return rgb << 8 | alpha; };
+    const UiTheme engine = ui_.theme();
+    ui_.setTheme(menuGraph().pageTheme());
+    pageLook = {.panel = opaque(colors.field, 0xF4), .border = opaque(colors.border), .text = opaque(colors.text),
+                .textDim = ui_.theme().textDim, .accent = opaque(colors.accent)};
+    // the same page as in the main menu, "Back" below it
+    const float bh = 30 * s, gap = 10 * s;
+    const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
     const float px = (W - pw) * 0.5f, py = (H - ph) * 0.5f;
-    panel(o, px, py, pw, ph, s);
+    drawOptionsPage({px, py, pw, ph - bh - gap});
+    const bool back = ui_.button(tr("Back"), px, py + ph - bh, pw, bh);
+    ui_.end();
+    ui_.setTheme(engine);
+    pageLook = {};
+    if (back) pauseOptions_ = false;
+}
 
-    float cy = py + 18 * s;
-    o.textCentered(W * 0.5f, cy, tr("Pause"), UiColor::kText, 2 * s, true, FontStyle::Title);
-    cy += Overlay::lineHeight(2 * s) + 4 * s;
-    std::string info = !online   ? (localStore_ ? trf("Singleplayer · \"{}\"", pathToUtf8(localStore_->dir().filename()))
-                                                : std::string(tr("Local game")))
-                       : hosting ? trf("You are hosting \"{}\" · port {} UDP", host_.worldName(), host_.port())
-                                 : std::format("{} · {} · {} ms", serverName_, net_.addressText(), net_.pingMs());
-    o.textCentered(W * 0.5f, cy, info, UiColor::kTextDim, s);
-    if (hosting) {
-        const LocalAddresses& a = hostAddresses_;
-        cy += Overlay::lineHeight(s) + 4 * s;
-        o.textCentered(W * 0.5f, cy,
-                       a.ipv6.empty() ? std::string(tr("Internet: no IPv6 – port forwarding needed"))
-                                      : trf("Internet: [{}]:{}", a.ipv6, host_.port()),
-                       a.ipv6.empty() ? UiColor::kTextDim : UiColor::kAccent, s);
-        cy += Overlay::lineHeight(s) + 4 * s;
-        o.textCentered(W * 0.5f, cy,
-                       trf("Home network: {}:{}", a.ipv4.empty() ? "?" : a.ipv4, host_.port()), UiColor::kTextDim, s);
-    }
-    cy += Overlay::lineHeight(s) + (online ? 12 : 12) * s;
-    if (online) {
-        o.textCentered(W * 0.5f, cy - 6 * s, trn("{} player online", "{} players online", humanCount()), UiColor::kTextDim, s);
-        cy += 14 * s;
-    }
+// What the main menu says after leaving a match by its menu
+std::string Game::leaveMessage() const {
+    return host_.isRunning()        ? tr("Hosting stopped, the world is saved.")
+           : mode_ == Mode::Online  ? tr("Disconnected.")
+           : localStore_            ? tr("Save state saved.")
+                                    : std::string();
+}
 
-    const float x = px + 20 * s, w = pw - 40 * s, bh = 30 * s, gap = 10 * s;
-    bool resume = ui_.button(tr("Continue"), x, cy, w, bh);
-    cy += bh + gap;
-    bool character = ui_.button(trf("Character ({})", bindings_.label(Command::Character)), x, cy, w, bh);
-    cy += bh + gap;
-    bool options = ui_.button(tr("Options"), x, cy, w, bh);
-    cy += bh + gap;
-    bool debug = ui_.button(tr("Debug panel (F2)"), x, cy, w, bh);
-    cy += bh + gap;
-    if (hosting) { // "/ki" in the chat starts Claude Code on this machine (the host's subscription, without extra cost)
-        if (ui_.checkbox(tr("AI in the chat (Claude Code)"), aiChat_, x, cy, w, bh)) {
+// The screen rune that draws the menu: the project's if it has one, otherwise one of the built-in package "Standard"
+// (a folder "Standard" among the projects replaces it) - nobody is caught in a match
+ScreenGraph& Game::menuGraph() {
+    if (screenGraph_.hasMenu()) return screenGraph_;
+    if (!standardLoaded_) {
+        standardLoaded_ = true;
+        const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
+        if (const Rune* rune = standard.findRune("Menu")) standardMenu_.load(standard.screenStyle(*rune));
+        if (const Rune* rune = standard.findRune("FreePlay")) freePlayMenu_.load(standard.screenStyle(*rune));
+    }
+    return worldSettings_.isMatch() || !freePlayMenu_.hasMenu() ? standardMenu_ : freePlayMenu_;
+}
+
+// The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
+// interface (mouse, keys, gamepad, sounds, test scripts as in every menu), in the colors the rune names
+void Game::drawProjectMenu() {
+    const Input& input = window_.input();
+    std::vector<std::string> actionKeys;
+    ScreenGraph::Frame frame = screenFrame(actionKeys);
+    frame.pointerX = input.mouseX();
+    frame.pointerY = input.mouseY();
+    frame.clicked = input.wasMouseClicked();
+    frame.settings = this;
+    ScreenGraph& menu = menuGraph();
+    const int page = menu.menuPage();
+    ui_.begin(overlay_, input, window_, uiScale(), time_);
+    menu.drawMenu(frame, overlay_, ui_);
+    ui_.end();
+    if (menu.menuPage() != page) ui_.focus(0); // another page: its first entry
+    // Only now what the player changed (the size of the interface or the language must not change within a picture)
+    for (const ScreenGraph::SettingStep& step : menu.takeSettingSteps()) changeSetting(step.key, step.step);
+    // (a button with a name is one of the rules also in the menu: e.g. "new round" - only the project's own menu)
+    if (&menu == &screenGraph_)
+        for (const ScreenGraph::Press& press : menu.takePresses()) actions_.pressButton(press.button, press.number);
+    runScreenCommands(menu);
+}
+
+// The settings of the program by key: what the row of one shows (shown) and what a step of the player does (step
+// -1/+1; a switch flips on any). false = no such setting here. The options page of the engine (drawOptionsPage) shows
+// the same ones; a project puts those its game needs onto a page of its own menu
+bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step) {
+    // A setting with levels: its name, the level as text, where it stands, and how to step
+    auto levels = [&](const std::string& name, const std::string& value, Steps steps, auto&& cycle) {
+        if (shown) *shown = {.label = name, .value = value, .position = steps.index, .count = steps.count};
+        if (step != 0) cycle(step);
+        return true;
+    };
+    auto toggle = [&](const std::string& name, bool on, auto&& flip) {
+        if (shown) *shown = {.label = name, .isSwitch = true, .on = on};
+        if (step != 0) flip();
+        return true;
+    };
+    // --- display, sound
+    if (key == "language") {
+        const std::vector<Language>& all = languages();
+        int at = 0;
+        for (int i = 0; i < (int)all.size(); ++i)
+            if (all[(size_t)i].code == currentLanguage()) at = i;
+        return levels(tr("Language"), all[(size_t)at].name, {at, (int)all.size()}, [&](int d) { cycleLanguage(d); });
+    }
+    if (key == "display_mode")
+        return levels(tr("Display mode"), displayModeValue(), optionSteps(Option::Display), [&](int d) { cycleDisplayMode(d); });
+    if (key == "vsync") return toggle(tr("VSync"), vsync_, [&] { toggleVsync(); });
+    if (key == "max_fps") { // (the options of the engine take any number: here the usual ones)
+        static constexpr int kLimits[] = {30, 60, 75, 90, 120, 144, 165, 240, 0}; // 0 = unlimited
+        constexpr int kCount = (int)std::size(kLimits);
+        int at = kCount - 1;
+        for (int i = kCount - 2; i >= 0; --i)
+            if (maxFps_ > 0 && maxFps_ <= kLimits[i]) at = i;
+        return levels(tr("Max. FPS"), maxFps_ > 0 ? std::format("{}", maxFps_) : std::string(tr("unlimited")), {at, kCount},
+                      [&](int d) {
+                          setMaxFps(kLimits[std::clamp(at + d, 0, kCount - 1)]);
+                          maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
+                      });
+    }
+    if (key == "background_fps")
+        return levels(tr("FPS in the background"),
+                      backgroundFps_ > 0 ? std::format("{}", backgroundFps_) : std::string(tr("like Max. FPS")),
+                      optionSteps(Option::BackgroundFps), [&](int d) { cycleBackgroundFps(d); });
+    if (key == "interface_size")
+        return levels(tr("Interface size"), std::format("{} %", uiScalePercent_), optionSteps(Option::UiScale),
+                      [&](int d) { cycleUiScale(d); });
+    if (key == "volume")
+        return levels(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
+                      optionSteps(Option::Volume), [&](int d) { cycleVolume(d); });
+    if (key == "screen_shake") return toggle(tr("Screen shake on hits"), screenShake_, [&] { toggleScreenShake(); });
+    if (key == "minimap_turns")
+        return toggle(tr("Minimap turns with you"), minimapTurns_, [&] {
+            minimapTurns_ = !minimapTurns_;
+            saveSettings();
+        });
+    // --- graphics of the world
+    if (key == "render_scale")
+        return levels(tr("Render resolution"),
+                      renderScale_ == Renderer::kAutoRenderScale ? trf("automatic ({} %)", renderer_.effectiveRenderScale())
+                                                                 : std::format("{} %", renderScale_),
+                      optionSteps(Option::RenderScale), [&](int d) { cycleRenderScale(d); });
+    if (key == "shader_detail")
+        return levels(tr("Shader detail"), simpleShading_ ? tr("simple") : tr("full"), optionSteps(Option::Shading),
+                      [&](int d) { cycleShading(d); });
+    if (key == "antialiasing")
+        return levels(tr("Antialiasing"), msaaValue(), optionSteps(Option::Msaa), [&](int d) { cycleMsaa(d); });
+    if (key == "shadows")
+        return levels(tr("Shadows"), shadowsValue(), optionSteps(Option::Shadows), [&](int d) { cycleShadows(d); });
+    if (key == "water_reflection")
+        return levels(tr("Water reflection"), reflectionsValue(), optionSteps(Option::Reflections),
+                      [&](int d) { cycleReflections(d); });
+    if (key == "clouds")
+        return levels(tr("Clouds"), cloudQualityValue(), optionSteps(Option::Clouds), [&](int d) { cycleCloudQuality(d); });
+    if (key == "light_shafts")
+        return levels(tr("Light shafts"), lightShaftsValue(), optionSteps(Option::Shafts), [&](int d) { cycleLightShafts(d); });
+    if (key == "bloom") return toggle(tr("Bloom"), bloom_, [&] { togglePostEffect(bloom_); });
+    if (key == "occlusion") return toggle(tr("Occlusion"), ambientOcclusion_, [&] { togglePostEffect(ambientOcclusion_); });
+    if (key == "color_grading") return toggle(tr("Color grading"), colorGrading_, [&] { togglePostEffect(colorGrading_); });
+    // --- the host's switch: "/ki" in the chat starts Claude Code on this machine
+    if (key == "ai_chat" && mode_ == Mode::Online && host_.isRunning())
+        return toggle(tr("AI in the chat (Claude Code)"), aiChat_, [&] {
             aiChat_ = !aiChat_;
             host_.consoleLine(aiChat_ ? "ai on" : "ai off");
             saveSettings();
-        }
-        cy += bh + gap;
-    }
-    bool leave = ui_.button(host_.isRunning() ? tr("Stop hosting") : online ? tr("Disconnect") : tr("To the main menu"),
-                            x, cy, w, bh);
-    cy += bh + gap;
-    bool quit = ui_.button(tr("Quit the game"), x, cy, w, bh);
-    ui_.end();
-    o.textCentered(W * 0.5f, py + ph + 10 * s, tr("Esc: continue"), UiColor::kTextDim, s);
+        });
+    return false;
+}
 
-    if (resume) window_.setMouseCaptured(true);
-    if (character) openCharacter();
-    if (options) {
-        pauseOptions_ = true;
-        ui_.focus(0);
+// What the screen rune can ask for in this frame (the pointer and the keys of the menu are set by who draws)
+ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
+    const MatchState& match = match_.state();
+    const bool online = mode_ == Mode::Online;
+    const bool hosting = online && host_.isRunning();
+    screenWorld_ = hosting ? host_.worldName() : online ? serverName_ : localStore_ ? pathToUtf8(localStore_->dir().filename()) : "";
+    // The addresses friends of a host enter ("-" = none), and where a client is connected to
+    screenPort_ = hosting ? std::format("{}", host_.port()) : "-";
+    screenInternet_ = hosting && !hostAddresses_.ipv6.empty() ? std::format("[{}]:{}", hostAddresses_.ipv6, host_.port()) : "-";
+    screenNetwork_ = hosting && !hostAddresses_.ipv4.empty() ? std::format("{}:{}", hostAddresses_.ipv4, host_.port()) : "-";
+    screenAddress_ = online && !hosting ? net_.addressText() : "-";
+    const double skyTime = remotes_.serverSeconds().value_or(time_);
+    actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
+    for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
+    return {.health = ownHealth_,
+            .maxHealth = maxHealth(inventory_.view().equipment()),
+            .stamina = (float)player_.state().stamina / (float)kMaxStamina,
+            .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
+            .enemies = match.enemiesLeft,
+            .inventory = &inventory_.view(),
+            .width = (float)viewWidth(),
+            .height = (float)viewHeight(),
+            .scale = uiScale(),
+            .seconds = frameSeconds_,
+            .time = time_,
+            .actions = ownCharacter().actions,
+            .actionsHeld = ownActionsHeld(),
+            .actionKeys = actionKeys,
+            .speed = player_.state().horizontalSpeed(),
+            .forward = player_.state().velForward,
+            .onGround = player_.state().onGround,
+            .powers = player_.state().powers,
+            .online = online,
+            .hosting = hosting,
+            .players = online ? humanCount() : 1,
+            .pingMs = online ? (int)net_.pingMs() : 0,
+            .world = screenWorld_,
+            .port = screenPort_,
+            .address = screenAddress_,
+            .internet = screenInternet_,
+            .network = screenNetwork_,
+            .hour = clock_.hours(),
+            .clouds = cloudCover(clock_, skyTime, worldSeed_),
+            .wind = windStrength(clock_, skyTime, worldSeed_)};
+}
+
+// What nodes of the screen rune asked for while it ran (an entry of its menu, a button on its screen)
+void Game::runScreenCommands(ScreenGraph& graph) {
+    auto openMenu = [&] {
+        window_.setMouseCaptured(false);
+        if (embedded_) pauseMenu_ = true; // (inside the editor a free mouse alone does not open the menu)
+    };
+    for (const ScreenGraph::Command command : graph.takeCommands()) {
+        using C = ScreenGraph::Command;
+        switch (command) {
+        case C::OpenMenu: openMenu(); break;
+        case C::CloseMenu: window_.setMouseCaptured(true); break;
+        case C::Options:
+        case C::Controls: // (the options page with only the key bindings: the project draws the rest itself)
+            openMenu();
+            pauseOptions_ = true;
+            optionsOnlyControls_ = command == C::Controls;
+            ui_.focus(0);
+            break;
+        case C::Character: openCharacter(); break;
+        case C::DebugPanel:
+            window_.setMouseCaptured(false);
+            debugPanel_ = true; // the panel on the right instead of the menu
+            break;
+        case C::Leave: leaveSession(leaveMessage(), false); return; // (the match is over: nothing else applies)
+        case C::Quit: quitGame(); return;
+        }
     }
-    if (debug) debugPanel_ = true; // the mouse stays free, the panel on the right instead of the pause menu
-    if (leave) leaveSession(host_.isRunning() ? tr("Hosting stopped, the world is saved.")
-                            : online          ? tr("Disconnected.")
-                            : localStore_     ? tr("Save state saved.")
-                                              : "",
-                            false);
-    if (quit) quitGame();
 }
 
 // ---------------------------------------------------------------------------
@@ -1449,17 +1611,13 @@ void Game::drawSideHud(float s) {
         o.textCentered(W * 0.5f, 90 * s, tr("Goal reached!"), UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
 }
 
-void Game::drawHud(const Camera& camera) {
+// Top left: performance (FPS, 1 % low = slowest frames, frame, CPU and GPU time, GPU load by our frames) - on top of
+// everything else, also of a game on the screen and of the menus
+void Game::drawPerformance() {
     const float s = hudScale();
-    const float H = (float)viewHeight();
     Overlay& o = overlay_;
-    if (inGameView() && !screenView()) { // (2D: there is no world to put names into)
-        if (!(choosing_ && choosingVehicle())) drawNameTags(camera); // not over the panel in the pause menu (nor the choice)
-        drawDamageNumbers(camera);
-    }
-
-    // top left: performance (FPS, 1 % low = slowest frames, frame, CPU and GPU time, GPU load by our frames), below it
-    // game time including weather (so screenshots show under which conditions something happened) and connection
+    // Below it in free play: game time including weather (so screenshots show under which conditions something
+    // happened) and connection
     const double skyTime = remotes_.serverSeconds().value_or(time_);
     std::string perf = std::format("{} FPS · 1 % Low {} · {:.1f} ms · CPU {:.1f} ms", fps_.fps(), fps_.lowFps(),
                                    fps_.frameMs(), fps_.cpuMs());
@@ -1475,70 +1633,70 @@ void Game::drawHud(const Camera& camera) {
                              : std::string(tr("Local"))) +
                         (worldIsTest_ ? std::string(tr(" · test world"))
                                       : tr(" · world ") + worldCode(worldSeed_, worldSettings_));
-    // Debug lines below it: stopped NPCs, with F3 the camera as a test command
-    std::vector<std::string> debug;
-    if (npcsPaused_) debug.push_back(tr("Debug: NPCs stopped"));
-    if (showCamera_) debug.push_back(cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""));
+    // The performance is the engine's to show in every game. Weather, connection and the debug switches are facts of
+    // the game: free play (a world without a project) shows them here, a project shows what it wants itself (screen
+    // rune: "Time and weather", "Session") – there only the camera line remains, which the developer asks for (F3)
+    struct Line {
+        std::string text;
+        uint32_t    color;
+    };
+    std::vector<Line> lines{{perf, UiColor::kText}};
+    if (!worldSettings_.isMatch()) {
+        lines.push_back({line1, UiColor::kText});
+        lines.push_back({line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim});
+        if (npcsPaused_) lines.push_back({tr("Debug: NPCs stopped"), UiColor::kAccent});
+    }
+    if (showCamera_) lines.push_back({cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""), UiColor::kAccent});
     const float lh = Overlay::lineHeight(s);
-    float bw = std::max({Overlay::textWidth(perf, s), Overlay::textWidth(line1, s), Overlay::textWidth(line2, s)});
-    for (const std::string& d : debug) bw = std::max(bw, Overlay::textWidth(d, s));
-    o.rect(4 * s, 4 * s, bw + 12 * s, (float)(3 + debug.size()) * lh + 8 * s, 0x00000070);
-    o.text(10 * s, 8 * s, perf, UiColor::kText, s);
-    o.text(10 * s, 8 * s + lh, line1, UiColor::kText, s);
-    o.text(10 * s, 8 * s + 2 * lh, line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim, s);
-    for (size_t i = 0; i < debug.size(); ++i) o.text(10 * s, 8 * s + (float)(3 + i) * lh, debug[i], UiColor::kAccent, s);
+    float bw = 0;
+    for (const Line& line : lines) bw = std::max(bw, Overlay::textWidth(line.text, s));
+    o.rect(4 * s, 4 * s, bw + 12 * s, (float)lines.size() * lh + 8 * s, 0x00000070);
+    for (size_t i = 0; i < lines.size(); ++i) o.text(10 * s, 8 * s + (float)i * lh, lines[i].text, lines[i].color, s);
+}
+
+void Game::drawHud(const Camera& camera) {
+    const float s = hudScale();
+    const float H = (float)viewHeight();
+    Overlay& o = overlay_;
+    if (inGameView() && !screenView()) { // (2D: there is no world to put names into)
+        if (!(choosing_ && choosingVehicle())) drawNameTags(camera); // not over the panel in the pause menu (nor the choice)
+        drawDamageNumbers(camera);
+    }
 
     // The controls are under Optionen in the main menu, the game stays free of hints
     if (inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
     drawHurtFlash();
 
     // The Screen of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
-    // built-in HUD below
-    const bool builtin = screenGraph_.builtin();
-    if (screenGraph_.active() && inGameView() && character_.blend() < 0.5f && !choosing_) {
-        const MatchState& match = match_.state();
+    // built-in HUD below. Also while the mouse is free (the menu lies on top of it; a game in 2D is nothing but this
+    // picture): only the pointer and its clicks belong to the game alone
+    if (screenGraph_.active() && !character_.isOpen() && character_.blend() < 0.5f && !choosing_) {
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
         const bool pointer = input.isPointer() && input.isMouseCaptured();
-        std::vector<std::string> actionKeys; // what the player presses for each action ("{key NAME}" in a text)
-        for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
-        screenGraph_.draw({.health = ownHealth_,
-                        .maxHealth = maxHealth(inventory_.view().equipment()),
-                        .stamina = (float)player_.state().stamina / (float)kMaxStamina,
-                        .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
-                        .enemies = match.enemiesLeft,
-                        .inventory = &inventory_.view(),
-                        .width = (float)viewWidth(),
-                        .height = H,
-                        .scale = s,
-                        .seconds = frameSeconds_,
-                        .time = time_,
-                        .actions = ownCharacter().actions,
-                        .actionsHeld = ownActionsHeld(),
-                        .actionKeys = actionKeys,
-                        .speed = player_.state().horizontalSpeed(),
-                        .forward = player_.state().velForward,
-                        .onGround = player_.state().onGround,
-                        .powers = player_.state().powers,
-                        .pointerX = pointer ? input.mouseX() : -1.0f,
-                        .pointerY = pointer ? input.mouseY() : -1.0f,
-                        .clicked = pointer && input.wasMouseClicked()},
-                       o);
+        std::vector<std::string> actionKeys;
+        ScreenGraph::Frame frame = screenFrame(actionKeys);
+        frame.pointerX = pointer ? input.mouseX() : -1.0f;
+        frame.pointerY = pointer ? input.mouseY() : -1.0f;
+        frame.clicked = pointer && input.wasMouseClicked();
+        screenGraph_.draw(frame, o);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
+        runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
-    if (builtin && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
+    using Part = ScreenGraph::Part; // (a screen rune without the built-in HUD may ask for parts of it)
+    if (screenGraph_.part(Part::Resources) && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
         if (match_.active() && !ownDead()) drawActionBar(s, left);
     }
-    if (builtin && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
+    if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
-    else if (!builtin) {} // (the screen rune draws what the project wants to show)
+    else if (!screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
-    if (builtin && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
+    if (screenGraph_.part(Part::Map) && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead()) drawDeathScreen(uiScale()); // large hint, like a menu
 
     drawNotices(noticesBottom);

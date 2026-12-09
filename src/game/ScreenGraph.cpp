@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -74,6 +75,16 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             for (size_t a = 0; a < f.actions.size() && a < f.actionKeys.size(); ++a)
                 if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
             out += key;
+        } else if (what == "world") {
+            out += f.world;
+        } else if (what == "port") {
+            out += f.port;
+        } else if (what == "address") {
+            out += f.address;
+        } else if (what == "internet") {
+            out += f.internet;
+        } else if (what == "network") {
+            out += f.network;
         } else { // not a placeholder: as written
             out += pattern.substr(open, close - open + 1);
         }
@@ -86,10 +97,20 @@ void ScreenGraph::clear() {
     vm_ = LogicVm();
     values_ = {};
     colors_.clear();
+    translations_.clear();
+    shown_.clear();
+    shownLanguage_ = "?";
     buttonOfText_.clear();
     imageOfText_.clear();
     disc_ = {};
     presses_.clear();
+    commands_.clear();
+    settingSteps_.clear();
+    hasMenu_ = false;
+    look_ = {};
+    lastButton_ = 0x2A2118;
+    parts_ = 0;
+    menuOpened();
     builtin_ = true;
 }
 
@@ -125,10 +146,22 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     }
     for (const std::string& name : screenImageNames(style.graph))
         if (sprites && !sprites->find(name)) logInfo("Screen rune \"{}\": the image \"{}\" is missing", style.name, name);
+    translations_ = style.translations;
+    hasMenu_ = std::ranges::any_of(program.entries, [](const LogicProgram::Entry& e) { return e.event == (uint8_t)LogicEvent::ScreenMenu; });
     vm_.load(std::move(program));
 }
 
 void ScreenGraph::setValues(const ScreenMsg& msg) { values_ = msg; }
+
+void ScreenGraph::translate(std::span<const std::string> texts) {
+    shownLanguage_ = currentLanguage();
+    shown_.assign(texts.begin(), texts.end());
+    for (const ScreenStyle::Translation& t : translations_) {
+        if (t.language != shownLanguage_) continue;
+        for (size_t i = 0; i < texts.size(); ++i)
+            if (texts[i] == t.english) shown_[i] = t.text;
+    }
+}
 
 void ScreenGraph::signal(std::string_view name, float value) {
     if (!active()) return;
@@ -140,13 +173,60 @@ void ScreenGraph::signal(std::string_view name, float value) {
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     if (!active()) return;
+    if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
     frame_ = &frame;
     overlay_ = &overlay;
     drawn_ = 0;
+    parts_ = 0;
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     frame_ = nullptr;
     overlay_ = nullptr;
+}
+
+void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
+    if (!hasMenu_) return;
+    if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
+    drawn_ = 0; // (its own share of kMaxDraws, after that of the screen)
+    const UiTheme before = ui.theme();
+    frame_ = &frame;
+    overlay_ = &overlay;
+    menu_ = &ui;
+    const double args[2] = {frame.seconds, frame.time};
+    vm_.run(LogicEvent::ScreenMenu, args, *this);
+    menu_ = nullptr;
+    frame_ = nullptr;
+    overlay_ = nullptr;
+    ui.setTheme(before);
+}
+
+UiTheme ScreenGraph::pageTheme() const { return themeFor(lastButton_); }
+
+// The colors of the menu as the theme of the interface: what the rune does not name follows from what it names
+UiTheme ScreenGraph::themeFor(uint32_t button) const {
+    // A color between two (t = 0: a, 1: b), per channel
+    auto mix = [](uint32_t a, uint32_t b, float t) {
+        uint32_t out = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            const float ca = (float)((a >> shift) & 0xFF), cb = (float)((b >> shift) & 0xFF);
+            out |= (uint32_t)std::lround(ca + (cb - ca) * t) << shift;
+        }
+        return out;
+    };
+    UiTheme theme;
+    theme.text = withAlpha(look_.text, 1.0f);
+    theme.textDim = withAlpha(mix(look_.text, look_.field, 0.3f), 1.0f);
+    theme.accent = withAlpha(look_.accent, 1.0f);
+    theme.onAccent = withAlpha(mix(look_.field, 0x000000u, 0.3f), 1.0f);
+    theme.button = withAlpha(button, 0.95f);
+    theme.buttonHot = withAlpha(lighter(button), 0.97f);
+    theme.field = withAlpha(look_.field, 0.94f);
+    theme.fieldBorder = withAlpha(look_.border, 1.0f);
+    theme.fieldBorderFocus = theme.accent;
+    theme.rowHot = withAlpha(look_.accent, 0.08f);
+    theme.stepDot = withAlpha(mix(look_.border, look_.text, 0.25f), 1.0f);
+    theme.arrowBox = withAlpha(mix(look_.border, look_.text, 0.15f), 1.0f);
+    return theme;
 }
 
 void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) {
@@ -167,7 +247,26 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         return;
     }
-    if (!frame_) return;
+    // What an entry of the menu does: the game carries it out after the graph (takeCommands)
+    switch (fn) {
+    case LogicFn::ScreenOpenMenu: commands_.push_back(Command::OpenMenu); return;
+    case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
+    case LogicFn::ScreenShowMenuPage: menuPage_ = std::isfinite(in[0]) ? (int)std::clamp(std::lround(in[0]), 0L, 99L) : 0; return;
+    case LogicFn::ScreenMenuPage: out[0] = menuPage_; return;
+    case LogicFn::ScreenLeave: commands_.push_back(Command::Leave); return;
+    case LogicFn::ScreenQuit: commands_.push_back(Command::Quit); return;
+    case LogicFn::ScreenOpenPage: // page: 1 all options, 3 character, 4 debug panel, 5 key bindings (2: once the
+        switch (std::isfinite(in[0]) ? std::lround(in[0]) : 0L) { // connection - a project draws it itself now)
+        case 1: commands_.push_back(Command::Options); break;
+        case 3: commands_.push_back(Command::Character); break;
+        case 4: commands_.push_back(Command::DebugPanel); break;
+        case 5: commands_.push_back(Command::Controls); break;
+        default: break;
+        }
+        return;
+    default: break;
+    }
+    if (!frame_ || shown_.size() != texts.size()) return; // (only draw() and drawMenu() draw: they made the texts)
     const Frame& f = *frame_;
     auto color = [&](double index) { return index >= 0 && (size_t)index < colors_.size() ? colors_[(size_t)index] : 0xFFFFFFu; };
     switch (fn) {
@@ -195,6 +294,41 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = f.enemies;
         break;
     case LogicFn::ScreenItemCount: out[0] = f.inventory && findItem((ItemId)in[0]) ? countItem(*f.inventory, (ItemId)in[0]) : 0; break;
+    case LogicFn::ScreenSession:
+        out[0] = f.online ? 1 : 0;
+        out[1] = f.hosting ? 1 : 0;
+        out[2] = f.players;
+        out[3] = f.pingMs;
+        break;
+    case LogicFn::ScreenSky:
+        out[0] = f.hour;
+        out[1] = f.clouds;
+        out[2] = f.wind;
+        break;
+    case LogicFn::ScreenShowPart:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] <= 4) parts_ |= 1u << (int)std::lround(in[0]);
+        break;
+    case LogicFn::ScreenColors: // text, highlight, ground of a row, border
+        look_ = {color(in[0]), color(in[1]), color(in[2]), color(in[3])};
+        break;
+    case LogicFn::ScreenSetting: { // setting, text, x, y, width, height, anchor -> there
+        out[0] = 0;
+        ScreenSettings::Shown shown;
+        if (!menu_ || !f.settings || in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
+        const std::string& key = texts[(size_t)in[0]];
+        if (!f.settings->settingShown(key, shown)) break;
+        out[0] = 1;
+        if (in[1] >= 0 && (size_t)in[1] < texts.size() && !texts[(size_t)in[1]].empty()) shown.label = shown_[(size_t)in[1]];
+        const float w = number(in[4], 1.0, 4000.0) * f.scale, h = number(in[5], 1.0, 4000.0) * f.scale;
+        float left, top;
+        place(f, in[6], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
+        menu_->setTheme(themeFor(look_.field));
+        // (the game changes it after the graph: the size of the interface or the language must not change in between)
+        const int step = shown.isSwitch ? (menu_->checkbox(shown.label, shown.on, left, top, w, h) ? 1 : 0)
+                                        : menu_->choice(shown.label, shown.value, left, top, w, h, shown.position, shown.count);
+        if (step != 0) settingSteps_.push_back({key, step});
+        break;
+    }
     case LogicFn::ScreenSize:
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
@@ -202,7 +336,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};
-        const std::string text = filled(texts[(size_t)in[0]], numbers, f);
+        const std::string text = filled(shown_[(size_t)in[0]], numbers, f);
         const float size = number(in[5], 0.4, 6.0) * f.scale;
         const float w = Overlay::textWidth(text, size, FontStyle::Bold), h = Overlay::lineHeight(size);
         float left, top;
@@ -228,29 +362,42 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size -> hovered
-        out[0] = 0;
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size -> hovered, clicked
+        out[0] = out[1] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
-        out[0] = over ? 1 : 0;
-        // Under the pointer a bit lighter, with a frame in the accent of the interface (as the buttons of the menus)
-        const uint32_t ground = color(in[8]);
-        overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));
-        const float edge = std::max(1.0f, std::round(f.scale));
-        overlay_->outline(left, top, w, h, edge, over ? UiColor::kAccent : UiColor::kPanelBorder);
+        bool pressed = over && f.clicked;
+        std::string label;
         if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
             const double numbers[2] = {in[1], 0};
-            const std::string text = filled(texts[(size_t)in[2]], numbers, f);
-            const float size = number(in[9], 0.4, 6.0) * f.scale;
-            overlay_->text(left + (w - Overlay::textWidth(text, size, FontStyle::Bold)) * 0.5f,
-                           top + (h - Overlay::lineHeight(size)) * 0.5f, text, UiColor::kText, size, true, FontStyle::Bold);
+            label = filled(shown_[(size_t)in[2]], numbers, f);
         }
+        const uint32_t ground = color(in[8]);
+        out[0] = over ? 1 : 0;
+        if (menu_) { // in the menu a widget of the interface: the keys and a gamepad choose it too (its text has the
+                     // size of the interface)
+            lastButton_ = ground;
+            menu_->setTheme(themeFor(ground));
+            pressed = menu_->button(label, left, top, w, h);
+        } else {
+            // Under the pointer a bit lighter, with a frame in the highlight color
+            overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));
+            const float edge = std::max(1.0f, std::round(f.scale));
+            overlay_->outline(left, top, w, h, edge, withAlpha(over ? look_.accent : look_.border, 1.0f));
+            if (!label.empty()) {
+                const float size = number(in[9], 0.4, 6.0) * f.scale;
+                overlay_->text(left + (w - Overlay::textWidth(label, size, FontStyle::Bold)) * 0.5f,
+                               top + (h - Overlay::lineHeight(size)) * 0.5f, label, withAlpha(look_.text, 1.0f), size, true,
+                               FontStyle::Bold);
+            }
+        }
+        out[1] = pressed ? 1 : 0;
         // The click: only one per frame (the last button drawn lies on top), only a button with a name the server knows
         const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
-        if (over && f.clicked && button >= 0) {
+        if (pressed && button >= 0) {
             presses_.assign(1, {(uint8_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
         }
         break;

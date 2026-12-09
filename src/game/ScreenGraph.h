@@ -11,8 +11,27 @@
 #include "rules/PlayStyle.h"
 
 class Overlay;
+class Ui;
 struct ContentPack;
 struct Inventory;
+struct UiTheme;
+
+// The settings of the program a menu of a project can show (node "Draw a setting"), by their key – "volume",
+// "language", "shadows" ... (the game implements it: Game::settingShown, the table kSettings in GameUi.cpp). A project
+// chooses the ones its game needs: a game on the screen has no shadows to set.
+class ScreenSettings {
+public:
+    struct Shown {
+        std::string label, value; // translated: the name of the setting and what is chosen
+        bool        isSwitch = false, on = false; // a switch (checkbox) instead of levels
+        int         position = -1, count = 0;     // levels: where it stands among how many (-1 = no dots)
+    };
+    // false = no setting of that key, or none here (e.g. the host's switch on a client)
+    virtual bool settingShown(std::string_view key, Shown& shown) = 0;
+    virtual void changeSetting(std::string_view key, int step) = 0; // -1 / +1; a switch flips
+protected:
+    ~ScreenSettings() = default;
+};
 
 // The images a screen rune draws (Overlay::sprite), packed into one atlas of HudRenderer::kImageAtlasSize squared
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
@@ -48,6 +67,16 @@ private:
 // Buttons (node "Draw button") are boxes the player clicks with the mouse pointer (ScreenStyle::pointer): the game sends
 // the click to the server (PlayerAction::Kind::Button), where the rules get the event "Player pressed a button".
 //
+// The menu of the game (Esc) is the project's too: while it is open the event "Draw the menu" runs after "Draw the
+// screen" (drawMenu). There buttons and settings are widgets of the interface (ui/Ui.h) in the colors the rune names
+// (node "Colors of the menu"): the mouse, the arrow keys and Enter and so a gamepad choose them, they sound and are
+// found by test scripts like those of the engine's menus. A button tells the graph that it was clicked (output
+// "Clicked"), nodes say what the entry does: show another page of the menu (the graph draws its pages itself: "Page
+// of the menu"; Esc leads back to page 0), close the menu, open a page the engine brings (key bindings, the bag),
+// leave the match, quit – the graph only asks (takeCommands), the game does it afterwards. "Draw a setting" puts a
+// setting of the program onto the page (ScreenSettings): the options of a game are its project's choice. A screen
+// rune without the event leaves the plain menu of the engine (hasMenu).
+//
 // Positions count in the units of the interface from an anchor into the screen (anchor as on the number pad: 7 = top
 // left, 5 = center, 3 = bottom right), so a HUD fits every window size and interface scale.
 //
@@ -79,11 +108,29 @@ public:
         // light up under it and take the click. Without a pointer (-1) nothing can be clicked
         float   pointerX = -1, pointerY = -1;
         bool    clicked = false;
+        // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
+        // "{port}" its UDP port, "{address}" where a client is connected to, "{internet}" and "{network}" the
+        // addresses friends of a host enter ("-" = none)
+        bool    online = false, hosting = false;
+        int     players = 1, pingMs = 0;
+        std::string_view world, port, address, internet, network;
+        // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
+        float   hour = 12, clouds = 0, wind = 0;
+        // The settings of the program (node "Draw a setting"; only read while the graph runs)
+        ScreenSettings* settings = nullptr;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
         uint8_t button = 0;
         int16_t number = 0;
+    };
+
+    // What a node of the menu asks the game to do (the pages are those of "Open a page of the game", in its order)
+    enum class Command : uint8_t { OpenMenu, CloseMenu, Options, Character, DebugPanel, Controls, Leave, Quit };
+    // A setting the player changed in the menu: the text of the program that is its key, and the step
+    struct SettingStep {
+        std::string key;
+        int         step = 0;
     };
 
     // Compiles the graph; errors go into the log and leave the HUD without a graph (the built-in one then applies).
@@ -93,9 +140,30 @@ public:
     void clear();
     bool active() const { return !vm_.program().entries.empty(); }
     bool builtin() const { return builtin_ || !active(); } // draw the built-in HUD of the game too
+    // A part of the built-in HUD is drawn: all of them with builtin(), otherwise those the graph asked for in the
+    // last draw() (node "Show a part of the built-in HUD"; numbers as there)
+    enum Part { Vitals = 1, Map = 2, Resources = 3, Marks = 4 };
+    bool part(Part which) const { return builtin() || ((parts_ >> which) & 1); }
+    // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
+    // page of the engine opened from the menu (the key bindings): it keeps the look of the game
+    struct Colors {
+        uint32_t text = 0xF2EBDD, accent = 0xE8BE6A, field = 0x0B0907, border = 0x5A4632; // (the look of the engine)
+    };
+    const Colors& colors() const { return look_; }
+    UiTheme       pageTheme() const;
     void setValues(const ScreenMsg& msg); // values of the rules by name
     void signal(std::string_view name, float number);
     void draw(const Frame& frame, Overlay& overlay);
+    // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
+    // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
+    // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
+    bool hasMenu() const { return hasMenu_; }
+    void drawMenu(const Frame& frame, Overlay& overlay, Ui& ui);
+    void menuOpened() { menuPage_ = 0; }
+    bool menuBack() { return std::exchange(menuPage_, 0) != 0; }
+    int  menuPage() const { return menuPage_; }
+    std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
+    std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
     const LogicVm::Stats& stats() const { return vm_.stats(); }
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
@@ -111,7 +179,23 @@ private:
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
     std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
+    // The texts as the player reads them: those the project says in the language of the player (ScreenStyle::
+    // translations, from its language files), the others as written. Made anew when the language changes
+    std::vector<ScreenStyle::Translation> translations_;
+    std::vector<std::string>   shown_;
+    std::string                shownLanguage_ = "?";
+    void translate(std::span<const std::string> texts);
     std::vector<Press>         presses_;
+    std::vector<Command>       commands_;
+    std::vector<SettingStep>   settingSteps_;
+    // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
+    bool                       hasMenu_ = false;
+    Ui*                        menu_ = nullptr;
+    int                        menuPage_ = 0;
+    Colors                     look_;
+    uint32_t                   lastButton_ = 0x2A2118; // the ground of the button of the menu drawn last
+    uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
+    UiTheme themeFor(uint32_t button) const; // the colors as the theme of the interface, for a button of this color
     const Frame*               frame_ = nullptr; // while the graph runs
     Overlay*                   overlay_ = nullptr;
     int                        drawn_ = 0;
