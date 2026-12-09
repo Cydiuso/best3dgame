@@ -260,6 +260,7 @@ enum class LogicFn : uint16_t {
     ScreenSky,                // -> hour, clouds, wind
     ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
     ScreenDrawPart,           // part, x, y, anchor, size: that part of the built-in HUD, placed by the graph
+    ScreenDefeat,             // -> the own figure is defeated, seconds until it comes back
     Count,
 };
 

@@ -3,8 +3,7 @@
 # it with the node "Run a rune" - its variables marked "in" are the pins there.
 # The connection: who hosts and the addresses friends enter, or the server one is connected to; the players;
 # the host's switch for the AI in the chat. From Y on, 130 units high
-rune 1 screen
-builtin 1
+rune 2 screen
 variable "X" number 0 in
 variable "Y" number 0 in
 variable "Width" number 420 in

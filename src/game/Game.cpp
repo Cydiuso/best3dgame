@@ -1710,7 +1710,7 @@ void Game::updateNetwork(double now) {
                 renderer_.uploadScreenSprites(screenSprites_.pixels());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }
-            screenGraph_.load(playStyles_.screen, &screenSprites_);
+            loadScreen(playStyles_.screen, &screenSprites_);
             player_.setScript(&characterGraphs_);
             player_.setTestAction(options_.act);
             anySignal_ = false;
@@ -2921,6 +2921,7 @@ void Game::onForest(const ForestMsg& msg) {
 }
 
 void Game::openCharacter() {
+    if (items().items.empty()) return; // (a project without items has no bag and nothing to wear: TicTacToe)
     character_.open();
     window_.setMouseCaptured(false);
 }

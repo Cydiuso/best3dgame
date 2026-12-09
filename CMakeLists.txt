@@ -302,6 +302,8 @@ set(EMBED_FILES
   "projects/freiesspiel/templates.txt|freiesspiel-templates.txt"
   "projects/freiesspiel/runes/Screen.rune|freiesspiel-screen.rune"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
+  "packages/standard/runes/Hud.rune|standard-hud.rune"
+  "packages/standard/runes/Basics.rune|standard-basics.rune"
   "packages/standard/runes/Entry.rune|standard-entry.rune"
   "packages/standard/runes/DisplayOptions.rune|standard-displayoptions.rune"
   "packages/standard/runes/GraphicsOptions.rune|standard-graphicsoptions.rune"

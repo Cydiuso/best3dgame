@@ -128,6 +128,11 @@ public:
         bool    online = false, hosting = false;
         int     players = 1, pingMs = 0;
         std::string_view world, port, address, internet, network;
+        // The own figure is defeated, the seconds until it comes back, and who defeated it ("{killer}" in a text;
+        // node "Own defeat")
+        bool    defeated = false;
+        float   reviveSeconds = 0;
+        std::string_view killer;
         // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
         float   hour = 12, clouds = 0, wind = 0;
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
@@ -155,11 +160,24 @@ public:
     void load(const ScreenStyle& style, const ScreenSprites* sprites = nullptr);
     void clear();
     bool active() const { return !vm_.program().entries.empty(); }
-    bool builtin() const { return builtin_ || !active(); } // draw the built-in HUD of the game too
-    // A part of the built-in HUD is drawn: all of them with builtin(), otherwise those the graph asked for in the
-    // last draw() (node "Show a part of the built-in HUD"; numbers as there)
-    enum Part { Vitals = 1, Map = 2, Resources = 3, Marks = 4 };
-    bool part(Part which) const { return (builtin() || ((parts_ >> which) & 1)) && !((placed_ >> which) & 1); }
+    // What the game itself draws into the picture are parts a screen rune shows (node "Show a part of the built-in
+    // HUD"; numbers as there): the game draws those the graph asked for in the last draw(). The runes "Hud" and
+    // "Basics" of the package "Standard" show them all, or all but the HUD of a figure (1 to 4)
+    enum Part {
+        Vitals = 1,    // health, stamina and the quick bar
+        Map = 2,       // the minimap
+        Resources = 3, // the pouch and the action bar
+        Marks = 4,     // marks of a match (enemies and structures); in side view health, power and goal
+        Death = 5,     // "You have fallen" and when one comes back
+        Players = 6,   // the list of the players (held key)
+        Notices = 7,   // the messages of the game at the bottom left
+        Chat = 8,      // the chat
+        Build = 9,     // the build mode and the list of recipes in the bag
+        Choice = 10,   // the choice of a figure or vehicle at the start
+        Aim = 11,      // crosshair with what it aims at, names above figures, damage numbers, the red flash of a hit
+        kPartCount = 12,
+    };
+    bool part(Part which) const { return ((parts_ >> which) & 1) && !((placed_ >> which) & 1); }
     // ... the graph drew that part itself, and where the game puts it (so what the game arranges around it still fits)
     bool placedAsUsual(Part which) const { return (usual_ >> which) & 1; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
@@ -204,7 +222,6 @@ public:
 
 private:
     LogicVm                    vm_;
-    bool                       builtin_ = true;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)

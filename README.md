@@ -420,8 +420,12 @@ package is not a project: it lies in the folder `packages` beside `projects` (`p
 built-in package `Standard` brings the menus and what they are made of – *Entry* (a button; what a click does you connect at its flow pin *Clicked*),
 *DisplayOptions*, *GraphicsOptions*, *Connection*; the menus of the included projects are put together from these.
 Texts of a screen rune get translated where the project or its package brings a language file (`lang/de.txt`, lines
-`"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts
-of it (health and quick bar, map, resources, marks of the match), *Teil des eingebauten HUD zeichnen* puts one where
+`"English" = "Deutsch"`). What the game itself draws into the picture – health and quick bar, map, resources, marks of a
+match, but also the death screen, the list of the players, the messages, the chat, the build mode, the choice of a
+figure, the crosshair – are parts a screen rune shows: the choice *Eingebautes HUD* in its inspector (*alles*,
+*Meldungen und Chat*, *nichts*) uses a rune of the package *Standard* that shows them, the node *Teil des eingebauten
+HUD zeigen* shows single ones (a screen that draws its own death screen – node *Eigene Niederlage* – leaves part 5
+out), *Teil des eingebauten HUD zeichnen* puts one where
 the rune wants it (anchor, x, y, size) – the screen of a world without a project is such a rune too (*Screen* of the
 built-in project *Freies Spiel*).
 

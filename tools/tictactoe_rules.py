@@ -399,11 +399,12 @@ flow(show_again, node("screen.button", 40 + 2 * COL, y + 5 * ROW, name="Neu", te
 write("Bildschirm", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
       "# The whole picture of the example \"TicTacToe\" (written by tools/tictactoe_rules.py): ground, title, the board as\n"
       "# nine buttons, the state of the round. The mouse is a pointer (\"pointer 1\") for the buttons. And the menu of the\n"
-      "# project (Esc) is the rune \"Menu\" (tools/menu_rules.py), which this one uses\n"
-      "rune 1 screen\n"
-      "builtin 0\n"
+      "# project (Esc) is the rune \"Menu\" (tools/menu_rules.py), which this one uses. Of what the game itself draws it\n"
+      "# shows the messages, the chat and the like (the rune \"Basics\" of the package \"Standard\"), no HUD of a figure\n"
+      "rune 2 screen\n"
       "pointer 1\n"
-      "use \"Menu\"\n")
+      "use \"Menu\"\n"
+      "use \"@Standard/Basics\"\n")
 
 # ============================================================================================================= camera
 write("Brett", "# best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)\n"

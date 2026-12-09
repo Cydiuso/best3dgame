@@ -209,7 +209,6 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
 }
 
 void appendScreenText(const ScreenStyle& style, std::string& out) {
-    out += std::format("builtin {}\n", style.builtin ? 1 : 0);
     if (style.pointer) out += "pointer 1\n";
     for (const ScreenStyle::Translation& t : style.translations)
         out += std::format("say {} {} {}\n", t.language, quoteText(t.english), quoteText(t.text));
@@ -238,10 +237,8 @@ std::vector<std::string> screenImageNames(const LogicGraph& graph) {
 }
 
 bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
-    if (w.size() >= 2 && w[0] == "builtin") {
-        style.builtin = w[1] != "0";
-        return true;
-    }
+    // (older files: whether the built-in HUD was drawn too - today the rune shows its parts, Project::finishRunes)
+    if (w.size() >= 2 && w[0] == "builtin") return true;
     if (w.size() >= 2 && w[0] == "pointer") {
         style.pointer = w[1] != "0";
         return true;

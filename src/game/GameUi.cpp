@@ -1086,12 +1086,25 @@ ScreenGraph& Game::menuGraph() {
     return standardMenu_;
 }
 
+// A project without a screen rune shows what the game itself draws: the rune "Hud" of the package "Standard" asks
+// for all parts of the built-in HUD (its menu is the plain one of that package, menuGraph)
+void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
+    if (!style.graph.nodes.empty()) {
+        screenGraph_.load(style, sprites);
+        if (screenGraph_.active()) return; // (one with errors: the log says so, the standard screen takes its place)
+    }
+    const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
+    const Rune* rune = standard.findRune(kStandardHud.substr(kStandardHud.find('/') + 1));
+    if (rune) screenGraph_.load(standard.screenStyle(*rune));
+    else screenGraph_.clear();
+}
+
 // A world without a match has a screen rune too: that of the built-in project "Freies Spiel" puts the parts of the
 // built-in HUD where they belong and draws the menu. (A world of a match gets its screen with the content of the server)
 void Game::useFreePlayScreen() {
     const Project free = Project::builtinFreePlay();
-    if (const Rune* rune = free.findRune(free.screenRune)) screenGraph_.load(free.screenStyle(*rune));
-    else screenGraph_.clear();
+    const Rune* rune = free.findRune(free.screenRune);
+    loadScreen(rune ? free.screenStyle(*rune) : ScreenStyle{}, nullptr);
 }
 
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
@@ -1246,6 +1259,10 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .address = screenAddress_,
             .internet = screenInternet_,
             .network = screenNetwork_,
+            .defeated = ownDead(),
+            // (as the death screen counts: 5 s after a fight between factions, 10 s otherwise - the server decides)
+            .reviveSeconds = ownDead() ? std::max(0.0f, (worldSettings_.factions ? kRespawnSeconds : kMatchRespawnSeconds) - (time_ - deadSince_)) : 0.0f,
+            .killer = killedBy_,
             .hour = clock_.hours(),
             .clouds = cloudCover(clock_, skyTime, worldSeed_),
             .wind = windStrength(clock_, skyTime, worldSeed_)};
@@ -1433,7 +1450,7 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (!recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
+    if (!recipes_.empty() && character_.blend() > 0.9f && screenGraph_.part(ScreenGraph::Part::Build)) drawCrafting(s);
 }
 
 // A match: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
@@ -1680,56 +1697,66 @@ void Game::drawHud(const Camera& camera) {
     const float s = hudScale();
     const float H = (float)viewHeight();
     Overlay& o = overlay_;
-    if (inGameView() && !screenView()) { // (2D: there is no world to put names into)
+    // What the game itself draws are parts the screen rune shows (ScreenGraph::Part; those of its last picture)
+    using Part = ScreenGraph::Part;
+    const bool aim = screenGraph_.part(Part::Aim);
+    if (aim && inGameView() && !screenView()) { // (2D: there is no world to put names into)
         if (!(choosing_ && choosingVehicle())) drawNameTags(camera); // not over the panel in the pause menu (nor the choice)
         drawDamageNumbers(camera);
     }
 
     // The controls are under Optionen in the main menu, the game stays free of hints
-    if (inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
-    drawHurtFlash();
+    if (aim && inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
+    if (aim) drawHurtFlash();
 
-    // The Screen of the project (rune of the kind HUD): its graph draws texts, bars and boxes; it may replace the
-    // built-in HUD below. Also while the mouse is free (the menu lies on top of it; a game in 2D is nothing but this
-    // picture): only the pointer and its clicks belong to the game alone
-    if (screenGraph_.active() && !character_.isOpen() && character_.blend() < 0.5f && !choosing_) {
+    // The screen of the project (a screen rune): its graph draws texts, bars and boxes and says which parts of the
+    // built-in HUD it shows. Also while the mouse is free (the menu lies on top of it; a game in 2D is nothing but
+    // this picture): only the pointer and its clicks belong to the game alone
+    if (screenGraph_.active()) {
+        // (behind the bag and the choice of a figure it is not seen - it runs all the same, into nothing: the parts
+        // it shows must be known in every picture)
+        const bool seen = !character_.isOpen() && character_.blend() < 0.5f && !choosing_;
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
-        const bool pointer = input.isPointer() && input.isMouseCaptured();
+        const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
         std::vector<std::string> actionKeys;
         ScreenGraph::Frame frame = screenFrame(actionKeys);
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
-        frame.parts = this;
+        frame.parts = seen ? this : nullptr;
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
-        screenGraph_.draw(frame, o);
+        if (seen) {
+            screenGraph_.draw(frame, o);
+        } else {
+            unseenScreen_.clear();
+            screenGraph_.draw(frame, unseenScreen_);
+        }
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
-    using Part = ScreenGraph::Part; // (a screen rune without the built-in HUD may ask for parts of it)
     if (screenGraph_.part(Part::Resources) && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
         if (match_.active() && !ownDead()) drawActionBar(s, left);
     }
     if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
-    if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
-    else if (!screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
+    if (choosing_ && screenGraph_.part(Part::Choice)) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
+    else if (choosing_ || !screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
     if (screenGraph_.part(Part::Map) && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
-    if (ownDead()) drawDeathScreen(uiScale()); // large hint, like a menu
+    if (ownDead() && screenGraph_.part(Part::Death)) drawDeathScreen(uiScale()); // large hint, like a menu
 
-    drawNotices(noticesBottom);
+    if (screenGraph_.part(Part::Notices)) drawNotices(noticesBottom);
     touch_.draw(o); // phone: stick and buttons (only in the game, once a finger has touched the screen)
-    if (character_.blend() < 0.5f) // above the messages
+    if (screenGraph_.part(Part::Chat) && character_.blend() < 0.5f) // above the messages
         drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
-    if (buildMode_ && inGameView()) drawBuildHud(s);
-    if (mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
+    if (buildMode_ && inGameView() && screenGraph_.part(Part::Build)) drawBuildHud(s);
+    if (screenGraph_.part(Part::Players) && mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
 }
 
 // Crosshair; if it aims at an opponent within reach: red with the name, at a tree (with the lumberjack axe): species

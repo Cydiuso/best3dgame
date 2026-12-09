@@ -41,6 +41,23 @@ bool Editor::runeChoice(std::string_view label, std::string& value, RuneKind kin
     return value != before;
 }
 
+// Which parts of the built-in HUD a screen rune shows by a rune of the package "Standard" it uses: 0 = none of
+// them, 1 = "Basics" (messages, chat, the list of the players ...), 2 = "Hud" (all of it)
+int Editor::screenBuiltinHud(const Rune& rune) const {
+    if (std::ranges::find(rune.uses, kStandardHud) != rune.uses.end()) return 2;
+    return std::ranges::find(rune.uses, kStandardBasics) != rune.uses.end() ? 1 : 0;
+}
+
+void Editor::setScreenBuiltinHud(Rune& rune, int shows) {
+    std::erase(rune.uses, kStandardHud);
+    std::erase(rune.uses, kStandardBasics);
+    if (shows > 0) rune.uses.emplace_back(shows == 2 ? kStandardHud : kStandardBasics);
+    if (shows > 0 && std::ranges::find(project_.packages, kStandardPackage) == project_.packages.end()) {
+        project_.packages.emplace_back(kStandardPackage);
+        project_.loadPackages();
+    }
+}
+
 // The runes the open rune uses (Rune::uses): their graphs belong to it - their events run with it, "Trigger custom
 // event" reaches their custom events, variables of the same name are shared. One row per rune (choosing "none" takes
 // it out) and an empty one to add another; runes of the packages of the project are offered too ("@NAME/PATH")
@@ -424,8 +441,13 @@ void Editor::drawScreenInspector(float x, float& y, float w) {
     y += rowH + gap;
     rune = project_.findRune(runeOpen_); // (renaming changed the path)
     if (!rune) return;
-    if (ui_->checkbox(tr("Built-in HUD too"), rune->screen.builtin, x, y, w, rowH)) {
-        rune->screen.builtin = !rune->screen.builtin;
+    // What the game itself draws - the health bar, the map, messages, the chat ... - are parts a screen rune shows
+    // (node "Show a part of the built-in HUD"). The package "Standard" has two runes that show them: this choice
+    // uses one of them (it is a line of "Uses the runes" below)
+    const int shows = screenBuiltinHud(*rune);
+    static constexpr const char* kShows[] = {trKey("nothing##hud"), trKey("messages and chat"), trKey("all of it")};
+    if (const int step = ui_->choice(tr("Built-in HUD"), tr(kShows[shows]), x, y, w, rowH, shows, 3); step != 0) {
+        setScreenBuiltinHud(*rune, std::clamp(shows + step, 0, 2));
         projectChanged();
     }
     y += rowH + gap;
@@ -448,8 +470,10 @@ void Editor::drawScreenInspector(float x, float& y, float w) {
                         "rules (\"Value of the match\")."),
                      th().textDim, S * 0.9f) + gap;
     y += wrappedText(*overlay_, x, y, w,
-                     rune->screen.builtin ? tr("The health bar, the action bar and the map of the game stay.")
-                                       : tr("Only what this graph draws is shown (plus messages and chat)."),
+                     shows == 2   ? tr("The health bar, the action bar and the map of the game stay.")
+                     : shows == 1 ? tr("Only what this graph draws is shown (plus messages and chat).")
+                                  : tr("Only what this graph draws is shown - and the parts of the built-in HUD it asks "
+                                       "for (node \"Show a part of the built-in HUD\")."),
                      th().textDim, S * 0.9f) + 2 * gap;
     // Where things stand is easier to say with the mouse: the page "Screen" shows the picture, dragging moves them
     if (project_.screenRune == rune->path && ui_->button(tr("Arrange on the screen"), x, y, w, rowH)) {
@@ -497,8 +521,12 @@ bool Editor::runStyleScript(const std::vector<std::string>& w) {
         bool ok = false;
         const bool graphLine = line[0] == "node" || line[0] == "value" || line[0] == "flow" || line[0] == "data" || line[0] == "variable";
         if (rune && rune->kind == RuneKind::Character && !graphLine) ok = parseCharacterLine(line, rune->character);
-        if (rune && rune->kind == RuneKind::Screen && (line[0] == "builtin" || line[0] == "pointer"))
-            ok = parseScreenLine(line, rune->screen);
+        if (rune && rune->kind == RuneKind::Screen && line[0] == "pointer") ok = parseScreenLine(line, rune->screen);
+        // ("style PATH builtin 0|1|none": what the choice "Built-in HUD" says - messages and chat, all of it, nothing)
+        if (rune && rune->kind == RuneKind::Screen && line[0] == "builtin" && line.size() > 1) {
+            setScreenBuiltinHud(*rune, line[1] == "none" ? 0 : line[1] == "0" ? 1 : 2);
+            ok = true;
+        }
         if (rune && rune->kind == RuneKind::Camera) {
             if (line[0] == "view") { // a new view brings its values (as in the editor)
                 CameraStyle view;

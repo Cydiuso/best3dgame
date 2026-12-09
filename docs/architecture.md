@@ -587,14 +587,22 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                (tools/menu_rules.py writes them and the package). The texts of a screen rune are shown in the
                language of the player where the project says them (ScreenStyle::translations from the language
                files of the project and its packages, ScreenGraph::translate – made anew when the language
-               changes). Without the built-in HUD a rune asks for parts of it per picture ("Show a part of the
-               built-in HUD": ScreenGraph::part – vitals and quick bar, map, resources and actions, marks of the
-               match) or places them itself ("Draw a part of the built-in HUD": the game draws the part into an
+               changes). What the game itself draws into the picture are parts a rune asks for per picture
+               ("Show a part of the built-in HUD": ScreenGraph::Part – vitals and quick bar, map, resources and
+               actions, marks of the match, and also the death screen, the list of the players, the messages,
+               the chat, build mode and recipes, the choice of a figure, crosshair with names and damage
+               numbers; Game::drawHud draws nothing it was not asked for - there is no switch "built-in HUD":
+               the runes "Hud" and "Basics" of the package "Standard" show all parts or all but the HUD of a
+               figure, a rune uses one of them or shows single parts; Game::loadScreen gives a project without
+               a screen rune "Hud"; a screen rune of an older file gets the rune its switch meant,
+               Project::finishRunes; the node "Own defeat" and "{killer}" are for a death screen of one's own;
+               the graph runs also while it is not seen - behind the bag - so the parts are known) or places
+               them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the
                box around it to an anchor – anchor 0 leaves it where it is; the game then leaves that part out).
                A world without a match has a screen rune as well: "Screen" of the built-in project "Freies Spiel"
-               (Game::useFreePlayScreen) draws the three parts and the marks and the menu - pixel for pixel the
-               built-in HUD, which only remains for a project without a screen rune or with "builtin 1". The
+               (Game::useFreePlayScreen) draws the three parts, shows the marks and the rest ("Basics") and
+               draws the menu. The
                screen (event "Draw the screen") is drawn at the scale of the HUD (kHudScale = 0.7 of that of the
                menus, Game::hudScale), the menu at the scale of the menus (Game::uiScale). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
                after the first Esc) – a game in 2D is nothing but this picture. The lines at the top left

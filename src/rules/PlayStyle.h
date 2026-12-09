@@ -137,8 +137,7 @@ struct CameraStyle {
 // What the player sees on top of the picture: the graph of a screen rune (nodes of NodeDomain::Screen) draws texts, bars and
 // boxes for every picture on the client (game/ScreenGraph.h), from the own figure, values the rules publish and signals
 struct ScreenStyle {
-    std::string name;           // path of the rune; empty = none (the built-in HUD alone)
-    bool        builtin = true; // the built-in HUD of the game is drawn too
+    std::string name;           // path of the rune; empty = none
     // The mouse shows a pointer while playing instead of turning the view: for the buttons of the HUD (node "Draw
     // button"; a board game, a menu of the rules). Esc still opens the pause menu
     bool        pointer = false;

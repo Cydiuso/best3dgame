@@ -2,8 +2,7 @@
 # Written by tools/menu_rules.py. The menu of the project (Esc): a dark strip at the left edge with a red line.
 # The screen rune of the project uses this rune (its line "use"): the event "Draw the menu" here runs with it.
 # Buttons, settings and the connection are building blocks of the package "Standard" (nodes "Run a rune")
-rune 1 screen
-builtin 1
+rune 2 screen
 comment 1 20 0 1350 360 1 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3010 330 1 "Menü, Seite 0: PAUSE"
 comment 3 20 850 2470 330 1 "Menü, Seite 1: OPTIONS"

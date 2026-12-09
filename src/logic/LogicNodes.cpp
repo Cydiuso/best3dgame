@@ -959,10 +959,13 @@ std::vector<NodeDef> buildCatalog() {
               "the addresses friends of a host enter (- = none), {address} the server a client is connected to."),
         action("screen.show_part", "Show a part of the built-in HUD", "Screen", LogicFn::ScreenShowPart,
                {{"part", "Part", T::Number, 1}}, {},
-               "Without \"Built-in HUD too\" the screen shows only what this graph draws - and the parts of the built-in "
-               "HUD it asks for here, in every picture it wants them: 1 = health, stamina and the quick bar, 2 = the "
-               "map, 3 = resources and the action bar, 4 = the marks of a match (health of enemies and structures; in "
-               "side view health, power and goal)."),
+               "What the game itself draws into the picture are parts, and the screen shows those this graph asks for, "
+               "in every picture it wants them: 1 = health, stamina and the quick bar, 2 = the map, 3 = resources and "
+               "the action bar, 4 = the marks of a match (health of enemies and structures; in side view health, "
+               "power and goal), 5 = the death screen, 6 = the list of the players, 7 = the messages, 8 = the chat, "
+               "9 = the build mode and the recipes, 10 = the choice of a figure, 11 = crosshair, names and damage "
+               "numbers. The runes \"Hud\" and \"Basics\" of the package \"Standard\" show them all, or 5 to 11 - "
+               "a screen that draws a part itself leaves that one out."),
         action("screen.draw_part", "Draw a part of the built-in HUD", "Screen", LogicFn::ScreenDrawPart,
                {{"part", "Part", T::Number, 2}, {"x", "x", T::Number, 14}, {"y", "y", T::Number, 14},
                 {"anchor", "Anchor", T::Number, 0}, {"size", "Size", T::Number, 1}},
@@ -971,6 +974,11 @@ std::vector<NodeDef> buildCatalog() {
                "map, 3 = resources and the action bar. Anchor like the number pad (7 = top left, 3 = bottom right), x and y "
                "from there; anchor 0 = where the game puts it. Size 1 = as in the game. The game then does not draw that "
                "part itself."),
+        value("screen.defeat", "Own defeat", "Screen", LogicFn::ScreenDefeat, {},
+              {{"defeated", "Defeated", T::Bool}, {"seconds", "Seconds", T::Number}},
+              "Whether the own figure is defeated, and the seconds until it comes back. {killer} in a text names who "
+              "defeated it. For a death screen of your own: draw it behind a branch on \"Defeated\" and do not show "
+              "part 5 of the built-in HUD."),
         value("screen.sky", "Time and weather", "Screen", LogicFn::ScreenSky, {},
               {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},
               "The time of day as hours (0..24; {m:ss} of hour x 60 writes it as a clock) and how cloudy and windy it "

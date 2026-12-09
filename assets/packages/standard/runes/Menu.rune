@@ -3,8 +3,7 @@
 # runes says the texts in German.
 # The plain menu (Esc) of the engine as a rune: what a project gets whose screen rune draws none. Use it in
 # your own (project.txt: use "Standard"; the screen rune: use "@Standard/Menu") or copy it and change it
-rune 1 screen
-builtin 1
+rune 2 screen
 comment 1 20 0 1350 360 6 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3010 330 6 "Menü, Seite 0: Pause"
 comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"

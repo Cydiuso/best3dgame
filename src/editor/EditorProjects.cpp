@@ -345,6 +345,7 @@ void Editor::createProject() {
         p.packages.assign(1, std::string(kStandardPackage));
         Rune screen{.path = "Screen", .kind = RuneKind::Screen};
         screen.uses.push_back(std::format("{}{}/Menu", kPackageMark, kStandardPackage));
+        screen.uses.emplace_back(kStandardHud); // (it shows what the game itself draws: the health bar, the map ...)
         p.runes.push_back(std::move(screen));
         p.screenRune = "Screen";
         p.sortRunes();

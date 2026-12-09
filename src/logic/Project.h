@@ -174,6 +174,12 @@ struct Rune {
     // variables of the same name are shared. So a menu, a bar, a rule is built once and used in several runes. A path
     // "@PACKAGE/PATH" names a rune of a package the project uses (Project::packages)
     std::vector<std::string> uses;
+    // A screen rune of an older file (version 1) had a switch for the built-in HUD: all of it too (the standard) or
+    // only what every game got (messages, chat ...). Today the rune shows the parts it wants - the screen rune of a
+    // project is given the rune of the package "Standard" that shows them when it is loaded (Project::finishRunes).
+    // Only set between reading the file and that
+    enum class OldHud : uint8_t { None, All, Basics };
+    OldHud         oldHud = OldHud::None;
     // Which nodes its graph may use
     NodeDomain side() const {
         return kind == RuneKind::Camera      ? NodeDomain::Camera
@@ -274,6 +280,9 @@ struct Project {
     };
     std::vector<Language>      languages;
     void loadPackages(); // fills packageRunes and adds the languages of the packages
+    // After its runes were read: the screen rune of an older project gets what its switch "built-in HUD" meant as a
+    // rune of the package "Standard" it uses (Rune::oldHud), and a package its runes name is one the project uses
+    void finishRunes();
     // Tells every graph what the other runes of its kind look like as building blocks (LogicGraph::parts: the
     // variables they mark as input and output) - after loading and after every change of a rune (the editor)
     void refreshParts();
@@ -411,6 +420,10 @@ inline constexpr std::string_view kFreePlayProject = "Freies Spiel";
 inline std::string_view projectOfWorld(const WorldSettings& settings, std::string_view named) {
     return settings.isMatch() ? named : kFreePlayProject;
 }
+// Runes of the package "Standard" that show the parts of the built-in HUD (node "Show a part of the built-in HUD"):
+// all of them, or only what is no HUD of a figure - messages, chat, the list of the players, the death screen, the
+// choice of a figure, names and crosshair
+inline constexpr std::string_view kStandardHud = "@Standard/Hud", kStandardBasics = "@Standard/Basics";
 inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
                                                         kTicTacToeProject};
 constexpr bool isBuiltinProject(std::string_view name) {

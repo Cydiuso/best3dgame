@@ -34,7 +34,7 @@ rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`),
 `project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY [KEY2 [PAD]]` (an action of a
 character with its standard keys: key, alternative key, gamepad button – names as in core/InputCode.cpp, e.g. `q`,
 `space`, `mouse-right`, `pad-rb`, `-` = none), `style-graph 0|1` (the tab of a character shows
-its graph instead of its values; nodes go into it like into any rune), `screen-rune PATH`, `style PATH builtin 0|1`,
+its graph instead of its values; nodes go into it like into any rune), `screen-rune PATH`, `style PATH builtin 1|0|none` (which parts of the built-in HUD it shows: all, messages and chat, none),
 `project-screen PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
 live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
@@ -241,6 +241,12 @@ The built-in package "Standard" brings the menus: a project with `use "Standard"
 with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
 language file of the package (a project brings its own in `lang/de.txt`: lines `"English" = "Deutsch"` for the texts
 its screen rune draws). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
-A screen rune with `builtin 0` and nodes
-`screen.show_part` (`value N "part" 1` .. 4) shows only those parts of the built-in HUD. A project without any menu
+What the game itself draws into the picture are parts a screen rune shows: nodes `screen.show_part` (`value N
+"part" 1` .. 11: 1 health and quick bar, 2 map, 3 resources, 4 marks of a match, 5 death screen, 6 list of the
+players, 7 messages, 8 chat, 9 build mode and recipes, 10 choice of a figure, 11 crosshair and names), or a line
+`use "@Standard/Hud"` (all of them) / `use "@Standard/Basics"` (5 to 11) in the rune file - the choice "Built-in HUD"
+in the inspector of a screen rune, `style PATH builtin 1|0|none` in a script. A screen rune of an older file (`rune
+1 screen`, with `builtin 0|1`) gets that line when it is loaded; one saved now says `rune 2 screen`. A project
+without a screen rune gets "Hud" of the package (the log of the game: 'Screen rune "Hud"'). The node `screen.defeat`
+(defeated, seconds) and `{killer}` in a text are for a death screen of one's own. A project without any menu
 gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.

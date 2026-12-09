@@ -1,6 +1,6 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune "Menu", which
 # this one uses
-rune 1 screen
-builtin 1
+rune 2 screen
 use "Menu"
+use "@Standard/Hud"

@@ -288,7 +288,30 @@ def standard_parts():
           "this rune", 20, 20, 4 * COL + 20, 4 * ROW, 3)
     write("standard", "Entry", PART + "# A button of a menu. What a click does is not said here: the rune that runs "
           "this one connects it at the\n# flow pin \"Clicked\" (the node \"Run an exit\" below)\n"
-          "rune 1 screen\nbuiltin 1\n")
+          "rune 2 screen\n")
+
+    # --- Hud / Basics: what the game itself draws into the picture are parts a screen rune shows. "Hud" shows them
+    # all (what a project without a screen rune gets), "Basics" all but the HUD of a figure (parts 1 to 4)
+    about = {1: "health, stamina, quick bar", 2: "map", 3: "resources, action bar", 4: "marks of a match",
+             5: "death screen", 6: "list of the players", 7: "messages", 8: "chat", 9: "build mode, recipes",
+             10: "choice of a figure", 11: "crosshair, names, damage numbers"}
+    for name, parts, words, uses in [
+            ("Basics", range(5, 12), "Shows what the game itself draws apart from the HUD of a figure: the death screen, the "
+             "list of the players,\n# the messages, the chat, the build mode and the recipes, the choice of a figure, "
+             "crosshair and names (parts 5 to 11)", ""),
+            ("Hud", range(1, 5), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
+             "map, resources, the marks\n# of a match (parts 1 to 4) - and, by the rune \"Basics\", the rest. What a "
+             "project without a screen rune gets", "use \"Basics\"\n")]:
+        last = node("screen.frame", 40, 60)
+        for index, part in enumerate(parts):
+            col, row = index % 4, index // 4
+            shown = node("screen.show_part", 40 + (col + 1) * COL, 60 + row * 2 * ROW, part=part)
+            last = flow(last, shown)
+        frame("Every picture: " + ", ".join(about[part] for part in parts), 20, 20, 5 * COL + 20,
+              ((len(parts) + 3) // 4) * 2 * ROW, 2)
+        write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+              "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": a screen rune uses it (line \"use\").\n"
+              f"# {words}\nrune 2 screen\n" + uses)
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -315,7 +338,7 @@ def standard_parts():
             else:
                 last = flow(last, row)
         frame(about, 20, 20, 6 * COL + 40, ((len(every) + 4) // 5) * 4 * ROW + 40, 4)
-        write("standard", name, PART + f"# {about}\nrune 1 screen\nbuiltin 1\n")
+        write("standard", name, PART + f"# {about}\nrune 2 screen\n")
     settings("DisplayOptions", DISPLAY, FIGURE, "The settings of display and sound as rows from Y on (34 units each); "
              "Extras = how many of screen shake and minimap follow")
     settings("GraphicsOptions", GRAPHICS, [], "The settings of the graphics of a world as rows from Y on (34 units each)")
@@ -367,7 +390,7 @@ def standard_parts():
           15 * ROW, 5)
     write("standard", "Connection", PART + "# The connection: who hosts and the addresses friends enter, or the server one "
           f"is connected to; the players;\n# the host's switch for the AI in the chat. From Y on, {CONNECTION_HEIGHT} units "
-          "high\nrune 1 screen\nbuiltin 1\n")
+          "high\nrune 2 screen\n")
 
 
 def menu(project, about, pages, **look):
@@ -377,7 +400,7 @@ def menu(project, about, pages, **look):
           f"# Written by tools/menu_rules.py. The menu of the project (Esc): {about}.\n"
           "# The screen rune of the project uses this rune (its line \"use\"): the event \"Draw the menu\" here runs with it.\n"
           "# Buttons, settings and the connection are building blocks of the package \"Standard\" (nodes \"Run a rune\")\n"
-          "rune 1 screen\nbuiltin 1\n")
+          "rune 2 screen\n")
 
 
 def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics", "Controls", "Back"), first=1):
@@ -476,7 +499,7 @@ def main():
     write("runen", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           "# Written by tools/menu_rules.py. Draws on top of the built-in HUD: a box at the top right with what the rules\n"
           "# count, and the health as a wide bar. The menu (Esc) is the rune \"Menu\", which this one uses\n"
-          "rune 1 screen\nbuiltin 1\nuse \"Menu\"\n")
+          "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
 
     # --- Sprunglauf: a band at the bottom with the entries side by side, its other pages a board in the middle
     white, sky = "#F4F8FF", "#A8C8E8"
@@ -495,7 +518,7 @@ def main():
     write("sprunglauf", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           "# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune \"Menu\", which\n"
           "# this one uses\n"
-          "rune 1 screen\nbuiltin 1\nuse \"Menu\"\n")
+          "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
 
     # --- The package "Standard": the look of the engine (dark panel, gold), English with a German language file.
     # "Menu" = what a project gets that draws no menu; the same look for the screen of "Freies Spiel" (free play)
@@ -536,11 +559,11 @@ def main():
                   "# Written by tools/menu_rules.py. The screen of free play (the built-in project \"Freies Spiel\"): its HUD -\n"
                   "# the parts of the built-in one, drawn by nodes - and its menu (Esc), made of the building blocks of the\n"
                   "# package \"Standard\" (English; the language file of the package says the texts in German)\n"
-                  "rune 1 screen\nbuiltin 0\n")
+                  "rune 2 screen\nuse \"@Standard/Basics\"\n")
             continue
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\". English; lang/de.txt beside the\n"
-              "# runes says the texts in German.\n" + about + "rune 1 screen\nbuiltin 1\n")
+              "# runes says the texts in German.\n" + about + "rune 2 screen\n")
     german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
               "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",

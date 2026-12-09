@@ -1,9 +1,9 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py. Draws on top of the built-in HUD: a box at the top right with what the rules
 # count, and the health as a wide bar. The menu (Esc) is the rune "Menu", which this one uses
-rune 1 screen
-builtin 1
+rune 2 screen
 use "Menu"
+use "@Standard/Hud"
 comment 1 20 0 1390 400 2 "Jedes Bild: was die Regeln zählen, die Gesundheit als breiter Balken"
 node 1 screen.frame 40 40
 node 2 screen.box 310 40

@@ -538,9 +538,11 @@ write("Hud", """# best3dgame rune (screen; edit it in the editor: asset browser,
 # Instead of the built-in HUD (written by tools/race_rules.py): place, lap and the time of the last lap at the top left,
 # the item at the bottom left, the speed at the bottom right, the countdown (or who the others wait for) and the place
 # at the finish in the middle. The menu of the project (Esc) is the rune "Menu" (tools/menu_rules.py), which this one uses
-rune 1 screen
-builtin 0
+# Of what the game itself draws it shows the messages, the chat, the choice of the vehicle and the like (the rune
+# "Basics" of the package "Standard"), no HUD of a figure
+rune 2 screen
 use "Menu"
+use "@Standard/Basics"
 """)
 
 # ======================================================================================================================

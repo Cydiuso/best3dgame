@@ -2,8 +2,8 @@
 # Written by tools/menu_rules.py. The screen of free play (the built-in project "Freies Spiel"): its HUD -
 # the parts of the built-in one, drawn by nodes - and its menu (Esc), made of the building blocks of the
 # package "Standard" (English; the language file of the package says the texts in German)
-rune 1 screen
-builtin 0
+rune 2 screen
+use "@Standard/Basics"
 comment 1 20 0 1350 360 6 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3550 330 6 "Menü, Seite 0: Pause"
 comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"

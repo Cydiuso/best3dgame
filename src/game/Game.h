@@ -381,7 +381,10 @@ private:
     // (logic/Project.h) - "FreePlay" in a world without a project, "Menu" for a project that draws none
     void        drawProjectMenu();
     ScreenGraph& menuGraph();
-    void         useFreePlayScreen(); // a world without a project: the screen rune "FreePlay" of the package "Standard"
+    void         useFreePlayScreen(); // a world without a match: the screen rune of the built-in project "Freies Spiel"
+    // The screen rune of a project, or - it has none, or one with errors - the rune "Hud" of the package "Standard"
+    void         loadScreen(const ScreenStyle& style, const ScreenSprites* sprites);
+    Overlay      unseenScreen_;       // what the screen rune draws while it is not seen (behind the bag): thrown away
     std::string leaveMessage() const;
     ScreenGraph::Frame screenFrame(std::vector<std::string>& actionKeys);
     void        runScreenCommands(ScreenGraph& graph);

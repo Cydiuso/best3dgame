@@ -86,6 +86,12 @@ const unsigned char kFreePlayTemplates[] = {
 const unsigned char kFreePlayScreen[] = {
 #include "freiesspiel-screen.rune.inc"
 };
+const unsigned char kStandardHudRune[] = { // the parts of the built-in HUD: all of them / what is no HUD of a figure
+#include "standard-hud.rune.inc"
+};
+const unsigned char kStandardBasicsRune[] = {
+#include "standard-basics.rune.inc"
+};
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
 };
@@ -264,12 +270,18 @@ bool parsePhaseLine(const std::vector<std::string>& w, Project& p, std::string& 
 
 bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::string& error) {
     return forEachLine(text, file, error, [&](const std::vector<std::string>& w, std::string& problem) {
-        if (w[0] == "rune") { // "rune 1 KIND": version and kind (without: logic)
+        if (w[0] == "rune") { // "rune VERSION KIND": version and kind (without: logic)
             rune.kind = w.size() > 2 && w[2] == "character" ? RuneKind::Character
                         : w.size() > 2 && w[2] == "camera"  ? RuneKind::Camera
                         : w.size() > 2 && (w[2] == "screen" || w[2] == "hud") ? RuneKind::Screen
                                                             : RuneKind::Logic;
             if (rune.kind == RuneKind::Camera) rune.camera.resetFor(CameraView::FirstPerson);
+            // (a screen rune of version 1 had the built-in HUD drawn too unless it said "builtin 0")
+            if (rune.kind == RuneKind::Screen && w.size() > 1 && w[1] == "1") rune.oldHud = Rune::OldHud::All;
+            return true;
+        }
+        if (rune.kind == RuneKind::Screen && w[0] == "builtin" && w.size() > 1) {
+            if (rune.oldHud != Rune::OldHud::None) rune.oldHud = w[1] == "0" ? Rune::OldHud::Basics : Rune::OldHud::All;
             return true;
         }
         // The values of the kind, otherwise a line of the rune's graph
@@ -281,8 +293,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
             for (const char* key : {"view", "distance", "height", "lead", "fov"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
-        if (rune.kind == RuneKind::Screen && (w[0] == "builtin" || w[0] == "pointer"))
-            return parseScreenLine(w, rune.screen) || true;
+        if (rune.kind == RuneKind::Screen && w[0] == "pointer") return parseScreenLine(w, rune.screen) || true;
         if (w[0] == "use" && w.size() > 1) { // "use PATH": the graph of that rune belongs to this one
             if (std::ranges::find(rune.uses, w[1]) == rune.uses.end()) rune.uses.push_back(w[1]);
             return true;
@@ -527,6 +538,7 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
     }
     migratePlayStyle(p, play);
     p.sortRunes();
+    p.finishRunes();
     p.loadPackages();
     return p;
 }
@@ -913,7 +925,9 @@ const ItemCatalog& standardItems() {
 }
 
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
-// connection: what a project gets that draws none) and the building blocks menus are made of ("Run a rune":
+// connection: what a project gets that draws none), "Hud" and "Basics" (they show the parts of the built-in HUD: all
+// of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
+// blocks menus are made of ("Run a rune":
 // "Entry", "DisplayOptions", "GraphicsOptions", "Connection"). English with a German language file, like the engine
 Project Project::builtinStandard() {
     Project p;
@@ -922,6 +936,8 @@ Project Project::builtinStandard() {
     p.assetsListed = true;
     std::string error;
     for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
+                                     {"Hud", embedded(kStandardHudRune, sizeof(kStandardHudRune))},
+                                     {"Basics", embedded(kStandardBasicsRune, sizeof(kStandardBasicsRune))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},
@@ -1055,6 +1071,7 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
     for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
         if (it->path().extension() == ".txt")
             p.languages.push_back(parseProjectLanguage(utf8Of(it->path().stem()), readFile(it->path(), ok)));
+    p.finishRunes();
     p.loadPackages();
     return p;
 }
@@ -1103,6 +1120,29 @@ std::optional<Project> Project::package(std::string_view name) {
 }
 
 static std::string runeFileText(const Rune& rune); // (below)
+
+void Project::finishRunes() {
+    for (Rune& rune : runes) {
+        if (rune.kind == RuneKind::Screen && rune.path == screenRune && rune.oldHud != Rune::OldHud::None) {
+            const std::string shows(rune.oldHud == Rune::OldHud::All ? kStandardHud : kStandardBasics);
+            const bool already = std::ranges::any_of(rune.uses, [](const std::string& used) { return used == kStandardHud || used == kStandardBasics; });
+            if (!already) rune.uses.push_back(shows);
+        }
+        rune.oldHud = Rune::OldHud::None; // (of a rune that is not the screen of the project the switch meant nothing)
+    }
+    // A package a rune names ("@NAME/...") is a package of the project
+    auto named = [&](const std::string& path) {
+        const size_t slash = path.find('/');
+        if (!path.starts_with(kPackageMark) || slash == std::string::npos) return;
+        const std::string package = path.substr(1, slash - 1);
+        if (std::ranges::find(packages, package) == packages.end()) packages.push_back(package);
+    };
+    for (const Rune& rune : runes) {
+        for (const std::string& used : rune.uses) named(used);
+        for (const LogicNode& node : rune.graph.nodes)
+            if (node.type == "flow.run_rune") named(node.param);
+    }
+}
 
 void Project::loadPackages() {
     packageRunes.clear();
@@ -1531,8 +1571,9 @@ static std::string projectFileText(const Project& p) {
 
 // Content of the file of a rune
 static std::string runeFileText(const Rune& rune) {
-    std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser)\nrune 1 {}\n",
-                                   runeKindKey(rune.kind), runeKindKey(rune.kind));
+    // (version 2 of a screen rune: it says itself which parts of the built-in HUD it shows, see Rune::oldHud)
+    std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser)\nrune {} {}\n",
+                                   runeKindKey(rune.kind), rune.kind == RuneKind::Screen ? 2 : 1, runeKindKey(rune.kind));
     if (rune.kind == RuneKind::Character) appendCharacterText(rune.character, text);
     else if (rune.kind == RuneKind::Camera) appendCameraText(rune.camera, text);
     else if (rune.kind == RuneKind::Screen) appendScreenText(rune.screen, text);

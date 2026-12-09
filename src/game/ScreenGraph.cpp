@@ -85,6 +85,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.internet;
         } else if (what == "network") {
             out += f.network;
+        } else if (what == "killer") {
+            out += f.killer;
         } else { // not a placeholder: as written
             out += pattern.substr(open, close - open + 1);
         }
@@ -111,12 +113,10 @@ void ScreenGraph::clear() {
     lastButton_ = 0x2A2118;
     parts_ = placed_ = usual_ = 0;
     menuOpened();
-    builtin_ = true;
 }
 
 void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     clear();
-    builtin_ = style.builtin;
     if (style.graph.nodes.empty()) return;
     std::vector<LogicError> errors;
     LogicContext context;
@@ -125,8 +125,7 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     for (const LogicError& e : errors)
         logInfo("Screen rune \"{}\": error in its graph (node {}): {}", style.name, e.node, plainText(e.text));
     if (!errors.empty()) return;
-    logInfo("Screen rune \"{}\": graph with {} nodes -> {} words of bytecode{}", style.name, program.nodeCount, program.code.size(),
-            style.builtin ? "" : ", without the built-in HUD");
+    logInfo("Screen rune \"{}\": graph with {} nodes -> {} words of bytecode", style.name, program.nodeCount, program.code.size());
     for (const std::string& text : program.texts) { // colors are typed as "#RRGGBB" or "RRGGBB"
         double value = 0;
         const std::string hex = text.size() == 6 ? "#" + text : text;
@@ -301,13 +300,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[2] = f.players;
         out[3] = f.pingMs;
         break;
+    case LogicFn::ScreenDefeat:
+        out[0] = f.defeated ? 1 : 0;
+        out[1] = f.reviveSeconds;
+        break;
     case LogicFn::ScreenSky:
         out[0] = f.hour;
         out[1] = f.clouds;
         out[2] = f.wind;
         break;
     case LogicFn::ScreenShowPart:
-        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] <= 4) parts_ |= 1u << (int)std::lround(in[0]);
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < kPartCount) parts_ |= 1u << (int)std::lround(in[0]);
         break;
     case LogicFn::ScreenDrawPart: { // part, x, y, anchor, size
         const int part = std::isfinite(in[0]) ? (int)std::lround(in[0]) : 0;

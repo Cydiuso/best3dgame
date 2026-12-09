@@ -484,6 +484,7 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
             "# with round, phase, clock, the vote and the health of the nexus; victory and defeat large in the middle. What it\n"
             "# shows it reads from the variables the rune GameMode shows \"for a screen rune\" (Phase, Runde, Runden, Bereite,\n"
             "# Spieler, Nexus, Versetzt) and from the own values \"Bereit\" and \"Bett\". The menu of the project (Esc) is the\n"
-            "# rune \"Menu\" (tools/menu_rules.py), which this one uses.\n"
-            "rune 1 screen\nbuiltin 1\nuse \"Menu\"\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
+            "# rune \"Menu\" (tools/menu_rules.py), which this one uses; the built-in HUD stays (the rune \"Hud\" of the package\n"
+            "# \"Standard\" shows all its parts).\n"
+            "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n" + "\n".join(comments) + "\n" + "\n".join(lines) + "\n")
 print(f"{out}: {next_node[0] - 1} nodes, {len(comments)} comments")

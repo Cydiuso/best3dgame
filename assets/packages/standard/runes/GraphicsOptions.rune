@@ -2,8 +2,7 @@
 # Written by tools/menu_rules.py, a building block of the built-in package "Standard": another screen rune runs
 # it with the node "Run a rune" - its variables marked "in" are the pins there.
 # The settings of the graphics of a world as rows from Y on (34 units each)
-rune 1 screen
-builtin 1
+rune 2 screen
 variable "X" number 0 in
 variable "Y" number 0 in
 variable "Width" number 420 in

@@ -22,7 +22,8 @@ kind of game sits in C++, it is a missing building block.
   the five examples are put together from the building blocks of "Standard" (33-55 nodes each instead of ~100).
 - Language files of a project (lang/CODE.txt) translate the texts of its screen rune; the package "Standard" is English
   with a German file.
-- "Show a part of the built-in HUD": a screen without the built-in HUD keeps single parts of it.
+- What the game draws into the picture are parts a screen rune shows ("Show a part of the built-in HUD", the runes
+  "Hud" and "Basics" of the package "Standard"); the switch "built-in HUD" of a screen rune is gone.
 - The lines at the top left: only the performance in a project (Game::drawPerformance).
 - The page "Screen" of the editor arranges the screen rune with the mouse (EditorScreen.cpp).
 
@@ -37,9 +38,11 @@ kind of game sits in C++, it is a missing building block.
    What is left, in the order to take it:
    - **The game plays free play alone without a server** (Game::startLocal: its own forest, NPC - startLocalNpc -,
      inventory and save state, localStore_; a match always runs on a server inside the game). Start a world of free
-     play on the hosted server like a match, then delete the local path - the largest piece left: check the phone
-     (a second thread), the frame time, `--scene` (the editor plays a scene alone the same way) and the menu
-     background.
+     play on the hosted server like a match, then delete the local path - the largest piece left. In the way: a
+     test run with --screenshot is reproducible only alone (fixed 1/60 s per frame: Game.cpp "fixedStep && mode_ ==
+     Mode::Local"; a server inside the game runs in real time in a second thread) - it needs a server the game
+     steps itself; and a world without a folder (a test run, a world code, `--scene` from the editor) has nothing
+     a server could open. Check the phone and the frame time too.
    - **The menu "New world" chooses a mode** (free play / match + project; GameUi.cpp, Game.cpp newWorldSettings_).
      It should list "Freies Spiel" among the projects and world.txt should name it (read mode 0 as that project;
      then WorldSettings::mode and isMatch() go: left in Game.cpp 3, GameUi.cpp 6, PropModels.cpp 1, the API's
@@ -54,20 +57,23 @@ kind of game sits in C++, it is a missing building block.
      between players, 10 s in a match: the server should say them).
    - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
      them (a race without felling) is not said anywhere.
-2. **The built-in HUD as building blocks, further.** Done: "Draw a part of the built-in HUD" places a part (anchor,
-   x, y, size), "Show a part ..." keeps one at its place; free play is drawn that way. Missing: a part is one block -
-   its look (colors, how many slots, the shape of the map) is the engine's; "builtin 1" and the built-in path in
-   Game::drawHud still exist for projects without a screen rune (they should get a rune of the package like the
-   menu, then ScreenStyle::builtin goes); the marks of a match (health of enemies and structures) and the side HUD
-   are not placeable.
+2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
+   screen rune shows (1 to 11: vitals, map, resources, marks, death screen, list of the players, messages, chat,
+   build mode and recipes, choice of a figure, crosshair and names); there is no switch "built-in HUD" - the runes
+   "Hud" and "Basics" of the package "Standard" show the parts, a project without a screen rune gets "Hud"; parts 1
+   to 3 can be placed ("Draw a part ..."). Missing: a part is one block - its look (colors, how many slots, the
+   shape of the map) is the engine's; parts 4 to 11 cannot be placed; of the parts only the death screen has the
+   nodes to draw it oneself ("Own defeat") - the list of the players (names, ping), the messages and the chat have
+   no node that hands their lines to a rune.
 3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
    hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing:
    players/places/vectors as pins (a variable is a number, a truth or a text), lists, and values an exit gives its
    flow (the index of a row that was clicked: today the block sets an output variable before it runs the exit).
-4. **The other screens the engine draws for a game** (src/game/GameUi.cpp): drawDeathScreen, drawCharacterChoice
-   ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud + drawCrafting,
-   drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page "Character" assume a
-   figure with equipment – a project without one (TicTacToe) should not offer them (no item templates -> no bag).
+4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
+   leaves out now (see 2), and a project without items has no bag. Still the engine's look: drawDeathScreen,
+   drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
+   drawCrafting, drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page
+   "Character" assume a figure with equipment and factions - a project without them should not offer that page.
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game): an event "Draw
    the title screen" with nodes "Start a world", "Join a server". The main menu of the engine stays its launcher.
 

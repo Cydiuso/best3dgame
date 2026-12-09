@@ -3,8 +3,7 @@
 # it with the node "Run a rune" - its variables marked "in" are the pins there.
 # A button of a menu. What a click does is not said here: the rune that runs this one connects it at the
 # flow pin "Clicked" (the node "Run an exit" below)
-rune 1 screen
-builtin 1
+rune 2 screen
 variable "Text" text "" in
 variable "X" number 0 in
 variable "Y" number 0 in

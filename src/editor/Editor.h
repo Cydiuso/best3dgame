@@ -725,6 +725,8 @@ private:
     bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic);
     bool createRuneFolder(const std::string& folder, const std::string& name);
     std::string takePackageRune(const std::string& path); // a rune of a package becomes one of the project
+    int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
+    void setScreenBuiltinHud(Rune& rune, int shows);
     float drawPackages(float x, float y, float w);        // project page: the packages and their runes
     std::string newPackageName_, newPackageFolder_;       // ... "New package": its name, the folder of runes it takes
     std::vector<std::string> packageChoices_;             // the packages there are (Project::installedPackages) ...
