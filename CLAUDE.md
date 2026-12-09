@@ -240,7 +240,8 @@ When hosted the server runs in a second thread: server code must not share globa
   e.g. `tr("Jump##stat")`). Where a thing has a key and a name, the key is for files and the name is the English
   text that gets translated (NodeDef/PinDef/PropertyDef/SideField key + name, asset keys, race/faction keys). Content
   of projects and scenes (names of templates, phases, objects, messages of the logic) is data and not translated; the
-  built-in example projects are German.
+  built-in example projects are German – except the words of their menus, which are those of the package "Standard"
+  (English, with its language file: a project or package translates the texts of its screen rune by lang/CODE.txt).
 - Commit messages in English (older commits up to 2e078b5 are German).
 - UI building blocks (src/ui/Ui.h): a few fixed levels -> `choice` with `position`/`count` (arrow buttons at fixed
   spots, dots show the level; lists ascending, stop at the ends); on/off -> `checkbox`; many values (e.g. minutes) ->

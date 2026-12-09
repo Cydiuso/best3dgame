@@ -144,7 +144,7 @@ struct GameOptions {
 // Main loop: input -> network -> update -> render.
 // Screens: main menu (play locally / host game / connect to server), world selection for hosting, connecting, game
 // (with pause menu and character view).
-class Game : private ScreenSettings {
+class Game : private ScreenSettings, private ScreenParts {
 public:
     // The program best3dgame: the game with a window and a renderer of its own
     Game();
@@ -381,6 +381,7 @@ private:
     // (logic/Project.h) - "FreePlay" in a world without a project, "Menu" for a project that draws none
     void        drawProjectMenu();
     ScreenGraph& menuGraph();
+    void         useFreePlayScreen(); // a world without a project: the screen rune "FreePlay" of the package "Standard"
     std::string leaveMessage() const;
     ScreenGraph::Frame screenFrame(std::vector<std::string>& actionKeys);
     void        runScreenCommands(ScreenGraph& graph);
@@ -389,6 +390,8 @@ private:
     bool settingShown(std::string_view key, ScreenSettings::Shown& shown) override { return setting(key, &shown, 0); }
     void changeSetting(std::string_view key, int step) override { setting(key, nullptr, step); }
     bool setting(std::string_view key, ScreenSettings::Shown* shown, int step);
+    // A part of the built-in HUD for a screen rune that places it itself (ScreenParts)
+    void drawHudPart(int part, Overlay& into, float scale) override;
     void   drawDebugPanel(); // narrow debug panel at the right edge (F2), the game stays visible
     void   toggleDebugPanel();
     void   drawCharacterScreen();
@@ -539,8 +542,9 @@ private:
     // step, exactly as on the server; and the graph of the screen rune of the project (game/ScreenGraph.h), per frame
     CharacterGraphs        characterGraphs_;
     ScreenGraph               screenGraph_;
-    ScreenGraph               standardMenu_, freePlayMenu_; // the menus of the package "Standard" (menuGraph)
+    ScreenGraph               standardMenu_; // the menu "Menu" of the package "Standard" (menuGraph)
     bool                      standardLoaded_ = false;
+    float                     partNoticesBottom_ = 0; // where the notices end above the quick bar a screen rune drew
     ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them
     float                  frameSeconds_ = 0; // of the frame being drawn (the HUD graph asks for it)
     // Live objects of the map (scene/LiveObjects.h): the server sends where each is (ObjectsMsg), the picture glides

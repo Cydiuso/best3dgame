@@ -265,6 +265,7 @@ private:
     int                       screenMenuPage_ = -1;    // -1 = the screen alone, otherwise the menu on that page
     std::string               screenPickRune_;         // the picked node: its rune and its number there (0 = none)
     uint32_t                  screenPickNode_ = 0;
+    bool                      screenPickMenu_ = false; // it is a thing of the menu (drawn at the scale of the menus)
     bool                      screenDragging_ = false, screenDragMoved_ = false;
     float                     screenDragMouseX_ = 0, screenDragMouseY_ = 0; // the mouse when the drag began ...
     double                    screenDragX_ = 0, screenDragY_ = 0;           // ... and x and y of the node then

@@ -6,8 +6,8 @@ rune 1 screen
 builtin 1
 comment 1 20 0 1350 360 3 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 2470 260 3 "Menü, Seite 0: Pause"
-comment 3 20 780 1660 260 3 "Menü, Seite 1: Optionen"
-comment 4 20 1120 1660 260 3 "Menü, Seite 2: Verbindung"
+comment 3 20 780 1660 260 3 "Menü, Seite 1: Options"
+comment 4 20 1120 1660 260 3 "Menü, Seite 2: Connection"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#DCE8EA"
@@ -46,7 +46,7 @@ value 9 "size" 1
 value 9 "color" "#7FA0AC"
 flow 8 "out" 9
 node 10 flow.run_rune 1120 480 "@Standard/Entry"
-value 10 "Text" "Weiter"
+value 10 "Text" "Continue"
 value 10 "X" 0
 value 10 "Y" -64
 value 10 "Width" 260
@@ -57,7 +57,7 @@ value 10 "Action" 1
 value 10 "Page" 0
 flow 9 "out" 10
 node 11 flow.run_rune 1390 480 "@Standard/Entry"
-value 11 "Text" "Optionen"
+value 11 "Text" "Options"
 value 11 "X" 0
 value 11 "Y" -14
 value 11 "Width" 260
@@ -68,7 +68,7 @@ value 11 "Action" 4
 value 11 "Page" 1
 flow 10 "out" 11
 node 12 flow.run_rune 1660 480 "@Standard/Entry"
-value 12 "Text" "Verbindung"
+value 12 "Text" "Connection"
 value 12 "X" 0
 value 12 "Y" 36
 value 12 "Width" 260
@@ -79,7 +79,7 @@ value 12 "Action" 4
 value 12 "Page" 2
 flow 11 "out" 12
 node 13 flow.run_rune 1930 480 "@Standard/Entry"
-value 13 "Text" "Verlassen"
+value 13 "Text" "Leave"
 value 13 "X" 0
 value 13 "Y" 86
 value 13 "Width" 260
@@ -90,7 +90,7 @@ value 13 "Action" 2
 value 13 "Page" 0
 flow 12 "out" 13
 node 14 flow.run_rune 2200 480 "@Standard/Entry"
-value 14 "Text" "Spiel beenden"
+value 14 "Text" "Quit the game"
 value 14 "X" 0
 value 14 "Y" 136
 value 14 "Width" 260
@@ -107,7 +107,7 @@ data 5 "page" 15 "a"
 node 16 flow.branch 310 820
 data 15 "result" 16 "condition"
 node 17 screen.text 580 820
-value 17 "text" "Optionen"
+value 17 "text" "Options"
 value 17 "x" 0
 value 17 "y" -155
 value 17 "anchor" 5
@@ -121,7 +121,7 @@ value 18 "Anchor" 5
 value 18 "Extras" 0
 flow 17 "out" 18
 node 19 flow.run_rune 1120 820 "@Standard/Entry"
-value 19 "Text" "Zurück"
+value 19 "Text" "Back"
 value 19 "X" 0
 value 19 "Y" 143
 value 19 "Width" 260
@@ -138,7 +138,7 @@ data 5 "page" 20 "a"
 node 21 flow.branch 310 1160
 data 20 "result" 21 "condition"
 node 22 screen.text 580 1160
-value 22 "text" "Verbindung"
+value 22 "text" "Connection"
 value 22 "x" 0
 value 22 "y" -101
 value 22 "anchor" 5
@@ -153,7 +153,7 @@ value 23 "Color" "#DCE8EA"
 value 23 "Dim" "#7FA0AC"
 flow 22 "out" 23
 node 24 flow.run_rune 1120 1160 "@Standard/Entry"
-value 24 "Text" "Zurück"
+value 24 "Text" "Back"
 value 24 "X" 0
 value 24 "Y" 89
 value 24 "Width" 260

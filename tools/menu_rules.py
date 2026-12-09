@@ -18,7 +18,9 @@ editor. This script only saves writing the same nodes five times by hand:
     python tools/menu_rules.py
 
 The engine brings no menu of a game: only pages every program needs alike and that a project may open (the key
-bindings, the bag). The looks differ on purpose - a menu belongs to its game.
+bindings, the bag). The looks differ on purpose - a menu belongs to its game. The words of the menus are English and
+those of the package "Standard", whose language file says them in German: so a menu is in one language, whichever the
+player chose (the names and the HUD of the examples stay German: they are the content of these projects).
 """
 import os
 
@@ -388,7 +390,7 @@ def menu(project, about, pages, **look):
           "rune 1 screen\nbuiltin 1\n")
 
 
-def options_pages(title_look, boxes, back, extras=0, texts=("Optionen", "Grafik", "Steuerung", "Zurück"), first=1):
+def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics", "Controls", "Back"), first=1):
     """The pages "options" (display and sound, plus `extras` of FIGURE) and "graphics" of a game with a world."""
     options, graphics, controls, back_word = texts
     return [dict(title=options, boxes=boxes(0), rows=[
@@ -399,7 +401,7 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Optionen", "Grafik"
                 ("graphics",), ("gap", 8), ("button", back_word, page(first))], **title_look)]
 
 
-def connection_rows(color, dim, back=0, back_word="Zurück"):
+def connection_rows(color, dim, back=0, back_word="Back"):
     return [("connection", color, dim), ("gap", 8), ("button", back_word, page(back))]
 
 
@@ -411,10 +413,10 @@ def main():
     menu("tictactoe", "in the middle on the ground of the board; only the settings of display and sound", [
         dict(title="Pause", title_color=pale, rows=[
             ("text", "{world}", faint, 1), ("gap", 10),
-            ("button", "Weiter", CONTINUE), ("button", "Optionen", page(1)), ("button", "Verbindung", page(2)),
-            ("button", "Verlassen", LEAVE), ("button", "Spiel beenden", QUIT)]),
-        dict(title="Optionen", title_color=pale, rows=[("display", 0), ("gap", 8), ("button", "Zurück", page(0))]),
-        dict(title="Verbindung", title_color=pale, rows=connection_rows(ink, faint)),
+            ("button", "Continue", CONTINUE), ("button", "Options", page(1)), ("button", "Connection", page(2)),
+            ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
+        dict(title="Options", title_color=pale, rows=[("display", 0), ("gap", 8), ("button", "Back", page(0))]),
+        dict(title="Connection", title_color=pale, rows=connection_rows(ink, faint)),
     ], colors=dict(text=ink, accent="#8FD0C8", field="#0E1A20", border="#3A5560"), button="#26363F", anchor=5,
          ground="#14232B", dim=0.94, size=(260, 40), gap=10, frame_color=3)
 
@@ -427,11 +429,11 @@ def main():
     menu("rennen", "a dark strip at the left edge with a red line", [
         dict(title="PAUSE", title_size=2.8, boxes=grid(322), rows=[
             ("text", "{world}", grey, 1), ("gap", 10),
-            ("button", "Weiterfahren", CONTINUE), ("button", "Optionen", page(1)), ("button", "Verbindung", page(3)),
-            ("button", "Rennen verlassen", LEAVE), ("button", "Spiel beenden", QUIT)]),
+            ("button", "Continue", CONTINUE), ("button", "Options", page(1)), ("button", "Connection", page(3)),
+            ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_size=2.2), lambda _: grid(492), 0, 1,
-                       ("OPTIONEN", "GRAFIK", "Steuerung", "Zurück")),
-        dict(title="VERBINDUNG", title_size=2.2, boxes=grid(492), rows=connection_rows(chalk, grey)),
+                       ("OPTIONS", "GRAPHICS", "Controls", "Back")),
+        dict(title="CONNECTION", title_size=2.2, boxes=grid(492), rows=connection_rows(chalk, grey)),
     ], colors=dict(text=chalk, accent="#E0564A", field="#101216", border="#4A4E58"), button="#2A2E36", anchor=4,
          at=(36, 0), ground="#000000", dim=0.4, size=(250, 40), gap=10, frame_color=1)
 
@@ -444,11 +446,11 @@ def main():
     menu("verteidigung", "a dark wooden board in the middle, the title in gold", [
         dict(title="Verteidigung", title_color=gold, title_size=2.4, boxes=board(344, 420), rows=[
             ("text", "{world}", dim, 1), ("gap", 10),
-            ("button", "Weiter", CONTINUE), ("button", "Charakter und Tasche", CHARACTER),
-            ("button", "Optionen", page(1)), ("button", "Verbindung", page(3)), ("button", "Verlassen", LEAVE),
-            ("button", "Spiel beenden", QUIT)]),
+            ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER),
+            ("button", "Options", page(1)), ("button", "Connection", page(3)), ("button", "Leave", LEAVE),
+            ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
-        dict(title="Verbindung", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
+        dict(title="Connection", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
     ], colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
 
@@ -461,11 +463,11 @@ def main():
     menu("runen", "a strip at the right edge", [
         dict(title="Runen", title_color="#D8C8F2", boxes=strip(300), rows=[
             ("text", "{world}", pale, 1), ("gap", 10),
-            ("button", "Weiter", CONTINUE), ("button", "Charakter", CHARACTER), ("button", "Optionen", page(1)),
-            ("button", "Verbindung", page(3)), ("button", "Debug-Leiste", DEBUG), ("button", "Verlassen", LEAVE),
-            ("button", "Spiel beenden", QUIT)]),
+            ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER), ("button", "Options", page(1)),
+            ("button", "Connection", page(3)), ("button", "Debug panel", DEBUG), ("button", "Leave", LEAVE),
+            ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color="#D8C8F2"), lambda _: strip(500), 0, 2),
-        dict(title="Verbindung", title_color="#D8C8F2", boxes=strip(500), rows=connection_rows(violet, pale)),
+        dict(title="Connection", title_color="#D8C8F2", boxes=strip(500), rows=connection_rows(violet, pale)),
     ], colors=dict(text=violet, accent="#B090F0", field="#140F22", border="#4A3A6C"), button="#33284C", anchor=6,
          at=(40, 0), ground="#120E1C", dim=0.5, size=(220, 34), gap=8, frame_color=5)
 
@@ -494,10 +496,10 @@ def main():
         dict(title="Pause", title_color="#F2C84A", title_size=2.6, row=True, anchor=2, at=(0, 26), size=(150, 44),
              boxes=[dict(x=0, y=0, width=10, height=160, anchor=1, color="#102A44", opacity=0.95, full_width=True),
                     dict(x=0, y=160, width=10, height=3, anchor=1, color="#F2C84A", opacity=1, full_width=True)],
-             rows=[("gap", 12), ("button", "Weiter", CONTINUE), ("button", "Optionen", page(1)),
-                   ("button", "Verbindung", page(3)), ("button", "Verlassen", LEAVE), ("button", "Beenden", QUIT)]),
+             rows=[("gap", 12), ("button", "Continue", CONTINUE), ("button", "Options", page(1)),
+                   ("button", "Connection", page(3)), ("button", "Leave", LEAVE), ("button", "Quit", QUIT)]),
         *options_pages(dict(title_color="#F2C84A"), lambda _: blue, 0),
-        dict(title="Verbindung", title_color="#F2C84A", boxes=blue, rows=connection_rows(white, sky)),
+        dict(title="Connection", title_color="#F2C84A", boxes=blue, rows=connection_rows(white, sky)),
     ], colors=dict(text=white, accent="#F2C84A", field="#0A1E32", border="#3C6E9C"), button="#2C5E8A", anchor=5,
          ground="#0C1C30", dim=0.5, size=(240, 36), gap=8, frame_color=4)
     write("sprunglauf", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
@@ -530,14 +532,24 @@ def main():
             ("FreePlay", [("button", "Continue", CONTINUE), ("button", "Character", CHARACTER),
                           ("button", "Options", page(1)), ("button", "Connection", page(3)),
                           ("button", "Debug panel", DEBUG), ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)],
-             410, "# The screen of free play (a world without a project): the built-in HUD and its menu (Esc)\n")]:
-        add_menu(40, 40, standard_pages(entries, height), package="", **standard)
+             410, "# The screen of free play (a world without a project): its HUD - the parts of the built-in one, drawn by\n"
+             "# nodes - and its menu (Esc)\n")]:
+        bottom = add_menu(40, 40, standard_pages(entries, height), package="", **standard)
+        if name == "FreePlay":  # ... and the HUD: the parts of the built-in one where the game puts them (anchor 0)
+            last = node("screen.frame", 40, bottom + 40)
+            for index, part in enumerate((3, 1, 2)):  # resources and actions, health and quick bar, the map
+                last = flow(last, node("screen.draw_part", 40 + (index + 1) * COL, bottom + 40, part=part, anchor=0))
+            flow(last, node("screen.show_part", 40 + 4 * COL, bottom + 40, part=4))
+            frame("Every picture: the HUD of free play - the parts of the built-in one where the game puts them "
+                  "(give them an anchor to move them)", 20, bottom, 5 * COL + 40, 2 * ROW, 2)
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\". English; lang/de.txt beside the\n"
-              "# runes says the texts in German.\n" + about + "rune 1 screen\nbuiltin 1\n")
-    german = {"Pause": "Pause", "Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen",
-              "Graphics": "Grafik", "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste",
-              "Leave": "Verlassen", "Quit the game": "Spiel beenden", "Back": "Zurück",
+              "# runes says the texts in German.\n" + about + f"rune 1 screen\nbuiltin {0 if name == 'FreePlay' else 1}\n")
+    german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
+              "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
+              "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
+              # (titles in capitals, as the race writes them)
+              "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}
     out = os.path.join(PACKAGES, "standard", "lang", "de.txt")
     os.makedirs(os.path.dirname(out), exist_ok=True)

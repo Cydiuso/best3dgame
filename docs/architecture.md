@@ -563,7 +563,14 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                files of the project and its packages, ScreenGraph::translate – made anew when the language
                changes). Without the built-in HUD a rune asks for parts of it per picture ("Show a part of the
                built-in HUD": ScreenGraph::part – vitals and quick bar, map, resources and actions, marks of the
-               match). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
+               match) or places them itself ("Draw a part of the built-in HUD": the game draws the part into an
+               overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the
+               box around it to an anchor – anchor 0 leaves it where it is; the game then leaves that part out).
+               A world without a project has a screen rune as well: "FreePlay" of the package "Standard"
+               (Game::useFreePlayScreen) draws the three parts and the marks and the menu - pixel for pixel the
+               built-in HUD, which only remains for a project without a screen rune or with "builtin 1". The
+               screen (event "Draw the screen") is drawn at the scale of the HUD (kHudScale = 0.7 of that of the
+               menus, Game::hudScale), the menu at the scale of the menus (Game::uiScale). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
                after the first Esc) – a game in 2D is nothing but this picture. The lines at the top left
                (Game::drawPerformance, on top of everything) are the performance in every game; weather,
                connection and the debug switches only in free play – they are facts of a game, a project shows

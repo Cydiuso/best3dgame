@@ -254,6 +254,7 @@ enum class LogicFn : uint16_t {
     ScreenSetting,            // setting (key), text, x, y, width, height, anchor -> there: a setting of the program
     ScreenSky,                // -> hour, clouds, wind
     ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
+    ScreenDrawPart,           // part, x, y, anchor, size: that part of the built-in HUD, placed by the graph
     Count,
 };
 

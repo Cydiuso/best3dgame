@@ -1,14 +1,16 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py, part of the built-in package "Standard". English; lang/de.txt beside the
 # runes says the texts in German.
-# The screen of free play (a world without a project): the built-in HUD and its menu (Esc)
+# The screen of free play (a world without a project): its HUD - the parts of the built-in one, drawn by
+# nodes - and its menu (Esc)
 rune 1 screen
-builtin 1
+builtin 0
 comment 1 20 0 1350 360 6 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3550 260 6 "Menü, Seite 0: Pause"
 comment 3 20 780 2470 260 6 "Menü, Seite 1: Options"
 comment 4 20 1120 1930 260 6 "Menü, Seite 2: Graphics"
 comment 5 20 1460 1930 260 6 "Menü, Seite 3: Connection"
+comment 6 20 1840 1390 240 2 "Every picture: the HUD of free play - the parts of the built-in one where the game puts them (give them an anchor to move them)"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#F2EBDD"
@@ -320,3 +322,19 @@ flow 42 "then3" 43
 flow 43 "then1" 20
 flow 43 "then2" 29
 flow 43 "then3" 36
+node 44 screen.frame 40 1880
+node 45 screen.draw_part 310 1880
+value 45 "part" 3
+value 45 "anchor" 0
+flow 44 "out" 45
+node 46 screen.draw_part 580 1880
+value 46 "part" 1
+value 46 "anchor" 0
+flow 45 "out" 46
+node 47 screen.draw_part 850 1880
+value 47 "part" 2
+value 47 "anchor" 0
+flow 46 "out" 47
+node 48 screen.show_part 1120 1880
+value 48 "part" 4
+flow 47 "out" 48

@@ -109,7 +109,7 @@ void ScreenGraph::clear() {
     hasMenu_ = false;
     look_ = {};
     lastButton_ = 0x2A2118;
-    parts_ = 0;
+    parts_ = placed_ = usual_ = 0;
     menuOpened();
     builtin_ = true;
 }
@@ -177,7 +177,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     frame_ = &frame;
     overlay_ = &overlay;
     drawn_ = 0;
-    parts_ = 0;
+    parts_ = placed_ = usual_ = 0;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
@@ -309,6 +309,26 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenShowPart:
         if (std::isfinite(in[0]) && in[0] >= 1 && in[0] <= 4) parts_ |= 1u << (int)std::lround(in[0]);
         break;
+    case LogicFn::ScreenDrawPart: { // part, x, y, anchor, size
+        const int part = std::isfinite(in[0]) ? (int)std::lround(in[0]) : 0;
+        if (part < 1 || part > 3 || !f.parts || menu_ || ++drawn_ > kMaxDraws) break;
+        placed_ |= 1u << part;
+        if (!partOverlay_) partOverlay_ = std::make_unique<Overlay>();
+        partOverlay_->clear();
+        f.parts->drawHudPart(part, *partOverlay_, f.scale * number(in[4], 0.25, 4.0));
+        // Where the game drew it (the box around everything), and from there to where the graph wants it
+        float l = 1e9f, t = 1e9f, r = -1e9f, b = -1e9f;
+        for (const OverlayQuad& q : partOverlay_->quads())
+            l = std::min(l, q.x), t = std::min(t, q.y), r = std::max(r, q.x + q.w), b = std::max(b, q.y + q.h);
+        if (r <= l) break; // (nothing to see right now: e.g. the map while defeated)
+        float left = l, top = t;
+        if (std::isfinite(in[3]) && in[3] >= 1) // (anchor 0: where the game puts it)
+            place(f, in[3], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), r - l, b - t, left, top);
+        else usual_ |= 1u << part;
+        overlay_->append(*partOverlay_, std::round(left - l), std::round(top - t));
+        note(left, top, r - l, b - t);
+        break;
+    }
     case LogicFn::ScreenColors: // text, highlight, ground of a row, border
         look_ = {color(in[0]), color(in[1]), color(in[2]), color(in[3])};
         break;

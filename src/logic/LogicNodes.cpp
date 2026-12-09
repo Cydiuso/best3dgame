@@ -958,6 +958,14 @@ std::vector<NodeDef> buildCatalog() {
                "HUD it asks for here, in every picture it wants them: 1 = health, stamina and the quick bar, 2 = the "
                "map, 3 = resources and the action bar, 4 = the marks of a match (health of enemies and structures; in "
                "side view health, power and goal)."),
+        action("screen.draw_part", "Draw a part of the built-in HUD", "Screen", LogicFn::ScreenDrawPart,
+               {{"part", "Part", T::Number, 2}, {"x", "x", T::Number, 14}, {"y", "y", T::Number, 14},
+                {"anchor", "Anchor", T::Number, 0}, {"size", "Size", T::Number, 1}},
+               {},
+               "Draws a part of the built-in HUD where this graph wants it: 1 = health, stamina and the quick bar, 2 = the "
+               "map, 3 = resources and the action bar. Anchor like the number pad (7 = top left, 3 = bottom right), x and y "
+               "from there; anchor 0 = where the game puts it. Size 1 = as in the game. The game then does not draw that "
+               "part itself."),
         value("screen.sky", "Time and weather", "Screen", LogicFn::ScreenSky, {},
               {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},
               "The time of day as hours (0..24; {m:ss} of hour x 60 writes it as a clock) and how cloudy and windy it "

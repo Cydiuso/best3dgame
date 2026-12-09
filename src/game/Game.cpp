@@ -1356,7 +1356,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     playStyles_ = {}; // characters and cameras only come with the content of a server
     cameraGraphs_.clear();
     characterGraphs_.clear();
-    screenGraph_.clear();
+    useFreePlayScreen();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
@@ -1510,6 +1510,7 @@ void Game::startOnline(const std::string& address) {
     maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
     saveSettings();
 
+    useFreePlayScreen(); // (until the content of the server brings the screen of its project, if it has one)
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();

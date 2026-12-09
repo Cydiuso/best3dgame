@@ -113,7 +113,7 @@ bool project(const Mat4& viewProj, const Vec3& p, float width, float height, flo
 // the UI never gets larger than the window allows (not even in narrow windows)
 // HUD (permanently visible while playing: health, quick bar, info, names, messages): smaller than the menus so it does
 // not clutter the scene. Follows the UI size
-float Game::hudScale() const { return uiScale() * 0.7f; }
+float Game::hudScale() const { return uiScale() * kHudScale; }
 
 float Game::uiScale() const {
     const float W = (float)viewWidth(), H = (float)viewHeight();
@@ -1074,17 +1074,24 @@ std::string Game::leaveMessage() const {
                                     : std::string();
 }
 
-// The screen rune that draws the menu: the project's if it has one, otherwise one of the built-in package "Standard"
-// (a folder "Standard" among the projects replaces it) - nobody is caught in a match
+// The screen rune that draws the menu: the one of the match (the project's, in free play "FreePlay"), otherwise
+// "Menu" of the built-in package "Standard" (a folder packages/Standard replaces it) - nobody is caught in a match
 ScreenGraph& Game::menuGraph() {
     if (screenGraph_.hasMenu()) return screenGraph_;
     if (!standardLoaded_) {
         standardLoaded_ = true;
         const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
         if (const Rune* rune = standard.findRune("Menu")) standardMenu_.load(standard.screenStyle(*rune));
-        if (const Rune* rune = standard.findRune("FreePlay")) freePlayMenu_.load(standard.screenStyle(*rune));
     }
-    return worldSettings_.isMatch() || !freePlayMenu_.hasMenu() ? standardMenu_ : freePlayMenu_;
+    return standardMenu_;
+}
+
+// A world without a project has a screen rune too: "FreePlay" of the package "Standard" puts the parts of the built-in
+// HUD where they belong and draws the menu. (A world with a project gets its screen with the content of the server)
+void Game::useFreePlayScreen() {
+    const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
+    if (const Rune* rune = standard.findRune("FreePlay")) screenGraph_.load(standard.screenStyle(*rune));
+    else screenGraph_.clear();
 }
 
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
@@ -1242,6 +1249,21 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .hour = clock_.hours(),
             .clouds = cloudCover(clock_, skyTime, worldSeed_),
             .wind = windStrength(clock_, skyTime, worldSeed_)};
+}
+
+// A part of the built-in HUD drawn into another overlay (a screen rune places it: ScreenGraph, node "Draw a part of the
+// built-in HUD"). The functions that draw the parts write into overlay_: for the time of the call that is `into`
+void Game::drawHudPart(int part, Overlay& into, float scale) {
+    if (character_.blend() >= 0.5f) return; // (the character view covers the HUD)
+    std::swap(overlay_, into);
+    using Part = ScreenGraph::Part;
+    if (part == Part::Vitals && !choosing_) partNoticesBottom_ = drawVitalsAndHotbar(scale);
+    else if (part == Part::Map && !ownDead() && !sideView()) drawMinimap(scale);
+    else if (part == Part::Resources && !sideView()) {
+        const float left = drawMaterials(scale);
+        if (match_.active() && !ownDead()) drawActionBar(scale, left);
+    }
+    std::swap(overlay_, into);
 }
 
 // What nodes of the screen rune asked for while it ran (an entry of its menu, a button on its screen)
@@ -1676,6 +1698,8 @@ void Game::drawHud(const Camera& camera) {
         const bool pointer = input.isPointer() && input.isMouseCaptured();
         std::vector<std::string> actionKeys;
         ScreenGraph::Frame frame = screenFrame(actionKeys);
+        frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
+        frame.parts = this;
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
@@ -1692,6 +1716,7 @@ void Game::drawHud(const Camera& camera) {
         if (match_.active() && !ownDead()) drawActionBar(s, left);
     }
     if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
+    else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
     if (choosing_) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
     else if (!screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);

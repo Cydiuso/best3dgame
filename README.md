@@ -413,7 +413,9 @@ built-in package `Standard` brings the menus and what they are made of – *Entr
 *DisplayOptions*, *GraphicsOptions*, *Connection*; the menus of the included projects are put together from these.
 Texts of a screen rune get translated where the project or its package brings a language file (`lang/de.txt`, lines
 `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts
-of it (health and quick bar, map, resources, marks of the match).
+of it (health and quick bar, map, resources, marks of the match), *Teil des eingebauten HUD zeichnen* puts one where
+the rune wants it (anchor, x, y, size) – the screen of a world without a project is such a rune too (*FreePlay* of the
+package *Standard*).
 
 **Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
 scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as

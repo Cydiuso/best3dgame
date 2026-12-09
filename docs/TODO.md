@@ -28,13 +28,22 @@ kind of game sits in C++, it is a missing building block.
 
 ## Next steps towards the generic engine (in this order)
 
-2. **The built-in HUD as building blocks.** The parts can only be switched (ScreenGraph::part) and stand where the
-   engine puts them. Next: nodes that draw one at a place and size ("Draw the map", "Draw the quick bar": the
-   functions in GameUi.cpp take a rectangle), then a package "Hud" with a standard screen made of them, and
-   ScreenStyle::builtin goes.
-3. **Free play becomes a project.** Its menu already is a rune. Still in C++: the standard items (rules/Equipment.h),
-   the NPC, chopping and what `!worldSettings_.isMatch()` switches in Game and Server. A built-in project "Freies
-   Spiel" from templates and runes, then mode 0 is "a world with that project" and the special cases go.
+1. **Free play becomes a project.** Done: its screen is a rune ("FreePlay" of the package "Standard": the parts of
+   the built-in HUD drawn by nodes, the menu). Still in C++ and switched by `isMatch()` / `matchMode()` in about 70
+   places (Server.cpp 26, ServerChat.cpp 18, GameUi.cpp 9, Game.cpp 8, PlayerMovement.cpp 3, a few more): the
+   standard items (rules/Equipment.h), the NPC, chopping and firewood, respawn, flying and the debug switches, what a
+   server sends and saves. The way: a built-in project "Freies Spiel" whose templates are the standard items and
+   whose rune holds what free play does; then world mode 0 means "a world with that project" (old save files: read
+   mode 0 as that project) and the special cases go one by one - each needs a building block (a template, a node, a
+   setting) where free play does something a project cannot say yet. Go through the places file by file, not at once.
+2. **The built-in HUD as building blocks, further.** Done: "Draw a part of the built-in HUD" places a part (anchor,
+   x, y, size), "Show a part ..." keeps one at its place; free play is drawn that way. Missing: a part is one block -
+   its look (colors, how many slots, the shape of the map) is the engine's; "builtin 1" and the built-in path in
+   Game::drawHud still exist for projects without a screen rune (they should get a rune of the package like the
+   menu, then ScreenStyle::builtin goes); the marks of a match (health of enemies and structures) and the side HUD
+   are not placeable.
+3. **Building blocks with flows and more kinds of pins.** "Run a rune" passes numbers, truths and texts. Missing:
+   a flow as a pin (what a button does is a number in "Entry"), players/places/vectors as pins, lists.
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp): drawDeathScreen, drawCharacterChoice
    ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud + drawCrafting,
    drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page "Character" assume a
@@ -77,9 +86,10 @@ that drew a thing, dragging/arrow keys/numbers move it, the anchor can be change
 - **Missing building blocks for menus**: a frame/outline node, the serif title font as a choice of "Draw text", text
   that wraps, a list that scrolls, a text field, "Value of a setting" for a control a rune draws itself. The key of
   "Draw a setting" is typed as text – a drop-down with the keys in the editor.
-- **The examples are German without language files**, their settings rows are in the language of the player. Make
-  them English with `lang/de.txt` like the package (their rules announce texts too: those go through the server –
-  translate them on the client as the engine's packed texts).
+- **The examples are German in what is theirs** (HUD texts, names of phases, templates and settings, what the rules
+  announce in the chat); only their menus follow the language of the player (the words of the package "Standard").
+  To translate the rest: language files per example (parseExample has no embedded lang yet) and, for the texts the
+  rules send, packed texts the client translates with the project's file as it does with the engine's.
 - **The editor does not write language files** and has no page for them; they are edited as files.
 - **Existing copies of the examples keep their old screen rune** (e.g. the user's `projects/Sprunglauf`): they get
   the menu of the package. The editor could offer "Take the runes of the example".

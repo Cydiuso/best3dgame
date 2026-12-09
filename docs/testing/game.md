@@ -26,7 +26,8 @@ $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # 
 # clicks them by label, "next LABEL"/"prev LABEL" change a setting, "key down"/"key enter" choose with the keys,
 # "key esc" leads from a page back to the first; the log lists them ("UI: Volume = 70 %"):
 $B/best3dgame --world /tmp/t --match --project Rennen --menu --page pause --frames 200 \
-  --ui "click Optionen; next Volume; click Grafik" --screenshot /tmp/m.bmp   # also: Verbindung, Steuerung
+  --ui "click Options; next Volume; click GRAPHICS" --screenshot /tmp/m.bmp  # also: Connection, Controls; with
+                                                           # --lang de the entries are Optionen, Verbindung ...
 # Time of day: --time HOURS (e.g. 22.5), --moon PHASE (0..1), --clouds B (0..1 fixed, -1 = weather changes),
 # --cirrus M (cirrus clouds 0..1 fixed, -1 = change), --wind S (wind strength 0..1 fixed, 1 = storm, -1 = weather); with
 # --connect the server sets it for everyone

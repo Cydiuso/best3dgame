@@ -6,9 +6,9 @@ rune 1 screen
 builtin 1
 comment 1 20 0 1350 360 5 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3550 260 5 "Menü, Seite 0: Runen"
-comment 3 20 780 2470 260 5 "Menü, Seite 1: Optionen"
-comment 4 20 1120 1930 260 5 "Menü, Seite 2: Grafik"
-comment 5 20 1460 1930 260 5 "Menü, Seite 3: Verbindung"
+comment 3 20 780 2470 260 5 "Menü, Seite 1: Options"
+comment 4 20 1120 1930 260 5 "Menü, Seite 2: Graphics"
+comment 5 20 1460 1930 260 5 "Menü, Seite 3: Connection"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#E6DCF6"
@@ -67,7 +67,7 @@ value 11 "size" 1
 value 11 "color" "#A898C8"
 flow 10 "out" 11
 node 12 flow.run_rune 1660 480 "@Standard/Entry"
-value 12 "Text" "Weiter"
+value 12 "Text" "Continue"
 value 12 "X" 40
 value 12 "Y" -89
 value 12 "Width" 220
@@ -78,7 +78,7 @@ value 12 "Action" 1
 value 12 "Page" 0
 flow 11 "out" 12
 node 13 flow.run_rune 1930 480 "@Standard/Entry"
-value 13 "Text" "Charakter"
+value 13 "Text" "Character"
 value 13 "X" 40
 value 13 "Y" -47
 value 13 "Width" 220
@@ -89,7 +89,7 @@ value 13 "Action" 5
 value 13 "Page" 3
 flow 12 "out" 13
 node 14 flow.run_rune 2200 480 "@Standard/Entry"
-value 14 "Text" "Optionen"
+value 14 "Text" "Options"
 value 14 "X" 40
 value 14 "Y" -5
 value 14 "Width" 220
@@ -100,7 +100,7 @@ value 14 "Action" 4
 value 14 "Page" 1
 flow 13 "out" 14
 node 15 flow.run_rune 2470 480 "@Standard/Entry"
-value 15 "Text" "Verbindung"
+value 15 "Text" "Connection"
 value 15 "X" 40
 value 15 "Y" 37
 value 15 "Width" 220
@@ -111,7 +111,7 @@ value 15 "Action" 4
 value 15 "Page" 3
 flow 14 "out" 15
 node 16 flow.run_rune 2740 480 "@Standard/Entry"
-value 16 "Text" "Debug-Leiste"
+value 16 "Text" "Debug panel"
 value 16 "X" 40
 value 16 "Y" 79
 value 16 "Width" 220
@@ -122,7 +122,7 @@ value 16 "Action" 5
 value 16 "Page" 4
 flow 15 "out" 16
 node 17 flow.run_rune 3010 480 "@Standard/Entry"
-value 17 "Text" "Verlassen"
+value 17 "Text" "Leave"
 value 17 "X" 40
 value 17 "Y" 121
 value 17 "Width" 220
@@ -133,7 +133,7 @@ value 17 "Action" 2
 value 17 "Page" 0
 flow 16 "out" 17
 node 18 flow.run_rune 3280 480 "@Standard/Entry"
-value 18 "Text" "Spiel beenden"
+value 18 "Text" "Quit the game"
 value 18 "X" 40
 value 18 "Y" 163
 value 18 "Width" 220
@@ -169,7 +169,7 @@ value 22 "opacity" 1
 data 3 "height" 22 "height"
 flow 21 "out" 22
 node 23 screen.text 1120 820
-value 23 "text" "Optionen"
+value 23 "text" "Options"
 value 23 "x" 40
 value 23 "y" -227
 value 23 "anchor" 6
@@ -184,7 +184,7 @@ value 24 "Anchor" 6
 value 24 "Extras" 2
 flow 23 "out" 24
 node 25 flow.run_rune 1660 820 "@Standard/Entry"
-value 25 "Text" "Grafik"
+value 25 "Text" "Graphics"
 value 25 "X" 40
 value 25 "Y" 136
 value 25 "Width" 220
@@ -195,7 +195,7 @@ value 25 "Action" 4
 value 25 "Page" 2
 flow 24 "out" 25
 node 26 flow.run_rune 1930 820 "@Standard/Entry"
-value 26 "Text" "Steuerung"
+value 26 "Text" "Controls"
 value 26 "X" 40
 value 26 "Y" 178
 value 26 "Width" 220
@@ -206,7 +206,7 @@ value 26 "Action" 5
 value 26 "Page" 5
 flow 25 "out" 26
 node 27 flow.run_rune 2200 820 "@Standard/Entry"
-value 27 "Text" "Zurück"
+value 27 "Text" "Back"
 value 27 "X" 40
 value 27 "Y" 220
 value 27 "Width" 220
@@ -242,7 +242,7 @@ value 31 "opacity" 1
 data 3 "height" 31 "height"
 flow 30 "out" 31
 node 32 screen.text 1120 1160
-value 32 "text" "Grafik"
+value 32 "text" "Graphics"
 value 32 "x" 40
 value 32 "y" -202
 value 32 "anchor" 6
@@ -256,7 +256,7 @@ value 33 "Width" 420
 value 33 "Anchor" 6
 flow 32 "out" 33
 node 34 flow.run_rune 1660 1160 "@Standard/Entry"
-value 34 "Text" "Zurück"
+value 34 "Text" "Back"
 value 34 "X" 40
 value 34 "Y" 195
 value 34 "Width" 220
@@ -292,7 +292,7 @@ value 38 "opacity" 1
 data 3 "height" 38 "height"
 flow 37 "out" 38
 node 39 screen.text 1120 1500
-value 39 "text" "Verbindung"
+value 39 "text" "Connection"
 value 39 "x" 40
 value 39 "y" -97
 value 39 "anchor" 6
@@ -308,7 +308,7 @@ value 40 "Color" "#E6DCF6"
 value 40 "Dim" "#A898C8"
 flow 39 "out" 40
 node 41 flow.run_rune 1660 1500 "@Standard/Entry"
-value 41 "Text" "Zurück"
+value 41 "Text" "Back"
 value 41 "X" 40
 value 41 "Y" 90
 value 41 "Width" 220

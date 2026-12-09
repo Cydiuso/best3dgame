@@ -168,14 +168,17 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     // than the layout of 960 x 540 units fits
     const float scale = std::min({ph / 720.0f * (float)kSizes[screenSize_] / 100.0f, pw / 960.0f, ph / 540.0f});
     PreviewSettings settings;
-    ScreenGraph::Frame frame{.width = pw, .height = ph, .scale = scale, .seconds = 1.0f / 60.0f, .time = time_};
+    // (the screen is drawn at the scale of the HUD, the menu at that of the menus: kHudScale)
+    ScreenGraph::Frame frame{.width = pw, .height = ph, .scale = scale * kHudScale, .seconds = 1.0f / 60.0f, .time = time_};
     frame.world = "Welt", frame.port = "8172", frame.address = "-", frame.internet = "-", frame.network = "-";
     frame.settings = &settings;
     const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
     Overlay::setTextScale(1.0f);
     screenOverlay_.clear();
     screenPreview_.draw(frame, screenOverlay_);
+    const size_t screenThings = screenPreview_.things().size(); // (the things behind these are the menu's)
     if (screenMenuPage_ >= 0) { // the menu on top, as with Esc - its widgets only as a picture
+        frame.scale = scale;
         screenPreview_.showMenuPage(screenMenuPage_);
         screenUi_.setInert(true);
         screenUi_.begin(screenOverlay_, in, *window_, scale, time_);
@@ -213,15 +216,18 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     }
     // The topmost thing under the pointer - a ground that covers nearly the whole picture only if nothing else is there
     Picked under;
+    bool   underMenu = false;
     for (int pass = 0; pass < 2 && under.node == 0 && (inside || pickNow); ++pass)
         for (auto thing = things.rbegin(); thing != things.rend() && under.node == 0; ++thing) {
             if (atX < thing->x || atX >= thing->x + thing->w || atY < thing->y || atY >= thing->y + thing->h) continue;
             if (pass == 0 && thing->w * thing->h > 0.85f * pw * ph) continue;
             under = sourceOf(*thing);
+            underMenu = (size_t)(things.rend() - thing - 1) >= screenThings;
         }
     if (pickNow) {
         screenPickRune_ = under.rune;
         screenPickNode_ = under.node;
+        screenPickMenu_ = underMenu;
         const Rune* rune = project_.findRune(screenPickRune_);
         const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
         if (node) logInfo("Editor: picked on the screen: node {} of the rune \"{}\" ({})", node->id, screenPickRune_, node->type);
@@ -236,6 +242,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             }
         }
     }
+    const float unit = screenPickMenu_ ? scale : scale * kHudScale; // pixels of a unit of the picked thing
     Rune* pickedRune = project_.findRune(screenPickRune_);
     LogicNode* picked = pickedRune ? pickedRune->graph.find(screenPickNode_) : nullptr;
     if (!picked) screenPickNode_ = 0, screenDragging_ = false;
@@ -244,7 +251,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
             const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
             const int anchor = na >= 0 ? std::clamp((int)std::lround(picked->values[(size_t)na].number), 1, 9) : 7;
-            const double dx = std::round((in.mouseX() - screenDragMouseX_) / scale), dy = std::round((in.mouseY() - screenDragMouseY_) / scale);
+            const double dx = std::round((in.mouseX() - screenDragMouseX_) / unit), dy = std::round((in.mouseY() - screenDragMouseY_) / unit);
             const double toX = screenDragX_ + ((anchor - 1) % 3 == 2 ? -dx : dx), toY = screenDragY_ + ((anchor - 1) / 3 == 0 ? -dy : dy);
             const bool free = !pickedRune->graph.inputLink(picked->id, (uint8_t)nx) && !pickedRune->graph.inputLink(picked->id, (uint8_t)ny);
             if (free && (toX != picked->values[(size_t)nx].number || toY != picked->values[(size_t)ny].number)) {
@@ -327,8 +334,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                 if (r > l && picked->type.starts_with("screen.")) {
                     const float bw = r - l, bh = b - t;
                     const int column = (to - 1) % 3, row = (to - 1) / 3;
-                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / scale);
-                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / scale);
+                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / unit);
+                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / unit);
                 }
                 projectChanged();
             }

@@ -153,13 +153,15 @@ script step `play` plays it without an open scene.
 Every example draws its own menu (Esc; `--menu --page pause` shows it, see [game.md](game.md)) in its own colors:
 TicTacToe in the middle on the ground of its board, Rennen a strip at the left edge, Verteidigung a wooden board in the
 middle, Runen a strip at the right edge, Sprunglauf a band at the bottom with the entries side by side. Each has pages
-of its own: "Optionen" (the settings of the program this game needs – TicTacToe only display and sound), in the games
-with a world "Grafik" and "Steuerung" (the key bindings: a page of the engine), and "Verbindung" (who hosts, the
+of its own: "Options" (the settings of the program this game needs – TicTacToe only display and sound), in the games
+with a world "Graphics" and "Controls" (the key bindings: a page of the engine), and "Connection" (who hosts, the
 addresses for friends, the host's switch for the AI). The menu is a rune "Menu" of its own in every example, which
 its screen rune uses (line `use "Menu"`). Its buttons, rows of settings and the connection are building blocks of
 the built-in package "Standard" (assets/packages/standard: nodes "Run a rune" on "@Standard/Entry", ".../DisplayOptions",
 ".../GraphicsOptions", ".../Connection"; every example says `use "Standard"` in its project.txt). All of it is written
-by `python tools/menu_rules.py`; rebuild afterwards.
+by `python tools/menu_rules.py`; rebuild afterwards. The words of the menus are English and those of the package,
+whose language file says them in German: a test run (English) clicks "Options", "Connection", "Leave", "Back", one
+with `--lang de` "Optionen", "Verbindung", "Verlassen", "Zurück".
 
 Images and large lists have no built-in example (an embedded project has no image files) - test them with a copy:
 `new-project T tictactoe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the

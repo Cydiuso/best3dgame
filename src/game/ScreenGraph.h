@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,19 @@ class Ui;
 struct ContentPack;
 struct Inventory;
 struct UiTheme;
+
+// The screen (event "Draw the screen": the HUD) is drawn smaller than the menus: at this share of the scale of the
+// interface (Game::hudScale; the editor's page "Screen" shows it the same way)
+inline constexpr float kHudScale = 0.7f;
+
+// The parts of the built-in HUD a screen rune can place itself (node "Draw a part of the built-in HUD"): the game
+// draws one into an overlay of its own, at its usual place and at this scale - the graph moves it from there
+class ScreenParts {
+public:
+    virtual void drawHudPart(int part, Overlay& into, float scale) = 0;
+protected:
+    ~ScreenParts() = default;
+};
 
 // The settings of the program a menu of a project can show (node "Draw a setting"), by their key – "volume",
 // "language", "shadows" ... (the game implements it: Game::settingShown, the table kSettings in GameUi.cpp). A project
@@ -118,6 +132,8 @@ public:
         float   hour = 12, clouds = 0, wind = 0;
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
+        // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
+        ScreenParts* parts = nullptr;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
@@ -143,7 +159,9 @@ public:
     // A part of the built-in HUD is drawn: all of them with builtin(), otherwise those the graph asked for in the
     // last draw() (node "Show a part of the built-in HUD"; numbers as there)
     enum Part { Vitals = 1, Map = 2, Resources = 3, Marks = 4 };
-    bool part(Part which) const { return builtin() || ((parts_ >> which) & 1); }
+    bool part(Part which) const { return (builtin() || ((parts_ >> which) & 1)) && !((placed_ >> which) & 1); }
+    // ... the graph drew that part itself, and where the game puts it (so what the game arranges around it still fits)
+    bool placedAsUsual(Part which) const { return (usual_ >> which) & 1; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
     struct Colors {
@@ -213,6 +231,8 @@ private:
     Colors                     look_;
     uint32_t                   lastButton_ = 0x2A2118; // the ground of the button of the menu drawn last
     uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
+    uint32_t                   placed_ = 0, usual_ = 0; // ... those the graph drew itself there; of them: at the usual place
+    std::unique_ptr<Overlay>   partOverlay_;           // what the game drew of a part, before it is moved to its place
     UiTheme themeFor(uint32_t button) const; // the colors as the theme of the interface, for a button of this color
     const Frame*               frame_ = nullptr; // while the graph runs
     Overlay*                   overlay_ = nullptr;
