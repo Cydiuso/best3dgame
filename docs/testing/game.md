@@ -21,7 +21,7 @@ $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # 
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
                                                            # debug = debug panel on the right)
-# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in free play "FreePlay" and for
+# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in free play that of the built-in project "Freies Spiel" and for
 # a project without one "Menu" of the built-in package "Standard" (the log names them when first shown). Its buttons and settings are widgets like those of every menu: --ui
 # clicks them by label, "next LABEL"/"prev LABEL" change a setting, "key down"/"key enter" choose with the keys,
 # "key esc" leads from a page back to the first; the log lists them ("UI: Volume = 70 %"):

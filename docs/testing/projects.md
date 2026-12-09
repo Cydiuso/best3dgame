@@ -47,7 +47,7 @@ workbench|bed, size, glow_color, model; `property T look wood_wall preset` also 
 as the button below the preview; item: look cap|helmet|hat|necklace|tunic|armor|gloves|trousers|plated_trousers|
 shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets, color, accent_color, surface
 cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
-chops 0|1, mine, light 0|1, from_trees 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
+chops 0|1, mine, light 0|1, from_trees 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
 gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
 none|scattered|under_trees|rocky|veins, density, model; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` = valley from
@@ -119,7 +119,11 @@ spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: 
 `give PLAYER_ID ITEM_ID COUNT`. Older things are taken over: a project that named the features gathering or crafting
 gets the templates the engine used to bring (English names), a scene with "gather.*" objects loads them with the
 template "look:KEY", a player's save state with item numbers becomes the items of the project that look like the
-standard items of then. Free play (a world without --match) keeps the standard items of the engine.
+standard items of then. Free play (a world without --match) has the items of the built-in project "Freies Spiel"
+(assets/projects/freiesspiel: 34 item templates, `translated 1`; `new-project F free` copies it). What a new player
+wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
+defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
+resources in the pouch.
 Model files: a gathering spot and an item can name a .glb of the project (`property Fels model golem.glb`, `property
 Steinaxt model golem.glb; property Steinaxt size 0.3`): the spot is drawn with it in its size (smaller while mined;
 what blocks stays what its look says), the item with it in the hand of every figure (+y along the handle, -z where

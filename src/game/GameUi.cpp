@@ -1074,7 +1074,7 @@ std::string Game::leaveMessage() const {
                                     : std::string();
 }
 
-// The screen rune that draws the menu: the one of the match (the project's, in free play "FreePlay"), otherwise
+// The screen rune that draws the menu: the one of the match (the project's, in free play that of "Freies Spiel"), otherwise
 // "Menu" of the built-in package "Standard" (a folder packages/Standard replaces it) - nobody is caught in a match
 ScreenGraph& Game::menuGraph() {
     if (screenGraph_.hasMenu()) return screenGraph_;
@@ -1086,11 +1086,11 @@ ScreenGraph& Game::menuGraph() {
     return standardMenu_;
 }
 
-// A world without a project has a screen rune too: "FreePlay" of the package "Standard" puts the parts of the built-in
-// HUD where they belong and draws the menu. (A world with a project gets its screen with the content of the server)
+// A world without a match has a screen rune too: that of the built-in project "Freies Spiel" puts the parts of the
+// built-in HUD where they belong and draws the menu. (A world of a match gets its screen with the content of the server)
 void Game::useFreePlayScreen() {
-    const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
-    if (const Rune* rune = standard.findRune("FreePlay")) screenGraph_.load(standard.screenStyle(*rune));
+    const Project free = Project::builtinFreePlay();
+    if (const Rune* rune = free.findRune(free.screenRune)) screenGraph_.load(free.screenStyle(*rune));
     else screenGraph_.clear();
 }
 

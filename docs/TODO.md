@@ -28,14 +28,13 @@ kind of game sits in C++, it is a missing building block.
 
 ## Next steps towards the generic engine (in this order)
 
-1. **Free play becomes a project.** Done: its screen is a rune ("FreePlay" of the package "Standard": the parts of
-   the built-in HUD drawn by nodes, the menu). Still in C++ and switched by `isMatch()` / `matchMode()` in about 70
-   places (Server.cpp 26, ServerChat.cpp 18, GameUi.cpp 9, Game.cpp 8, PlayerMovement.cpp 3, a few more): the
-   standard items (rules/Equipment.h), the NPC, chopping and firewood, respawn, flying and the debug switches, what a
-   server sends and saves. The way: a built-in project "Freies Spiel" whose templates are the standard items and
-   whose rune holds what free play does; then world mode 0 means "a world with that project" (old save files: read
-   mode 0 as that project) and the special cases go one by one - each needs a building block (a template, a node, a
-   setting) where free play does something a project cannot say yet. Go through the places file by file, not at once.
+1. **Free play becomes a project.** Done: the built-in project "Freies Spiel" (assets/projects/freiesspiel) holds
+   what free play is made of as far as a project can say it - its items are its templates (the engine has no table
+   of items any more; standardItems() is the catalog of that project), what a new player wears and carries is the
+   property "start" of the items (starterInventory reads the catalog: no special case for a match), its screen (HUD
+   and menu) is its rune "Screen". Still in C++ and switched by `isMatch()` / `matchMode()` (about 70 places:
+   Server.cpp 25, ServerChat.cpp 18, GameUi.cpp 9, Game.cpp 8, PlayerMovement.cpp 3, a few more) - see the list
+   below this one.
 2. **The built-in HUD as building blocks, further.** Done: "Draw a part of the built-in HUD" places a part (anchor,
    x, y, size), "Show a part ..." keeps one at its place; free play is drawn that way. Missing: a part is one block -
    its look (colors, how many slots, the shape of the map) is the engine's; "builtin 1" and the built-in path in

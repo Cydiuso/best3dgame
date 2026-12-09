@@ -1,8 +1,7 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
-# Written by tools/menu_rules.py, part of the built-in package "Standard". English; lang/de.txt beside the
-# runes says the texts in German.
-# The screen of free play (a world without a project): its HUD - the parts of the built-in one, drawn by
-# nodes - and its menu (Esc)
+# Written by tools/menu_rules.py. The screen of free play (the built-in project "Freies Spiel"): its HUD -
+# the parts of the built-in one, drawn by nodes - and its menu (Esc), made of the building blocks of the
+# package "Standard" (English; the language file of the package says the texts in German)
 rune 1 screen
 builtin 0
 comment 1 20 0 1350 360 6 "Menü (Esc): Farben und Grund, dann die Seite"
@@ -66,7 +65,7 @@ value 11 "anchor" 5
 value 11 "size" 1
 value 11 "color" "#B5AA96"
 flow 10 "out" 11
-node 12 flow.run_rune 1660 480 "Entry"
+node 12 flow.run_rune 1660 480 "@Standard/Entry"
 value 12 "Text" "Continue"
 value 12 "X" 0
 value 12 "Y" -82
@@ -77,7 +76,7 @@ value 12 "Color" "#2A2118"
 node 13 screen.close_menu 1660 670
 flow 12 "exit:Clicked" 13
 flow 11 "out" 12
-node 14 flow.run_rune 1930 480 "Entry"
+node 14 flow.run_rune 1930 480 "@Standard/Entry"
 value 14 "Text" "Character"
 value 14 "X" 0
 value 14 "Y" -42
@@ -89,7 +88,7 @@ node 15 screen.open_page 1930 670
 value 15 "page" 3
 flow 14 "exit:Clicked" 15
 flow 12 "out" 14
-node 16 flow.run_rune 2200 480 "Entry"
+node 16 flow.run_rune 2200 480 "@Standard/Entry"
 value 16 "Text" "Options"
 value 16 "X" 0
 value 16 "Y" -2
@@ -101,7 +100,7 @@ node 17 screen.show_menu_page 2200 670
 value 17 "page" 1
 flow 16 "exit:Clicked" 17
 flow 14 "out" 16
-node 18 flow.run_rune 2470 480 "Entry"
+node 18 flow.run_rune 2470 480 "@Standard/Entry"
 value 18 "Text" "Connection"
 value 18 "X" 0
 value 18 "Y" 38
@@ -113,7 +112,7 @@ node 19 screen.show_menu_page 2470 670
 value 19 "page" 3
 flow 18 "exit:Clicked" 19
 flow 16 "out" 18
-node 20 flow.run_rune 2740 480 "Entry"
+node 20 flow.run_rune 2740 480 "@Standard/Entry"
 value 20 "Text" "Debug panel"
 value 20 "X" 0
 value 20 "Y" 78
@@ -125,7 +124,7 @@ node 21 screen.open_page 2740 670
 value 21 "page" 4
 flow 20 "exit:Clicked" 21
 flow 18 "out" 20
-node 22 flow.run_rune 3010 480 "Entry"
+node 22 flow.run_rune 3010 480 "@Standard/Entry"
 value 22 "Text" "Leave"
 value 22 "X" 0
 value 22 "Y" 118
@@ -136,7 +135,7 @@ value 22 "Color" "#2A2118"
 node 23 screen.leave 3010 670
 flow 22 "exit:Clicked" 23
 flow 20 "out" 22
-node 24 flow.run_rune 3280 480 "Entry"
+node 24 flow.run_rune 3280 480 "@Standard/Entry"
 value 24 "Text" "Quit the game"
 value 24 "X" 0
 value 24 "Y" 158
@@ -178,14 +177,14 @@ value 30 "anchor" 5
 value 30 "size" 2.2
 value 30 "color" "#F2EBDD"
 flow 29 "out" 30
-node 31 flow.run_rune 1390 890 "DisplayOptions"
+node 31 flow.run_rune 1390 890 "@Standard/DisplayOptions"
 value 31 "X" 0
 value 31 "Y" -177
 value 31 "Width" 420
 value 31 "Anchor" 5
 value 31 "Extras" 2
 flow 30 "out" 31
-node 32 flow.run_rune 1660 890 "Entry"
+node 32 flow.run_rune 1660 890 "@Standard/Entry"
 value 32 "Text" "Graphics"
 value 32 "X" 0
 value 32 "Y" 138
@@ -197,7 +196,7 @@ node 33 screen.show_menu_page 1660 1080
 value 33 "page" 2
 flow 32 "exit:Clicked" 33
 flow 31 "out" 32
-node 34 flow.run_rune 1930 890 "Entry"
+node 34 flow.run_rune 1930 890 "@Standard/Entry"
 value 34 "Text" "Controls"
 value 34 "X" 0
 value 34 "Y" 178
@@ -209,7 +208,7 @@ node 35 screen.open_page 1930 1080
 value 35 "page" 5
 flow 34 "exit:Clicked" 35
 flow 32 "out" 34
-node 36 flow.run_rune 2200 890 "Entry"
+node 36 flow.run_rune 2200 890 "@Standard/Entry"
 value 36 "Text" "Back"
 value 36 "X" 0
 value 36 "Y" 218
@@ -252,13 +251,13 @@ value 42 "anchor" 5
 value 42 "size" 2.2
 value 42 "color" "#F2EBDD"
 flow 41 "out" 42
-node 43 flow.run_rune 1390 1300 "GraphicsOptions"
+node 43 flow.run_rune 1390 1300 "@Standard/GraphicsOptions"
 value 43 "X" 0
 value 43 "Y" -154
 value 43 "Width" 420
 value 43 "Anchor" 5
 flow 42 "out" 43
-node 44 flow.run_rune 1660 1300 "Entry"
+node 44 flow.run_rune 1660 1300 "@Standard/Entry"
 value 44 "Text" "Back"
 value 44 "X" 0
 value 44 "Y" 195
@@ -301,7 +300,7 @@ value 50 "anchor" 5
 value 50 "size" 2.2
 value 50 "color" "#F2EBDD"
 flow 49 "out" 50
-node 51 flow.run_rune 1390 1710 "Connection"
+node 51 flow.run_rune 1390 1710 "@Standard/Connection"
 value 51 "X" 0
 value 51 "Y" -56
 value 51 "Width" 420
@@ -309,7 +308,7 @@ value 51 "Anchor" 5
 value 51 "Color" "#F2EBDD"
 value 51 "Dim" "#B5AA96"
 flow 50 "out" 51
-node 52 flow.run_rune 1660 1710 "Entry"
+node 52 flow.run_rune 1660 1710 "@Standard/Entry"
 value 52 "Text" "Back"
 value 52 "X" 0
 value 52 "Y" 90

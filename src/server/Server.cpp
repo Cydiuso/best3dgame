@@ -265,8 +265,9 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.nonce = msg.nonce;
     c.state = spawn;
     c.credit = 4;
-    // A match: you start without equipment (docs/CONCEPT.md) – gather first, then craft
-    c.inventory = record ? record->inventory : matchMode() ? Inventory{} : starterInventory();
+    // What a new player wears and carries the items of the project say (their property "start": the defense starts
+    // with nothing – gather first, then craft –, free play with the equipment of "Freies Spiel")
+    c.inventory = record ? record->inventory : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;
     // The race belongs to the save state: whoever has been here before stays what they were

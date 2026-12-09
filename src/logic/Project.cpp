@@ -76,8 +76,15 @@ const unsigned char kTicTacToeMenu[] = {
 const unsigned char kStandardMenu[] = {
 #include "standard-menu.rune.inc"
 };
-const unsigned char kStandardFreePlay[] = {
-#include "standard-freeplay.rune.inc"
+// The project "Freies Spiel" (assets/projects/freiesspiel): what a world without a match is - its items, its screen
+const unsigned char kFreePlayProject_[] = {
+#include "freiesspiel-project.txt.inc"
+};
+const unsigned char kFreePlayTemplates[] = {
+#include "freiesspiel-templates.txt.inc"
+};
+const unsigned char kFreePlayScreen[] = {
+#include "freiesspiel-screen.rune.inc"
 };
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
@@ -617,6 +624,17 @@ std::span<const BaseTypeDef> baseTypes() {
              {"from_trees", trKey("From trees"), 0, 0, 1, "",
               trKey("Felling a tree and picking up its billets gives this item (the first such item of the project)"),
               PropertyKind::Flag},
+             {"start", trKey("At the start"), 0, 0, 3, "",
+              trKey("What a new player has of it: nothing, wearing it, at the front of the bag (the quick bar, keys 1 "
+                    "to 6) or in the bag"),
+              PropertyKind::Choice, false,
+              {{"none", trKey("Nothing##start")}, {"worn", trKey("Worn")}, {"quick", trKey("Quick bar")}, {"bag", trKey("Bag")}}},
+             {"pouch_place", trKey("Place in the pouch"), 0, 0, 6, "",
+              trKey("A resource: its place in the pouch from 1; 0 = behind those that name one, in the order of the items")},
+             {"translated", trKey("Translated"), 0, 0, 1, "",
+              trKey("Name and description are English texts that are shown in the language of the player where a "
+                    "language file knows them (the items of \"Freies Spiel\")"),
+              PropertyKind::Flag},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("A line below its name in the bag"), PropertyKind::Text},
              // (in the hand of the figure; the icon and what is worn stay the built-in look)
              {"model", trKey("Model"), 0, 0, 0, "",
@@ -876,10 +894,22 @@ Project Project::builtinTicTacToe() {
                         kTicTacToeProject);
 }
 
+// The project "Freies Spiel": no example but what the engine plays where no project was chosen (free play) - its
+// items are these templates (standardItems below), its screen this rune. Like an example it is only a project
+Project Project::builtinFreePlay() {
+    return parseExample(embedded(kFreePlayProject_, sizeof(kFreePlayProject_)), embedded(kFreePlayTemplates, sizeof(kFreePlayTemplates)),
+                        {{"Screen", embedded(kFreePlayScreen, sizeof(kFreePlayScreen))}}, kFreePlayProject);
+}
+
+// (declared in rules/Equipment.h: the rules ask for the items of free play, the project knows them)
+const ItemCatalog& standardItems() {
+    static const std::shared_ptr<const ItemCatalog> catalog = Project::itemCatalogOf(Project::builtinFreePlay().templates);
+    return *catalog;
+}
+
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
-// connection: what a project gets that draws none), "FreePlay" (the screen of a world without a project: the
-// built-in HUD and its menu) and the building blocks menus are made of ("Run a rune": "Entry", "DisplayOptions",
-// "GraphicsOptions", "Connection"). English with a German language file, like the engine
+// connection: what a project gets that draws none) and the building blocks menus are made of ("Run a rune":
+// "Entry", "DisplayOptions", "GraphicsOptions", "Connection"). English with a German language file, like the engine
 Project Project::builtinStandard() {
     Project p;
     p.name = std::string(kStandardPackage);
@@ -887,7 +917,6 @@ Project Project::builtinStandard() {
     p.assetsListed = true;
     std::string error;
     for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
-                                     {"FreePlay", embedded(kStandardFreePlay, sizeof(kStandardFreePlay))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},
@@ -951,6 +980,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kDefaultProject) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();
+    } else if (name == kFreePlayProject) {
+        note = "Project \"Freies Spiel\" (built-in)";
+        return builtinFreePlay();
     }
     note = std::format("ERROR: the project \"{}\" is missing ({}) - the match runs without rules", name, utf8Of(dir));
     return instead(trKey("The project of this world is missing - the match runs without rules."));
@@ -1584,6 +1616,9 @@ ItemDef Project::itemDefOf(const AssetTemplate& t) {
         def.light = t.value("light") != 0;
         def.resource = t.value("resource") != 0;
         def.fromTrees = t.value("from_trees") != 0;
+        def.start = (ItemStart)whole("start", 3);
+        def.pouchPlace = (uint8_t)whole("pouch_place", kPouchSlots);
+        def.translated = t.value("translated") != 0;
         if (isModelFileName(t.text("model"))) def.model = t.text("model");
         def.modelScale = std::clamp((float)t.value("size", 1), 0.2f, 10.0f);
         return def;
@@ -1609,6 +1644,9 @@ AssetTemplate Project::itemTemplate(const ItemDef& item, std::string_view name) 
     t.set("mine", item.mine);
     t.set("light", item.light ? 1 : 0);
     t.set("from_trees", item.fromTrees ? 1 : 0);
+    t.set("start", (double)item.start);
+    t.set("pouch_place", item.pouchPlace);
+    t.set("translated", item.translated ? 1 : 0);
     t.setText("description", item.description);
     return t;
 }

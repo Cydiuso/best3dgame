@@ -397,8 +397,10 @@ of the category *Menü*: *Menü schließen*, *Seite des Menüs zeigen*, *Seite d
 game on the screen shows no shadows), the connection is texts with `{world}`, `{port}`, `{internet}`, `{network}` and
 the node *Sitzung*. *Farben des Menüs* gives buttons and settings the colors of the game. Mouse, arrow keys and Enter,
 or the stick and A of a gamepad, choose an entry; Esc leads back to the first page. The engine itself has no menu:
-a project that draws none gets the menu of the built-in package **Standard**, a world without a project its screen
-"FreePlay" – both are runes like any other. The engine only brings pages a menu may open (the key bindings, the bag),
+a project that draws none gets the menu of the built-in package **Standard**, a world without a match the screen of
+the built-in project **Freies Spiel** – both are runes like any other. (*Freies Spiel* is what free play is made of:
+its items are templates of that project, and what a new player wears and carries is their property *Am Anfang*. In
+the editor, *Neues Projekt* can start from it.) The engine only brings pages a menu may open (the key bindings, the bag),
 shown in the colors of that menu. The lines at the top left show the performance in every game; time, weather and
 connection only in worlds without a project (a project shows what it wants: nodes *Uhrzeit und Wetter*, *Sitzung*).
 
@@ -419,8 +421,8 @@ built-in package `Standard` brings the menus and what they are made of – *Entr
 Texts of a screen rune get translated where the project or its package brings a language file (`lang/de.txt`, lines
 `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts
 of it (health and quick bar, map, resources, marks of the match), *Teil des eingebauten HUD zeichnen* puts one where
-the rune wants it (anchor, x, y, size) – the screen of a world without a project is such a rune too (*FreePlay* of the
-package *Standard*).
+the rune wants it (anchor, x, y, size) – the screen of a world without a project is such a rune too (*Screen* of the
+built-in project *Freies Spiel*).
 
 **Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
 scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as

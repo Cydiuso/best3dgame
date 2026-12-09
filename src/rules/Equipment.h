@@ -10,9 +10,10 @@
 
 // Equipment and bag of a player figure – shared by game and server.
 //
-// Which items there are is data: a match with a project has the items of its templates (base type "item",
-// logic/Project.h – name, where it is worn and how it looks, values, what a tool can do), free play and the menus the
-// standard items of the engine (standardItems). ItemCatalog below.
+// Which items there are is data: the items of the templates of a project (base type "item", logic/Project.h – name,
+// where it is worn and how it looks, values, what a tool can do, whether a new player starts with it). The engine
+// brings none itself: free play and the menus have those of the built-in project "Freies Spiel" (standardItems).
+// ItemCatalog below.
 //
 // An inventory is a fixed row of slots: first the 9 equipment slots, then the bag. Every slot holds an item ID (0 =
 // empty) and an amount (stackable items like wood, otherwise 1). The player can do exactly one thing: drag an item from
@@ -25,6 +26,10 @@ using ItemId = uint16_t; // 0 = empty
 enum class ItemKind : uint8_t { Head, Necklace, Chest, Hands, Legs, Feet, Ring, Tool, Material };
 
 enum class Rarity : uint8_t { Common, Uncommon, Rare, Epic };
+
+// What a new player has of an item (template property "start"): nothing, wearing it (in the slot of its kind), at the
+// front of the bag (the quick bar, keys 1..6) or in the bag
+enum class ItemStart : uint8_t { None, Worn, Quick, Bag };
 
 // Surface for the look on the figure (gloss, reflection)
 enum class ItemMaterial : uint8_t { Cloth, Leather, Metal };
@@ -64,7 +69,7 @@ struct ItemStats {
 
 struct ItemDef {
     ItemId       id = 0;
-    std::string  name;         // of the standard items English (core/Text.h translates), of a project as it names them
+    std::string  name;         // as its project names it (see translated)
     ItemKind     kind = ItemKind::Material;
     Rarity       rarity = Rarity::Common;
     // Custom model for the item held in the hand instead of the built-in one: .glb in the project's "models" folder
@@ -90,7 +95,11 @@ struct ItemDef {
     bool         resource = false;
     int8_t       pouch = -1;    // its place in the pouch, -1 = it lies in the bag
     bool         fromTrees = false; // felling trees and picking up their billets gives it (the first such item)
-    bool         translated = false; // a standard item: name and description are English texts the client translates
+    uint8_t      pouchPlace = 0;    // a resource: its place in the pouch from 1, 0 = behind those that name one
+    ItemStart    start = ItemStart::None; // what a new player has of it (starterInventory)
+    // Name and description are English texts shown in the language of the player where a language file knows them
+    // (core/Text.h) - the items of "Freies Spiel"; otherwise they are shown as written
+    bool         translated = false;
 };
 
 // Resources do not lie in the bag but in a separate pouch without a limit (shown at the bottom right).
@@ -109,7 +118,8 @@ struct ItemCatalog {
     ItemId         like(const ItemDef& other) const;
     void           finish(); // after filling `items`: their ids, the places in the pouch, what trees give
 };
-// The standard items of the engine: free play (worlds without a project) and the menus
+// The items of the built-in project "Freies Spiel" (logic/Project.cpp): what free play (worlds without a project)
+// and the menus have. Not items of the engine - a table of that project, read once
 const ItemCatalog& standardItems();
 // The catalog this thread computes with – every function below reads it. The server sets the one of its project when
 // it loads it, the game the one from the content of its server (Project::itemCatalogOf); nullptr = the standard items.
@@ -117,7 +127,8 @@ const ItemCatalog& standardItems();
 void               useItems(std::shared_ptr<const ItemCatalog> catalog);
 const ItemCatalog& items();
 
-// Standard items the engine refers to (free play: starter equipment, older save states)
+// Items of "Freies Spiel" by their place among its templates, as older save states of free play name them (the
+// repairs of WorldStore, the templates an older project of the defense gets) - never reorder those templates
 constexpr ItemId kItemAxe = 25;       // fells trees, also works as a weapon
 constexpr ItemId kItemWood = 26;
 constexpr ItemId kItemBattleAxe = 27; // pure weapon: more damage, but fells no trees
@@ -201,8 +212,8 @@ int fixCounts(Inventory& inv);
 int moveMaterialsToPouch(Inventory& inv);
 
 ItemStats totalStats(const Inventory& inv);
-// Starting equipment of new player figures in free play (standard items; a match with a project starts empty – its
-// rules give what there is)
+// Starting equipment of a new player figure: what the items of the project say (ItemDef::start) - a project whose
+// items say nothing starts empty and its rules give what there is
 Inventory starterInventory();
 
 std::string_view slotName(int equipSlot);

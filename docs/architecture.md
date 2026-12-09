@@ -269,8 +269,14 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
                the server the one of its project (Server::items_, set in loadProject and at the start of run – the
                server inside the game runs in its own thread), the game the one from the content of its server
-               (Game::items_), and without one – free play, the menus – the standard items of the engine
-               (standardItems). Save states name items by their names (WorldStore players: "items=", "pouch="); the
+               (Game::items_), and without one – free play, the menus – the items of the built-in project
+               "Freies Spiel" (standardItems = the catalog of Project::builtinFreePlay, assets/projects/
+               freiesspiel/templates.txt: the engine has no table of items any more). An item also says what a
+               new player has of it (ItemDef::start: worn, quick bar, bag - starterInventory reads the catalog,
+               so the defense starts empty and free play equipped without a special case), its place in the
+               pouch (pouchPlace) and whether its name and description are English texts to translate
+               (translated: those of "Freies Spiel" stand in assets/lang, tools/lang.py reads them from the
+               templates). Save states name items by their names (WorldStore players: "items=", "pouch="); the
                numbers of older ones are standard items and become the items of the project that look like them
                (ItemCatalog::like). Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to three
                ingredients, station = StructureDef::station of a structure nearby, empty = by hand; action Craft =
@@ -565,7 +571,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                players/ping, a text names "{world}", "{port}", "{internet}", "{network}" (what friends of a host
                enter) and "{address}"; "Time and weather" hour, clouds and wind. The engine has no menu in C++:
                the menu is always a screen rune (Game::menuGraph) – the project's, otherwise one of the built-in
-               package "Standard" (logic/Project.h: "FreePlay" in a world without a project, "Menu" for a project
+               project "Freies Spiel" in a world without a match and of the package "Standard" (logic/Project.h: "Menu" for a project
                whose screen rune has no event "Draw the menu"; nobody may be caught in a match). The engine only
                keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the
@@ -580,7 +586,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                match) or places them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the
                box around it to an anchor – anchor 0 leaves it where it is; the game then leaves that part out).
-               A world without a project has a screen rune as well: "FreePlay" of the package "Standard"
+               A world without a match has a screen rune as well: "Screen" of the built-in project "Freies Spiel"
                (Game::useFreePlayScreen) draws the three parts and the marks and the menu - pixel for pixel the
                built-in HUD, which only remains for a project without a screen rune or with "builtin 1". The
                screen (event "Draw the screen") is drawn at the scale of the HUD (kHudScale = 0.7 of that of the

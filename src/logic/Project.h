@@ -330,6 +330,10 @@ struct Project {
     // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the screen", a screen rune
     // with buttons and the mouse pointer, the board as a list variable of the rules
     static Project builtinTicTacToe();
+    // "Freies Spiel" (assets/projects/freiesspiel): what a world without a match plays - the items of free play as
+    // templates (rules/Equipment.h standardItems is their catalog; what a new player starts with is their property
+    // "start"), its screen (HUD and menu) as a rune. No example, but only a project all the same
+    static Project builtinFreePlay();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
     // built-in game, no map (the valley from the seed), free movement in first person. What a new project starts from
     static Project empty(std::string_view name);
@@ -393,6 +397,8 @@ inline constexpr std::string_view kRunesProject = "Runen";
 inline constexpr std::string_view kRaceProject = "Rennen";
 inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
+// Not an example: what a world without a match plays (free play) - its items and its screen (builtinFreePlay)
+inline constexpr std::string_view kFreePlayProject = "Freies Spiel";
 inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
                                                         kTicTacToeProject};
 constexpr bool isBuiltinProject(std::string_view name) {
