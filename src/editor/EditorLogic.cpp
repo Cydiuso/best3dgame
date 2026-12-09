@@ -990,7 +990,9 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             if (pick(tr("Rune"), node->param, runes, nullptr)) {
                 // other pins: what was connected or typed in for the old ones does not fit them
                 const uint32_t id = node->id;
-                std::erase_if(graph.links, [&](const LogicLink& l) { return !l.exec && (l.from == id || l.to == id); });
+                std::erase_if(graph.links, [&](const LogicLink& l) { // (the flows at its exits too; "Out" stays)
+                    return l.exec ? l.from == id && l.fromPin > 0 : l.from == id || l.to == id;
+                });
                 node->values.clear();
                 projectChanged(); // (fills in the start values of the new pins)
                 return;

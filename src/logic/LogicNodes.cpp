@@ -279,11 +279,16 @@ std::vector<NodeDef> buildCatalog() {
         flow("flow.run_rune", "Run a rune", "Flow", K::RunRune, {}, {},
              "Runs another rune of this kind as a building block: its inputs are set from the pins here, its flows "
              "\"This rune is run\" run, then its outputs can be read here. Choose the rune below; its pins are the "
-             "variables it marks as input or output. So a button with what it does, a page of a menu or a rule is "
+             "variables it marks as input or output, and one flow pin per exit it names (node \"Run an exit\"): "
+             "what is connected there runs when the rune reaches that exit. So a button with what it does, a page of a menu or a rule is "
              "built once and used with other values wherever it is needed."),
         flow("event.run", "This rune is run", "Events", K::RunEntry, {}, {},
              "Start of a flow for when another rune runs this one (node \"Run a rune\"). What it gets is in the "
              "variables marked as input, what it gives back in those marked as output."),
+        flow("flow.run_exit", "Run an exit", "Flow", K::RunExit, {{"name", "Name", T::Text}}, {},
+             "For a rune that others run as a building block: runs what the rune that runs this one has connected "
+             "at its flow pin with this name, then continues here. Every name becomes a flow pin of \"Run a rune\" - "
+             "so a building block says when something happens (a button was clicked) and each user says what."),
         action("flow.start_timer", "Start timer", "Flow", LogicFn::StartTimer,
                {{"name", "Name", T::Text}, {"seconds", "Seconds", T::Number, 10}, {"repeat", "Repeat", T::Bool}}, {},
                "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again)."),

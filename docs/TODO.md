@@ -17,9 +17,9 @@ kind of game sits in C++, it is a missing building block.
   free play get runes of the built-in package "Standard" (Game::menuGraph). Pages of the engine a menu opens (key
   bindings) are drawn in its colors.
 - A rune is made of runes: it uses them (Rune::uses) or runs them as building blocks with values ("Run a rune": the
-  pins are the variables the rune marks as input/output; text variables). Packages hold runes for several projects
+  pins are the variables the rune marks as input/output, text variables, and its exits as flow pins). Packages hold runes for several projects
   (folder "packages" beside "projects", built in: assets/packages/standard) - a package is no project. The menus of
-  the five examples are put together from the building blocks of "Standard" (26-43 nodes each instead of ~100).
+  the five examples are put together from the building blocks of "Standard" (33-55 nodes each instead of ~100).
 - Language files of a project (lang/CODE.txt) translate the texts of its screen rune; the package "Standard" is English
   with a German file.
 - "Show a part of the built-in HUD": a screen without the built-in HUD keeps single parts of it.
@@ -42,8 +42,10 @@ kind of game sits in C++, it is a missing building block.
    Game::drawHud still exist for projects without a screen rune (they should get a rune of the package like the
    menu, then ScreenStyle::builtin goes); the marks of a match (health of enemies and structures) and the side HUD
    are not placeable.
-3. **Building blocks with flows and more kinds of pins.** "Run a rune" passes numbers, truths and texts. Missing:
-   a flow as a pin (what a button does is a number in "Entry"), players/places/vectors as pins, lists.
+3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
+   hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing:
+   players/places/vectors as pins (a variable is a number, a truth or a text), lists, and values an exit gives its
+   flow (the index of a row that was clicked: today the block sets an output variable before it runs the exit).
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp): drawDeathScreen, drawCharacterChoice
    ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud + drawCrafting,
    drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page "Character" assume a
@@ -101,7 +103,7 @@ own, like plugins/extensions). A package is referenced, not copied; the server n
 merged graphs to the clients as before. Open: the editor cannot make or open a package yet (they are written as
 files or by a tool), there is no list of installed packages, no version, and a package holds only runes and language
 files (templates, images, models: later). Pins of "Run a rune" are numbers, truths and texts - no players, places or
-vectors yet, and a building block cannot be given a flow ("what the button does" is a number, see "Entry"). Names of
+vectors yet. Names of
 pins show as they are written (they go through tr() in the editor: a test run with --lang reports them as
 untranslated). Not wanted: code plugins (DLLs/scripts) – they break "the server is authoritative, the client
 predicts with the same rules", the two platforms and the phone; runes are the extension language.

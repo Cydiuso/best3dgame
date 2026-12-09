@@ -79,6 +79,9 @@ enum class NodeKind : uint8_t {
                     // are read - the pins are the variables the rune marks as input and output
     RunEntry,       // start of a flow in the rune that is run (LogicNode::param = its own path, set when the graphs
                     // are put together: Project::graphOf)
+    RunExit,        // in the rune that is run: runs what its caller connected at the flow pin with this name (the
+                    // name is the fixed value of the node, LogicNode::param = its own path as for RunEntry), then
+                    // continues. Every name is a flow output of "Run a rune" (LogicGraph::execOutputs)
 };
 // The node works on a variable of the graph (LogicNode::param names it)
 constexpr bool nodeUsesVariable(NodeKind kind) {
@@ -94,6 +97,8 @@ enum class LogicOp : uint8_t {
     JumpIfNot,      // register, target
     JumpIfNegative, // register, target
     Call,           // target (until Return)
+    CallAt,         // register that holds the target (an exit of a rune: RunExit; 0 = nothing connected)
+    Address,        // target -> register (what a later CallAt calls)
     Native,         // function of the game world (LogicFn)
     Move,
     Add, Sub, Mul, Div, Pow, Min, Max, Round, Floor, Ceil, Clamp,
@@ -297,9 +302,10 @@ constexpr bool nodeHasExecIn(NodeKind kind) {
     return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::RunEntry &&
            kind != NodeKind::Pure && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
 }
+// (a node "Run a rune" has more: the exits of its rune, LogicGraph::execOutputs)
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names
 std::span<const char* const> nodeExecOutputKeys(NodeKind kind); // the same in the file
 // Inputs of this node cannot be connected (filter of an event, name of a custom event)
 constexpr bool nodeInputsFixed(NodeKind kind) {
-    return kind == NodeKind::Event || kind == NodeKind::CustomEvent || kind == NodeKind::Trigger;
+    return kind == NodeKind::Event || kind == NodeKind::CustomEvent || kind == NodeKind::Trigger || kind == NodeKind::RunExit;
 }

@@ -83,7 +83,7 @@ struct NodeLayout {
     const NodeDef*               def = nullptr;
     std::vector<PinDef>          in, out;
     std::vector<std::string>     inLabel; // name, for unconnected inputs with the fixed value
-    std::span<const char* const> execOut;
+    std::vector<std::string>     execOut; // names of the flow outputs (LogicGraph::execOutputs)
     int                          execIn = 0;
     std::string                  title;
     float                        w = kNodeMinW, h = 0;
@@ -104,7 +104,7 @@ inline NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
     l.in = graph.inputs(node);
     l.out = graph.outputs(node);
     l.execIn = nodeHasExecIn(l.def->kind) ? 1 : 0;
-    l.execOut = nodeExecOutputs(l.def->kind);
+    l.execOut = graph.execOutputs(node);
     l.title = tr(l.def->name);
     if (!node.param.empty()) l.title += ": " + node.param;
     const bool filter = l.def->kind == NodeKind::Event;

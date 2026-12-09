@@ -223,7 +223,7 @@ bool Editor::runSuggestScript(const std::vector<std::string>& w) {
         if (!def) return true;
         LogicPin pin{id, 0, false, true};
         bool     found = false;
-        const std::span<const char* const> execKeys = nodeExecOutputKeys(def->kind);
+        const std::vector<std::string> execKeys = graph.execOutputKeys(*node);
         for (size_t i = 0; i < execKeys.size() && !found; ++i)
             if (w[2] == execKeys[i]) pin = {id, (uint8_t)i, true, true}, found = true;
         if (!found && w[2] == "in" && nodeHasExecIn(def->kind)) pin = {id, 0, true, false}, found = true;

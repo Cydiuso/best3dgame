@@ -1,8 +1,8 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py, a building block of the built-in package "Standard": another screen rune runs
 # it with the node "Run a rune" - its variables marked "in" are the pins there.
-# A button of a menu and what it does: Action 1 = close the menu, 2 = leave the match, 3 = quit, 4 = show the
-# page "Page" of the menu, 5 = open the page "Page" of the engine (3 character, 4 debug panel, 5 key bindings)
+# A button of a menu. What a click does is not said here: the rune that runs this one connects it at the
+# flow pin "Clicked" (the node "Run an exit" below)
 rune 1 screen
 builtin 1
 variable "Text" text "" in
@@ -12,9 +12,7 @@ variable "Width" number 240 in
 variable "Height" number 36 in
 variable "Anchor" number 5 in
 variable "Color" text "#2A2118" in
-variable "Action" number 1 in
-variable "Page" number 0 in
-comment 1 20 20 1370 1320 3 "A button of the menu and what it does (Action: 1 continue, 2 leave, 3 quit, 4 page of the menu, 5 page of the game)"
+comment 1 20 20 1100 480 3 "A button of the menu; a click runs what is connected at the flow pin \"Clicked\" of the node that runs this rune"
 node 1 event.run 40 60
 node 2 screen.button 310 60
 value 2 "size" 1
@@ -36,52 +34,6 @@ node 10 flow.branch 580 60
 data 2 "pressed" 10 "condition"
 flow 1 "out" 2
 flow 2 "out" 10
-node 11 compare.equal 850 180
-value 11 "b" 1
-node 12 variable.get 580 180 "Action"
-data 12 "value" 11 "a"
-node 13 flow.branch 850 60
-data 11 "result" 13 "condition"
-flow 10 "true" 13
-node 14 screen.close_menu 1120 60
-flow 13 "true" 14
-node 15 compare.equal 850 420
-value 15 "b" 2
-node 16 variable.get 580 420 "Action"
-data 16 "value" 15 "a"
-node 17 flow.branch 850 300
-data 15 "result" 17 "condition"
-flow 13 "false" 17
-node 18 screen.leave 1120 300
-flow 17 "true" 18
-node 19 compare.equal 850 660
-value 19 "b" 3
-node 20 variable.get 580 660 "Action"
-data 20 "value" 19 "a"
-node 21 flow.branch 850 540
-data 19 "result" 21 "condition"
-flow 17 "false" 21
-node 22 screen.quit 1120 540
-flow 21 "true" 22
-node 23 compare.equal 850 900
-value 23 "b" 4
-node 24 variable.get 580 900 "Action"
-data 24 "value" 23 "a"
-node 25 flow.branch 850 780
-data 23 "result" 25 "condition"
-flow 21 "false" 25
-node 26 screen.show_menu_page 1120 780
-node 27 variable.get 1120 900 "Page"
-data 27 "value" 26 "page"
-flow 25 "true" 26
-node 28 compare.equal 850 1140
-value 28 "b" 5
-node 29 variable.get 580 1140 "Action"
-data 29 "value" 28 "a"
-node 30 flow.branch 850 1020
-data 28 "result" 30 "condition"
-flow 25 "false" 30
-node 31 screen.open_page 1120 1020
-node 32 variable.get 1120 1140 "Page"
-data 32 "value" 31 "page"
-flow 30 "true" 31
+node 11 flow.run_exit 850 60
+value 11 "name" "Clicked"
+flow 10 "true" 11

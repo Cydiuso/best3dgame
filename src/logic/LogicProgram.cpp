@@ -94,6 +94,13 @@ private:
         return (double)(p_.texts.size() - 1);
     }
 
+    // Register that holds where the exit NAME of a rune leads at the moment (LogicOp::CallAt; 0 = nowhere)
+    uint16_t exitRegister(const std::string& path, const std::string& name) {
+        auto [it, added] = exits_.try_emplace({path, name}, (uint16_t)0);
+        if (added) it->second = newRegister(0);
+        return it->second;
+    }
+
     // Variables occupy the first registers (LogicVm recognizes from this that a variable was set)
     void allocateVariables() {
         for (const LogicVariable& v : g_.variables) {
@@ -128,7 +135,7 @@ private:
             info.out = g_.outputs(node);
             info.inFrom.assign(info.in.size(), -1);
             info.inReg.assign(info.in.size(), 0);
-            info.execOut.assign(nodeExecOutputs(info.def->kind).size(), -1);
+            info.execOut.assign(g_.execOutputs(node).size(), -1);
             const NodeKind kind = info.def->kind;
             const bool usesVariable = nodeUsesVariable(kind);
             const bool entryNode = kind == NodeKind::GetEntry || kind == NodeKind::SetEntry;
@@ -266,9 +273,9 @@ private:
         p_.origin[p_.code.size() - 1 - ops.size()] = current_;
     }
     // Instruction whose last operand is the address of a node (filled in at the end); -1 = address 0 (Return)
-    void emitTo(LogicOp op, std::vector<uint32_t> ops, int target) {
+    void emitTo(LogicOp op, std::vector<uint32_t> ops, int target, uint16_t dst = 0) {
         ops.push_back(0);
-        emit(op, 0, ops);
+        emit(op, dst, ops);
         if (target < 0) return;
         fixups_.push_back({p_.code.size() - 1, target});
         pending_.push_back(target);
@@ -330,6 +337,10 @@ private:
         switch (info.def->kind) {
         case NodeKind::CustomEvent:
         case NodeKind::RunEntry: proceed(next[0]); break;
+        case NodeKind::RunExit: // what the caller connected at this exit (nothing: address 0, which returns at once)
+            emit(LogicOp::CallAt, 0, {exitRegister(info.node->param, info.node->values.empty() ? std::string() : info.node->values[0].text)});
+            proceed(next[0]);
+            break;
         case NodeKind::RunRune: { // inputs into the variables of the rune, its flows, its outputs into the pins
             emitPureInputs(info);
             const std::string& path = info.node->param;
@@ -337,12 +348,25 @@ private:
             auto pinVariable = [&](const PinDef& pin) { return p_.variable(path + ":" + pin.key); };
             for (size_t i = 0; i < info.in.size(); ++i)
                 if (const LogicProgram::Variable* var = pinVariable(info.in[i])) emit(LogicOp::Move, var->reg, {info.inReg[i]});
+            // Its exits lead to what is connected here while it runs. What they led to before is kept and put back:
+            // the flow at an exit may run the same rune again (a button whose click draws another button)
+            const std::vector<std::string> exits = runeExits(g_, path);
+            std::vector<uint16_t> kept;
+            for (size_t e = 0; e < exits.size(); ++e) {
+                const uint16_t reg = exitRegister(path, exits[e]);
+                kept.push_back(newRegister());
+                emit(LogicOp::Move, kept.back(), {reg});
+                const int target = e + 1 < next.size() ? next[e + 1] : -1;
+                if (target < 0) emit(LogicOp::Move, reg, {constant(0)});
+                else emitTo(LogicOp::Address, {}, target, reg);
+            }
             for (size_t i = 0; i < infos_.size(); ++i) {
                 const Info& other = infos_[i];
                 if (other.def->kind != NodeKind::RunEntry || other.node->param != path) continue;
                 emitTo(LogicOp::Call, {}, (int)i);
                 p_.originAlso[p_.code.size() - 2] = other.node->id; // (the call: header and its target)
             }
+            for (size_t e = 0; e < exits.size(); ++e) emit(LogicOp::Move, exitRegister(path, exits[e]), {kept[e]});
             for (size_t i = 0; i < info.out.size(); ++i)
                 if (const LogicProgram::Variable* var = pinVariable(info.out[i])) emit(LogicOp::Move, info.outReg[i], {var->reg});
             proceed(next[0]);
@@ -433,6 +457,8 @@ private:
             const Info info = infos_[i]; // copy of the small details; emitExec only changes label of other nodes
             if (info.def->kind == NodeKind::CustomEvent && (info.node->values.empty() || info.node->values[0].text.empty()))
                 error(info, trKey("The custom event has no name"));
+            if (info.def->kind == NodeKind::RunExit && (info.node->values.empty() || info.node->values[0].text.empty()))
+                error(info, trKey("The exit has no name"));
             if (info.def->kind != NodeKind::Event) continue;
             LogicProgram::Entry entry{.event = (uint8_t)info.def->code, .pc = (uint32_t)p_.code.size(), .node = info.node->id};
             current_ = 0; // (the filters belong to no node: the event counts as run once they are passed, bodyPc)
@@ -469,6 +495,7 @@ private:
     std::vector<Info>       infos_;
     std::map<uint32_t, int> byId_;
     std::map<double, uint16_t> constants_;
+    std::map<std::pair<std::string, std::string>, uint16_t> exits_;
     std::vector<std::pair<size_t, int>> fixups_;
     std::vector<int>        pending_;
     uint32_t                current_ = 0; // node whose instructions are being emitted (LogicProgram::origin)
@@ -555,11 +582,14 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             if (r[a[0]] < 0) pc = a[1];
             break;
         case LogicOp::Call:
+        case LogicOp::CallAt: // (the target stands in a register: an exit of a rune)
             if (sp == (int)std::size(stack)) return false; // nested too deeply
             stack[sp++] = pc;
-            pc = a[0];
+            pc = op == LogicOp::Call ? a[0] : (uint32_t)r[a[0]];
+            if (pc >= program_.code.size()) pc = 0; // (never the case: only Address writes such a register)
             if (watched_) chain_.push_back(0);
             break;
+        case LogicOp::Address: r[dst] = a[0]; break;
         case LogicOp::Entry: { // first, count, index (from 1)
             const double index = r[a[2]];
             r[dst] = index >= 1 && index < a[1] + 1.0 ? r[a[0] + (uint32_t)index - 1] : 0.0;

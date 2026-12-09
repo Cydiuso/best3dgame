@@ -173,7 +173,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (node "Run a rune", NodeKind::RunRune, LogicNode::param = the path): the pins of that node are the
                variables the rune marks as input or output (LogicVariable::pin, file "in"/"out"; a variable can be
                a text now - a text, a color, the name of an image: the number of its text in the program, as a
-               text pin has it), the flows "This rune is run" (NodeKind::RunEntry) of that rune run. Both become
+               text pin has it), the flows "This rune is run" (NodeKind::RunEntry) of that rune run. A building
+               block also hands flows back: each name of its nodes "Run an exit" (NodeKind::RunExit) is a flow
+               output of the node that runs it (LogicGraph::execOutputs, file key "exit:NAME") - what a button
+               does is the flow at the pin "Clicked" of "Entry". The compiler keeps a register per exit with the
+               address of what is connected (LogicOp::Address before the entries are called, the value before
+               is put back afterwards, so the flow at an exit may run the same rune again) and the exit calls
+               it (LogicOp::CallAt; nothing connected = address 0, which returns). Both become
                one program: Project::graphOf merges the graphs (LogicGraph::merge: node numbers of the parts
                behind its own), names the entries after their rune and makes the pins of a rune its own
                variables "RUNE:NAME" (LogicVariable::owner - two building blocks may both have an input "x");
@@ -181,14 +187,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                out (LogicProgram.cpp) - no cost beyond that, the same on server, client and in the editor
                (compileRune, playStyles and screenStyle take the merged graph; the content carries it). While a
                graph is edited it knows the other runes as LogicGraph::parts (Project::refreshParts after loading
-               and after every change); lines of a rune file that name pins of a rune read later wait in
+               and after every change; LogicGraph::setParts keeps links and fixed values at the pins of the same
+               name when a rune gets or loses a pin or an exit); lines of a rune file that name pins of a rune read later wait in
                LogicGraph::pending. Packages: collections of runes a project builds with (Project::packages,
                project.txt "use NAME", editor: project page "Packages"; their runes are loaded with the project
                as packageRunes, path "@NAME/PATH", and never saved with it). A package is no project and a project
                never uses another project: a package has its own place (packagesDir(): the folder "packages"
                beside the projects, NAME/runes and NAME/lang) or is built in - "Standard"
                (assets/packages/standard, Project::builtinStandard): the plain menu, the menu of free play and
-               the building blocks all menus are made of ("Entry" = a button and what it does, "DisplayOptions",
+               the building blocks all menus are made of ("Entry" = a button with the exit "Clicked", "DisplayOptions",
                "GraphicsOptions", "Connection").
                Language files of a project (folder "lang", CODE.txt with lines "English" = "Translation";
                Project::languages, those of the packages behind its own) say what the texts of its screen rune

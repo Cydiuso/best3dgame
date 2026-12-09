@@ -29,14 +29,17 @@ LINE = 16            # height of a line of text of the size 1 in units of the in
 STEP = 34            # from one row of settings to the next (a row is 30 high)
 PACKAGE = "@Standard/"  # the building blocks of the menus are runes of the built-in package "Standard"
 
-# What a button does: the pins "Action" and "Page" of the building block "Entry" (see standard_parts)
-CONTINUE, LEAVE, QUIT = (1, 0), (2, 0), (3, 0)
-CHARACTER, DEBUG, CONTROLS = (5, 3), (5, 4), (5, 5)  # a page the engine brings ("Open a page of the game")
+# What a button does: the node that hangs at the flow pin "Clicked" of the building block "Entry" (see
+# standard_parts), and its page
+CONTINUE, LEAVE, QUIT = ("screen.close_menu", None), ("screen.leave", None), ("screen.quit", None)
+# ... a page the engine brings ("Open a page of the game")
+CHARACTER, DEBUG, CONTROLS = ("screen.open_page", 3), ("screen.open_page", 4), ("screen.open_page", 5)
+DROP = 190  # units on the canvas from a node "Run a rune: Entry" down to what its click does
 
 
 def page(number):
     """A button that shows this page of the menu (0 = the first)."""
-    return (4, number)
+    return ("screen.show_menu_page", number)
 
 
 # The settings of the program by what they are for (keys of the node "Draw a setting")
@@ -211,9 +214,11 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                     bx, by = round(ax + (index - (count - 1) / 2) * (width + gap)), down(total - height, height)
                 else:
                     bx, by = ax, down(t, height)
-                action, shows = row[2]
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "Entry", Text=row[1], X=bx, Y=by,
-                             Width=width, Height=height, Anchor=p_anchor, Color=button, Action=action, Page=shows)
+                             Width=width, Height=height, Anchor=p_anchor, Color=button)
+                what, shows = row[2]  # what the click does: a node at the flow pin "Clicked" of the building block
+                does = node(what, at_x, block_y + DROP, **({} if shows is None else {"page": shows}))
+                flow(drawn, does, "exit:Clicked")
             elif kind == "display":
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "DisplayOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor, Extras=row[1])
@@ -230,8 +235,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 t += h
         flow(branch, first, "true")
         frame(f"Menü, Seite {number}: {title or 'Einträge'}", x - 20, block_y - 40, max(at_x - x, 6 * COL) + 40,
-              2 * ROW + 20, frame_color)
-        block_y += 2 * ROW + 100
+              DROP + ROW + 20, frame_color)
+        block_y += DROP + ROW + 100
     hang(event, "out", starts, x + COL)
     return block_y
 
@@ -265,10 +270,9 @@ PART = ("# best3dgame rune (screen; edit it in the editor: asset browser, tab Ru
 
 def standard_parts():
     """The building blocks of a menu: runes that are run with values instead of being copied."""
-    # --- Entry: a button of the menu and what it does
+    # --- Entry: a button of the menu. What a click does is said by whoever runs it: the flow at its pin "Clicked"
     for name, kind, start in [("Text", "text", ""), ("X", "number", 0), ("Y", "number", 0), ("Width", "number", 240),
-                              ("Height", "number", 36), ("Anchor", "number", 5), ("Color", "text", "#2A2118"),
-                              ("Action", "number", 1), ("Page", "number", 0)]:
+                              ("Height", "number", 36), ("Anchor", "number", 5), ("Color", "text", "#2A2118")]:
         pin(name, kind, start)
     run = node("event.run", 40, 60)
     button = node("screen.button", 40 + COL, 60, size=1)
@@ -278,27 +282,12 @@ def standard_parts():
     clicked = node("flow.branch", 40 + 2 * COL, 60)
     data(button, "pressed", clicked, "condition")
     flow(flow(run, button), clicked)
-    # Action: 1 close the menu, 2 leave the match, 3 quit, 4 show the page "Page" of the menu, 5 open that page of
-    # the engine
-    source, out = clicked, "true"
-    for index, (number, what) in enumerate([(1, "screen.close_menu"), (2, "screen.leave"), (3, "screen.quit"),
-                                            (4, "screen.show_menu_page"), (5, "screen.open_page")]):
-        at_y = 60 + index * 2 * ROW
-        is_it = node("compare.equal", 40 + 3 * COL, at_y + ROW, b=number)
-        data(get("Action", 40 + 2 * COL, at_y + ROW), "value", is_it, "a")
-        which = node("flow.branch", 40 + 3 * COL, at_y)
-        data(is_it, "result", which, "condition")
-        flow(source, which, out)
-        does = node(what, 40 + 4 * COL, at_y)
-        if number >= 4:
-            data(get("Page", 40 + 4 * COL, at_y + ROW), "value", does, "page")
-        flow(which, does, "true")
-        source, out = which, "false"
-    frame("A button of the menu and what it does (Action: 1 continue, 2 leave, 3 quit, 4 page of the menu, 5 page of "
-          "the game)", 20, 20, 5 * COL + 20, 11 * ROW, 3)
-    write("standard", "Entry", PART + "# A button of a menu and what it does: Action 1 = close the menu, 2 = leave the match, "
-          "3 = quit, 4 = show the\n# page \"Page\" of the menu, 5 = open the page \"Page\" of the engine (3 character, 4 debug "
-          "panel, 5 key bindings)\nrune 1 screen\nbuiltin 1\n")
+    flow(clicked, node("flow.run_exit", 40 + 3 * COL, 60, name="Clicked"), "true")
+    frame("A button of the menu; a click runs what is connected at the flow pin \"Clicked\" of the node that runs "
+          "this rune", 20, 20, 4 * COL + 20, 4 * ROW, 3)
+    write("standard", "Entry", PART + "# A button of a menu. What a click does is not said here: the rune that runs "
+          "this one connects it at the\n# flow pin \"Clicked\" (the node \"Run an exit\" below)\n"
+          "rune 1 screen\nbuiltin 1\n")
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):

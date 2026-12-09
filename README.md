@@ -406,10 +406,13 @@ connection only in worlds without a project (a project shows what it wants: node
 *Benutzt die Runen*) – their events run with it and variables of the same name are shared; every included project has
 its menu in a rune *Menu* that its screen rune uses. Or it *runs* them as building blocks with values (node *Rune
 ausführen*): the pins of the node are the variables that rune marks as *Eingang* or *Ausgang* (a variable can be a
-number, a truth or a text – a text, a color, an image), and its flows *Diese Rune wird ausgeführt* run. **Packages**
+number, a truth or a text – a text, a color, an image), and its flows *Diese Rune wird ausgeführt* run. A building
+block can also hand a flow back: every name of its nodes *Ausgang ausführen* becomes a flow pin of the node that runs
+it, and what you connect there runs when the block reaches that exit (a button says *when* it is clicked, you say
+*what* happens). **Packages**
 are collections of such runes for several projects (project page: *Pakete*; their runes appear as `@NAME/PATH`). A
 package is not a project: it lies in the folder `packages` beside `projects` (`packages/NAME/runes`, `.../lang`). The
-built-in package `Standard` brings the menus and what they are made of – *Entry* (a button and what it does),
+built-in package `Standard` brings the menus and what they are made of – *Entry* (a button; what a click does you connect at its flow pin *Clicked*),
 *DisplayOptions*, *GraphicsOptions*, *Connection*; the menus of the included projects are put together from these.
 Texts of a screen rune get translated where the project or its package brings a language file (`lang/de.txt`, lines
 `"English" = "Deutsch"`). *Teil des eingebauten HUD zeigen* lets a screen without the built-in HUD keep single parts

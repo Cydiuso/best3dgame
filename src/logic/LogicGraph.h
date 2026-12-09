@@ -24,7 +24,7 @@ struct LogicNode {
     std::vector<PinValue> values;   // per input (index as in LogicGraph::inputs)
 };
 
-// Link from an output to an input. exec: control flow (fromPin = index into nodeExecOutputs, toPin = 0), otherwise data
+// Link from an output to an input. exec: control flow (fromPin = index into LogicGraph::execOutputs, toPin = 0), otherwise data
 // (indices into outputs() or inputs())
 struct LogicLink {
     uint32_t from = 0, to = 0;
@@ -71,12 +71,18 @@ struct LogicComment {
 };
 inline constexpr float kCommentHeadH = 26, kCommentMinW = 120, kCommentMinH = 60; // units
 
-// What a rune looks like to a rune that runs it (node "Run a rune"): its path and the variables it marks as pins,
-// inputs first. The project fills this in for every graph (Project::refreshParts) - it is not part of the file
+// What a rune looks like to a rune that runs it (node "Run a rune"): its path, the variables it marks as pins
+// (inputs first) and its exits (the names of its nodes "Run an exit": flow pins of the caller). The project fills
+// this in for every graph (Project::refreshParts) - it is not part of the file
 struct RunePart {
     std::string                path;
     std::vector<LogicVariable> inputs, outputs;
+    std::vector<std::string>   exits;
 };
+// The exits of a graph: the names of its nodes "Run an exit" in the order they stand in it, each once. path: only
+// those of this rune (the graph a rune runs with holds several), empty = all
+std::vector<std::string> runeExits(const struct LogicGraph& graph, std::string_view path = {});
+inline constexpr std::string_view kExitKey = "exit:"; // a flow pin of an exit in the file: "exit:NAME"
 struct LogicGraph {
     std::vector<LogicNode>     nodes;
     std::vector<LogicLink>     links;
@@ -91,6 +97,9 @@ struct LogicGraph {
     // node "Run a rune"). resolveParts() takes them over once the project has told the graph its parts
     std::vector<std::vector<std::string>> pending;
     void                       resolveParts();
+    // The parts as they are now. Links and fixed values at the nodes "Run a rune" follow their pins by name (they
+    // are kept by number: a rune that got a pin in front of the others must not shift them)
+    void                       setParts(std::vector<RunePart> next);
 
     LogicNode*           find(uint32_t id);
     const LogicNode*     find(uint32_t id) const;
@@ -102,6 +111,10 @@ struct LogicGraph {
     // Data pins of a node (variable nodes: by the type of their variable)
     std::vector<PinDef> inputs(const LogicNode& node) const;
     std::vector<PinDef> outputs(const LogicNode& node) const;
+    // Flow outputs of a node: those of its kind (nodeExecOutputs), at "Run a rune" then the exits of its rune.
+    // Names as displayed (an exit: as its rune names it) and the same for the file
+    std::vector<std::string> execOutputs(const LogicNode& node) const;
+    std::vector<std::string> execOutputKeys(const LogicNode& node) const;
 
     // New node with the default values of its kind; returns its number (0: unknown kind)
     uint32_t add(std::string_view type, float x, float y, std::string_view param = {});

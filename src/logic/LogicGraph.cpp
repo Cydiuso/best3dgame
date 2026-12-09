@@ -63,11 +63,21 @@ std::vector<PinDef> partPins(const LogicGraph& graph, std::string_view path, Log
 }
 } // namespace
 
+std::vector<std::string> runeExits(const LogicGraph& graph, std::string_view path) {
+    std::vector<std::string> exits;
+    for (const LogicNode& node : graph.nodes) {
+        if (node.type != "flow.run_exit" || node.values.empty() || node.values[0].text.empty()) continue;
+        if (!path.empty() && node.param != path) continue;
+        if (std::ranges::find(exits, node.values[0].text) == exits.end()) exits.push_back(node.values[0].text);
+    }
+    return exits;
+}
+
 bool LogicGraph::canRun(std::string_view path) const {
     if (path.empty()) return false;
     if (part(path)) return true;
     for (const LogicNode& node : nodes)
-        if (node.type == "event.run" && node.param == path) return true;
+        if ((node.type == "event.run" || node.type == "flow.run_exit") && node.param == path) return true;
     return std::ranges::any_of(variables, [&](const LogicVariable& v) { return v.owner == path; });
 }
 
@@ -80,6 +90,72 @@ void LogicGraph::resolveParts() {
     }
     std::string error;
     for (const std::vector<std::string>& words : std::exchange(pending, {})) parseLine(words, error);
+}
+
+void LogicGraph::setParts(std::vector<RunePart> next) {
+    // The pins of every node "Run a rune" as they were, by name
+    struct Before {
+        uint32_t                 id;
+        std::vector<std::string> in, out, exec;
+        std::vector<PinValue>    values;
+    };
+    auto keys = [](const std::vector<PinDef>& pins) {
+        std::vector<std::string> names;
+        for (const PinDef& pin : pins) names.emplace_back(pin.key);
+        return names;
+    };
+    std::vector<Before> before;
+    for (const LogicNode& node : nodes)
+        if (node.type == "flow.run_rune" && part(node.param))
+            before.push_back({node.id, keys(inputs(node)), keys(outputs(node)), execOutputKeys(node), node.values});
+    parts = std::move(next);
+    for (const Before& was : before) {
+        LogicNode* node = find(was.id);
+        const std::vector<PinDef> in = inputs(*node), out = outputs(*node);
+        const std::vector<std::string> inNow = keys(in), outNow = keys(out), execNow = execOutputKeys(*node);
+        if (inNow == was.in && outNow == was.out && execNow == was.exec) continue;
+        auto moved = [](const std::vector<std::string>& from, const std::vector<std::string>& to, uint8_t& pin) {
+            if (pin >= from.size()) return false;
+            const auto it = std::ranges::find(to, from[pin]);
+            if (it == to.end()) return false;
+            pin = (uint8_t)(it - to.begin());
+            return true;
+        };
+        std::erase_if(links, [&](LogicLink& l) { // (a pin that is gone takes its link with it)
+            if (l.from == was.id) return !moved(l.exec ? was.exec : was.out, l.exec ? execNow : outNow, l.fromPin);
+            if (l.to == was.id && !l.exec) return !moved(was.in, inNow, l.toPin);
+            return false;
+        });
+        node->values.clear();
+        for (size_t i = 0; i < in.size(); ++i) {
+            const auto it = std::ranges::find(was.in, inNow[i]);
+            const size_t old = (size_t)(it - was.in.begin());
+            node->values.push_back(it != was.in.end() && old < was.values.size() ? was.values[old] : PinValue{in[i].value, in[i].text});
+        }
+    }
+    resolveParts();
+}
+
+std::vector<std::string> LogicGraph::execOutputs(const LogicNode& node) const {
+    const NodeDef* def = findNodeDef(node.type);
+    if (!def) return {};
+    const auto fixed = nodeExecOutputs(def->kind);
+    std::vector<std::string> names(fixed.begin(), fixed.end());
+    if (def->kind != NodeKind::RunRune) return names;
+    const RunePart* p = part(node.param);
+    for (const std::string& exit : p ? p->exits : runeExits(*this, node.param)) names.push_back(exit);
+    return names;
+}
+
+std::vector<std::string> LogicGraph::execOutputKeys(const LogicNode& node) const {
+    const NodeDef* def = findNodeDef(node.type);
+    if (!def) return {};
+    const auto fixed = nodeExecOutputKeys(def->kind);
+    std::vector<std::string> keys(fixed.begin(), fixed.end());
+    if (def->kind != NodeKind::RunRune) return keys;
+    const RunePart* p = part(node.param);
+    for (const std::string& exit : p ? p->exits : runeExits(*this, node.param)) keys.push_back(std::string(kExitKey) + exit);
+    return keys;
 }
 
 std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
@@ -150,7 +226,7 @@ std::string LogicGraph::connect(const LogicLink& link) {
     const NodeDef *fromDef = findNodeDef(from->type), *toDef = findNodeDef(to->type);
     if (!fromDef || !toDef) return trKey("Unknown node kind");
     if (link.exec) {
-        if (link.fromPin >= nodeExecOutputs(fromDef->kind).size() || !nodeHasExecIn(toDef->kind))
+        if (link.fromPin >= execOutputs(*from).size() || !nodeHasExecIn(toDef->kind))
             return trKey("There is no flow pin here");
         disconnectOutput(link.from, link.fromPin, true); // an exec output leads to exactly one place
     } else {
@@ -294,7 +370,7 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
         const NodeDef* def = from ? findNodeDef(from->type) : nullptr;
         if (!def || !to) continue;
         if (l.exec) {
-            const auto outs = nodeExecOutputKeys(def->kind);
+            const std::vector<std::string> outs = execOutputKeys(*from);
             if (l.fromPin < outs.size()) out += std::format("flow {} {} {}\n", l.from, quoteText(outs[l.fromPin]), l.to);
         } else {
             const std::vector<PinDef> outs = outputs(*from), ins = inputs(*to);
@@ -375,10 +451,12 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         if (!from || !to) return error = std::format("{}: node missing", w[0]), false;
         if (!exec && ((from->type == "flow.run_rune" && !canRun(from->param)) || (to->type == "flow.run_rune" && !canRun(to->param))))
             return pending.push_back(w), true; // (see pending)
+        if (exec && from->type == "flow.run_rune" && w[2].starts_with(kExitKey) && !canRun(from->param))
+            return pending.push_back(w), true;
         LogicLink link{.from = from->id, .to = to->id, .exec = exec};
         if (exec) {
-            const auto outs = nodeExecOutputKeys(findNodeDef(from->type)->kind);
-            const auto it = std::find_if(outs.begin(), outs.end(), [&](const char* key) { return w[2] == key; });
+            const std::vector<std::string> outs = execOutputKeys(*from);
+            const auto it = std::ranges::find(outs, w[2]);
             if (it == outs.end()) return error = std::format("node {} has no flow output \"{}\"", a, w[2]), false;
             link.fromPin = (uint8_t)(it - outs.begin());
         } else {

@@ -221,7 +221,10 @@ XDG_DATA_HOME=/tmp/empty $B/best3dgame --connect 127.0.0.1:8180 --frames 700   #
 Runes made of runes, packages, language files: a rune file names the runes whose graphs belong to it (`use "PATH"`,
 editor: inspector of the rune, "Uses the runes") and runs others as building blocks (`node N flow.run_rune X Y
 "PATH"`, its pins by the names of the variables that rune marks: `value N "Text" "Weiter"`, `data N "Twice" M "Top"`;
-the rune that is run: `variable "Text" text "" in`, `variable "Twice" number 0 out`, `node 1 event.run X Y`).
+the rune that is run: `variable "Text" text "" in`, `variable "Twice" number 0 out`, `node 1 event.run X Y`). A
+building block hands a flow back by `node N flow.run_exit X Y` + `value N "name" "Clicked"`: the node that runs it then
+has the flow output `flow N "exit:Clicked" M` (what is connected there runs when the rune reaches the exit; a test:
+count in a variable how often an exit ran and read it with the API command `logic`).
 project.txt names the packages (`use "NAME"`, editor: project page "Packages"; their runes are `@NAME/PATH`). A
 package is a folder `packages/NAME` beside the folder `projects` in the test data (`runes/*.rune`, `lang/CODE.txt`) -
 never a project. The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune

@@ -1097,18 +1097,18 @@ void Project::loadPackages() {
 void Project::refreshParts() {
     for (std::vector<Rune>* all : {&runes, &packageRunes})
         for (Rune& rune : *all) {
-            rune.graph.parts.clear();
+            std::vector<RunePart> parts;
             for (const std::vector<Rune>* others : {&runes, &packageRunes})
                 for (const Rune& other : *others) {
                     if (other.kind != rune.kind || other.path == rune.path) continue;
-                    RunePart part{.path = other.path};
+                    RunePart part{.path = other.path, .exits = runeExits(other.graph)};
                     // (a rune of a package names its neighbours without the mark: "@NAME/" is added when it is loaded)
                     for (const LogicVariable& v : other.graph.variables)
                         if (v.pin != LogicVariable::Pin::None)
                             (v.pin == LogicVariable::Pin::Input ? part.inputs : part.outputs).push_back(v);
-                    rune.graph.parts.push_back(std::move(part));
+                    parts.push_back(std::move(part));
                 }
-            rune.graph.resolveParts(); // (lines of its file that waited for these pins)
+            rune.graph.setParts(std::move(parts)); // (with the lines of its file that waited for these pins)
         }
 }
 
@@ -1129,7 +1129,7 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
         }
         for (LogicNode& node : graph.nodes) {
             if (node.type == "flow.run_rune" && !node.param.empty()) open.push_back(node.param);
-            else if (node.type == "event.run") node.param = r.path;
+            else if (node.type == "event.run" || node.type == "flow.run_exit") node.param = r.path;
         }
         return graph;
     };
