@@ -339,6 +339,15 @@ void Editor::createProject() {
                 : newProjectBase_ == 5 ? Project::builtinTicTacToe()
                                        : Project::empty(name);
     p.name = name;
+    if (newProjectBase_ == 0) { // an empty project says where its menu comes from: a screen rune of its own that
+        // uses the menu of the package "Standard" ("Make it my own" there turns it into a rune of the project)
+        p.packages.assign(1, std::string(kStandardPackage));
+        Rune screen{.path = "Screen", .kind = RuneKind::Screen};
+        screen.uses.push_back(std::format("{}{}/Menu", kPackageMark, kStandardPackage));
+        p.runes.push_back(std::move(screen));
+        p.screenRune = "Screen";
+        p.sortRunes();
+    }
     std::string error;
     // The example brings its map: the new project gets a copy of its own, otherwise both would edit the same scene
     if (!p.map.empty()) {

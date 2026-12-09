@@ -56,12 +56,12 @@ kind of game sits in C++, it is a missing building block.
 ## The page "Screen" of the editor: what is still missing
 
 Built: the screen rune in several shapes and sizes of the window, with its menu on a page; a click picks the node
-that drew a thing, dragging/arrow keys/numbers move it, the anchor can be changed (EditorScreen.cpp). Missing:
+that drew a thing, dragging/arrow keys/numbers move it, the anchor can be changed, the panel shows all its other
+fixed values (text, size, color ...), "Add" puts a new thing in the middle (on the page of the menu shown), Del
+removes the picked one (EditorScreen.cpp). Missing:
 
-- Only the place: width, height, size of the text, color and the text itself are edited in the graph ("Show in the
-  rune"). A panel with all fixed values of the picked node would save the way.
-- Nothing can be added or deleted on the page (a text, a box, a button: "add here" would create the node and link it
-  behind the last one of the event).
+- "Add" offers the six things a screen rune draws, not the building blocks of the packages (a menu entry "Entry", a
+  row of settings) and not a new page of the menu.
 - No snapping to other things or to the edges, no guides, no multi-selection, no resizing by handles.
 - The preview knows only the start values of the rules: no way to try other values (a countdown, a full bar, a won
   match) or a hosting session for the connection page. The settings rows show their keys instead of real values.
@@ -75,13 +75,11 @@ that drew a thing, dragging/arrow keys/numbers move it, the anchor can be change
 
 ## Menus: what is still missing
 
-- **A new project gets the menu of the package without saying so.** The editor could add `use "Standard"` and a
-  screen rune that uses "@Standard/Menu" to a new project, with "Make it my own" (copy the rune into the project) –
-  packages are referenced, copying is the user's step.
-- **Packages in the editor are a text field** (project page "Packages"); their runes can be used, run and chosen
-  but not opened. Wanted: a list of the installed packages, their runes in the asset browser (read-only), "Make it
-  my own" (copy a rune into the project), and making a package from runes of a project. Packages of packages are not
-  loaded (one level).
+- **Packages in the editor**: the project page lists them (checkbox, their runes with "Open" and "Make it my
+  own", "New package" from a folder of runes); a new empty project uses "Standard" and has a screen rune that uses
+  its menu. Missing: the runes of a package are not in the asset browser, a package cannot be renamed or deleted
+  there, its language files are not copied by "New package", packages of packages are not loaded (one level), no
+  version. Undo does not reach a package (its runes are no part of the project's history).
 - **The key bindings are still a page of the engine** (drawn in the colors of the menu). As a building block: "Draw
   a key binding" (a row per command or action). The page also lists commands a project may not have (chop, build):
   show only what its character and templates use.
@@ -100,9 +98,8 @@ that drew a thing, dragging/arrow keys/numbers move it, the anchor can be change
 
 Packages are the only way: a project names the packages it uses, never another project (the user wanted a way of its
 own, like plugins/extensions). A package is referenced, not copied; the server needs it installed and sends the
-merged graphs to the clients as before. Open: the editor cannot make or open a package yet (they are written as
-files or by a tool), there is no list of installed packages, no version, and a package holds only runes and language
-files (templates, images, models: later). Pins of "Run a rune" are numbers, truths and texts - no players, places or
+merged graphs to the clients as before. Open: no version, and a package holds only runes and language files
+(templates, images, models: later). Pins of "Run a rune" are numbers, truths and texts - no players, places or
 vectors yet. Names of
 pins show as they are written (they go through tr() in the editor: a test run with --lang reports them as
 untranslated). Not wanted: code plugins (DLLs/scripts) – they break "the server is authoritative, the client

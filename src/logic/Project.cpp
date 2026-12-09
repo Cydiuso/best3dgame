@@ -1065,8 +1065,11 @@ std::optional<Project> Project::package(std::string_view name) {
     return p;
 }
 
+static std::string runeFileText(const Rune& rune); // (below)
+
 void Project::loadPackages() {
     packageRunes.clear();
+    packageRuneTexts.clear();
     for (const std::string& name : packages) {
         if (name == this->name) continue; // (not itself)
         std::optional<Project> package = Project::package(name);
@@ -1079,6 +1082,7 @@ void Project::loadPackages() {
             auto ofPackage = [&](std::string& path) {
                 if (!path.empty() && !path.starts_with(kPackageMark)) path = std::format("{}{}/{}", kPackageMark, name, path);
             };
+            packageRuneTexts.push_back(runeFileText(rune)); // (as its file says it: before the names get the mark)
             for (std::string& used : rune.uses) ofPackage(used);
             for (LogicNode& node : rune.graph.nodes)
                 if (node.type == "flow.run_rune") ofPackage(node.param);
@@ -1112,11 +1116,86 @@ void Project::refreshParts() {
         }
 }
 
+std::vector<std::string> Project::installedPackages() {
+    std::vector<std::string> names{std::string(kStandardPackage)};
+    std::error_code ec;
+    for (fs::directory_iterator it(packagesDir(), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = utf8Of(it->path().filename());
+        if (fs::is_directory(it->path() / "runes", ec) && std::ranges::find(names, name) == names.end()) names.push_back(name);
+    }
+    std::sort(names.begin() + 1, names.end());
+    return names;
+}
+
+bool Project::packageHasFolder(std::string_view name) {
+    std::error_code ec;
+    return !name.empty() && name.find_first_of("/\\") == std::string_view::npos && fs::is_directory(packagesDir() / pathOf(name) / "runes", ec);
+}
+
+namespace {
+// A rune of a package as its file names it: without the mark and the name of the package, also in what it uses or runs
+Rune withoutPackageMark(Rune rune, std::string_view package) {
+    const std::string prefix = std::format("{}{}/", kPackageMark, package);
+    auto strip = [&](std::string& path) {
+        if (path.starts_with(prefix)) path.erase(0, prefix.size());
+    };
+    strip(rune.path);
+    for (std::string& used : rune.uses) strip(used);
+    for (LogicNode& node : rune.graph.nodes)
+        if (node.type == "flow.run_rune") strip(node.param);
+    return rune;
+}
+} // namespace
+
+bool Project::savePackages(std::string& error) {
+    for (size_t i = 0; i < packageRunes.size() && i < packageRuneTexts.size(); ++i) {
+        const std::string& path = packageRunes[i].path; // "@NAME/PATH"
+        const size_t slash = path.find('/');
+        if (slash == std::string::npos) continue;
+        const std::string package = path.substr(1, slash - 1);
+        const Rune rune = withoutPackageMark(packageRunes[i], package);
+        const std::string text = runeFileText(rune);
+        if (text == packageRuneTexts[i] || !packageHasFolder(package)) continue;
+        const fs::path file = packagesDir() / pathOf(package) / "runes" / pathOf(rune.path + ".rune");
+        if (!writeAtomic(file, text, error)) return false;
+        packageRuneTexts[i] = text;
+    }
+    return true;
+}
+
+int Project::writePackage(std::string_view name, std::string_view folder, std::vector<std::string>& outside, std::string& error) const {
+    if (name.empty() || name.find_first_of("/\\@\"") != std::string_view::npos) return error = "a package needs a name without / and @", -1;
+    const std::string prefix = folder.empty() ? std::string() : std::string(folder) + "/";
+    const fs::path runesDir = packagesDir() / pathOf(name) / "runes";
+    std::error_code ec;
+    int written = 0;
+    for (const Rune& mine : runes) {
+        if (!mine.path.starts_with(prefix)) continue;
+        Rune rune = mine;
+        // What it uses or runs in the folder is its neighbour in the package; anything else of the project stays behind
+        auto neighbour = [&](std::string& path) {
+            if (path.empty() || path.starts_with(kPackageMark)) return;
+            if (path.starts_with(prefix)) path.erase(0, prefix.size());
+            else if (std::ranges::find(outside, path) == outside.end()) outside.push_back(path);
+        };
+        neighbour(rune.path);
+        for (std::string& used : rune.uses) neighbour(used);
+        for (LogicNode& node : rune.graph.nodes)
+            if (node.type == "flow.run_rune") neighbour(node.param);
+        const fs::path file = runesDir / pathOf(rune.path + ".rune");
+        fs::create_directories(file.parent_path(), ec);
+        if (!writeAtomic(file, runeFileText(rune), error)) return -1;
+        ++written;
+    }
+    if (written == 0) error = "no runes in this folder";
+    return written == 0 ? -1 : written;
+}
+
 // The graph a rune runs with: its own and those of the runes it uses or runs ("Run a rune"), and theirs
 LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources) const {
     // The runes a graph runs, and the flows "This rune is run" named after their rune (so the caller finds them)
     // ... and its pins are its own: named "RUNE:NAME" here, so that two runes may both have an input "x"
-    auto prepared = [](const Rune& r, std::vector<std::string>& open) {
+    auto prepared = [&rune](const Rune& r, std::vector<std::string>& open) {
         LogicGraph graph = r.graph;
         for (LogicVariable& v : graph.variables) {
             if (v.pin == LogicVariable::Pin::None) continue;
@@ -1127,10 +1206,15 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
                 if (node.param == before && findNodeDef(node.type) && nodeUsesVariable(findNodeDef(node.type)->kind))
                     node.param = v.name;
         }
+        bool entry = false;
         for (LogicNode& node : graph.nodes) {
             if (node.type == "flow.run_rune" && !node.param.empty()) open.push_back(node.param);
             else if (node.type == "event.run" || node.type == "flow.run_exit") node.param = r.path;
+            entry = entry || node.type == "event.run";
         }
+        // (a rune without a flow "This rune is run" can be run all the same - it does nothing yet: so the graph
+        // knows it, LogicGraph::canRun, and a building block that is still empty is no error where it is used)
+        if (!entry && &r != &rune) graph.add("event.run", 0, 0, r.path);
         return graph;
     };
     std::vector<std::string> open = rune.uses;

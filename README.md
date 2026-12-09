@@ -410,7 +410,9 @@ number, a truth or a text – a text, a color, an image), and its flows *Diese R
 block can also hand a flow back: every name of its nodes *Ausgang ausführen* becomes a flow pin of the node that runs
 it, and what you connect there runs when the block reaches that exit (a button says *when* it is clicked, you say
 *what* happens). **Packages**
-are collections of such runes for several projects (project page: *Pakete*; their runes appear as `@NAME/PATH`). A
+are collections of such runes for several projects (project page, section *Pakete*: tick the ones the project uses;
+their runes appear as `@NAME/PATH` and can be opened there; *Zu meiner machen* copies one into the project to change
+it, *Aus diesen Runen ein Paket machen* turns a folder of your runes into a package of your own). A
 package is not a project: it lies in the folder `packages` beside `projects` (`packages/NAME/runes`, `.../lang`). The
 built-in package `Standard` brings the menus and what they are made of – *Entry* (a button; what a click does you connect at its flow pin *Clicked*),
 *DisplayOptions*, *GraphicsOptions*, *Connection*; the menus of the included projects are put together from these.
@@ -423,7 +425,9 @@ package *Standard*).
 **Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
 scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as
 the player sees it. Click a thing to pick the node that drew it, drag it or use the arrow keys (Shift: ten units), or
-type x, y and choose the anchor at the right. Above the picture you choose the shape of the window (16:9, 21:9, 4:3,
+type x, y and choose the anchor at the right – below them are the other values of the thing (its text, width, height,
+size, color). *Hinzufügen* puts a new text, box, button, bar, circle or image in the middle (on the page of the menu
+that is shown, if one is), *Entf* removes the picked thing. Above the picture you choose the shape of the window (16:9, 21:9, 4:3,
 a phone upright), the size of the interface (50, 100, 130 %) and whether the menu is shown and on which page – places
 are units of the interface from an anchor, so one arrangement has to fit them all.
 

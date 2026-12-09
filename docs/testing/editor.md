@@ -73,6 +73,12 @@ picture (0 = 16:9, 1 = 21:9, 2 = 4:3, 3 = a phone upright), `screen-size N` the 
 100 %, 2 = 130 %), `screen-menu PAGE` shows the menu on that page (`screen-menu off`: the screen alone),
 `screen-pick X Y` picks the thing at that share of the picture (0..1; the log says "picked on the screen: node N of
 the rune ..." - for a thing a building block of a package drew, the node "Run a rune"), `screen-move DX DY` moves the
-picked node by units of the interface (to the right and down), as dragging or the arrow keys do. `game-key
+picked node by units of the interface (to the right and down), as dragging or the arrow keys do. `screen-add
+text|box|button|bar|circle|image` puts a new thing in the middle (the buttons "Add": a node that runs last in "Draw
+the screen", or - while a page of the menu is shown - behind the branch of that page in the rune that draws the
+menu; the log says "added to the screen: node N of the rune ... behind node M"; it is picked), `screen-value PIN
+VALUE` sets a fixed value of the picked node (the rows of the panel: `screen-value text "Hallo"`, `screen-value size
+2`), `screen-delete` removes the picked thing (Del: the flow closes around it; the nodes that only computed its values
+and what hung at the exits of a building block go with it). `game-key
 esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).

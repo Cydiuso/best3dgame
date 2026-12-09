@@ -274,6 +274,9 @@ private:
     std::vector<Project::GraphSource> screenSources_;  // which rune the nodes of the preview came from
     Ui                        screenUi_;               // draws the widgets of the menu in the preview (inert)
     bool                      screenMove(double dx, double dy); // the picked node by units of the interface
+    Rune*                     screenRuneFor(std::string_view eventType);            // where a new thing goes
+    uint32_t                  screenAdd(std::string_view type, std::string_view text); // a new thing, picked
+    bool                      screenDelete();                                       // the picked thing
     bool                      runScreenScript(const std::vector<std::string>& words);
     Page                      page_ = Page::Projects;
     std::vector<ProjectEntry> projectList_;
@@ -625,6 +628,7 @@ private:
     void drawLogicCanvas(float x0, float y0, float x1, float y1);
     void drawLogicPalette(float x, float y, float w, float h);
     void drawLogicInspector(float x, float y, float w, float h);
+    void drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& y, float w, std::span<const int> skip = {});
     void drawLogicStatus(float x, float y, float w, float h);
     void drawTemplatesWorkspace();
     void addLogicNode(const NodeDef& def);
@@ -720,6 +724,11 @@ private:
     // false + message if not possible
     bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic);
     bool createRuneFolder(const std::string& folder, const std::string& name);
+    std::string takePackageRune(const std::string& path); // a rune of a package becomes one of the project
+    float drawPackages(float x, float y, float w);        // project page: the packages and their runes
+    std::string newPackageName_, newPackageFolder_;       // ... "New package": its name, the folder of runes it takes
+    std::vector<std::string> packageChoices_;             // the packages there are (Project::installedPackages) ...
+    double      packageChoicesAt_ = -10;                  // ... and when they were listed last
     void deleteRune(const std::string& path);
     void deleteRuneFolder(const std::string& folder);   // with all runes in it
     bool renameRune(const std::string& path, const std::string& name);

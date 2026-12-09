@@ -136,29 +136,6 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     styleRow(tr("Character"), project_.characterRune, RuneKind::Character, tr("Standard: free").c_str());
     styleRow(tr("Camera"), project_.cameraRune, RuneKind::Camera, tr("Standard: first person").c_str());
     styleRow(tr("Screen"), project_.screenRune, RuneKind::Screen, tr("Standard: built in").c_str());
-    // Packages: collections of runes this project may build with (e.g. "Standard": the menus and their building
-    // blocks; a package is no project - logic/Project.h), names with commas
-    {
-        std::string names;
-        for (const std::string& package : project_.packages) names += (names.empty() ? "" : ", ") + package;
-        const std::string before = names;
-        ui_->textField(tr("Packages"), names, 80, x, y, w, rowH, 96 * S);
-        y += rowH + gap;
-        if (names != before) {
-            project_.packages.clear();
-            for (size_t pos = 0; pos <= names.size();) {
-                size_t end = names.find(',', pos);
-                if (end == std::string::npos) end = names.size();
-                std::string name = names.substr(pos, end - pos);
-                while (!name.empty() && name.front() == ' ') name.erase(0, 1);
-                while (!name.empty() && name.back() == ' ') name.pop_back();
-                if (!name.empty()) project_.packages.push_back(std::move(name));
-                pos = end + 1;
-            }
-            project_.loadPackages(); // (a name that is no project yet: its runes come once it is)
-            projectChanged();
-        }
-    }
     const PlayStyles styles = project_.playStyles({}, {});
     const CharacterStyle& character = styles.character(0);
     y += wrappedText(*overlay_, x, y, w,
@@ -192,7 +169,98 @@ float Editor::drawProjectColumn(float x, float y, float w) {
             openRune(cardChosen_);
         }
     }
-    return y + rowH;
+    return drawPackages(x, y + rowH + 18 * S, w);
+}
+
+// Project page: the packages - collections of runes for several projects (logic/Project.h; a package is no
+// project). Every package there is can be switched on for this project; of those in use the runes are listed: open
+// one (to read it, or to change it if the package is the user's) or make it the project's own. Below: a new package
+// from the runes of a folder of the project
+float Editor::drawPackages(float x, float y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    overlay_->text(x, y, tr("Packages"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    if (time_ - packageChoicesAt_ > 2.0) {
+        packageChoices_ = Project::installedPackages();
+        packageChoicesAt_ = time_;
+    }
+    std::vector<std::string> names = packageChoices_;
+    for (const std::string& used : project_.packages) // (one the project names that is not there: shown as missing)
+        if (std::ranges::find(names, used) == names.end()) names.push_back(used);
+    const std::string open = tr("Open"), take = tr("Make it my own");
+    const float openW = Overlay::textWidth(open, S, FontStyle::Bold) + 20 * S, takeW = Overlay::textWidth(take, S, FontStyle::Bold) + 20 * S;
+    for (const std::string& name : names) {
+        const bool used = std::ranges::find(project_.packages, name) != project_.packages.end();
+        const bool there = std::ranges::find(packageChoices_, name) != packageChoices_.end();
+        const std::string label = !there                       ? trf("{} (missing)", name)
+                                  : Project::packageHasFolder(name) ? name
+                                                                    : trf("{} (built in)", name);
+        if (ui_->checkbox(label, used, x, y, w, rowH)) {
+            if (used) std::erase(project_.packages, name);
+            else project_.packages.push_back(name);
+            project_.loadPackages();
+            projectChanged();
+            return y + rowH; // (the runes below have changed)
+        }
+        y += rowH + gap;
+        if (!used) continue;
+        const std::string prefix = std::format("{}{}/", kPackageMark, name);
+        for (const Rune& rune : project_.packageRunes) {
+            if (!rune.path.starts_with(prefix)) continue;
+            const std::string path = rune.path; // (a copy: "Make it my own" changes the runes)
+            const std::string shown = std::format("{}  ·  {}", path.substr(prefix.size()), tr(runeKindName(rune.kind)));
+            overlay_->text(x + 14 * S, y + 4 * S, fitText(shown, w - 14 * S - openW - takeW - 2 * gap, S), th().text, S);
+            if (ui_->button(open, x + w - openW - takeW - gap, y, openW, rowH)) openRune(path);
+            if (ui_->button(take, x + w - takeW, y, takeW, rowH)) {
+                if (const std::string copy = takePackageRune(path); !copy.empty()) openRune(copy);
+                return y + rowH;
+            }
+            y += rowH + gap;
+        }
+    }
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("A package is a collection of runes for several projects: building blocks to use (\"Uses the "
+                        "runes\") and to run (\"Run a rune\"), named @PACKAGE/RUNE. It is referenced, not copied - "
+                        "\"Make it my own\" copies one rune into the project to change it."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+
+    // A new package from runes of the project
+    ui_->textField(tr("New package"), newPackageName_, 32, x, y, w, rowH, 110 * S);
+    y += rowH + gap;
+    if (!newPackageFolder_.empty() && std::ranges::find(project_.runeFolders, newPackageFolder_) == project_.runeFolders.end())
+        newPackageFolder_.clear();
+    pickName(tr("Runes of"), newPackageFolder_, project_.runeFolders, tr("(all runes of the project)").c_str(), x, y, w, "package folder");
+    if (ui_->button(tr("Make a package of these runes"), x, y, w, rowH)) {
+        std::string name = newPackageName_;
+        name.erase(0, name.find_first_not_of(' '));
+        name.erase(name.find_last_not_of(' ') + 1);
+        std::vector<std::string> outside;
+        std::string error;
+        if (name.empty()) {
+            say(tr("Give the new package a name"));
+        } else if (std::ranges::find(packageChoices_, name) != packageChoices_.end()) {
+            say(trf("A package named {} exists already", name));
+        } else if (const int written = project_.writePackage(name, newPackageFolder_, outside, error); written < 0) {
+            say(tr("Saving failed: ") + error);
+        } else {
+            project_.packages.push_back(name);
+            project_.loadPackages();
+            packageChoicesAt_ = -10;
+            newPackageName_.clear();
+            projectChanged();
+            std::string missing;
+            for (const std::string& path : outside) missing += (missing.empty() ? "" : ", ") + path;
+            say(outside.empty() ? trn("{} rune written as the package {}", "{} runes written as the package {}", written, name)
+                                : trf("Package {} written - but its runes need runes that are not in it: {}", name, missing), 8);
+        }
+    }
+    y += rowH + gap;
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("The runes are copied into the folder \"packages\" beside the projects; this project uses the "
+                        "new package at once. The runes here stay - delete them once the project uses those of the "
+                        "package."),
+                     th().textDim, S * 0.9f);
+    return y;
 }
 
 float Editor::drawGameModeColumn(float x, float y, float w) {

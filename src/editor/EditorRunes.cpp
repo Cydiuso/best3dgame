@@ -141,6 +141,28 @@ void Editor::deleteRune(const std::string& path) {
     projectChanged();
 }
 
+// Makes a rune of a package the project's own: a copy in the project (named like it, in the top folder) that the
+// runes of the project use and run from now on in its place. What the copy itself uses or runs of the package stays
+// a rune of the package. Returns the path of the copy, empty = that rune is not there
+std::string Editor::takePackageRune(const std::string& path) {
+    const Rune* theirs = path.starts_with(kPackageMark) ? project_.findRune(path) : nullptr;
+    if (!theirs) return {};
+    Rune copy = *theirs;
+    const size_t slash = path.rfind('/');
+    copy.path = freeEntryName({}, path.substr(slash == std::string::npos ? 1 : slash + 1));
+    const std::string mine = copy.path;
+    project_.runes.push_back(std::move(copy));
+    for (Rune& rune : project_.runes) {
+        std::ranges::replace(rune.uses, path, mine);
+        for (LogicNode& node : rune.graph.nodes)
+            if (node.type == "flow.run_rune" && node.param == path) node.param = mine;
+    }
+    project_.sortRunes();
+    projectChanged();
+    say(trf("{} is a rune of the project now: {}", path, mine));
+    return mine;
+}
+
 void Editor::deleteRuneFolder(const std::string& folder) {
     AssetEntry entry;
     if (findEntry(folder, entry) && entry.kind == EntryKind::Folder) deleteEntry(entry); // with everything in it
@@ -307,6 +329,25 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
     } else if (w[0] == "rune-folder" && w.size() > 1) {
         split(w[1], folder, name);
         createRuneFolder(folder, name);
+    } else if (w[0] == "package" && w.size() > 2) { // package NAME 0|1: the project uses it or not (project page)
+        std::erase(project_.packages, w[1]);
+        if (w[2] != "0") project_.packages.push_back(w[1]);
+        project_.loadPackages();
+        projectChanged();
+    } else if (w[0] == "take-rune" && w.size() > 1) { // take-rune @PACKAGE/PATH: as "Make it my own"
+        if (const std::string copy = takePackageRune(w[1]); !copy.empty()) openRune(copy);
+    } else if (w[0] == "make-package" && w.size() > 1) { // make-package NAME [FOLDER]: as the button of the project page
+        newPackageName_ = w[1];
+        std::vector<std::string> outside;
+        std::string error;
+        const int written = project_.writePackage(w[1], w.size() > 2 ? w[2] : std::string(), outside, error);
+        logInfo("Editor: package \"{}\": {} runes written, {} they need are outside{}", w[1], written, outside.size(),
+                error.empty() ? "" : " - " + error);
+        if (written >= 0) {
+            project_.packages.push_back(w[1]);
+            project_.loadPackages();
+            projectChanged();
+        }
     } else if (w[0] == "project-rune" && w.size() > 2) {
         setRunsInProject(w[1], w[2] != "0");
     } else if (w[0] == "scene-rune" && w.size() > 1) {

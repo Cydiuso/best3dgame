@@ -227,7 +227,13 @@ has the flow output `flow N "exit:Clicked" M` (what is connected there runs when
 count in a variable how often an exit ran and read it with the API command `logic`).
 project.txt names the packages (`use "NAME"`, editor: project page "Packages"; their runes are `@NAME/PATH`). A
 package is a folder `packages/NAME` beside the folder `projects` in the test data (`runes/*.rune`, `lang/CODE.txt`) -
-never a project. The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune
+never a project. In the editor: `package NAME 0|1` (the project uses it or not, the checkbox of the project page),
+`rune @NAME/PATH` opens a rune of a package (changes are saved with `save-project` if the package has a folder, never
+for the built-in one), `take-rune @NAME/PATH` makes it a rune of the project ("Make it my own": a copy, and the runes
+of the project use the copy), `make-package NAME [FOLDER]` writes the runes of that folder of the project (without:
+all) as a new package and uses it (the log says how many and how many runes they need lie outside). A new empty
+project (`new-project NAME`) has `use "Standard"` and a screen rune "Screen" with `use "@Standard/Menu"`.
+The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune
 with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
 language file of the package (a project brings its own in `lang/de.txt`: lines `"English" = "Deutsch"` for the texts
 its screen rune draws). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").

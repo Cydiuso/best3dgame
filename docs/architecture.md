@@ -190,8 +190,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                and after every change; LogicGraph::setParts keeps links and fixed values at the pins of the same
                name when a rune gets or loses a pin or an exit); lines of a rune file that name pins of a rune read later wait in
                LogicGraph::pending. Packages: collections of runes a project builds with (Project::packages,
-               project.txt "use NAME", editor: project page "Packages"; their runes are loaded with the project
-               as packageRunes, path "@NAME/PATH", and never saved with it). A package is no project and a project
+               project.txt "use NAME"; their runes are loaded with the project as packageRunes, path
+               "@NAME/PATH", and never saved with it). Editor (project page, Editor::drawPackages): every
+               package there is (Project::installedPackages) with a checkbox, the runes of those in use with
+               "Open" (a tab like any rune: changes to a package with a folder are written by
+               Project::savePackages when the project is saved - packageRuneTexts remembers the files as
+               loaded -, the built-in one cannot be changed) and "Make it my own" (Editor::takePackageRune: a
+               copy in the project that its runes use from then on), and "New package" from the runes of a
+               folder of the project (Project::writePackage: what they use among themselves becomes
+               neighbours). A new empty project uses "Standard" and has a screen rune that uses its menu. A package is no project and a project
                never uses another project: a package has its own place (packagesDir(): the folder "packages"
                beside the projects, NAME/runes and NAME/lang) or is built in - "Standard"
                (assets/packages/standard, Project::builtinStandard): the plain menu, the menu of free play and
@@ -907,7 +914,14 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (GraphSource), so a click picks the innermost node that belongs to a rune of the project (for a
                thing a building block of a package drew: the node "Run a rune"); dragging, the arrow keys or the
                panel change its fixed x, y and anchor (Editor::screenMove: x and y count from the anchor) - one
-               step of the history per drag), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
+               step of the history per drag; the panel shows every other fixed value of the node too
+               (Editor::drawNodeValues, the rows of the inspector of a rune). "Add" puts a new thing in the
+               middle (Editor::screenAdd: a node that runs last in the event - runLast walks the flow to its
+               end, into a free place of a sequence, behind "Done" of a loop, or puts a sequence before a
+               branch - and for a page of the menu behind the branch "Page of the menu == N"; in the rune of
+               the project that has the event, screenRuneFor), Del removes the picked one
+               (Editor::screenDelete: the flow closes around it, the nodes that only computed its values and
+               the plain flows at the exits of a building block go with it)), rune and template tabs (EditorLogic.cpp, shared helpers EditorLogicDetail.h: canvas with nodes from the catalog, connect pins by dragging – color =
                kind, right click disconnects; a link dropped on empty canvas opens a list of the nodes with a fitting
                pin, the chosen one is inserted there and connected: EditorLogicSuggest.cpp –; several nodes at once
                (EditorLogicSelect.cpp: logicSelected_ = the one the inspector shows, logicAlso_ the others – Shift or

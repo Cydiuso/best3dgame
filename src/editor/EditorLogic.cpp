@@ -137,7 +137,7 @@ void Editor::projectChanged() {
 
 void Editor::saveProject() {
     std::string error;
-    if (project_.save(projectDirFor(project_.name), error)) {
+    if (project_.save(projectDirFor(project_.name), error) && project_.savePackages(error)) {
         projectDirty_ = false;
         recoveryAfterSave();
         status_ = trf("Project saved: {}", utf8Of(projectDirFor(project_.name)));
@@ -938,6 +938,80 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
     }
 }
 
+// The fixed values of the unconnected inputs of a node as rows: numbers, switches, texts, names from lists (inspector
+// of a rune, page "Screen"). skip: inputs the caller shows itself
+void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& y, float w, std::span<const int> skip) {
+    const NodeDef* def = findNodeDef(node.type);
+    if (!def) return;
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 96 * S;
+    const std::vector<PinDef> pins = graph.inputs(node);
+    node.values.resize(pins.size());
+    const LogicContext context = project_.context();
+    const bool filter = def->kind == NodeKind::Event;
+    for (size_t i = 0; i < pins.size(); ++i) {
+        if (std::ranges::find(skip, (int)i) != skip.end()) continue;
+        const PinDef& pin = pins[i];
+        PinValue& value = node.values[i];
+        if (graph.inputLink(node.id, (uint8_t)i)) {
+            overlay_->text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
+            y += rowH + gap;
+        } else if (pinNeedsLink(pin.type)) {
+            overlay_->text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
+            y += rowH + gap;
+        } else if (pin.type == PinType::Number) {
+            float number = (float)value.number;
+            if (numberField(tr(pin.name), number, x, y, w, rowH, 120)) {
+                value.number = number;
+                projectChanged();
+            }
+            y += rowH + gap;
+        } else if (pin.type == PinType::Bool) {
+            if (ui_->checkbox(tr(pin.name), value.number != 0, x, y, w, rowH)) {
+                value.number = value.number != 0 ? 0 : 1;
+                projectChanged();
+            }
+            y += rowH + gap;
+        } else if (pin.type == PinType::Text &&
+                   (std::string_view(pin.key) == "character" || std::string_view(pin.key) == "camera")) {
+            // A character or camera rune of the project: chosen from the list
+            if (runeChoice(tr(pin.name), value.text, std::string_view(pin.key) == "character" ? RuneKind::Character : RuneKind::Camera,
+                           nullptr, x, y, w))
+                projectChanged();
+        } else if (pin.type == PinType::Text && std::string_view(pin.key) == "object") {
+            // Name of a live object of the open scene: chosen from the list (empty: any, or the object of the rune)
+            std::vector<std::string> names;
+            if (scene_)
+                for (const SceneEntity& e : scene_->entities)
+                    if ((e.live || !e.rune.empty()) && std::ranges::find(names, e.name) == names.end()) names.push_back(e.name);
+            if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
+            const std::string before = value.text;
+            pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w,
+                     std::format("node {} {}", node.id, pin.key));
+            if (value.text != before) projectChanged();
+        } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
+            // Name of a volume of the map: chosen from the list instead of typed
+            if (volumePicker(node.id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
+        } else if (pin.type == PinType::Text) {
+            const std::string before = value.text;
+            ui_->textField(tr(pin.name), value.text, 90, x, y, w, rowH, labelW);
+            if (value.text != before) projectChanged();
+            y += rowH + gap;
+        } else {
+            std::vector<std::string> names = pin.type == PinType::Phase     ? context.phases
+                                             : pin.type == PinType::Setting ? context.settings
+                                                                            : context.templates;
+            if (pin.type == PinType::Item) {
+                names.clear();
+                for (const auto& item : context.items) names.push_back(item.first);
+            }
+            // Items are stored by their English name and shown in the language of the user
+            if (pickName(tr(pin.name), value.text, names, filter ? tr("(any)").c_str() : nullptr, x, y, w,
+                         std::format("node {} {}", node.id, tr(pin.name)), {}, Icon::Count, pin.type == PinType::Item))
+                projectChanged();
+        }
+    }
+}
+
 // Right: the selected node (fixed values of its inputs), the selected variable or the game mode with its phases
 void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
     const float S = s();
@@ -998,70 +1072,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 return;
             }
         }
-        const std::vector<PinDef> pins = graph.inputs(*node);
-        node->values.resize(pins.size());
-        const LogicContext context = project_.context();
-        const bool filter = def->kind == NodeKind::Event;
-        for (size_t i = 0; i < pins.size(); ++i) {
-            const PinDef& pin = pins[i];
-            PinValue& value = node->values[i];
-            if (graph.inputLink(node->id, (uint8_t)i)) {
-                overlay_->text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
-                y += rowH + gap;
-            } else if (pinNeedsLink(pin.type)) {
-                overlay_->text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
-                y += rowH + gap;
-            } else if (pin.type == PinType::Number) {
-                float number = (float)value.number;
-                if (numberField(tr(pin.name), number, x, y, w, rowH, 120)) {
-                    value.number = number;
-                    projectChanged();
-                }
-                y += rowH + gap;
-            } else if (pin.type == PinType::Bool) {
-                if (ui_->checkbox(tr(pin.name), value.number != 0, x, y, w, rowH)) {
-                    value.number = value.number != 0 ? 0 : 1;
-                    projectChanged();
-                }
-                y += rowH + gap;
-            } else if (pin.type == PinType::Text &&
-                       (std::string_view(pin.key) == "character" || std::string_view(pin.key) == "camera")) {
-                // A character or camera rune of the project: chosen from the list
-                if (runeChoice(tr(pin.name), value.text, std::string_view(pin.key) == "character" ? RuneKind::Character : RuneKind::Camera,
-                               nullptr, x, y, w))
-                    projectChanged();
-            } else if (pin.type == PinType::Text && std::string_view(pin.key) == "object") {
-                // Name of a live object of the open scene: chosen from the list (empty: any, or the object of the rune)
-                std::vector<std::string> names;
-                if (scene_)
-                    for (const SceneEntity& e : scene_->entities)
-                        if ((e.live || !e.rune.empty()) && std::ranges::find(names, e.name) == names.end()) names.push_back(e.name);
-                if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
-                const std::string before = value.text;
-                pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w,
-                         std::format("node {} {}", node->id, pin.key));
-                if (value.text != before) projectChanged();
-            } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
-                // Name of a volume of the map: chosen from the list instead of typed
-                if (volumePicker(node->id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
-            } else if (pin.type == PinType::Text) {
-                const std::string before = value.text;
-                ui_->textField(tr(pin.name), value.text, 90, x, y, w, rowH, labelW);
-                if (value.text != before) projectChanged();
-                y += rowH + gap;
-            } else {
-                std::vector<std::string> names = pin.type == PinType::Phase     ? context.phases
-                                                 : pin.type == PinType::Setting ? context.settings
-                                                                                : context.templates;
-                if (pin.type == PinType::Item) {
-                    names.clear();
-                    for (const auto& item : context.items) names.push_back(item.first);
-                }
-                // Items are stored by their English name and shown in the language of the user
-                if (pick(tr(pin.name), value.text, names, filter ? tr("(any)").c_str() : nullptr, pin.type == PinType::Item))
-                    projectChanged();
-            }
-        }
+        drawNodeValues(graph, *node, x, y, w);
         y += gap;
         if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) {
             duplicateNodes();
@@ -1162,6 +1173,29 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
 
     // Nothing selected: the rune – its name, where it runs
     Rune* rune = project_.findRune(runeOpen_);
+    if (rune && runeOpen_.starts_with(kPackageMark)) { // a rune of a package: what it is, and how to change it
+        const std::string package = runeOpen_.substr(1, runeOpen_.find('/') == std::string::npos ? std::string::npos : runeOpen_.find('/') - 1);
+        const bool mine = Project::packageHasFolder(package);
+        heading(tr("Rune of a package"));
+        overlay_->text(x, y, fitText(runeOpen_, w, S), th().text, S);
+        y += 22 * S;
+        y += wrappedText(*overlay_, x, y, w,
+                         mine ? trf("It belongs to the package {}: what you change here is saved with the package and "
+                                    "changes every project that uses it.", package)
+                              : trf("It belongs to the package {}, which is built into the program: changes here are "
+                                    "not saved. Make it your own to change it.", package),
+                         mine ? th().textDim : th().accent, S * 0.9f) + gap;
+        if (ui_->button(tr("Make it my own"), x, y, w, rowH)) {
+            if (const std::string copy = takePackageRune(runeOpen_); !copy.empty()) openRune(copy);
+            return;
+        }
+        y += rowH + gap;
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("\"Make it my own\" copies the rune into the project; the runes of the project then use the "
+                            "copy instead."),
+                         th().textDim, S * 0.9f);
+        return;
+    }
     if (rune && rune->kind == RuneKind::Camera) { // a camera: its view and values (EditorStyleRunes.cpp)
         drawCameraInspector(x, y, w);
         y += 2 * gap;

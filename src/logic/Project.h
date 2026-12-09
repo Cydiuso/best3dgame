@@ -172,7 +172,7 @@ struct Rune {
     // Runes of the same kind whose graphs belong to this one (file: "use PATH"): the program of the rune is made of
     // all of them (Project::graphOf) - their events run too, "Trigger custom event" reaches their custom events,
     // variables of the same name are shared. So a menu, a bar, a rule is built once and used in several runes. A path
-    // "@PROJECT/PATH" names a rune of a project this one uses (Project::packages)
+    // "@PACKAGE/PATH" names a rune of a package the project uses (Project::packages)
     std::vector<std::string> uses;
     // Which nodes its graph may use
     NodeDomain side() const {
@@ -257,6 +257,7 @@ struct Project {
     // "@NAME/PATH" (kPackageMark)
     std::vector<std::string>   packages;
     std::vector<Rune>          packageRunes;
+    std::vector<std::string>   packageRuneTexts; // their files as loaded (savePackages writes those that differ now)
     // What texts of the screen rune are called in other languages: the files lang/CODE.txt of the project folder
     // (lines "English" = "Translation", as assets/lang) and those of its packages, the project's own first.
     // Loaded with the project, not written by the editor
@@ -282,6 +283,16 @@ struct Project {
     // the built-in "Standard"
     static std::optional<Project> package(std::string_view name);
     static Project builtinStandard(); // the package "Standard" (assets/packages/standard): menus and their building blocks
+    // The packages there are: the built-in "Standard" and every folder of packagesDir() with runes
+    static std::vector<std::string> installedPackages();
+    static bool packageHasFolder(std::string_view name); // a package of the user (false: built in, or missing)
+    // Writes the runes of the packages that were changed since they were loaded (the editor edits them like its
+    // own) - only packages with a folder: what is built into the program cannot be changed
+    bool savePackages(std::string& error);
+    // A new package NAME from the runes in this folder of the project ("" = all of them): their files into
+    // packagesDir()/NAME/runes, named without the folder; what they use or run among themselves follows. Returns
+    // how many were written, -1 + error if nothing could be. outside: runes they need that are not in the folder
+    int writePackage(std::string_view name, std::string_view folder, std::vector<std::string>& outside, std::string& error) const;
 
     Rune*       findRune(std::string_view path);
     const Rune* findRune(std::string_view path) const;
