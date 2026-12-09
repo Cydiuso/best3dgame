@@ -21,6 +21,10 @@ $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # 
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
                                                            # debug = debug panel on the right)
+# Free play is a world of the built-in project "Freies Spiel" (assets/projects/freiesspiel): a server logs 'Project
+# "Freies Spiel" (built-in)' and 'Match: Frei ...' for it, the API works as in any match (logic, spawn, restart ...;
+# state says "mode":"free"), the world folder gets a match.txt. Its factions and its NPC are lines of that project
+# (sides factions, opponents 1). Alone (without --host/--connect) the game still plays it without a server.
 # The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in free play that of the built-in project "Freies Spiel" and for
 # a project without one "Menu" of the built-in package "Standard" (the log names them when first shown). Its buttons and settings are widgets like those of every menu: --ui
 # clicks them by label, "next LABEL"/"prev LABEL" change a setting, "key down"/"key enter" choose with the keys,

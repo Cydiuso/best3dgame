@@ -49,7 +49,7 @@ struct ServerConfig {
 // Dedicated server: accepts connections, simulates all players authoritatively at 60 Hz and distributes snapshots to
 // all clients. The world (seed) and the save states come from the WorldStore; saving happens when a player leaves,
 // every minute and on shutdown.
-// While players are present, an NPC opponent runs along: it occupies a free player slot (Client::npc) and is a player
+// In a project with computer opponents (Project::opponents - free play): while players are present, an NPC runs along: it occupies a free player slot (Client::npc) and is a player
 // like any other for the clients, only without a connection and save state.
 class Server : private LogicHost {
 public:
@@ -357,6 +357,9 @@ private:
     void updateLife(Client& client, double now); // healing and revival
     void updateNpc(double now);                   // create/remove the NPC and steer it for one tick
     Client* spawnNpc(Faction faction, double now);
+    int     npcCount() const {
+        return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && c.npc; });
+    }
     // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
     static constexpr int kMaxBots = 12;
     // Add or remove until there are this many. strength: how fast they drive (1 = nearly all their vehicle has)
@@ -384,7 +387,6 @@ private:
     void executeConsoleCommands();
 
     // --- A match (ServerMatch.cpp) ---
-    bool        matchMode() const { return world_.settings().isMatch(); }
     void        loadMatch();
     void        saveMatch();
     void        resetMatch(double now);        // new match: everything as at the start
@@ -468,10 +470,8 @@ private:
     bool                setSetting(std::string_view name, double value); // false: the project has none of that name
     // Side view of the match (jump and run of the default character, rules/SideScroller.h, otherwise nullptr): spawn
     // points, patrolling enemies. Every player moves by their own character (sideOf)
-    const SideRules* sideRules() const { return matchMode() ? styles_.character(0).sideRules() : nullptr; }
-    const SideRules* sideOf(const Client& c) const {
-        return matchMode() ? styles_.character(c.character).sideRules() : nullptr;
-    }
+    const SideRules* sideRules() const { return styles_.character(0).sideRules(); }
+    const SideRules* sideOf(const Client& c) const { return styles_.character(c.character).sideRules(); }
     void        applyStyle(Client& c);           // character and camera into the state; a fixed figure too
     bool        hasChosen(const Client& c) const; // nothing left to choose (node "Player has chosen a figure")
     // The logic: give a player another character or camera (by the name of the rune; false = no such one)

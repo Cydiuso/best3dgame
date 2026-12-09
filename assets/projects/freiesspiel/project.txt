@@ -11,5 +11,9 @@ features
 phase "Frei" attack
 # No player area (0 = no border)
 area 0
+# The players choose a faction and start at its camp, the factions fight each other; a computer opponent of an
+# opposing faction hunts them
+sides factions
+opponents 1
 use "Standard"
 assets 1

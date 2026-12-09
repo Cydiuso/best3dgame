@@ -560,7 +560,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     for (const RemotePlayers::Shown& p : remotes_.shown()) walkers_.push_back({p.id, p.feet});
     for (const MatchView::Shown& m : match_.shown()) walkers_.push_back({0x10000u + m.id, m.feet});
     grassTrail_.update(walkers_, time_, camera.position, world_->terrain());
-    if (!worldSettings_.isMatch()) appendMesh(dynamicObjects_, camps_); // (a match has no camps)
+    if (worldSettings_.factions) appendMesh(dynamicObjects_, camps_); // (the camps of the factions, where a project has them)
     match_.appendMeshes(dynamicObjects_, bedModel, *world_, worldSeed_, time_, remotes_.roster(), monsterDefs_,
                           modelInstances_, camera.position, structureDefs_);
     if (buildMode_ && !buildKinds().empty()) { // preview of the structure (green: works, red: does not)
@@ -1397,11 +1397,18 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
         const float hours = scene->hours;
-        loadScene(std::move(*scene), WorldSettings{.weather = worldSettings.weather}); // alone: the weather of the scene
+        WorldSettings alone{.weather = worldSettings.weather}; // alone: the weather of the scene ...
+        alone.areaMeters = 0;                                  // ... and no player area (a map ends where it ends)
+        loadScene(std::move(*scene), alone);
         loadSceneModels();
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
+        // Free play: the player area is that of its project "Freies Spiel" - none (the settings of a world carry the
+        // size for a match, which the project of the match says; a server does the same: makeWorld)
+        const Project free = Project::builtinFreePlay();
+        worldSettings.areaMeters = (uint16_t)free.areaMeters;
+        worldSettings.factions = free.factions;
         loadWorld(seed, worldSettings, options_.testWorld);
     }
 
@@ -1684,9 +1691,9 @@ void Game::updateNetwork(double now) {
                 monsterDefs_ = Project::monsterDefsOf(templates);
                 structureDefs_ = Project::structureDefsOf(templates);
             }
-            // Items, recipes and gathering spots of the project (a match has only what its templates say; free play
-            // on a server: the standard items)
-            items_ = welcome->world.isMatch() ? Project::itemCatalogOf(templates) : nullptr;
+            // Items, recipes and gathering spots of the project: what its templates say (free play on a server:
+            // those of "Freies Spiel"; a server without content: the same, as standardItems)
+            items_ = templates.empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
@@ -1779,7 +1786,7 @@ void Game::updateNetwork(double now) {
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
             const RaceDef& race = raceDef(welcome->race);
-            if (welcome->world.isMatch()) { // a match: the messages about the match come with the first MatchMsg
+            if (!welcome->world.factions) { // (what the match is about comes with the first MatchMsg)
             } else if (!welcome->returning)
                 notify(trf("New in this world as {} ({}) – the server saves your state.", tr(race.name),
                            tr(race.advantage)));
@@ -1789,7 +1796,7 @@ void Game::updateNetwork(double now) {
                        UiColor::kAccent);
             else
                 notify(tr("Welcome back! Your save state was loaded."));
-            if (!welcome->world.isMatch()) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
+            if (welcome->world.factions) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
             logInfo("Connected to \"{}\" ({}), player ID {}, {} at ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "save state loaded" : "new",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -2424,10 +2431,10 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         }
         // Revived (dead before; the rules of a match also put living players where they start – without a message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
-            notify(worldSettings_.isMatch()
-                       ? std::string(match_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
-                                                                               : tr("You came to at the start."))
-                       : trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name)));
+            notify(worldSettings_.factions
+                       ? trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name))
+                       : std::string(match_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
+                                                                               : tr("You came to at the start.")));
         ownHealth_ = p.health;
         ownLives_ = p.lives;
         hasCombatState_ = true;

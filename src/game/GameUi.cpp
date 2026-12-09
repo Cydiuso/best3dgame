@@ -1433,7 +1433,7 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (worldSettings_.isMatch() && !recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
+    if (!recipes_.empty() && character_.blend() > 0.9f) drawCrafting(s);
 }
 
 // A match: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;
@@ -1884,7 +1884,7 @@ void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     o.rect(0, 0, W, H, 0x24060490);
-    const bool inMatch = worldSettings_.isMatch();
+    const bool inMatch = !worldSettings_.factions; // (no factions: back at the own place or the start, after longer)
     const float left = std::max(0.0f, (inMatch ? kMatchRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
     float y = H * 0.36f;
     o.textCentered(W * 0.5f, y, tr("You have fallen"), 0xF0D8D0FF, 3 * s, true, FontStyle::Title);

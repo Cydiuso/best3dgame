@@ -416,6 +416,11 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 if (parseNumberText(w[1], meters)) p.areaMeters = (int)meters;
                 else p.areaSetting = w[1];
             }
+            else if (w[0] == "sides" && w.size() > 1) p.factions = w[1] == "factions";
+            else if (w[0] == "opponents" && w.size() > 1) {
+                double count = 0;
+                if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, 1.0);
+            }
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "use" && w.size() > 1) p.packages.push_back(w[1]); // a project whose runes this one uses
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
@@ -1503,6 +1508,11 @@ static std::string projectFileText(const Project& p) {
     projectText += "# Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it\n";
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
+    if (p.factions || p.opponents > 0)
+        projectText += "# The players choose a faction and start at its camp, the factions fight each other (sides factions);\n"
+                       "# computer opponents of an opposing faction hunt them (opponents N)\n";
+    if (p.factions) projectText += "sides factions\n";
+    if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));

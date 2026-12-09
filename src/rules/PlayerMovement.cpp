@@ -478,7 +478,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
         velX = 0;
     }
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
-    if (world.settings().isMatch() && !obstacles.roamFree) {
+    if (!obstacles.roamFree) {
         float z = r.laneZ;
         clampToArea(world.settings(), s.feet.x, z);
     }
@@ -845,7 +845,7 @@ static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& wor
     resolveVehicle(s, r, world, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
-    if (world.settings().isMatch() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
+    if (!obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
     // Something pushed back: the motion into it is gone, a share of it bounces back (the rest slides along)
     // (also what the slope took away; the shove of other vehicles is not in it)
     const float pushX = (s.feet.x - placed.x) + (stepX - mx), pushZ = (s.feet.z - placed.z) + (stepZ - mz);
@@ -974,7 +974,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
     // A match: players stay in the player area (invisible border); enemies come from outside
-    if (world.settings().isMatch() && !obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
+    if (!obstacles.roamFree) clampToArea(world.settings(), s.feet.x, s.feet.z);
 
     // Swimming: float at the surface (water level at the new spot – rivers fall off); if it gets shallower, you stand
     // again (the bottom lifts the feet). onGround stays true: animation and sound as when walking, no falling

@@ -25,14 +25,14 @@ constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
-// Map of the world: the scene its project names (a match only – projects only apply there)
+// Map of the world: the scene its project names (free play - "Freies Spiel" - names none: the valley from the seed)
 std::optional<Scene> loadMap(const WorldStore& store) {
-    if (!store.settings().isMatch()) return std::nullopt;
+    const std::string name(projectOfWorld(store.settings(), store.project()));
     std::string note;
-    const Project project = Project::forName(store.project(), note);
+    const Project project = Project::forName(name, note);
     if (project.map.empty()) return std::nullopt;
     std::string error;
-    std::optional<Scene> scene = loadSceneNamed(project.map, error, store.project()); // (its own scenes first)
+    std::optional<Scene> scene = loadSceneNamed(project.map, error, name); // (its own scenes first)
     if (!scene) {
         serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - the valley from the seed applies",
                   project.map, project.name, error);
@@ -51,11 +51,12 @@ std::optional<Scene> loadMap(const WorldStore& store) {
 // World from the map or from seed and settings of the world
 World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
     WorldSettings settings = store.settings();
-    if (settings.isMatch()) { // how large the player area is, the project says (a map: at most as large as it is)
+    { // how large the player area is, the project says (a map: at most as large as it is; free play: no border)
         std::string note;
-        const Project project = Project::forName(store.project(), note);
+        const Project project = Project::forName(projectOfWorld(settings, store.project()), note);
         settings.areaMeters = (uint16_t)project.areaOf(settings.match);
         settings.empty = !scene && !project.hasWorld(); // a game on the screen: no landscape
+        settings.factions = project.factions;           // camps, and everyone starts at the one of their faction
     }
     if (scene) return std::move(*scene->makeWorld(settings));
     return World(store.seed(), settings);
@@ -109,10 +110,9 @@ int Server::run() {
     const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock();
     if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
-    if (matchMode()) loadMatch();
+    loadMatch(); // (every world is a world of a project: free play that of "Freies Spiel")
     if (config_.consoleHelp)
-        serverLog("Commands: status, save, kick <id|name>, quit{}   (Ctrl+C quits as well)",
-                  matchMode() ? ", restart (the match from the start)" : "");
+        serverLog("Commands: status, save, kick <id|name>, quit, restart (the match from the start)   (Ctrl+C quits as well)");
 
     double nextTick = nowSeconds();
     while (!stop_) {
@@ -132,7 +132,7 @@ int Server::run() {
     }
 
     serverLog("Server shutting down.");
-    if (matchMode()) {
+    if (!logics_.empty()) {
         LogicVm::Stats stats; // all runes of the match together
         for (const LogicVm& vm : logics_) {
             stats.events = std::max(stats.events, vm.stats().events); // every event reaches all of them
@@ -146,7 +146,7 @@ int Server::run() {
     if (vehicleBumps_) serverLog("Vehicles: {} shoves between vehicles", vehicleBumps_);
     saveForest(nowSeconds());
     saveClock();
-    if (matchMode()) saveMatch();
+    saveMatch();
     int saved = 0;
     for (Client& c : clients_) {
         if (!c.active) continue;
@@ -239,8 +239,8 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // Load the save state (if the player has been here before)
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
 
-    // A match: all players belong to one faction (co-op)
-    const Faction faction = matchMode() ? Faction::Grove : msg.faction;
+    // Whether the players choose their faction the project says; otherwise all belong to one (co-op)
+    const Faction faction = project_.factions ? msg.faction : Faction::Grove;
     // Start point: saved position (only with the same faction), otherwise the camp of the faction or the start of the match
     PlayerState spawn;
     const bool sameFaction = record && record->faction == faction;
@@ -249,10 +249,10 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         const float z = msg.wantsSpawn ? msg.spawnZ : record->feet.z;
         Vec3 p{x, 0, z};
         world_.resolveCollision(p, 0.5f);
-        if (matchMode()) clampToArea(world_.settings(), p.x, p.z);
+        clampToArea(world_.settings(), p.x, p.z); // (no area: nothing happens)
         spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
     } else {
-        spawn = matchMode() ? startSpawn() : campSpawn(faction);
+        spawn = project_.factions ? campSpawn(faction) : startSpawn();
     }
 
     Client& c = *slot;
@@ -279,8 +279,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
     c.lastHeard = c.joinedAt = now;
     // A vehicle starts at the start place of its own (startSpawn) – unless it comes back to where it was
-    if (matchMode() && !msg.wantsSpawn && !(record && record->hasPosition && sameFaction) &&
-        styles_.character(c.character).driveRules())
+    if (!msg.wantsSpawn && !(record && record->hasPosition && sameFaction) && styles_.character(c.character).driveRules())
         c.state = startSpawn(&c);
     structuresDirty_ = true; // (the newcomer gets the structures at once)
     if (!record) savePlayer(c, now); // new player: create right away
@@ -288,7 +287,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     forestDirty_ = true; // so the newcomer sees the forest correctly right away
 
     send(c, welcomeFor(c, id));
-    if (matchMode()) fireLogic(LogicEvent::PlayerJoined, {(double)id});
+    fireLogic(LogicEvent::PlayerJoined, {(double)id});
     for (const std::string& problem : projectProblems_) addChatLine(ChatLine::Kind::System, "", problem, now);
     // Format is read by tools/server-ui/server.mjs (player list, race) – adjust there when changing it
     serverLog("{} ({}) joined [ID {}] - {}/{} players - {}, {}", c.name, from.toString(), id, activeCount(),
@@ -448,11 +447,11 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             continue;
         }
         if (a.kind == PlayerAction::Kind::HitMonster) {
-            if (matchMode()) handleHitMonster(client, a.index, now);
+            handleHitMonster(client, a.index, now);
             continue;
         }
         if (a.kind == PlayerAction::Kind::DebugMatch) {
-            if (matchMode()) handleDebugMatch(client, a.to, now);
+            handleDebugMatch(client, a.to, now);
             continue;
         }
         if (a.kind == PlayerAction::Kind::PickBillet) {
@@ -460,15 +459,15 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             continue;
         }
         if (a.kind == PlayerAction::Kind::UseObject) {
-            if (matchMode()) handleUseObject(client, a.index);
+            handleUseObject(client, a.index);
             continue;
         }
         if (a.kind == PlayerAction::Kind::Button) {
-            if (matchMode()) handleButton(client, a.target, a.posX);
+            handleButton(client, a.target, a.posX);
             continue;
         }
         if (a.kind == PlayerAction::Kind::LieDown) {
-            if (matchMode()) handleLieDown(client, a.index);
+            handleLieDown(client, a.index);
             continue;
         }
         if (a.kind == PlayerAction::Kind::ChooseFigure) {
@@ -484,19 +483,19 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             continue;
         }
         if (a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine) {
-            if (matchMode()) handleGather(client, a.index, a.kind == PlayerAction::Kind::Mine, now);
+            handleGather(client, a.index, a.kind == PlayerAction::Kind::Mine, now);
             continue;
         }
         if (a.kind == PlayerAction::Kind::PlaceStructure) {
-            if (matchMode()) handlePlaceStructure(client, a.to, a.posX, a.posZ, a.target);
+            handlePlaceStructure(client, a.to, a.posX, a.posZ, a.target);
             continue;
         }
         if (a.kind == PlayerAction::Kind::RemoveStructure) {
-            if (matchMode()) handleRemoveStructure(client, a.index);
+            handleRemoveStructure(client, a.index);
             continue;
         }
         if (a.kind == PlayerAction::Kind::Craft) {
-            if (matchMode()) handleCraft(client, a.to);
+            handleCraft(client, a.to);
             continue;
         }
         if (a.kind == PlayerAction::Kind::DebugTime) { // debug menu: time of day, applies to everyone
@@ -631,8 +630,9 @@ void Server::updateLife(Client& c, double now) {
     const int maximum = maxHealth(c.inventory.equipment());
     // (lying in a structure one can rest in – a bed – heals faster)
     if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying ? c.restRegen : 0.0f)) return;
-    // Revival in the camp (a match: at the own structure one starts at, or the start) with full health and stamina
-    c.state = matchMode() ? ownSpawn(c) : campSpawn(c.faction);
+    // Revival with full health and stamina: in the camp of the faction where the project has factions, otherwise at
+    // the own structure one starts at, or the start
+    c.state = project_.factions ? campSpawn(c.faction) : ownSpawn(c);
     respawn(c.life, maximum, now);
 }
 
@@ -902,8 +902,8 @@ void Server::tick(double now) {
     logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
     if (activeCount() == 0 && botCount() > 0) setBots(0, {}, now); // nobody they could play with: they leave
-    if (matchMode()) updateMatch(now); // a match: forest creatures instead of the NPC
-    else updateNpc(now);
+    updateMatch(now); // what the rules of the project run: phases, timers, enemies, objects
+    if (project_.opponents > 0 || npcCount() > 0) updateNpc(now); // the computer opponent of a project that has one
     if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {
         if (!c.active) continue;
@@ -932,7 +932,7 @@ void Server::tick(double now) {
         saveAll(now);
         saveForest(now);
         saveClock();
-        if (matchMode()) saveMatch();
+        saveMatch();
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
@@ -1193,10 +1193,10 @@ void Server::executeConsoleCommands() {
             }
             if (target) dropClient(*target, trKey("Removed from the server"), true);
             else serverLog("No player \"{}\" found.", who);
-        } else if (command == "restart" && matchMode()) {
-            resetMatch(nowSeconds()); // a match: from the start
+        } else if (command == "restart") {
+            resetMatch(nowSeconds()); // the match from the start
         } else if (command == "help" || command == "?") {
-            serverLog("Commands: status, save, kick <id|name>, quit{}", matchMode() ? ", restart" : "");
+            serverLog("Commands: status, save, kick <id|name>, quit, restart");
         } else {
             serverLog("Unknown command \"{}\" - help shows all commands.", command);
         }

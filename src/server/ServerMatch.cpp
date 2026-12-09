@@ -998,7 +998,7 @@ void Server::updateMatch(double now) {
     if (botCount() > 0) updateBots(now); // computer players: their step of this tick
     updatePowers(now);
     if (!pickups_.empty()) updatePickups(now);
-    if (matchMode() && styles_.anySide()) updateSideGame(now);
+    if (styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
     if (waveActive_ && monstersToSpawn_ == 0 && match_.enemiesLeft == 0) {
         waveActive_ = false;

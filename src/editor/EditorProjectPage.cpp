@@ -123,6 +123,27 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          th().textDim, S * 0.9f) + 3 * gap;
     }
 
+    // Sides: all together, or the factions the players choose - with a computer opponent if wanted
+    heading(tr("Sides"));
+    if (ui_->checkbox(tr("Players choose a faction"), project_.factions, x, y, w, rowH)) {
+        project_.factions = !project_.factions;
+        projectChanged();
+    }
+    y += rowH + gap;
+    if (project_.factions) {
+        if (ui_->checkbox(tr("A computer opponent"), project_.opponents > 0, x, y, w, rowH)) {
+            project_.opponents = project_.opponents > 0 ? 0 : 1;
+            projectChanged();
+        }
+        y += rowH + gap;
+    }
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("Without factions all players belong together and start where the map or the rules say. With "
+                        "them everyone chooses one in the menu \"Character\", starts and comes back at its camp, and "
+                        "the factions can hurt each other - as in free play. The computer opponent belongs to another "
+                        "faction than the first player and hunts the players."),
+                     th().textDim, S * 0.9f) + 3 * gap;
+
     // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
     heading(tr("Character and camera"));
     auto styleRow = [&](std::string_view label, std::string& value, RuneKind kind, const char* standard) {

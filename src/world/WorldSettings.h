@@ -38,8 +38,9 @@ struct WorldSettings {
     uint8_t weather = 0;   // weather: changeable, mostly sunny, mostly overcast, stormy
     uint16_t dayMinutes = 15;  // sunrise to sunset
     uint16_t nightMinutes = 5; // sunset to sunrise
-    // Game mode: 0 = free play (factions, camps, NPC), 1 = a match of a project (its rules; the name "defense" is
-    // from when that was the only one, docs/CONCEPT.md)
+    // Which project the world plays: 0 = free play - the built-in project "Freies Spiel" (logic/Project.h
+    // projectOfWorld; its factions, camps and computer opponent are what that project says), 1 = the project the
+    // world names. Only what world.txt and the menu "New world" say: the server treats both alike
     uint8_t mode = 0;
     // A match: radius of the player area around the middle of the world in m, 0 = no border (rules/Match.h
     // areaRadius). The project of the world says it (Project::areaOf – a fixed radius or one of its settings); the
@@ -49,6 +50,9 @@ struct WorldSettings {
     // seed. For a project that shows no world (a game on the screen, Project::hasWorld): the server puts it here when
     // it builds the world and the welcome carries it to the clients, like the area. Not in world.txt
     bool empty = false;
+    // The players have factions (Project::factions): each starts and comes back at the camp of theirs, the camps
+    // stand in the world. The project says it; put here and carried to the clients like the area. Not in world.txt
+    bool factions = false;
     // The settings of the project of the world as chosen for it (only what was chosen: a setting that is missing here
     // has the standard of the project). Only the server needs them – they do not travel in the welcome
     std::vector<MatchSetting> match;

@@ -399,8 +399,9 @@ the node *Sitzung*. *Farben des Menüs* gives buttons and settings the colors of
 or the stick and A of a gamepad, choose an entry; Esc leads back to the first page. The engine itself has no menu:
 a project that draws none gets the menu of the built-in package **Standard**, a world without a match the screen of
 the built-in project **Freies Spiel** – both are runes like any other. (*Freies Spiel* is what free play is made of:
-its items are templates of that project, and what a new player wears and carries is their property *Am Anfang*. In
-the editor, *Neues Projekt* can start from it.) The engine only brings pages a menu may open (the key bindings, the bag),
+its items are templates of that project, what a new player wears and carries is their property *Am Anfang*, and its
+factions with their camps and the computer opponent are two switches of the project page, *Seiten*. In the editor,
+*Neues Projekt* can start from it.) The engine only brings pages a menu may open (the key bindings, the bag),
 shown in the colors of that menu. The lines at the top left show the performance in every game; time, weather and
 connection only in worlds without a project (a project shows what it wants: nodes *Uhrzeit und Wetter*, *Sitzung*).
 

@@ -24,7 +24,7 @@ std::string withNumber(const std::string& text, double number) {
 
 void Server::loadProject() {
     std::string note;
-    project_ = Project::forName(store_.project(), note);
+    project_ = Project::forName(projectOfWorld(store_.settings(), store_.project()), note);
     serverLog("{}", note);
     projectProblems_.clear();
     if (!project_.problem.empty()) projectProblems_.push_back(project_.problem);

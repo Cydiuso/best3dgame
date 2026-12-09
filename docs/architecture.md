@@ -108,7 +108,13 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
                lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
                previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths
-               in the snapshot. Also: the game mode (free play or a match of a project), the size of the area of
+               in the snapshot. Also: which project the world plays (mode 0 = free play: the built-in project
+               "Freies Spiel", 1 = the one the world names; logic/Project.h projectOfWorld - the server treats
+               both alike: it loads the project, runs its rules, saves match.txt, takes every action and API
+               command; what free play is beyond that are properties of its project: Project::factions - the
+               players choose a faction, start and come back at its camp - and Project::opponents - the computer
+               opponent of rules/NpcAi; WorldSettings::factions carries the first to the clients for the camps
+               and the messages), the size of the area of
                a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the
                world defines (MatchSetting: name and number; only the server needs them, they are not in the
                Welcome), and WorldSettings::empty – no landscape: World then is a flat, bare ground with no

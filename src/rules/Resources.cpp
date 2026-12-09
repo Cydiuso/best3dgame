@@ -111,7 +111,6 @@ std::vector<ResourceNode> seedResources(const World& world, std::span<const Gath
 std::vector<ResourceNode> generateResources(const World& world, std::span<const GatherDef> defs,
                                             std::span<const PlacedGather> placed) {
     std::vector<ResourceNode> nodes;
-    if (!world.settings().isMatch()) return nodes;
     if (!world.terrain().custom()) nodes = seedResources(world, defs); // custom map: only what is placed
     for (const PlacedGather& p : placed) {
         if (nodes.size() >= std::numeric_limits<uint16_t>::max()) break;

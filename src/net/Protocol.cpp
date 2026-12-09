@@ -401,7 +401,8 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
-                w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0))); // (bit 7: no landscape)
+                // (bit 7: no landscape, bit 6: the players have factions)
+                w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0)));
                 w.u16(m.world.areaMeters);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
@@ -714,7 +715,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.world.nightMinutes = r.u16();
         m.world.mode = r.u8();
         m.world.empty = (m.world.mode & 0x80) != 0;
-        m.world.mode &= 0x7F;
+        m.world.factions = (m.world.mode & 0x40) != 0;
+        m.world.mode &= 0x3F;
         m.world.areaMeters = r.u16();
         m.world.clamp();
         m.serverTick = r.u32();

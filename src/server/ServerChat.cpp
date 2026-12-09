@@ -188,9 +188,9 @@ std::string Server::adminStateJson() const {
             c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)));
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
-                                     jsonString(matchMode() ? "match" : "free"),
+                                     jsonString(world_.settings().isMatch() ? "match" : "free"),
                                      jsonString(clockText(clock_)), players);
-    if (matchMode()) {
+    {
         std::string structures;
         for (const Structure& s : structures_)
             structures += std::format("{}{{\"name\":{},\"health\":{},\"x\":{:.1f},\"z\":{:.1f}}}", structures.empty() ? "" : ",",
@@ -263,7 +263,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"spawn", "COUNT PLAYER_ID DISTANCE",
          "A match: enemies in front of a player (view direction, side by side; count 1..30, distance 2..60 m)",
          [](Server& s, std::string& args, double now) {
-             if (!s.matchMode()) return fail("Enemies only exist in a match of a project.");
              if (s.match_.phase == PhaseKind::Won || s.match_.phase == PhaseKind::Lost)
                  return fail("The match is over – restart it first.");
              int count = 1, player = -1;
@@ -296,8 +295,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      s.defeatMonster(m, now);
                      ++killed;
                  }
-             if (s.matchMode() && s.match_.phase == PhaseKind::Attack) s.monstersToSpawn_ = 0;
-             if (s.matchMode()) s.saveMatch(); // record defeated guards right away
+             if (s.match_.phase == PhaseKind::Attack) s.monstersToSpawn_ = 0;
+             s.saveMatch(); // record defeated guards right away
              for (Client& c : s.clients_)
                  if (c.active && c.npc && c.life.alive()) {
                      applyHit(c.life, 100000, kNoAttacker, now);
@@ -306,13 +305,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              serverLog("API: {} enemies defeated", killed);
              return ok(std::format("\"defeated\":{}", killed));
          }},
-        {"restart", "", "A match: from the start; free play: all players back to the camp with full health",
+        {"restart", "", "The match from the start; where the project has factions all players go back to their camp with full health",
          [](Server& s, std::string&, double now) {
-             if (s.matchMode()) {
-                 s.resetMatch(now);
-                 serverLog("API: match restarted");
+             s.resetMatch(now);
+             serverLog("API: match restarted");
+             if (!s.project_.factions)
                  return ok("\"what\":\"match from the start: the rule 'New match begins' ran, structures as at the start\"");
-             }
              for (Client& c : s.clients_) {
                  if (!c.active) continue;
                  c.state = s.campSpawn(c.faction);
@@ -327,7 +325,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "As if the time of the current phase were up: the rules of the project decide what follows (the example "
          "Verteidigung: the attack begins, during the attack the round ends)",
          [](Server& s, std::string&, double now) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              const std::string phase = s.skipPhase(now);
              if (phase.empty()) return fail("The match is over – restart it first.");
              return ok(std::format("\"what\":\"phase now: {}\"", phase));
@@ -374,7 +371,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "remove it (by its name, or #ID for one without a name), or set the start place of the match. Names with "
          "spaces in quotes",
          [](Server& s, std::string& args, double now) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              const std::string what = nextWord(args);
              float x = 0, z = 0;
              if (what == "start") {
@@ -545,7 +541,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"tostart", "PLAYER_ID", "A match: player with full health to the start point of the map (like the node)",
          [](Server& s, std::string& args, double now) {
              int player = -1;
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
              const double in[1] = {(double)player};
              s.logicNow_ = now;
@@ -600,7 +595,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "A match: guards of the map (enemies the scene puts at fixed spots) with object number, template, "
          "spot, health; \"reset\" puts all of them back first, including the defeated ones",
          [](Server& s, std::string& args, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              if (nextWord(args) == "reset") {
                  s.guardsDefeated_.clear();
                  s.placeGuards();
@@ -696,7 +690,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "As if the player had clicked a button of the screen rune (node \"Draw button\"): the event \"Player pressed a "
          "button\" of the rules with its name and number; without a name: the names of the buttons",
          [](Server& s, std::string& args, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              int player = -1;
              if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
              const std::vector<std::string> names = screenButtonNames(s.styles_.screen.graph);
@@ -809,7 +802,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string& args, double now) {
              int count = 0;
              if (number(args, count)) {
-                 if (!s.matchMode()) return fail("Only a match with a project has computer players.");
                  while (!args.empty() && args.front() == ' ') args.erase(0, 1);
                  if (!args.empty() && s.styles_.characterIndex(args) < 0) return fail("There is no character of that name (command character).");
                  s.setBots(count, args, now);
@@ -906,7 +898,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "(those of the project with the number this world has for each), variables of all runes with values, effort "
          "so far",
          [](Server& s, std::string&, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              std::string variables, phases;
              for (LogicVm& vm : s.logics_) // (a list: one value per entry, "NAME[1]", ...)
                  vm.forEachValue([&](const auto&, int, const std::string& name, double value) {
@@ -949,7 +940,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "arguments every setting with its number and its options; NAME VALUE sets one (any number - the rules read "
          "it the next time they ask, usually at the start of a match: command restart) and saves it with the world",
          [](Server& s, std::string& args, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              if (!args.empty()) { // (the name may contain spaces: the last word is the value)
                  const size_t split = args.find_last_of(' ');
                  double value = 0;
@@ -975,7 +965,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
         {"variable", "NAME VALUE",
          "Set a logic variable, e.g. Runde 5; an entry of a list as NAME[INDEX], e.g. Brett[5] 1 (names: command logic)",
          [](Server& s, std::string& args, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              // The name may contain spaces: the last word is the value
              const size_t split = args.find_last_of(' ');
              double value = 0;
@@ -999,7 +988,6 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "A match: phase, time left, start place, enemies (alive, still to come), how many structures stand (which: "
          "command structures)",
          [](Server& s, std::string&, double) {
-             if (!s.matchMode()) return fail("Only in a match of a project.");
              const MatchState& d = s.match_;
              const int alive = s.waveMonsters(); // without the guards of the map (separate value)
              return ok(std::format(
@@ -1088,7 +1076,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.saveForest(now);
              const int saved = s.saveAll(now);
              s.saveClock();
-             if (s.matchMode()) s.saveMatch();
+             s.saveMatch();
              return ok(std::format("\"saved\":{}", saved));
          }},
         {"kick", "PLAYER_ID", "Remove a player from the server", [](Server& s, std::string& args, double) {

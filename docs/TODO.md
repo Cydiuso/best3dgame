@@ -29,12 +29,31 @@ kind of game sits in C++, it is a missing building block.
 ## Next steps towards the generic engine (in this order)
 
 1. **Free play becomes a project.** Done: the built-in project "Freies Spiel" (assets/projects/freiesspiel) holds
-   what free play is made of as far as a project can say it - its items are its templates (the engine has no table
-   of items any more; standardItems() is the catalog of that project), what a new player wears and carries is the
-   property "start" of the items (starterInventory reads the catalog: no special case for a match), its screen (HUD
-   and menu) is its rune "Screen". Still in C++ and switched by `isMatch()` / `matchMode()` (about 70 places:
-   Server.cpp 25, ServerChat.cpp 18, GameUi.cpp 9, Game.cpp 8, PlayerMovement.cpp 3, a few more) - see the list
-   below this one.
+   what free play is made of - its items are its templates (the engine has no table of items any more), what a new
+   player wears and carries is the property "start" of the items, its screen (HUD and menu) is its rune "Screen",
+   its factions with their camps and its computer opponent are lines of the project ("sides factions", "opponents
+   1"; project page "Sides"). The server knows no free play any more: a world of mode 0 is a world of that project
+   (projectOfWorld) - it loads it, runs its rules, saves match.txt, takes every action and API command.
+   What is left, in the order to take it:
+   - **The game plays free play alone without a server** (Game::startLocal: its own forest, NPC - startLocalNpc -,
+     inventory and save state, localStore_; a match always runs on a server inside the game). Start a world of free
+     play on the hosted server like a match, then delete the local path - the largest piece left: check the phone
+     (a second thread), the frame time, `--scene` (the editor plays a scene alone the same way) and the menu
+     background.
+   - **The menu "New world" chooses a mode** (free play / match + project; GameUi.cpp, Game.cpp newWorldSettings_).
+     It should list "Freies Spiel" among the projects and world.txt should name it (read mode 0 as that project;
+     then WorldSettings::mode and isMatch() go: left in Game.cpp 3, GameUi.cpp 6, PropModels.cpp 1, the API's
+     "mode" and a log line of the server).
+   - **The lines at the top left** (time and weather, connection, "NPCs stopped": GameUi.cpp drawPerformance) are
+     drawn by the engine in free play only - they belong into the rune "Screen" of "Freies Spiel" (texts with
+     "Clock and weather" and "Session"; the world code and the debug switches have no node yet).
+   - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) and the
+     camps are the three of the valley (factionCamp) - a template for the opponent and camps placed on a map
+     would make both the project's. Decoration stones differ by the mode instead of by the gathering templates
+     (PropModels.cpp). The death screen guesses the seconds to the revival from the factions (5 s after a fight
+     between players, 10 s in a match: the server should say them).
+   - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
+     them (a race without felling) is not said anywhere.
 2. **The built-in HUD as building blocks, further.** Done: "Draw a part of the built-in HUD" places a part (anchor,
    x, y, size), "Show a part ..." keeps one at its place; free play is drawn that way. Missing: a part is one block -
    its look (colors, how many slots, the shape of the map) is the engine's; "builtin 1" and the built-in path in

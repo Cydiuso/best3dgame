@@ -226,6 +226,13 @@ struct Project {
     // "area SETTING"
     int                        areaMeters = 250;
     std::string                areaSetting;
+    // The players choose a faction (menu "Character"): everyone starts and comes back at the camp of theirs, and the
+    // factions fight each other. Without (the standard): all belong to one and start where the map or the rules say.
+    // project.txt "sides factions"
+    bool                       factions = false;
+    // Computer opponents: figures of a faction opposed to the first player that hunt the players while one is
+    // there (rules/NpcAi.h; they take a player slot). project.txt "opponents N" - so far at most one
+    int                        opponents = 0;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
     // Whether a match of this project has a world at all. Not when it is a game on the screen: no map, and every
@@ -399,6 +406,11 @@ inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
 // Not an example: what a world without a match plays (free play) - its items and its screen (builtinFreePlay)
 inline constexpr std::string_view kFreePlayProject = "Freies Spiel";
+// The project of a world: the one it was created with, and for a world of free play (mode 0: it names none, and
+// older ones are of a time before projects) "Freies Spiel"
+inline std::string_view projectOfWorld(const WorldSettings& settings, std::string_view named) {
+    return settings.isMatch() ? named : kFreePlayProject;
+}
 inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
                                                         kTicTacToeProject};
 constexpr bool isBuiltinProject(std::string_view name) {
