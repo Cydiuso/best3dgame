@@ -74,8 +74,27 @@ kind of game sits in C++, it is a missing building block.
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page
    "Character" assume a figure with equipment and factions - a project without them should not offer that page.
-5. **A title screen of a project** for a game started alone (`--project X`, later an exported game): an event "Draw
-   the title screen" with nodes "Start a world", "Join a server". The main menu of the engine stays its launcher.
+5. **A title screen of a project** for a game started alone (`--project X`, later an exported game). The main menu
+   of the engine stays its launcher. **Next up - not begun (only read), the plan:**
+   - Event "Draw the title screen" (`screen.title`, LogicEvent::ScreenTitle) of a screen rune. It is drawn like the
+     menu: ScreenGraph::drawTitle beside drawMenu (the same code with the other event, `hasTitle()` like
+     `hasMenu_`), so buttons, settings, pages ("Page of the menu") and "Colors of the menu" work there as they are.
+   - Nodes of the category "Menu", as commands the game runs afterwards (ScreenGraph::Command, like Leave/Quit;
+     Game::runScreenCommands): "Start a world" (`screen.start_world`: name as text - empty = the name of the
+     project -, "others can join" as truth) and "Join a server" (`screen.join_server`).
+   - The address to join is typed, and a graph has only fixed texts: a node "Draw a text field"
+     (`screen.text_field`: a name, label, x, y, width, height, anchor - Ui::textField; ScreenGraph keeps what was
+     typed by that name), "Join a server" names the field, `{field NAME}` in a text shows it. (This is also the
+     "text field" missing among the building blocks of menus, see below.)
+   - Game: with `--project X` and no world/host/connect/scene, and the screen rune of X has the event, the screen
+     MainMenu shows it instead of the engine's pages (Game::drawMainMenu in GameUi.cpp; the world of the menu stays
+     the background, a game in 2D covers it with a box). Leaving a match leads back there. "Start a world": as the
+     command line does it (Game.cpp around line 316: hostWorldPath(name), newWorldProject_ = X, settings with
+     mode 1 as cliWorldSettings, then startLocal(&dir, ...) or startHosting(dir, ...)); "Join": startOnline(address).
+   - Then: a title screen for one example (TicTacToe: "Play", "Play with friends", "Join", "Options", "Quit" from
+     the building block "Entry", written by tools/menu_rules.py), the page "Screen" of the editor shows it (the
+     choice "Shows": the screen / the menu, page N / the title), German texts, docs/testing (a `--ui` script clicks
+     it), README, and this entry.
 
 ## The page "Screen" of the editor: what is still missing
 
