@@ -410,6 +410,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     advanceClouds(clock_, serverTime, worldSeed_, dt); // like the server, until the next snapshot sets it
     const Wind wind = wind_.at(clock_, serverTime);
 
+    // The menus show the valley behind them. After a world without a landscape (or a start straight into a world that
+    // did not come about) the renderer holds none: load it now
+    if (!embedded_ && worldSettings_.empty && screen_ != Screen::Playing && screen_ != Screen::Connecting)
+        loadWorld(kLocalSeed, {}, options_.testWorld);
     if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
         screen_ == Screen::Connecting)
         updateMenuSpot(); // before the menus: the fade lies below the UI
@@ -548,7 +552,9 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
         // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
         // before (the valley of the main menu, the scene of the editor) and no picture of the world that comes
-        .screenOnly = screen_ == Screen::Connecting || (screenView() && !choosing_ && !character_.isOpen()),
+        // ... and always in a world without a landscape: the renderer holds no ground for it (finishWorldLoad)
+        .screenOnly = screen_ == Screen::Connecting || (screen_ == Screen::Playing && worldSettings_.empty) ||
+                      (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
         .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
@@ -1318,8 +1324,12 @@ void Game::uploadBuildingMesh() {
 void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     const uint32_t seed = worldSeed_;
     wind_.reset(seed);
-    TerrainData terrain = world_->buildTerrainData();
-    MeshData terrainShadow = world_->buildTerrainShadowMesh();
+    // A world without a landscape is never drawn (FrameData::screenOnly): no ground is built for the renderer and
+    // nothing is uploaded - what it holds (the valley of the menu, the scene of the editor) stays unseen until the
+    // next world with a landscape replaces it. The game keeps the flat World for the rules (heights, positions)
+    const bool drawn = !worldSettings_.empty;
+    TerrainData terrain = drawn ? world_->buildTerrainData() : TerrainData{};
+    MeshData terrainShadow = drawn ? world_->buildTerrainShadowMesh() : MeshData{};
     // (no world: not even the models of the trees are grown - nothing would ever stand there)
     TreeData trees = worldSettings_.empty ? TreeData{} : buildTreeData(world_->trees(), seed);
     std::vector<float> heights;
@@ -1339,7 +1349,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
         logInfo("Gathering spots: {} ({})", resources_.size(), kinds);
     }
     std::vector<WaterSurface> waterSurfaces;
-    MeshData water = world_->buildWaterMesh(waterSurfaces);
+    MeshData water = drawn ? world_->buildWaterMesh(waterSurfaces) : MeshData{};
     // Bodies of water with position (for tests: aim --cam at them)
     for (const Lake& l : world_->terrain().water().lakes())
         if (!l.source) // spring pools and mountain lakes are named by the line of their river
@@ -1353,13 +1363,15 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
                 r.nodes.size(), kSourceNames[(int)r.source], r.sourceX, r.sourceZ, r.sourceRadius);
     }
     if (waterSurfaces.size() > 1) logInfo("Water: {} triangles", water.triangleCount());
-    renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
-    renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    renderer_.uploadTrees(trees);
+    if (drawn) {
+        renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
+        renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
+        renderer_.uploadTrees(trees);
+    }
     // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
     const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed);
-    renderer_.uploadProps(props);
+    if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     if (worldSettings_.empty) // (a world without a landscape: bare everywhere)
         grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
