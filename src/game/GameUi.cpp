@@ -319,6 +319,7 @@ void Game::drawMainMenu() {
 void Game::openViewer() {
     screen_ = Screen::Viewer;
     menuMessage_.clear();
+    useEngineModels();
     viewer_.open(*world_);
     setViewerGrass(false); // feet and shoes freely visible; can be switched on again in the panel
 }

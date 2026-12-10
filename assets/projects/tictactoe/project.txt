@@ -7,6 +7,8 @@ name "TicTacToe"
 camera "Brett"
 screen "Bildschirm"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+# No map and no valley: there is no world, only the screen
+landscape none
 mode "TicTacToe"
 # (older versions of the engine brought systems a project named here: none)
 features

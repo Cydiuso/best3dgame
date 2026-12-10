@@ -337,7 +337,6 @@ void Editor::createProject() {
                 : newProjectBase_ == 3 ? Project::builtinRunes()
                 : newProjectBase_ == 4 ? Project::builtinRace()
                 : newProjectBase_ == 5 ? Project::builtinTicTacToe()
-                : newProjectBase_ == 6 ? Project::builtinFreePlay()
                                        : Project::empty(name);
     p.name = name;
     if (newProjectBase_ == 0) { // an empty project says where its menu comes from: a screen rune of its own that
@@ -345,7 +344,7 @@ void Editor::createProject() {
         p.packages.assign(1, std::string(kStandardPackage));
         Rune screen{.path = "Screen", .kind = RuneKind::Screen};
         screen.uses.push_back(std::format("{}{}/Menu", kPackageMark, kStandardPackage));
-        screen.uses.emplace_back(kStandardHud); // (it shows what the game itself draws: the health bar, the map ...)
+        // (nothing of the built-in HUD: an empty project has no world and so no figure whose health it would show)
         p.runes.push_back(std::move(screen));
         p.screenRune = "Screen";
         p.sortRunes();
@@ -509,9 +508,8 @@ void Editor::drawProjectsPage() {
         ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 74 * S);
         cy += rh + rg;
         // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
-        // ... or of "Freies Spiel": the items and the screen of free play
         static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
-                                       trKey("Race##game"), trKey("Tic Tac Toe"), trKey("Free play")};
+                                       trKey("Race##game"), trKey("Tic Tac Toe")};
         constexpr int kBaseCount = (int)std::size(kBases);
         if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);
@@ -656,9 +654,10 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     const float w = std::min(px1 - px0 - 48 * S, 1000 * S), x0 = std::round(px0 + (px1 - px0 - w) * 0.5f), y0 = py0 + 22 * S;
     const float line = std::max(1.0f, std::round(S)), gap = 16 * S;
     overlay_->text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Bold);
-    const std::string mapText = project_.map.empty()
-                                    ? trf("The project {} has no map: its matches play in the valley from the seed.", project_.name)
-                                    : trf("The project {} plays on the scene {} - its map.", project_.name, project_.map);
+    const std::string mapText =
+        !project_.map.empty()   ? trf("The project {} plays on the scene {} - its map.", project_.name, project_.map)
+        : project_.hasWorld()   ? trf("The project {} has no map: its matches play in the valley from the seed.", project_.name)
+                                : trf("The project {} has no world yet: make a scene and choose it as the map on the page Project.", project_.name);
     overlay_->text(x0, y0 + 32 * S, fitText(mapText, w, S), th().textDim, S);
     const float top = y0 + 62 * S, bottom = py1 - 20 * S;
     const float sideW = std::clamp(w * 0.42f, 300 * S, 430 * S), listW = w - sideW - gap;
@@ -666,6 +665,12 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
 
     // --- Left: existing scenes ---
     float listTop = top;
+    if (!scene_ && screenProject() && !thumbnails()) { // a project without a world: back to its screen
+        const std::string back = "\xC2\xAB " + tr("Back to the screen");
+        const float bw = std::min(listW, Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S);
+        if (ui_->button(back, x0, listTop, bw, rh)) scenesOpen_ = false;
+        listTop += rh + rg;
+    }
     if (scene_ && !thumbnails()) { // back to the open one
         const std::string back = "\xC2\xAB " + trf("Back to {}", scene_->name);
         const float bw = std::min(listW, Overlay::textWidth(back, S, FontStyle::Bold) + 28 * S);

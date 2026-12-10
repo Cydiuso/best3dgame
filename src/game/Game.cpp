@@ -274,9 +274,19 @@ bool Game::begin(const GameOptions& options) {
         }
         if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     }
-    renderer_.uploadModels(loadImportedModels()); // models from Blender (models/ next to the program)
-    // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted)
-    if (options.sceneName.empty() && !embedded_) loadWorld(kLocalSeed, {}, options.testWorld);
+    // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted).
+    // Started straight into a world of a server (--world, --host, --connect): nothing but a bare ground until that
+    // world arrives - the valley is the picture of the main menu and of no project (leaveSession loads it for the menu)
+    if (options.sceneName.empty() && !embedded_) {
+        WorldSettings background;
+        background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty();
+        // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
+        if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
+        else useEngineModels();
+        loadWorld(kLocalSeed, background, options.testWorld);
+    } else {
+        useEngineModels();
+    }
     // Test runs always show the same places in the menu (before/after comparable), otherwise different ones each time
     if (options.maxFrames == 0) menuRandom_ = Random(std::random_device{}());
     // Test runs are silent (they run alongside), except with --sound; --audio-out records instead
@@ -792,7 +802,17 @@ int Game::end() {
 // ---------------------------------------------------------------------------
 // Sessions
 // ---------------------------------------------------------------------------
+// The models of the engine (models/ next to the program, from Blender: the bed ...) fill the first places of the
+// renderer (ModelId). Loaded once, before the first world that can show one - a world without a landscape never does.
+// Call it before the models of a project are uploaded: they stand behind these and would be dropped
+void Game::useEngineModels() {
+    if (engineModels_) return;
+    engineModels_ = true;
+    renderer_.uploadModels(loadImportedModels());
+}
+
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+    if (!settings.empty) useEngineModels();
     if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
     if (scene_) renderer_.uploadBuildings({}); // objects of the scene played last
@@ -1296,7 +1316,8 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     wind_.reset(seed);
     TerrainData terrain = world_->buildTerrainData();
     MeshData terrainShadow = world_->buildTerrainShadowMesh();
-    TreeData trees = buildTreeData(world_->trees(), seed);
+    // (no world: not even the models of the trees are grown - nothing would ever stand there)
+    TreeData trees = worldSettings_.empty ? TreeData{} : buildTreeData(world_->trees(), seed);
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
     ambience_.reset(*world_, heights);
@@ -1356,7 +1377,6 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     playStyles_ = {}; // characters and cameras only come with the content of a server
     cameraGraphs_.clear();
     characterGraphs_.clear();
-    useFreePlayScreen();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
@@ -1384,6 +1404,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         seed = code->seed;
         worldSettings = code->settings;
     }
+    useFreePlayScreen(); // (from here on it is free play alone: its screen; a match gets its own from its server)
     std::optional<Scene> scene;
     if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
         std::string error;
@@ -1517,12 +1538,15 @@ void Game::startOnline(const std::string& address) {
     maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
     saveSettings();
 
-    useFreePlayScreen(); // (until the content of the server brings the screen of its project, if it has one)
+    // (the screen comes with the content of the server: that of its project - free play: of "Freies Spiel". Until
+    // then there is none, and nothing of another project is loaded for a world that does not play it)
+    screenGraph_.clear();
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
+        if (worldSettings_.empty && !embedded_) loadWorld(kLocalSeed, {}, options_.testWorld); // (the menu's picture)
         return;
     }
     screen_ = Screen::Connecting;
@@ -1638,6 +1662,9 @@ void Game::leaveSession(std::string message, bool isError) {
     localStore_.reset();
     items_.reset(); // (menus and free play: the standard items again)
     useItems(nullptr);
+    // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
+    // world) is no picture for it
+    if (worldSettings_.empty && !embedded_) loadWorld(kLocalSeed, {}, options_.testWorld);
     recipes_.clear();
     gatherDefs_.clear();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
@@ -1693,11 +1720,13 @@ void Game::updateNetwork(double now) {
             }
             // Items, recipes and gathering spots of the project: what its templates say (free play on a server:
             // those of "Freies Spiel"; a server without content: the same, as standardItems)
-            items_ = templates.empty() ? nullptr : Project::itemCatalogOf(templates);
+            // (a project without items has none: an empty project gets nothing of another one)
+            items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
+            if (map || !welcome->world.empty) useEngineModels(); // (before those of the project: they stand behind)
             loadProjectModels(pack, map ? &*map : nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);

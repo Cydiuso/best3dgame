@@ -120,8 +120,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Welcome), and WorldSettings::empty – no landscape: World then is a flat, bare ground with no
                trees, water or details and nothing is generated from the seed (a few hundred ms instead of well
                over a second to load; the server sets it for a project without a world, Project::hasWorld – no
-               map and every camera shows only the screen rune –, the Welcome carries it; the game keeps the grass
-               bare, the menu "New world" offers no landscape, weather or time). A map with its own height
+               map and project.txt "landscape none": an empty project, a game on the screen; "landscape valley" is
+               the valley from the seed, a project.txt without the line has it unless every camera shows only the
+               screen rune –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
+               grows no tree models, loads none of the engine's model files (Game::useEngineModels: only before a
+               world that can show one) and, started straight into such a world, no valley for the menu either;
+               the menu "New world" offers no landscape, weather or time). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength; the server keeps it;
                weather from the server time), Wind (strength, direction, gust pattern from server time + seed; the
@@ -922,7 +926,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map, every camera CameraView::Screen), where the tab
+               list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map and no valley; its button "Scenes" leads to the list, a scene chosen as the map gives the project a world), where the tab
                is "Screen" and shows drawScreenPage (EditorScreen.cpp; a project with a world opens it from the inspector
                of its screen rune, Editor::screenPageOpen_): the screen rune as the player sees it, run by a
                ScreenGraph of its own with the start values of the variables shown for the HUD - in the shape of

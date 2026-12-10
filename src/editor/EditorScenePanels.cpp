@@ -26,7 +26,7 @@ std::string formatNumber(float v) {
 void Editor::drawSceneWorkspace(float dt) {
     pruneSelection();
     const float S = s(), W = (float)window_->clientWidth();
-    if (!thumbnails() && (screenPageOpen_ || (!scene_ && screenProject()))) {
+    if (!thumbnails() && (screenPageOpen_ || (!scene_ && screenProject() && !scenesOpen_))) {
         drawScreenPage(0, contentTop(), W, contentBottom());
         return;
     }

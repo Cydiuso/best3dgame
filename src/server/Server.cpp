@@ -294,7 +294,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
               config_.maxPlayers, raceDef(c.race).name,
               record ? std::format("save state loaded, position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
                      : std::string("new in this world"));
-    serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
+    if (project_.factions) serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
 }
 
 PlayerState Server::campSpawn(Faction faction) {

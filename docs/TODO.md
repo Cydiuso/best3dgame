@@ -27,6 +27,32 @@ kind of game sits in C++, it is a missing building block.
 - The lines at the top left: only the performance in a project (Game::drawPerformance).
 - The page "Screen" of the editor arranges the screen rune with the mouse (EditorScreen.cpp).
 
+## A project without a world (the empty project) - what is still there
+
+A new empty project has no map and "landscape none" (Project::hasWorld): no valley, no trees, no tree models, no
+model files of the engine, no items of another project, no HUD; the picture is its screen rune. Decided by the user
+(2026-12-10): "Freies Spiel" is no base for new projects (the defense has all of it - the editor does not offer it
+under "Start from" any more), and an empty project must leave nothing of other projects, also nothing loaded in the
+background. Still there in such a world:
+
+- **Every player has a figure** on the server (position, health, a faction, a bag) and the client sends its
+  movement commands 60 times a second, the server snapshots of all figures 30 times - nobody sees or needs them.
+  The connection lives on these messages (InputMsg carries the actions - a click on a button - and the time for
+  the ping, the server drops a client it has not heard; Server::tick, NetClient::sendInput): a world without
+  figures needs a slow keep-alive that still carries actions at once.
+- **A bare ground is still built**, twice when the game starts straight into the world (Game::loadWorld: the
+  terrain data and the shadow mesh of 2.5 km, about 0.2 s each; "World (seed N) ... loaded in"). The renderer
+  expects a terrain - it would have to take none. The server still prints "Generating terrain ...".
+- **What the renderer and the sound make at every start**: cloud noise (0.3 s), ground textures, leaf and grass
+  atlas, the generated sounds of the engine (0.3 s, 16 MB: axe, steps, fire) - nothing of it is used without a
+  world. Make them when the first world with a landscape loads (as Game::useEngineModels does for the models).
+- **The main menu shows the valley** (when the game is not started straight into a world): it is the engine's
+  picture, not a project's - see "A title screen of a project" below.
+- **The list "Open a scene"** of an empty project offers the scenes of the built-in examples (Rennen, Runen,
+  Sprunglauf: Editor::drawScenesPage, listScenes) - they belong to their projects.
+- **Free play alone** loads the valley twice at its start (the background of the menu, then the same valley with
+  the area and factions of "Freies Spiel": Game::startLocal).
+
 ## Next steps towards the generic engine (in this order)
 
 1. **Free play becomes a project.** Done: the built-in project "Freies Spiel" (assets/projects/freiesspiel) holds

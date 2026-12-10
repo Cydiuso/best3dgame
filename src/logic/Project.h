@@ -241,10 +241,17 @@ struct Project {
     int                        opponents = 0;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
-    // Whether a match of this project has a world at all. Not when it is a game on the screen: no map, and every
-    // camera of the project (there is at least the default one) shows only the screen rune (CameraView::Screen) -
-    // then no landscape is generated (WorldSettings::empty), the editor shows the screen instead of scenes
-    bool                       hasWorld() const;
+    // What a match plays in when the project names no map: the valley the engine makes from the seed of the world
+    // (terrain, water, trees - the defense) or nothing at all (an empty project, a game on the screen). project.txt
+    // "landscape valley|none". A project.txt from before this line (landscapeSaid false) has the valley unless every
+    // camera of the project shows only the screen rune (CameraView::Screen).
+    bool                       valley = true;
+    bool                       landscapeSaid = false;
+    bool                       valleyWithoutMap() const; // (what "landscape" says, also for an older project.txt)
+    // Whether a match of this project has a world at all: a map or the valley. Without one nothing of a world is
+    // made or loaded (WorldSettings::empty) and the picture is only what the screen rune draws; the editor shows the
+    // screen instead of scenes
+    bool                       hasWorld() const { return !map.empty() || valleyWithoutMap(); }
     // The number a world has for a setting: what was chosen for it, otherwise its standard (a world from when the
     // engine itself had rounds, difficulty, preparation time and area: the value its level meant, if the setting has
     // exactly the four values of then – whatever its name)

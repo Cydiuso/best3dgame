@@ -259,6 +259,12 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         if (ui_->button(label, right - bw, y0, bw, kRowH * 1.15f * S, true)) openRune(hud->path);
         right -= bw + 10 * S;
     }
+    if (!scene_ && screenProject()) { // a project without a world: the way to a scene - a map gives it one
+        const std::string label = tr("Scenes");
+        const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
+        if (ui_->button(label, right - bw, y0, bw, kRowH * 1.15f * S)) closeScene();
+        right -= bw + 10 * S;
+    }
     if (screenPageOpen_ && !screenProject()) {
         const std::string label = tr("Back to the scene");
         const float bw = Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S;
@@ -266,7 +272,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     }
     const std::string first =
         !hud              ? tr("Choose a screen rune on the page Project: it draws the screen.")
-        : screenProject() ? trf("{} is a game in 2D: the screen rune {} draws its whole picture.", project_.name, hud->path)
+        : screenProject() ? trf("{} has no world: the screen rune {} draws its whole picture.", project_.name, hud->path)
                           : trf("The screen rune {} draws this on top of the picture of the world.", hud->path);
     overlay_->text(x0, y0 + 34 * S, fitText(first, w, S), th().textDim, S);
 

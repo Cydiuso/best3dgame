@@ -87,7 +87,15 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         mapChoices_ = listScenes(project_.name);
         mapChoicesAt_ = time_;
     }
-    if (pickName(tr("Scene"), project_.map, mapChoices_, tr("Valley from seed").c_str(), x, y, w)) projectDirty_ = true;
+    if (pickName(tr("Scene"), project_.map, mapChoices_, tr("None##map").c_str(), x, y, w)) projectDirty_ = true;
+    if (project_.map.empty()) { // no map: the valley the engine makes, or no world at all
+        if (ui_->checkbox(tr("Valley from the seed"), project_.valleyWithoutMap(), x, y, w, rowH)) {
+            project_.valley = !project_.valleyWithoutMap();
+            project_.landscapeSaid = true;
+            projectChanged();
+        }
+        y += rowH + gap;
+    }
     if (scene_ && !changed_ && project_.map != scene_->name &&
         std::find(mapChoices_.begin(), mapChoices_.end(), scene_->name) != mapChoices_.end()) {
         if (ui_->button(trf("Take the open scene ({})", scene_->name), x, y, w, rowH)) {
@@ -97,8 +105,11 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         y += rowH + gap;
     }
     y += wrappedText(*overlay_, x, y, w,
-                     project_.map.empty()
+                     project_.map.empty() && project_.valleyWithoutMap()
                          ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
+                     : project_.map.empty()
+                         ? tr("No map and no valley: the project has no world. Nothing of one is made or loaded - no "
+                              "ground, no figures; the picture is what the screen rune draws.")
                          : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
                               "placed; spawn points, structures and enemy villages (round 1 the first, then in turn) "
                               "set the places."),

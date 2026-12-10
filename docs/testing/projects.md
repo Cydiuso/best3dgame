@@ -94,10 +94,15 @@ $B/best3dgame_editor --workspace project --frames 160 --novsync --script 'projec
 $B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Schwierigkeit" --screenshot /tmp/n.bmp
 ```
 
-An empty project (no templates: no items, nothing to gather, craft or build; test that a project stands on its own):
-the editor's `new-project NAME` writes it; played, the picture shows only health, bag and minimap, the server names
-"0 templates (0 items, 0 recipes, 0 kinds of gathering spots)", and
-enemies (`B3DAI 1 spawn 2 0 12`, then `monsters`) guard the place they appear at. A project that is missing or has a
+An empty project (test that a project stands on its own): the editor's `new-project NAME` writes it - no templates
+(no items, nothing to gather, craft or build), no map and `landscape none` (no valley either: it has no world), a
+screen rune that only uses the menu of the package "Standard". Played, the picture is black (only what its screen rune
+draws; Esc opens the menu), the game loads no valley, no trees and none of the engine's model files (the log has no
+line "Model ...", and "World (seed N): 0 trees (0 models ..."), the server names "0 templates (0 items, 0 recipes, 0
+kinds of gathering spots)" and the API `logic` says `"landscape":false`. In the editor its workspace Scene shows the
+page "Screen" (button "Scenes": make a scene and choose it as the map on the page Project - then it has a world; or
+tick "Valley from the seed" there, as the defense has it: project.txt `landscape valley`). A project.txt without the
+line `landscape` (older ones) has the valley unless all its cameras show only the screen. A project that is missing or has a
 rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
 ```sh
 XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
@@ -120,7 +125,7 @@ spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: 
 gets the templates the engine used to bring (English names), a scene with "gather.*" objects loads them with the
 template "look:KEY", a player's save state with item numbers becomes the items of the project that look like the
 standard items of then. Free play (a world without --match) has the items of the built-in project "Freies Spiel"
-(assets/projects/freiesspiel: 34 item templates, `translated 1`; `new-project F free` copies it). What a new player
+(assets/projects/freiesspiel: 34 item templates, `translated 1`). What a new player
 wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
 defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
 resources in the pouch.

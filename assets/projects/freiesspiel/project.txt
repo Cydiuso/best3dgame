@@ -6,6 +6,7 @@
 name "Freies Spiel"
 screen "Screen"
 # Game mode: one phase, the game simply runs (free play has no rules of a match yet: no rune)
+landscape valley
 mode "Freies Spiel"
 features
 phase "Frei" attack

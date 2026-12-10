@@ -381,6 +381,8 @@ private:
     // (logic/Project.h) - "FreePlay" in a world without a project, "Menu" for a project that draws none
     void        drawProjectMenu();
     ScreenGraph& menuGraph();
+    void         useEngineModels(); // the models next to the program, before the first world that shows one
+    bool         engineModels_ = false;
     void         useFreePlayScreen(); // a world without a match: the screen rune of the built-in project "Freies Spiel"
     // The screen rune of a project, or - it has none, or one with errors - the rune "Hud" of the package "Standard"
     void         loadScreen(const ScreenStyle& style, const ScreenSprites* sprites);
@@ -520,8 +522,11 @@ private:
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
-    // A game in 2D: the camera of the player shows no world, only the screen rune (CameraView::Screen)
-    bool                   screenView() const { return screen_ == Screen::Playing && ownCamera().view == CameraView::Screen; }
+    // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
+    // 2D) or there is none (a project without map and valley, WorldSettings::empty)
+    bool                   screenView() const {
+        return screen_ == Screen::Playing && (worldSettings_.empty || ownCamera().view == CameraView::Screen);
+    }
     // The mouse is a pointer for the buttons of the screen rune while playing (ScreenStyle::pointer)
     bool                   pointerMode() const {
         return screen_ == Screen::Playing && playStyles_.screen.pointer && screenGraph_.active() && !character_.isOpen();

@@ -427,6 +427,10 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 if (parseNumberText(w[1], meters)) p.areaMeters = (int)meters;
                 else p.areaSetting = w[1];
             }
+            else if (w[0] == "landscape" && w.size() > 1) {
+                p.valley = w[1] == "valley";
+                p.landscapeSaid = true;
+            }
             else if (w[0] == "sides" && w.size() > 1) p.factions = w[1] == "factions";
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
@@ -1015,7 +1019,10 @@ Project Project::empty(std::string_view name) {
     p.mode.name = p.name;
     p.mode.phases.push_back({"Match", PhaseKind::Attack}); // (one phase: the match simply runs)
     p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
-    p.runes.push_back(Rune{.path = std::string(kExampleRune)});
+    p.valley = false;      // no world either: a map of the project or "landscape valley" brings one
+    p.landscapeSaid = true;
+    p.areaMeters = 0;      // (and no border around a player area)
+    p.runes.push_back(Rune{.path = std::string(kExampleRune)}); // (an empty rune for its rules: where one begins)
     p.projectRunes.push_back(std::string(kExampleRune));
     return p;
 }
@@ -1528,8 +1535,10 @@ bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& 
 // Content of project.txt
 static std::string projectFileText(const Project& p) {
     std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(p.name));
-    if (!p.map.empty()) // map: a scene from the editor (otherwise the valley from seed and world settings)
+    if (!p.map.empty()) // map: a scene from the editor
         projectText += std::format("map {}\n", quoteText(p.map));
+    // Without a map: the valley the engine makes from the seed of the world, or no world at all (only the screen)
+    projectText += std::format("landscape {}\n", p.valleyWithoutMap() ? "valley" : "none");
     if (!p.characterRune.empty()) projectText += std::format("character {}\n", quoteText(p.characterRune));
     if (!p.cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(p.cameraRune));
     if (!p.screenRune.empty()) projectText += std::format("screen {}\n", quoteText(p.screenRune));
@@ -1773,8 +1782,8 @@ int Project::areaOf(const std::vector<MatchSetting>& chosen) const {
     return (int)std::clamp(meters, (double)WorldSettings::kMinArea, (double)WorldSettings::kMaxArea);
 }
 
-bool Project::hasWorld() const {
-    if (!map.empty()) return true;
+bool Project::valleyWithoutMap() const {
+    if (landscapeSaid) return valley;
     const Rune* standard = findRune(cameraRune);
     if (!standard || standard->kind != RuneKind::Camera) return true; // (the built-in camera looks into the world)
     return std::ranges::any_of(runes, [](const Rune& r) { return r.kind == RuneKind::Camera && r.camera.view != CameraView::Screen; });

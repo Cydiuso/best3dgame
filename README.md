@@ -279,7 +279,9 @@ The tabs:
   the **Einstellungen einer Welt** (settings of a world: what a player chooses when creating a world for this project
   – e.g. rounds or difficulty; each has a name and options such as "Leicht = 0.75, Normal = 1", and the rules read the
   number of the chosen option with the node "Einstellung der Welt"),
-  the **runes** every match runs (in this order) and the **templates**. An empty project has nothing of the defense:
+  the **runes** every match runs (in this order) and the **templates**. An empty project has no world at all (no map and no valley: the
+  picture is what its screen rune draws, and nothing of a landscape is loaded) - a scene chosen as its map or "Tal aus
+  dem Seed" (valley from the seed) on this page gives it one - and nothing of the defense:
   rounds, the "ready" vote and the box at the top of the picture are runes of the example *Verteidigung* (look at its
   runes *GameMode* and *Hud*), and its nexus is a **Bauwerk** (structure) of its template *Nexus*: a thing with health
   that the rules place, that enemies are ordered to attack, and whose fall the rules answer – the same building block
