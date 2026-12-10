@@ -74,7 +74,9 @@ void Editor::stopPlayInEditor() {
     // The renderer holds the world of the game now: the editor's scene, models and graphics levels again
     for (int g = 0; g < kGfxCount; ++g)
         if (gfxLevel((Gfx)g) != gfxBeforeGame_[g]) setGfxLevel((Gfx)g, gfxBeforeGame_[g]);
-    renderer_.uploadModels(loadImportedModels());
+    // (the models of the engine stayed in their places: the game only uploads those of its project behind them)
+    renderer_.uploadModels({}, (size_t)ModelId::Count);
+    projectModelFiles_.clear();
     reloadProjectModels(true);
     treeModelsUploaded_ = false;
     if (scene_ && world_) loadSceneWorld(false);

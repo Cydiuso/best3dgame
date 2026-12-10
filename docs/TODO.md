@@ -46,6 +46,11 @@ background. Still there in such a world:
 - **What the renderer and the sound make at every start**: cloud noise (0.3 s), ground textures, leaf and grass
   atlas, the generated sounds of the engine (0.3 s, 16 MB: axe, steps, fire) - nothing of it is used without a
   world. Make them when the first world with a landscape loads (as Game::useEngineModels does for the models).
+  (The sounds are made once per process, SoundBank::load: a second game played in the editor has them at once.)
+- **The editor itself** loads the models of the engine (0.7 s) and builds a valley (0.3 s) at its start for a
+  project without a world too: its asset browser and thumbnails show them. A game played in it reuses the models.
+- **Starting such a project from the main menu of the game**: the valley of the menu was loaded before (it is the
+  menu's picture); while connecting no world is drawn any more (FrameData::screenOnly), for every project.
 - **The main menu shows the valley** (when the game is not started straight into a world): it is the engine's
   picture, not a project's - see "A title screen of a project" below.
 - **The list "Open a scene"** of an empty project offers the scenes of the built-in examples (Rennen, Runen,

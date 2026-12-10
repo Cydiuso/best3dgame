@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <cstdint>
 #include <filesystem>
 #include <vector>
@@ -50,10 +51,12 @@ public:
 
     // Variation variant (clamped to the available count)
     const SoundBuffer* get(Sound sound, int variant = 0) const;
-    int                variants(Sound sound) const { return (int)sounds_[(size_t)sound].size(); }
+    int                variants(Sound sound) const { return sounds_ ? (int)(*sounds_)[(size_t)sound].size() : 0; }
 
 private:
-    std::array<std::vector<SoundBuffer>, (size_t)Sound::Count> sounds_;
+    using Sounds = std::array<std::vector<SoundBuffer>, (size_t)Sound::Count>;
+    // Shared: the generated sounds are made once per process (a game played in the editor starts many times)
+    std::shared_ptr<const Sounds> sounds_;
 };
 
 // Procedural sound (SoundSynth.cpp); variant picks the variation (deterministic)

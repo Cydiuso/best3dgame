@@ -26,18 +26,28 @@ static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds must match en
 const SoundDef& soundDef(Sound sound) { return kSounds[(size_t)sound]; }
 
 void SoundBank::load(const std::filesystem::path& overrideDir) {
+    // Generating takes about 0.3 s: what is purely generated is kept for the process, so the next game in it (played
+    // in the editor) has it at once. With WAV files in the folder everything is read anew - they may have changed
+    static std::shared_ptr<const Sounds> generated;
+    std::error_code ec;
+    const bool files = std::filesystem::is_directory(overrideDir, ec) &&
+                       std::filesystem::directory_iterator(overrideDir, ec) != std::filesystem::directory_iterator();
+    if (!files && generated) {
+        sounds_ = generated;
+        return;
+    }
     Clock clock;
     int fromFiles = 0;
     size_t samples = 0;
+    auto made = std::make_shared<Sounds>();
     for (size_t i = 0; i < (size_t)Sound::Count; ++i) {
         const Sound sound = (Sound)i;
         const SoundDef& def = soundDef(sound);
-        sounds_[i].resize((size_t)def.variants);
+        (*made)[i].resize((size_t)def.variants);
         for (int v = 0; v < def.variants; ++v) {
-            std::vector<float>& out = sounds_[i][(size_t)v].samples;
+            std::vector<float>& out = (*made)[i][(size_t)v].samples;
             const std::string name = def.variants > 1 ? std::format("{}_{}.wav", def.file, v + 1)
                                                       : std::format("{}.wav", def.file);
-            std::error_code ec;
             const std::filesystem::path file = overrideDir / name;
             if (std::filesystem::exists(file, ec) && loadWavMono(file, AudioDevice::kSampleRate, out)) {
                 ++fromFiles;
@@ -48,13 +58,16 @@ void SoundBank::load(const std::filesystem::path& overrideDir) {
             samples += out.size();
         }
     }
+    sounds_ = made;
+    if (fromFiles == 0) generated = made;
     logInfo("Sound: sounds generated in {:.0f} ms ({:.1f} MB){}", clock.tick() * 1000.0f,
             (double)(samples * sizeof(float)) / (1024.0 * 1024.0),
             fromFiles ? std::format(", {} from WAV files", fromFiles) : std::string());
 }
 
 const SoundBuffer* SoundBank::get(Sound sound, int variant) const {
-    const std::vector<SoundBuffer>& list = sounds_[(size_t)sound];
+    if (!sounds_) return nullptr;
+    const std::vector<SoundBuffer>& list = (*sounds_)[(size_t)sound];
     if (list.empty()) return nullptr;
     return &list[(size_t)std::clamp(variant, 0, (int)list.size() - 1)];
 }

@@ -284,6 +284,8 @@ bool Game::begin(const GameOptions& options) {
         if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
         loadWorld(kLocalSeed, background, options.testWorld);
+    } else if (embedded_) {
+        engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
     } else {
         useEngineModels();
     }
@@ -544,7 +546,9 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
         .models = modelInstances_,
         .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
-        .screenOnly = screenView() && !choosing_ && !character_.isOpen(), // a game in 2D: only the HUD
+        // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
+        // before (the valley of the main menu, the scene of the editor) and no picture of the world that comes
+        .screenOnly = screen_ == Screen::Connecting || (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
         .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
