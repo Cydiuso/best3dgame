@@ -1,5 +1,6 @@
 #include "models/ImportedModels.h"
 
+#include <future>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -133,17 +134,34 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         return p.material >= 0 && p.material < (int)scene.materials.size() ? p.material : -1;
     };
     Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    const GltfMaterial fallback;
+    auto used = [&](int material) {
+        return std::any_of(scene.primitives.begin(), scene.primitives.end(),
+                           [&](const GltfPrimitive& p) { return materialOf(p) == material; });
+    };
+    // The textures of all materials are decoded side by side, each on a thread of its own (a file with three
+    // materials of 2K textures takes 0.7 s in a row)
+    struct Decoding {
+        std::future<ModelTexture> baseColor, normal, orm;
+    };
+    std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
-        if (std::none_of(scene.primitives.begin(), scene.primitives.end(),
-                         [&](const GltfPrimitive& p) { return materialOf(p) == material; }))
-            continue;
-        const GltfMaterial fallback;
+        if (!used(material)) continue;
+        const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
+        Decoding& d = decoding[(size_t)(material + 1)];
+        d.baseColor = std::async(std::launch::async, [&scene, mat, file] { return decodeTexture(scene, mat->baseColorImage, file, true); });
+        d.normal = std::async(std::launch::async, [&scene, mat, file] { return decodeTexture(scene, mat->normalImage, file, false); });
+        d.orm = std::async(std::launch::async, [&scene, mat, file] { return makeOrm(scene, *mat, file); });
+    }
+    for (int material = -1; material < (int)scene.materials.size(); ++material) {
+        if (!used(material)) continue;
         const GltfMaterial& mat = material >= 0 ? scene.materials[(size_t)material] : fallback;
         ModelPart part;
         part.firstIndex = (uint32_t)model.indices.size();
-        part.baseColor = decodeTexture(scene, mat.baseColorImage, file, true);
-        part.normal = decodeTexture(scene, mat.normalImage, file, false);
-        part.orm = makeOrm(scene, mat, file);
+        Decoding& d = decoding[(size_t)(material + 1)];
+        part.baseColor = d.baseColor.get();
+        part.normal = d.normal.get();
+        part.orm = d.orm.get();
         // Keep the base color below 1: the red channel also carries the material (character.frag). Always cloth/wood
         // here – whether it is metal is stored per pixel in the ORM (model.frag)
         const Vec3 color{std::clamp(mat.baseColor.x, 0.0f, 0.999f), std::clamp(mat.baseColor.y, 0.0f, 1.0f),
@@ -216,15 +234,23 @@ ModelData loadModel(const std::filesystem::path& path, std::string_view tintMate
     return model;
 }
 
-} // namespace
+std::future<std::vector<ModelData>> earlyModels; // started by preloadImportedModels(), taken by loadImportedModels()
 
-std::vector<ModelData> loadImportedModels() {
+std::vector<ModelData> readImportedModels() {
     std::vector<ModelData> models((size_t)ModelId::Count);
     const std::filesystem::path dir = executableDir() / "models";
     for (const ModelSource& source : kSources)
         models[(size_t)source.id] = loadModel(dir / source.file, source.tintMaterial, source.file);
     return models;
 }
+
+} // namespace
+
+void preloadImportedModels() {
+    if (!earlyModels.valid()) earlyModels = std::async(std::launch::async, readImportedModels);
+}
+
+std::vector<ModelData> loadImportedModels() { return earlyModels.valid() ? earlyModels.get() : readImportedModels(); }
 
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files) {
     std::vector<ModelData> models;

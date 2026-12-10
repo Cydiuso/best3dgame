@@ -1,8 +1,16 @@
 #include "world/Heightmap.h"
 
 #include <algorithm>
+#include <bit>
+#include <chrono>
 #include <cmath>
+#include <cstring>
+#include <format>
+#include <fstream>
 #include <thread>
+
+#include "core/Log.h"
+#include "core/System.h"
 
 #include "math/Math.h"
 #include "math/Noise.h"
@@ -155,6 +163,14 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bo
                     break;
                 }
     }
+    // The grid of this world from the last time it was computed (the formula takes about a second on all cores)
+    const auto start = std::chrono::steady_clock::now();
+    auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); };
+    const std::filesystem::path cache = cacheFile(seed, mountainScale, valleyMountains);
+    if (loadCache(cache)) {
+        logInfo("Heights of the terrain from the cache in {:.0f} ms", ms());
+        return;
+    }
     // Spread over all cores row by row (the result does not depend on who computes which row)
     const int threads = (int)std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
     std::vector<std::thread> pool;
@@ -166,6 +182,68 @@ Heightmap::Heightmap(uint32_t seed, float mountainScale, int valleyMountains, bo
                         formula(-kHalfExtent + (float)ix * kSpacing, -kHalfExtent + (float)iz * kSpacing);
         });
     for (std::thread& t : pool) t.join();
+    const double computed = ms();
+    saveCache(cache);
+    logInfo("Heights of the terrain computed in {:.0f} ms (kept for the next start)", computed);
+}
+
+// --- The grid on disk: userDataDir()/best3dgame/cache/heightmap-SEED-SCALE-MOUNTAINS.bin, the newest kCacheFiles ---
+namespace {
+constexpr char   kCacheMagic[8] = {'B', '3', 'D', 'H', 'G', 'T', '0', '1'};
+constexpr int    kCacheProbes = 256; // points computed anew to check a file
+constexpr size_t kCacheFiles = 4;    // worlds kept (16 MB each)
+} // namespace
+
+std::filesystem::path Heightmap::cacheFile(uint32_t seed, float mountainScale, int valleyMountains) {
+    return userDataDir() / "best3dgame" / "cache" /
+           std::format("heightmap-{}-{:08x}-{}.bin", seed, std::bit_cast<uint32_t>(mountainScale), valleyMountains);
+}
+
+// A file is only taken if points spread over the grid, computed anew, are exactly what it holds: a formula that
+// changed (another version of the program) or a damaged file is noticed, and server and client keep the same heights
+bool Heightmap::loadCache(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    char magic[sizeof(kCacheMagic)] = {};
+    if (!in.read(magic, sizeof(magic)) || std::memcmp(magic, kCacheMagic, sizeof(magic)) != 0) return false;
+    std::vector<float> values(values_.size());
+    const std::streamsize bytes = (std::streamsize)(values.size() * sizeof(float));
+    if (!in.read((char*)values.data(), bytes) || in.gcount() != bytes || in.peek() != std::ifstream::traits_type::eof())
+        return false;
+    for (int k = 0; k < kCacheProbes; ++k) {
+        const size_t i = ((size_t)k * 2654435761u + 12345u) % values.size();
+        const int ix = (int)(i % kCells), iz = (int)(i / kCells);
+        const float now = formula(-kHalfExtent + (float)ix * kSpacing, -kHalfExtent + (float)iz * kSpacing);
+        if (std::bit_cast<uint32_t>(now) != std::bit_cast<uint32_t>(values[i])) return false;
+    }
+    values_ = std::move(values);
+    return true;
+}
+
+void Heightmap::saveCache(const std::filesystem::path& file) const {
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    // (written beside it and renamed: another program - a server next to the game - never reads half a file)
+    std::filesystem::path part = file;
+    part += std::format(".{}.part", std::hash<std::thread::id>{}(std::this_thread::get_id()));
+    {
+        std::ofstream out(part, std::ios::binary);
+        out.write(kCacheMagic, sizeof(kCacheMagic));
+        out.write((const char*)values_.data(), (std::streamsize)(values_.size() * sizeof(float)));
+        if (!out) {
+            out.close();
+            std::filesystem::remove(part, ec);
+            return;
+        }
+    }
+    std::filesystem::rename(part, file, ec);
+    if (ec) std::filesystem::remove(part, ec);
+    // Only the worlds used last stay
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
+    for (const auto& entry : std::filesystem::directory_iterator(file.parent_path(), ec))
+        if (entry.path().filename().string().starts_with("heightmap-") && entry.path().extension() == ".bin")
+            files.push_back({entry.last_write_time(ec), entry.path()});
+    std::ranges::sort(files, [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = kCacheFiles; i < files.size(); ++i) std::filesystem::remove(files[i].second, ec);
 }
 
 float Heightmap::valleyMassifs(float x, float z) const {

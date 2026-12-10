@@ -61,7 +61,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                per billet) and glide there; lying trunks -> MoveObstacles (logs(): the same capsule pieces) for
                simulatePlayer),
                Heightmap (valley ±1 km with mountains up to 8 km: formula from ridge and eroded noise, computed into an
-               8 m grid when loading; the core up to 250 m is the old terrain with the pond, unchanged),
+               8 m grid when loading - or read from the user's data, cache/heightmap-*.bin, where the last start
+               left it: a file counts only if points computed anew are bit for bit what it holds; the core up to
+               250 m is the old terrain with the pond, unchanged),
                Water (WaterSystem: lakes and rivers from seed + settings, dig themselves into the terrain – carve in
                Terrain::heightAt, queries via a 32 m grid; Terrain::waterLevelAt/shoreDistance also apply to the pond;
                rivers with a falling surface, bed and bank; the course follows a rough route (planRoute: Dijkstra on a

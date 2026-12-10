@@ -7,6 +7,7 @@
 #include <sstream>
 #include <tuple>
 #include <chrono>
+#include <future>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -166,6 +167,7 @@ int Game::run(const GameOptions& options) {
         bool draw = false;
         const bool more = frameUpdate(frame, draw);
         if (draw) renderer_.drawFrame(frame);
+        if (draw) window_.reveal(); // (only the first time: the window was waiting for its first picture)
         if (!more) break;
         limitFrameRate(frameStart);
     }
@@ -232,10 +234,15 @@ bool Game::begin(const GameOptions& options) {
         if (worldExpected) {
             Renderer::precomputeWorld();
             SoundBank::precompute();
+            preloadImportedModels();
+            // The valley behind the menus (most of a second of computing) when the game starts into its main menu
+            if (options.project.empty() && !options.host && options.hostWorld.empty() && options.sceneName.empty() && !options.viewer)
+                prepareWorld(kLocalSeed, {}, options.testWorld);
         }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
         window_.setHidden(options.hidden && options.maxFrames > 0);
+        window_.setShowLater(true); // it appears with its first picture (run)
         if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
         // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
         else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
@@ -875,6 +882,14 @@ void Game::useEngineModels() {
     renderer_.uploadModels(loadImportedModels());
 }
 
+void Game::prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+    if (preparedWorld_.valid()) return;
+    preparedSeed_ = seed;
+    preparedSettings_ = settings;
+    preparedTest_ = testLayout;
+    preparedWorld_ = std::async(std::launch::async, [=] { return std::make_unique<World>(seed, settings, testLayout); });
+}
+
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
     if (!settings.empty) useEngineModels();
     if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
@@ -895,7 +910,13 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     liveTargets_.clear();
     allShapes_.clear();
     projectiles_.clear();
-    world_ = std::make_unique<World>(seed, settings, testLayout);
+    // (computed beside the start of the program if it is the one that was expected: prepareWorld)
+    std::unique_ptr<World> made;
+    if (preparedWorld_.valid()) {
+        made = preparedWorld_.get();
+        if (preparedSeed_ != seed || !(preparedSettings_ == settings) || preparedTest_ != testLayout) made.reset();
+    }
+    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings, testLayout);
     worldSeed_ = seed;
     worldSettings_ = settings;
     worldIsTest_ = testLayout;

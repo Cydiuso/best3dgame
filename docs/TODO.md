@@ -62,6 +62,28 @@ background. Still there in such a world:
 - **Free play alone** loads the valley twice at its start (the background of the menu, then the same valley with
   the area and factions of "Freies Spiel": Game::startLocal).
 
+## The start of a game with a world - what was done and what is left
+
+Measured on the developer's machine (Radeon 890M, visible window, `--menu --frames 20`): the valley behind the main
+menu was loaded 2.6 s after the start, now after about 1.1 s. Done: the model files of the engine are read on
+another thread from the start on and their textures decoded in parallel (preloadImportedModels), the valley of
+the main menu is computed beside the start of window and GPU (Game::prepareWorld), the heights of the terrain
+(most of a second on all cores) are kept in the user's data (cache/heightmap-SEED-....bin, 16 MB, the newest four;
+Heightmap::loadCache takes a file only if 256 points computed anew are bit for bit what it holds), and the window
+of the game appears with its first picture (Window::setShowLater, reveal - Windows only: SDL shows it at once).
+Left:
+
+- **A pipeline cache on disk brought nothing** on this machine (tried: the passes of a world take 135 ms with and
+  without it - the driver keeps its own) and was taken out again. Worth a second look on a GPU whose driver keeps
+  none (phones).
+- **The rest of the 1.1 s**: start of the GPU 0.2 s, the passes of a world 0.14 s, terrain data, trees and their
+  upload about 0.5 s (World, Terrain::buildRenderData, Renderer::uploadWorld) - the terrain data could be prepared
+  beside the start like the World itself.
+- **The server and the client of a game alone each make their World**; the cache makes the second one cheap, but
+  trees and water are still computed twice.
+- The mouse of a game whose window appears late (capture at the start) and the editor starting the game minimized
+  were not tried by hand.
+
 ## Next steps towards the generic engine (in this order)
 
 1. **Free play becomes a project.** Done: the built-in project "Freies Spiel" (assets/projects/freiesspiel) holds

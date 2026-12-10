@@ -334,6 +334,9 @@ void Window::setDisplayMode(DisplayMode mode) {
 
 void Window::setTitle(const char* title) { SDL_SetWindowTitle(window_, title); }
 
+// (SDL shows the window when it is created: see setShowLater)
+void Window::reveal() { showLater_ = false; }
+
 std::string Window::monitorName() const {
     const char* name = window_ ? SDL_GetDisplayName(SDL_GetDisplayForWindow(window_)) : nullptr;
     return name ? name : "";

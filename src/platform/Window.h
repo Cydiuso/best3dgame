@@ -50,6 +50,11 @@ public:
     // user is doing; rendering and screenshots work as usual). SDL: the "offscreen" video driver; Windows: the window
     // is created but never shown
     void setHidden(bool hidden) { hidden_ = hidden; }
+    // Before create: the window appears only with reveal() - after the first picture is drawn, so nobody looks at an
+    // empty window while the graphics card starts. Until then it has its place and size but is not on the screen.
+    // SDL shows it at once (a window that is not shown has no surface under Wayland), reveal() does nothing there
+    void setShowLater(bool later) { showLater_ = later; }
+    void reveal();
     // A further window of the same program, with the frame of the system (editor: a tab in its own window). The main
     // window must exist (create) and keeps pumping the messages: its processMessages also begins the input frame of the
     // further windows and hands them their events. It ends with destroy() (before the main window); closeRequested()
@@ -190,6 +195,7 @@ private:
     std::vector<std::string> droppedFiles_;
     std::string  appId_ = "best3dgame";
     bool         hidden_ = false;
+    bool         showLater_ = false, maximizedAtReveal_ = false; // setShowLater
     bool      ownTitleBar_ = false;
     int       titleBarHeight_ = 0, titleBarX0_ = 0, titleBarX1_ = 0; // setTitleBarArea (pixels)
     bool      closeRequested_ = false;

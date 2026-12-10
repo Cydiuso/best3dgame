@@ -1,5 +1,6 @@
 #pragma once
 
+#include <future>
 #include <chrono>
 
 #include <filesystem>
@@ -501,6 +502,13 @@ private:
     float                  lastAutoGather_ = -100;      // --gather: at most every 0.3 s
     LocalAddresses         hostAddresses_; // addresses friends connect with (when hosting)
     std::unique_ptr<World> world_;
+    // A world computed on another thread beside the start of the program (the valley of the main menu: most of a
+    // second), taken by loadWorld if it asks for exactly this one
+    void prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout);
+    std::future<std::unique_ptr<World>> preparedWorld_;
+    uint32_t      preparedSeed_ = 0;
+    WorldSettings preparedSettings_;
+    bool          preparedTest_ = false;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
     WindModel              wind_;      // wind from server time and seed (Wind.h)

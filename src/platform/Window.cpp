@@ -98,9 +98,23 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     // Maximized on the monitor it now sits on. Windows may replace the first ShowWindow with the caller's start mode
     // (shortcut "Normal") – then a second time
     if (hidden_) return; // (test run without a window on the screen: it exists, but is never shown)
+    if (showLater_) { // it already has the place and size of its display mode, reveal() shows it
+        maximizedAtReveal_ = maximized;
+        setDisplayMode(mode);
+        return;
+    }
     ShowWindow(hwnd_, maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
     if (maximized && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
     setDisplayMode(mode); // on the monitor the window now sits on
+}
+
+void Window::reveal() {
+    if (!showLater_) return;
+    showLater_ = false;
+    if (hidden_ || !hwnd_) return;
+    ShowWindow(hwnd_, maximizedAtReveal_ ? SW_SHOWMAXIMIZED : SW_SHOW);
+    if (maximizedAtReveal_ && !IsZoomed(hwnd_)) ShowWindow(hwnd_, SW_MAXIMIZE);
+    SetForegroundWindow(hwnd_);
 }
 
 bool Window::isMaximized() const {
@@ -199,12 +213,13 @@ void Window::setDisplayMode(DisplayMode mode) {
         GetWindowPlacement(hwnd_, &windowedPlace_);
     }
     displayMode_ = mode;
-    // (a test run without a window on the screen stays hidden)
-    const DWORD visible = hidden_ ? 0 : WS_VISIBLE;
-    const UINT  show = hidden_ ? 0 : SWP_SHOWWINDOW;
+    // (a test run without a window on the screen stays hidden, a window shown later waits for reveal)
+    const bool  offScreen = hidden_ || showLater_;
+    const DWORD visible = offScreen ? 0 : WS_VISIBLE;
+    const UINT  show = offScreen ? 0 : SWP_SHOWWINDOW;
     if (mode == DisplayMode::Windowed) {
         SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | visible);
-        if (hidden_) windowedPlace_.showCmd = SW_HIDE;
+        if (offScreen) windowedPlace_.showCmd = SW_HIDE;
         SetWindowPlacement(hwnd_, &windowedPlace_);
         SetWindowPos(hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | show);
     } else {

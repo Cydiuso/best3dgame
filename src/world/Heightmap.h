@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 
 // Large-scale heightmap: the valley around the start point and the mountains around it (backdrop to the horizon).
@@ -53,4 +54,8 @@ private:
     float              mountainScale_;
     std::vector<Massif> massifs_;
     std::vector<float> values_;
+    // The grid kept on disk between two starts (Heightmap.cpp: checked against the formula before it is taken)
+    static std::filesystem::path cacheFile(uint32_t seed, float mountainScale, int valleyMountains);
+    bool loadCache(const std::filesystem::path& file);
+    void saveCache(const std::filesystem::path& file) const;
 };

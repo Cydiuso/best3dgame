@@ -21,6 +21,9 @@
 // Returns one ModelData per ModelId (order = ModelId). If a file is missing or broken, the entry stays empty – the game
 // then draws the built-in fallback model (e.g. appendBed); the output names the reason.
 std::vector<ModelData> loadImportedModels();
+// Starts reading them on another thread (decoding their textures takes most of a second). Call it early when a world
+// is going to be shown: the next loadImportedModels() then takes what was read instead of reading itself.
+void preloadImportedModels();
 
 // Models of a project (custom enemies, logic/Project.h property "Modell"): the files files in the folder dir, each a
 // .glb from Blender as above. Result in the same order; what is missing or broken stays empty (the output names the
