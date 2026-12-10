@@ -131,19 +131,15 @@ void HudRenderer::init(const VulkanContext& ctx) {
 
     // Atlas: one gray level per texel (coverage)
     createImage(ctx, VK_FORMAT_R8_UNORM, kSize, atlas_, atlasMemory_, atlasView_);
-    // Image atlas (color images, e.g. thumbnails in the editor): transparent at first
-    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, images_, imagesMemory_, imagesView_);
-    {
-        const std::vector<uint32_t> clear((size_t)kImageAtlasSize * kImageAtlasSize, 0u);
-        uploadWholeImage(ctx, images_, kImageAtlasSize, clear.data(), clear.size() * 4, false);
-    }
-
-    // Sprite atlas (images of the screen rune of a project; 16 MB): transparent at first
-    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, sprites_, spritesMemory_, spritesView_);
-    {
-        const std::vector<uint32_t> clear((size_t)kImageAtlasSize * kImageAtlasSize, 0u);
-        uploadWholeImage(ctx, sprites_, kImageAtlasSize, clear.data(), clear.size() * 4, false);
-    }
+    // Image atlas (color images, e.g. thumbnails in the editor) and sprite atlas (images of the screen rune of a
+    // project): one transparent texel each until the first images come (uploadAtlas) - 16 MB each that a game without
+    // images never has, and that were cleared at every start
+    const uint32_t clear = 0;
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, images_, imagesMemory_, imagesView_);
+    uploadWholeImage(ctx, images_, 1, &clear, sizeof(clear), false);
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, sprites_, spritesMemory_, spritesView_);
+    uploadWholeImage(ctx, sprites_, 1, &clear, sizeof(clear), false);
+    imagesFull_ = spritesFull_ = false;
 
     // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
     const VkSamplerCreateInfo samplerInfo{
@@ -271,16 +267,42 @@ void HudRenderer::uploadFont(const VulkanContext& ctx) {
     destroyBuffer(device, staging);
 }
 
-void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+void HudRenderer::uploadAtlas(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t binding, bool& full,
+                              VkImage& image, VkDeviceMemory& memory, VkImageView& view) {
     if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize) return;
-    VK_CHECK(vkDeviceWaitIdle(ctx.device())); // frames in flight still read the atlas
-    uploadWholeImage(ctx, images_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true);
+    VkDevice device = ctx.device();
+    VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
+    if (full) {
+        uploadWholeImage(ctx, image, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true);
+        return;
+    }
+    // The first images: nothing to show needs no atlas (a game without images keeps the one texel) ...
+    if (std::ranges::all_of(rgba, [](uint32_t texel) { return texel == 0; })) return;
+    // ... otherwise the atlas in its full size takes the place of the texel
+    vkDestroyImageView(device, view, nullptr);
+    vkDestroyImage(device, image, nullptr);
+    vkFreeMemory(device, memory, nullptr);
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, image, memory, view);
+    uploadWholeImage(ctx, image, kImageAtlasSize, rgba.data(), rgba.size_bytes(), false);
+    const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkWriteDescriptorSet write{
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = set_,
+        .dstBinding = binding,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .pImageInfo = &info,
+    };
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    full = true;
+}
+
+void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+    uploadAtlas(ctx, rgba, 1, imagesFull_, images_, imagesMemory_, imagesView_);
 }
 
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
-    if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize) return;
-    VK_CHECK(vkDeviceWaitIdle(ctx.device())); // frames in flight still read the atlas
-    uploadWholeImage(ctx, sprites_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true);
+    uploadAtlas(ctx, rgba, 2, spritesFull_, sprites_, spritesMemory_, spritesView_);
 }
 
 void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {

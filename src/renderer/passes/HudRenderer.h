@@ -65,6 +65,9 @@ private:
     VkImage               sprites_ = VK_NULL_HANDLE; // sprite atlas (RGBA8), set 0 binding 2
     VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
     VkImageView           spritesView_ = VK_NULL_HANDLE;
+    bool                  imagesFull_ = false, spritesFull_ = false; // the atlas has its full size (else one texel)
+    void uploadAtlas(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t binding, bool& full, VkImage& image,
+                     VkDeviceMemory& memory, VkImageView& view);
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
