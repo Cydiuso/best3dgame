@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <future>
 #include <thread>
 #include <vector>
 
@@ -161,8 +162,10 @@ void CloudRenderer::init(const VulkanContext& ctx) {
     }
 }
 
-void CloudRenderer::createNoise(const VulkanContext& ctx) {
-    VkDevice device = ctx.device();
+namespace {
+
+// The texels of the noise texture (kNoiseSize^3, two channels). Costs about 0.25 s on all cores and needs no GPU.
+std::vector<uint8_t> computeNoise() {
     // Two channels (Nubis, Schneider/Guerrilla):
     // R = billowy noise: inverted Worley in three sizes stacked (large billows, smaller ones inside) – eats details
     // into the edges (taken inverted: wispy edges)
@@ -205,6 +208,20 @@ void CloudRenderer::createNoise(const VulkanContext& ctx) {
         texels[i * 2 + 1] = (uint8_t)(std::clamp((shape[i] - lo) / (hi - lo), 0.0f, 1.0f) * 255.0f + 0.5f);
     logInfo("Cloud noise in {:.0f} ms ({}³)", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
             kNoiseSize);
+    return texels;
+}
+
+std::future<std::vector<uint8_t>> earlyNoise; // started by precompute(), taken by createNoise()
+
+} // namespace
+
+void CloudRenderer::precompute() {
+    if (!earlyNoise.valid()) earlyNoise = std::async(std::launch::async, computeNoise);
+}
+
+void CloudRenderer::createNoise(const VulkanContext& ctx) {
+    VkDevice device = ctx.device();
+    const std::vector<uint8_t> texels = earlyNoise.valid() ? earlyNoise.get() : computeNoise();
 
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,

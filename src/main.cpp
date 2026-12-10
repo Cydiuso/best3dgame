@@ -110,9 +110,12 @@
 #include <string>
 #include <vector>
 
+#include "audio/SoundBank.h"
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "game/Game.h"
+#include "renderer/passes/CloudRenderer.h"
+#include "renderer/passes/TerrainTextures.h"
 #include "world/WorldSettings.h"
 
 #ifdef __ANDROID__
@@ -126,6 +129,10 @@ namespace {
 
 // args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
+    // What needs only the processor is computed beside the start of window and GPU (together about 0.5 s)
+    CloudRenderer::precompute();
+    TerrainTextures::precompute();
+    SoundBank::precompute();
     GameOptions options;
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };

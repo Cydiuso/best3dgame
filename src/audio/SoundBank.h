@@ -48,6 +48,9 @@ const SoundDef& soundDef(Sound sound);
 class SoundBank {
 public:
     void load(const std::filesystem::path& overrideDir);
+    // Starts generating the sounds on another thread. Call it first thing in the program: load() then finds them
+    // done (the window and the GPU take longer to set up) instead of generating for 0.3 s itself.
+    static void precompute();
 
     // Variation variant (clamped to the available count)
     const SoundBuffer* get(Sound sound, int variant = 0) const;

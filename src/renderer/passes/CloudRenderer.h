@@ -62,6 +62,10 @@ public:
     // Lay over the main image (in the running second pass)
     void recordComposite(VkCommandBuffer cmd, VkPipelineLayout layout);
 
+    // Starts computing the noise texture on other threads. Call it first thing in the program: the window and the
+    // GPU take longer to set up than the noise, so create() finds it done instead of waiting 0.25 s for it.
+    static void precompute();
+
 private:
     void createNoise(const VulkanContext& ctx);
 

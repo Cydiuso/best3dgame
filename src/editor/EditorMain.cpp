@@ -9,9 +9,16 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "editor/Editor.h"
+#include "audio/SoundBank.h"
 #include "math/Math.h"
+#include "renderer/passes/CloudRenderer.h"
+#include "renderer/passes/TerrainTextures.h"
 
 int main() {
+    // What needs only the processor is computed beside the start of window and GPU (together about 0.5 s)
+    CloudRenderer::precompute();
+    TerrainTextures::precompute();
+    SoundBank::precompute();
     const std::vector<std::string> args = utf8Arguments();
     EditorOptions options;
     auto arg = [&](size_t i) -> const char* { return i < args.size() ? args[i].c_str() : ""; };

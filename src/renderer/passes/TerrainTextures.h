@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <future>
 #include <vector>
 
 class VulkanContext;
@@ -22,6 +23,9 @@ public:
     static constexpr uint32_t kLayers = 7;  // materials (terrainmaterials.glsl kMatCount)
 
     void create(const VulkanContext& ctx); // create and bake (waits for the GPU)
+    // Starts reading the image files on other threads. Call it first thing in the program: create() then finds them
+    // read instead of waiting for them.
+    static void precompute();
     void destroy(VkDevice device);
 
     VkImageView albedoView() const { return albedo_.arrayView; }
@@ -41,6 +45,7 @@ private:
     };
     void createTexture(const VulkanContext& ctx, Texture& t, VkFormat format);
     static std::vector<LayerImages> loadFiles();
+    static inline std::future<std::vector<LayerImages>> earlyFiles; // started by precompute(), taken by create()
     void fill(const VulkanContext& ctx, const std::vector<LayerImages>& files);
 
     Texture   albedo_, normal_;

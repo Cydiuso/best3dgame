@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <format>
+#include <future>
 #include <thread>
 
 #include "core/Log.h"
@@ -95,11 +96,15 @@ void TerrainTextures::createTexture(const VulkanContext& ctx, Texture& t, VkForm
     VK_CHECK(vkCreateImageView(device, &view, nullptr, &t.arrayView));
 }
 
+void TerrainTextures::precompute() {
+    if (!earlyFiles.valid()) earlyFiles = std::async(std::launch::async, loadFiles);
+}
+
 void TerrainTextures::create(const VulkanContext& ctx) {
     const auto start = std::chrono::steady_clock::now();
     createTexture(ctx, albedo_, VK_FORMAT_R8G8B8A8_SRGB);
     createTexture(ctx, normal_, VK_FORMAT_R8G8_UNORM);
-    const std::vector<LayerImages> files = loadFiles();
+    const std::vector<LayerImages> files = earlyFiles.valid() ? earlyFiles.get() : loadFiles();
     fill(ctx, files);
     int loaded = 0;
     for (const LayerImages& l : files) loaded += l.albedo.empty() ? 0 : 1;

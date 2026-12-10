@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <future>
 
 #include "audio/WavFile.h"
 #include "core/Log.h"
@@ -21,7 +22,25 @@ constexpr SoundDef kSounds[] = {
 };
 static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds must match enum Sound");
 
+using Sounds = std::array<std::vector<SoundBuffer>, (size_t)Sound::Count>;
+
+// Every sound generated (no files): about 0.3 s on one core
+std::shared_ptr<const Sounds> synthesizeAll() {
+    auto made = std::make_shared<Sounds>();
+    for (size_t i = 0; i < (size_t)Sound::Count; ++i) {
+        (*made)[i].resize((size_t)kSounds[i].variants);
+        for (int v = 0; v < kSounds[i].variants; ++v) (*made)[i][(size_t)v].samples = synthesizeSound((Sound)i, v);
+    }
+    return made;
+}
+
+std::future<std::shared_ptr<const Sounds>> earlySounds; // started by precompute(), taken by load()
+
 } // namespace
+
+void SoundBank::precompute() {
+    if (!earlySounds.valid()) earlySounds = std::async(std::launch::async, synthesizeAll);
+}
 
 const SoundDef& soundDef(Sound sound) { return kSounds[(size_t)sound]; }
 
@@ -32,11 +51,15 @@ void SoundBank::load(const std::filesystem::path& overrideDir) {
     std::error_code ec;
     const bool files = std::filesystem::is_directory(overrideDir, ec) &&
                        std::filesystem::directory_iterator(overrideDir, ec) != std::filesystem::directory_iterator();
+    Clock clock;
+    if (!files && !generated && earlySounds.valid()) {
+        generated = earlySounds.get();
+        logInfo("Sound: sounds generated beside the start (waited {:.0f} ms for them)", clock.tick() * 1000.0f);
+    }
     if (!files && generated) {
         sounds_ = generated;
         return;
     }
-    Clock clock;
     int fromFiles = 0;
     size_t samples = 0;
     auto made = std::make_shared<Sounds>();
