@@ -229,7 +229,10 @@ bool Game::begin(const GameOptions& options) {
             std::string note;
             worldExpected = Project::forName(options.project, note).hasWorld();
         }
-        if (worldExpected) Renderer::precomputeWorld();
+        if (worldExpected) {
+            Renderer::precomputeWorld();
+            SoundBank::precompute();
+        }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
         window_.setHidden(options.hidden && options.maxFrames > 0);
@@ -545,7 +548,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
-    audio_.update(dt, camera, world_.get(), wind, clock_.hours());
+    // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
+    audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours());
 
     const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
     if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());

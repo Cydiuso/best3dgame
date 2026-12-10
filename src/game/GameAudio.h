@@ -88,6 +88,7 @@ private:
     Sound stepSound(const Vec3& feet) const;
     void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
     void updateAmbience(float dt, const World* world, float hours);
+    void startAmbience(); // asks for the sounds of a world and starts its loops when they are made
     void updateWind(float dt, const World* world, const Wind& wind);
 
     struct VehicleVoices {
@@ -107,6 +108,7 @@ private:
     Vec3                 listener_;
     // Ambience
     Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0;
+    bool                 worldSoundsAsked_ = false;
     float                night_ = 0;               // 0 day .. 1 night (from the time of day)
     float                nextOwl_ = 6, nextFrog_ = 1;
     float                windLevel_ = -1;  // smoothed strength at the listener (< 0: none yet)

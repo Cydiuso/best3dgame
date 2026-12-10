@@ -46,8 +46,11 @@ background. Still there in such a world:
 - **The renderer makes nothing of a world for a game of screens** (done: Renderer::init makes device, swapchain
   and HUD; Renderer::createScene - passes, pipelines, images of the scene, shadows, probe, ground textures, cloud
   noise - runs at the first upload of a part of a world or the first frame that shows one, and logs who asked).
-  Left: the generated sounds (16 MB: axe, steps, fire) are made on a thread beside the start
-  (SoundBank::precompute), also for a game that plays none of them - a project should say which sounds it has.
+  The sounds went the same way: each is made when it is first asked for, on another thread (SoundBank::want,
+  get) - a game of screens has the two clicks of the interface, a world asks for all of them when it is first
+  heard (GameAudio::startAmbience; the game starts that beside its start when it knows a world comes). Left: a
+  sound the node "Play sound" names for the first time in a game without a world is missed once (it is made
+  then) - a project should say which sounds it has, and bring its own files.
   A game the editor starts as a program of its own shows its first picture after about 0.45 s, of which 0.2 s
   are the start of the GPU and 0.1 s the font and the start of the game. A real resize of the window after the
   change to Renderer::onWindowResized (no new swapchain when the surface kept its size) was not tried by hand.

@@ -34,12 +34,28 @@ void GameAudio::init(bool useDevice, std::filesystem::path recordPath, float vol
     if (!recordPath_.empty()) ready_ = true; // update() takes over the mixing in the game thread
     else if (useDevice)
         ready_ = device_.open([this](float* out, int frames) { mixer_.render(out, frames); });
+    windVoice_ = stormVoice_ = rustleVoice_ = cricketVoice_ = 0;
+    worldSoundsAsked_ = false;
+    windLevel_ = -1;
     if (!ready_) return;
+    // The interface clicks in every game; what a world sounds like is made when there is one (startAmbience)
+    static constexpr Sound kUi[] = {Sound::UiClick, Sound::UiHover};
+    bank_.want(kUi);
+}
+
+void GameAudio::startAmbience() {
+    if (windVoice_) return;
+    if (!worldSoundsAsked_) { // everything a world can play, so the first blow of an axe is heard
+        bank_.wantAll();
+        worldSoundsAsked_ = true;
+    }
+    // The loops of the ambience, silent at first, as soon as they are made
+    if (!bank_.ready(Sound::Wind) || !bank_.ready(Sound::Storm) || !bank_.ready(Sound::Rustle) || !bank_.ready(Sound::Crickets))
+        return;
     windVoice_ = mixer_.play(bank_.get(Sound::Wind), {.gain = 0, .loop = true});
     stormVoice_ = mixer_.play(bank_.get(Sound::Storm), {.gain = 0, .loop = true});
     rustleVoice_ = mixer_.play(bank_.get(Sound::Rustle), {.gain = 0, .loop = true});
     cricketVoice_ = mixer_.play(bank_.get(Sound::Crickets), {.gain = 0, .loop = true});
-    windLevel_ = -1;
 }
 
 void GameAudio::shutdown() {
@@ -86,6 +102,7 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
     }
     std::erase_if(delayed_, [](const Delayed& d) { return d.wait <= 0; });
 
+    if (world) startAmbience();
     updateWind(dt, world, wind);
     updateAmbience(dt, world, hours);
 
@@ -173,9 +190,10 @@ void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
     windLevel_ = windLevel_ < 0 ? local : windLevel_ + (local - windLevel_) * std::min(dt * 1.5f, 1.0f);
     const float w = windLevel_;
     // Noise: quiet in calm, as before in a breeze, louder in a storm (flattens at the top)
-    mixer_.setGain(windVoice_, kWindGain * std::max(0.35f + 2.2f * w - 0.6f * w * w, 0.0f));
-    mixer_.setGain(stormVoice_, kStormGain * smoothstep(0.55f, 1.3f, w));
-    mixer_.setGain(rustleVoice_, kRustleGain * foliage_ * smoothstep(0.1f, 0.9f, w));
+    // (no wind without a world: a game of screens is silent)
+    mixer_.setGain(windVoice_, world ? kWindGain * std::max(0.35f + 2.2f * w - 0.6f * w * w, 0.0f) : 0.0f);
+    mixer_.setGain(stormVoice_, world ? kStormGain * smoothstep(0.55f, 1.3f, w) : 0.0f);
+    mixer_.setGain(rustleVoice_, world ? kRustleGain * foliage_ * smoothstep(0.1f, 0.9f, w) : 0.0f);
 }
 
 // ---------------------------------------------------------------------------
@@ -292,7 +310,7 @@ void GameAudio::trackVehicles(const std::vector<Vehicle>& vehicles, float dt) {
         if (!car.own && length(car.position - listener_) > kHearUpTo) continue;
         VehicleVoices& v = vehicles_[car.id];
         v.heard = true;
-        if (!v.engine) { // new: its two loops, silent at first
+        if (!v.engine && bank_.get(Sound::Engine) && bank_.get(Sound::Skid)) { // new: its two loops, silent at first
             Mixer::Play loop{.gain = 0, .loop = true};
             if (!car.own) loop = {.gain = 0, .loop = true, .positional = true, .position = car.position, .minDistance = 6.0f,
                                   .maxDistance = kHearUpTo};

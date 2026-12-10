@@ -32,7 +32,7 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                zone). All gamepads feed the one Input. padActive(): the gamepad was used last (hints name its buttons)
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
-               volume and pitch: setGain, setPitch), SoundBank + SoundSynth
+               volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
                (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile
 src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –

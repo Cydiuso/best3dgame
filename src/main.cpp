@@ -110,7 +110,6 @@
 #include <string>
 #include <vector>
 
-#include "audio/SoundBank.h"
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "game/Game.h"
@@ -127,9 +126,6 @@ namespace {
 
 // args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
-    // What needs only the processor is computed beside the start of window and GPU (0.3 s; Game::begin does the same
-    // for what a world needs, once it knows there will be one)
-    SoundBank::precompute();
     GameOptions options;
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };

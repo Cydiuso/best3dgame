@@ -1,8 +1,11 @@
 #include "audio/SoundBank.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <format>
 #include <future>
+#include <mutex>
 
 #include "audio/WavFile.h"
 #include "core/Log.h"
@@ -22,75 +25,111 @@ constexpr SoundDef kSounds[] = {
 };
 static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds must match enum Sound");
 
-using Sounds = std::array<std::vector<SoundBuffer>, (size_t)Sound::Count>;
+} // namespace
 
-// Every sound generated (no files): about 0.3 s on one core
-std::shared_ptr<const Sounds> synthesizeAll() {
-    auto made = std::make_shared<Sounds>();
-    for (size_t i = 0; i < (size_t)Sound::Count; ++i) {
-        (*made)[i].resize((size_t)kSounds[i].variants);
-        for (int v = 0; v < kSounds[i].variants; ++v) (*made)[i][(size_t)v].samples = synthesizeSound((Sound)i, v);
+struct SoundBank::Set {
+    enum : uint8_t { NotAsked, Making, Ready };
+    std::filesystem::path dir; // WAV files that replace generated sounds, if files
+    bool                  files = false;
+    std::array<std::vector<SoundBuffer>, (size_t)Sound::Count> sounds; // a list is written once, before its state is Ready
+    std::array<std::atomic<uint8_t>, (size_t)Sound::Count>     state{};
+    std::mutex                     mutex;
+    std::vector<std::future<void>> jobs; // last member: its destructor waits for the threads before the sounds go
+
+    void make(Sound sound) {
+        const SoundDef& def = soundDef(sound);
+        std::vector<SoundBuffer>& list = sounds[(size_t)sound];
+        list.resize((size_t)def.variants);
+        std::error_code ec;
+        for (int v = 0; v < def.variants; ++v) {
+            std::vector<float>& out = list[(size_t)v].samples;
+            if (files) {
+                const std::string name = def.variants > 1 ? std::format("{}_{}.wav", def.file, v + 1)
+                                                          : std::format("{}.wav", def.file);
+                const std::filesystem::path file = dir / name;
+                if (std::filesystem::exists(file, ec)) {
+                    if (loadWavMono(file, AudioDevice::kSampleRate, out)) continue;
+                    logInfo("Sound: {} not readable (PCM/float WAV expected)", name);
+                }
+            }
+            out = synthesizeSound(sound, v);
+        }
+        state[(size_t)sound].store(Ready, std::memory_order_release);
     }
-    return made;
+
+    void want(std::span<const Sound> wanted) {
+        std::vector<Sound> todo;
+        for (Sound sound : wanted) {
+            uint8_t expected = NotAsked;
+            if (state[(size_t)sound].compare_exchange_strong(expected, Making)) todo.push_back(sound);
+        }
+        if (todo.empty()) return;
+        std::lock_guard lock(mutex);
+        jobs.push_back(std::async(std::launch::async, [this, todo = std::move(todo)] {
+            Clock clock;
+            size_t samples = 0;
+            for (Sound sound : todo) {
+                make(sound);
+                for (const SoundBuffer& b : sounds[(size_t)sound]) samples += b.samples.size();
+            }
+            logInfo("Sound: {} made in {:.0f} ms ({:.1f} MB)",
+                    todo.size() == 1 ? std::string(soundDef(todo[0]).file) : std::format("{} sounds", todo.size()),
+                    clock.tick() * 1000.0f, (double)(samples * sizeof(float)) / (1024.0 * 1024.0));
+        }));
+    }
+};
+
+namespace {
+
+// The generated sounds of this process (no WAV files)
+const std::shared_ptr<SoundBank::Set>& generatedSet() {
+    static const std::shared_ptr<SoundBank::Set> set = std::make_shared<SoundBank::Set>();
+    return set;
 }
 
-std::future<std::shared_ptr<const Sounds>> earlySounds; // started by precompute(), taken by load()
+std::vector<Sound> allSounds() {
+    std::vector<Sound> all;
+    for (size_t i = 0; i < (size_t)Sound::Count; ++i) all.push_back((Sound)i);
+    return all;
+}
 
 } // namespace
 
-void SoundBank::precompute() {
-    if (!earlySounds.valid()) earlySounds = std::async(std::launch::async, synthesizeAll);
-}
-
 const SoundDef& soundDef(Sound sound) { return kSounds[(size_t)sound]; }
 
+void SoundBank::precompute() { generatedSet()->want(allSounds()); }
+
 void SoundBank::load(const std::filesystem::path& overrideDir) {
-    // Generating takes about 0.3 s: what is purely generated is kept for the process, so the next game in it (played
-    // in the editor) has it at once. With WAV files in the folder everything is read anew - they may have changed
-    static std::shared_ptr<const Sounds> generated;
     std::error_code ec;
     const bool files = std::filesystem::is_directory(overrideDir, ec) &&
                        std::filesystem::directory_iterator(overrideDir, ec) != std::filesystem::directory_iterator();
-    Clock clock;
-    if (!files && !generated && earlySounds.valid()) {
-        generated = earlySounds.get();
-        logInfo("Sound: sounds generated beside the start (waited {:.0f} ms for them)", clock.tick() * 1000.0f);
-    }
-    if (!files && generated) {
-        sounds_ = generated;
+    if (!files) {
+        set_ = generatedSet();
         return;
     }
-    int fromFiles = 0;
-    size_t samples = 0;
-    auto made = std::make_shared<Sounds>();
-    for (size_t i = 0; i < (size_t)Sound::Count; ++i) {
-        const Sound sound = (Sound)i;
-        const SoundDef& def = soundDef(sound);
-        (*made)[i].resize((size_t)def.variants);
-        for (int v = 0; v < def.variants; ++v) {
-            std::vector<float>& out = (*made)[i][(size_t)v].samples;
-            const std::string name = def.variants > 1 ? std::format("{}_{}.wav", def.file, v + 1)
-                                                      : std::format("{}.wav", def.file);
-            const std::filesystem::path file = overrideDir / name;
-            if (std::filesystem::exists(file, ec) && loadWavMono(file, AudioDevice::kSampleRate, out)) {
-                ++fromFiles;
-            } else {
-                if (std::filesystem::exists(file, ec)) logInfo("Sound: {} not readable (PCM/float WAV expected)", name);
-                out = synthesizeSound(sound, v);
-            }
-            samples += out.size();
-        }
-    }
-    sounds_ = made;
-    if (fromFiles == 0) generated = made;
-    logInfo("Sound: sounds generated in {:.0f} ms ({:.1f} MB){}", clock.tick() * 1000.0f,
-            (double)(samples * sizeof(float)) / (1024.0 * 1024.0),
-            fromFiles ? std::format(", {} from WAV files", fromFiles) : std::string());
+    set_ = std::make_shared<Set>();
+    set_->dir = overrideDir;
+    set_->files = true;
 }
 
+bool SoundBank::ready(Sound sound) const {
+    return set_ && set_->state[(size_t)sound].load(std::memory_order_acquire) == Set::Ready;
+}
+
+void SoundBank::want(std::span<const Sound> sounds) const {
+    if (set_) set_->want(sounds);
+}
+
+void SoundBank::wantAll() const { want(allSounds()); }
+
 const SoundBuffer* SoundBank::get(Sound sound, int variant) const {
-    if (!sounds_) return nullptr;
-    const std::vector<SoundBuffer>& list = (*sounds_)[(size_t)sound];
+    if (!set_) return nullptr;
+    if (!ready(sound)) {
+        const Sound one[] = {sound};
+        set_->want(one);
+        return nullptr;
+    }
+    const std::vector<SoundBuffer>& list = set_->sounds[(size_t)sound];
     if (list.empty()) return nullptr;
     return &list[(size_t)std::clamp(variant, 0, (int)list.size() - 1)];
 }
