@@ -149,7 +149,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     VK_CHECK(vkBeginCommandBuffer(cmd, &beginInfo));
-    terrain_.recordUpdates(ctx_.device(), cmd); // rows of the terrain the editor has changed (before anything reads them)
+    if (sceneReady_) terrain_.recordUpdates(ctx_.device(), cmd); // rows of the terrain the editor has changed (before anything reads them)
     gpuMarkCount_[frameIndex_] = 0;
     if (timestamps_) vkCmdResetQueryPool(cmd, timestamps_, (uint32_t)frameIndex_ * kMaxGpuMarks, kMaxGpuMarks);
     gpuMark(cmd, "start");

@@ -189,7 +189,7 @@ public:
     void uploadModels(std::span<const ModelData> models, size_t first = 0);
     bool hasModel(ModelId id) const { return models_.has(id); }
 
-    void onWindowResized() { swapchainDirty_ = true; }
+    void onWindowResized() { swapchainDirty_ = swapchainDirty_ || !swapchain_.fitsSurface(); }
     // Draw the scene only into a rectangle of the window (editor: between the panels). Pixels, origin top left; width 0
     // = whole window. All targets of the scene (HDR, depth, copy, clouds, occlusion, bloom ...) have the size of the
     // rectangle – smaller means less work. If the size changes, they are only recreated once it stays the same for
@@ -323,6 +323,11 @@ private:
     };
 
     bool recreateSwapchain();
+    // Everything a world is drawn with: the passes with their pipelines, the images of the scene, shadows, the
+    // reflection probe, ground textures, cloud noise (0.15 s and some 100 MB). Made by the first upload of a part of
+    // a world or the first frame that shows one, never for a game of screens (FrameData::screenOnly).
+    void createScene(const char* why = __builtin_FUNCTION()); // why: who asked first, for the log
+    void destroyScene();
     void createTargets();  // depth buffer and MSAA color target at swapchain size
     void destroyTargets();
     void createPipelines();
@@ -465,7 +470,8 @@ private:
     ParticleRenderer particles_;
     TerrainRenderer  terrain_;
     CloudRenderer    clouds_;
-    bool             worldAssets_ = false; // ground textures and cloud noise are filled (drawFrame)
+    bool             sceneReady_ = false;  // createScene() ran: everything a world is drawn with exists
+    size_t           emptyModelSlots_ = 0; // places of models asked for before that (uploadModels)
     LightShaftRenderer lightShafts_;
     HudRenderer      hud_;
     AmbientOcclusion ao_;

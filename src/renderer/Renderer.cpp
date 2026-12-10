@@ -52,16 +52,10 @@ std::array<GradingLut, kGradingMoods> loadGradings() {
 } // namespace
 
 void Renderer::init(const Window& window, const RendererSettings& settings) {
+    // Only what a picture of the interface needs: device, swapchain, the HUD. Everything a world is drawn with
+    // (createScene) waits for the first one - a game of screens never makes it
     ctx_.init(window);
     VkDevice device = ctx_.device();
-    terrain_.init(ctx_);     // before createLayouts (set layout for the terrain)
-    clouds_.init(ctx_);      // likewise (set layout of the clouds)
-    lightShafts_.init(ctx_); // likewise (set layout of the light shafts)
-    models_.init(ctx_);      // likewise (set layout of the model textures)
-    ao_.init(ctx_);          // likewise (set layout of the ambient occlusion)
-    post_.init(ctx_, loadGradings()); // before createTargets
-    outline_.init(ctx_);              // likewise
-    sceneCopy_.init(device); // before createTargets (the images are written into the descriptor set there)
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(ctx_.physicalDevice(), &props);
@@ -96,17 +90,36 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     if (coarseShading_) logInfo("Shading: per 2x2 pixels (terrain, leaves, props)");
     renderScale_ = settings.renderScale == kAutoRenderScale ? kAutoRenderScale
                                                             : std::clamp(settings.renderScale, kMinRenderScale, 100);
-    clouds_.setQuality((int)cloudQuality_);
+    reflections_ = settings.reflections;
+    shadowMode_ = settings.shadows == ShadowMode::Ray && !ctx_.rayQuerySupported() ? ShadowMode::Map : settings.shadows;
+    shadowMaps_.setLowDetail(settings.lowShadowDetail);
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
+    hud_.init(ctx_);
+    hud_.createPipelines(device, {.color = swapchain_.format()}); // into the swapchain image: no MSAA, no depth
+    createFrameResources();
+}
+
+void Renderer::createScene(const char* why) {
+    if (sceneReady_) return;
+    sceneReady_ = true;
+    const auto start = std::chrono::steady_clock::now();
+    VkDevice device = ctx_.device();
+    vkDeviceWaitIdle(device);
+    terrain_.init(ctx_);     // before createLayouts (set layout for the terrain)
+    clouds_.init(ctx_);      // likewise (set layout of the clouds)
+    lightShafts_.init(ctx_); // likewise (set layout of the light shafts)
+    models_.init(ctx_);      // likewise (set layout of the model textures)
+    ao_.init(ctx_);          // likewise (set layout of the ambient occlusion)
+    post_.init(ctx_, loadGradings()); // before createTargets
+    outline_.init(ctx_);              // likewise
+    sceneCopy_.init(device); // before createTargets (the images are written into the descriptor set there)
+    clouds_.setQuality((int)cloudQuality_);
     if (!swapchainDirty_) createTargets();
 
     probe_.init(ctx_, hdrFormat_, depthFormat_, samples_);
-    reflections_ = settings.reflections;
     probe_.setMode((int)reflections_);
     sceneCopy_.setProbe(device, probe_.cubeView(), probe_.depthCubeView(), probe_.dataBuffer());
     if (ctx_.rayQuerySupported()) shadow_.init(ctx_);
-    shadowMode_ = settings.shadows == ShadowMode::Ray && !ctx_.rayQuerySupported() ? ShadowMode::Map : settings.shadows;
-    shadowMaps_.setLowDetail(settings.lowShadowDetail);
     if (shadowMode_ == ShadowMode::Map) shadowMaps_.init(ctx_, depthFormat_);
     const VkDescriptorSetLayoutCreateInfo emptyInfo{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     VK_CHECK(vkCreateDescriptorSetLayout(device, &emptyInfo, nullptr, &emptySetLayout_));
@@ -119,9 +132,14 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     // Shadow casters: only the constants and set 0 – the leaves read their leaf pattern from it (treeshadow.frag)
     casterLayout_ = createPipelineLayout(device, sizeof(SceneConstants), lightLayout_);
     createLayouts();
-    hud_.init(ctx_);
     createPipelines();
-    createFrameResources();
+    // The places of models that were asked for before there was a scene (uploadModels)
+    if (emptyModelSlots_ > 0) uploadModels(std::vector<ModelData>(emptyModelSlots_));
+    // Ground textures and cloud noise: files and 0.3 s of computing, unless precomputeWorld() did it beside the start
+    terrain_.prepareWorld(ctx_);
+    clouds_.prepareWorld(ctx_);
+    logInfo("Renderer: everything a world is drawn with made in {:.0f} ms (first asked by {})",
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), why);
     logInfo("Anti-aliasing: {}", samples_ == VK_SAMPLE_COUNT_1_BIT ? std::string("off") : std::format("{}x MSAA", (int)samples_));
     logInfo("Shadows: {}{}{}", shadowModeName(shadowMode_),
             shadowMode_ == ShadowMode::Map && shadowMaps_.lowDetail() ? " (low)" : "",
@@ -173,6 +191,10 @@ void Renderer::bindFrameSets(VkCommandBuffer cmd) const {
 
 void Renderer::setReflections(Reflections level) {
     if (level == reflections_) return;
+    if (!sceneReady_) { // createScene() reads the level
+        reflections_ = level;
+        return;
+    }
     vkDeviceWaitIdle(ctx_.device()); // the water shader reads the level from a buffer the GPU is currently using
     reflections_ = level;
     probe_.setMode((int)level);
@@ -181,6 +203,10 @@ void Renderer::setReflections(Reflections level) {
 
 void Renderer::setCloudQuality(CloudQuality level) {
     if (level == cloudQuality_) return;
+    if (!sceneReady_) {
+        cloudQuality_ = level;
+        return;
+    }
     vkDeviceWaitIdle(ctx_.device()); // the cloud image is still being read
     cloudQuality_ = level;
     clouds_.setQuality((int)level);
@@ -194,6 +220,7 @@ void Renderer::setCloudQuality(CloudQuality level) {
 ShadowMode Renderer::setShadowMode(ShadowMode mode) {
     if (mode == ShadowMode::Ray && !ctx_.rayQuerySupported()) mode = ShadowMode::Map;
     if (mode == shadowMode_) return shadowMode_;
+    if (!sceneReady_) return shadowMode_ = mode;
     vkDeviceWaitIdle(ctx_.device());
     destroyPipelines();
     destroyLayouts();
@@ -216,6 +243,7 @@ VkSampleCountFlagBits Renderer::supportedSamples(int wanted) const {
 int Renderer::setMsaaSamples(int samples) {
     const VkSampleCountFlagBits wanted = supportedSamples(samples);
     if (wanted == samples_) return (int)samples_;
+    if (!sceneReady_) return (int)(samples_ = wanted);
     vkDeviceWaitIdle(ctx_.device());
     samples_ = wanted;
     destroyPipelines();
@@ -241,6 +269,10 @@ VkRect2D Renderer::sceneArea() const {
 
 void Renderer::setSimpleShading(bool simple) {
     if (simple == simpleShading_) return;
+    if (!sceneReady_) {
+        simpleShading_ = simple;
+        return;
+    }
     vkDeviceWaitIdle(ctx_.device());
     simpleShading_ = simple;
     destroyPipelines();
@@ -273,7 +305,7 @@ void Renderer::setRenderScale(int percent) {
     if (percent != kAutoRenderScale) percent = std::clamp(percent, kMinRenderScale, 100);
     if (percent == renderScale_) return;
     renderScale_ = percent;
-    if (!swapchainDirty_) {
+    if (!swapchainDirty_ && sceneReady_) {
         VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
         destroyTargets();
         createTargets();
@@ -348,10 +380,9 @@ void Renderer::createPipelines() {
     clouds_.createPipelines(device, cloudLayout_, target);
     lightShafts_.createPipelines(device, shaftLayout_, target);
     ao_.createPipelines(device, aoLayout_, target);
-    // Post-processing and HUD draw into the swapchain image: without MSAA and without depth
+    // Post-processing draws into the swapchain image: without MSAA and without depth (the HUD too: init)
     post_.createPipelines(device, swapchain_.format());
     outline_.createPipelines(device, swapchain_.format());
-    hud_.createPipelines(device, {.color = swapchain_.format()});
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
     world_.createShadowPipelines(device, casterLayout_, depthFormat_);
     models_.createShadowPipelines(device, casterLayout_, depthFormat_);
@@ -371,7 +402,6 @@ void Renderer::destroyPipelines() {
     ao_.destroyPipelines(device);
     post_.destroyPipelines(device);
     outline_.destroyPipelines(device);
-    hud_.destroyPipelines(device);
 }
 
 void Renderer::destroy() {
@@ -380,7 +410,17 @@ void Renderer::destroy() {
         vkDeviceWaitIdle(device);
         for (int i = 0; i < kMaxOverlayWindows; ++i) removeOverlayWindow(i);
         destroyFrameResources();
+        hud_.destroyPipelines(device);
         hud_.destroy(device);
+        if (sceneReady_) destroyScene();
+        swapchain_.destroy();
+    }
+    ctx_.destroy();
+}
+
+void Renderer::destroyScene() {
+    VkDevice device = ctx_.device();
+    {
         grass_.destroy(device);
         particles_.destroy(device);
         terrain_.destroy(device);
@@ -409,13 +449,13 @@ void Renderer::destroy() {
         destroyTargets();
         probe_.destroy(device);
         sceneCopy_.destroy(device);
-        swapchain_.destroy();
     }
-    ctx_.destroy();
+    sceneReady_ = false;
 }
 
 void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                            std::span<const WaterSurface> waterSurfaces) {
+    createScene();
     world_.upload(ctx_, water, waterSurfaces); // waits for the GPU – after that the probe may change its data
     terrain_.upload(ctx_, terrain);
     terrainShadow_.invalidate(terrain_.maxHeight());
@@ -428,33 +468,55 @@ void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainSh
 }
 
 void Renderer::updateTerrain(const TerrainData& terrain, const TerrainRows& rows) {
+    createScene();
     terrain_.update(ctx_, terrain, rows);
     terrainShadow_.invalidate(terrain_.maxHeight());
 }
 
 void Renderer::uploadTerrainShadowMesh(const MeshData& terrainShadowMesh) {
+    createScene();
     if (ctx_.rayQuerySupported()) shadow_.setTerrain(ctx_, terrainShadowMesh);
 }
 
 void Renderer::uploadTrees(const TreeData& trees) {
+    createScene();
     trees_.upload(ctx_, trees);
     if (ctx_.rayQuerySupported()) shadow_.setTrees(ctx_, trees);
 }
 
 void Renderer::updateTreePlacements(const TreeData& trees) {
+    createScene();
     trees_.setPlacements(ctx_, trees.trees);
     if (ctx_.rayQuerySupported()) shadow_.setTreePlacements(trees.trees);
 }
 
 void Renderer::uploadGrass(const GrassData& grass) {
+    if (!sceneReady_ && grass.instances.empty()) return; // nothing to show: no scene is made for it
+    createScene();
     grass_.setData(grass);
     grassContact_.invalidate();
 }
-void Renderer::uploadProps(const MeshData& props) { world_.uploadProps(ctx_, props); }
-void Renderer::uploadWaterfalls(const MeshData& waterfalls) { world_.uploadWaterfalls(ctx_, waterfalls); }
-void Renderer::uploadBuildings(const MeshData& buildings) { world_.uploadBuildings(ctx_, buildings); }
+void Renderer::uploadProps(const MeshData& props) {
+    if (!sceneReady_ && props.indices.empty()) return;
+    createScene();
+    world_.uploadProps(ctx_, props); }
+void Renderer::uploadWaterfalls(const MeshData& waterfalls) {
+    if (!sceneReady_ && waterfalls.indices.empty()) return;
+    createScene();
+    world_.uploadWaterfalls(ctx_, waterfalls); }
+void Renderer::uploadBuildings(const MeshData& buildings) {
+    if (!sceneReady_ && buildings.indices.empty()) return;
+    createScene();
+    world_.uploadBuildings(ctx_, buildings); }
 
 void Renderer::uploadModels(std::span<const ModelData> models, size_t first) {
+    // Only empty places (a game that shows no world yet keeps the numbers of the engine's models free): no scene is
+    // made for them, createScene() puts them there
+    if (!sceneReady_ && std::ranges::all_of(models, [](const ModelData& m) { return m.empty(); })) {
+        emptyModelSlots_ = first + models.size();
+        return;
+    }
+    createScene();
     models_.upload(ctx_, models, first);
     if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models, first);
 }
@@ -466,6 +528,7 @@ void Renderer::setVsync(bool vsync) {
 
 bool Renderer::recreateSwapchain() {
     if (!swapchain_.recreate()) return false; // window has no area
+    if (!sceneReady_) return true;
     destroyTargets();
     createTargets();
     return true;
@@ -701,13 +764,8 @@ void Renderer::drawFrame(const FrameData& frame) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
     }
-    // What only a world shows (ground textures, cloud noise: files and 0.3 s of computing) is filled before the first
-    // picture of one - a game of screens never loads it
-    if (!frame.screenOnly && !worldAssets_) {
-        terrain_.prepareWorld(ctx_);
-        clouds_.prepareWorld(ctx_);
-        worldAssets_ = true;
-    }
+    // Everything a world is drawn with is made before the first picture of one - a game of screens never has it
+    if (!frame.screenOnly) createScene();
     // Further windows that were resized (or had no area yet): their swapchain anew, before anything is acquired
     for (const FrameData::WindowOverlay& shown : frame.windowOverlays)
         if (shown.window >= 0 && shown.window < kMaxOverlayWindows && overlayWindows_[(size_t)shown.window])
@@ -715,7 +773,7 @@ void Renderer::drawFrame(const FrameData& frame) {
                 extra.dirty = !extra.swapchain.recreate();
     // The scene rectangle has a new size: create the targets anew as soon as it stays the same for a while
     if (const VkExtent2D wanted = sceneTargetSize();
-        wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height) {
+        sceneReady_ && (wanted.width != sceneExtent_.width || wanted.height != sceneExtent_.height)) {
         if (++sceneSettle_ >= kSceneSettleFrames) {
             VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
             destroyTargets();

@@ -47,6 +47,13 @@ bool Swapchain::recreate() {
     return create();
 }
 
+bool Swapchain::fitsSurface() const {
+    if (!swapchain_) return false;
+    VkSurfaceCapabilitiesKHR caps{};
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx_->physicalDevice(), surface_, &caps) != VK_SUCCESS) return false;
+    return caps.currentExtent.width == extent_.width && caps.currentExtent.height == extent_.height;
+}
+
 void Swapchain::chooseFormat() {
     uint32_t n = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(ctx_->physicalDevice(), surface_, &n, nullptr);

@@ -26,6 +26,9 @@ public:
 
     // Waits for the GPU and recreates the swapchain (e.g. after a resize).
     bool recreate();
+    // The surface still has the size of the images: a message about a new size of the window (one comes when it is
+    // first shown) needs no new swapchain
+    bool fitsSurface() const;
     // VSync on/off; applies from the next recreate()
     void setVsync(bool vsync) { choosePresentMode(vsync); }
 

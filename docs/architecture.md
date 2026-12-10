@@ -1066,7 +1066,7 @@ src/effects/   TorchFire (flame, sparks and point light of a torch from position
                purely visual, client-side
 src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settings, RendererFrame.cpp flow of a frame,
                RendererLight.cpp FrameLight, RendererViews.cpp shadow maps/probe/mirror, RendererScreenshot.cpp;
-               shared helpers RendererDetail.h; a frame without a scene for a game in 2D: FrameData::screenOnly ->
+               shared helpers RendererDetail.h; init makes only device, swapchain and HUD - everything a world is drawn with (passes, pipelines, images of the scene, shadows, probe, ground textures, cloud noise) is made by createScene at the first upload of a part of a world or the first frame that shows one; a frame without a scene for a game in 2D: FrameData::screenOnly ->
                recordScreenOnly, the cleared swapchain image and the overlay, nothing else), Camera, Frustum, SceneConstants, *Data,
                ColorGrading (color table 32³: built in from sliders or textures/grading.* next to the program)
                Depth is reversed (reversed Z: 1 = near, 0 = far, depth test "greater"; perspectiveVk, viewDepth() in

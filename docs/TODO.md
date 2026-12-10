@@ -43,15 +43,14 @@ background. Still there in such a world:
 - **The server still prints "Generating terrain ..."** for such a world (server/main.cpp, before it knows the
   project). The game builds and uploads no ground for it any more (Game::finishWorldLoad; it is never drawn:
   FrameData::screenOnly) - the flat World of the rules stays (heights, positions of the figures).
-- **What the renderer still makes at every start**: the leaf and grass atlas (10 ms) and the images of the scene
-  (reflection probe, shadow maps, HDR targets: about 0.15 s and their memory) - nothing of it is used without a
-  world. Cloud noise and ground textures are filled before the first picture of a world only
-  (Renderer::drawFrame, worldAssets_; Renderer::precomputeWorld computes them beside the start when the game
-  knows a world comes), their empty images (60 MB) are still allocated. The generated sounds (16 MB: axe, steps,
-  fire) are made on a thread beside the start (SoundBank::precompute), also for a game that plays none of them.
-  The swapchain is made twice when the game starts in fullscreen (the window reports a new size after it is
-  shown: about 80 ms). A game the editor starts as a program of its own (play mode window or fullscreen) shows
-  its first picture after about 0.55 s, of which 0.2 s are the start of the GPU.
+- **The renderer makes nothing of a world for a game of screens** (done: Renderer::init makes device, swapchain
+  and HUD; Renderer::createScene - passes, pipelines, images of the scene, shadows, probe, ground textures, cloud
+  noise - runs at the first upload of a part of a world or the first frame that shows one, and logs who asked).
+  Left: the generated sounds (16 MB: axe, steps, fire) are made on a thread beside the start
+  (SoundBank::precompute), also for a game that plays none of them - a project should say which sounds it has.
+  A game the editor starts as a program of its own shows its first picture after about 0.45 s, of which 0.2 s
+  are the start of the GPU and 0.1 s the font and the start of the game. A real resize of the window after the
+  change to Renderer::onWindowResized (no new swapchain when the surface kept its size) was not tried by hand.
 - **The main menu of the engine shows the valley** (the game started without a project): it is the engine's
   launcher. A game started with its project alone shows the title screen of the project instead and loads no
   valley when the project has no world (Game::loadTitle, bareTitle) - see "A title screen of a project" below.
