@@ -101,6 +101,10 @@ private:
     // Build and upload world, terrain, trees, grass for scene_; fresh = another scene (its history and the aids of the
     // list begin anew), otherwise only into the renderer again (after playing in the editor)
     void loadSceneWorld(bool fresh = true);
+    // The models of the engine (files of several MB, most of a second): loaded before the first thing that can show
+    // one - a scene, a thumbnail, the preview of a structure, a game with a world. A project of screens never does
+    void useEngineModels();
+    bool engineModels_ = false;
     void uploadTerrain(bool finished = true); // load the terrain anew after painting: only the part that changed
     void noteTerrainChange(float x0, float z0, float x1, float z1); // heights in this rectangle (m) changed
     TerrainData terrainData_;       // custom map: what the renderer has (uploadTerrain updates the changed part)

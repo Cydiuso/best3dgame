@@ -20,6 +20,8 @@
 
 void Editor::startPlayInEditor(bool project) {
     if (game_) stopPlayInEditor();
+    // The game takes the models of the engine from this renderer (Game::begin, embedded): a world can show them
+    if (!project || project_.hasWorld()) useEngineModels();
     GameOptions options;
     options.project = project_.name;
     if (project) {

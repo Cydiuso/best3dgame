@@ -1678,6 +1678,7 @@ void Editor::drawTemplatesWorkspace() {
         }
 
         if (t.base == "structure") { // a structure: it stands, the camera circles
+            useEngineModels();
             StructureDef look = Project::structureDefsOf({&t, 1}).front();
             look.modelIndex = look.model.empty() ? -1 : projectModelIndex(look.model);
             previewMesh_ = {};

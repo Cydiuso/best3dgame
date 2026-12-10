@@ -252,7 +252,15 @@ void Editor::playScene() {
     logInfo("Editor: {}", status_);
 }
 
+void Editor::useEngineModels() {
+    if (engineModels_) return;
+    engineModels_ = true;
+    renderer_.uploadModels(loadImportedModels()); // (drops those of the project behind them: load them again)
+    if (!projectModelFiles_.empty()) reloadProjectModels(true);
+}
+
 void Editor::loadSceneWorld(bool fresh) {
+    useEngineModels();
     Clock clock;
     if (fresh) {
         ++documents_; // another scene: nothing to undo
@@ -1427,7 +1435,8 @@ int Editor::run(const EditorOptions& options) {
     }
     for (int i = 0; i < kGfxCount; ++i) // graphics of the preview as chosen in the options
         if (gfx_[i] >= 0) setGfxLevel((Gfx)i, gfx_[i]);
-    renderer_.uploadModels(loadImportedModels());
+    // (the places of the engine's models stay empty until something shows one: useEngineModels)
+    renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
     initThumbnails(options.rebuildThumbnails);
     sceneList_ = listScenes(project_.name);
     refreshProjects();
