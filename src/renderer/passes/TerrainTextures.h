@@ -22,9 +22,12 @@ public:
     static constexpr uint32_t kSize = 1024; // pixels per edge (terrainbake.frag)
     static constexpr uint32_t kLayers = 7;  // materials (terrainmaterials.glsl kMatCount)
 
-    void create(const VulkanContext& ctx); // create and bake (waits for the GPU)
-    // Starts reading the image files on other threads. Call it first thing in the program: create() then finds them
-    // read instead of waiting for them.
+    void create(const VulkanContext& ctx); // the two arrays, still empty
+    // Reads the files and bakes what is missing (waits for the GPU), once: before the first picture that shows a
+    // ground. A game of screens never pays for it.
+    void prepareWorld(const VulkanContext& ctx);
+    // Starts reading the image files on other threads. Call it early when a world is going to be shown:
+    // prepareWorld() then finds them read instead of waiting for them.
     static void precompute();
     void destroy(VkDevice device);
 
@@ -49,5 +52,6 @@ private:
     void fill(const VulkanContext& ctx, const std::vector<LayerImages>& files);
 
     Texture   albedo_, normal_;
+    bool      filled_ = false; // prepareWorld() ran
     VkSampler sampler_ = VK_NULL_HANDLE;
 };

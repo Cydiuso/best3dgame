@@ -11,13 +11,9 @@
 #include "editor/Editor.h"
 #include "audio/SoundBank.h"
 #include "math/Math.h"
-#include "renderer/passes/CloudRenderer.h"
-#include "renderer/passes/TerrainTextures.h"
 
 int main() {
-    // What needs only the processor is computed beside the start of window and GPU (together about 0.5 s)
-    CloudRenderer::precompute();
-    TerrainTextures::precompute();
+    // What needs only the processor is computed beside the start of window and GPU (0.3 s)
     SoundBank::precompute();
     const std::vector<std::string> args = utf8Arguments();
     EditorOptions options;

@@ -33,7 +33,9 @@ public:
     // Applies from the next createTarget.
     void setQuality(int level) { maxMarchWidth_ = level == 0 ? 320u : level == 1 ? 480u : 800u; }
 
-    void init(const VulkanContext& ctx); // noise texture, sampler, descriptor set
+    void init(const VulkanContext& ctx); // noise texture (still empty), sampler, descriptor set
+    // Fills the noise texture, once: before the first picture that shows a sky. A game of screens never pays for it.
+    void prepareWorld(const VulkanContext& ctx);
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
 
@@ -62,8 +64,8 @@ public:
     // Lay over the main image (in the running second pass)
     void recordComposite(VkCommandBuffer cmd, VkPipelineLayout layout);
 
-    // Starts computing the noise texture on other threads. Call it first thing in the program: the window and the
-    // GPU take longer to set up than the noise, so create() finds it done instead of waiting 0.25 s for it.
+    // Starts computing the noise texture on other threads. Call it early when a world is going to be shown: the
+    // window and the GPU take longer to set up than the noise, so prepareWorld() finds it done (else 0.25 s).
     static void precompute();
 
 private:
@@ -72,6 +74,7 @@ private:
     VkImage               noiseImage_ = VK_NULL_HANDLE;
     VkDeviceMemory        noiseMemory_ = VK_NULL_HANDLE;
     VkImageView           noiseView_ = VK_NULL_HANDLE;
+    bool                  noiseFilled_ = false; // prepareWorld() ran
     VkSampler             repeatSampler_ = VK_NULL_HANDLE; // noise: repeats
     VkSampler             clampSampler_ = VK_NULL_HANDLE;  // cloud image: linear
     VkSampler             nearestSampler_ = VK_NULL_HANDLE; // depth: do not filter

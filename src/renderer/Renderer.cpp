@@ -691,10 +691,22 @@ void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
     }
 }
 
+void Renderer::precomputeWorld() {
+    CloudRenderer::precompute();
+    TerrainTextures::precompute();
+}
+
 void Renderer::drawFrame(const FrameData& frame) {
     if (swapchainDirty_) {
         if (!recreateSwapchain()) return;
         swapchainDirty_ = false;
+    }
+    // What only a world shows (ground textures, cloud noise: files and 0.3 s of computing) is filled before the first
+    // picture of one - a game of screens never loads it
+    if (!frame.screenOnly && !worldAssets_) {
+        terrain_.prepareWorld(ctx_);
+        clouds_.prepareWorld(ctx_);
+        worldAssets_ = true;
     }
     // Further windows that were resized (or had no area yet): their swapchain anew, before anything is acquired
     for (const FrameData::WindowOverlay& shown : frame.windowOverlays)

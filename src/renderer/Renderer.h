@@ -199,6 +199,9 @@ public:
         sceneRect_ = {{x, y}, {(uint32_t)std::max(0, width), (uint32_t)std::max(0, height)}};
     }
     void drawFrame(const FrameData& frame);
+    // Starts on other threads what the first picture of a world needs from the processor (cloud noise, the files of
+    // the ground textures). Call it before init() when a world is going to be shown; without it that picture waits.
+    static void precomputeWorld();
 
     // Saves the next drawn image as BMP (developer tool). overlayWindow >= 0: the picture of that further window
     void requestScreenshot(std::string path, int overlayWindow = -1) {
@@ -462,6 +465,7 @@ private:
     ParticleRenderer particles_;
     TerrainRenderer  terrain_;
     CloudRenderer    clouds_;
+    bool             worldAssets_ = false; // ground textures and cloud noise are filled (drawFrame)
     LightShaftRenderer lightShafts_;
     HudRenderer      hud_;
     AmbientOcclusion ao_;

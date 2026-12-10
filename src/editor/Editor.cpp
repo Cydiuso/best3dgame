@@ -1634,10 +1634,9 @@ int Editor::run(const EditorOptions& options) {
             frame.dynamicObjects = &previewMesh_;
             frame.models = previewModels_;
             frame.studioBackground = linearColorFromHex(th().backdrop);
-        } else {
+        } else { // nothing of a world to show: only the interface, and the renderer loads nothing a world needs
             renderer_.setSceneRect(0, 0, 0, 0);
-            frame.camera = camera_;
-            frame.studioBackground = linearColorFromHex(th().backdrop);
+            frame.screenOnly = true;
         }
         updatePicture(sceneShown && !thumbnails() && !(game_ && gameFrameReady_));
         renderer_.drawFrame(frame);

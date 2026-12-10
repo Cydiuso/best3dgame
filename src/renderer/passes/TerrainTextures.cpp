@@ -101,14 +101,8 @@ void TerrainTextures::precompute() {
 }
 
 void TerrainTextures::create(const VulkanContext& ctx) {
-    const auto start = std::chrono::steady_clock::now();
     createTexture(ctx, albedo_, VK_FORMAT_R8G8B8A8_SRGB);
     createTexture(ctx, normal_, VK_FORMAT_R8G8_UNORM);
-    const std::vector<LayerImages> files = earlyFiles.valid() ? earlyFiles.get() : loadFiles();
-    fill(ctx, files);
-    int loaded = 0;
-    for (const LayerImages& l : files) loaded += l.albedo.empty() ? 0 : 1;
-
     const float anisotropy = ctx.maxAnisotropy();
     const VkSamplerCreateInfo samplerInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -123,9 +117,19 @@ void TerrainTextures::create(const VulkanContext& ctx) {
         .maxLod = VK_LOD_CLAMP_NONE,
     };
     VK_CHECK(vkCreateSampler(ctx.device(), &samplerInfo, nullptr, &sampler_));
+}
+
+void TerrainTextures::prepareWorld(const VulkanContext& ctx) {
+    if (filled_) return;
+    filled_ = true;
+    const auto start = std::chrono::steady_clock::now();
+    const std::vector<LayerImages> files = earlyFiles.valid() ? earlyFiles.get() : loadFiles();
+    fill(ctx, files);
+    int loaded = 0;
+    for (const LayerImages& l : files) loaded += l.albedo.empty() ? 0 : 1;
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     logInfo("Ground textures in {:.0f} ms: {} from files, {} baked ({}², anisotropic {:.0f}x)", ms, loaded,
-            (int)kLayers - loaded, kSize, anisotropy);
+            (int)kLayers - loaded, kSize, ctx.maxAnisotropy());
 }
 
 std::vector<TerrainTextures::LayerImages> TerrainTextures::loadFiles() {

@@ -221,7 +221,6 @@ void CloudRenderer::precompute() {
 
 void CloudRenderer::createNoise(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
-    const std::vector<uint8_t> texels = earlyNoise.valid() ? earlyNoise.get() : computeNoise();
 
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -254,7 +253,13 @@ void CloudRenderer::createNoise(const VulkanContext& ctx) {
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &noiseView_));
+}
 
+void CloudRenderer::prepareWorld(const VulkanContext& ctx) {
+    if (noiseFilled_) return;
+    noiseFilled_ = true;
+    VkDevice device = ctx.device();
+    const std::vector<uint8_t> texels = earlyNoise.valid() ? earlyNoise.get() : computeNoise();
     GpuBuffer staging = createBuffer(ctx, texels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     void* mapped = nullptr;

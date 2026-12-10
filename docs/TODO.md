@@ -43,10 +43,15 @@ background. Still there in such a world:
 - **The server still prints "Generating terrain ..."** for such a world (server/main.cpp, before it knows the
   project). The game builds and uploads no ground for it any more (Game::finishWorldLoad; it is never drawn:
   FrameData::screenOnly) - the flat World of the rules stays (heights, positions of the figures).
-- **What the renderer makes at every start**: cloud noise (0.3 s), ground textures, leaf and grass atlas - nothing
-  of it is used without a world. Make them when the first world with a landscape loads (as Game::useEngineModels
-  and Editor::useEngineModels do for the models). The generated sounds (0.3 s, 16 MB: axe, steps, fire) are made
-  once per process (SoundBank::load), but still at the first start of a game that never plays one of them.
+- **What the renderer still makes at every start**: the leaf and grass atlas (10 ms) and the images of the scene
+  (reflection probe, shadow maps, HDR targets: about 0.15 s and their memory) - nothing of it is used without a
+  world. Cloud noise and ground textures are filled before the first picture of a world only
+  (Renderer::drawFrame, worldAssets_; Renderer::precomputeWorld computes them beside the start when the game
+  knows a world comes), their empty images (60 MB) are still allocated. The generated sounds (16 MB: axe, steps,
+  fire) are made on a thread beside the start (SoundBank::precompute), also for a game that plays none of them.
+  The swapchain is made twice when the game starts in fullscreen (the window reports a new size after it is
+  shown: about 80 ms). A game the editor starts as a program of its own (play mode window or fullscreen) shows
+  its first picture after about 0.55 s, of which 0.2 s are the start of the GPU.
 - **The main menu of the engine shows the valley** (the game started without a project): it is the engine's
   launcher. A game started with its project alone shows the title screen of the project instead and loads no
   valley when the project has no world (Game::loadTitle, bareTitle) - see "A title screen of a project" below.

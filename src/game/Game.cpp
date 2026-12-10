@@ -222,6 +222,14 @@ bool Game::begin(const GameOptions& options) {
     renderer_.setWaterView(waterView_);
     // Inside the editor its window and renderer are there already, with the editor's graphics levels
     if (!embedded_) {
+        // A world is going to be shown unless the project named has none (a server says later what it plays): what
+        // its first picture needs from the processor is computed beside the start of window and GPU
+        bool worldExpected = options.connectAddress.empty();
+        if (worldExpected && !options.project.empty()) {
+            std::string note;
+            worldExpected = Project::forName(options.project, note).hasWorld();
+        }
+        if (worldExpected) Renderer::precomputeWorld();
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
         window_.setHidden(options.hidden && options.maxFrames > 0);

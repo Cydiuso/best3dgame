@@ -44,7 +44,8 @@ public:
     // Phone GPUs process every triangle twice – the amount counts more there than on the PC, which keeps its fine grid
     static constexpr float kMobileLodRange = 192.0f;
 
-    void init(const VulkanContext& ctx); // bake the ground textures, descriptor set layout (set 2: grids, textures)
+    void init(const VulkanContext& ctx); // the ground textures (still empty), descriptor set layout (set 2: grids, textures)
+    void prepareWorld(const VulkanContext& ctx) { textures_.prepareWorld(ctx); } // fills them, before the first ground
     void destroy(VkDevice device);
     VkDescriptorSetLayout setLayout() const { return setLayout_; }
     // Set 2 with the grids (also for the terrain shadow map); VK_NULL_HANDLE while no terrain is loaded
