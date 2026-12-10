@@ -296,6 +296,10 @@ void Game::handleMenuCommand(MenuCommand command) {
 }
 
 void Game::drawMainMenu() {
+    if (title_) { // a game started with its project alone: the project draws its first screen
+        drawTitleScreen();
+        return;
+    }
     ui_.begin(overlay_, window_.input(), window_, uiScale(), time_);
     MenuCommand command = MenuCommand::None;
     const MenuArea area = drawMenuFrame(command);
@@ -1078,6 +1082,7 @@ std::string Game::leaveMessage() const {
 // The screen rune that draws the menu: the one of the match (the project's, in free play that of "Freies Spiel"), otherwise
 // "Menu" of the built-in package "Standard" (a folder packages/Standard replaces it) - nobody is caught in a match
 ScreenGraph& Game::menuGraph() {
+    if (title_ && screen_ == Screen::MainMenu) return titleGraph_; // (a page of the engine opened from the title)
     if (screenGraph_.hasMenu()) return screenGraph_;
     if (!standardLoaded_) {
         standardLoaded_ = true;
@@ -1130,6 +1135,60 @@ void Game::drawProjectMenu() {
     if (&menu == &screenGraph_)
         for (const ScreenGraph::Press& press : menu.takePresses()) actions_.pressButton(press.button, press.number);
     runScreenCommands(menu);
+}
+
+// The title screen of the project (Game::loadTitle): its screen rune draws it as it draws its menu, and says what to
+// play - the game starts that after the graph ran
+void Game::drawTitleScreen() {
+    const Input& input = window_.input();
+    if (pauseOptions_) { // a page of the engine opened from it (the key bindings), "Back" below
+        drawPauseMenu();
+        if (input.wasKeyPressed(VK_ESCAPE)) pauseOptions_ = false;
+        return;
+    }
+    std::vector<std::string> actionKeys;
+    ScreenGraph::Frame frame = screenFrame(actionKeys);
+    frame.pointerX = input.mouseX();
+    frame.pointerY = input.mouseY();
+    frame.clicked = input.wasMouseClicked();
+    frame.settings = this;
+    const int page = titleGraph_.menuPage();
+    ui_.begin(overlay_, input, window_, uiScale(), time_);
+    titleGraph_.drawTitle(frame, overlay_, ui_);
+    ui_.end();
+    // What went wrong (the server does not answer ...): at the bottom, in the middle
+    const float s = uiScale(), mw = std::min((float)viewWidth() - 32 * s, 460 * s);
+    drawMenuMessage({((float)viewWidth() - mw) * 0.5f, (float)viewHeight() - (kMessageHeight + 36) * s, mw, 0});
+    if (titleGraph_.menuPage() != page) ui_.focus(0); // another page: its first entry
+    for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
+    titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
+    const std::optional<ScreenGraph::Start> start = titleGraph_.takeStart();
+    const std::optional<std::string> join = titleGraph_.takeJoin();
+    for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {
+        using C = ScreenGraph::Command;
+        if (command == C::Quit) {
+            quitGame();
+            return;
+        }
+        if (command == C::Options || command == C::Controls) {
+            pauseOptions_ = true;
+            optionsOnlyControls_ = command == C::Controls;
+            ui_.focus(0);
+        } // (the other commands belong to a match: there is none)
+    }
+    if (start) {
+        startTitleWorld(*start);
+    } else if (join) {
+        if (join->empty()) {
+            menuMessage_ = tr("Enter the address of the server first.");
+            menuMessageIsError_ = true;
+        } else {
+            addressInput_ = *join;
+            startOnline(addressInput_);
+        }
+    } else if (input.wasKeyPressed(VK_ESCAPE) && titleGraph_.menuBack()) {
+        ui_.focus(0);
+    }
 }
 
 // The settings of the program by key: what the row of one shows (shown) and what a step of the player does (step

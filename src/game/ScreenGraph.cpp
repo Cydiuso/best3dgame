@@ -146,7 +146,11 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     for (const std::string& name : screenImageNames(style.graph))
         if (sprites && !sprites->find(name)) logInfo("Screen rune \"{}\": the image \"{}\" is missing", style.name, name);
     translations_ = style.translations;
-    hasMenu_ = std::ranges::any_of(program.entries, [](const LogicProgram::Entry& e) { return e.event == (uint8_t)LogicEvent::ScreenMenu; });
+    auto has = [&](LogicEvent event) {
+        return std::ranges::any_of(program.entries, [&](const LogicProgram::Entry& e) { return e.event == (uint8_t)event; });
+    };
+    hasMenu_ = has(LogicEvent::ScreenMenu);
+    hasTitle_ = has(LogicEvent::ScreenTitle);
     vm_.load(std::move(program));
 }
 
@@ -180,12 +184,29 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
+    if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
 }
 
 void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
-    if (!hasMenu_) return;
+    if (hasMenu_) runMenu(LogicEvent::ScreenMenu, frame, overlay, ui);
+}
+
+void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
+    if (!hasTitle_) return;
+    things_.clear(); // (the title stands alone: no draw() before it)
+    parts_ = placed_ = usual_ = 0;
+    runMenu(LogicEvent::ScreenTitle, frame, overlay, ui);
+}
+
+std::string& ScreenGraph::field(std::string_view name) {
+    for (auto& [key, value] : fields_)
+        if (key == name) return value;
+    return fields_.emplace_back(std::string(name), std::string()).second;
+}
+
+void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui) {
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
     drawn_ = 0; // (its own share of kMaxDraws, after that of the screen)
     const UiTheme before = ui.theme();
@@ -193,7 +214,8 @@ void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
     overlay_ = &overlay;
     menu_ = &ui;
     const double args[2] = {frame.seconds, frame.time};
-    vm_.run(LogicEvent::ScreenMenu, args, *this);
+    vm_.run(event, args, *this);
+    if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     menu_ = nullptr;
     frame_ = nullptr;
     overlay_ = nullptr;
@@ -251,8 +273,16 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     switch (fn) {
     case LogicFn::ScreenOpenMenu: commands_.push_back(Command::OpenMenu); return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
-    case LogicFn::ScreenShowMenuPage: menuPage_ = std::isfinite(in[0]) ? (int)std::clamp(std::lround(in[0]), 0L, 99L) : 0; return;
+    // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
+    // of it at the place of the one just clicked would be pressed too)
+    case LogicFn::ScreenShowMenuPage: pageAsked_ = std::isfinite(in[0]) ? (int)std::clamp(std::lround(in[0]), 0L, 99L) : 0; return;
     case LogicFn::ScreenMenuPage: out[0] = menuPage_; return;
+    case LogicFn::ScreenStartWorld: // name, others can join
+        start_ = Start{in[0] >= 0 && (size_t)in[0] < texts.size() ? texts[(size_t)in[0]] : std::string(), in[1] != 0};
+        return;
+    case LogicFn::ScreenJoinServer: // the text field with the address
+        if (in[0] >= 0 && (size_t)in[0] < texts.size()) join_ = field(texts[(size_t)in[0]]);
+        return;
     case LogicFn::ScreenLeave: commands_.push_back(Command::Leave); return;
     case LogicFn::ScreenQuit: commands_.push_back(Command::Quit); return;
     case LogicFn::ScreenOpenPage: // page: 1 all options, 3 character, 4 debug panel, 5 key bindings (2: once the
@@ -352,6 +382,19 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const int step = shown.isSwitch ? (menu_->checkbox(shown.label, shown.on, left, top, w, h) ? 1 : 0)
                                         : menu_->choice(shown.label, shown.value, left, top, w, h, shown.position, shown.count);
         if (step != 0) settingSteps_.push_back({key, step});
+        break;
+    }
+    case LogicFn::ScreenTextField: { // name, text, x, y, width, height, anchor -> Enter was pressed
+        out[0] = 0;
+        if (!menu_ || in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
+        const float w = number(in[4], 1.0, 4000.0) * f.scale, h = number(in[5], 1.0, 4000.0) * f.scale;
+        float left, top;
+        place(f, in[6], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
+        menu_->setTheme(themeFor(look_.field));
+        note(left, top, w, h);
+        const std::string_view label = in[1] >= 0 && (size_t)in[1] < texts.size() ? std::string_view(shown_[(size_t)in[1]])
+                                                                                 : std::string_view();
+        out[0] = menu_->textField(label, field(texts[(size_t)in[0]]), 64, left, top, w, h) ? 1 : 0;
         break;
     }
     case LogicFn::ScreenSize:

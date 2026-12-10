@@ -40,19 +40,16 @@ background. Still there in such a world:
   The connection lives on these messages (InputMsg carries the actions - a click on a button - and the time for
   the ping, the server drops a client it has not heard; Server::tick, NetClient::sendInput): a world without
   figures needs a slow keep-alive that still carries actions at once.
-- **A bare ground is still built**, twice when the game starts straight into the world (Game::loadWorld: the
-  terrain data and the shadow mesh of 2.5 km, about 0.2 s each; "World (seed N) ... loaded in"). The renderer
-  expects a terrain - it would have to take none. The server still prints "Generating terrain ...".
-- **What the renderer and the sound make at every start**: cloud noise (0.3 s), ground textures, leaf and grass
-  atlas, the generated sounds of the engine (0.3 s, 16 MB: axe, steps, fire) - nothing of it is used without a
-  world. Make them when the first world with a landscape loads (as Game::useEngineModels does for the models).
-  (The sounds are made once per process, SoundBank::load: a second game played in the editor has them at once.)
-- **The editor itself** loads the models of the engine (0.7 s) and builds a valley (0.3 s) at its start for a
-  project without a world too: its asset browser and thumbnails show them. A game played in it reuses the models.
-- **Starting such a project from the main menu of the game**: the valley of the menu was loaded before (it is the
-  menu's picture); while connecting no world is drawn any more (FrameData::screenOnly), for every project.
-- **The main menu shows the valley** (when the game is not started straight into a world): it is the engine's
-  picture, not a project's - see "A title screen of a project" below.
+- **The server still prints "Generating terrain ..."** for such a world (server/main.cpp, before it knows the
+  project). The game builds and uploads no ground for it any more (Game::finishWorldLoad; it is never drawn:
+  FrameData::screenOnly) - the flat World of the rules stays (heights, positions of the figures).
+- **What the renderer makes at every start**: cloud noise (0.3 s), ground textures, leaf and grass atlas - nothing
+  of it is used without a world. Make them when the first world with a landscape loads (as Game::useEngineModels
+  and Editor::useEngineModels do for the models). The generated sounds (0.3 s, 16 MB: axe, steps, fire) are made
+  once per process (SoundBank::load), but still at the first start of a game that never plays one of them.
+- **The main menu of the engine shows the valley** (the game started without a project): it is the engine's
+  launcher. A game started with its project alone shows the title screen of the project instead and loads no
+  valley when the project has no world (Game::loadTitle, bareTitle) - see "A title screen of a project" below.
 - **The list "Open a scene"** of an empty project offers the scenes of the built-in examples (Rennen, Runen,
   Sprunglauf: Editor::drawScenesPage, listScenes) - they belong to their projects.
 - **Free play alone** loads the valley twice at its start (the background of the menu, then the same valley with
@@ -105,27 +102,21 @@ background. Still there in such a world:
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page
    "Character" assume a figure with equipment and factions - a project without them should not offer that page.
-5. **A title screen of a project** for a game started alone (`--project X`, later an exported game). The main menu
-   of the engine stays its launcher. **Next up - not begun (only read), the plan:**
-   - Event "Draw the title screen" (`screen.title`, LogicEvent::ScreenTitle) of a screen rune. It is drawn like the
-     menu: ScreenGraph::drawTitle beside drawMenu (the same code with the other event, `hasTitle()` like
-     `hasMenu_`), so buttons, settings, pages ("Page of the menu") and "Colors of the menu" work there as they are.
-   - Nodes of the category "Menu", as commands the game runs afterwards (ScreenGraph::Command, like Leave/Quit;
-     Game::runScreenCommands): "Start a world" (`screen.start_world`: name as text - empty = the name of the
-     project -, "others can join" as truth) and "Join a server" (`screen.join_server`).
-   - The address to join is typed, and a graph has only fixed texts: a node "Draw a text field"
-     (`screen.text_field`: a name, label, x, y, width, height, anchor - Ui::textField; ScreenGraph keeps what was
-     typed by that name), "Join a server" names the field, `{field NAME}` in a text shows it. (This is also the
-     "text field" missing among the building blocks of menus, see below.)
-   - Game: with `--project X` and no world/host/connect/scene, and the screen rune of X has the event, the screen
-     MainMenu shows it instead of the engine's pages (Game::drawMainMenu in GameUi.cpp; the world of the menu stays
-     the background, a game in 2D covers it with a box). Leaving a match leads back there. "Start a world": as the
-     command line does it (Game.cpp around line 316: hostWorldPath(name), newWorldProject_ = X, settings with
-     mode 1 as cliWorldSettings, then startLocal(&dir, ...) or startHosting(dir, ...)); "Join": startOnline(address).
-   - Then: a title screen for one example (TicTacToe: "Play", "Play with friends", "Join", "Options", "Quit" from
-     the building block "Entry", written by tools/menu_rules.py), the page "Screen" of the editor shows it (the
-     choice "Shows": the screen / the menu, page N / the title), German texts, docs/testing (a `--ui` script clicks
-     it), README, and this entry.
+5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
+   the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
+   settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /
+   drawTitleScreen / startTitleWorld, the title of TicTacToe (tools/menu_rules.py: menu(..., title=[...])) and the
+   choice "Shows: the title screen, page N" on the page "Screen" of the editor. The main menu of the engine stays
+   its launcher. Missing:
+   - Images and circles on a title screen: the images of a project come with the content of a server
+     (ScreenSprites::build from the ContentPack) - the title is loaded without them (Game::loadTitle).
+   - A title for the other examples (they start in the main menu of the engine), and a title screen for a world
+     chosen in the engine's menu ("New world" of a project with one still plays at once).
+   - "Start a world" always plays the standard settings of the project (no page that shows its ProjectSettings),
+     and the list of worlds/"continue or new" is the rune's to draw but has no node yet.
+   - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
+     reads it there except "Join a server".
+   - Not checked: the title at 50 % of the interface size (130 % in German was looked at).
 
 ## The page "Screen" of the editor: what is still missing
 

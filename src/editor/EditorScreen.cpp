@@ -155,7 +155,8 @@ Rune* Editor::screenRuneFor(std::string_view eventType) {
 // such a branch: in "Draw the menu"). It is picked. Returns its number, 0 = there is no screen rune
 uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
     const bool menu = screenMenuPage_ >= 0;
-    const char* eventType = menu ? "screen.menu" : "screen.frame";
+    const int  menuPage = screenMenuPage_ % 10; // (of the menu or of the title screen)
+    const char* eventType = screenMenuPage_ >= 10 ? "screen.title" : menu ? "screen.menu" : "screen.frame";
     Rune* rune = screenRuneFor(eventType);
     if (!rune || !findNodeDef(type)) return 0;
     LogicGraph& graph = rune->graph;
@@ -165,16 +166,22 @@ uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
     for (const LogicNode& n : graph.nodes)
         if (n.type == eventType) from = from ? from : n.id;
     if (!from) from = graph.add(eventType, 40, graph.nodes.empty() ? 40 : lowest + 260);
+    // (a rune may hold the menu and the title screen, both with pages: only what runs from this event counts)
+    std::vector<uint32_t> reached{from};
+    for (size_t i = 0; i < reached.size(); ++i)
+        for (const LogicLink& link : graph.links)
+            if (link.exec && link.from == reached[i] && std::ranges::find(reached, link.to) == reached.end())
+                reached.push_back(link.to);
     if (menu) // the branch of the page shown: "Page of the menu" == this page
         for (const LogicNode& n : graph.nodes) {
-            if (n.type != "flow.branch") continue;
+            if (n.type != "flow.branch" || std::ranges::find(reached, n.id) == reached.end()) continue;
             const LogicLink* condition = graph.inputLink(n.id, 0);
             const LogicNode* equal = condition ? graph.find(condition->from) : nullptr;
             if (!equal || equal->type != "compare.equal" || equal->values.size() < 2) continue;
             const LogicLink* a = graph.inputLink(equal->id, 0);
             const LogicNode* page = a ? graph.find(a->from) : nullptr;
             if (page && page->type == "screen.menu_page" && !graph.inputLink(equal->id, 1) &&
-                (int)std::lround(equal->values[1].number) == screenMenuPage_) {
+                (int)std::lround(equal->values[1].number) == menuPage) {
                 from = n.id;
                 break;
             }
@@ -293,9 +300,12 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                                                        x0 + third + gap, barY, third, rowH, screenSize_, kSizeCount),
                              0, kSizeCount - 1);
     screenMenuPage_ = std::clamp(
-        screenMenuPage_ + ui_->choice(tr("Shows"), screenMenuPage_ < 0 ? tr("the screen") : trf("the menu, page {}", screenMenuPage_),
+        screenMenuPage_ + ui_->choice(tr("Shows"),
+                                      screenMenuPage_ < 0    ? tr("the screen")
+                                      : screenMenuPage_ < 10 ? trf("the menu, page {}", screenMenuPage_)
+                                                             : trf("the title screen, page {}", screenMenuPage_ - 10),
                                       x0 + 2 * (third + gap), barY, third, rowH),
-        -1, 9);
+        -1, 19);
 
     // Add: a new thing in the middle of the picture (of the page of the menu that is shown)
     const float addY = barY + rowH + gap;
@@ -373,19 +383,24 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
     Overlay::setTextScale(1.0f);
     screenOverlay_.clear();
-    screenPreview_.draw(frame, screenOverlay_);
-    const size_t screenThings = screenPreview_.things().size(); // (the things behind these are the menu's)
+    const bool title = screenMenuPage_ >= 10; // the title screen stands alone: no screen below it
+    if (!title) screenPreview_.draw(frame, screenOverlay_);
+    const size_t screenThings = title ? 0 : screenPreview_.things().size(); // (the things behind these are the menu's)
     if (screenMenuPage_ >= 0) { // the menu on top, as with Esc - its widgets only as a picture
         frame.scale = scale;
-        screenPreview_.showMenuPage(screenMenuPage_);
+        screenPreview_.showMenuPage(screenMenuPage_ % 10);
         screenUi_.setInert(true);
         screenUi_.begin(screenOverlay_, in, *window_, scale, time_);
-        screenPreview_.drawMenu(frame, screenOverlay_, screenUi_);
+        if (title) screenPreview_.drawTitle(frame, screenOverlay_, screenUi_);
+        else screenPreview_.drawMenu(frame, screenOverlay_, screenUi_);
         screenUi_.end();
     }
     Overlay::setTextScale(textScale);
     overlay_->append(screenOverlay_, px, py);
-    if (screenMenuPage_ >= 0 && !screenPreview_.hasMenu())
+    if (title && !screenPreview_.hasTitle())
+        overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no title screen (event \"Draw the title screen\")"),
+                       th().textDim, S);
+    else if (!title && screenMenuPage_ >= 0 && !screenPreview_.hasMenu())
         overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no menu (event \"Draw the menu\")"), th().textDim, S);
 
     // --- Picking: the node of a rune of the project behind each thing drawn (the innermost one that is the project's)
@@ -579,7 +594,9 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
     } else if (w[0] == "screen-size") {
         screenSize_ = (int)number(1);
     } else if (w[0] == "screen-menu") {
-        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? (int)number(1) : -1;
+        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? std::clamp((int)number(1), 0, 9) : -1;
+    } else if (w[0] == "screen-title") {
+        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? 10 + std::clamp((int)number(1), 0, 9) : -1;
     } else if (w[0] == "screen-pick") {
         screenScriptPick_ = {(float)number(1), (float)number(2)};
     } else if (w[0] == "screen-move") {

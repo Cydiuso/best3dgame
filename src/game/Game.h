@@ -551,6 +551,17 @@ private:
     CharacterGraphs        characterGraphs_;
     ScreenGraph               screenGraph_;
     ScreenGraph               standardMenu_; // the menu "Menu" of the package "Standard" (menuGraph)
+    // The title screen of the project the game was started with alone (--project NAME and nothing to play; event
+    // "Draw the title screen" of its screen rune): the main menu shows it instead of the pages of the engine, and
+    // leaving a match leads back to it. Without a world of the project (bareTitle) nothing of a world is shown
+    // behind it and the valley of the engine's menu is never loaded
+    ScreenGraph               titleGraph_;
+    std::string               titleProject_;
+    bool                      title_ = false, titleWorld_ = true;
+    bool bareTitle() const { return title_ && !titleWorld_; }
+    void loadTitle(const std::string& project);
+    void drawTitleScreen();
+    void startTitleWorld(const ScreenGraph::Start& start);
     bool                      standardLoaded_ = false;
     float                     partNoticesBottom_ = 0; // where the notices end above the quick bar a screen rune drew
     ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them

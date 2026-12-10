@@ -915,6 +915,31 @@ std::vector<NodeDef> buildCatalog() {
               "of your project here: a ground, a title, buttons - and behind every button what it does (\"Clicked\"). "
               "For more than one page (options, connection) branch on \"Page of the menu\". A screen rune without this "
               "event gets the plain menu of the engine."),
+        event("screen.title", "Draw the title screen", LogicEvent::ScreenTitle, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
+              "Runs for every picture before a world is played, when the game is started with this project alone "
+              "(best3dgame --project NAME): the first screen of your game. Draw it like the menu - a ground, a title, "
+              "buttons - and behind the buttons \"Start a world\", \"Join a server\", \"Quit the game\". Pages work "
+              "as in the menu (\"Page of the menu\"). Leaving a match leads back here. A project without this event "
+              "starts in the main menu of the engine."),
+        action("screen.start_world", "Start a world", "Menu", LogicFn::ScreenStartWorld,
+               {{"name", "Name", T::Text}, {"open", "Others can join", T::Bool, 0}}, {},
+               "Starts a match of this project in the world of this name (empty = the name of the project; it is made "
+               "if it does not exist yet, otherwise continued). With \"Others can join\" the game hosts it: friends "
+               "connect to the address the node \"Session\" and the texts {internet}, {network}, {port} name. Only on "
+               "the title screen."),
+        action("screen.join_server", "Join a server", "Menu", LogicFn::ScreenJoinServer,
+               {{"field", "Text field", T::Text, 0, "address"}}, {},
+               "Connects to the server whose address the player typed into the text field of this name (\"Draw a text "
+               "field\"): a name or an IP address, with \":port\" if it is not the standard one. Only on the title screen."),
+        action("screen.text_field", "Draw a text field", "Menu", LogicFn::ScreenTextField,
+               {{"name", "Name", T::Text, 0, "address"}, {"text", "Text", T::Text}, {"x", "x", T::Number},
+                {"y", "y", T::Number}, {"width", "Width", T::Number, 420}, {"height", "Height", T::Number, 30},
+                {"anchor", "Anchor", T::Number, 5}},
+               {{"entered", "Enter pressed", T::Bool}},
+               "A row the player types into (up to 64 characters), with the text in front of it. The screen keeps "
+               "what was typed under the name: \"Join a server\" reads it. Only in \"Draw the menu\" and \"Draw the "
+               "title screen\"."),
         value("screen.menu_page", "Page of the menu", "Menu", LogicFn::ScreenMenuPage, {}, {{"page", "Page", T::Number}},
               "Which page of its menu the screen shows: 0 when the menu opens. Esc leads from another page back to "
               "page 0, from page 0 into the game."),

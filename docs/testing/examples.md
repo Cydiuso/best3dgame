@@ -172,6 +172,12 @@ image that is missing or too large (2 MB). An older project (kind `hud`, nodes `
 in project.txt) loads unchanged and is saved with the names of today.
 ```sh
 $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp
+# Started with the project alone: its title screen (event "Draw the title screen" of the rune "Menu"; the log says
+# "Title screen of the project ... (no world behind it)" and no valley, no model is loaded). Its buttons are widgets:
+$B/best3dgame --project TicTacToe --menu --frames 300 --ui "wait 10; click Play; wait 120; click Leave; wait 30" \
+  --screenshot /tmp/title.bmp          # plays alone, "Leave" leads back to the title (--menu: the Esc menu is open)
+$B/best3dgame --project TicTacToe --realtime --frames 300 --ui "wait 10; click Join a game; wait 10; click Address; \
+  type 127.0.0.1:8187; click Connect"  # joins the server below; "Play with friends" hosts (page "Connection")
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &
 $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp/ttt.bmp &   # X (and a second: O)
 # B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the

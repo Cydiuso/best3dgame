@@ -277,9 +277,13 @@ bool Game::begin(const GameOptions& options) {
     // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted).
     // Started straight into a world of a server (--world, --host, --connect): nothing but a bare ground until that
     // world arrives - the valley is the picture of the main menu and of no project (leaveSession loads it for the menu)
+    if (!embedded_ && !options.project.empty() && !options.host && !options.hostMenu && options.hostWorld.empty() &&
+        options.connectAddress.empty() && options.sceneName.empty() && options.worldCode.empty() && !options.viewer &&
+        options.menuPage.empty())
+        loadTitle(options.project);
     if (options.sceneName.empty() && !embedded_) {
         WorldSettings background;
-        background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty();
+        background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty() || bareTitle();
         // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
         if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
@@ -349,7 +353,7 @@ bool Game::begin(const GameOptions& options) {
         if (!options.animation.empty() && !viewer_.setAnimation(options.animation))
             logInfo("Unknown animation \"{}\" - allowed: idle, walk, run, jump, strike, hit, die",
                     options.animation);
-    } else if (options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
+    } else if (!title_ && options.maxFrames > 0 && (!options.showMenu || pausePage)) startLocal();
     loopClock_ = Clock();
     return true;
 }
@@ -412,7 +416,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
 
     // The menus show the valley behind them. After a world without a landscape (or a start straight into a world that
     // did not come about) the renderer holds none: load it now
-    if (!embedded_ && worldSettings_.empty && screen_ != Screen::Playing && screen_ != Screen::Connecting)
+    if (!embedded_ && worldSettings_.empty && screen_ != Screen::Playing && screen_ != Screen::Connecting && !bareTitle())
         loadWorld(kLocalSeed, {}, options_.testWorld);
     if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
         screen_ == Screen::Connecting)
@@ -554,6 +558,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         // before (the valley of the main menu, the scene of the editor) and no picture of the world that comes
         // ... and always in a world without a landscape: the renderer holds no ground for it (finishWorldLoad)
         .screenOnly = screen_ == Screen::Connecting || (screen_ == Screen::Playing && worldSettings_.empty) ||
+                      (screen_ == Screen::MainMenu && bareTitle()) ||
                       (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
@@ -815,6 +820,33 @@ int Game::end() {
 // The models of the engine (models/ next to the program, from Blender: the bed ...) fill the first places of the
 // renderer (ModelId). Loaded once, before the first world that can show one - a world without a landscape never does.
 // Call it before the models of a project are uploaded: they stand behind these and would be dropped
+// The title screen of a project: its screen rune as a match would get it, read here because no server is asked yet.
+// (Without the images of the project: they come with the content of a server - a title draws texts, boxes, buttons)
+void Game::loadTitle(const std::string& name) {
+    std::string note;
+    const Project project = Project::forName(name, note);
+    const Rune* rune = project.findRune(project.screenRune);
+    if (!rune) return;
+    titleGraph_.load(project.screenStyle(*rune));
+    title_ = titleGraph_.hasTitle();
+    titleProject_ = project.name;
+    titleWorld_ = project.hasWorld();
+    if (title_) logInfo("Title screen of the project \"{}\"{}", project.name, titleWorld_ ? "" : " (no world behind it)");
+    else titleGraph_.clear();
+}
+
+// "Start a world" of the title screen: a match of the project in the world of that name, as --world NAME --match
+// --project X on the command line does it (alone, or hosted so others can join)
+void Game::startTitleWorld(const ScreenGraph::Start& start) {
+    GameOptions asMatch = options_;
+    asMatch.match = true;
+    newWorldProject_ = titleProject_;
+    const std::filesystem::path dir = hostWorldPath(start.world.empty() ? titleProject_ : start.world);
+    const uint32_t seed = options_.seed.value_or(kLocalSeed);
+    if (start.open) startHosting(dir, seed, cliWorldSettings(asMatch));
+    else startLocal(&dir, seed, cliWorldSettings(asMatch));
+}
+
 void Game::useEngineModels() {
     if (engineModels_) return;
     engineModels_ = true;
@@ -1562,7 +1594,7 @@ void Game::startOnline(const std::string& address) {
         host_.stop();
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
-        if (worldSettings_.empty && !embedded_) loadWorld(kLocalSeed, {}, options_.testWorld); // (the menu's picture)
+        if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld); // (the menu's picture)
         return;
     }
     screen_ = Screen::Connecting;
@@ -1680,7 +1712,8 @@ void Game::leaveSession(std::string message, bool isError) {
     useItems(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
-    if (worldSettings_.empty && !embedded_) loadWorld(kLocalSeed, {}, options_.testWorld);
+    if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld);
+    titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     recipes_.clear();
     gatherDefs_.clear();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();

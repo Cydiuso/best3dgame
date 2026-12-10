@@ -389,7 +389,11 @@ the rules as *Spieler drückt einen Knopf*). A variable with several **entries**
 project (drop a PNG, JPG or BMP onto the editor), *Kreis zeichnen* a game piece. A project whose cameras all show
 only the screen has no world: none is generated, a match starts at once. The
 included project **TicTacToe** is made of exactly these (`--match --project TicTacToe`): the first player plays X, the
-second O, whoever is alone sets both; three in a line win, *Neue Runde* starts the next round.
+second O, whoever is alone sets both; three in a line win, *Neue Runde* starts the next round. Started with the
+project alone (`best3dgame --project TicTacToe`) the game opens on the **title screen** of the project instead of the
+main menu of the engine: the event *Titelbildschirm zeichnen* of its screen rune draws it like its menu, and the
+nodes *Welt starten* (alone or so that others can join), *Server beitreten* and *Textfeld zeichnen* (the address)
+say what its buttons do.
 
 **The menu of a game (Esc)** belongs to its project too: the screen rune draws it in the event *Menü zeichnen* – a
 ground, a title, buttons – and behind every button a branch on its output *Angeklickt* says what the entry does (nodes
@@ -574,7 +578,8 @@ npm start            # -> http://127.0.0.1:8190/
                         creature, nexus, bed)
 --anim NAME             animation there: idle, walk, run, jump, strike, hit, die
 --match                 new worlds (--world, --host) are matches of a project (older name: --defense)
---project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung"
+--project NAME          new worlds get this project (game mode as a graph, templates) instead of "Verteidigung";
+                        alone (no world, server or scene named): the game starts on the title screen of the project
 --setting NAME=NUMBER   new worlds get this number for a setting of their project (e.g. --setting Runden=5)
 --ready                 tap the first action of the character once ("Verteidigung": the vote "ready")
 --debug-match N       1 next phase, 2 defeat all, 3 restart

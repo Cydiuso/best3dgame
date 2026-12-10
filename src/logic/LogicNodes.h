@@ -172,6 +172,7 @@ enum class LogicEvent : uint8_t {
     ButtonPressed,  // player, name, number (clicked a button of the screen rune: node "Draw button")
     // Graph of a screen rune, continued (client):
     ScreenMenu,     // seconds since the last frame, time (s): every picture while the menu of the game is open
+    ScreenTitle,    // seconds since the last frame, time (s): every picture of the title screen of a game started alone
     Count,
 };
 
@@ -261,6 +262,10 @@ enum class LogicFn : uint16_t {
     ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
     ScreenDrawPart,           // part, x, y, anchor, size: that part of the built-in HUD, placed by the graph
     ScreenDefeat,             // -> the own figure is defeated, seconds until it comes back
+    // The title screen of a project (event ScreenTitle): what its entries ask the game to do
+    ScreenStartWorld,         // name of the world (text; empty = the name of the project), others can join
+    ScreenJoinServer,         // name of the text field that holds the address
+    ScreenTextField,          // name, label, x, y, width, height, anchor -> Enter was pressed in it
     Count,
 };
 

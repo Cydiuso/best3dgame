@@ -43,6 +43,16 @@ def page(number):
     return ("screen.show_menu_page", number)
 
 
+# ... of a title screen (event "Draw the title screen"): play alone, play so that others can join, join a server
+PLAY, PLAY_OPEN = ("screen.start_world", dict(open=0)), ("screen.start_world", dict(open=1))
+FIELD_HEIGHT = 30  # a text field (row "field")
+
+
+def join(field):
+    """A button that connects to the address typed into the text field of this name."""
+    return ("screen.join_server", dict(field=field))
+
+
 # The settings of the program by what they are for (keys of the node "Draw a setting")
 DISPLAY = ["language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume"]
 FIGURE = ["screen_shake", "minimap_turns"]  # ... of a game with a figure in a world (the pin "Extras" counts them)
@@ -56,6 +66,7 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #   ("display", extras)              the settings of display and sound, plus the first `extras` of FIGURE
 #   ("graphics",)                    the settings of the graphics of a world
 #   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
+#   ("field", name, label)           a text field the player types into ("Draw a text field"; join(name) reads it)
 #   ("gap", units)
 
 # The texts of the building block "Connection" (the package is English; its language file says them in German)
@@ -106,7 +117,7 @@ def get(name, x, y):
 
 
 def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(), anchor=5, at=(0, 0),
-             size=(240, 36), gap=8, setting_width=420, frame_color=3, package=PACKAGE):
+             size=(240, 36), gap=8, setting_width=420, frame_color=3, package=PACKAGE, event="screen.menu"):
     """Appends a menu to the graph being written, from x, y on the canvas downwards. Returns the y below it.
 
     pages:   one dict per page of the menu, page 0 first: title, title_size, title_color, rows (see above), and for a
@@ -120,7 +131,10 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
     ground:  color of the box over the whole picture, dim its opacity. boxes: more boxes behind the menu, each the pins
              of "Draw box"; "full_height": True makes one as high as the screen (a strip at the side), "full_width" as wide.
     package: where the building blocks are: "@Standard/" for a project that uses the package, "" inside the package.
+    event:   "screen.menu" (Esc in a match) or "screen.title" (the first screen of a game started alone).
     """
+    what_it_is = "Titelbildschirm" if event == "screen.title" else "Menü (Esc)"
+    short = "Titel" if event == "screen.title" else "Menü"
     def hang(source, out, starts, sx):
         """Runs all these flows - (first node, y on the canvas) - from one output: sequences of three."""
         if len(starts) == 1:
@@ -147,7 +161,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             bx += COL
         return first, last, bx
 
-    event = node("screen.menu", x, y)
+    event = node(event, x, y)
     # Every picture: the colors, a box as large as the screen, the boxes of the look
     look = node("screen.colors", x + 2 * COL, y, **colors)
     screen = node("screen.size", x + 3 * COL, y + ROW)
@@ -159,7 +173,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
     if first:
         flow(over, first)
     shown = node("screen.menu_page", x, y + 2 * ROW)
-    frame("Menü (Esc): Farben und Grund, dann die Seite", x - 20, y - 40, (5 + len(boxes)) * COL, 3 * ROW, frame_color)
+    frame(f"{what_it_is}: Farben und Grund, dann die Seite", x - 20, y - 40, (5 + len(boxes)) * COL, 3 * ROW, frame_color)
 
     starts = [(look, y)]
     block_y = y + 3 * ROW + 80
@@ -185,6 +199,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 return len(GRAPHICS) * STEP
             if kind == "connection":
                 return CONNECTION_HEIGHT
+            if kind == "field":
+                return FIELD_HEIGHT + gap
             return row[1]
         buttons = [r for r in rows if r[0] == "button"]
         total = sum(tall(r) for r in rows if not (in_row and r[0] == "button")) + (height if in_row else 0)
@@ -218,8 +234,12 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "Entry", Text=row[1], X=bx, Y=by,
                              Width=width, Height=height, Anchor=p_anchor, Color=button)
                 what, shows = row[2]  # what the click does: a node at the flow pin "Clicked" of the building block
-                does = node(what, at_x, block_y + DROP, **({} if shows is None else {"page": shows}))
+                does = node(what, at_x, block_y + DROP,
+                            **({} if shows is None else shows if isinstance(shows, dict) else {"page": shows}))
                 flow(drawn, does, "exit:Clicked")
+            elif kind == "field":
+                drawn = node("screen.text_field", at_x, block_y, name=row[1], text=row[2], x=ax, y=down(t, FIELD_HEIGHT),
+                             width=setting_width, height=FIELD_HEIGHT, anchor=p_anchor)
             elif kind == "display":
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "DisplayOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor, Extras=row[1])
@@ -235,7 +255,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             if not (in_row and kind == "button"):
                 t += h
         flow(branch, first, "true")
-        frame(f"Menü, Seite {number}: {title or 'Einträge'}", x - 20, block_y - 40, max(at_x - x, 6 * COL) + 40,
+        frame(f"{short}, Seite {number}: {title or 'Einträge'}", x - 20, block_y - 40, max(at_x - x, 6 * COL) + 40,
               DROP + ROW + 20, frame_color)
         block_y += DROP + ROW + 100
     hang(event, "out", starts, x + COL)
@@ -393,9 +413,12 @@ def standard_parts():
           "high\nrune 2 screen\n")
 
 
-def menu(project, about, pages, **look):
-    """The rune "Menu" of a project: a screen rune with nothing but the menu. The screen rune of the project uses it."""
-    add_menu(40, 40, pages, **look)
+def menu(project, about, pages, title=None, **look):
+    """The rune "Menu" of a project: a screen rune with nothing but the menu. The screen rune of the project uses it.
+    title: the pages of its title screen (the first screen of the game started alone), in the same look."""
+    below = add_menu(40, 40, pages, **look)
+    if title:
+        add_menu(40, below + 80, title, event="screen.title", **{**look, "frame_color": 5})
     write(project, "Menu", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           f"# Written by tools/menu_rules.py. The menu of the project (Esc): {about}.\n"
           "# The screen rune of the project uses this rune (its line \"use\"): the event \"Draw the menu\" here runs with it.\n"
@@ -430,6 +453,16 @@ def main():
             ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
         dict(title="Options", title_color=pale, rows=[("display", 0), ("gap", 8), ("button", "Back", page(0))]),
         dict(title="Connection", title_color=pale, rows=connection_rows(ink, faint)),
+    ], title=[  # the game started alone (best3dgame --project TicTacToe): play, with friends, join, options
+        dict(title="Tic Tac Toe", title_color=pale, title_size=3, rows=[
+            ("gap", 14),
+            ("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN), ("button", "Join a game", page(1)),
+            ("button", "Options", page(2)), ("button", "Quit the game", QUIT)]),
+        dict(title="Join a game", title_color=pale, rows=[
+            ("text", "The address your friend sees under \"Connection\"", faint, 1), ("gap", 10),
+            ("field", "address", "Address"), ("gap", 4),
+            ("button", "Connect", join("address")), ("button", "Back", page(0))]),
+        dict(title="Options", title_color=pale, rows=[("display", 0), ("gap", 8), ("button", "Back", page(0))]),
     ], colors=dict(text=ink, accent="#8FD0C8", field="#0E1A20", border="#3A5560"), button="#26363F", anchor=5,
          ground="#14232B", dim=0.94, size=(260, 40), gap=10, frame_color=3)
 
@@ -567,6 +600,10 @@ def main():
     german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
               "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
+              # (a title screen)
+              "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
+              "Address": "Adresse", "Connect": "Verbinden",
+              "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",
               # (titles in capitals, as the race writes them)
               "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}

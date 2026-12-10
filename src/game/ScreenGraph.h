@@ -1,11 +1,13 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "math/Random.h"
 #include "net/Protocol.h"
@@ -148,6 +150,11 @@ public:
 
     // What a node of the menu asks the game to do (the pages are those of "Open a page of the game", in its order)
     enum class Command : uint8_t { OpenMenu, CloseMenu, Options, Character, DebugPanel, Controls, Leave, Quit };
+    // The title screen asks to play: a world of the project (node "Start a world") or a server ("Join a server")
+    struct Start {
+        std::string world;        // its name (empty = the name of the project)
+        bool        open = false; // others can join: the game hosts it
+    };
     // A setting the player changed in the menu: the text of the program that is its key, and the step
     struct SettingStep {
         std::string key;
@@ -198,6 +205,12 @@ public:
     void menuOpened() { menuPage_ = 0; }
     bool menuBack() { return std::exchange(menuPage_, 0) != 0; }
     int  menuPage() const { return menuPage_; }
+    // The title screen of the project (event "Draw the title screen"), for a game started with the project alone: drawn
+    // like the menu, with the same pages, colors, buttons and settings (drawTitle instead of draw() and drawMenu())
+    bool hasTitle() const { return hasTitle_; }
+    void drawTitle(const Frame& frame, Overlay& overlay, Ui& ui);
+    std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }
+    std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
     // For the editor's screen page: note for everything drawn where it is (pixels) and which node drew it - behind
@@ -242,9 +255,16 @@ private:
         if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
     }
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
-    bool                       hasMenu_ = false;
+    bool                       hasMenu_ = false, hasTitle_ = false;
+    void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui);
+    std::optional<Start>       start_;
+    std::optional<std::string> join_;
+    // What the player typed into the text fields (node "Draw a text field"), by the name of the field
+    std::vector<std::pair<std::string, std::string>> fields_;
+    std::string& field(std::string_view name);
     Ui*                        menu_ = nullptr;
     int                        menuPage_ = 0;
+    int                        pageAsked_ = -1; // "Show page of the menu" in this run: shown from the next picture on
     Colors                     look_;
     uint32_t                   lastButton_ = 0x2A2118; // the ground of the button of the menu drawn last
     uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
