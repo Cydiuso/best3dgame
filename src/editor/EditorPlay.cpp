@@ -1,4 +1,4 @@
-// Playing in the editor – see Editor.h (PlayMode::Editor).
+// Playing in the editor – see Editor.h (PlayMode::Editor, and PlayMode::Fullscreen: the same over the whole screen).
 //
 // As "Play in Editor" in Unreal: no second program. The game (Game, embedded) runs in this process with the editor's
 // window and renderer and is shown in the area of the workspace; the rules of a match run on a server in a thread of
@@ -57,6 +57,11 @@ void Editor::startPlayInEditor(bool project) {
     gameFrameReady_ = false;
     ui_->focus(-1);
     if (scene_ && workspace_ != Workspace::Scene) openTab(Workspace::Scene); // it plays where the scene is shown
+    gameFullscreen_ = playMode_ == PlayMode::Fullscreen;
+    if (gameFullscreen_) {
+        window_->setDisplayMode(DisplayMode::Borderless);
+        window_->setTitleBarArea(0, 0, 0); // (no strip that moves the window while the game has all of it)
+    }
     logInfo("Editor: playing in the editor ({}), started in {:.0f} ms", project ? "match of the project" : "scene alone",
             clock.tick() * 1000.0f);
 
@@ -73,6 +78,8 @@ void Editor::stopPlayInEditor() {
     setSceneInMemory(std::nullopt);
     gameFrameReady_ = false;
     window_->setMouseCaptured(false);
+    if (gameFullscreen_) window_->setDisplayMode(DisplayMode::Windowed);
+    gameFullscreen_ = false;
     // The renderer holds the world of the game now: the editor's scene, models and graphics levels again
     for (int g = 0; g < kGfxCount; ++g)
         if (gfxLevel((Gfx)g) != gfxBeforeGame_[g]) setGfxLevel((Gfx)g, gfxBeforeGame_[g]);
@@ -95,7 +102,10 @@ void Editor::updatePlayInEditor() {
         return;
     }
     int x = 0, y = (int)contentTop(), w = window_->clientWidth(), h = std::max(1, (int)contentBottom() - y);
-    if (workspace_ == Workspace::Scene && scene_ && !scenesOpen_) {
+    if (gameFullscreen_) { // the whole window, which lies over the whole screen
+        y = 0;
+        h = std::max(1, window_->clientHeight());
+    } else if (workspace_ == Workspace::Scene && scene_ && !scenesOpen_) {
         x = (int)viewLeft();
         y = (int)viewTop();
         w = std::max(1, (int)(viewRight() - viewLeft()));
@@ -103,7 +113,7 @@ void Editor::updatePlayInEditor() {
     }
     // A rune tab shows its canvas with what the match does in it (updateLogicWatch): the game plays on behind it in the
     // section it had, without picture and without input – keys and mouse belong to the canvas
-    if (workspace_ == Workspace::Logic) {
+    if (workspace_ == Workspace::Logic && !gameFullscreen_) {
         if (gameView_[2] > 0) x = gameView_[0], y = gameView_[1], w = gameView_[2], h = gameView_[3];
         if (in.isMouseCaptured()) window_->setMouseCaptured(false);
         const float textScale = Overlay::textScale();
@@ -131,7 +141,8 @@ void Editor::updatePlayInEditor() {
         stopPlayInEditor();
         return;
     }
-    if (window_->input().isMouseCaptured()) in.swallowFrame(); // the keys and the mouse belong to the game
+    // the keys and the mouse belong to the game
+    if (window_->input().isMouseCaptured() || gameFullscreen_) in.swallowFrame();
 }
 
 // What the match played in the editor did in the rune shown (logic/LogicWatch.h). Only while the graph is the one the

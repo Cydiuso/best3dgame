@@ -154,7 +154,7 @@ void Editor::playProject() {
     // Save what changed. An unchanged built-in example is not saved: a copy in the user's folder would hide every later
     // version of the example (the game loads the built-in one by its name)
     // In the editor the game takes project and scene as they are, without saving (Project::setInMemory)
-    const bool inEditor = playMode_ == PlayMode::Editor;
+    const bool inEditor = playsInEditor();
     if (projectDirty_ && !inEditor) {
         saveProject();
         if (projectDirty_) return;
@@ -182,7 +182,7 @@ void Editor::playProject() {
         return;
     }
     stopPlaying();
-    if (playMode_ == PlayMode::Editor) {
+    if (playsInEditor()) {
         startPlayInEditor(true);
         return;
     }

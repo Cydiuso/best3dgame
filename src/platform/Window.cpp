@@ -193,21 +193,28 @@ std::string Window::monitorName() const {
 
 void Window::setDisplayMode(DisplayMode mode) {
     if (mode == displayMode_ || !hwnd_) return;
-    if (displayMode_ == DisplayMode::Windowed) GetWindowRect(hwnd_, &windowedRect_);
+    // The place in windowed mode, maximized included (the editor usually is): to return to it
+    if (displayMode_ == DisplayMode::Windowed) {
+        windowedPlace_.length = sizeof(WINDOWPLACEMENT);
+        GetWindowPlacement(hwnd_, &windowedPlace_);
+    }
     displayMode_ = mode;
+    // (a test run without a window on the screen stays hidden)
+    const DWORD visible = hidden_ ? 0 : WS_VISIBLE;
+    const UINT  show = hidden_ ? 0 : SWP_SHOWWINDOW;
     if (mode == DisplayMode::Windowed) {
-        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
-        const RECT& r = windowedRect_;
-        SetWindowPos(hwnd_, HWND_NOTOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top,
-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | visible);
+        if (hidden_) windowedPlace_.showCmd = SW_HIDE;
+        SetWindowPlacement(hwnd_, &windowedPlace_);
+        SetWindowPos(hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | show);
     } else {
         // Without a frame exactly over the screen the window currently sits on
         MONITORINFO info{.cbSize = sizeof(MONITORINFO)};
         GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &info);
         const RECT& r = info.rcMonitor;
-        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+        SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | visible);
         SetWindowPos(hwnd_, mode == DisplayMode::Fullscreen ? HWND_TOPMOST : HWND_NOTOPMOST, r.left, r.top,
-                     r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                     r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | show);
     }
     resized_ = true;
     if (input_.isMouseCaptured()) clipCursorToClient();

@@ -1266,6 +1266,10 @@ private:
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
     std::unique_ptr<Game> game_;
+    // PlayMode::Fullscreen plays the same way, with the window of the editor borderless over the whole screen and
+    // nothing of the editor drawn - no second program that starts a GPU and a window of its own
+    bool gameFullscreen_ = false;
+    bool playsInEditor() const { return playMode_ == PlayMode::Editor || playMode_ == PlayMode::Fullscreen; }
     // --- Overview of keys and mouse (EditorHelp.cpp): F1 shows one page above everything, F1, Esc or a click close it ---
     bool helpOpen_ = false;
     void updateHelp(); // first in the frame: while it is open it takes the input

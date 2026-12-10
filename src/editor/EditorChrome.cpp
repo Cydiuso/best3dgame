@@ -461,7 +461,6 @@ void Editor::playMenu() {
 
 std::vector<std::string> Editor::playArguments() const {
     std::vector<std::string> args;
-    if (playMode_ == PlayMode::Fullscreen) args.push_back("--fullscreen");
     // A hidden test run of the editor starts hidden test runs of the game (their output: editor/play*.log)
     if (options_.hidden && options_.maxFrames > 0) args.insert(args.end(), {"--hidden", "--frames", "900"});
     return args;

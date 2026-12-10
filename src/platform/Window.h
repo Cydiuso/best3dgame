@@ -164,7 +164,7 @@ private:
 
     HWND      hwnd_ = nullptr;
     HINSTANCE hinstance_ = nullptr;
-    RECT      windowedRect_{}; // position in windowed mode (to return from fullscreen)
+    WINDOWPLACEMENT windowedPlace_{}; // place in windowed mode, maximized or not (to return from fullscreen)
     bool      ownFrameActive() const; // own title bar and currently a normal window (not fullscreen)
 #else
     void handleEvent(const void* event); // SDL_Event

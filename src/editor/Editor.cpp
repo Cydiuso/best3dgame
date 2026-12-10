@@ -225,7 +225,7 @@ void Editor::playScene() {
         return;
     }
     stopPlaying();
-    if (playMode_ == PlayMode::Editor) { // (plays the scene as it is, saved or not)
+    if (playsInEditor()) { // (plays the scene as it is, saved or not)
         startPlayInEditor(false);
         return;
     }
@@ -1533,10 +1533,13 @@ int Editor::run(const EditorOptions& options) {
         previewW_ = previewH_ = 0;
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
+        const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;
         if (optionsOpen_) {
             drawOptionsPage(); // instead of the page below it
         } else if (page_ == Page::Projects) {
             drawProjectsPage(); // covers the whole window (also the thumbnails being rendered behind it)
+        } else if (gameAlone) {
+            updatePlayInEditor(); // play mode "Fullscreen": the game has the whole window, the editor draws nothing
         } else {
             if (recoveryFound_) updateRecoveryBanner(); // (its buttons before everything below it)
             updateAutosave();
@@ -1567,12 +1570,14 @@ int Editor::run(const EditorOptions& options) {
             drawRecoveryBanner();
             updateHistory(); // what this frame has changed becomes a step to undo
         }
-        drawTitleBar(); // above the pages
-        drawTip();      // explanation of the thing under the mouse: above the pages
-        drawHelp();     // the overview of keys and mouse (F1)
-        drawMenu();     // last: above everything
-        drawPopup();
-        drawDropList();
+        if (!gameAlone) {
+            drawTitleBar(); // above the pages
+            drawTip();      // explanation of the thing under the mouse: above the pages
+            drawHelp();     // the overview of keys and mouse (F1)
+            drawMenu();     // last: above everything
+            drawPopup();
+            drawDropList();
+        }
         ui_->end();
         // Mouse cursor: the double arrow over an edge that can be dragged, the four arrows while something is moved
         window_->setCursor(dividerBusy() && !optionsOpen_ && page_ == Page::Editor

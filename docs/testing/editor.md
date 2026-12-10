@@ -23,7 +23,7 @@ gizmo move|rotate|scale; snap 0|1 [METRES [DEGREES]] (the setting of the strip a
 panel left|right|bottom SIZE; save; play" edits it (play = F5: starts the game as a separate window, output in
 editor/play.log – end it afterwards; if the scene is the map of the loaded project, as a match with its character and camera,
 otherwise as a scene alone; when opening a scene by --scene or `open` the editor loads the project whose map it is;
-`play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor) – two-players starts best3dgame_server on port 8191 with
+`play-mode editor|window|fullscreen|two-players` chooses how (`play-stop` ends playing in the editor; fullscreen plays in the editor too, its window borderless over the whole screen and nothing of the editor drawn - only window and two-players start programs) – two-players starts best3dgame_server on port 8191 with
 `--exit-when-empty` and two clients, output in editor/play-server.log, play.log, play-2.log; a hidden test run of the
 editor starts the games with --hidden --frames 900) (3 frames per step); the output lists the scene tree at the end. `browse FOLDER` shows a folder of the asset browser
 (`category` means the same): a folder of the project, else a category of the engine (Geometry: "Trees", "Models",
