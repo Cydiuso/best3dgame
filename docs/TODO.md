@@ -40,9 +40,9 @@ background. Still there in such a world:
   The connection lives on these messages (InputMsg carries the actions - a click on a button - and the time for
   the ping, the server drops a client it has not heard; Server::tick, NetClient::sendInput): a world without
   figures needs a slow keep-alive that still carries actions at once.
-- **The server still prints "Generating terrain ..."** for such a world (server/main.cpp, before it knows the
-  project). The game builds and uploads no ground for it any more (Game::finishWorldLoad; it is never drawn:
-  FrameData::screenOnly) - the flat World of the rules stays (heights, positions of the figures).
+- **A world without a landscape still has the flat World of the rules** on server and client (heights, positions
+  of the figures; made in 5 ms). The game builds and uploads no ground for it (Game::finishWorldLoad; it is never
+  drawn: FrameData::screenOnly), the server prints "Generating terrain ..." only for a world with a landscape.
 - **The renderer makes nothing of a world for a game of screens** (done: Renderer::init makes device, swapchain
   and HUD; Renderer::createScene - passes, pipelines, images of the scene, shadows, probe, ground textures, cloud
   noise - runs at the first upload of a part of a world or the first frame that shows one, and logs who asked).

@@ -232,7 +232,6 @@ int main() {
     }
 
     NetSystem net;
-    logInfo("Generating terrain ...");
     Server server(config, store);
     g_server = &server;
 #ifdef _WIN32

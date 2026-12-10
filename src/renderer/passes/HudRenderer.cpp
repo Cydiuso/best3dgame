@@ -40,13 +40,13 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 
 // Image in GPU memory with a view (for font and image atlas)
 void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkImage& image, VkDeviceMemory& memory,
-                 VkImageView& view) {
+                 VkImageView& view, uint32_t height = 0) { // height 0: square
     VkDevice device = ctx.device();
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = format,
-        .extent = {size, size, 1},
+        .extent = {size, height ? height : size, 1},
         .mipLevels = 1,
         .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -77,7 +77,7 @@ void createImage(const VulkanContext& ctx, VkFormat format, uint32_t size, VkIma
 
 // Upload a whole image from a buffer and make it readable (undefined or already readable before)
 void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, const void* data, VkDeviceSize bytes,
-                      bool wasReadable) {
+                      bool wasReadable, uint32_t height = 0) {
     VkDevice device = ctx.device();
     GpuBuffer staging = createBuffer(ctx, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
@@ -102,7 +102,7 @@ void uploadWholeImage(const VulkanContext& ctx, VkImage image, uint32_t size, co
         vkCmdPipelineBarrier2(cmd, &dep1);
         const VkBufferImageCopy region{
             .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
-            .imageExtent = {size, size, 1},
+            .imageExtent = {size, height ? height : size, 1},
         };
         vkCmdCopyBufferToImage(cmd, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
         const VkImageMemoryBarrier2 toShader{
@@ -139,7 +139,8 @@ void HudRenderer::init(const VulkanContext& ctx) {
     uploadWholeImage(ctx, images_, 1, &clear, sizeof(clear), false);
     createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, 1, sprites_, spritesMemory_, spritesView_);
     uploadWholeImage(ctx, sprites_, 1, &clear, sizeof(clear), false);
-    imagesFull_ = spritesFull_ = false;
+    imagesFull_ = false;
+    spritesHeight_ = 0;
 
     // Characters are placed pixel-exactly, filtering then does not matter; linear smooths if it ever does not fit
     const VkSamplerCreateInfo samplerInfo{
@@ -267,8 +268,12 @@ void HudRenderer::uploadFont(const VulkanContext& ctx) {
     destroyBuffer(device, staging);
 }
 
-void HudRenderer::uploadAtlas(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t binding, bool& full,
-                              VkImage& image, VkDeviceMemory& memory, VkImageView& view) {
+void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
+    const uint32_t binding = 1;
+    bool&          full = imagesFull_;
+    VkImage&        image = images_;
+    VkDeviceMemory& memory = imagesMemory_;
+    VkImageView&    view = imagesView_;
     if (rgba.size() != (size_t)kImageAtlasSize * kImageAtlasSize) return;
     VkDevice device = ctx.device();
     VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
@@ -297,12 +302,32 @@ void HudRenderer::uploadAtlas(const VulkanContext& ctx, std::span<const uint32_t
     full = true;
 }
 
-void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
-    uploadAtlas(ctx, rgba, 1, imagesFull_, images_, imagesMemory_, imagesView_);
-}
-
-void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba) {
-    uploadAtlas(ctx, rgba, 2, spritesFull_, sprites_, spritesMemory_, spritesView_);
+void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
+    if (height < 1 || rgba.size() != (size_t)kImageAtlasSize * (size_t)height) return;
+    VkDevice device = ctx.device();
+    VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
+    if ((uint32_t)height == spritesHeight_) {
+        uploadWholeImage(ctx, sprites_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
+        return;
+    }
+    // Another height (the first sprites, another project): the atlas anew, as high as its rows
+    vkDestroyImageView(device, spritesView_, nullptr);
+    vkDestroyImage(device, sprites_, nullptr);
+    vkFreeMemory(device, spritesMemory_, nullptr);
+    spritesHeight_ = (uint32_t)height;
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, sprites_, spritesMemory_, spritesView_, spritesHeight_);
+    uploadWholeImage(ctx, sprites_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
+    const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = spritesView_,
+                                     .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkWriteDescriptorSet write{
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = set_,
+        .dstBinding = 2,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .pImageInfo = &info,
+    };
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
 }
 
 void HudRenderer::createPipelines(VkDevice device, const TargetFormat& target) {

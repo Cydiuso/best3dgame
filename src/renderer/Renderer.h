@@ -228,7 +228,7 @@ public:
     // Color images for the UI (Overlay::image): RGBA bytes, HudRenderer::kImageAtlasSize² large; waits for the GPU
     void uploadUiImages(std::span<const uint32_t> rgba) { hud_.uploadImages(ctx_, rgba); }
     // The images a screen rune draws (Overlay::sprite; game/ScreenGraph.h ScreenSprites): the same size; waits for the GPU
-    void uploadScreenSprites(std::span<const uint32_t> rgba) { hud_.uploadSprites(ctx_, rgba); }
+    void uploadScreenSprites(std::span<const uint32_t> rgba, int height) { hud_.uploadSprites(ctx_, rgba, height); }
 
     // Changes the MSAA level (waits for the GPU, recreates targets and pipelines). Returns the level actually set.
     int setMsaaSamples(int samples);

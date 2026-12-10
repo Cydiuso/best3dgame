@@ -418,6 +418,16 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
 
     updateNetwork(now_);
+    // Joining the server of this process (a game alone, hosting): its answers come within a millisecond, so they are
+    // not waited for one picture each (16 ms with vsync) - the few steps of joining happen within this frame
+    if (screen_ == Screen::Connecting && host_.isRunning()) {
+        const auto start = std::chrono::steady_clock::now();
+        for (double waited = 0; screen_ == Screen::Connecting && waited < 0.1;
+             waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            updateNetwork(now_ + waited);
+        }
+    }
     clock_.advance(dt); // let it run on between two snapshots (online the server sets it)
     sendClockDebug();
     // Shared time (clouds, wind, ambience: everyone sees the same); locally before the first snapshot the own time
@@ -1797,7 +1807,7 @@ void Game::updateNetwork(double now) {
             // The images of the screen rune (they came with the content) and its disc: into the renderer once
             if (!playStyles_.screen.graph.nodes.empty()) {
                 screenSprites_.build(pack);
-                renderer_.uploadScreenSprites(screenSprites_.pixels());
+                renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }
             loadScreen(playStyles_.screen, &screenSprites_);

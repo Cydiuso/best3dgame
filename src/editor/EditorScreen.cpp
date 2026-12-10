@@ -352,7 +352,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
             screenImagesKey_ = imagesKey;
             screenSprites_.build(pack);
-            renderer_.uploadScreenSprites(screenSprites_.pixels());
+            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
         }
         screenPreview_.load(style, &screenSprites_);
         screenPreview_.setRecording(true); // (which node drew what: for picking)

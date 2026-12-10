@@ -34,7 +34,8 @@ public:
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
     // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
     // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
-    void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba);
+    // (kImageAtlasSize wide and height rows high: the atlas is as high as the sprites need)
+    void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)
     static constexpr int kMaxTargets = 5;
@@ -65,9 +66,8 @@ private:
     VkImage               sprites_ = VK_NULL_HANDLE; // sprite atlas (RGBA8), set 0 binding 2
     VkDeviceMemory        spritesMemory_ = VK_NULL_HANDLE;
     VkImageView           spritesView_ = VK_NULL_HANDLE;
-    bool                  imagesFull_ = false, spritesFull_ = false; // the atlas has its full size (else one texel)
-    void uploadAtlas(const VulkanContext& ctx, std::span<const uint32_t> rgba, uint32_t binding, bool& full, VkImage& image,
-                     VkDeviceMemory& memory, VkImageView& view);
+    bool                  imagesFull_ = false; // the image atlas has its full size (else one texel)
+    uint32_t              spritesHeight_ = 0;  // rows of the sprite atlas (0: one texel)
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused

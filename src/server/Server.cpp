@@ -58,6 +58,7 @@ World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
         settings.empty = !scene && !project.hasWorld(); // a game on the screen: no landscape
         settings.factions = project.factions;           // camps, and everyone starts at the one of their faction
     }
+    if (!settings.empty) logInfo("Generating terrain ..."); // (a game on the screen has none)
     if (scene) return std::move(*scene->makeWorld(settings));
     return World(store.seed(), settings);
 }
