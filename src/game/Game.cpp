@@ -874,6 +874,9 @@ void Game::loadTitle(const std::string& name) {
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     titleProject_ = project.name;
     titleWorld_ = project.hasWorld();
+    titleSettings_ = project.settings;
+    titleOptions_.clear();
+    for (const ProjectSetting& setting : titleSettings_) titleOptions_.push_back(setting.standard);
     if (title_) logInfo("Title screen of the project \"{}\"{}", project.name, titleWorld_ ? "" : " (no world behind it)");
     else titleGraph_.clear();
 }
@@ -883,7 +886,10 @@ void Game::loadTitle(const std::string& name) {
 void Game::startTitleWorld(const ScreenGraph::Start& start) {
     GameOptions asMatch = options_;
     asMatch.match = true;
-    newWorldProject_ = titleProject_;
+    for (size_t i = 0; i < titleSettings_.size() && i < titleOptions_.size(); ++i) // what the title chose (a world
+        if (std::ranges::none_of(asMatch.settings, [&](const MatchSetting& m) { return m.name == titleSettings_[i].name; }))
+            asMatch.settings.push_back({titleSettings_[i].name, titleSettings_[i].options[(size_t)titleOptions_[i]].value});
+    newWorldProject_ = titleProject_; // (that exists keeps its own; --setting on the command line comes first)
     const std::filesystem::path dir = hostWorldPath(start.world.empty() ? titleProject_ : start.world);
     const uint32_t seed = options_.seed.value_or(kLocalSeed);
     if (start.open) startHosting(dir, seed, cliWorldSettings(asMatch));

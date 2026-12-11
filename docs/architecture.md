@@ -591,7 +591,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                project's too: the event "Draw the title screen" (LogicEvent::ScreenTitle, ScreenGraph::drawTitle -
                the same code as the menu) with the nodes "Start a world", "Join a server" and "Draw a text
                field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
-               the main menu of the engine and startTitleWorld plays as --world NAME --match does. A project
+               the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
+               settings of the project the title chose ("Draw a setting" with the key "world:NAME":
+               Game::setting, titleSettings_/titleOptions_). A project
                without a world (Project::hasWorld) then never loads the valley (Game::bareTitle). The engine only
                keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the

@@ -66,6 +66,7 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #   ("graphics",)                    the settings of the graphics of a world
 #   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
 #   ("field", name, label)           a text field the player types into ("Draw a text field"; join(name) reads it)
+#   ("setting", key)                 one row "Draw a setting" ("world:NAME" on a title: a setting of the project)
 #   ("gap", units)
 
 # The texts of the building block "Connection" (the package is English; its language file says them in German)
@@ -200,6 +201,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 return CONNECTION_HEIGHT
             if kind == "field":
                 return FIELD_HEIGHT + gap
+            if kind == "setting":
+                return STEP
             return row[1]
         buttons = [r for r in rows if r[0] == "button"]
         total = sum(tall(r) for r in rows if not (in_row and r[0] == "button")) + (height if in_row else 0)
@@ -239,6 +242,9 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             elif kind == "field":
                 drawn = node("screen.text_field", at_x, block_y, name=row[1], text=row[2], x=ax, y=down(t, FIELD_HEIGHT),
                              width=setting_width, height=FIELD_HEIGHT, anchor=p_anchor)
+            elif kind == "setting":
+                drawn = node("screen.setting", at_x, block_y, setting=row[1], x=ax, y=down(t, 30), width=setting_width,
+                             height=30, anchor=p_anchor)
             elif kind == "display":
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "DisplayOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor, Extras=row[1])
@@ -437,22 +443,29 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics
 
 
 def title_pages(name, look, boxes, faint, extras=0, size=None,
-                texts=("Join a game", "Options", "Graphics", "Controls", "Back")):
+                texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=()):
     """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
     play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
-    ground of page i (0 the first, 1 joining, 2 and 3 the options)."""
+    ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game). settings: names of settings of the
+    project - then "Play" leads to a page "New game" that shows them before the world starts."""
     join_word, options, graphics, controls, back_word = texts
+    play = [("button", "Play", page(4))] if settings else [("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN)]
     first = dict(look, title=name, boxes=boxes(0), rows=[
-        ("gap", 14), ("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN),
+        ("gap", 14), *play,
         ("button", join_word, page(1)), ("button", options, page(2)), ("button", "Quit the game", QUIT)])
     if size:
         first["title_size"] = size
-    return [first,
-            dict(look, title=join_word, boxes=boxes(1), rows=[
-                ("text", "The address your friend sees under \"Connection\"", faint, 1), ("gap", 10),
-                ("field", "address", "Address"), ("gap", 4),
-                ("button", "Connect", join("address")), ("button", back_word, page(0))]),
-            *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2)]
+    pages = [first,
+             dict(look, title=join_word, boxes=boxes(1), rows=[
+                 ("text", "The address your friend sees under \"Connection\"", faint, 1), ("gap", 10),
+                 ("field", "address", "Address"), ("gap", 4),
+                 ("button", "Connect", join("address")), ("button", back_word, page(0))]),
+             *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2)]
+    if settings:
+        pages.append(dict(look, title="New game", boxes=boxes(4), rows=[
+            *[("setting", "world:" + s) for s in settings], ("gap", 10),
+            ("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN), ("button", back_word, page(0))]))
+    return pages
 
 
 def connection_rows(color, dim, back=0, back_word="Back"):
@@ -517,8 +530,9 @@ def main():
             ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
         dict(title="Connection", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
-    ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 380), board(480, 300),
-                         board(480, 520), board(480, 480)][i], dim, 2, 2.4),
+    ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 300), board(480, 300),
+                         board(480, 520), board(480, 480), board(480, 380)][i], dim, 2, 2.4,
+                         settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet")),
        colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
 
@@ -608,6 +622,7 @@ def main():
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
+              "New game": "Neues Spiel",
               "Address": "Adresse", "Connect": "Verbinden",
               "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",
               # (titles in capitals, as the race writes them)

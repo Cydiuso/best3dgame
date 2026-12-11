@@ -392,7 +392,8 @@ second O, whoever is alone sets both; three in a line win, *Neue Runde* starts t
 project alone (`best3dgame --project TicTacToe`) the game opens on the **title screen** of the project instead of the
 main menu of the engine: the event *Titelbildschirm zeichnen* of its screen rune draws it like its menu, and the
 nodes *Welt starten* (alone or so that others can join), *Server beitreten* and *Textfeld zeichnen* (the address)
-say what its buttons do.
+say what its buttons do. *Einstellung zeichnen* with the key `world:NAME` shows a setting of the project for the new
+world (the title of *Verteidigung*: page *Neues Spiel* with rounds, difficulty, preparation and area).
 
 **The menu of a game (Esc)** belongs to its project too: the screen rune draws it in the event *Menü zeichnen* – a
 ground, a title, buttons – and behind every button a branch on its output *Angeklickt* says what the entry does (nodes

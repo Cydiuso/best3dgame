@@ -555,6 +555,10 @@ private:
     ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
     std::string               titleProject_;
     bool                      title_ = false, titleWorld_ = true;
+    // The settings of the project for a new world and what the title screen chose for each (index of the option;
+    // node "Draw a setting" with the key "world:NAME" shows one, "Start a world" plays what was chosen)
+    std::vector<ProjectSetting> titleSettings_;
+    std::vector<int>            titleOptions_;
     bool bareTitle() const { return title_ && !titleWorld_; }
     void loadTitle(const std::string& project);
     void drawTitleScreen();

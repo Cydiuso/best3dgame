@@ -184,6 +184,9 @@ $B/best3dgame --project Rennen --frames 60 --time 13 --screenshot /tmp/t.bmp  # 
 # of its menu, the valley behind those with a world); images of a project of the user's come from its folder "images"
 $B/best3dgame --project TicTacToe --realtime --frames 300 --ui "wait 10; click Join a game; wait 10; click Address; \
   type 127.0.0.1:8187; click Connect"  # joins the server below; "Play with friends" hosts (page "Connection")
+# Settings of a new world on the title ("Draw a setting" with "world:NAME"): Verteidigung, page "New game"; the
+# server logs "Settings of the world: Runden = 20 ...", world.txt has setting:Runden=20
+$B/best3dgame --project Verteidigung --frames 400 --ui "wait 40; click Play; wait 10; next Runden; next Runden; wait 5; click Play"
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &
 $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp/ttt.bmp &   # X (and a second: O)
 # B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the

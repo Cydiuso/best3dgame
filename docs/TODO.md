@@ -149,8 +149,11 @@ Left:
    left (the match brought those of its content). The main menu of the engine stays its launcher. Missing:
    - A title screen for a world chosen in the engine's menu ("New world" of a project with one still plays at
      once); a world behind the title other than the valley (the project's map).
-   - "Start a world" always plays the standard settings of the project (no page that shows its ProjectSettings),
-     and the list of worlds/"continue or new" is the rune's to draw but has no node yet.
+   - Done (2026-12-11): "Draw a setting" with the key "world:NAME" shows a setting of the project on the title
+     (Game::setting, titleSettings_/titleOptions_), "Start a world" plays what was chosen (the title of
+     "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)). Missing: the world of
+     the title has the name of the project, so a second "New game" continues that world with its old settings - a
+     list of worlds / "continue or new" is the rune's to draw but has no node yet.
    - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
      reads it there except "Join a server".
    - Not checked: the titles with a real mouse and gamepad (the test clicks them by script).

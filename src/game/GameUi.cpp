@@ -1197,6 +1197,20 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step)
         if (step != 0) flip();
         return true;
     };
+    // --- a setting of the project for a new world (the title screen: "Start a world" plays what is chosen here)
+    if (key.starts_with("world:")) {
+        const std::string_view name = key.substr(6);
+        for (size_t i = 0; i < titleSettings_.size() && i < titleOptions_.size(); ++i) {
+            const ProjectSetting& setting = titleSettings_[i];
+            if (setting.name != name) continue;
+            int& option = titleOptions_[i];
+            const int count = (int)setting.options.size();
+            option = std::clamp(option, 0, count - 1);
+            return levels(setting.name, setting.options[(size_t)option].label, {option, count},
+                          [&](int d) { option = std::clamp(option + d, 0, count - 1); }); // (stops at the ends)
+        }
+        return false;
+    }
     // --- display, sound
     if (key == "language") {
         const std::vector<Language>& all = languages();

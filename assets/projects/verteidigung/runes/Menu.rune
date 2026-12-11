@@ -9,10 +9,11 @@ comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"
 comment 4 20 1260 1930 330 6 "Menü, Seite 2: Graphics"
 comment 5 20 1670 1930 330 6 "Menü, Seite 3: Connection"
 comment 6 20 2160 1350 360 5 "Titelbildschirm: Farben und Grund, dann die Seite"
-comment 7 20 2600 2740 330 5 "Titel, Seite 0: Verteidigung"
+comment 7 20 2600 2470 330 5 "Titel, Seite 0: Verteidigung"
 comment 8 20 3010 2470 330 5 "Titel, Seite 1: Join a game"
 comment 9 20 3420 2470 330 5 "Titel, Seite 2: Options"
 comment 10 20 3830 1930 330 5 "Titel, Seite 3: Graphics"
+comment 11 20 4240 3280 330 5 "Titel, Seite 4: New game"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#E8E0D0"
@@ -347,7 +348,7 @@ node 61 screen.box 580 2640
 value 61 "x" 0
 value 61 "y" 0
 value 61 "width" 348
-value 61 "height" 384
+value 61 "height" 304
 value 61 "anchor" 5
 value 61 "color" "#5A4426"
 value 61 "opacity" 1
@@ -355,7 +356,7 @@ node 62 screen.box 850 2640
 value 62 "x" 0
 value 62 "y" 0
 value 62 "width" 344
-value 62 "height" 380
+value 62 "height" 300
 value 62 "anchor" 5
 value 62 "color" "#1C150E"
 value 62 "opacity" 1
@@ -363,7 +364,7 @@ flow 61 "out" 62
 node 63 screen.text 1120 2640
 value 63 "text" "Verteidigung"
 value 63 "x" 0
-value 63 "y" -124
+value 63 "y" -102
 value 63 "anchor" 5
 value 63 "size" 2.4
 value 63 "color" "#F2D8A0"
@@ -371,264 +372,354 @@ flow 62 "out" 63
 node 64 flow.run_rune 1390 2640 "@Standard/Entry"
 value 64 "Text" "Play"
 value 64 "X" 0
-value 64 "Y" -59
+value 64 "Y" -37
 value 64 "Width" 280
 value 64 "Height" 36
 value 64 "Anchor" 5
 value 64 "Color" "#3A2C1C"
-node 65 screen.start_world 1390 2830
-value 65 "open" 0
+node 65 screen.show_menu_page 1390 2830
+value 65 "page" 4
 flow 64 "exit:Clicked" 65
 flow 63 "out" 64
 node 66 flow.run_rune 1660 2640 "@Standard/Entry"
-value 66 "Text" "Play with friends"
+value 66 "Text" "Join a game"
 value 66 "X" 0
-value 66 "Y" -15
+value 66 "Y" 7
 value 66 "Width" 280
 value 66 "Height" 36
 value 66 "Anchor" 5
 value 66 "Color" "#3A2C1C"
-node 67 screen.start_world 1660 2830
-value 67 "open" 1
+node 67 screen.show_menu_page 1660 2830
+value 67 "page" 1
 flow 66 "exit:Clicked" 67
 flow 64 "out" 66
 node 68 flow.run_rune 1930 2640 "@Standard/Entry"
-value 68 "Text" "Join a game"
+value 68 "Text" "Options"
 value 68 "X" 0
-value 68 "Y" 29
+value 68 "Y" 51
 value 68 "Width" 280
 value 68 "Height" 36
 value 68 "Anchor" 5
 value 68 "Color" "#3A2C1C"
 node 69 screen.show_menu_page 1930 2830
-value 69 "page" 1
+value 69 "page" 2
 flow 68 "exit:Clicked" 69
 flow 66 "out" 68
 node 70 flow.run_rune 2200 2640 "@Standard/Entry"
-value 70 "Text" "Options"
+value 70 "Text" "Quit the game"
 value 70 "X" 0
-value 70 "Y" 73
+value 70 "Y" 95
 value 70 "Width" 280
 value 70 "Height" 36
 value 70 "Anchor" 5
 value 70 "Color" "#3A2C1C"
-node 71 screen.show_menu_page 2200 2830
-value 71 "page" 2
+node 71 screen.quit 2200 2830
 flow 70 "exit:Clicked" 71
 flow 68 "out" 70
-node 72 flow.run_rune 2470 2640 "@Standard/Entry"
-value 72 "Text" "Quit the game"
-value 72 "X" 0
-value 72 "Y" 117
-value 72 "Width" 280
-value 72 "Height" 36
-value 72 "Anchor" 5
-value 72 "Color" "#3A2C1C"
-node 73 screen.quit 2470 2830
-flow 72 "exit:Clicked" 73
-flow 70 "out" 72
 flow 60 "true" 61
-node 74 compare.equal 310 3170
-value 74 "b" 1
-data 58 "page" 74 "a"
-node 75 flow.branch 310 3050
-data 74 "result" 75 "condition"
-node 76 screen.box 580 3050
+node 72 compare.equal 310 3170
+value 72 "b" 1
+data 58 "page" 72 "a"
+node 73 flow.branch 310 3050
+data 72 "result" 73 "condition"
+node 74 screen.box 580 3050
+value 74 "x" 0
+value 74 "y" 0
+value 74 "width" 484
+value 74 "height" 304
+value 74 "anchor" 5
+value 74 "color" "#5A4426"
+value 74 "opacity" 1
+node 75 screen.box 850 3050
+value 75 "x" 0
+value 75 "y" 0
+value 75 "width" 480
+value 75 "height" 300
+value 75 "anchor" 5
+value 75 "color" "#1C150E"
+value 75 "opacity" 1
+flow 74 "out" 75
+node 76 screen.text 1120 3050
+value 76 "text" "Join a game"
 value 76 "x" 0
-value 76 "y" 0
-value 76 "width" 484
-value 76 "height" 304
+value 76 "y" -88
 value 76 "anchor" 5
-value 76 "color" "#5A4426"
-value 76 "opacity" 1
-node 77 screen.box 850 3050
+value 76 "size" 2.2
+value 76 "color" "#F2D8A0"
+flow 75 "out" 76
+node 77 screen.text 1390 3050
+value 77 "text" "The address your friend sees under \"Connection\""
 value 77 "x" 0
-value 77 "y" 0
-value 77 "width" 480
-value 77 "height" 300
+value 77 "y" -48
 value 77 "anchor" 5
-value 77 "color" "#1C150E"
-value 77 "opacity" 1
+value 77 "size" 1
+value 77 "color" "#A8A090"
 flow 76 "out" 77
-node 78 screen.text 1120 3050
-value 78 "text" "Join a game"
+node 78 screen.text_field 1660 3050
+value 78 "name" "address"
+value 78 "text" "Address"
 value 78 "x" 0
-value 78 "y" -88
+value 78 "y" -9
+value 78 "width" 420
+value 78 "height" 30
 value 78 "anchor" 5
-value 78 "size" 2.2
-value 78 "color" "#F2D8A0"
 flow 77 "out" 78
-node 79 screen.text 1390 3050
-value 79 "text" "The address your friend sees under \"Connection\""
-value 79 "x" 0
-value 79 "y" -48
-value 79 "anchor" 5
-value 79 "size" 1
-value 79 "color" "#A8A090"
+node 79 flow.run_rune 1930 3050 "@Standard/Entry"
+value 79 "Text" "Connect"
+value 79 "X" 0
+value 79 "Y" 36
+value 79 "Width" 280
+value 79 "Height" 36
+value 79 "Anchor" 5
+value 79 "Color" "#3A2C1C"
+node 80 screen.join_server 1930 3240
+value 80 "field" "address"
+flow 79 "exit:Clicked" 80
 flow 78 "out" 79
-node 80 screen.text_field 1660 3050
-value 80 "name" "address"
-value 80 "text" "Address"
-value 80 "x" 0
-value 80 "y" -9
-value 80 "width" 420
-value 80 "height" 30
-value 80 "anchor" 5
-flow 79 "out" 80
-node 81 flow.run_rune 1930 3050 "@Standard/Entry"
-value 81 "Text" "Connect"
+node 81 flow.run_rune 2200 3050 "@Standard/Entry"
+value 81 "Text" "Back"
 value 81 "X" 0
-value 81 "Y" 36
+value 81 "Y" 80
 value 81 "Width" 280
 value 81 "Height" 36
 value 81 "Anchor" 5
 value 81 "Color" "#3A2C1C"
-node 82 screen.join_server 1930 3240
-value 82 "field" "address"
+node 82 screen.show_menu_page 2200 3240
+value 82 "page" 0
 flow 81 "exit:Clicked" 82
-flow 80 "out" 81
-node 83 flow.run_rune 2200 3050 "@Standard/Entry"
-value 83 "Text" "Back"
-value 83 "X" 0
-value 83 "Y" 80
-value 83 "Width" 280
-value 83 "Height" 36
-value 83 "Anchor" 5
-value 83 "Color" "#3A2C1C"
-node 84 screen.show_menu_page 2200 3240
-value 84 "page" 0
-flow 83 "exit:Clicked" 84
-flow 81 "out" 83
-flow 75 "true" 76
-node 85 compare.equal 310 3580
-value 85 "b" 2
-data 58 "page" 85 "a"
-node 86 flow.branch 310 3460
-data 85 "result" 86 "condition"
-node 87 screen.box 580 3460
+flow 79 "out" 81
+flow 73 "true" 74
+node 83 compare.equal 310 3580
+value 83 "b" 2
+data 58 "page" 83 "a"
+node 84 flow.branch 310 3460
+data 83 "result" 84 "condition"
+node 85 screen.box 580 3460
+value 85 "x" 0
+value 85 "y" 0
+value 85 "width" 484
+value 85 "height" 524
+value 85 "anchor" 5
+value 85 "color" "#5A4426"
+value 85 "opacity" 1
+node 86 screen.box 850 3460
+value 86 "x" 0
+value 86 "y" 0
+value 86 "width" 480
+value 86 "height" 520
+value 86 "anchor" 5
+value 86 "color" "#1C150E"
+value 86 "opacity" 1
+flow 85 "out" 86
+node 87 screen.text 1120 3460
+value 87 "text" "Options"
 value 87 "x" 0
-value 87 "y" 0
-value 87 "width" 484
-value 87 "height" 524
+value 87 "y" -230
 value 87 "anchor" 5
-value 87 "color" "#5A4426"
-value 87 "opacity" 1
-node 88 screen.box 850 3460
-value 88 "x" 0
-value 88 "y" 0
-value 88 "width" 480
-value 88 "height" 520
-value 88 "anchor" 5
-value 88 "color" "#1C150E"
-value 88 "opacity" 1
+value 87 "size" 2.2
+value 87 "color" "#F2D8A0"
+flow 86 "out" 87
+node 88 flow.run_rune 1390 3460 "@Standard/DisplayOptions"
+value 88 "X" 0
+value 88 "Y" -183
+value 88 "Width" 420
+value 88 "Anchor" 5
+value 88 "Extras" 2
 flow 87 "out" 88
-node 89 screen.text 1120 3460
-value 89 "text" "Options"
-value 89 "x" 0
-value 89 "y" -230
-value 89 "anchor" 5
-value 89 "size" 2.2
-value 89 "color" "#F2D8A0"
+node 89 flow.run_rune 1660 3460 "@Standard/Entry"
+value 89 "Text" "Graphics"
+value 89 "X" 0
+value 89 "Y" 134
+value 89 "Width" 280
+value 89 "Height" 36
+value 89 "Anchor" 5
+value 89 "Color" "#3A2C1C"
+node 90 screen.show_menu_page 1660 3650
+value 90 "page" 3
+flow 89 "exit:Clicked" 90
 flow 88 "out" 89
-node 90 flow.run_rune 1390 3460 "@Standard/DisplayOptions"
-value 90 "X" 0
-value 90 "Y" -183
-value 90 "Width" 420
-value 90 "Anchor" 5
-value 90 "Extras" 2
-flow 89 "out" 90
-node 91 flow.run_rune 1660 3460 "@Standard/Entry"
-value 91 "Text" "Graphics"
+node 91 flow.run_rune 1930 3460 "@Standard/Entry"
+value 91 "Text" "Controls"
 value 91 "X" 0
-value 91 "Y" 134
+value 91 "Y" 178
 value 91 "Width" 280
 value 91 "Height" 36
 value 91 "Anchor" 5
 value 91 "Color" "#3A2C1C"
-node 92 screen.show_menu_page 1660 3650
-value 92 "page" 3
+node 92 screen.open_page 1930 3650
+value 92 "page" 5
 flow 91 "exit:Clicked" 92
-flow 90 "out" 91
-node 93 flow.run_rune 1930 3460 "@Standard/Entry"
-value 93 "Text" "Controls"
+flow 89 "out" 91
+node 93 flow.run_rune 2200 3460 "@Standard/Entry"
+value 93 "Text" "Back"
 value 93 "X" 0
-value 93 "Y" 178
+value 93 "Y" 222
 value 93 "Width" 280
 value 93 "Height" 36
 value 93 "Anchor" 5
 value 93 "Color" "#3A2C1C"
-node 94 screen.open_page 1930 3650
-value 94 "page" 5
+node 94 screen.show_menu_page 2200 3650
+value 94 "page" 0
 flow 93 "exit:Clicked" 94
 flow 91 "out" 93
-node 95 flow.run_rune 2200 3460 "@Standard/Entry"
-value 95 "Text" "Back"
-value 95 "X" 0
-value 95 "Y" 222
-value 95 "Width" 280
-value 95 "Height" 36
-value 95 "Anchor" 5
-value 95 "Color" "#3A2C1C"
-node 96 screen.show_menu_page 2200 3650
-value 96 "page" 0
-flow 95 "exit:Clicked" 96
-flow 93 "out" 95
-flow 86 "true" 87
-node 97 compare.equal 310 3990
-value 97 "b" 3
-data 58 "page" 97 "a"
-node 98 flow.branch 310 3870
-data 97 "result" 98 "condition"
-node 99 screen.box 580 3870
+flow 84 "true" 85
+node 95 compare.equal 310 3990
+value 95 "b" 3
+data 58 "page" 95 "a"
+node 96 flow.branch 310 3870
+data 95 "result" 96 "condition"
+node 97 screen.box 580 3870
+value 97 "x" 0
+value 97 "y" 0
+value 97 "width" 484
+value 97 "height" 484
+value 97 "anchor" 5
+value 97 "color" "#5A4426"
+value 97 "opacity" 1
+node 98 screen.box 850 3870
+value 98 "x" 0
+value 98 "y" 0
+value 98 "width" 480
+value 98 "height" 480
+value 98 "anchor" 5
+value 98 "color" "#1C150E"
+value 98 "opacity" 1
+flow 97 "out" 98
+node 99 screen.text 1120 3870
+value 99 "text" "Graphics"
 value 99 "x" 0
-value 99 "y" 0
-value 99 "width" 484
-value 99 "height" 484
+value 99 "y" -203
 value 99 "anchor" 5
-value 99 "color" "#5A4426"
-value 99 "opacity" 1
-node 100 screen.box 850 3870
-value 100 "x" 0
-value 100 "y" 0
-value 100 "width" 480
-value 100 "height" 480
-value 100 "anchor" 5
-value 100 "color" "#1C150E"
-value 100 "opacity" 1
+value 99 "size" 2.2
+value 99 "color" "#F2D8A0"
+flow 98 "out" 99
+node 100 flow.run_rune 1390 3870 "@Standard/GraphicsOptions"
+value 100 "X" 0
+value 100 "Y" -156
+value 100 "Width" 420
+value 100 "Anchor" 5
 flow 99 "out" 100
-node 101 screen.text 1120 3870
-value 101 "text" "Graphics"
-value 101 "x" 0
-value 101 "y" -203
-value 101 "anchor" 5
-value 101 "size" 2.2
-value 101 "color" "#F2D8A0"
+node 101 flow.run_rune 1660 3870 "@Standard/Entry"
+value 101 "Text" "Back"
+value 101 "X" 0
+value 101 "Y" 195
+value 101 "Width" 280
+value 101 "Height" 36
+value 101 "Anchor" 5
+value 101 "Color" "#3A2C1C"
+node 102 screen.show_menu_page 1660 4060
+value 102 "page" 2
+flow 101 "exit:Clicked" 102
 flow 100 "out" 101
-node 102 flow.run_rune 1390 3870 "@Standard/GraphicsOptions"
-value 102 "X" 0
-value 102 "Y" -156
-value 102 "Width" 420
-value 102 "Anchor" 5
-flow 101 "out" 102
-node 103 flow.run_rune 1660 3870 "@Standard/Entry"
-value 103 "Text" "Back"
-value 103 "X" 0
-value 103 "Y" 195
-value 103 "Width" 280
-value 103 "Height" 36
-value 103 "Anchor" 5
-value 103 "Color" "#3A2C1C"
-node 104 screen.show_menu_page 1660 4060
-value 104 "page" 2
-flow 103 "exit:Clicked" 104
-flow 102 "out" 103
-flow 98 "true" 99
-node 105 flow.sequence 310 2200
-flow 54 "out" 105
-flow 105 "then1" 55
-flow 105 "then2" 60
-node 106 flow.sequence 310 3050
-flow 105 "then3" 106
-flow 106 "then1" 75
-flow 106 "then2" 86
-flow 106 "then3" 98
+flow 96 "true" 97
+node 103 compare.equal 310 4400
+value 103 "b" 4
+data 58 "page" 103 "a"
+node 104 flow.branch 310 4280
+data 103 "result" 104 "condition"
+node 105 screen.box 580 4280
+value 105 "x" 0
+value 105 "y" 0
+value 105 "width" 484
+value 105 "height" 384
+value 105 "anchor" 5
+value 105 "color" "#5A4426"
+value 105 "opacity" 1
+node 106 screen.box 850 4280
+value 106 "x" 0
+value 106 "y" 0
+value 106 "width" 480
+value 106 "height" 380
+value 106 "anchor" 5
+value 106 "color" "#1C150E"
+value 106 "opacity" 1
+flow 105 "out" 106
+node 107 screen.text 1120 4280
+value 107 "text" "New game"
+value 107 "x" 0
+value 107 "y" -146
+value 107 "anchor" 5
+value 107 "size" 2.2
+value 107 "color" "#F2D8A0"
+flow 106 "out" 107
+node 108 screen.setting 1390 4280
+value 108 "setting" "world:Runden"
+value 108 "x" 0
+value 108 "y" -99
+value 108 "width" 420
+value 108 "height" 30
+value 108 "anchor" 5
+flow 107 "out" 108
+node 109 screen.setting 1660 4280
+value 109 "setting" "world:Schwierigkeit"
+value 109 "x" 0
+value 109 "y" -65
+value 109 "width" 420
+value 109 "height" 30
+value 109 "anchor" 5
+flow 108 "out" 109
+node 110 screen.setting 1930 4280
+value 110 "setting" "world:Vorbereitung"
+value 110 "x" 0
+value 110 "y" -31
+value 110 "width" 420
+value 110 "height" 30
+value 110 "anchor" 5
+flow 109 "out" 110
+node 111 screen.setting 2200 4280
+value 111 "setting" "world:Gebiet"
+value 111 "x" 0
+value 111 "y" 3
+value 111 "width" 420
+value 111 "height" 30
+value 111 "anchor" 5
+flow 110 "out" 111
+node 112 flow.run_rune 2470 4280 "@Standard/Entry"
+value 112 "Text" "Play"
+value 112 "X" 0
+value 112 "Y" 50
+value 112 "Width" 280
+value 112 "Height" 36
+value 112 "Anchor" 5
+value 112 "Color" "#3A2C1C"
+node 113 screen.start_world 2470 4470
+value 113 "open" 0
+flow 112 "exit:Clicked" 113
+flow 111 "out" 112
+node 114 flow.run_rune 2740 4280 "@Standard/Entry"
+value 114 "Text" "Play with friends"
+value 114 "X" 0
+value 114 "Y" 94
+value 114 "Width" 280
+value 114 "Height" 36
+value 114 "Anchor" 5
+value 114 "Color" "#3A2C1C"
+node 115 screen.start_world 2740 4470
+value 115 "open" 1
+flow 114 "exit:Clicked" 115
+flow 112 "out" 114
+node 116 flow.run_rune 3010 4280 "@Standard/Entry"
+value 116 "Text" "Back"
+value 116 "X" 0
+value 116 "Y" 138
+value 116 "Width" 280
+value 116 "Height" 36
+value 116 "Anchor" 5
+value 116 "Color" "#3A2C1C"
+node 117 screen.show_menu_page 3010 4470
+value 117 "page" 0
+flow 116 "exit:Clicked" 117
+flow 114 "out" 116
+flow 104 "true" 105
+node 118 flow.sequence 310 2200
+flow 54 "out" 118
+flow 118 "then1" 55
+flow 118 "then2" 60
+node 119 flow.sequence 310 3050
+flow 118 "then3" 119
+flow 119 "then1" 73
+flow 119 "then2" 84
+node 120 flow.sequence 310 3870
+flow 119 "then3" 120
+flow 120 "then1" 96
+flow 120 "then2" 104
