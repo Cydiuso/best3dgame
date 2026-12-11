@@ -20,6 +20,10 @@ namespace {
 
 constexpr double kClientTimeout = 10.0; // s without a packet -> the connection counts as lost
 constexpr float  kMaxCredit = 12.0f;    // at most this many commands in stock (200 ms)
+// A world without a landscape (a game on the screen) has no figure anyone sees: its snapshots carry the clock, the
+// health and the acknowledgement of the commands, 4 times a second are enough (clients send as rarely: NetClient
+// sendInput sparse)
+constexpr int    kScreenSnapshotInterval = 15;
 constexpr int    kPlayerListInterval = kTickRate; // every second
 constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
@@ -926,7 +930,7 @@ void Server::tick(double now) {
         if (c.connected() && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
             sendInventory(c);
 
-    if (tick_ % kSnapshotInterval == 0) sendSnapshots(now);
+    if (tick_ % (world_.settings().empty ? kScreenSnapshotInterval : kSnapshotInterval) == 0) sendSnapshots(now);
     sendChat(now);
     updateAi(now);
     if (tick_ % kAutosaveInterval == 0) {

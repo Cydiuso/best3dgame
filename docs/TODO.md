@@ -35,11 +35,15 @@ model files of the engine, no items of another project, no HUD; the picture is i
 under "Start from" any more), and an empty project must leave nothing of other projects, also nothing loaded in the
 background. Still there in such a world:
 
-- **Every player has a figure** on the server (position, health, a faction, a bag) and the client sends its
-  movement commands 60 times a second, the server snapshots of all figures 30 times - nobody sees or needs them.
-  The connection lives on these messages (InputMsg carries the actions - a click on a button - and the time for
-  the ping, the server drops a client it has not heard; Server::tick, NetClient::sendInput): a world without
-  figures needs a slow keep-alive that still carries actions at once.
+- **Every player has a figure** on the server (position, health, a faction, a bag) - nobody sees it. Its traffic
+  is gone (done): in a world without a landscape the client sends an input only when its keys or an action
+  change, otherwise 4 times a second, the server snapshots 4 times a second (NetClient::sendInput sparse,
+  kScreenSnapshotInterval). TicTacToe with one player: 4 instead of 60 packets a second to the server (0.3
+  instead of 3.6 KB/s), 4 instead of 30 snapshots back (0.5 instead of 5.1 KB/s). Left: the messages a world
+  has every second (forest, resources, structures, match: together about 0.4 KB/s) and the figure itself on
+  the server (a world of screens could have players without one: health, faction and bag only where a
+  project uses them). Not tried: the keys of a character's actions in such a world (they go with the
+  commands where the keys change - a press and its release are each sent at once and three ticks long).
 - **A world without a landscape still has the flat World of the rules** on server and client (heights, positions
   of the figures; made in 5 ms). The game builds and uploads no ground for it (Game::finishWorldLoad; it is never
   drawn: FrameData::screenOnly), the server prints "Generating terrain ..." only for a world with a landscape.

@@ -24,6 +24,7 @@
 //
 // Flow:    Client --Connect--> Server --Welcome--> Client
 //          Client --Input (commands, ~60/s)--> Server --Snapshot (~30/s)--> all clients
+//          (a world without a landscape: Input when keys or actions change, else 4/s; Snapshot 4/s)
 //          Server --PlayerList (1/s and on changes, with worn equipment)--> all clients
 //          Server --Inventory (1/s and after every change)--> only the owner
 //          Server --Forest (1/s and after every change: felled and damaged trees)--> all clients

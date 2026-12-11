@@ -1205,6 +1205,9 @@ When hosted the server runs in a second thread: server code must not share globa
   8172–8191 available). Dual-stack socket: IPv6 and IPv4, IPv4 internally as `::ffff:a.b.c.d`.
 - The client sends commands (`PlayerCommand`, 60/s) including all unconfirmed ones; the server simulates with the
   **same** `simulatePlayer()` and sends snapshots. The client reconciles and simulates open commands anew.
+  A world without a landscape (a game on the screen) has no figure anyone sees: the client sends an input only when
+  its keys or an action change, otherwise 4 times a second, with only the commands where the keys changed
+  (NetClient::sendInput sparse), and the server sends snapshots 4 times a second (kScreenSnapshotInterval).
 - Actions (move an item, axe blow, a click on a button) run as `PlayerAction` with a sequence number, are repeated until confirmed; the
   server sends the complete state back. No reliability layer.
 - Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),

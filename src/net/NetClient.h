@@ -34,8 +34,12 @@ public:
     void update(double now, std::vector<ServerMessage>& messages);
 
     // Sends all commands and inventory actions not yet acknowledged (older ones as repetition in case packets were
-    // lost)
-    void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<PlayerAction>& actions, double now);
+    // lost). sparse (a world without a landscape: there is no figure to move): only when the keys or the actions of
+    // the character change or an action waits, otherwise kKeepAlive times a second - and of the commands only those
+    // where the keys changed and the newest (the server sees every press and release; what lies between changes
+    // nothing). That is a few packets a second instead of 60
+    void sendInput(const std::deque<PlayerCommand>& pending, const std::deque<PlayerAction>& actions, double now,
+                   bool sparse = false);
 
     // Send a chat line (the caller repeats it until the server acknowledges it)
     void sendChat(const ChatSendMsg& msg) const {
@@ -69,6 +73,11 @@ private:
     double      connectStarted_ = 0;
     double      lastConnectSent_ = 0;
     double      lastReceived_ = 0;
+    // sendInput sparse: what was sent last, when, and how many ticks a change is still sent at once (it repeats
+    // anyway until acknowledged, these only make a lost packet cost one tick instead of a keep-alive)
+    uint8_t     sentButtons_ = 0, sentActions_ = 0;
+    int         changeRepeats_ = 0;
+    double      inputSentAt_ = -1;
     uint8_t     playerId_ = 0;
     float       pingMs_ = 0;
     bool        hasPing_ = false;

@@ -11,6 +11,7 @@ namespace {
 constexpr double kConnectRetry = 0.5;   // s between connect attempts
 constexpr double kConnectTimeout = 6.0; // s until giving up
 constexpr double kServerTimeout = 6.0;  // s without a packet -> connection lost
+constexpr double kKeepAlive = 0.25;     // s between inputs of sendInput sparse when nothing changes (ping, timeout)
 constexpr double kContentRetry = 0.4;   // s until a requested content chunk is requested again
 constexpr int    kContentWindow = 32;   // at most this many chunks in flight at once (38 KB: fits into the
                                         // receive buffer; the pace thus follows the round-trip time of the connection)
@@ -185,11 +186,31 @@ void NetClient::requestContent(double now) {
 }
 
 void NetClient::sendInput(const std::deque<PlayerCommand>& pending, const std::deque<PlayerAction>& actions,
-                          double now) {
+                          double now, bool sparse) {
     if (status_ != Status::Connected || pending.empty()) return;
     InputMsg msg{.clientTimeMs = timeMs(now)};
-    size_t first = pending.size() > (size_t)kMaxCommandsPerPacket ? pending.size() - kMaxCommandsPerPacket : 0;
-    msg.commands.assign(pending.begin() + (ptrdiff_t)first, pending.end());
+    if (sparse) {
+        const PlayerCommand& newest = pending.back();
+        if (newest.buttons != sentButtons_ || newest.actions != sentActions_) {
+            sentButtons_ = newest.buttons;
+            sentActions_ = newest.actions;
+            changeRepeats_ = 3;
+        }
+        if (changeRepeats_ == 0 && actions.empty() && now - inputSentAt_ < kKeepAlive) return;
+        if (changeRepeats_ > 0) --changeRepeats_;
+        inputSentAt_ = now;
+        // The oldest unacknowledged command, every one where the keys changed, the newest (the server takes them in
+        // order and skips the sequence numbers between them)
+        for (size_t i = 0; i < pending.size(); ++i)
+            if (i == 0 || i + 1 == pending.size() || pending[i].buttons != pending[i - 1].buttons ||
+                pending[i].actions != pending[i - 1].actions)
+                msg.commands.push_back(pending[i]);
+        if (msg.commands.size() > (size_t)kMaxCommandsPerPacket)
+            msg.commands.erase(msg.commands.begin(), msg.commands.end() - kMaxCommandsPerPacket);
+    } else {
+        size_t first = pending.size() > (size_t)kMaxCommandsPerPacket ? pending.size() - kMaxCommandsPerPacket : 0;
+        msg.commands.assign(pending.begin() + (ptrdiff_t)first, pending.end());
+    }
     msg.actions.assign(actions.begin(), actions.begin() + (ptrdiff_t)std::min<size_t>(actions.size(), kMaxPlayerActions));
     send(msg);
 }

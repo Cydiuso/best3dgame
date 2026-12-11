@@ -2144,7 +2144,9 @@ void Game::updatePlaying(float dt, double now) {
 
     // Keep simulating while paused too (without input): online the world keeps running after all
     int steps = player_.update(input, bindings_, *world_, dt);
-    if (mode_ == Mode::Online && steps > 0) net_.sendInput(player_.pendingCommands(), actions_.pending(), now);
+    // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
+    if (mode_ == Mode::Online && steps > 0)
+        net_.sendInput(player_.pendingCommands(), actions_.pending(), now, worldSettings_.empty);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
     remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
