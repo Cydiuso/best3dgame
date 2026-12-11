@@ -883,8 +883,10 @@ std::vector<NodeDef> buildCatalog() {
                {},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
                "as minutes and seconds. {key NAME} names the key the player chose for the action NAME of their "
-               "character. x and y count from the anchor into the screen, in units of the interface. Anchor like the "
-               "number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = bottom left, 3 = bottom right."),
+               "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
+               "line there (node \"Lines of the game\"). x and y count from the anchor into the screen, in units of the "
+               "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
+               "bottom left, 3 = bottom right."),
         action("screen.bar", "Draw bar", "Screen", LogicFn::ScreenBar,
                {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
                 {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},
@@ -1022,6 +1024,18 @@ std::vector<NodeDef> buildCatalog() {
               "Whether the own figure is defeated, and the seconds until it comes back. {killer} in a text names who "
               "defeated it. For a death screen of your own: draw it behind a branch on \"Defeated\" and do not show "
               "part 5 of the built-in HUD."),
+        value("screen.lines", "Lines of the game", "Screen", LogicFn::ScreenLines, {},
+              {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number}},
+              "How many players are in the list of the match (computer players too), messages of the game are shown "
+              "and lines of the chat there are (the last eight). To draw them yourself: \"Draw text\" with "
+              "{player}, {message} or {chat} in its text - each takes a number as the place (from 1; messages and "
+              "chat: 1 = the newest) and writes that name or line. Then leave out parts 6, 7 and 8 of the built-in HUD."),
+        value("screen.player", "Player in the list", "Screen", LogicFn::ScreenPlayer, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"me", "It is me", T::Bool}, {"computer", "Computer", T::Bool},
+               {"color", "Color", T::Number}},
+              "The player at this place of the list of the match (from 1): whether there is one, whether it is the own "
+              "player, a computer player, and its color as a number (1 to 12, the colors of the names). \"Draw text\" "
+              "with {player} and the place as its number writes the name."),
         value("screen.sky", "Time and weather", "Screen", LogicFn::ScreenSky, {},
               {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},
               "The time of day as hours (0..24; {m:ss} of hour x 60 writes it as a clock) and how cloudy and windy it "

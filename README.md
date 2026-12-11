@@ -430,8 +430,9 @@ match, but also the death screen, the list of the players, the messages, the cha
 figure, the crosshair – are parts a screen rune shows: the choice *Eingebautes HUD* in its inspector (*alles*,
 *Meldungen und Chat*, *nichts*) uses a rune of the package *Standard* that shows them, the node *Teil des eingebauten
 HUD zeigen* shows single ones (a screen that draws its own death screen – node *Eigene Niederlage* – leaves part 5
-out), *Teil des eingebauten HUD zeichnen* puts one where
-the rune wants it (anchor, x, y, size).
+out; one that draws the list of the players, the messages or the chat itself – nodes *Zeilen des Spiels* and *Spieler
+der Liste*, `{player}`, `{message}` and `{chat}` in *Text zeichnen* – leaves out parts 6, 7 and 8), *Teil des
+eingebauten HUD zeichnen* puts one where the rune wants it (anchor, x, y, size).
 
 **Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
 scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as

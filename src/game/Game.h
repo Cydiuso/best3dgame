@@ -664,6 +664,8 @@ private:
     // What a text of the screen rune can name of the session ("{world}", "{port}", "{address}", "{internet}",
     // "{network}"; screenFrame)
     std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_;
+    // The lists a screen rune can draw itself (ScreenGraph::Frame players, messages, chat), filled per picture
+    std::vector<ScreenGraph::Frame::Line> screenPlayers_, screenMessages_, screenChat_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs
     // the time in the local game (like the server online)

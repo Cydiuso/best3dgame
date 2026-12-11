@@ -609,7 +609,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the runes "Hud" and "Basics" of the package "Standard" show all parts or all but the HUD of a
                figure, a rune uses one of them or shows single parts; Game::loadScreen gives a project without
                a screen rune "Hud"; a screen rune of an older file gets the rune its switch meant,
-               Project::finishRunes; the node "Own defeat" and "{killer}" are for a death screen of one's own;
+               Project::finishRunes; the node "Own defeat" and "{killer}" are for a death screen of one's own,
+               "Lines of the game", "Player in the list" and {player}/{message}/{chat} (a number = the place,
+               ScreenGraph::Frame roster/messages/chat, filled by Game::screenFrame) for the list of the players,
+               the messages and the chat;
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the

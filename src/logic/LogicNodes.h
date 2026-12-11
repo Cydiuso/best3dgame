@@ -264,6 +264,8 @@ enum class LogicFn : uint16_t {
     ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
     ScreenDrawPart,           // part, x, y, anchor, size: that part of the built-in HUD, placed by the graph
     ScreenDefeat,             // -> the own figure is defeated, seconds until it comes back
+    ScreenLines,              // -> how many players are in the list, messages and chat lines there are
+    ScreenPlayer,             // place in the list (from 1) -> there is one, it is me, computer, its color (number)
     // The title screen of a project (event ScreenTitle): what its entries ask the game to do
     ScreenStartWorld,         // name of the world (text; empty = the name of the project), others can join
     ScreenJoinServer,         // name of the text field that holds the address

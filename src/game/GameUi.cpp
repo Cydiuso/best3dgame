@@ -1281,6 +1281,16 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     screenNetwork_ = hosting && !hostAddresses_.ipv4.empty() ? std::format("{}:{}", hostAddresses_.ipv4, host_.port()) : "-";
     screenAddress_ = online && !hosting ? net_.addressText() : "-";
     const double skyTime = remotes_.serverSeconds().value_or(time_);
+    // The player list, the messages and the chat lines (newest first) for a rune that draws them itself
+    screenPlayers_.clear();
+    for (const PlayerInfo& p : remotes_.roster())
+        screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc});
+    screenMessages_.clear();
+    for (auto n = notices_.rbegin(); n != notices_.rend(); ++n)
+        if (n->until >= time_) screenMessages_.push_back({.text = n->text});
+    screenChat_.clear();
+    for (auto c = chatLines_.rbegin(); c != chatLines_.rend() && screenChat_.size() < 8; ++c)
+        screenChat_.push_back({.text = c->from.empty() ? c->text : std::format("{}: {}", c->from, c->text)});
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
     return {.health = ownHealth_,
@@ -1316,7 +1326,10 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .killer = killedBy_,
             .hour = clock_.hours(),
             .clouds = cloudCover(clock_, skyTime, worldSeed_),
-            .wind = windStrength(clock_, skyTime, worldSeed_)};
+            .wind = windStrength(clock_, skyTime, worldSeed_),
+            .roster = screenPlayers_,
+            .messages = screenMessages_,
+            .chat = screenChat_};
 }
 
 // A part of the built-in HUD drawn into another overlay (a screen rune places it: ScreenGraph, node "Draw a part of the

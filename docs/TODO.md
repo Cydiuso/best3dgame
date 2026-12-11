@@ -123,8 +123,10 @@ Left:
    "Hud" and "Basics" of the package "Standard" show the parts, a project without a screen rune gets "Hud"; parts 1
    to 3 can be placed ("Draw a part ..."). Missing: a part is one block - its look (colors, how many slots, the
    shape of the map) is the engine's; parts 4 to 11 cannot be placed; of the parts only the death screen has the
-   nodes to draw it oneself ("Own defeat") - the list of the players (names, ping), the messages and the chat have
-   no node that hands their lines to a rune.
+   nodes to draw it oneself ("Own defeat"), and the list of the players, the messages and the chat (done
+   2026-12-11: "Lines of the game", "Player in the list", {player}/{message}/{chat} in "Draw text"; the ping of the
+   others is not known on a client, a text color cannot come from a number). The package "Standard" still shows
+   parts 6 to 8 instead of drawing them with these nodes; the chat input line stays the engine's.
 3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
    hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing:
    players/places/vectors as pins (a variable is a number, a truth or a text) and lists (a pin carries one value:

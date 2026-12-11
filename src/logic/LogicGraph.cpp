@@ -470,7 +470,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             link.toPin = (uint8_t)in;
         }
         if (std::string problem = connect(link); !problem.empty())
-            return error = std::format("{} {} -> {}: {}", w[0], a, b, problem), false;
+            return error = std::format("{} {} -> {}: {}", w[0], a, b, plainText(problem)), false; // (a packed text)
         return true;
     }
     return error = std::format("unknown line \"{}\"", w[0]), false;

@@ -46,8 +46,15 @@ uint32_t lighter(uint32_t rgb) {
     return out;
 }
 
+// The line at a place (from 1) of a list of the frame, "" if there is none
+std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double place) {
+    return std::isfinite(place) && place >= 1 && place < (double)lines.size() + 1 ? std::string_view(lines[(size_t)place - 1].text)
+                                                                                  : std::string_view();
+}
+
 // The text of "Draw text" with its placeholders filled in: "{}" and "{m:ss}" take the numbers in order (the first,
-// then the second), "{key NAME}" the key of the action NAME of the own character
+// then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
+// or line stands there; "{key NAME}" the key of the action NAME of the own character
 std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f) {
     std::string out;
     int used = 0;
@@ -70,6 +77,9 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const long long seconds = (long long)std::ceil(std::clamp(shown, 0.0, 359999.0));
                 out += std::format("{}:{:02}", seconds / 60, seconds % 60);
             }
+        } else if (what == "player" || what == "message" || what == "chat") {
+            const double place = numbers[std::min(used++, 1)];
+            out += lineAt(what == "player" ? f.roster : what == "message" ? f.messages : f.chat, place);
         } else if (what.starts_with("key ")) {
             std::string key = "-";
             for (size_t a = 0; a < f.actions.size() && a < f.actionKeys.size(); ++a)
@@ -334,6 +344,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.defeated ? 1 : 0;
         out[1] = f.reviveSeconds;
         break;
+    case LogicFn::ScreenLines:
+        out[0] = (double)f.roster.size();
+        out[1] = (double)f.messages.size();
+        out[2] = (double)f.chat.size();
+        break;
+    case LogicFn::ScreenPlayer: {
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.roster.size() + 1;
+        const Frame::Line* p = there ? &f.roster[(size_t)in[0] - 1] : nullptr;
+        out[0] = p ? 1 : 0;
+        out[1] = p && p->me ? 1 : 0;
+        out[2] = p && p->computer ? 1 : 0;
+        out[3] = p ? p->color % kPlayerColorCount + 1 : 0;
+        break;
+    }
     case LogicFn::ScreenSky:
         out[0] = f.hour;
         out[1] = f.clouds;

@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -140,6 +141,14 @@ public:
         std::string_view killer;
         // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
         float   hour = 12, clouds = 0, wind = 0;
+        // The list of the players (roster), the messages of the game and the chat lines (newest first) - nodes "Lines of the
+        // game", "Player in the list", placeholders {player}, {message} and {chat} of a text
+        struct Line {
+            std::string text;
+            uint8_t     color = 0; // a player: index into kPlayerColors
+            bool        me = false, computer = false;
+        };
+        std::span<const Line> roster, messages, chat;
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
