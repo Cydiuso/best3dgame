@@ -1,0 +1,19 @@
+# best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
+# Jump and run as in old 2D games: running and jumping in the plane z = lane_z, every figure plays a bit differently
+rune 1 character
+movement side
+figure choice
+speed 1
+jump 1
+rule run_speed 7.5
+rule acceleration 70
+rule braking 90
+rule air_control 0.65
+rule jump_height 3.1
+rule jump_duration 0.36
+rule fall_gravity 1.6
+rule jump_cut 0.45
+rule max_fall 24
+rule coyote_time 0.1
+rule jump_buffer 0.12
+rule abyss 1.5

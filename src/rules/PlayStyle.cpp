@@ -96,15 +96,21 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
         {"distance", trKey("Distance"), &CameraStyle::distance, 1.0f, 30.0f, "m", trKey("How far behind the figure the camera is.")},
         {"height", trKey("Height##camera"), &CameraStyle::height, -1.0f, 10.0f, "m", trKey("How far above the head.")},
         {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+        {"pixels", trKey("Pixel look"), &CameraStyle::pixels, 0.0f, 16.0f, "",
+         trKey("Window pixels per pixel of the picture: 4 shows the world in large, sharp pixels like an old game; 0 or 1 = smooth.")},
     };
     static const StyleField<CameraStyle> side[] = {
         {"distance", trKey("Distance"), &CameraStyle::distance, 5.0f, 80.0f, "m", trKey("How far in front of the play plane the camera is.")},
         {"height", trKey("Height##camera"), &CameraStyle::height, -5.0f, 15.0f, "m", trKey("Image center above the figure.")},
         {"lead", trKey("Lead"), &CameraStyle::lead, 0.0f, 10.0f, "m", trKey("How far it looks ahead in the running direction.")},
         {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+        {"pixels", trKey("Pixel look"), &CameraStyle::pixels, 0.0f, 16.0f, "",
+         trKey("Window pixels per pixel of the picture: 4 shows the world in large, sharp pixels like an old game; 0 or 1 = smooth.")},
     };
     static const StyleField<CameraStyle> first[] = {
         {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
+        {"pixels", trKey("Pixel look"), &CameraStyle::pixels, 0.0f, 16.0f, "",
+         trKey("Window pixels per pixel of the picture: 4 shows the world in large, sharp pixels like an old game; 0 or 1 = smooth.")},
     };
     switch (view) {
     case CameraView::ThirdPerson: return third;
@@ -254,7 +260,8 @@ bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
 void appendCameraText(const CameraStyle& style, std::string& out) {
     out += std::format("view {}\n", cameraViewKey(style.view));
     for (const auto& f : cameraFields(CameraView::Side)) // all values (the side view uses every one of them)
-        out += std::format("{} {}\n", f.key, numberText(style.*f.member));
+        if (f.member != &CameraStyle::pixels || style.pixels > 0) // (no pixel look: no line, as before it existed)
+            out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 

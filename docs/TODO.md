@@ -235,6 +235,17 @@ Missing for an action game in 2D (a jump and run, a shooter seen from above):
 - An image's frames bleed a pixel into their neighbours when scaled (linear filtering in the atlas): leave a border
   of one pixel around each picture of a sheet.
 
+The other way, taken by the example "Pixelsprung": the 3D side view of a jump and run (rules/SideScroller, blocks of
+a map, enemies, Jolt crates) seen from far away with a narrow view and the camera value "pixels" (the scene drawn at
+window/N, scaled up without filtering). It runs online like every map, the editor builds its level. Left open there:
+
+- The figures and enemies are 3D models seen pixelated, not pixel art; their outlines flicker by a pixel when they
+  move (no snapping of the camera to whole pixels of the picture).
+- Crates cannot be stood on (figures shove them, the side movement does not collide with them) and cannot be
+  stacked by hand in the editor at a chosen height ("place loose.crate X Z" puts it on the ground or the top block).
+- The editor's scene view shows the level without the pixel look (only playing it shows it).
+- The picture of the HUD and menus stays sharp - there is no pixel font.
+
 ## Smaller things left open
 
 - The menu of a project cannot be checked with a real gamepad or mouse in the test mode – ask the user to try Esc,

@@ -284,6 +284,12 @@ public:
     int  renderScale() const { return renderScale_; }
     int  effectiveRenderScale() const; // percent currently in effect (also with "automatic")
     void setRenderScale(int percent);
+    // Pixel look (the camera of a project, CameraStyle::pixels): the scene is drawn at 1/size of the window in each
+    // direction and shown with hard pixel edges; 1 = off (the render resolution applies). Changing recreates the
+    // scene targets - a camera sets it once, not per frame
+    void setPixelSize(int size);
+    int  pixelSize() const { return pixelSize_; }
+    static constexpr int kMaxPixelSize = 16;
     bool integratedGpu() const { return ctx_.integratedGpu(); }
     // Lean path for phone GPUs active (RendererSettings::mobilePath, otherwise by the GPU): own preset of the graphics
     // levels (Game::chooseMobileGpuPreset), scene in 32 bits, coarse shading, less geometry
@@ -513,6 +519,7 @@ private:
     VkExtent2D       sceneExtent_{};
     int              sceneSettle_ = 0;
     int              renderScale_ = 100;     // percent or kAutoRenderScale (setRenderScale)
+    int              pixelSize_ = 1;         // setPixelSize: window pixels per scene pixel (1 = no pixel look)
     bool             simpleShading_ = false; // setSimpleShading
     bool             depthPrepass_ = false;  // TargetFormat::depthPrepass (RendererSettings)
     bool             mobilePath_ = false;    // TargetFormat::mobile

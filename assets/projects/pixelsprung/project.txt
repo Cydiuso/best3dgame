@@ -1,0 +1,25 @@
+# best3dgame project (example): a jump and run in pixel look - the world seen from the side through a camera that
+# draws it in large, sharp pixels like an old 2D game (camera rune "PixelKamera": view side, a narrow view angle from
+# far away so the picture is almost flat, "pixels 4"). The figures run and jump with the rules of the side view
+# (rune "Character", rules/SideScroller.h), loose crates are physics objects (Jolt) the figures knock around. The map
+# is the scene "Pixelsprung" (assets/scenes/pixelsprung, written by tools/jump_level.py) - open it in the editor to
+# change the level: blocks, enemies, the jump spring and crates are in the asset browser (folders "Jump and run",
+# "Physics objects", "Templates"). The screen rune "Hud" brings the menu of the project (tools/menu_rules.py).
+name "Pixelsprung"
+map "Pixelsprung"
+# Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
+mode "Pixelsprung"
+# (older versions of the engine brought systems a project named here: none). The goal is the volume "Ziel"
+# of the map (the rules: "Player enters a volume")
+features
+# Player area of a match: radius in m (the map is smaller: its size applies)
+area 250
+phase "Lauf" attack
+phase "Geschafft" won
+rune "GameMode"
+character "Character"
+camera "PixelKamera"
+screen "Hud"
+# Packages this project uses: the menu is made of building blocks of the built-in package "Standard" (runes
+# "@Standard/..."; tools/menu_rules.py). A package is no project: it lies beside the projects (folder "packages")
+use "Standard"

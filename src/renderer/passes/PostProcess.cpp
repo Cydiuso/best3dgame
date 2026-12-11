@@ -33,6 +33,7 @@ constexpr VkFormat kBloomFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 void PostProcess::init(const VulkanContext& ctx, const std::array<GradingLut, kGradingMoods>& luts) {
     VkDevice device = ctx.device();
     linearSampler_ = makeSampler(device, VK_FILTER_LINEAR);
+    nearestSampler_ = makeSampler(device, VK_FILTER_NEAREST);
     setLayout_ = makeImageSetLayout(device, kBindings);
     layout_ = createPipelineLayout(device, sizeof(PostConstants), setLayout_);
 
@@ -133,13 +134,15 @@ void PostProcess::destroy(VkDevice device) {
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
     vkDestroySampler(device, linearSampler_, nullptr);
+    vkDestroySampler(device, nearestSampler_, nullptr);
+    nearestSampler_ = VK_NULL_HANDLE;
     pool_ = VK_NULL_HANDLE;
     layout_ = VK_NULL_HANDLE;
     setLayout_ = VK_NULL_HANDLE;
     linearSampler_ = VK_NULL_HANDLE;
 }
 
-void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView hdrView) {
+void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView hdrView, bool nearest) {
     VkDevice device = ctx.device();
     extent_ = extent;
     VkExtent2D size = extent;
@@ -163,8 +166,8 @@ void PostProcess::createTargets(const VulkanContext& ctx, VkExtent2D extent, VkI
         for (uint32_t i = 0; i < kGradingMoods; ++i) writeImage(device, set, 2 + i, linearSampler_, luts_[i].view);
     };
     // Linear: at the same size every window pixel hits exactly the center of its scene pixel (like nearest), at a lower
-    // render resolution or a stretched editor image it is upscaled smoothly
-    fill(compositeSet_, linearSampler_, hdrView);
+    // render resolution or a stretched editor image it is upscaled smoothly - or with hard edges for a pixel look
+    fill(compositeSet_, nearest ? nearestSampler_ : linearSampler_, hdrView);
     fill(sourceSets_[0], linearSampler_, hdrView); // the 13 samples lie between the pixels
     for (int k = 0; k < kLevels; ++k) fill(sourceSets_[k + 1], linearSampler_, levels_[k].view());
 }

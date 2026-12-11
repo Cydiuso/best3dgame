@@ -1,0 +1,67 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# The rules of the game mode; project.txt names this rune, so every match of the project runs it
+rune 1
+# --- New match: it starts right away ---
+node 1 event.match_start 40 40
+node 2 enemy.reset_guards 300 40
+node 3 match.set_phase 560 40
+value 3 "phase" "Lauf"
+flow 1 "out" 2
+flow 2 "out" 3
+
+# --- Fallen off or defeated: back to the start, the power is gone ---
+node 4 event.player_fell 40 200
+node 5 player.to_start 300 200
+node 6 player.take_powers 560 200
+data 4 "player" 5 "player"
+data 4 "player" 6 "player"
+flow 4 "out" 5
+flow 5 "out" 6
+node 7 event.player_defeated 40 340
+node 8 player.to_start 300 340
+node 9 player.take_powers 560 340
+data 7 "player" 8 "player"
+data 7 "player" 9 "player"
+flow 7 "out" 8
+flow 8 "out" 9
+
+# --- Jump spring picked up: double jump until one falls off or is defeated ---
+node 10 event.picked_up 40 480
+node 11 player.give_power 300 480
+value 11 "power" 1
+value 11 "seconds" 0
+node 12 match.announce 560 480
+value 12 "text" "Sprungfeder! In der Luft noch einmal springen."
+data 10 "player" 11 "player"
+flow 10 "out" 11
+flow 11 "out" 12
+
+# --- Goal reached: message, celebrate briefly, then the run starts over for everyone ---
+node 13 event.volume_entered 40 640
+value 13 "volume" "Ziel"
+node 14 match.phase_is 40 760
+value 14 "is" "Lauf"
+node 15 match.phase 40 860
+node 16 flow.branch 300 640
+node 17 match.announce 560 640
+value 17 "text" "Geschafft! Gleich geht es von vorn los."
+node 18 match.set_phase 820 640
+value 18 "phase" "Geschafft"
+node 19 flow.start_timer 1080 640
+value 19 "name" "Neustart"
+value 19 "seconds" 6
+data 15 "phase" 14 "phase"
+data 14 "result" 16 "condition"
+flow 13 "out" 16
+flow 16 "true" 17
+flow 17 "out" 18
+flow 18 "out" 19
+node 20 event.timer 40 1000
+value 20 "name" "Neustart"
+node 21 enemy.reset_guards 300 1000
+node 22 player.all_to_start 560 1000
+node 23 match.set_phase 820 1000
+value 23 "phase" "Lauf"
+flow 20 "out" 21
+flow 21 "out" 22
+flow 22 "out" 23

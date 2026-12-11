@@ -251,7 +251,7 @@ set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
 # Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, "Runen",
-# "Rennen", "TicTacToe", German
+# "Rennen", "TicTacToe", "Pixelsprung" with its map, German
 set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
@@ -298,6 +298,14 @@ set(EMBED_FILES
   "projects/tictactoe/runes/Bildschirm.rune|tictactoe-screen.rune"
   "projects/tictactoe/runes/Brett.rune|tictactoe-brett.rune"
   "projects/tictactoe/runes/Menu.rune|tictactoe-menu.rune"
+  "projects/pixelsprung/project.txt|pixelsprung-project.txt"
+  "projects/pixelsprung/templates.txt|pixelsprung-templates.txt"
+  "projects/pixelsprung/runes/GameMode.rune|pixelsprung-gamemode.rune"
+  "projects/pixelsprung/runes/Character.rune|pixelsprung-character.rune"
+  "projects/pixelsprung/runes/PixelKamera.rune|pixelsprung-pixelkamera.rune"
+  "projects/pixelsprung/runes/Hud.rune|pixelsprung-hud.rune"
+  "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
+  "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
   "packages/standard/runes/Hud.rune|standard-hud.rune"
   "packages/standard/runes/Basics.rune|standard-basics.rune"

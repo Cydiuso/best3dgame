@@ -161,7 +161,8 @@ Where the details are (read the file of the topic before testing it):
   asset browser, project selection, panels, themes, options, playing from the editor).
 - [docs/testing/projects.md](docs/testing/projects.md) – projects: logic and template script steps, settings of a
   world, an empty project, items/recipes/gathering spots, structures, the look of enemies, guards, a map in the project.
-- [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Runen"
+- [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Pixelsprung"
+  (the same in pixel look), "Runen"
   (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a screen rune of buttons and circles, lists).
 - [docs/CONCEPT.md](docs/CONCEPT.md) – the concept of the defense.
 - [docs/TODO.md](docs/TODO.md) – open work towards a generic engine (what of a game still sits in the engine, how

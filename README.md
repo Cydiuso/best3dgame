@@ -376,7 +376,10 @@ pick up and a **Volumen** (volume) as the goal. What happens when falling off, p
 **Sprunglauf** shows everything in a finished level: under *Neue Welt* in the mode Verteidigung choose the project
 "Sprunglauf" (or `--match --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
-**C** changes it later.
+**C** changes it later. **Pixelsprung** is the same kind of game in **pixel look**: the camera of the project shows the
+world in large, sharp pixels like an old game (value "Pixel-Look" of a camera: window pixels per pixel of the picture),
+slimes patrol and wooden crates tumble when you run into them. Its level is a scene of the project – change it in the
+editor like any other (blocks, enemies, crates from "Gameplay", the jump spring).
 
 **Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
 more it turns –, Space is the handbrake and lets the car drift; let it go after a good half second of drifting and the

@@ -469,6 +469,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     bindings_.newFrame();
     padMenuKeys();
     updateBindCapture();
+    // The pixel look is the camera's (CameraStyle::pixels): menus and the choice of a figure are smooth
+    if (screen_ != Screen::Playing) renderer_.setPixelSize(1);
     switch (screen_) {
     case Screen::MainMenu:
         drawMainMenu();
@@ -509,6 +511,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                                    firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                    (float)viewWidth() / (float)std::max(1, viewHeight()));
         // The camera of the player (rune of the kind Camera; the logic may switch it during the match)
+        renderer_.setPixelSize(choosing_ || character_.isOpen() ? 1 : (int)std::lround(ownCamera().pixels));
         if (const CameraStyle& view = ownCamera(); choosing_) {
             camera = choiceCamera();
         } else if (view.view == CameraView::Side) {

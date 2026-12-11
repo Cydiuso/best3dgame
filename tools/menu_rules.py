@@ -591,6 +591,26 @@ def main():
           "# this one uses\n"
           "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
 
+    # --- Pixelsprung: hard-edged boxes like an old console game - a night-blue board with a thick lime frame in the
+    # middle, no transparency
+    cream, lime = "#FFF4D6", "#B8E05A"
+    board = [dict(x=0, y=0, width=492, height=452, anchor=5, color="#000000", opacity=1),
+             dict(x=0, y=0, width=484, height=444, anchor=5, color=lime, opacity=1),
+             dict(x=0, y=0, width=472, height=432, anchor=5, color="#1C1838", opacity=1)]
+    menu("pixelsprung", "a night-blue board with a thick lime frame in the middle, like an old console game", [
+        dict(title="Pause", title_color=lime, title_size=2.6, boxes=board,
+             rows=[("gap", 12), ("button", "Continue", CONTINUE), ("button", "Options", page(1)),
+                   ("button", "Connection", page(3)), ("button", "Leave", LEAVE), ("button", "Quit", QUIT)]),
+        *options_pages(dict(title_color=lime), lambda _: board, 0),
+        dict(title="Connection", title_color=lime, boxes=board, rows=connection_rows(cream, "#A8A0D8")),
+    ], title=title_pages("Pixelsprung", dict(title_color=lime), lambda _: board, "#A8A0D8", 0, 3.0),
+       colors=dict(text=cream, accent=lime, field="#110E24", border="#5A4E9A"), button="#3A3270", anchor=5,
+         ground="#0E0C1E", dim=0.55, size=(240, 36), gap=8, frame_color=4)
+    write("pixelsprung", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune \"Menu\", which\n"
+          "# this one uses\n"
+          "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
+
     # --- The package "Standard": the look of the engine (dark panel, gold), English with a German language file.
     # "Menu" = what a project gets that draws no menu
     light, soft, amber = "#F2EBDD", "#B5AA96", "#E8BE6A"

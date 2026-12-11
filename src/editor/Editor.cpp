@@ -1070,7 +1070,7 @@ void Editor::runScript(int frame) {
         closeProject();
         return;
     }
-    // new-project NAME [empty|defense|side|runes|race|tictactoe] (without: empty); open-project NAME
+    // new-project NAME [empty|defense|side|runes|race|tictactoe|pixel] (without: empty); open-project NAME
     if (cmd == "new-project" || cmd == "open-project") {
         std::string name, base;
         in >> name >> base;
@@ -1079,7 +1079,7 @@ void Editor::runScript(int frame) {
         } else {
             newProjectName_ = name;
             newProjectBase_ = base == "defense" ? 1 : base == "side" ? 2 : base == "runes" ? 3 : base == "race" ? 4
-                              : base == "tictactoe" ? 5 : 0;
+                              : base == "tictactoe" ? 5 : base == "pixel" ? 6 : 0;
             refreshProjects();
             createProject();
         }

@@ -237,7 +237,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view –
-               its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules).
+               its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules) and
+               "Pixelsprung" (assets/projects/pixelsprung: the same in pixel look, camera value "pixels").
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;
@@ -271,7 +272,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                the built-in sounds by file name; no music and no sounds of a project yet).
                Characters and cameras: runes of the kinds Character/Camera (RuneKind; file "rune 1 character" with
                lines "movement side", "figure choice", "speed", "jump", "rule KEY VALUE" / "rune 1 camera" with "view
-               third", "distance", "height", "lead", "fov"). Project::characterRune/cameraRune = the default (project.txt
+               third", "distance", "height", "lead", "fov", "pixels"). Project::characterRune/cameraRune = the default (project.txt
                "character PATH", "camera PATH"), Scene::character/camera that of a map; Project::playStyles builds the
                table of the match (PlayStyles: [0] = the default, then every rune of the kind). Older projects with
                "play side" become the runes "Character" and "SideCamera" when loading (migratePlayStyle).
@@ -1237,7 +1238,10 @@ When hosted the server runs in a second thread: server code must not share globa
   passes/PostProcess: bloom (mip chain, bloomdown/bloomup.frag, threshold 1.0) and the final post.frag into the sRGB
   swapchain image: shoulder from 0.72 (tonemap.glsl), color grading from three tables (ColorGrading: day, golden hour,
   night – mixed by the sun position, sliders per mood in ColorGrading.cpp kLooks), very light vignette, dithering;
-  the HUD comes afterwards and stays untouched. Model viewer: background cleared with alpha 0, stays raw.
+  the HUD comes afterwards and stays untouched. Pixel look (Renderer::setPixelSize, from CameraStyle::pixels of the
+  own camera; Game sets it per frame, 1 outside of play): the scene targets are window/N large, post.frag samples the
+  HDR image with a nearest sampler (PostProcess::nearestSampler_) and sharpening is off, so every pixel of the picture
+  is N x N window pixels; the HUD stays sharp. Changing it waits for the GPU and recreates the targets. Model viewer: background cleared with alpha 0, stays raw.
   passes/OutlineRenderer (editor: outline of the selection, FrameData::outline = OutlineData.h): the chosen objects are
   drawn once more from the camera into a depth image of their own with the depth-only pipelines of the shadow maps
   (Renderer::recordOutlineMask; trees TreePass::Outline, parts of the dynamic mesh, models), outline.frag colors the

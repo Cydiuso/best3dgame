@@ -36,7 +36,8 @@ public:
     void destroy(VkDevice device);
 
     // Images matching the window size; hdrView = the finished HDR image of the scene (Renderer)
-    void createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView hdrView);
+    // nearest: the window shows the scene image with hard pixel edges (a pixel look: Renderer::setPixelSize)
+    void createTargets(const VulkanContext& ctx, VkExtent2D extent, VkImageView hdrView, bool nearest = false);
     void destroyTargets(VkDevice device);
 
     // outputFormat: format of the swapchain image (final pass)
@@ -69,6 +70,7 @@ private:
     static Lut createLut(const VulkanContext& ctx, const GradingLut& lut);
 
     VkSampler             linearSampler_ = VK_NULL_HANDLE;
+    VkSampler             nearestSampler_ = VK_NULL_HANDLE; // (the composite of a pixel look)
     // 0 = source or HDR image, 1 = bloom, 2..4 = tables day, golden hour, night
     static constexpr uint32_t kBindings = 2 + kGradingMoods;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;

@@ -355,6 +355,9 @@ struct Project {
     // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the screen", a screen rune
     // with buttons and the mouse pointer, the board as a list variable of the rules
     static Project builtinTicTacToe();
+    // Sixth example "Pixelsprung" (assets/projects/pixelsprung + assets/scenes/pixelsprung): a jump and run whose
+    // camera draws the world in large pixels (CameraStyle::pixels), with loose crates as physics objects
+    static Project builtinPixelJump();
     // What a world without a project plays (an older world, a server or a test run without one): the valley from the
     // seed and nothing else - no rules, no items, no sides; menu and HUD those of the package "Standard"
     static Project bareValley();
@@ -424,6 +427,7 @@ inline constexpr std::string_view kSideProject = "Sprunglauf";
 inline constexpr std::string_view kRunesProject = "Runen";
 inline constexpr std::string_view kRaceProject = "Rennen";
 inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
+inline constexpr std::string_view kPixelProject = "Pixelsprung";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
 // The project of a world: the one it was created with; none ("": Project::bareValley) for a world of mode 0 (older
 // ones are of a time before projects or played the free play that was once built in)
@@ -435,7 +439,7 @@ inline std::string_view projectOfWorld(const WorldSettings& settings, std::strin
 // choice of a figure, names and crosshair
 inline constexpr std::string_view kStandardHud = "@Standard/Hud", kStandardBasics = "@Standard/Basics";
 inline constexpr std::string_view kBuiltinProjects[] = {kDefaultProject, kSideProject, kRunesProject, kRaceProject,
-                                                        kTicTacToeProject};
+                                                        kTicTacToeProject, kPixelProject};
 constexpr bool isBuiltinProject(std::string_view name) {
     for (std::string_view builtin : kBuiltinProjects)
         if (name == builtin) return true;

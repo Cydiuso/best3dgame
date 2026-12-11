@@ -522,7 +522,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .aspect = sceneAspect(),
         // the smaller computed, the more sharpening: 0.25 at 75 %, 0.4 at 50 % (by the created targets); never at 100 %
         // – there stretching is only the short transition while dragging an editor panel
-        .sharpen = sceneExtent_.width < area.extent.width && renderScale_ != 100
+        .sharpen = sceneExtent_.width < area.extent.width && renderScale_ != 100 && pixelSize_ == 1
                        ? 0.1f + 0.6f * (1.0f - (float)sceneExtent_.width / (float)area.extent.width)
                        : 0.0f,
     });

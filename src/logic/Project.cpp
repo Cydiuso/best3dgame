@@ -176,6 +176,28 @@ const unsigned char kTicTacToeScreen[] = {
 const unsigned char kTicTacToeCamera[] = {
 #include "tictactoe-brett.rune.inc"
 };
+// Sixth example (assets/projects/pixelsprung): a jump and run in pixel look with physics crates
+const unsigned char kPixelProject_[] = {
+#include "pixelsprung-project.txt.inc"
+};
+const unsigned char kPixelTemplates[] = {
+#include "pixelsprung-templates.txt.inc"
+};
+const unsigned char kPixelGameMode[] = {
+#include "pixelsprung-gamemode.rune.inc"
+};
+const unsigned char kPixelCharacter[] = {
+#include "pixelsprung-character.rune.inc"
+};
+const unsigned char kPixelCamera[] = { // runes/PixelKamera.rune: from the side, almost flat, 4 x 4 pixels per pixel
+#include "pixelsprung-pixelkamera.rune.inc"
+};
+const unsigned char kPixelHud[] = {
+#include "pixelsprung-hud.rune.inc"
+};
+const unsigned char kPixelMenu[] = {
+#include "pixelsprung-menu.rune.inc"
+};
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -280,7 +302,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
                 if (w[0] == key) return parseCharacterLine(w, rune.character) || true;
         }
         if (rune.kind == RuneKind::Camera) {
-            for (const char* key : {"view", "distance", "height", "lead", "fov"})
+            for (const char* key : {"view", "distance", "height", "lead", "fov", "pixels"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
         if (rune.kind == RuneKind::Screen && w[0] == "pointer") return parseScreenLine(w, rune.screen) || true;
@@ -871,6 +893,17 @@ Project Project::builtinTicTacToe() {
                         kTicTacToeProject);
 }
 
+Project Project::builtinPixelJump() {
+    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
+    return parseExample(text(kPixelProject_, sizeof(kPixelProject_)), text(kPixelTemplates, sizeof(kPixelTemplates)),
+                        {{kExampleRune, text(kPixelGameMode, sizeof(kPixelGameMode))},
+                         {"Character", text(kPixelCharacter, sizeof(kPixelCharacter))},
+                         {"PixelKamera", text(kPixelCamera, sizeof(kPixelCamera))},
+                         {"Hud", text(kPixelHud, sizeof(kPixelHud))},
+                         {"Menu", text(kPixelMenu, sizeof(kPixelMenu))}},
+                        kPixelProject);
+}
+
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
 // connection: what a project gets that draws none), "Hud" and "Basics" (they show the parts of the built-in HUD: all
 // of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
@@ -945,6 +978,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kTicTacToeProject) {
         note = "Project \"TicTacToe\" (built-in)";
         return builtinTicTacToe();
+    } else if (name == kPixelProject) {
+        note = "Project \"Pixelsprung\" (built-in)";
+        return builtinPixelJump();
     } else if (name == kDefaultProject) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();

@@ -34,6 +34,11 @@ const unsigned char kBuiltinRaceMap[] = {
 #include "rennen-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinRaceMapName = "Rennen";
+// The map of the example project "Pixelsprung" (assets/scenes/pixelsprung, tools/jump_level.py)
+const unsigned char kBuiltinPixelMap[] = {
+#include "pixelsprung-scene.txt.inc"
+};
+constexpr std::string_view kBuiltinPixelMapName = "Pixelsprung";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
@@ -1065,7 +1070,7 @@ std::vector<std::string> listScenes(std::string_view project) {
     std::vector<std::string> names;
     if (!project.empty()) addScenesIn(scenesDirOf(project), names);
     addScenesIn(scenesDir(), names);
-    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName}) // built-in examples
+    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName, kBuiltinPixelMapName})
         if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
     std::sort(names.begin(), names.end());
     return names;
@@ -1097,6 +1102,7 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
     if (name == kBuiltinSideLevelName) return Scene::parse({(const char*)kBuiltinSideLevel, sizeof(kBuiltinSideLevel) - 1}, {}, error);
     if (name == kBuiltinRunesMapName) return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
     if (name == kBuiltinRaceMapName) return Scene::parse({(const char*)kBuiltinRaceMap, sizeof(kBuiltinRaceMap) - 1}, {}, error);
+    if (name == kBuiltinPixelMapName) return Scene::parse({(const char*)kBuiltinPixelMap, sizeof(kBuiltinPixelMap) - 1}, {}, error);
     // Named without its project: the first project folder that has a scene of this name (also one whose project
     // itself was never saved – the editor saves the scene of a built-in example there)
     std::vector<fs::path> folders;

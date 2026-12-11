@@ -294,6 +294,10 @@ int Renderer::effectiveRenderScale() const { return (int)std::lround(renderScale
 
 VkExtent2D Renderer::sceneTargetSize() const {
     const VkExtent2D area = sceneArea().extent;
+    if (pixelSize_ > 1) { // pixel look: whole pixels of the window per scene pixel (the edge rounded)
+        auto pixels = [&](uint32_t n) { return std::max(1u, (n + (uint32_t)pixelSize_ / 2) / (uint32_t)pixelSize_); };
+        return {pixels(area.width), pixels(area.height)};
+    }
     const float f = renderScaleFactor();
     if (f >= 1.0f) return area;
     // rounded; at least one pixel (tiny editor panels)
@@ -313,6 +317,20 @@ void Renderer::setRenderScale(int percent) {
     const VkExtent2D size = sceneTargetSize();
     logInfo("Render resolution: {}{} % ({} x {})", renderScale_ == kAutoRenderScale ? "automatic, " : "",
             effectiveRenderScale(), size.width, size.height);
+}
+
+void Renderer::setPixelSize(int size) {
+    size = std::clamp(size, 1, kMaxPixelSize);
+    if (size == pixelSize_) return;
+    pixelSize_ = size;
+    if (!swapchainDirty_ && sceneReady_) {
+        VK_CHECK(vkDeviceWaitIdle(ctx_.device()));
+        destroyTargets();
+        createTargets();
+    }
+    const VkExtent2D target = sceneTargetSize();
+    logInfo("Pixel look: {} ({} x {})", size > 1 ? std::format("{} window pixels per pixel", size) : "off", target.width,
+            target.height);
 }
 
 float Renderer::sceneAspect() const {
@@ -342,7 +360,7 @@ void Renderer::createTargets() {
     sceneCopy_.setPlanar(ctx_.device(), planar_.color().view());
     createCloudTargets();
     ao_.createTargets(ctx_, extent, sceneCopy_.depth().view(), sceneCopy_.color().view());
-    post_.createTargets(ctx_, extent, hdr_.view());
+    post_.createTargets(ctx_, extent, hdr_.view(), pixelSize_ > 1);
     outline_.createTarget(ctx_, depthFormat_, extent);
 }
 

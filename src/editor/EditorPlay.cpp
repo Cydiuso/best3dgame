@@ -73,6 +73,7 @@ void Editor::stopPlayInEditor() {
     window_->input().setOrigin(0, 0);
     game_->end();
     game_.reset();
+    renderer_.setPixelSize(1); // (the camera of the match may have had a pixel look: the editor's view is smooth)
     LogicWatch::end(); // (what was noted stays on the canvases until the graph is edited or the next match)
     Project::setInMemory(std::nullopt);
     setSceneInMemory(std::nullopt);
