@@ -510,6 +510,7 @@ private:
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
     // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
+    std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
     std::vector<Recipe>    recipes_;
     std::vector<GatherDef> gatherDefs_;
     // Templates of the structures of the match (rules/Structure.h; index = number of the template, from the content of

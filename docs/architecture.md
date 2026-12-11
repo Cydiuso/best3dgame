@@ -478,8 +478,12 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
                server decides), Equipment (items: ItemDef, ItemCatalog – the items of the project or the standard ones –,
                inventory, the pouch of the resources), Faction (factions, camps; keys grove/iron/ember),
-               Race (human/elf/orc/mossling: values and eye height in RaceDef, look in PlayerModel.cpp, stored in the
-               save state by key; at most 4, 2 bits in the network),
+               Race (the four built-in figure looks human/elf/orc/mossling with their eye height, look in
+               PlayerModel.cpp, stored in the save state by key; at most 4, 2 bits in the network. What a race can
+               do – speed, jump, stamina, chopping, wood – is a RaceCatalog of the project: templates of the base type
+               "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
+               none = neutral values; offeredRace: the server gives a player whose figure the project does not
+               offer its first race),
                NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself

@@ -90,7 +90,8 @@ void Server::queueConsoleLine(std::string line) {
 bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
 
 int Server::run() {
-    useItems(items_); // (the thread the server runs on computes with the items of its project)
+    useItems(items_); // (the thread the server runs on computes with the items and races of its project)
+    useRaces(races_);
     std::string error;
     if (!open(error)) {
         logInfo("ERROR: {}", plainText(error));
@@ -276,7 +277,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.inventoryDirty = true;
     c.key = msg.playerKey;
     // The race belongs to the save state: whoever has been here before stays what they were
-    c.race = record ? record->race : msg.race;
+    c.race = offeredRace(record ? record->race : msg.race); // (a race the project does not have: its first one)
     c.faction = faction;
     c.life.health = maxHealth(c.inventory.equipment());
     c.returning = record.has_value();

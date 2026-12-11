@@ -113,8 +113,11 @@ Left:
      should say them).
    - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
      them (a race without felling) is not said anywhere.
-   - **The main menu still has the character page** with race and faction (MenuPage::Character), and the model
-     viewer shows figures without equipment now (there are no items without a project) - see 4.
+   - **The main menu still has the character page** with figure and faction (MenuPage::Character), and the model
+     viewer shows figures without equipment now (there are no items without a project) - see 4. Races are the
+     project's (done 2026-12-11: templates of the base type "race", rules/Race.h); the menu chooses only one of the
+     four built-in figures, and a project cannot show its races before a world is entered (its title screen has no
+     node for the race, the template tab of the editor no picture of the figure).
    - Tests in docs/testing that equipped the items of free play alone (--equip 28 for a torch, --chop) need a world
      of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
@@ -137,8 +140,9 @@ Left:
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
-   menu page "Character" of the engine's launcher still offers race and faction for every project ("Faction
-   (projects with sides)") - a project should be able to say which races its figures may be.
+   menu page "Character" of the engine's launcher still offers a figure and a faction for every project ("Faction
+   (projects with sides)"). Which races there are a project says (templates "race"); factions are still the three
+   of the engine (rules/Faction.h: names, colors, camps of the valley) - they should become templates the same way.
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /

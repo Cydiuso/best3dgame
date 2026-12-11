@@ -613,6 +613,24 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
+        // A race the players may choose (rules/Race.h): one of the four built-in figure looks with the values of this
+        // project. A project without races: every figure computes with the neutral values
+        {"race", trKey("Race"),
+         {
+             {"look", trKey("Look"), 0, 0, 3, "",
+              trKey("The built-in figure this race plays with (also its eye height); one race per look"),
+              PropertyKind::Choice, false,
+              {{"human", trKey("Human")}, {"elf", trKey("Elf")}, {"orc", trKey("Orc")}, {"mossling", trKey("Mossling")}}},
+             {"speed", trKey("Speed"), 1, 0.5, 2, "", trKey("Factor on walking and sprinting speed")},
+             {"jump", trKey("Jump"), 1, 0.5, 2, "", trKey("Factor on the take-off speed (the height grows with its square)")},
+             {"stamina_regen", trKey("Stamina back"), 2, 0, 20, "",
+              trKey("Stamina regenerated per tick (60 a second) in tenths of a point; 2 = normal")},
+             {"chop_power", trKey("Chopping"), 2, 0, 20, "",
+              trKey("Chop points per blow of an axe; 2 = normal, 3 fells a tree with about two thirds of the blows")},
+             {"bonus_wood", trKey("Extra wood"), 0, 0, 20, "", trKey("Additional wood per felled tree")},
+             {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
+              PropertyKind::Text},
+         }},
         // A thing with health that stands in the match (rules/Structure.h): the rules place it, enemies can be sent
         // to attack it
         {"structure", trKey("Structure"),
@@ -1551,6 +1569,27 @@ std::vector<std::pair<std::string, int>> Project::itemNamesOf(std::span<const As
     for (const AssetTemplate& t : templates)
         if (t.base == "item") items.emplace_back(t.name, (int)items.size() + 1);
     return items;
+}
+
+std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetTemplate> templates) {
+    auto catalog = std::make_shared<RaceCatalog>();
+    for (int i = 0; i < kRaceCount; ++i) catalog->races[(size_t)i] = raceLook((Race)i);
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "race") continue;
+        const size_t look = (size_t)std::clamp((int)t.value("look"), 0, kRaceCount - 1);
+        if (catalog->offered[look]) continue; // (one race per look: the first template counts)
+        catalog->offered[look] = true;
+        RaceDef& def = catalog->races[look];
+        def.name = t.name;
+        def.advantage = t.text("description");
+        def.translated = false; // (data of the project)
+        def.moveSpeed = std::clamp((float)t.value("speed", 1), 0.5f, 2.0f);
+        def.jumpSpeed = std::clamp((float)t.value("jump", 1), 0.5f, 2.0f);
+        def.staminaRegen = std::clamp((int)t.value("stamina_regen", 2), 0, 20);
+        def.chopPower = std::clamp((int)t.value("chop_power", kChopPowerNormal), 0, 20);
+        def.bonusWood = std::clamp((int)t.value("bonus_wood", 0), 0, 20);
+    }
+    return catalog->any() ? catalog : nullptr;
 }
 
 std::shared_ptr<const ItemCatalog> Project::itemCatalogOf(std::span<const AssetTemplate> templates) {

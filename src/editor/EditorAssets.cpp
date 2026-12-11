@@ -465,6 +465,7 @@ bool Editor::deleteTemplate(const std::string& name) {
 std::string Editor::templateKindName(std::string_view base) {
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
+           : base == "race"    ? tr("Race template")
                                : tr("Enemy template");
 }
 
@@ -473,7 +474,9 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
         name = base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
-               : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n) : trf("Enemy {}", n);
+               : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
+               : base == "race"    ? trf("Race {}", n)
+                                   : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base)});
     project_.templates.back().fillDefaults();
     project_.templates.back().folder = folder;
@@ -947,6 +950,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Item template"), .run = [this] { newTemplate(assetFolder_, "item"); }});
     items.push_back({.label = tr("Recipe template"), .run = [this] { newTemplate(assetFolder_, "recipe"); }});
     items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
+    items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1275,6 +1279,8 @@ void Editor::drawAssets() {
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "gather") {
                 iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->base == "race") { // (the figure of a race: the icon of the start of players)
+                iconCentered(kindIcon(AssetKind::Spawn), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && (tmpl->base == "item" || tmpl->base == "recipe")) {
                 // An item: its icon as in the bag; a recipe: that of what it makes
                 const AssetTemplate* item = tmpl;

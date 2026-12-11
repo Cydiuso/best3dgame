@@ -13,6 +13,7 @@
 #include "rules/Match.h"
 #include "rules/Resources.h"
 #include "rules/PlayStyle.h"
+#include "rules/Race.h"
 #include "rules/SideScroller.h"
 
 // Project: what is developed in the editor without C++ – templates (assets with properties), the phases of the game
@@ -386,6 +387,8 @@ struct Project {
     // ... and as the catalog a match computes with (rules/Equipment.h useItems)
     static std::shared_ptr<const ItemCatalog> itemCatalogOf(std::span<const AssetTemplate> templates);
     static ItemDef itemDefOf(const AssetTemplate& item); // (without its number and place in the pouch)
+    // Its races: templates of the base type "race", one per figure look (rules/Race.h useRaces; none: nullptr)
+    static std::shared_ptr<const RaceCatalog> raceCatalogOf(std::span<const AssetTemplate> templates);
     // The template an item is (the editor: a new item like one of the standard items; older projects)
     static AssetTemplate itemTemplate(const ItemDef& item, std::string_view name);
     // The recipes: its templates of the base type "recipe", in their order (the number of a recipe in the network)

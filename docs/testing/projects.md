@@ -127,6 +127,13 @@ world without a project (without --match) has no items at all. What a new player
 wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
 defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
 resources in the pouch.
+Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four): each names one of the four figures
+(`look human|elf|orc|mossling`) and its `speed`, `jump`, `stamina_regen`, `chop_power`, `bonus_wood`, `description`.
+The figure a test run plays is `race=KEY` in its settings.txt (or `--race KEY`); the server's line "NAME (...) joined
+... - RACE, new in this world" names the race (the template's name in a project with races, otherwise the figure),
+API `players` its figure ("race":"orc"). Test: a project whose only race is an orc with `speed 1.5`, a client with
+`race=elf` - the server makes it that orc, and `--bot --realtime` reports a prediction correction of 0 m (client and
+server compute with the same speed).
 Model files: a gathering spot and an item can name a .glb of the project (`property Fels model golem.glb`, `property
 Steinaxt model golem.glb; property Steinaxt size 0.3`): the spot is drawn with it in its size (smaller while mined;
 what blocks stays what its look says), the item with it in the hand of every figure (+y along the handle, -z where

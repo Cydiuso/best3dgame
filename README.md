@@ -142,14 +142,27 @@ them; if a file is missing, the game generates the material itself.
 
 ### Races
 
-Under **Charakter** in the main menu you choose the race by clicking its card:
+Under **Charakter** in the main menu you choose the figure by clicking its card. The engine has four:
 
-| Race     | Look                                                         | Advantage                                       |
-|----------|--------------------------------------------------------------|-------------------------------------------------|
-| Human (Mensch) | the familiar figure                                    | +1 wood per felled tree                         |
-| Elf      | slim, somewhat taller, long pointed ears, long hair          | 10 % faster, jumps higher                       |
-| Orc      | broad, slightly bent, green skin, tusks, mohawk              | stronger blows: trees fall after ⅔ of the blows |
-| Mossling (Moosling) | small (~1.15 m), large head, bark skin, hood of moss with twigs | stamina comes back 1.5 times as fast |
+| Figure   | Look                                                                       |
+|----------|----------------------------------------------------------------------------|
+| Human (Mensch) | the familiar figure                                                  |
+| Elf      | slim, somewhat taller, long pointed ears, long hair                        |
+| Orc      | broad, slightly bent, green skin, tusks, mohawk                            |
+| Mossling (Moosling) | small (~1.15 m), large head, bark skin, hood of moss with twigs |
+
+What a race can do is said by the project of a world: its templates of the base type **race** (editor: "+ Race")
+each name the figure they apply to, their name, a description and their values – speed, jump, stamina coming back,
+chopping and extra wood per tree. A project without race templates has no races: every figure computes with the
+same values. A project with races only has those: whoever chose a figure it does not offer plays its first race.
+The example **Verteidigung** has four, one per figure:
+
+| Race (template) | Advantage                                       |
+|-----------------|-------------------------------------------------|
+| Mensch          | +1 wood per felled tree                         |
+| Elf             | 10 % faster, jumps higher                       |
+| Ork             | stronger blows: trees fall after ⅔ of the blows |
+| Moosling        | stamina comes back 1.5 times as fast            |
 
 The race is stored in the save state when **entering a world for the first time** (alone as on a server) and stays
 fixed there – whoever has been in a world before keeps their race, even if another one is set in the menu by now.

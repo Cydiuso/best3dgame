@@ -251,12 +251,11 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     }
 
     // At the bottom: which character you would currently be playing
-    const RaceDef& race = raceDef(race_);
     const float lh = Overlay::lineHeight(s);
     const float footY = H - pad - 2 * lh - 4 * s;
     if (footY > y + 16 * s) {
         o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", tr(race.name), tr(factionDef(faction_).name)), w, s),
+        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", raceName(race_), tr(factionDef(faction_).name)), w, s),
                UiColor::kTextDim, s);
     }
 
@@ -374,7 +373,7 @@ void Game::drawViewer() {
 
     switch (v.subject) {
     case ModelViewer::Subject::Figure: {
-        if (int d = ui_.choice(tr("Race"), tr(raceDef(v.race).name), x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
+        if (int d = ui_.choice(tr("Race"), raceName(v.race), x, cy, w, bh)) v.race = raceFromIndex(wrap((int)v.race, d, kRaceCount));
         cy += row;
         if (int d = ui_.choice(tr("Animation"), tr(ModelViewer::animationName(v.animation)), x, cy, w, bh))
             v.animation = (ModelViewer::Animation)wrap((int)v.animation, d, ModelViewer::kAnimationCount);
@@ -536,7 +535,7 @@ void Game::drawCharacterPage(const MenuArea& a) {
         const float top = cy + (float)i * (cardH + 6 * s);
         if (i < kRaceCount) {
             const Race race = raceFromIndex(i);
-            if (drawCard(raceX, top, race == race_, tr(raceDef(race).name), tr(raceDef(race).advantage), 0)) chooseRace(race);
+            if (drawCard(raceX, top, race == race_, raceName(race), raceAdvantage(race), 0)) chooseRace(race);
         }
         if (i < kFactionCount) {
             const Faction faction = factionFromIndex(i);
@@ -546,9 +545,9 @@ void Game::drawCharacterPage(const MenuArea& a) {
     }
     cy += (float)rows * (cardH + 6 * s) + 10 * s;
     // The hint below the cards - left out where it would run over the panel (large interface: the cards matter more)
-    const std::string_view hint = tr("The race belongs to the save state of a world. The faction only counts in "
-                                     "projects with sides: whoever belongs to the same one cannot harm you, after "
-                                     "dying you start in its camp.");
+    const std::string_view hint = tr("The race belongs to the save state of a world; what it can do, its project "
+                                     "says. The faction only counts in projects with sides: whoever belongs to the "
+                                     "same one cannot harm you, after dying you start in its camp.");
     const float lines = std::ceil(Overlay::textWidth(hint, s) / w) + 1; // one in reserve: words wrap early
     if (cy + lines * lh * 1.3f <= a.y + a.h - m) wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
 }
@@ -1514,7 +1513,7 @@ void Game::drawDebugPanel() {
 void Game::drawCharacterScreen() {
     const float s = uiScale();
     // Race, the faction where the project has sides (Project::factions), and where one plays
-    std::string who = tr(raceDef(player_.race()).name);
+    std::string who = raceName(player_.race());
     if (worldSettings_.factions) who = std::format("{} · {}", who, tr(factionDef(ownFaction()).name));
     CharacterScreen::Info info{
         .name = nameInput_,
@@ -2429,7 +2428,7 @@ void Game::drawPlayerList() {
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
         overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + tr("  (you)") : p.npc ? p.name + tr("  (NPC)") : p.name,
                       p.npc ? UiColor::kTextDim : UiColor::kText, s);
-        const std::string race = std::format("{} · {}", tr(factionDef(p.faction).name), tr(raceDef(p.race).name));
+        const std::string race = std::format("{} · {}", tr(factionDef(p.faction).name), raceName(p.race));
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }

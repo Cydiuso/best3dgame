@@ -404,6 +404,7 @@ private:
     // catalog this server computes with (rules/Equipment.h useItems: set while loading and at the start of run, for
     // the thread the server runs on) –, its recipes and its kinds of gathering spots (index = number of the template)
     std::shared_ptr<const ItemCatalog> items_;
+    std::shared_ptr<const RaceCatalog> races_; // its races (rules/Race.h useRaces; none: nullptr), like items_
     std::vector<Recipe>     recipes_;
     std::vector<GatherDef>  gatherDefs_;
     // --- Structures (ServerStructures.cpp; rules/Structure.h): what the rules, the map and the players place ---

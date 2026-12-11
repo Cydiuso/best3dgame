@@ -1481,8 +1481,10 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
-    items_.reset(); // a world without a project: no items, no recipes, no gathering spots
+    items_.reset(); // a world without a project: no items, no races, no recipes, no gathering spots
     useItems(nullptr);
+    races_.reset();
+    useRaces(nullptr);
     recipes_.clear();
     gatherDefs_.clear();
     playStyles_ = {}; // characters and cameras only come with the content of a server
@@ -1773,8 +1775,10 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 void Game::leaveSession(std::string message, bool isError) {
     saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
-    items_.reset(); // (menus and the bare valley: no items)
+    items_.reset(); // (menus and the bare valley: no items, no races)
     useItems(nullptr);
+    races_.reset();
+    useRaces(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
     if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld);
@@ -1838,6 +1842,8 @@ void Game::updateNetwork(double now) {
             // and a server without content have none: an empty project gets nothing of another one)
             items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
+            races_ = Project::raceCatalogOf(templates);
+            useRaces(races_);
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
@@ -1929,14 +1935,13 @@ void Game::updateNetwork(double now) {
                 window_.setTitle(tr("best3dgame  —  online").c_str());
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
-            const RaceDef& race = raceDef(welcome->race);
             if (!welcome->world.factions) { // (what the match is about comes with the first MatchMsg)
             } else if (!welcome->returning)
-                notify(trf("New in this world as {} ({}) – the server saves your state.", tr(race.name),
-                           tr(race.advantage)));
+                notify(trf("New in this world as {} ({}) – the server saves your state.", raceName(welcome->race),
+                           raceAdvantage(welcome->race)));
             else if (welcome->race != race_)
                 notify(trf("Welcome back! In this world your race is {} – the race belongs to the save state.",
-                           tr(race.name)),
+                           raceName(welcome->race)),
                        UiColor::kAccent);
             else
                 notify(tr("Welcome back! Your save state was loaded."));

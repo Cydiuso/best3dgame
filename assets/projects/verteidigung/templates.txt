@@ -18,6 +18,24 @@ property "body_color" #4A3626
 property "growth_color" #4E6A2A
 property "eye_color" #F2B83E
 property "Gold" 2
+# The races the players choose from (main menu, rules/Race.h): one per built-in figure, each with a small advantage
+template "Mensch" race
+property "look" human
+property "bonus_wood" 1
+property "description" "+1 Holz je Baum"
+template "Elf" race
+property "look" elf
+property "speed" 1.1
+property "jump" 1.1
+property "description" "schneller, springt höher"
+template "Ork" race
+property "look" orc
+property "chop_power" 3
+property "description" "fällt Bäume mit weniger Hieben"
+template "Moosling" race
+property "look" mossling
+property "stamina_regen" 3
+property "description" "erholt Ausdauer schneller"
 # The nexus: a structure - a thing with health the rules place (rune GameMode: "Nexus aufstellen") and the enemies of a
 # wave get the order to attack. Without a model of its own it is the crystal above a stone base
 template "Nexus" structure

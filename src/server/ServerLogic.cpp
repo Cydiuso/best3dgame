@@ -143,6 +143,8 @@ void Server::loadProject() {
     // Items, recipes and gathering spots of the project (a project without such templates has none)
     items_ = Project::itemCatalogOf(project_.templates);
     useItems(items_);
+    races_ = Project::raceCatalogOf(project_.templates);
+    useRaces(races_);
     recipes_ = Project::recipesOf(project_.templates);
     gatherDefs_ = Project::gatherDefsOf(project_.templates);
     serverLog("Game mode \"{}\": {} phases, {} runes, {} templates ({} items, {} recipes, {} kinds of gathering spots)",
