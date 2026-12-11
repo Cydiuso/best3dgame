@@ -127,8 +127,9 @@ Left:
    no node that hands their lines to a rune.
 3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
    hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing:
-   players/places/vectors as pins (a variable is a number, a truth or a text), lists, and values an exit gives its
-   flow (the index of a row that was clicked: today the block sets an output variable before it runs the exit).
+   players/places/vectors as pins (a variable is a number, a truth or a text) and lists (a pin carries one value:
+   a list variable marked as a pin hands over its first entry only). Done (2026-12-11): an exit gives its flow the
+   outputs of the block as they are then (the block sets the row that was clicked, then runs the exit).
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
    leaves out now (see 2), and a project without items has no bag. Still the engine's look: drawDeathScreen,
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +

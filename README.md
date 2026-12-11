@@ -416,7 +416,8 @@ ausführen*): the pins of the node are the variables that rune marks as *Eingang
 number, a truth or a text – a text, a color, an image), and its flows *Diese Rune wird ausgeführt* run. A building
 block can also hand a flow back: every name of its nodes *Ausgang ausführen* becomes a flow pin of the node that runs
 it, and what you connect there runs when the block reaches that exit (a button says *when* it is clicked, you say
-*what* happens). **Packages**
+*what* happens). While that flow runs, the output pins of the node have the values the block has at that moment (a
+list that says which row was clicked sets its output first, then runs the exit). **Packages**
 are collections of such runes for several projects (project page, section *Pakete*: tick the ones the project uses;
 their runes appear as `@NAME/PATH` and can be opened there; *Zu meiner machen* copies one into the project to change
 it, *Aus diesen Runen ein Paket machen* turns a folder of your runes into a package of your own). A

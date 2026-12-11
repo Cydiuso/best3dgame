@@ -358,7 +358,18 @@ private:
                 emit(LogicOp::Move, kept.back(), {reg});
                 const int target = e + 1 < next.size() ? next[e + 1] : -1;
                 if (target < 0) emit(LogicOp::Move, reg, {constant(0)});
-                else emitTo(LogicOp::Address, {}, target, reg);
+                else if (info.out.empty()) emitTo(LogicOp::Address, {}, target, reg);
+                else { // the exit gives its flow the outputs as they are then (the row that was clicked): a few
+                       // instructions out of the way copy them into the pins, then jump on to what is connected
+                    emit(LogicOp::Jump, 0, {0});
+                    const size_t over = p_.code.size() - 1; // (operand of that jump: filled in below)
+                    const uint32_t copy = (uint32_t)p_.code.size();
+                    for (size_t i = 0; i < info.out.size(); ++i)
+                        if (const LogicProgram::Variable* var = pinVariable(info.out[i])) emit(LogicOp::Move, info.outReg[i], {var->reg});
+                    emitTo(LogicOp::Jump, {}, target);
+                    p_.code[over] = (uint32_t)p_.code.size();
+                    emit(LogicOp::Address, reg, {copy});
+                }
             }
             for (size_t i = 0; i < infos_.size(); ++i) {
                 const Info& other = infos_[i];

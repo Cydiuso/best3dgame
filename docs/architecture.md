@@ -191,7 +191,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                does is the flow at the pin "Clicked" of "Entry". The compiler keeps a register per exit with the
                address of what is connected (LogicOp::Address before the entries are called, the value before
                is put back afterwards, so the flow at an exit may run the same rune again) and the exit calls
-               it (LogicOp::CallAt; nothing connected = address 0, which returns). Both become
+               it (LogicOp::CallAt; nothing connected = address 0, which returns). If the node has outputs,
+               the address is that of a few instructions out of the way that first copy the outputs of the block
+               into its pins and then jump on: the flow at an exit reads what the block says at that moment (the
+               row that was clicked), not what it said the last time it ended. Both become
                one program: Project::graphOf merges the graphs (LogicGraph::merge: node numbers of the parts
                behind its own), names the entries after their rune and makes the pins of a rune its own
                variables "RUNE:NAME" (LogicVariable::owner - two building blocks may both have an input "x");

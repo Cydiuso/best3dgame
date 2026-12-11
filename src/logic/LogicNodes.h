@@ -81,7 +81,8 @@ enum class NodeKind : uint8_t {
                     // are put together: Project::graphOf)
     RunExit,        // in the rune that is run: runs what its caller connected at the flow pin with this name (the
                     // name is the fixed value of the node, LogicNode::param = its own path as for RunEntry), then
-                    // continues. Every name is a flow output of "Run a rune" (LogicGraph::execOutputs)
+                    // continues. Every name is a flow output of "Run a rune" (LogicGraph::execOutputs); while it
+                    // runs, the outputs of that node have the values the rune has then
 };
 // The node works on a variable of the graph (LogicNode::param names it)
 constexpr bool nodeUsesVariable(NodeKind kind) {
