@@ -567,6 +567,7 @@ private:
     // leaving a match leads back to it. Without a world of the project (bareTitle) nothing of a world is shown
     // behind it and the valley of the engine's menu is never loaded
     ScreenGraph               titleGraph_;
+    ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
     std::string               titleProject_;
     bool                      title_ = false, titleWorld_ = true;
     bool bareTitle() const { return title_ && !titleWorld_; }

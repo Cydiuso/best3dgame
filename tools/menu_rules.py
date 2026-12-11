@@ -437,6 +437,25 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics
                 ("graphics",), ("gap", 8), ("button", back_word, page(first))], **title_look)]
 
 
+def title_pages(name, look, boxes, faint, extras=0, size=None,
+                texts=("Join a game", "Options", "Graphics", "Controls", "Back")):
+    """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
+    play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
+    ground of page i (0 the first, 1 joining, 2 and 3 the options)."""
+    join_word, options, graphics, controls, back_word = texts
+    first = dict(look, title=name, boxes=boxes(0), rows=[
+        ("gap", 14), ("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN),
+        ("button", join_word, page(1)), ("button", options, page(2)), ("button", "Quit the game", QUIT)])
+    if size:
+        first["title_size"] = size
+    return [first,
+            dict(look, title=join_word, boxes=boxes(1), rows=[
+                ("text", "The address your friend sees under \"Connection\"", faint, 1), ("gap", 10),
+                ("field", "address", "Address"), ("gap", 4),
+                ("button", "Connect", join("address")), ("button", back_word, page(0))]),
+            *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2)]
+
+
 def connection_rows(color, dim, back=0, back_word="Back"):
     return [("connection", color, dim), ("gap", 8), ("button", back_word, page(back))]
 
@@ -480,7 +499,9 @@ def main():
         *options_pages(dict(title_size=2.2), lambda _: grid(492), 0, 1,
                        ("OPTIONS", "GRAPHICS", "Controls", "Back")),
         dict(title="CONNECTION", title_size=2.2, boxes=grid(492), rows=connection_rows(chalk, grey)),
-    ], colors=dict(text=chalk, accent="#E0564A", field="#101216", border="#4A4E58"), button="#2A2E36", anchor=4,
+    ], title=title_pages("RENNEN", dict(title_size=2.2), lambda i: grid(492 if i else 322), grey, 1, 2.8,
+                         ("JOIN A GAME", "OPTIONS", "GRAPHICS", "Controls", "Back")),
+       colors=dict(text=chalk, accent="#E0564A", field="#101216", border="#4A4E58"), button="#2A2E36", anchor=4,
          at=(36, 0), ground="#000000", dim=0.4, size=(250, 40), gap=10, frame_color=1)
 
     # --- Verteidigung: a dark wooden board in the middle, the title in gold
@@ -497,7 +518,9 @@ def main():
             ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
         dict(title="Connection", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
-    ], colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
+    ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 380), board(480, 300),
+                         board(480, 520), board(480, 480)][i], dim, 2, 2.4),
+       colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
 
     # --- Runen: a strip at the right edge
@@ -514,7 +537,8 @@ def main():
             ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color="#D8C8F2"), lambda _: strip(500), 0, 2),
         dict(title="Connection", title_color="#D8C8F2", boxes=strip(500), rows=connection_rows(violet, pale)),
-    ], colors=dict(text=violet, accent="#B090F0", field="#140F22", border="#4A3A6C"), button="#33284C", anchor=6,
+    ], title=title_pages("Runen", dict(title_color="#D8C8F2"), lambda i: strip(500 if i else 300), pale, 2),
+       colors=dict(text=violet, accent="#B090F0", field="#140F22", border="#4A3A6C"), button="#33284C", anchor=6,
          at=(40, 0), ground="#120E1C", dim=0.5, size=(220, 34), gap=8, frame_color=5)
 
     # ... and its screen rune: a box at the top right with what the rules count, the health as a wide bar
@@ -546,7 +570,8 @@ def main():
                    ("button", "Connection", page(3)), ("button", "Leave", LEAVE), ("button", "Quit", QUIT)]),
         *options_pages(dict(title_color="#F2C84A"), lambda _: blue, 0),
         dict(title="Connection", title_color="#F2C84A", boxes=blue, rows=connection_rows(white, sky)),
-    ], colors=dict(text=white, accent="#F2C84A", field="#0A1E32", border="#3C6E9C"), button="#2C5E8A", anchor=5,
+    ], title=title_pages("Sprunglauf", dict(title_color="#F2C84A"), lambda _: blue, sky, 0, 2.6),
+       colors=dict(text=white, accent="#F2C84A", field="#0A1E32", border="#3C6E9C"), button="#2C5E8A", anchor=5,
          ground="#0C1C30", dim=0.5, size=(240, 36), gap=8, frame_color=4)
     write("sprunglauf", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           "# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune \"Menu\", which\n"
@@ -605,7 +630,7 @@ def main():
               "Address": "Adresse", "Connect": "Verbinden",
               "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",
               # (titles in capitals, as the race writes them)
-              "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG",
+              "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG", "JOIN A GAME": "SPIEL BEITRETEN",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}
     out = os.path.join(PACKAGES, "standard", "lang", "de.txt")
     os.makedirs(os.path.dirname(out), exist_ok=True)

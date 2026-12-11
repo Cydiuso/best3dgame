@@ -180,6 +180,8 @@ $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screensh
 # "Title screen of the project ... (no world behind it)" and no valley, no model is loaded). Its buttons are widgets:
 $B/best3dgame --project TicTacToe --menu --frames 300 --ui "wait 10; click Play; wait 120; click Leave; wait 30" \
   --screenshot /tmp/title.bmp          # plays alone, "Leave" leads back to the title (--menu: the Esc menu is open)
+$B/best3dgame --project Rennen --frames 60 --time 13 --screenshot /tmp/t.bmp  # every example has one (in the look
+# of its menu, the valley behind those with a world); images of a project of the user's come from its folder "images"
 $B/best3dgame --project TicTacToe --realtime --frames 300 --ui "wait 10; click Join a game; wait 10; click Address; \
   type 127.0.0.1:8187; click Connect"  # joins the server below; "Play with friends" hosts (page "Connection")
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &

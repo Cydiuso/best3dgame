@@ -20,6 +20,7 @@
 "OPTIONS" = "OPTIONEN"
 "GRAPHICS" = "GRAFIK"
 "CONNECTION" = "VERBINDUNG"
+"JOIN A GAME" = "SPIEL BEITRETEN"
 "You are hosting {world} · port {port} UDP" = "Du hostest {world} · Port {port} UDP"
 "Home network: {network}" = "Heimnetz: {network}"
 "Singleplayer · {world}" = "Einzelspieler · {world}"

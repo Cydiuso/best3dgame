@@ -139,18 +139,18 @@ Left:
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /
-   drawTitleScreen / startTitleWorld, the title of TicTacToe (tools/menu_rules.py: menu(..., title=[...])) and the
-   choice "Shows: the title screen, page N" on the page "Screen" of the editor. The main menu of the engine stays
-   its launcher. Missing:
-   - Images and circles on a title screen: the images of a project come with the content of a server
-     (ScreenSprites::build from the ContentPack) - the title is loaded without them (Game::loadTitle).
-   - A title for the other examples (they start in the main menu of the engine), and a title screen for a world
-     chosen in the engine's menu ("New world" of a project with one still plays at once).
+   drawTitleScreen / startTitleWorld, the titles of all five examples (tools/menu_rules.py: menu(..., title=[...]),
+   title_pages for a game with a world: the valley behind it) and the choice "Shows: the title screen, page N" on
+   the page "Screen" of the editor. Its images and circles: Game::loadTitle reads the image files the rune names
+   from the folder "images" of the project (titleSprites_) and puts them back into the renderer when a match is
+   left (the match brought those of its content). The main menu of the engine stays its launcher. Missing:
+   - A title screen for a world chosen in the engine's menu ("New world" of a project with one still plays at
+     once); a world behind the title other than the valley (the project's map).
    - "Start a world" always plays the standard settings of the project (no page that shows its ProjectSettings),
      and the list of worlds/"continue or new" is the rune's to draw but has no node yet.
    - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
      reads it there except "Join a server".
-   - Not checked: the title at 50 % of the interface size (130 % in German was looked at).
+   - Not checked: the titles with a real mouse and gamepad (the test clicks them by script).
 
 ## The page "Screen" of the editor: what is still missing
 

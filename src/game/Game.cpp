@@ -857,8 +857,21 @@ void Game::loadTitle(const std::string& name) {
     const Project project = Project::forName(name, note);
     const Rune* rune = project.findRune(project.screenRune);
     if (!rune) return;
-    titleGraph_.load(project.screenStyle(*rune));
+    const ScreenStyle style = project.screenStyle(*rune);
+    // Its images: a match gets them with the content of the server, the title reads the folder "images" of the
+    // project (a built-in example has none: then only the disc of "Draw circle")
+    ContentPack images;
+    const std::filesystem::path imageDir = projectDirFor(project.name) / "images";
+    for (const std::string& file : screenImageNames(style.graph)) {
+        if (!isImageFileName(file)) continue;
+        std::ifstream in(imageDir / std::filesystem::path(std::u8string(file.begin(), file.end())), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
+    }
+    titleSprites_.build(images);
+    titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
+    if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     titleProject_ = project.name;
     titleWorld_ = project.hasWorld();
     if (title_) logInfo("Title screen of the project \"{}\"{}", project.name, titleWorld_ ? "" : " (no world behind it)");
@@ -1758,6 +1771,8 @@ void Game::leaveSession(std::string message, bool isError) {
     // world) is no picture for it
     if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld);
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
+    // ... with its images: the match put those of its content into the renderer
+    if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     recipes_.clear();
     gatherDefs_.clear();
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
