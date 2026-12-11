@@ -52,9 +52,10 @@ $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 
 # Compare moods over the day: --time 6.8 (morning), 13, 19.3 (evening, --view -80 3 against the sun), 22.5
 $B/best3dgame_server --world /tmp/testworld --port 27999 &  # network test
 $B/best3dgame --connect 127.0.0.1:27999 --bot --frames 400 # reports prediction corrections and ping
-# Combat: two factions next to each other, one attacks (server reports "... defeated ...")
-$B/best3dgame --connect 127.0.0.1:27999 --faction grove --pos 0 0 --frames 1500 &
-$B/best3dgame --connect 127.0.0.1:27999 --faction iron --pos 1.2 0 --view -90 0 --attack --frames 1300
+# Combat: two factions next to each other, one attacks (server reports "... defeated ..."); the world needs a project
+# with at least two faction templates (--faction N: its Nth; an older project with "sides factions" gets three)
+$B/best3dgame --connect 127.0.0.1:27999 --faction 1 --pos 0 0 --frames 1500 &
+$B/best3dgame --connect 127.0.0.1:27999 --faction 2 --pos 1.2 0 --view -90 0 --attack --frames 1300
 # Trunk physics: fell tree 1916 on the slope (falls along the contour line, rolls ~11 m down, still from frame ~800);
 # the output names per lying trunk the lower end, distance to the stump, tilt, and every billet with position and
 # height above the ground (8/9 = from the crown). Billets from chopping up: tree 501 (--pos -11.76 -8.4 --view -90 5

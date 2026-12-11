@@ -197,7 +197,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .name = info ? info->name : trf("Player {}", id + 1),
             .color = kPlayerColors[(info ? info->color : id) % kPlayerColorCount],
             .feet = r.current.feet,
-            .faction = info ? info->faction : Faction::Grove,
+            .faction = info ? info->faction : Faction::First,
             .race = info ? info->race : Race::Human,
             .health = r.health,
             .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),

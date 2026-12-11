@@ -454,7 +454,7 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     // Numbers in the shortest exact format ({}), so exactly the same value comes out when loading
     std::string content = std::format("# best3dgame save state\nversion={}\nname={}\nrace={}\n", kPlayerFileVersion,
                                       r.name, raceDef(r.race).key);
-    if (r.faction) content += std::format("faction={}\n", factionDef(*r.faction).key);
+    if (r.faction && !factionDef(*r.faction).name.empty()) content += std::format("faction={}\n", factionDef(*r.faction).name);
     if (r.hasPosition)
         content += std::format("position={} {} {}\nyaw={}\n", r.feet.x, r.feet.y, r.feet.z, r.yaw);
     std::string materials;

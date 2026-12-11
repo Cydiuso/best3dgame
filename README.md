@@ -170,9 +170,13 @@ Save states from before the races are humans.
 
 ### Factions and combat
 
-Under **Charakter** you choose a **faction** next to the race: Hainbund (camp in the north), Eisenwacht (southeast) or
-Glutklan (southwest). Every camp has a banner in the faction color. There you start and there you are revived after
-death (after 5 s). The faction applies anew every time you enter a world.
+Factions are the data of a project too: its templates of the base type **faction** (editor: "+ Faction") each have
+a name, a color, a description and where the camp lies (direction and distance from the middle of the world). A
+project with factions lets them fight each other; the server puts a new player on the side with the fewest players,
+the save state keeps it, and the rules may move a player to another side (node "Put player on a side", server API
+`faction PLAYER_ID NUMBER`). Every camp has a banner in the faction color. There you start and there you are revived
+after death (after 5 s). (Older projects with the line "sides factions" get the three factions the engine once had
+as templates: Grove League in the north, Iron Watch in the southeast, Ember Clan in the southwest.)
 
 - You can attack players of **other** factions (left click when the crosshair turns red), players of your own
   faction not. Enemies have reddish names; below every name stands the health.
@@ -584,7 +588,7 @@ npm start            # -> http://127.0.0.1:8190/
                                                    multiplayer, character, options)
                                                    or locally with the pause menu (pause, pause-options) or the
                                                    debug panel (debug)
---faction NAME          grove|iron|ember           --attack             turn to the enemy, attack all the time
+--faction N             side 1..4 of a project      --attack             turn to the enemy, attack all the time
 --run-npcs              let the NPC walk (otherwise it stands still)   --stop-npcs   stop the NPC (if on online)
 --walk                  walk stubbornly straight ahead
 --viewer [MODEL]        model viewer (human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,

@@ -184,7 +184,7 @@ std::string Server::adminStateJson() const {
             "{}{{\"id\":{},\"name\":{},\"npc\":{},\"bot\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
             "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{},\"figure\":{}}}",
             players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false", c.bot ? "true" : "false",
-            jsonString(factionDef(c.faction).key), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
+            jsonString(factionDef(c.faction).name), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
             c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)));
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
@@ -309,7 +309,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string&, double now) {
              s.resetMatch(now);
              serverLog("API: match restarted");
-             if (!s.project_.factions)
+             if (!s.project_.hasFactions())
                  return ok("\"what\":\"match from the start: the rule 'New match begins' ran, structures as at the start\"");
              for (Client& c : s.clients_) {
                  if (!c.active) continue;
@@ -427,6 +427,17 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  ++n;
              }
              return n > 0 ? ok(std::format("\"players\":{}", n)) : fail("No matching player found.");
+         }},
+        {"faction", "PLAYER_ID NUMBER", "Put a player on a side: the faction of the project with this number (1 = its "
+                                         "first faction template), at its camp",
+         [](Server& s, std::string& args, double) {
+             int player = -1, faction = 0;
+             if (!number(args, player) || !number(args, faction)) return fail("Specify PLAYER_ID and NUMBER.");
+             if (player < 0 || (size_t)player >= s.clients_.size() || !s.clients_[(size_t)player].active)
+                 return fail("No such player.");
+             if (!s.setFaction(s.clients_[(size_t)player], faction - 1))
+                 return fail(std::format("The project has {} factions.", factionCount()));
+             return ok(std::format("\"faction\":{}", jsonString(factionDef(s.clients_[(size_t)player].faction).name)));
          }},
         {"give", "PLAYER_ID|-1 ITEM_ID COUNT",
          "Give items (IDs see items; resources without a limit, otherwise as much as fits into the bag)",
@@ -1117,7 +1128,7 @@ std::string Server::playerJson(const Client& c, double now) const {
         "\"respawn_in_s\":{:.0f},\"protected\":{},\"deaths\":{},\"stamina\":{:.0f},\"x\":{:.1f},\"y\":{:.1f},"
         "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"start\":{},\"structures\":{},\"lying\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
-        &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).key),
+        &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).name),
         jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
         now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,

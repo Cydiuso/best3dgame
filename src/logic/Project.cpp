@@ -324,7 +324,7 @@ void addOldSettings(Project& p) {
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
-    bool featuresNamed = false, oldBeds = false, oldBuilding = false;
+    bool featuresNamed = false, oldBeds = false, oldBuilding = false, oldFactions = false;
     bool areaNamed = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
@@ -350,7 +350,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 p.valley = w[1] == "valley";
                 p.landscapeSaid = true;
             }
-            else if (w[0] == "sides" && w.size() > 1) p.factions = w[1] == "factions";
+            else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
                 if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, 1.0);
@@ -405,6 +405,20 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                  {"Palisade", StructureLook::Palisade}, {"Workbench", StructureLook::Workbench}})
             if (missing(name)) p.templates.push_back(Project::structurePreset(name, look));
     if (oldBeds && !builds && missing("Bed")) p.templates.push_back(Project::structurePreset("Bed", StructureLook::Bed));
+    // An older project with "sides factions": the engine had three factions with camps around the valley - they
+    // become its templates (with their English names, colors and directions)
+    if (oldFactions && !p.hasFactions())
+        for (const auto& [name, color, degrees, where] : std::initializer_list<std::tuple<const char*, int, int, const char*>>{
+                 {"Grove League", 0x4E8A46, 0, "Camp in the north"},
+                 {"Iron Watch", 0x4F6F9A, 120, "Camp in the southeast"},
+                 {"Ember Clan", 0xB5532E, 240, "Camp in the southwest"}}) {
+            AssetTemplate t{.name = name, .base = "faction"};
+            t.fillDefaults();
+            t.set("color", color);
+            t.set("direction", degrees);
+            t.setText("description", where);
+            p.templates.push_back(std::move(t));
+        }
     for (const auto& [name, folder] : templateFolders)
         for (AssetTemplate& t : p.templates)
             if (t.name == name) t.folder = folder;
@@ -630,6 +644,18 @@ std::span<const BaseTypeDef> baseTypes() {
              {"bonus_wood", trKey("Extra wood"), 0, 0, 20, "", trKey("Additional wood per felled tree")},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
               PropertyKind::Text},
+         }},
+        // A faction (side) of the players (rules/Faction.h): with factions everyone belongs to one, starts at its
+        // camp, and the factions can hurt each other. At most four; their order is their number
+        {"faction", trKey("Faction"),
+         {
+             {"color", trKey("Color"), 0x8A8A8A, 0, 0xFFFFFF, "", trKey("Its banner and the name tags of its players"),
+              PropertyKind::Color, true},
+             {"direction", trKey("Direction of the camp"), 0, 0, 360, "°",
+              trKey("From the middle of the world: 0 = north, 90 = east (clockwise)")},
+             {"distance", trKey("Distance of the camp"), 70, 20, 400, "m",
+              trKey("From the middle of the world (moved inwards onto dry ground away from the pond)")},
+             {"description", trKey("Description"), 0, 0, 0, "", trKey("A few words, e.g. where its camp lies"), PropertyKind::Text},
          }},
         // A thing with health that stands in the match (rules/Structure.h): the rules place it, enemies can be sent
         // to attack it
@@ -1482,10 +1508,8 @@ static std::string projectFileText(const Project& p) {
     projectText += "# Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it\n";
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
-    if (p.factions || p.opponents > 0)
-        projectText += "# The players choose a faction and start at its camp, the factions fight each other (sides factions);\n"
-                       "# computer opponents of an opposing faction hunt them (opponents N)\n";
-    if (p.factions) projectText += "sides factions\n";
+    if (p.opponents > 0)
+        projectText += "# Computer opponents of a faction opposed to the first player hunt the players (opponents N)\n";
     if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
@@ -1569,6 +1593,23 @@ std::vector<std::pair<std::string, int>> Project::itemNamesOf(std::span<const As
     for (const AssetTemplate& t : templates)
         if (t.base == "item") items.emplace_back(t.name, (int)items.size() + 1);
     return items;
+}
+
+bool Project::hasFactions() const {
+    return std::ranges::any_of(templates, [](const AssetTemplate& t) { return t.base == "faction"; });
+}
+
+std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const AssetTemplate> templates) {
+    auto catalog = std::make_shared<FactionCatalog>();
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "faction" || (int)catalog->factions.size() >= kMaxFactions) continue;
+        catalog->factions.push_back({.name = t.name,
+                                     .description = t.text("description"),
+                                     .color = (uint32_t)std::clamp(t.value("color", 0x8A8A8A), 0.0, 16777215.0),
+                                     .campAngle = (float)(std::clamp(t.value("direction"), 0.0, 360.0) * kPi / 180.0),
+                                     .campDistance = (float)std::clamp(t.value("distance", 70), 20.0, 400.0)});
+    }
+    return catalog->factions.empty() ? nullptr : catalog;
 }
 
 std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetTemplate> templates) {

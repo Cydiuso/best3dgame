@@ -397,6 +397,13 @@ std::vector<NodeDef> buildCatalog() {
                "Puts all guards of the map back at their spots, also the defeated ones (e.g. at the start of every round)."),
         value("enemy.place", "Place of the enemy", "Enemies", LogicFn::EnemyPlace, {{"enemy", "Enemy", T::Enemy}}, {{"place", "Place", T::Place}},
               ""),
+        action("player.set_faction", "Put player on a side", "Players", LogicFn::SetPlayerFaction,
+               {{"player", "Player", T::Player}, {"faction", "Faction", T::Number}}, {},
+               "Makes the player a member of this faction of the project (1 = its first faction template) and puts it "
+               "at its camp. Nothing happens if the project has no such faction."),
+        value("player.faction", "Faction of the player", "Players", LogicFn::PlayerFaction,
+              {{"player", "Player", T::Player}}, {{"faction", "Faction", T::Number}},
+              "1 = the first faction template of the project; 0 = the project has no factions"),
         action("player.to_start", "Put player at the start", "Players", LogicFn::SendPlayerToStart,
                {{"player", "Player", T::Player}}, {},
                "Puts the player with full health at a spawn point of the map or at the start place - also a defeated one."),

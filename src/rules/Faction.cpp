@@ -1,53 +1,54 @@
+// Factions: the catalog of the factions of a project and where their camps lie (rules/Faction.h)
 #include "rules/Faction.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <iterator>
 
-#include "core/Text.h"
 #include "world/World.h"
 
 namespace {
-// Three camps at equal distance around the center, with strong but muted banner colors
-constexpr FactionDef kFactions[kFactionCount] = {
-    {.name = trKey("Grove League"), .key = "grove", .description = trKey("Camp in the north"),
-     .color = 0x4E8A46, .campAngle = 0.0f},
-    {.name = trKey("Iron Watch"), .key = "iron", .description = trKey("Camp in the southeast"),
-     .color = 0x4F6F9A, .campAngle = 2.0f * kPi / 3.0f},
-    {.name = trKey("Ember Clan"), .key = "ember", .description = trKey("Camp in the southwest"),
-     .color = 0xB5532E, .campAngle = 4.0f * kPi / 3.0f},
-};
+thread_local std::shared_ptr<const FactionCatalog> currentFactions; // (empty: no factions)
+const FactionDef kNoFaction;
 
-constexpr float kCampDistance = 70.0f; // m from the world center (the players stay within ±160 m)
-constexpr float kPondMargin = 6.0f;    // m distance to the pond shore
+constexpr float kPondMargin = 6.0f; // m distance to the pond shore
+
+bool sameKey(std::string_view a, std::string_view b) {
+    return a.size() == b.size() && std::ranges::equal(a, b, [](char x, char y) {
+               return std::tolower((unsigned char)x) == std::tolower((unsigned char)y);
+           });
+}
 } // namespace
 
-const FactionDef& factionDef(Faction faction) { return kFactions[(size_t)factionFromIndex((int)faction)]; }
+void useFactions(std::shared_ptr<const FactionCatalog> catalog) { currentFactions = std::move(catalog); }
 
-Faction factionFromIndex(int index) {
-    return index >= 0 && index < kFactionCount ? (Faction)index : Faction::Grove;
+int factionCount() { return currentFactions ? (int)currentFactions->factions.size() : 0; }
+
+const FactionDef& factionDef(Faction faction) {
+    const size_t i = (size_t)faction;
+    return currentFactions && i < currentFactions->factions.size() ? currentFactions->factions[i] : kNoFaction;
 }
 
+Faction factionFromIndex(int index) { return index >= 0 && index < kMaxFactions ? (Faction)index : Faction::First; }
+
 std::optional<Faction> factionFromKey(std::string_view key) {
-    for (int i = 0; i < kFactionCount; ++i) {
-        const std::string_view k = kFactions[i].key;
-        if (k.size() != key.size()) continue;
-        bool same = true;
-        for (size_t c = 0; c < k.size(); ++c) same &= std::tolower((unsigned char)key[c]) == k[c];
-        if (same) return (Faction)i;
-    }
+    for (int i = 0; i < factionCount(); ++i)
+        if (sameKey(currentFactions->factions[(size_t)i].name, key)) return (Faction)i;
+    // (save states from when the engine had three fixed factions)
+    constexpr std::string_view kOldKeys[] = {"grove", "iron", "ember"};
+    for (int i = 0; i < 3; ++i)
+        if (sameKey(kOldKeys[i], key)) return (Faction)i;
     return std::nullopt;
 }
 
-Vec3 factionCamp(const World& world, Faction faction) {
-    const FactionDef& def = factionDef(faction);
+Vec3 campSpot(const World& world, float angle, float distance) {
     const Terrain& terrain = world.terrain();
     // Go inwards from the desired distance until the spot is dry and not at the pond (only happens if the pond lies
     // exactly in the direction of the camp in this world)
     float x = 0, z = 0;
-    for (float distance = kCampDistance; distance >= 20.0f; distance -= 5.0f) {
-        x = std::sin(def.campAngle) * distance;
-        z = -std::cos(def.campAngle) * distance;
+    for (float d = distance; d >= std::min(distance, 20.0f); d -= 5.0f) {
+        x = std::sin(angle) * d;
+        z = -std::cos(angle) * d;
         const Pond& pond = terrain.pond();
         if (!terrain.isUnderWater(x, z) && pond.distanceTo(x, z) > pond.maxRadius() + kPondMargin) break;
     }
@@ -55,4 +56,9 @@ Vec3 factionCamp(const World& world, Faction faction) {
     world.resolveCollision(p, 0.6f); // not into a tree trunk
     p.y = terrain.heightAt(p.x, p.z);
     return p;
+}
+
+Vec3 factionCamp(const World& world, Faction faction) {
+    const FactionDef& def = factionDef(faction);
+    return campSpot(world, def.campAngle, def.campDistance);
 }

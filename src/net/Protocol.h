@@ -106,7 +106,7 @@ struct ConnectMsg {
     bool        wantsSpawn = false; // developer option --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
     Race        race = Race::Human;     // requested race in case the player is new in this world
-    Faction     faction = Faction::Grove; // chosen faction (applies on every join)
+    Faction     faction = kNoFactionWish; // the side wished for (--faction N; a project with factions: else the smallest)
 };
 
 // Player action that the server executes reliably and in order (the client repeats it until it is acknowledged,
@@ -184,7 +184,7 @@ struct WelcomeMsg {
     PlayerState spawn;
     bool        returning = false; // this player's save state was loaded
     Race        race = Race::Human; // race in this world (when returning the saved one, not the requested one)
-    Faction     faction = Faction::Grove;
+    Faction     faction = Faction::First;
     std::string project;            // name of the world's project (logic/Project.h), for display only
     uint32_t    contentSize = 0;    // content (templates, map: net/Content.h) in bytes; 0 = nothing to download
     uint32_t    contentHash = 0;    // its checksum
@@ -215,7 +215,7 @@ struct PlayerInfo {
     uint8_t      id = 0;
     uint8_t      color = 0; // index into kPlayerColors
     Race         race = Race::Human;
-    Faction      faction = Faction::Grove;
+    Faction      faction = Faction::First;
     bool         npc = false; // computer-controlled enemy (see NpcAi.h)
     std::string  name;
     EquipmentIds equipment{}; // worn pieces, for the figure's look (and maximum health)

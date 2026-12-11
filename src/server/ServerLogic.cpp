@@ -145,6 +145,8 @@ void Server::loadProject() {
     useItems(items_);
     races_ = Project::raceCatalogOf(project_.templates);
     useRaces(races_);
+    factions_ = Project::factionCatalogOf(project_.templates);
+    useFactions(factions_);
     recipes_ = Project::recipesOf(project_.templates);
     gatherDefs_ = Project::gatherDefsOf(project_.templates);
     serverLog("Game mode \"{}\": {} phases, {} runes, {} templates ({} items, {} recipes, {} kinds of gathering spots)",
@@ -551,6 +553,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
             c.life.health = full;
             c.fell = false;
         }
+        break;
+    case LogicFn::SetPlayerFaction:
+        if (Client* c = player(in[0])) setFaction(*c, (int)std::lround(in[1]) - 1);
+        break;
+    case LogicFn::PlayerFaction:
+        if (const Client* c = player(in[0])) out[0] = project_.hasFactions() ? (double)c->faction + 1 : 0;
         break;
     case LogicFn::SendCameraSignal:
         if (Client* c = player(in[0])) sendSignal(*c, text(in[1]), (float)in[2]);

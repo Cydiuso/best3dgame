@@ -60,7 +60,7 @@ World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
         const Project project = Project::forName(projectOfWorld(settings, store.project()), note);
         settings.areaMeters = (uint16_t)project.areaOf(settings.match);
         settings.empty = !scene && !project.hasWorld(); // a game on the screen: no landscape
-        settings.factions = project.factions;           // camps, and everyone starts at the one of their faction
+        settings.factions = project.hasFactions();      // camps, and everyone starts at the one of their faction
     }
     if (!settings.empty) logInfo("Generating terrain ..."); // (a game on the screen has none)
     if (scene) return std::move(*scene->makeWorld(settings));
@@ -92,6 +92,7 @@ bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(
 int Server::run() {
     useItems(items_); // (the thread the server runs on computes with the items and races of its project)
     useRaces(races_);
+    useFactions(factions_);
     std::string error;
     if (!open(error)) {
         logInfo("ERROR: {}", plainText(error));
@@ -246,7 +247,14 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     const std::optional<PlayerRecord> record = store_.loadPlayer(msg.playerKey);
 
     // Whether the players choose their faction the project says; otherwise all belong to one (co-op)
-    const Faction faction = project_.factions ? msg.faction : Faction::Grove;
+    // A project with factions: the saved one, otherwise the one wished for (--faction) if it has it, otherwise the
+    // smallest side; without factions all belong to one
+    Faction faction = Faction::First;
+    if (project_.hasFactions()) {
+        if (record && record->faction && (int)*record->faction < factionCount()) faction = *record->faction;
+        else if ((int)msg.faction < factionCount()) faction = msg.faction;
+        else faction = smallestFaction();
+    }
     // Start point: saved position (only with the same faction), otherwise the camp of the faction or the start of the match
     PlayerState spawn;
     const bool sameFaction = record && record->faction == faction;
@@ -258,7 +266,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         clampToArea(world_.settings(), p.x, p.z); // (no area: nothing happens)
         spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
     } else {
-        spawn = project_.factions ? campSpawn(faction) : startSpawn();
+        spawn = project_.hasFactions() ? campSpawn(faction) : startSpawn();
     }
 
     Client& c = *slot;
@@ -300,7 +308,29 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
               config_.maxPlayers, raceDef(c.race).name,
               record ? std::format("save state loaded, position ({:.0f}, {:.0f})", c.state.feet.x, c.state.feet.z)
                      : std::string("new in this world"));
-    if (project_.factions) serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
+    if (project_.hasFactions()) serverLog("{} fights for {}", c.name, factionDef(c.faction).name);
+}
+
+bool Server::setFaction(Client& c, int index) {
+    if (!project_.hasFactions() || index < 0 || index >= factionCount()) return false;
+    c.faction = (Faction)index;
+    if (c.life.alive()) {
+        c.state = campSpawn(c.faction);
+        ++c.life.lives; // jump (do not interpolate)
+    }
+    playerListDirty_ = true; // (the clients learn it with the list of the players)
+    serverLog("{} fights for {} now", c.name, factionDef(c.faction).name);
+    return true;
+}
+
+Faction Server::smallestFaction() const {
+    int counts[kMaxFactions] = {};
+    for (const Client& c : clients_)
+        if (c.active && !c.npc && (int)c.faction < kMaxFactions) ++counts[(size_t)c.faction];
+    int best = 0;
+    for (int i = 1; i < factionCount(); ++i)
+        if (counts[i] < counts[best]) best = i;
+    return (Faction)best;
 }
 
 PlayerState Server::campSpawn(Faction faction) {
@@ -638,7 +668,7 @@ void Server::updateLife(Client& c, double now) {
     if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying ? c.restRegen : 0.0f)) return;
     // Revival with full health and stamina: in the camp of the faction where the project has factions, otherwise at
     // the own structure one starts at, or the start
-    c.state = project_.factions ? campSpawn(c.faction) : ownSpawn(c);
+    c.state = project_.hasFactions() ? campSpawn(c.faction) : ownSpawn(c);
     respawn(c.life, maximum, now);
 }
 

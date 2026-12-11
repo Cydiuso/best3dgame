@@ -20,7 +20,7 @@
 //   --name NAME           player name
 //   --race RACE           human, elf, orc, mossling: race for new characters (otherwise the one chosen in the main
 //   menu)
-//   --faction NAME        faction: grove, iron, ember (otherwise the one chosen in the main menu)
+//   --faction N           the side wished for in a project with factions: 1 = its first (otherwise the smallest side)
 //   --key HEX32           player key (save state on the server) instead of the saved one
 //
 // Developer options:
@@ -247,8 +247,9 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--fly") == 0) {
             options.fly = true;
         } else if (strcmp(a, "--faction") == 0) {
-            options.faction = factionFromKey(arg(++i));
-            if (!options.faction) logInfo("Unknown faction \"{}\" - allowed: grove, iron, ember", arg(i));
+            const int side = atoi(arg(++i)); // 1 = the first faction of the project
+            if (side >= 1 && side <= kMaxFactions) options.faction = (Faction)(side - 1);
+            else logInfo("Unknown faction \"{}\" - allowed: 1 to {} (the factions of the project in their order)", arg(i), kMaxFactions);
         } else if (strcmp(a, "--race") == 0) {
             options.race = raceFromKey(arg(++i));
             if (!options.race) logInfo("Unknown race \"{}\" - allowed: human, elf, orc, mossling", arg(i));

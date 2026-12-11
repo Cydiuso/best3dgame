@@ -477,7 +477,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                the goal gets attacked; attackBlocked in rules/Structure: no blow through a box),
                PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
                server decides), Equipment (items: ItemDef, ItemCatalog – the items of the project or the standard ones –,
-               inventory, the pouch of the resources), Faction (factions, camps; keys grove/iron/ember),
+               inventory, the pouch of the resources), Faction (the FactionCatalog of the project: templates
+               "faction" with name, color, direction and distance of the camp, at most 4 - 2 bits in the network;
+               useFactions per thread like the items; campSpot/factionCamp; the server puts a new player on the
+               smallest side, setFaction / node "Put player on a side" / API faction move one),
                Race (the four built-in figure looks human/elf/orc/mossling with their eye height, look in
                PlayerModel.cpp, stored in the save state by key; at most 4, 2 bits in the network. What a race can
                do – speed, jump, stamina, chopping, wood – is a RaceCatalog of the project: templates of the base type

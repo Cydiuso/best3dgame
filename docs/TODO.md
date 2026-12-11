@@ -105,19 +105,22 @@ Left:
      time in a second thread), and a world without a folder (a test run, a world code, `--scene` from the editor)
      has nothing a server could open. To delete it the game would need a server it steps itself.
    - **WorldSettings::mode** stays (0 = no project) - it could become "the world names no project".
-   - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) and the
-     camps are the three of the valley (factionCamp) - a template for the opponent and camps placed on a map
-     would make both the project's. No built-in project uses factions or an opponent any more. Decoration stones
+   - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) - a template
+     for the opponent would make it the project's. Factions are (done 2026-12-11: templates "faction" with name,
+     color and camp by direction and distance, rules/Faction.h); a camp cannot be placed on a map yet (a spawn point
+     of a faction), and no built-in project uses factions or an opponent any more. Decoration stones
      differ by the mode instead of by the gathering templates (PropModels.cpp). The death screen guesses the
      seconds to the revival from the factions (5 s after a fight between players, 10 s in a match: the server
      should say them).
    - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
      them (a race without felling) is not said anywhere.
-   - **The main menu still has the character page** with figure and faction (MenuPage::Character), and the model
-     viewer shows figures without equipment now (there are no items without a project) - see 4. Races are the
-     project's (done 2026-12-11: templates of the base type "race", rules/Race.h); the menu chooses only one of the
-     four built-in figures, and a project cannot show its races before a world is entered (its title screen has no
-     node for the race, the template tab of the editor no picture of the figure).
+   - **The main menu still has the character page** with the figure (MenuPage::Character), and the model viewer
+     shows figures without equipment now (there are no items without a project) - see 4. Races and factions are the
+     project's (done 2026-12-11: templates "race" and "faction"); the menu chooses only one of the four built-in
+     figures, a project cannot show its races before a world is entered (its title screen has no node for the race,
+     the template tab of the editor no picture of the figure), and a player chooses no faction: the server puts a
+     new one on the smallest side, the rules may move it (node "Put player on a side") - a screen rune that lets
+     the player choose needs an action of the client for it.
    - Tests in docs/testing that equipped the items of free play alone (--equip 28 for a torch, --chop) need a world
      of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
@@ -140,9 +143,8 @@ Left:
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
-   menu page "Character" of the engine's launcher still offers a figure and a faction for every project ("Faction
-   (projects with sides)"). Which races there are a project says (templates "race"); factions are still the three
-   of the engine (rules/Faction.h: names, colors, camps of the valley) - they should become templates the same way.
+   menu page "Character" of the engine's launcher still offers one of the four figures for every project; which
+   races and factions there are a project says (templates "race" and "faction").
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /

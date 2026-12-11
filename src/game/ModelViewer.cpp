@@ -331,7 +331,7 @@ void ModelViewer::appendMeshes(MeshData& mesh, MeshData& toon, std::vector<Model
         break;
     }
     case Subject::Banner:
-        appendCampBanner(mesh, stage_, 0, factionDef(factionFromIndex(look % kFactionCount)).color);
+        appendCampBanner(mesh, stage_, 0, kBannerColors[look % std::size(kBannerColors)]);
         break;
     case Subject::Monster: {
         // Blow, hit and dying repeat with a pause

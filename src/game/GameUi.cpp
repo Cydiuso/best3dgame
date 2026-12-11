@@ -255,7 +255,7 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     const float footY = H - pad - 2 * lh - 4 * s;
     if (footY > y + 16 * s) {
         o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x, footY + lh + 4 * s, fitText(std::format("{} · {}", raceName(race_), tr(factionDef(faction_).name)), w, s),
+        o.text(x, footY + lh + 4 * s, fitText(raceName(race_), w, s),
                UiColor::kTextDim, s);
     }
 
@@ -413,8 +413,9 @@ void Game::drawViewer() {
         break;
     }
     case ModelViewer::Subject::Banner: {
-        const FactionDef& def = factionDef(factionFromIndex(v.look % kFactionCount));
-        if (int d = ui_.choice(tr("Faction"), tr(def.name), x, cy, w, bh)) v.look = (uint8_t)wrap(v.look % kFactionCount, d, kFactionCount);
+        const int colors = (int)std::size(ModelViewer::kBannerColors);
+        if (int d = ui_.choice(tr("Color"), std::format("{} / {}", v.look % colors + 1, colors), x, cy, w, bh))
+            v.look = (uint8_t)wrap(v.look % colors, d, colors);
         cy += row + 8 * s;
         break;
     }
@@ -510,7 +511,8 @@ void Game::drawCharacterPage(const MenuArea& a) {
     ui_.textField(tr("Name"), nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + 24 * s;
 
-    // Race and faction next to each other as cards: name and short description, the chosen one framed in gold
+    // The four figures as cards, two by two: name and what it looks like, the chosen one framed in gold (what a race
+    // can do and which factions there are, the project of a world says)
     const float colGap = 16 * s, colW = (w - colGap) * 0.5f;
     const float nameScale = 1.15f * s, lh = Overlay::lineHeight(s);
     const float cardH = Overlay::lineHeight(nameScale) + lh + 26 * s;
@@ -526,28 +528,19 @@ void Game::drawCharacterPage(const MenuArea& a) {
                UiColor::kTextDim, s);
         return clicked;
     };
-    const float raceX = x, factionX = x + colW + colGap;
-    sectionTitle(o, raceX, cy, tr("Race"), s);
-    sectionTitle(o, factionX, cy, tr("Faction (projects with sides)"), s);
+    sectionTitle(o, x, cy, tr("Figure"), s);
     cy += lh + 8 * s;
-    const int rows = std::max(kRaceCount, kFactionCount);
-    for (int i = 0; i < rows; ++i) {
-        const float top = cy + (float)i * (cardH + 6 * s);
-        if (i < kRaceCount) {
-            const Race race = raceFromIndex(i);
-            if (drawCard(raceX, top, race == race_, raceName(race), raceAdvantage(race), 0)) chooseRace(race);
-        }
-        if (i < kFactionCount) {
-            const Faction faction = factionFromIndex(i);
-            const FactionDef& def = factionDef(faction);
-            if (drawCard(factionX, top, faction == faction_, tr(def.name), tr(def.description), def.color)) chooseFaction(faction);
-        }
+    const int rows = (kRaceCount + 1) / 2;
+    for (int i = 0; i < kRaceCount; ++i) {
+        const float top = cy + (float)(i / 2) * (cardH + 6 * s), left = x + (float)(i % 2) * (colW + colGap);
+        const Race race = raceFromIndex(i);
+        if (drawCard(left, top, race == race_, raceName(race), raceAdvantage(race), 0)) chooseRace(race);
     }
     cy += (float)rows * (cardH + 6 * s) + 10 * s;
     // The hint below the cards - left out where it would run over the panel (large interface: the cards matter more)
-    const std::string_view hint = tr("The race belongs to the save state of a world; what it can do, its project "
-                                     "says. The faction only counts in projects with sides: whoever belongs to the "
-                                     "same one cannot harm you, after dying you start in its camp.");
+    const std::string_view hint = tr("The figure belongs to the save state of a world. What its race can do and "
+                                     "whether there are factions, the project of the world says: where it has some, "
+                                     "the server puts you on the smallest side.");
     const float lines = std::ceil(Overlay::textWidth(hint, s) / w) + 1; // one in reserve: words wrap early
     if (cy + lines * lh * 1.3f <= a.y + a.h - m) wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
 }
@@ -1514,7 +1507,7 @@ void Game::drawCharacterScreen() {
     const float s = uiScale();
     // Race, the faction where the project has sides (Project::factions), and where one plays
     std::string who = raceName(player_.race());
-    if (worldSettings_.factions) who = std::format("{} · {}", who, tr(factionDef(ownFaction()).name));
+    if (worldSettings_.factions) who = std::format("{} · {}", who, factionDef(ownFaction()).name);
     CharacterScreen::Info info{
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
@@ -1902,7 +1895,7 @@ void Game::drawChopTarget(float s) {
             if (p.id != enemy) continue;
             o.textCentered(cx, cy + 22 * s, p.name, 0xFFB4A8FF, s, true, FontStyle::Bold);
             o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           trf("{} · {}: attack", tr(factionDef(p.faction).name), bindings_.label(Command::Attack)), UiColor::kTextDim, s);
+                           trf("{} · {}: attack", factionDef(p.faction).name, bindings_.label(Command::Attack)), UiColor::kTextDim, s);
         }
         return;
     }
@@ -2004,7 +1997,7 @@ void Game::drawDeathScreen(float s) {
                                                                                                    : tr("at the start"),
                                                          (int)std::ceil(left))
                                            : trf("Revival in the camp of {} in {} s",
-                                                         tr(factionDef(ownFaction()).name), (int)std::ceil(left)))
+                                                         factionDef(ownFaction()).name, (int)std::ceil(left)))
                                 : std::string(tr("Revival ...")),
                    UiColor::kTextDim, s);
 }
@@ -2428,7 +2421,8 @@ void Game::drawPlayerList() {
         overlay_.rect(px + 14 * s, y + 2 * s, lh - 4 * s, lh - 4 * s, rgbToRgba(kPlayerColors[p.color % kPlayerColorCount]));
         overlay_.text(px + 14 * s + lh + 4 * s, y, me ? p.name + tr("  (you)") : p.npc ? p.name + tr("  (NPC)") : p.name,
                       p.npc ? UiColor::kTextDim : UiColor::kText, s);
-        const std::string race = std::format("{} · {}", tr(factionDef(p.faction).name), raceName(p.race));
+        const std::string race = worldSettings_.factions ? std::format("{} · {}", factionDef(p.faction).name, raceName(p.race))
+                                                         : raceName(p.race);
         overlay_.text(px + pw - 14 * s - Overlay::textWidth(race, s), y, race, UiColor::kTextDim, s);
         y += rowH;
     }

@@ -128,7 +128,7 @@ struct GameOptions {
     std::vector<InputCode> hold;  // --hold KEYS: these keys and gamepad buttons are held for the whole run (tests of the bindings)
     int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
     int         figure = -1;       // --figure: side view, start right away with this figure (0..4, rules/SideScroller.h)
-    std::optional<Faction> faction; // --faction: faction instead of the saved one
+    std::optional<Faction> faction; // --faction N: the side wished for (1st, 2nd ... faction of the project)
     bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
     std::string audioOut;           // --audio-out: do not output sound but record it as a WAV file (tests)
     bool        testWorld = false;  // --testworld: locally trees at fixed spots (placeTestTrees) instead of a random forest
@@ -333,7 +333,7 @@ private:
                (window_.input().isMouseCaptured() || (options_.maxFrames > 0 && !options_.showMenu));
     }
     int     ownMaxHealth() const;
-    Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : faction_; }
+    Faction ownFaction() const { return mode_ == Mode::Online ? onlineFaction_ : Faction::First; }
     std::string playerName(uint8_t id) const;
     int         humanCount() const; // players without NPCs
     void buildCamps(); // camp banners of the factions (once per world)
@@ -458,7 +458,6 @@ private:
     void        logUiWidgets() const;
     std::string lightShaftsValue() const;
     void chooseRace(Race race); // race for new characters
-    void chooseFaction(Faction faction);
     void toggleScreenShake();
     void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
 
@@ -511,6 +510,7 @@ private:
     // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
+    std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_
     std::vector<Recipe>    recipes_;
     std::vector<GatherDef> gatherDefs_;
     // Templates of the structures of the match (rules/Structure.h; index = number of the template, from the content of
@@ -761,8 +761,8 @@ private:
     // Race for new characters: locally always this one, online only in worlds in which the player is new (otherwise the
     // one from the save state, see player_.race())
     Race                race_ = Race::Human;
-    Faction             faction_ = Faction::Grove; // chosen in the menu; online the server confirms it
-    Faction             onlineFaction_ = Faction::Grove;
+    Faction             faction_ = kNoFactionWish; // the side wished for (--faction); the server decides it
+    Faction             onlineFaction_ = Faction::First;
     // Combat
     int                 ownHealth_ = kBaseHealth;
     uint8_t             ownLives_ = 0;

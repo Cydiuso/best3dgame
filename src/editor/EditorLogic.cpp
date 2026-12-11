@@ -1377,7 +1377,7 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
-             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"}}) {
+             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"}, {tr("+ Faction"), "faction"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listW - 2 * kPad * S, rowH)) {
             openTab(Workspace::Templates, addTemplate(base));

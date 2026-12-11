@@ -31,6 +31,8 @@ class ModelViewer {
 public:
     enum class Subject { Figure, Sprout, Tree, Banner, Monster, Nexus, Bed };
     static constexpr int kSubjectCount = 7;
+    // Colors of the camp banner to look at (a project's factions have their own: rules/Faction.h)
+    static constexpr uint32_t kBannerColors[] = {0x4E8A46, 0x4F6F9A, 0xB5532E, 0x8A6A3C};
     // Background: the world, or empty in one color (studio: only the model, without sky, ground, trees)
     enum class Background { World, White, Grey };
     static constexpr int kBackgroundCount = 3;

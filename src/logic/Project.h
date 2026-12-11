@@ -13,6 +13,7 @@
 #include "rules/Match.h"
 #include "rules/Resources.h"
 #include "rules/PlayStyle.h"
+#include "rules/Faction.h"
 #include "rules/Race.h"
 #include "rules/SideScroller.h"
 
@@ -233,10 +234,10 @@ struct Project {
     // "area SETTING"
     int                        areaMeters = 250;
     std::string                areaSetting;
-    // The players choose a faction (menu "Character"): everyone starts and comes back at the camp of theirs, and the
-    // factions fight each other. Without (the standard): all belong to one and start where the map or the rules say.
-    // project.txt "sides factions"
-    bool                       factions = false;
+    // Factions: its templates of the base type "faction" (rules/Faction.h). With them everyone belongs to one (the
+    // server puts a new player on the smallest side), starts and comes back at its camp, and the factions fight each
+    // other. Without (the standard): all belong together and start where the map or the rules say
+    bool hasFactions() const;
     // Computer opponents: figures of a faction opposed to the first player that hunt the players while one is
     // there (rules/NpcAi.h; they take a player slot). project.txt "opponents N" - so far at most one
     int                        opponents = 0;
@@ -387,6 +388,8 @@ struct Project {
     // ... and as the catalog a match computes with (rules/Equipment.h useItems)
     static std::shared_ptr<const ItemCatalog> itemCatalogOf(std::span<const AssetTemplate> templates);
     static ItemDef itemDefOf(const AssetTemplate& item); // (without its number and place in the pouch)
+    // Its factions: templates of the base type "faction", in their order, at most four (rules/Faction.h useFactions)
+    static std::shared_ptr<const FactionCatalog> factionCatalogOf(std::span<const AssetTemplate> templates);
     // Its races: templates of the base type "race", one per figure look (rules/Race.h useRaces; none: nullptr)
     static std::shared_ptr<const RaceCatalog> raceCatalogOf(std::span<const AssetTemplate> templates);
     // The template an item is (the editor: a new item like one of the standard items; older projects)

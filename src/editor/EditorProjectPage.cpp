@@ -136,12 +136,16 @@ float Editor::drawProjectColumn(float x, float y, float w) {
 
     // Sides: all together, or the factions the players choose - with a computer opponent if wanted
     heading(tr("Sides"));
-    if (ui_->checkbox(tr("Players choose a faction"), project_.factions, x, y, w, rowH)) {
-        project_.factions = !project_.factions;
-        projectChanged();
+    const int factions =
+        (int)std::ranges::count_if(project_.templates, [](const AssetTemplate& t) { return t.base == "faction"; });
+    overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, trn("{} faction", "{} factions", factions), th().text, S);
+    const float addW = Overlay::textWidth(tr("+ Faction"), S) + 24 * S; // (sized by its label: languages differ)
+    if (ui_->button(tr("+ Faction"), x + w - addW, y, addW, rowH)) {
+        openTab(Workspace::Templates, addTemplate("faction")); // (the template tab opens next frame)
+        return y;
     }
     y += rowH + gap;
-    if (project_.factions) {
+    if (factions > 0) {
         if (ui_->checkbox(tr("A computer opponent"), project_.opponents > 0, x, y, w, rowH)) {
             project_.opponents = project_.opponents > 0 ? 0 : 1;
             projectChanged();
@@ -150,9 +154,10 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     }
     y += wrappedText(*overlay_, x, y, w,
                      tr("Without factions all players belong together and start where the map or the rules say. With "
-                        "them everyone chooses one in the menu \"Character\", starts and comes back at its camp, and "
-                        "the factions can hurt each other. The computer opponent belongs to another "
-                        "faction than the first player and hunts the players."),
+                        "them (templates \"Faction\": name, color, where the camp lies) the server puts every new "
+                        "player on the smallest side, everyone starts and comes back at its camp, and the factions can "
+                        "hurt each other. The computer opponent belongs to another faction than the first player and "
+                        "hunts the players."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
     // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
@@ -496,5 +501,8 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     else if (ui_->button(tr("+ Recipe"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("recipe"));
     else if (ui_->button(tr("+ Gathering spot"), x + 2 * (third + gap), y, third, rowH))
         openTab(Workspace::Templates, addTemplate("gather"));
+    y += rowH + gap;
+    if (ui_->button(tr("+ Race"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("race"));
+    else if (ui_->button(tr("+ Faction"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
     return y + rowH;
 }

@@ -1485,6 +1485,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     useItems(nullptr);
     races_.reset();
     useRaces(nullptr);
+    factions_.reset();
+    useFactions(nullptr);
     recipes_.clear();
     gatherDefs_.clear();
     playStyles_ = {}; // characters and cameras only come with the content of a server
@@ -1557,7 +1559,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     if (options_.hasSpawn)
         spawn = spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                  radians(options_.pitchDegrees));
-    else if (record && record->hasPosition && record->faction == faction_) {
+    else if (record && record->hasPosition) {
         Vec3 p = record->feet;
         world_->resolveCollision(p, 0.5f);
         spawn = spawnPlayerState(*world_, p.x, p.z, record->yaw);
@@ -1629,7 +1631,6 @@ void Game::saveLocal() {
     const PlayerRecord record{
         .name = nameInput_,
         .race = player_.race(),
-        .faction = faction_,
         .hasPosition = true,
         .feet = s.feet,
         .yaw = s.yaw,
@@ -1779,6 +1780,8 @@ void Game::leaveSession(std::string message, bool isError) {
     useItems(nullptr);
     races_.reset();
     useRaces(nullptr);
+    factions_.reset();
+    useFactions(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
     if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld);
@@ -1844,6 +1847,9 @@ void Game::updateNetwork(double now) {
             useItems(items_);
             races_ = Project::raceCatalogOf(templates);
             useRaces(races_);
+            factions_ = Project::factionCatalogOf(templates);
+            useFactions(factions_);
+            if (world_) buildCamps(); // (the banners have the colors of the factions of the project)
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
@@ -1935,7 +1941,7 @@ void Game::updateNetwork(double now) {
                 window_.setTitle(tr("best3dgame  —  online").c_str());
                 notify(trf("Connected to {}", serverName_), UiColor::kOk);
             }
-            if (!welcome->world.factions) { // (what the match is about comes with the first MatchMsg)
+            if (!welcome->world.factions || !racesOffered()) { // (what the match is about: with the first MatchMsg)
             } else if (!welcome->returning)
                 notify(trf("New in this world as {} ({}) – the server saves your state.", raceName(welcome->race),
                            raceAdvantage(welcome->race)));
@@ -1945,7 +1951,7 @@ void Game::updateNetwork(double now) {
                        UiColor::kAccent);
             else
                 notify(tr("Welcome back! Your save state was loaded."));
-            if (welcome->world.factions) notify(trf("You fight for {}.", tr(factionDef(welcome->faction).name)));
+            if (welcome->world.factions) notify(trf("You fight for {}.", factionDef(welcome->faction).name));
             logInfo("Connected to \"{}\" ({}), player ID {}, {} at ({:.2f}, {:.2f})", serverName_,
                     net_.addressText(), welcome->playerId, welcome->returning ? "save state loaded" : "new",
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
@@ -1960,6 +1966,11 @@ void Game::updateNetwork(double now) {
         } else if (auto* list = std::get_if<PlayerListMsg>(&message)) {
             std::vector<std::string> events;
             npcsPaused_ = list->npcsPaused;
+            for (const PlayerInfo& p : list->players) // (the rules may put the own player on another side)
+                if (p.id == net_.playerId() && p.faction != onlineFaction_ && worldSettings_.factions) {
+                    onlineFaction_ = p.faction;
+                    events.push_back(trf("You fight for {}.", factionDef(p.faction).name));
+                }
             remotes_.onPlayerList(*list, events);
             for (std::string& e : events) notify(std::move(e));
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
@@ -2583,7 +2594,7 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         // Revived (dead before; the rules of a match also put living players where they start – without a message)
         if (hasCombatState_ && p.lives != ownLives_ && ownHealth_ <= 0)
             notify(worldSettings_.factions
-                       ? trf("You came to in the camp of {}.", tr(factionDef(ownFaction()).name))
+                       ? trf("You came to in the camp of {}.", factionDef(ownFaction()).name)
                        : std::string(match_.spawnOf(ownId(), structureDefs_) ? tr("You came to at your own place.")
                                                                                : tr("You came to at the start.")));
         ownHealth_ = p.health;
@@ -2712,7 +2723,7 @@ void Game::startLocalTicks() {
 
 void Game::sendLocalPlayerList() {
     PlayerListMsg list{.npcsPaused = npcsPaused_};
-    list.players.push_back({.id = kLocalSelfId, .color = 0, .race = race_, .faction = faction_, .name = nameInput_,
+    list.players.push_back({.id = kLocalSelfId, .color = 0, .race = race_, .faction = Faction::First, .name = nameInput_,
                             .equipment = inventory_.view().equipment()});
     std::vector<std::string> events;
     remotes_.onPlayerList(list, events);
@@ -2757,7 +2768,7 @@ void Game::toggleNpcs() {
 void Game::buildCamps() {
     camps_.clear();
     if (scene_) return; // scenes only have what is placed in the editor
-    for (int i = 0; i < kFactionCount; ++i) {
+    for (int i = 0; i < factionCount(); ++i) { // (the factions of the project: none in the menu and without one)
         const Faction faction = factionFromIndex(i);
         const Vec3 camp = factionCamp(*world_, faction);
         appendCampBanner(camps_, camp, std::atan2(-camp.x, camp.z), factionDef(faction).color);
@@ -3061,7 +3072,6 @@ void Game::loadSettings() {
         else if (line.starts_with("cloudquality="))
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
-        else if (line.starts_with("faction=")) faction_ = factionFromKey(line.substr(8)).value_or(Faction::Grove);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
         else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
         else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
@@ -3098,7 +3108,7 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
-        << "\nfaction=" << factionDef(faction_).key << "\nshake=" << (screenShake_ ? 1 : 0)
+        << "\nshake=" << (screenShake_ ? 1 : 0)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
@@ -3202,11 +3212,6 @@ void Game::applyShake(Camera& camera) const {
     camera.yaw += a * 0.022f * (std::sin(t * 31.0f) + 0.5f * std::sin(t * 53.7f + 1.3f)); // radians
     camera.pitch += a * 0.018f * (std::sin(t * 37.3f + 2.1f) + 0.5f * std::sin(t * 61.1f));
     camera.position = camera.position + Vec3{std::sin(t * 43.0f + 0.7f), std::sin(t * 47.0f), 0} * (a * 0.03f); // m
-}
-
-void Game::chooseFaction(Faction faction) {
-    faction_ = faction;
-    saveSettings();
 }
 
 void Game::cycleReflections(int step) {

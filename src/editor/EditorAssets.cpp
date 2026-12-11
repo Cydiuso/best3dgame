@@ -465,7 +465,7 @@ bool Editor::deleteTemplate(const std::string& name) {
 std::string Editor::templateKindName(std::string_view base) {
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
-           : base == "race"    ? tr("Race template")
+           : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
                                : tr("Enemy template");
 }
 
@@ -475,7 +475,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
         name = base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
-               : base == "race"    ? trf("Race {}", n)
+               : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
                                    : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base)});
     project_.templates.back().fillDefaults();
@@ -951,6 +951,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Recipe template"), .run = [this] { newTemplate(assetFolder_, "recipe"); }});
     items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
+    items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1279,6 +1280,10 @@ void Editor::drawAssets() {
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "gather") {
                 iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->base == "faction") { // (a faction: its color)
+                const float side = pic * 0.6f;
+                overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
+                               ((uint32_t)tmpl->value("color", 0x8A8A8A) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
             } else if (tmpl && tmpl->base == "race") { // (the figure of a race: the icon of the start of players)
                 iconCentered(kindIcon(AssetKind::Spawn), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && (tmpl->base == "item" || tmpl->base == "recipe")) {

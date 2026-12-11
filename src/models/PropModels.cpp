@@ -535,7 +535,7 @@ MeshData buildProps(const World& world, uint32_t seed) {
     Random rng(((uint64_t)seed << 20) ^ 0x9A0B5ull);
     const TreeGrid trees(world.trees(), kPropRadius + 40.0f);
     std::vector<Vec3> camps;
-    for (int f = 0; f < kFactionCount; ++f) camps.push_back(factionCamp(world, (Faction)f));
+    camps.push_back(campSpot(world, 0, 70)); // (the start of the valley: defaultStart)
     auto nearCamp = [&](float x, float z) {
         for (const Vec3& c : camps)
             if (std::hypot(c.x - x, c.z - z) < 14.0f) return true;

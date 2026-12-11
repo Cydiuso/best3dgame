@@ -306,7 +306,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.spawnZ = r.f32();
         m.spawnYaw = r.f32();
         m.race = raceFromIndex(r.u8());
-        m.faction = factionFromIndex(r.u8());
+        m.faction = (Faction)r.u8(); // (a wish: the server checks it against the factions of its project)
         return finish<ClientMessage>(r, std::move(m));
     }
     case MessageType::Input: {

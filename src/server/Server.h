@@ -86,7 +86,7 @@ private:
         std::string name;
         uint8_t     color = 0;
         Race        race = Race::Human; // from the save state, otherwise as requested (ConnectMsg)
-        Faction     faction = Faction::Grove; // as chosen in the menu (ConnectMsg)
+        Faction     faction = Faction::First; // its side (the save state, a wish or the smallest side)
         PlayerState state;
         Vec3        knock;              // NPC only: knockback after a hit (m/s, decays)
         uint32_t    lastSequence = 0;   // last simulated command
@@ -373,6 +373,8 @@ private:
     void applyVehicleHits(std::vector<VehicleBody>& bodies);
     // Start point in the camp of the faction (randomly spread, so not everyone stands on top of each other)
     PlayerState campSpawn(Faction faction);
+    Faction     smallestFaction() const; // the side of the project with the fewest players (a new one joins it)
+    bool        setFaction(Client& c, int index); // to this faction of the project (0 = the first) and its camp
     void sendForest(double now);
     void loadForest(double now);
     bool saveForest(double now);
@@ -405,6 +407,7 @@ private:
     // the thread the server runs on) –, its recipes and its kinds of gathering spots (index = number of the template)
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const RaceCatalog> races_; // its races (rules/Race.h useRaces; none: nullptr), like items_
+    std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_
     std::vector<Recipe>     recipes_;
     std::vector<GatherDef>  gatherDefs_;
     // --- Structures (ServerStructures.cpp; rules/Structure.h): what the rules, the map and the players place ---

@@ -270,6 +270,9 @@ enum class LogicFn : uint16_t {
     ScreenStartWorld,         // name of the world (text; empty = the name of the project), others can join
     ScreenJoinServer,         // name of the text field that holds the address
     ScreenTextField,          // name, label, x, y, width, height, anchor -> Enter was pressed in it
+    // Factions of the project (rules/Faction.h)
+    SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
+    PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)
     Count,
 };
 
