@@ -719,18 +719,20 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
 
     // --- Right: new scene ---
     const float sx = x0 + listW + gap, inner = sideW - 24 * S, fx = sx + 12 * S;
-    const int rows = newMode_ == 0 ? 5 : 9;
+    const int rows = newMode_ == 0 ? 5 : newMode_ == 1 ? 9 : 4;
     const float formH = std::min(bottom - top, std::round(kHeaderH * S) + 20 * S + (float)rows * (rh + rg));
     panelGround(sx, top, sideW, formH);
     overlay_->outline(sx, top, sideW, formH, line, th().border);
     float y = panelHeader(sx + line, top + line, sideW - 2 * line, tr("New scene")) + 10 * S;
     ui_->textField(tr("Name"), newName_, 48, fx, y, inner, rh, 84 * S);
     y += rh + rg;
-    static const char* kModes[] = {trKey("Custom map"), trKey("Seed (valley)")};
-    if (const int st = ui_->choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, newMode_, 2))
-        newMode_ = std::clamp(newMode_ + st, 0, 1);
+    static const char* kModes[] = {trKey("Custom map"), trKey("Seed (valley)"), trKey("Map in 2D")};
+    if (const int st = ui_->choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, newMode_, 3))
+        newMode_ = std::clamp(newMode_ + st, 0, 2);
     y += rh + rg;
-    if (newMode_ == 0) {
+    if (newMode_ == 2) {
+        // (a map in 2D: a level seen from the side, drawn of pixel pictures - nothing more to choose)
+    } else if (newMode_ == 0) {
         if (const int st = ui_->choice(tr("Size"), kMapSizeNames[newSize_], fx, y, inner, rh, newSize_, 4))
             newSize_ = std::clamp(newSize_ + st, 0, 3);
         y += rh + rg;
@@ -757,6 +759,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
         } else if (!(scene_ && changed_) ||
                    confirmed("new-scene", trf("{} has unsaved changes - save first (Ctrl+S), or click again to discard them", scene_->name))) {
             if (newMode_ == 0) newCustomScene(name, kMapSizes[newSize_]);
+            else if (newMode_ == 2) newFlatScene(name);
             else newSeedScene(name, (uint32_t)std::strtoul(newSeed_.c_str(), nullptr, 10), newSettings_);
             if (newSceneAsMap_) {
                 project_.map = name;

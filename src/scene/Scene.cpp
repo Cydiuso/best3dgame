@@ -120,6 +120,19 @@ Scene Scene::customMap(std::string name, float halfSize, float base) {
     return s;
 }
 
+Scene Scene::flatMap(std::string name) {
+    Scene s = customMap(std::move(name), 200.0f, 0.0f);
+    s.flat = true;
+    s.hours = 17.5f; // (the sky behind a 2D map follows the time of day: a warm afternoon)
+    const uint32_t start = s.add("spawn", 0, {-6.0f, kBlockSize, 0.0f}, 90.0f);
+    s.find(start)->grounded = false;
+    for (int column = -6; column < 6; ++column) { // a floor of grass blocks to stand on, 24 m wide
+        const uint32_t id = s.add("block.grass", 0, {(column + 0.5f) * kBlockSize, 0.0f, 0.0f}, 0.0f);
+        s.find(id)->grounded = false;
+    }
+    return s;
+}
+
 Scene Scene::seedMap(std::string name, uint32_t seed, const WorldSettings& settings) {
     Scene s;
     s.name = std::move(name);
@@ -775,6 +788,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   time HOURS
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
 //   character PATH, camera PATH       (character and camera of a match on this map: runes of these kinds)
+//   view 2d                           (a map in 2D, Scene::flat)
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
@@ -803,6 +817,7 @@ std::string Scene::text() const {
     if (!rune.empty()) out << "rune " << rune << "\n";
     if (!character.empty()) out << "character " << character << "\n";
     if (!camera.empty()) out << "camera " << camera << "\n";
+    if (flat) out << "view 2d\n";
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -938,6 +953,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             std::getline(ls >> std::ws, s.character);
         } else if (key == "camera") {
             std::getline(ls >> std::ws, s.camera);
+        } else if (key == "view") {
+            std::string view;
+            ls >> view;
+            s.flat = view == "2d";
         } else if (key == "object") {
             SceneEntity e;
             ls >> e.id >> e.parent >> e.asset >> e.position.x >> e.position.y >> e.position.z >> e.yaw >> e.scale >>

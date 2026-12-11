@@ -1,6 +1,6 @@
-"""Generates the levels of the jump-and-run examples (side view) as scenes: "Sprunglauf" into
-assets/scenes/sprunglauf/scene.txt and "Pixelsprung" (the same building blocks seen through a pixel-look camera) into
-assets/scenes/pixelsprung/scene.txt. Usage: python tools/jump_level.py [sprunglauf|pixelsprung|all] [TARGET]
+"""Generates the levels of the jump-and-run examples (side view) as scenes: "Sprunglauf" (a world in 3D) into
+assets/scenes/sprunglauf/scene.txt and "Pixelsprung" (a map in 2D: "view 2d", drawn of pixel pictures, game/FlatView.h)
+into assets/scenes/pixelsprung/scene.txt. Usage: python tools/jump_level.py [sprunglauf|pixelsprung|all] [TARGET]
 (without arguments: both). Rebuild afterwards, the scenes are embedded.
 
 A level consists of blocks on the 2 m grid (scene/Scene.h, kBlockSize): column i lies at x = 2i .. 2i + 2, the
@@ -47,17 +47,21 @@ class Level:
             for level in range(8):
                 self.add("block.stone", x_of(i), level * BLOCK, name="Wand")
 
-    def write(self, name, target, time, seed):
+    def write(self, name, target, time, seed, flat=False):
         # Order in the scene tree: first what one looks for (start, goal, enemies, ...), then the blocks and the
         # trees each in a group (group at 0/0: the coordinates of the children stay as they are)
         is_block = lambda e: e[0].startswith("block.")
         is_tree = lambda e: e[0].startswith("tree.")
         ordered = [(e, 0) for e in self.entities if not is_block(e) and not is_tree(e)]
         for title, pick in (("Blöcke", is_block), ("Bäume", is_tree)):
+            if not any(pick(e) for e in self.entities):
+                continue
             group = len(ordered) + 1
             ordered.append((("group", 0, 0, 0, 0, 1, 0.5, title, False), 0))
             ordered += [(e, group) for e in self.entities if pick(e)]
         lines = ["scene 1", f"name {name}", "terrain custom 127.5 flat 0", f"seed {seed}", f"time {time}"]
+        if flat:
+            lines.append("view 2d")
         templates, floating_lines, box_lines = [], [], []
         for number, ((asset, x, y, z, yaw, scale, variant, label, floating), parent) in enumerate(ordered, 1):
             lines.append(f"object {number} {parent} {asset} {x:g} {y:g} {z:g} {yaw:g} {scale:g} {variant:g} {label}")
@@ -126,8 +130,8 @@ def sprunglauf(target):
 
 
 def pixelsprung(target):
-    # A shorter level for the pixel look: the camera sees ~13 m high, so the heights stay small. Sections from left
-    # to right: (number of columns, ground height in blocks)
+    # A level in 2D: the camera sees ~22 m high. Sections from left to right: (number of columns, ground height in
+    # blocks)
     level = Level([
         (8, 2),           # start
         (2, 0),           # first pit
@@ -163,18 +167,7 @@ def pixelsprung(target):
                             (23, 1.0, "Kistenstapel"), (22.5, 2.0, "Kistenstapel")):
         add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name=name)
 
-    # A few trees right behind the blocks and a dark forest far back: in large pixels they read as layers
-    for i, asset, variant in ((-31, "tree.pine", 0.4), (-18, "tree.oak", 0.6), (-8, "tree.birch", 0.5),
-                              (11, "tree.pine", 0.7), (20, "tree.oak", 0.3), (29, "tree.birch", 0.6)):
-        add(asset, x_of(i) + 0.3, top(i), z=-1.6, yaw=(i * 41) % 360, scale=0.75, variant=variant, name="Baum",
-            floating=True)
-    for n in range(18):
-        x = -90 + n * 10.5 + (n * 7919 % 5) - 2
-        z = -26 - (n * 104729 % 30)
-        asset = ("tree.spruce", "tree.pine")[n % 2]
-        add(asset, x, 0, z=z, yaw=(n * 53) % 360, scale=1.6 + (n * 17 % 6) * 0.1, variant=(n * 29 % 10) / 10.0,
-            name="Wald")
-    level.write("Pixelsprung", target, 18.2, 1987)
+    level.write("Pixelsprung", target, 17.6, 1987, flat=True)
 
 
 LEVELS = {"sprunglauf": sprunglauf, "pixelsprung": pixelsprung}

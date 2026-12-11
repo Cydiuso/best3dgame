@@ -306,6 +306,7 @@ set(EMBED_FILES
   "projects/pixelsprung/runes/Hud.rune|pixelsprung-hud.rune"
   "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
   "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
+  "pixel/looks.txt|pixel-looks.txt"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
   "packages/standard/runes/Hud.rune|standard-hud.rune"
   "packages/standard/runes/Basics.rune|standard-basics.rune"
@@ -539,6 +540,8 @@ set(SOURCES
   src/game/CameraGraph.h
   src/game/ScreenGraph.cpp
   src/game/ScreenGraph.h
+  src/game/FlatView.cpp
+  src/game/FlatView.h
   src/game/RemotePlayers.cpp
   src/game/MatchView.cpp
   src/game/RemotePlayers.h
@@ -574,6 +577,7 @@ list(REMOVE_ITEM SOURCES src/main.cpp)
 add_library(b3d_client STATIC ${SOURCES} ${SHADER_INCS})
 apply_project_options(b3d_client)
 target_include_directories(b3d_client PUBLIC ${SHADER_OUT})
+target_include_directories(b3d_client PRIVATE ${EMBED_OUT}) # (game/FlatView: the built-in pixel pictures, made by b3d_common)
 # stb_image (reads image files, public domain, one header file): as SYSTEM so that its warnings do not disturb
 target_include_directories(b3d_client SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(b3d_client PUBLIC b3d_server Vulkan::Vulkan)
@@ -602,7 +606,7 @@ apply_project_options(best3dgame)
 target_link_libraries(best3dgame PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
-add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h
+add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp
                src/editor/EditorChrome.cpp src/editor/ui/EditorLayout.h src/editor/ui/EditorTheme.cpp src/editor/ui/EditorTheme.h
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp

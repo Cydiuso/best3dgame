@@ -19,10 +19,16 @@ layout(location = 0) out vec4 outColor;
 
 void main() {
     // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
-    // (Overlay::sprite); color = image times tint
+    // (Overlay::sprite), from 6: the sprite atlas without filtering - every pixel of a pixel picture stays a sharp
+    // square (Overlay::pixelSprite, a map in 2D); color = image times tint
     vec4 col = vColor;
     float coverage;
-    if (vUv.x >= 3.5) {
+    if (vUv.x >= 5.5) {
+        vec2 size = vec2(textureSize(sprites, 0));
+        vec4 tex = texelFetch(sprites, ivec2(clamp((vUv - vec2(6.0, 0.0)) * size, vec2(0.0), size - 1.0)), 0);
+        col.rgb *= tex.rgb;
+        coverage = tex.a;
+    } else if (vUv.x >= 3.5) {
         vec4 tex = texture(sprites, vUv - vec2(4.0, 0.0));
         col.rgb *= tex.rgb;
         coverage = tex.a;

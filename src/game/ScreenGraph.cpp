@@ -1,5 +1,7 @@
 #include "game/ScreenGraph.h"
 
+#include "game/FlatView.h" // flatLooks
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -568,7 +570,7 @@ ImageFile shrunk(ImageFile image) {
 }
 } // namespace
 
-void ScreenSprites::build(const ContentPack& pack) {
+void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
     sprites_.clear();
     // The images in rows ("shelves"), the tallest first; the first row begins next to the disc. One pixel of room
     // around everything in the atlas
@@ -584,6 +586,9 @@ void ScreenSprites::build(const ContentPack& pack) {
         if (!image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", file.name);
         else images.push_back({file.name, std::move(image)});
     }
+    if (withFlatLooks)
+        for (auto& [name, image] : flatLooks())
+            if (image.valid()) images.push_back({name, std::move(image)});
     std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) { return a.image.height > b.image.height; });
     int x = kDisc + 3, y = 1, rowHeight = kDisc;
     std::erase_if(images, [&](Loaded& loaded) {
@@ -618,6 +623,7 @@ void ScreenSprites::build(const ContentPack& pack) {
             std::memcpy(&pixels_[(size_t)(loaded.y + row) * kAtlas + (size_t)loaded.x],
                         &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
         sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
+        sprites_.back().second.frames = std::max(1, image.frames);
     }
 }
 

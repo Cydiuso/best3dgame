@@ -61,9 +61,10 @@ public:
     PropPhysics(const PropPhysics&) = delete;
     PropPhysics& operator=(const PropPhysics&) = delete;
 
-    // Builds the objects at their places and the surroundings around them (anew: all previous ones go)
+    // Builds the objects at their places and the surroundings around them (anew: all previous ones go). plane: a map in
+    // 2D (Scene::flat) - the objects only move in their plane (x and y) and only turn about z, as in a 2D game
     void build(const Terrain& terrain, std::span<const LooseSpot> spots, std::span<const RoadSegment> roads,
-               std::span<const ShapeCollider> shapes, std::span<const BoxCollider> blocks);
+               std::span<const ShapeCollider> shapes, std::span<const BoxCollider> blocks, bool plane = false);
     void   clear(); // no objects (another world)
     size_t size() const;
     LooseKind kind(size_t i) const;

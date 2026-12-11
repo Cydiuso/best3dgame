@@ -172,6 +172,14 @@ void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSet
     changed_ = true;
 }
 
+void Editor::newFlatScene(const std::string& name) {
+    scene_ = Scene::flatMap(name);
+    select(0);
+    loadSceneWorld();
+    flatCamera_ = {.x = 0, .y = 6, .pixels = 4};
+    changed_ = true;
+}
+
 bool Editor::openScene(const std::string& name, bool adoptProject) {
     std::string error;
     std::optional<Scene> loaded = loadSceneNamed(name, error, project_.name);
@@ -186,6 +194,16 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     loadSceneWorld();
     const float h = world_->terrain().heightAt(0, 30);
     camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
+    if (scene_->flat) { // a map in 2D: the view at its start
+        flatCamera_ = {.x = 0, .y = 6, .pixels = 4};
+        for (const SceneEntity& e : scene_->entities)
+            if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn) {
+                const WorldPlacement p = scene_->placement(e, world_->terrain());
+                flatCamera_.x = p.position.x + 6.0f;
+                flatCamera_.y = p.position.y + 3.0f;
+                break;
+            }
+    }
     changed_ = false;
     logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
             scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
@@ -406,6 +424,10 @@ bool Editor::cursorRay(Vec3& origin, Vec3& dir) const {
 // triangles as the frame draws them – boxes, shapes, building pieces, nexus, ...). On a wall or underside too: the
 // object then sticks in it at that height
 bool Editor::groundUnderCursor(Vec3& out, Vec3* normal, bool skipSelection) const {
+    if (flatScene()) { // a map in 2D: the point of the plane (EditorFlat.cpp)
+        if (normal) *normal = {0, 1, 0};
+        return flatPoint(out);
+    }
     float best = 1e9f;
     bool hit = terrainUnderCursor(out, best);
     Vec3 n{0, 1, 0};
@@ -518,6 +540,7 @@ bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
 }
 
 uint32_t Editor::pickEntity(bool volumesOnly) const {
+    if (flatScene()) return flatPick(volumesOnly); // (by the pictures of a map in 2D: EditorFlat.cpp)
     Vec3 o, d;
     if (!scene_ || !cursorRay(o, d)) return 0;
     uint32_t best = 0;
@@ -617,7 +640,18 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     const Terrain& terrain = world_->terrain();
     const AssetDef* placed = findAsset(key);
     Vec3 at{ground.x, std::max(0.0f, ground.y - terrain.heightAt(ground.x, ground.z)), ground.z};
-    if (placed && placed->kind == AssetKind::Block) {
+    if (scene_->flat) { // a map in 2D: in the plane where the mouse is (heights above y = 0)
+        at = {ground.x, ground.y, 0};
+        if (placed && placed->kind == AssetKind::Block) { // into the cell under the mouse
+            at.x = std::floor(ground.x / kBlockSize) * kBlockSize + kBlockSize * 0.5f;
+            at.y = std::floor(ground.y / kBlockSize) * kBlockSize;
+        } else if (placed && placed->kind != AssetKind::Volume) { // on the block below, if it is close
+            at.x = std::round(at.x / 0.25f) * 0.25f;
+            for (const BoxCollider& box : scene_->blocks(terrain))
+                if (at.x >= box.minX && at.x < box.maxX && box.top <= ground.y + 0.6f && box.top >= ground.y - 2.0f)
+                    at.y = box.top;
+        }
+    } else if (placed && placed->kind == AssetKind::Block) {
         // Block: into the grid and stacked on the blocks already standing in this column
         at.x = std::floor(ground.x / kBlockSize) * kBlockSize + kBlockSize * 0.5f;
         at.z = std::round(ground.z / kBlockSize) * kBlockSize;
@@ -628,7 +662,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     }
     // Snapping on: the new object stands on the grid (blocks have their own; a structure whose template stands in
     // the 2 m grid snaps into it by itself, in the picture and in the match)
-    if (snapOn_ && placed && placed->kind != AssetKind::Block) {
+    if (snapOn_ && placed && placed->kind != AssetKind::Block && !scene_->flat) {
         at.x = std::round(at.x / snapMove_) * snapMove_;
         at.z = std::round(at.z / snapMove_) * snapMove_;
     }
@@ -651,7 +685,8 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         for (const AssetTemplate& t : project_.templates)
             if (e->templateName.empty() && t.base == base) e->templateName = t.name;
         if (!e->templateName.empty()) e->name = e->templateName;
-        if (def->kind == AssetKind::Enemy && std::hypot(ground.x, ground.z) > 1.0f)
+        if (def->kind == AssetKind::Enemy && scene_->flat) e->yaw = ground.x > 0 ? -90.0f : 90.0f; // (towards x = 0)
+        else if (def->kind == AssetKind::Enemy && std::hypot(ground.x, ground.z) > 1.0f)
             e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
     }
     markChanged(def && def->kind == AssetKind::Tree);
@@ -661,6 +696,11 @@ void Editor::focusSelected() {
     const SceneEntity* e = scene_ ? scene_->find(selected_) : nullptr;
     if (!e) return;
     const WorldPlacement p = scene_->placement(*e, world_->terrain());
+    if (scene_->flat) { // a map in 2D: the view moves to it
+        flatCamera_.x = p.position.x;
+        flatCamera_.y = p.position.y + 1.0f;
+        return;
+    }
     Vec3 c;
     float r;
     entityBounds(*e, p, c, r);
@@ -670,6 +710,10 @@ void Editor::focusSelected() {
 }
 
 void Editor::updateCamera(float dt) {
+    if (flatScene()) { // a map in 2D: its own view (EditorFlat.cpp)
+        updateFlatCamera();
+        return;
+    }
     Input& in = window_->input();
     const bool rmb = in.isRightMouseDown();
     if (rmb && !looking_ && overViewport()) {
@@ -769,6 +813,10 @@ void Editor::updateViewport(float dt) {
         }
     }
 
+    if (flatScene()) { // a map in 2D: clicks and dragging in its view (EditorFlat.cpp)
+        updateFlatClicks();
+        return;
+    }
     if (tool_ == Tool::Sculpt && scene_->grid) {
         Vec3 ground;
         if (in.isMouseDown() && (over || terrainDirty_) && groundUnderCursor(ground)) {
@@ -993,7 +1041,8 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Test script (--script): steps separated by ";", one every 3 frames:
-//   place ASSET X Z          place the asset on the ground at (X, Z) (gets selected)
+//   place ASSET X Z          place the asset on the ground at (X, Z) (gets selected; a map in 2D: X and the height
+//                            Y in the plane, a block into the cell there)
 //   place enemy X Z TEMPLATE enemy of this template of the project (without a name: the first)
 //   place structure X Z TEMPLATE  structure of this template (base type "structure"; the rules know it by its name)
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
@@ -1212,8 +1261,9 @@ void Editor::runScript(int frame) {
         in >> asset >> x >> z;
         std::string templateName; // enemies and structures only: rest of the line (the name may contain spaces)
         std::getline(in >> std::ws, templateName);
-        // on the terrain or on the top object at this spot (like a click from above)
-        const Vec3 at = surfaceBelow({x, world_->terrain().heightAt(x, z) + 1000.0f, z}, false);
+        // on the terrain or on the top object at this spot (like a click from above); a map in 2D: that point of the
+        // plane (like a click there)
+        const Vec3 at = scene_->flat ? Vec3{x, z, 0} : surfaceBelow({x, world_->terrain().heightAt(x, z) + 1000.0f, z}, false);
         if (!findAsset(asset)) logInfo("Editor script: unknown asset {}", asset);
         else placeAsset(asset, at, templateName);
     } else if (cmd == "sculpt" && scene_->grid) {
@@ -1455,6 +1505,7 @@ int Editor::run(const EditorOptions& options) {
             if (!o.openScene.empty()) openScene(o.openScene, o.project.empty());
             else if (o.newScene == "custom") newCustomScene("Testkarte", 128.0f);
             else if (o.newScene == "seed") newSeedScene("Testtal", 1337, {});
+            else if (o.newScene == "flat") newFlatScene("Testlevel");
             if (scene_ && o.hours >= 0) scene_->hours = o.hours;
             if (scene_ && o.camera) camera_ = *o.camera;
             ui_->focus(-1);
@@ -1599,11 +1650,15 @@ int Editor::run(const EditorOptions& options) {
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
+        const bool flatShown = sceneShown && !thumbnails() && !optionsOpen_ && flatScene();
         if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
             frame = gameFrame_;
             frame.overlay = overlay_;
             frame.windowOverlays = windowOverlays_;
             renderer_.setSceneRect(gameView_[0], gameView_[1], gameView_[2], gameView_[3]);
+        } else if (flatShown) { // a map in 2D: its picture is in the overlay (drawFlatScene), no world in 3D
+            renderer_.setSceneRect(0, 0, 0, 0);
+            frame.screenOnly = true;
         } else if (thumbnails() || sceneShown) {
             if (thumbnails()) renderer_.setSceneRect(0, 0, 0, 0);
             else if (optionsOpen_)

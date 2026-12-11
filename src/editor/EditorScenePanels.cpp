@@ -46,13 +46,17 @@ void Editor::drawSceneWorkspace(float dt) {
     if (!game_) {
         updateCamera(dt);
         updateViewport(dt);
-        buildSceneMeshes();
-        if (treesPending_ && !window_->input().isMouseDown()) {
-            treesPending_ = false;
-            uploadTrees();
+        if (flatScene()) { // a map in 2D: its picture instead of the scene in 3D (EditorFlat.cpp)
+            drawFlatScene();
+        } else {
+            buildSceneMeshes();
+            if (treesPending_ && !window_->input().isMouseDown()) {
+                treesPending_ = false;
+                uploadTrees();
+            }
+            buildDragMotions();
+            drawGizmo(); // before the areas: they cover what sticks out of the scene
         }
-        buildDragMotions();
-        drawGizmo(); // before the areas: they cover what sticks out of the scene
     }
     drawViewBar();
     drawSceneTree();
@@ -74,6 +78,9 @@ void Editor::drawSceneWorkspace(float dt) {
                     ? tr("Corner: drag to resize  ·  Ctrl: raise or lower only this corner (slanted top)  ·  Alt: from the "
                          "middle  ·  Shift: snap")
                     : tr("Corner: drag to resize  ·  Alt: from the middle  ·  Shift: 0.5 m steps  ·  Esc: cancel");
+    else if (flatScene())
+        hint_ = tr("Right button: move the view  ·  wheel: zoom  ·  click: select (Shift: several), drag: move  ·  Del: "
+                   "delete  ·  Ctrl+D: duplicate  ·  F: look at it");
     else
         hint_ = tr("Right button + WASD/Q/E: fly  ·  click: select (Shift: several)  ·  W/E/R: move, rotate, scale "
                    "(Shift snaps)  ·  Del: delete  ·  Ctrl+D: duplicate  ·  F: look at it");
@@ -126,6 +133,14 @@ void Editor::drawViewBar() {
                                         {trKey("Rotate (E)"), trKey("Rotate"), GizmoMode::Rotate, false},
                                         {trKey("Scale (R)"), trKey("Scale"), GizmoMode::Scale, false},
                                         {trKey("Shape terrain"), trKey("Terrain"), GizmoMode::Move, true}};
+    // A map in 2D has none of them: its objects are dragged in its view, blocks snap into their cells by themselves
+    // (EditorFlat.cpp) - the strip only names the scene
+    if (flatScene()) {
+        const std::string label = tr("Map in 2D");
+        if (x + Overlay::textWidth(label, S) <= limit)
+            overlay_->text(x + kButtonPad * S, y + (h - Overlay::lineHeight(S)) * 0.5f, label, th().textDim, S);
+        return;
+    }
     float fullW = 0;
     for (const ToolButton& b : kTools) fullW += width(tr(b.full)) + 3 * S;
     const bool brief = x + fullW > limit;

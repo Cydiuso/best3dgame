@@ -1764,6 +1764,50 @@ void Game::drawPerformance() {
     for (size_t i = 0; i < lines.size(); ++i) o.text(10 * s, 8 * s + (float)i * lh, lines[i].text, lines[i].color, s);
 }
 
+// A map in 2D (Scene::flat, game/FlatView.h): its picture before the HUD - the sky, the level, what lies there, the
+// crates of the physics, the enemies and players where the server has them. The camera follows the own figure as the
+// side camera does: lead in the running direction and height from the camera of the character, eased
+void Game::drawFlatMap(float dt) {
+    const CameraStyle& style = ownCamera();
+    const PlayerState& own = player_.state();
+    const float facing = own.yaw >= 0 ? 1.0f : -1.0f; // (the side view turns the figure to +x or -x)
+    const float targetX = own.feet.x + style.lead * facing, targetY = own.feet.y + style.height;
+    if (!flatCameraPlaced_) {
+        flatCamera_.x = targetX;
+        flatCamera_.y = targetY;
+        flatCameraPlaced_ = true;
+    }
+    const float follow = std::min(1.0f, dt * 4.0f);
+    flatCamera_.x += (targetX - flatCamera_.x) * follow;
+    flatCamera_.y += (targetY - flatCamera_.y) * follow;
+    flatCamera_.pixels = flatPixels(style.pixels, (float)viewHeight());
+    const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
+    const float time = (float)time_;
+    view.sky(clock_.hours());
+    view.level(*scene_, world_->terrain());
+    for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
+        if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u))
+            view.pickup(scenePickups_[i].position, scenePickups_[i].kind, time);
+    for (size_t i = 0; i < props_.size(); ++i) {
+        if (props_.kind(i) != LooseKind::Crate) continue; // (a cone has no picture in 2D)
+        const PropPose pose = props_.pose(i);
+        view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w)); // (it only turns about z)
+    }
+    for (const MatchView::Shown& m : match_.shown())
+        if (m.alive()) view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, true, time);
+    // The other players with their names, then the own figure in front of all
+    for (const RemotePlayers::Shown& p : remotes_.shown()) {
+        if (p.vehicle || p.health <= 0) continue;
+        const Vec3& v = p.velocity;
+        view.figure(p.feet, figureOf(p.figure, p.race), std::sin(p.yaw) >= 0 ? 1.0f : -1.0f,
+                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x));
+        view.name(p.feet, p.name, p.color << 8 | 0xFFu);
+    }
+    if (!ownDead())
+        view.figure(own.feet, figureOf(own.figure, player_.race()), facing,
+                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x));
+}
+
 void Game::drawHud(const Camera& camera) {
     const float s = hudScale();
     const float H = (float)viewHeight();

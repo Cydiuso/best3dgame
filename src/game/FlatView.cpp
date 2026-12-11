@@ -1,0 +1,245 @@
+// The picture of a map in 2D: built-in looks, sky and hills, blocks, figures, enemies, crates (see FlatView.h)
+#include "game/FlatView.h"
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+#include <string_view>
+
+#include "game/ScreenGraph.h" // ScreenSprites
+#include "renderer/overlay/Overlay.h"
+#include "rules/Match.h"      // MonsterDef
+#include "scene/Scene.h"
+#include "world/Terrain.h"
+
+namespace {
+const unsigned char kLooks[] = {
+#include "pixel-looks.txt.inc"
+};
+
+uint32_t rgba(uint32_t rgb, uint32_t alpha = 0xFF) { return rgb << 8 | alpha; }
+
+// A color between two (0xRRGGBB), t 0..1
+uint32_t mixRgb(uint32_t a, uint32_t b, float t) {
+    auto channel = [&](int shift) {
+        const float x = (float)(a >> shift & 0xFF), y = (float)(b >> shift & 0xFF);
+        return (uint32_t)std::lround(x + (y - x) * std::clamp(t, 0.0f, 1.0f)) << shift;
+    };
+    return channel(16) | channel(8) | channel(0);
+}
+
+// The sky by the hour: top and bottom of the gradient (the palette of the 3D world: blue day, golden evening light,
+// violet dusk, deep blue night)
+struct SkyKey {
+    float    hours;
+    uint32_t top, bottom;
+};
+constexpr SkyKey kSky[] = {
+    {0.0f, 0x0C1230, 0x24305A},  {5.0f, 0x141A40, 0x3A3A6A},  {6.5f, 0x4A4E8A, 0xE8A070},
+    {8.5f, 0x5A8CCA, 0xB8D8EA},  {16.0f, 0x5A8CCA, 0xC0DCEA}, {18.0f, 0x6468A8, 0xF2B86E},
+    {19.5f, 0x3A2E62, 0xB06A88}, {21.0f, 0x141A40, 0x34386A}, {24.0f, 0x0C1230, 0x24305A},
+};
+SkyKey skyAt(float hours) {
+    hours = std::fmod(std::fmod(hours, 24.0f) + 24.0f, 24.0f);
+    for (size_t i = 1; i < std::size(kSky); ++i)
+        if (hours <= kSky[i].hours) {
+            const SkyKey& a = kSky[i - 1];
+            const SkyKey& b = kSky[i];
+            const float t = (hours - a.hours) / (b.hours - a.hours);
+            return {hours, mixRgb(a.top, b.top, t), mixRgb(a.bottom, b.bottom, t)};
+        }
+    return kSky[0];
+}
+
+// Height of a row of hills at x (m): a few waves, so it does not repeat soon
+float hillHeight(float x, float seed) {
+    return 3.0f * std::sin(x * 0.045f + seed) + 1.6f * std::sin(x * 0.13f + seed * 2.1f) +
+           0.6f * std::sin(x * 0.41f + seed * 0.7f);
+}
+
+// The picture of a block of the scene by its look (AssetDef::sub)
+const char* blockLook(uint8_t sub) { return sub == 1 ? "block.stone" : "block.grass"; }
+const char* pickupLook(uint8_t kind) { return kind == 1 ? "pickup.box" : "pickup.spring"; }
+const char* figureLook(uint8_t figure) {
+    static const char* const kNames[] = {"figure.human", "figure.elf", "figure.orc", "figure.mossling", "figure.sprout"};
+    return kNames[std::min<size_t>(figure, std::size(kNames) - 1)];
+}
+} // namespace
+
+std::vector<std::pair<std::string, ImageFile>> flatLooks() {
+    // The file holds several pictures: "picture NAME" begins one, "picture NAME like OTHER" begins with the lines of
+    // OTHER (its own color lines come after them and win)
+    const std::string_view all(reinterpret_cast<const char*>(kLooks), sizeof(kLooks) - 1);
+    std::vector<std::pair<std::string, std::string>> texts; // name, lines of the picture
+    std::istringstream in{std::string(all)};
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.starts_with("picture ")) {
+            std::istringstream words(line.substr(8));
+            std::string name, like, other;
+            words >> name >> like >> other;
+            std::string start;
+            if (like == "like")
+                for (const auto& [key, text] : texts)
+                    if (key == other) start = text;
+            texts.emplace_back(name, start);
+        } else if (!texts.empty()) {
+            texts.back().second += line + "\n";
+        }
+    }
+    std::vector<std::pair<std::string, ImageFile>> out;
+    for (const auto& [name, text] : texts) out.emplace_back("look:" + name, decodePixelPicture(text));
+    return out;
+}
+
+float flatPixels(float cameraPixels, float viewHeight) {
+    if (cameraPixels >= 1.0f) return std::round(cameraPixels);
+    return std::max(1.0f, std::round(viewHeight / (22.0f * FlatView::kPixelsPerMeter)));
+}
+
+FlatView::Pose FlatView::pose(bool onGround, float speedX, float speedY, float walked) {
+    if (!onGround || std::abs(speedY) > 1.0f) return Pose::Air;
+    if (std::abs(speedX) < 0.4f) return Pose::Stand;
+    return std::fmod(std::abs(walked), 1.2f) < 0.6f ? Pose::Run1 : Pose::Run2; // a step every 0.6 m
+}
+
+FlatView::FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w,
+                   float h)
+    : overlay_(overlay), sprites_(sprites), camera_(camera), x_(x), y_(y), w_(w), h_(h) {
+    camera_.pixels = std::max(1.0f, std::round(camera_.pixels));
+    // The camera on whole pixels of the pictures: everything moves in steps of one, nothing shimmers
+    originX_ = std::round(x + w * 0.5f) - std::round(camera_.x * kPixelsPerMeter) * camera_.pixels;
+    originY_ = std::round(y + h * 0.5f) + std::round(camera_.y * kPixelsPerMeter) * camera_.pixels;
+}
+
+float FlatView::screenX(float x) const { return originX_ + std::round(x * kPixelsPerMeter) * camera_.pixels; }
+float FlatView::screenY(float y) const { return originY_ - std::round(y * kPixelsPerMeter) * camera_.pixels; }
+float FlatView::planeX(float sx) const { return (sx - originX_) / (camera_.pixels * kPixelsPerMeter); }
+float FlatView::planeY(float sy) const { return (originY_ - sy) / (camera_.pixels * kPixelsPerMeter); }
+
+void FlatView::sky(float hours) const {
+    const SkyKey sky = skyAt(hours);
+    // The gradient in bands of four pixels of a picture (it is pixel art too)
+    const float band = 4.0f * camera_.pixels;
+    for (float top = y_; top < y_ + h_; top += band) {
+        const float t = (top - y_) / std::max(h_ - band, 1.0f);
+        overlay_.rect(x_, top, w_, std::min(band, y_ + h_ - top), rgba(mixRgb(sky.top, sky.bottom, t)));
+    }
+    // Clouds far back (they move with a tenth of the camera), white in the light of the hour
+    const uint32_t cloudTint = rgba(mixRgb(sky.top, 0xFFFFFF, 0.6f), 0xE0);
+    const float cloudDepth = 0.1f;
+    const float halfWidth = w_ * 0.5f / (kPixelsPerMeter * camera_.pixels);
+    const float from = camera_.x * cloudDepth - halfWidth - 8.0f, to = camera_.x * cloudDepth + halfWidth + 8.0f;
+    for (int n = (int)std::floor(from / 23.0f); n <= (int)std::ceil(to / 23.0f); ++n) {
+        const uint32_t hash = (uint32_t)n * 2654435761u;
+        if (hash >> 29 >= 5) continue; // (not every place has one)
+        const float cx = (float)n * 23.0f + (float)(hash >> 8 & 15), cy = 5.0f + (float)(hash >> 4 & 7);
+        // (in the coordinates of the layer: moved back by what the camera moved less)
+        const Vec3 at{cx + camera_.x * (1.0f - cloudDepth), cy + camera_.y * (1.0f - cloudDepth), 0};
+        picture("look:cloud", at, 0, (hash & 1) != 0, cloudTint);
+    }
+    // Two rows of hills: far ones paler and slower, near ones darker (blue haze in the distance)
+    struct Row {
+        float    depth;  // share of the camera's motion they follow
+        float    base;   // m above y = 0 where they stand
+        float    seed;
+        uint32_t color;
+    };
+    const Row rows[] = {
+        {0.25f, 4.0f, 1.3f, mixRgb(sky.bottom, 0x5A78A8, 0.55f)},
+        {0.5f, 1.0f, 4.1f, mixRgb(sky.bottom, 0x24403E, 0.7f)},
+    };
+    const float column = 2.0f * camera_.pixels; // two pixels of a picture wide
+    const float scale = kPixelsPerMeter * camera_.pixels;
+    for (const Row& row : rows) {
+        const float centerX = x_ + w_ * 0.5f, centerY = y_ + h_ * 0.5f;
+        for (float sx = x_; sx < x_ + w_; sx += column) {
+            const float x = (sx - centerX) / scale + camera_.x * row.depth;
+            const float height = row.base + hillHeight(std::floor(x * 4.0f) / 4.0f, row.seed);
+            float top = centerY - (height - camera_.y * row.depth) * scale;
+            top = y_ + std::round((top - y_) / camera_.pixels) * camera_.pixels;
+            if (top < y_ + h_) overlay_.rect(sx, std::max(top, y_), column, y_ + h_ - std::max(top, y_), rgba(row.color));
+        }
+    }
+}
+
+void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
+                       float angle) const {
+    const ScreenSprites::Sprite* s = sprites_.find(name);
+    if (!s || s->width <= 0) return;
+    const int frames = std::max(1, s->frames);
+    const float frameWidth = (float)(s->width / frames);
+    const float w = frameWidth * camera_.pixels, h = (float)s->height * camera_.pixels;
+    const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels, top = screenY(feet.y) - h;
+    if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
+    const float du = (s->u1 - s->u0) / (float)frames;
+    float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
+    if (mirror) std::swap(u0, u1);
+    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle);
+}
+
+void FlatView::level(const Scene& scene, const Terrain& terrain) const {
+    // Below y = 0 lies the depth (the bottom of the abyss): dark, a pit shows as a hole into it; blocks that stand on
+    // y = 0 go on down into it as darker stone, so the ground looks solid to the bottom of the view
+    const float depthTop = std::max(screenY(0.0f), y_);
+    if (depthTop < y_ + h_) overlay_.rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x14121E));
+    for (const SceneEntity& e : scene.entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def) continue;
+        if (def->kind == AssetKind::Block) {
+            const BoxCollider box = sceneBlock(scene.placement(e, terrain));
+            const float middle = box.minX + kBlockSize * 0.5f;
+            picture(std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false);
+            if (std::abs(box.bottom) < 0.01f) // (each tile further down a little darker)
+                for (int below = 1; screenY(-(float)(below - 1) * kBlockSize) < y_ + h_ && below < 64; ++below) {
+                    const uint32_t shade = mixRgb(0x9098B0, 0x303448, std::min(1.0f, (float)below / 4.0f));
+                    picture("look:block.stone", {middle, -(float)below * kBlockSize, 0}, 0, false, rgba(shade));
+                }
+        } else if (def->kind == AssetKind::Nexus) {
+            picture("look:crystal", scene.placement(e, terrain).position, 0, false);
+        }
+    }
+}
+
+void FlatView::pickup(const Vec3& feet, uint8_t kind, float time) const {
+    const float bob = std::round(std::sin(time * 3.0f)) / kPixelsPerMeter; // one pixel up and down
+    picture(std::string("look:") + pickupLook(kind), feet + Vec3{0, bob, 0}, 0, false);
+}
+
+void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint) const {
+    picture(std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint);
+}
+
+void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time) const {
+    const int frame = moving ? (int)std::floor(time * 4.0f) % 2 : 0;
+    if (!def.style.picture.empty() && sprites_.find(def.style.picture)) { // the template's own picture
+        picture(def.style.picture, feet, frame, facing < 0);
+        return;
+    }
+    picture("look:enemy", feet, frame, facing < 0, rgba(def.style.body));
+    picture("look:enemy.eyes", feet, frame, facing < 0);
+}
+
+void FlatView::crate(const Vec3& feet, float angle) const {
+    // The crate turns about its middle, 0.4 m above its foot point when upright
+    const Vec3 middle{feet.x - 0.4f * std::sin(angle), feet.y + 0.4f * std::cos(angle), 0};
+    const ScreenSprites::Sprite* s = sprites_.find("look:crate");
+    if (!s) return;
+    const float side = 0.8f * kPixelsPerMeter * camera_.pixels;
+    const float cx = screenX(middle.x), cy = screenY(middle.y);
+    if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
+    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, s->u1, s->v1, 0xFFFFFFFF, -angle);
+}
+
+void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) const {
+    const float scale = std::clamp(camera_.pixels / 4.0f, 0.6f, 1.2f);
+    const float top = screenY(feet.y + 2.3f) - Overlay::lineHeight(scale);
+    if (top < y_ || top > y_ + h_) return;
+    overlay_.textCentered(screenX(feet.x), top, text, color, scale);
+}
+
+void FlatView::outline(float minX, float minY, float maxX, float maxY, uint32_t color, float thickness) const {
+    const float left = screenX(minX), right = screenX(maxX), top = screenY(maxY), bottom = screenY(minY);
+    overlay_.outline(left, top, right - left, bottom - top, thickness, color);
+}

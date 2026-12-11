@@ -19,6 +19,7 @@
 #include "world/Forest.h"
 #include "world/LogPhysics.h"
 #include "game/CameraGraph.h"
+#include "game/FlatView.h"
 #include "game/ScreenGraph.h"
 #include "rules/CharacterGraph.h"
 #include "scene/LiveObjects.h"
@@ -519,6 +520,11 @@ private:
     const CharacterStyle&  ownCharacter() const { return playStyles_.character(player_.state().character); }
     const CameraStyle&     ownCamera() const { return playStyles_.camera(player_.state().camera); }
     bool                   sideView() const { return ownCharacter().movement == Movement::Side; } // jump and run
+    // A map in 2D (Scene::flat): no world in 3D, game/FlatView draws the level into the overlay (drawFlatMap)
+    bool                   flatMap() const { return scene_ && scene_->flat; }
+    void                   drawFlatMap(float dt);
+    FlatCamera             flatCamera_;             // follows the own figure (eased)
+    bool                   flatCameraPlaced_ = false; // (the first picture puts it there at once)
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
     // 2D) or there is none (a project without map and valley, WorldSettings::empty)
     bool                   screenView() const {

@@ -93,6 +93,9 @@ struct MonsterStyle {
     // built-in)
     std::string model;
     int         modelIndex = -1;
+    // Picture in a map in 2D (game/FlatView.h): an image file of the project (folder "images", PNG or a pixel picture
+    // .pix with its frames); empty = the slime of the engine in the body color
+    std::string picture;
 };
 
 // Values of an enemy kind, from the properties of its template (Project::monsterDefs). The server packs the templates

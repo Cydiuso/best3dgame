@@ -233,11 +233,19 @@ public:
     std::string   rune;
     // Character and camera of a match on this map (runes of these kinds, rules/PlayStyle.h); empty = the project's
     std::string   character, camera;
+    // A map in 2D (file line "view 2d"): a level seen flat from the side, drawn of pixel pictures instead of a world in
+    // 3D (game/FlatView.h). The play plane is x (right) and y (up) at z = 0; blocks are its tiles (2 m), the height of
+    // an object is its height above y = 0. Its world has no landscape (WorldSettings::empty: nothing is generated or
+    // drawn of it - the flat ground at y = 0 under the level is only the bottom of the abyss), and the editor edits it
+    // in a 2D view. Figures move with the side view (rules/SideScroller.h), loose objects only in the plane
+    bool          flat = false;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed
     static Scene customMap(std::string name, float halfSize, float base);
     static Scene seedMap(std::string name, uint32_t seed, const WorldSettings& settings);
+    // New map in 2D (Scene::flat): a custom map flat at y = 0, with a floor of grass blocks and a start
+    static Scene flatMap(std::string name);
 
     SceneEntity*       find(uint32_t id);
     const SceneEntity* find(uint32_t id) const;

@@ -41,6 +41,11 @@ public:
                 float angle = 0) {
         quads_.push_back({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
     }
+    // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D)
+    void pixelSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
+                     float angle = 0) {
+        quads_.push_back({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle}); // u from 6 (hud.frag)
+    }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.

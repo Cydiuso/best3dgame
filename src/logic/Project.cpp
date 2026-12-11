@@ -560,6 +560,9 @@ std::span<const BaseTypeDef> baseTypes() {
              {"eye_color", trKey("Eye color"), 0xF2B83E, 0, 0xFFFFFF, "", trKey("Eyes and embers in the chest (they glow)"), PropertyKind::Color, true},
              {"model", trKey("Model"), 0, 0, 0, "", trKey("custom model instead of the forest creature: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
+             {"picture", trKey("Picture in 2D"), 0, 0, 0, "",
+              trKey("on a map in 2D: an image of the project (folder \"images\", PNG or a pixel picture .pix). Empty = a slime in the body color"),
+              PropertyKind::Text, true},
          }},
         // An item (rules/Equipment.h): what players carry, wear and hold. ItemId = its place among the items of the
         // project
@@ -1911,7 +1914,8 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
                                   .body = color(t, "body_color", basic.body),
                                   .growth = color(t, "growth_color", basic.growth),
                                   .eyes = color(t, "eye_color", basic.eyes),
-                                  .model = isModelFileName(t.text("model")) ? t.text("model") : std::string()}});
+                                  .model = isModelFileName(t.text("model")) ? t.text("model") : std::string(),
+                                  .picture = isImageFileName(t.text("picture")) ? t.text("picture") : std::string()}});
     }
     if (defs.empty()) defs.push_back({});
     return defs;
@@ -2065,7 +2069,8 @@ bool isImageFileName(std::string_view name) {
         if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
     std::string lower(name);
     for (char& c : lower) c = (char)std::tolower((unsigned char)c);
-    return lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".bmp");
+    return lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".bmp") ||
+           lower.ends_with(".pix"); // (a pixel picture: pixel art as text, renderer/image/ImageFile.h)
 }
 
 int Project::templateIndex(std::string_view templateName) const {

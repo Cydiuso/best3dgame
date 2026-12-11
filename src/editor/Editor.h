@@ -90,6 +90,28 @@ private:
     // --- Scene ---
     void newCustomScene(const std::string& name, float halfSize);
     void newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings);
+    void newFlatScene(const std::string& name); // a map in 2D (Scene::flatMap)
+
+    // --- A map in 2D (Scene::flat, EditorFlat.cpp): edited in a view of its pictures as the game draws them
+    // (game/FlatView.h) instead of the scene in 3D. The usual clicks work there: placing (groundUnderCursor gives the
+    // point of the plane under the mouse), selecting (pickEntity the object whose picture is there); dragging moves
+    // the selection in the plane (blocks by whole cells), the right button moves the view, the wheel zooms ---
+    bool       flatScene() const { return scene_ && scene_->flat; }
+    void       updateFlatCamera();   // (instead of the camera in 3D)
+    void       updateFlatClicks();   // (instead of the gizmo and the frame for several)
+    void       drawFlatScene();      // its picture between the panels (before them: they cover what sticks out)
+    FlatView   flatView() const;
+    bool       flatPoint(Vec3& out) const;                  // the point of the plane under the mouse
+    bool       flatBox(const SceneEntity& e, float box[4]) const; // what its picture covers: min x, y, max x, y (m)
+    uint32_t   flatPick(bool volumesOnly) const;           // the smallest object under the mouse (0 = none)
+    void       ensureFlatSprites();  // the built-in looks and the images of the project in the atlas
+    FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
+    bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;
+    float      flatMouseX_ = 0, flatMouseY_ = 0;
+    Vec3       flatGrabAt_;          // the point of the plane where the drag began
+    bool       flatSpritesFresh_ = false;
+    double     flatSpritesCheckAt_ = 0;
+    std::string flatImagesKey_;      // names, sizes and dates of the image files in the atlas
     // adoptProject: if the scene belongs as a map to another project, load that one along (adoptProjectFor)
     bool openScene(const std::string& name, bool adoptProject = true);
     void saveScene();

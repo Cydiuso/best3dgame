@@ -52,7 +52,7 @@ void Server::loadObjects() {
     if (!roads_.empty()) serverLog("Map: {} pieces of road (driving beside them is slower)", roads_.size());
     if (scene_) {
         const std::vector<LooseSpot> loose = scene_->looseProps(world_.terrain());
-        props_.build(world_.terrain(), loose, roads_, fixedShapes_, scene_->blocks(world_.terrain(), true));
+        props_.build(world_.terrain(), loose, roads_, fixedShapes_, scene_->blocks(world_.terrain(), true), scene_->flat);
         propsMoving_.assign(props_.size(), 0);
         if (!loose.empty()) serverLog("Map: {} loose objects (physics)", loose.size());
     }

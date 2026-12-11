@@ -231,7 +231,7 @@ size_t PropPhysics::size() const { return impl_->prop.size(); }
 LooseKind PropPhysics::kind(size_t i) const { return impl_->prop[i].kind; }
 
 void PropPhysics::build(const Terrain& terrain, std::span<const LooseSpot> spots, std::span<const RoadSegment> roads,
-                        std::span<const ShapeCollider> shapes, std::span<const BoxCollider> blocks) {
+                        std::span<const ShapeCollider> shapes, std::span<const BoxCollider> blocks, bool plane) {
     Impl& m = *impl_;
     m.clear();
     if (spots.empty()) return;
@@ -304,6 +304,7 @@ void PropPhysics::build(const Terrain& terrain, std::span<const LooseSpot> spots
         settings.mRestitution = 0.3f;
         settings.mLinearDamping = 0.1f;
         settings.mAngularDamping = 0.3f;
+        if (plane) settings.mAllowedDOFs = JPH::EAllowedDOFs::Plane2D; // (x, y and the turn about z)
         settings.mUserData = m.prop.size();
         p.body = m.bodies().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
         m.prop.push_back(p);

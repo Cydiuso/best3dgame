@@ -229,22 +229,27 @@ Missing for an action game in 2D (a jump and run, a shooter seen from above):
   objects of a map (scene/LiveObjects, ObjectsMsg) are the 3D form of it; a 2D form could share their messages.
 - **Collision in 2D**: boxes or circles that hit each other, walls of a level (the side view of the rules,
   rules/SideScroller, does that for figures in 3D - it is the model).
-- **The own figure in 2D**: keys move it at once on the client (prediction) - with the sparse inputs of a world
-  without a landscape there is none; such a game needs the normal 60 inputs a second (a project setting, or
-  sparse only while no figure is shown).
+- **The own figure in 2D** of a game drawn only by its screen rune (no map): keys move it at once on the client
+  (prediction) - with the sparse inputs of such a world there is none (a map in 2D sends every input and has it).
 - An image's frames bleed a pixel into their neighbours when scaled (linear filtering in the atlas): leave a border
   of one pixel around each picture of a sheet.
 
-The other way, taken by the example "Pixelsprung": the 3D side view of a jump and run (rules/SideScroller, blocks of
-a map, enemies, Jolt crates) seen from far away with a narrow view and the camera value "pixels" (the scene drawn at
-window/N, scaled up without filtering). It runs online like every map, the editor builds its level. Left open there:
+**A map in 2D** (Scene::flat, scene line "view 2d"; the example "Pixelsprung") is the way for a jump and run: the
+level is a map of blocks (tiles of 2 m), enemies, pickups and crates in the plane x/y, drawn flat of pixel pictures by
+game/FlatView (no world in 3D); figures move with the side view (rules/SideScroller: predicted, server-authoritative),
+crates with Jolt held in the plane. The editor edits it in the same 2D view (EditorFlat.cpp). Left open there:
 
-- The figures and enemies are 3D models seen pixelated, not pixel art; their outlines flicker by a pixel when they
-  move (no snapping of the camera to whole pixels of the picture).
-- Crates cannot be stood on (figures shove them, the side movement does not collide with them) and cannot be
-  stacked by hand in the editor at a chosen height ("place loose.crate X Z" puts it on the ground or the top block).
-- The editor's scene view shows the level without the pixel look (only playing it shows it).
-- The picture of the HUD and menus stays sharp - there is no pixel font.
+- **Own pictures for more than enemies**: the figures of the players, blocks, pickups and crates have only the
+  built-in looks (assets/pixel/looks.txt); a character template (or the character rune) and the objects of a map could
+  name a picture of the project as an enemy template does ("picture"). The editor cannot draw a pixel picture yet
+  (a .pix file is written by hand or a PNG imported).
+- **What has no picture in 2D** is left out of the game's picture: trees, models, shapes, structures, roads, live
+  objects, cones (the editor shows a frame where they are). The sky is fixed (by the time of day); a map cannot choose
+  its own background or more layers.
+- **Crates cannot be stood on** (figures shove them, the side movement does not collide with them).
+- **The editor**: no frame to select several by dragging (Shift+click adds), no resizing of volumes in the 2D view
+  (the inspector has their size), the inspector still shows the 3D fields (Z, "On the ground").
+- **Enemies** show no hit or death (they just vanish); figures have no hurt flash of their own (the HUD's applies).
 
 ## Smaller things left open
 

@@ -351,7 +351,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         }
         if (imagesKey != screenImagesKey_ || screenSprites_.pixels().empty()) {
             screenImagesKey_ = imagesKey;
-            screenSprites_.build(pack);
+            screenSprites_.build(pack, true); // (with the built-in looks of a map in 2D: EditorFlat.cpp)
+            flatSpritesFresh_ = false;        // (that one has the images of the project folder)
             renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
         }
         screenPreview_.load(style, &screenSprites_);

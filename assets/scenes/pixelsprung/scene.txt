@@ -2,7 +2,8 @@ scene 1
 name Pixelsprung
 terrain custom 127.5 flat 0
 seed 1987
-time 18.2
+time 17.6
+view 2d
 object 1 0 spawn -67 4 0 90 1 0.5 Start
 object 2 0 model.nexus 63 4 0 0 1 0.5 Zielkristall
 object 3 0 volume 63 4 0 0 1 0.5 Ziel
@@ -201,37 +202,6 @@ object 195 16 block.stone -9 6 0 0 1 0.5 Plattform
 object 196 16 block.stone -7 6 0 0 1 0.5 Plattform
 object 197 16 block.stone -1 6 0 0 1 0.5 Plattform
 object 198 16 block.stone 1 6 0 0 1 0.5 Plattform
-object 199 0 group 0 0 0 0 1 0.5 Bäume
-object 200 199 tree.pine -60.7 4 -1.6 169 0.75 0.4 Baum
-object 201 199 tree.oak -34.7 8 -1.6 342 0.75 0.6 Baum
-object 202 199 tree.birch -14.7 8 -1.6 32 0.75 0.5 Baum
-object 203 199 tree.pine 23.3 10 -1.6 91 0.75 0.7 Baum
-object 204 199 tree.oak 41.3 6 -1.6 100 0.75 0.3 Baum
-object 205 199 tree.birch 59.3 4 -1.6 109 0.75 0.6 Baum
-object 206 199 tree.spruce -92 0 -26 0 1.6 0 Wald
-object 207 199 tree.pine -77.5 0 -55 53 2.1 0.9 Wald
-object 208 199 tree.spruce -68 0 -54 106 2 0.8 Wald
-object 209 199 tree.pine -58.5 0 -53 159 1.9 0.7 Wald
-object 210 199 tree.spruce -49 0 -52 212 1.8 0.6 Wald
-object 211 199 tree.pine -39.5 0 -51 265 1.7 0.5 Wald
-object 212 199 tree.spruce -25 0 -50 318 1.6 0.4 Wald
-object 213 199 tree.pine -15.5 0 -49 11 2.1 0.3 Wald
-object 214 199 tree.spruce -6 0 -48 64 2 0.2 Wald
-object 215 199 tree.pine 3.5 0 -47 117 1.9 0.1 Wald
-object 216 199 tree.spruce 13 0 -46 170 1.8 0 Wald
-object 217 199 tree.pine 27.5 0 -45 223 1.7 0.9 Wald
-object 218 199 tree.spruce 37 0 -44 276 1.6 0.8 Wald
-object 219 199 tree.pine 46.5 0 -43 329 2.1 0.7 Wald
-object 220 199 tree.spruce 56 0 -42 22 2 0.6 Wald
-object 221 199 tree.pine 65.5 0 -41 75 1.9 0.5 Wald
-object 222 199 tree.spruce 80 0 -40 128 1.8 0.4 Wald
-object 223 199 tree.pine 89.5 0 -39 181 1.7 0.3 Wald
-floating 200
-floating 201
-floating 202
-floating 203
-floating 204
-floating 205
 box 3 4 6 4
 template 4 Schleimling
 template 5 Schleimling

@@ -1,0 +1,85 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "math/Math.h"
+#include "renderer/image/ImageFile.h"
+
+class Overlay;
+class ScreenSprites;
+class Scene;
+class Terrain;
+struct MonsterDef;
+
+// The picture of a map in 2D (scene/Scene.h Scene::flat): a level drawn flat from the side, of pixel pictures instead of
+// a world in 3D - the renderer draws no world for it (FrameData::screenOnly), all of it goes into the overlay before the
+// HUD, every pixel of a picture a sharp square (Overlay::pixelSprite). The game draws the match with it (players,
+// enemies, crates where the server has them), the editor the scene it edits.
+//
+// Scale: a picture has kPixelsPerMeter pixels per m (a block of 2 m is 16 x 16); FlatCamera::pixels says how many pixels
+// of the screen one of them takes. Positions are rounded to whole pixels of the pictures, so nothing shimmers.
+//
+// What it draws of a scene: blocks (their tile), the crystal (model.nexus), pickups, enemies, crates - each with a
+// built-in look of the engine (assets/pixel/looks.txt, "look:NAME" in the sprite atlas) or, an enemy, the picture its
+// template names (MonsterStyle::picture). Behind them a sky after the time of day with two rows of hills.
+// Trees, models, shapes and structures have no picture in 2D (yet): they are left out.
+struct FlatCamera {
+    float x = 0, y = 0;  // m: the point of the play plane in the middle of the view
+    float pixels = 4;    // pixels of the screen per pixel of a picture
+};
+
+// The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
+std::vector<std::pair<std::string, ImageFile>> flatLooks();
+// Pixels of the screen per pixel of a picture: the camera's value, or (0) as many as show about 22 m of height
+float flatPixels(float cameraPixels, float viewHeight);
+
+class FlatView {
+public:
+    static constexpr float kPixelsPerMeter = 8;
+
+    // Frames of a figure (picture "figure.*"): standing, two steps of running, in the air
+    enum class Pose : uint8_t { Stand, Run1, Run2, Air };
+    // The pose of a figure by its motion: in the air (or rising/falling), running (the step after the way it went:
+    // `walked` m), standing
+    static Pose pose(bool onGround, float speedX, float speedY, float walked);
+
+    // A picture into the rectangle x, y, w, h of the screen (pixels)
+    FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w, float h);
+
+    // The sky by the time of day (hours 0..24) with two rows of hills behind the level (they move slower: depth)
+    void sky(float hours) const;
+    // The blocks and the crystal of the scene (what does not move)
+    void level(const Scene& scene, const Terrain& terrain) const;
+    // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s)
+    void pickup(const Vec3& feet, uint8_t kind, float time) const;
+    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left; tint multiplies
+    void figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint = 0xFFFFFFFF) const;
+    // An enemy of this template: its picture or the slime of the engine in its body color; moving: it squeezes as it goes
+    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time) const;
+    // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z)
+    void crate(const Vec3& feet, float angle) const;
+    // A name over a figure (other players)
+    void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
+    // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels
+    void outline(float minX, float minY, float maxX, float maxY, uint32_t rgba, float thickness = 2) const;
+
+    // Screen <-> plane
+    float screenX(float x) const;
+    float screenY(float y) const;
+    float planeX(float sx) const;
+    float planeY(float sy) const;
+
+private:
+    // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
+    void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
+                 float angle = 0) const;
+
+    Overlay&             overlay_;
+    const ScreenSprites& sprites_;
+    FlatCamera           camera_;
+    float                x_, y_, w_, h_;
+    float                originX_, originY_; // screen position of the point 0, 0 of the plane (whole pixels)
+};

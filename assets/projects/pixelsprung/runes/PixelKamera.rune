@@ -1,10 +1,8 @@
 # best3dgame rune (camera; edit it in the editor: asset browser, tab Runes)
-# From the side onto the play plane, in pixel look: far away (70 m) with a narrow view angle (10 degrees), so the
-# picture is almost flat like a 2D game (~12 m high), and every pixel of the picture is 4 x 4 pixels of the window
+# The camera of a map in 2D (the map "Pixelsprung" is one: game/FlatView.h): it follows the figure 3 m ahead in the
+# running direction and 1 m above it. Without "pixels" it chooses the size of the pixels itself (about 22 m of the
+# level high on every screen); "pixels 4" would make every pixel of a picture 4 x 4 pixels of the window
 rune 1 camera
 view side
-distance 70
 height 1
 lead 3
-fov 10
-pixels 4

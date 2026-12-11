@@ -238,7 +238,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view –
                its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules) and
-               "Pixelsprung" (assets/projects/pixelsprung: the same in pixel look, camera value "pixels").
+               "Pixelsprung" (assets/projects/pixelsprung: a jump and run in 2D - its map is a map in 2D, Scene::flat).
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;
@@ -505,6 +505,18 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                the movement: the rules ask for it, the others see a ring of light). The server gives and takes them
                (Server::givePower/takePower, each with its own time: Client::powerUntil)
 --- game only ---
+src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after the time of day with clouds and two rows
+               of hills, the blocks as tiles, the depth below y = 0, pickups, crates (pose from PropPhysics, turned about
+               z), enemies (the slime of the engine in the body color of the template or its "picture"), figures in four
+               poses (standing, two steps, in the air: FlatView::pose from the motion) with names; all of it pixel
+               pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C #RRGGBB", "row ..."; the
+               built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
+               true)) drawn with Overlay::pixelSprite (hud.frag: u from 6, texelFetch - sharp squares). 8 pixels of a
+               picture are 1 m, FlatCamera::pixels screen pixels one of them (flatPixels: the camera value "pixels" or
+               ~22 m of height); positions rounded to whole pixels of the pictures. Game::drawFlatMap fills it before
+               the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
+               no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
+               inputs and snapshots as usual - only a game without a map is sparse).
 src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerActions (what the player does that the
                server must carry out in order - a blow, building, a click on a button of the screen rune, moving an
                item: queued with a sequence number and sent with the input until acknowledged), PlayerInventory
@@ -729,6 +741,14 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                spots, village and placed enemies come from the server); the unmoving of the scene and the structures
                that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
                from the seed applies
+src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as the game (FlatView, between the panels,
+               the renderer draws no world: FrameData::screenOnly), a faint grid of the cells; the right button drags
+               the view, the wheel zooms about the mouse (FlatCamera::pixels 1..12). groundUnderCursor and pickEntity
+               answer in the plane (flatPoint, flatPick: the smallest box under the mouse), so placing, selecting, the
+               volume pick of a rune and the script step "place" work as in 3D; placeAsset puts a block into the cell
+               under the mouse and other objects onto the block below; dragging moves the selection (blocks by cells,
+               others by 0.25 m; Esc puts it back: grabs_). The view bar only names "Map in 2D" (no gizmo, no
+               sculpting). New scene: "Terrain: Map in 2D" (Scene::flatMap: a floor of grass blocks and a start).
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the

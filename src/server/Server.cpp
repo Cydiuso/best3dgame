@@ -20,9 +20,9 @@ namespace {
 
 constexpr double kClientTimeout = 10.0; // s without a packet -> the connection counts as lost
 constexpr float  kMaxCredit = 12.0f;    // at most this many commands in stock (200 ms)
-// A world without a landscape (a game on the screen) has no figure anyone sees: its snapshots carry the clock, the
-// health and the acknowledgement of the commands, 4 times a second are enough (clients send as rarely: NetClient
-// sendInput sparse)
+// A world without a landscape and without a map (a game on the screen) has no figure anyone sees: its snapshots carry
+// the clock, the health and the acknowledgement of the commands, 4 times a second are enough (clients send as rarely:
+// NetClient sendInput sparse). A map in 2D has no landscape either, but figures that run: it is sent as usual
 constexpr int    kScreenSnapshotInterval = 15;
 constexpr int    kPlayerListInterval = kTickRate; // every second
 constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
@@ -59,7 +59,8 @@ World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
         std::string note;
         const Project project = Project::forName(projectOfWorld(settings, store.project()), note);
         settings.areaMeters = (uint16_t)project.areaOf(settings.match);
-        settings.empty = !scene && !project.hasWorld(); // a game on the screen: no landscape
+        // a game on the screen or a map in 2D: no landscape
+        settings.empty = scene ? scene->flat : !project.hasWorld();
         settings.factions = project.hasFactions();      // camps, and everyone starts at the one of their faction
     }
     if (!settings.empty) logInfo("Generating terrain ..."); // (a game on the screen has none)
@@ -961,7 +962,8 @@ void Server::tick(double now) {
         if (c.connected() && (c.inventoryDirty || tick_ % kPlayerListInterval == kPlayerListInterval / 2))
             sendInventory(c);
 
-    if (tick_ % (world_.settings().empty ? kScreenSnapshotInterval : kSnapshotInterval) == 0) sendSnapshots(now);
+    const bool screenGame = world_.settings().empty && !scene_;
+    if (tick_ % (screenGame ? kScreenSnapshotInterval : kSnapshotInterval) == 0) sendSnapshots(now);
     sendChat(now);
     updateAi(now);
     if (tick_ % kAutosaveInterval == 0) {

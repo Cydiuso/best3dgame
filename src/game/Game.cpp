@@ -511,7 +511,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                                    firstPerson.yaw, eyeHeight / kPlayerEyeHeight, *world_,
                                    (float)viewWidth() / (float)std::max(1, viewHeight()));
         // The camera of the player (rune of the kind Camera; the logic may switch it during the match)
-        renderer_.setPixelSize(choosing_ || character_.isOpen() ? 1 : (int)std::lround(ownCamera().pixels));
+        renderer_.setPixelSize(choosing_ || character_.isOpen() || flatMap() ? 1 : (int)std::lround(ownCamera().pixels));
         if (const CameraStyle& view = ownCamera(); choosing_) {
             camera = choiceCamera();
         } else if (view.view == CameraView::Side) {
@@ -550,6 +550,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         }
         // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, dt, serverTime, wind, bedModel);
+        if (flatMap()) drawFlatMap(dt); // (a map in 2D: its picture lies under the HUD)
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
         // Test runs without --menu show the game (headless the mouse cannot be captured)
@@ -969,7 +970,8 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     gridBoxes_ = sceneBlocks_;
     props_.clear(); // loose objects: in a match the physics moves them, otherwise they stand in the fixed mesh
     if (sceneMatch_)
-        props_.build(world_->terrain(), scene_->looseProps(world_->terrain()), sceneRoads_, sceneShapes_, sceneBlocks_);
+        props_.build(world_->terrain(), scene_->looseProps(world_->terrain()), sceneRoads_, sceneShapes_, sceneBlocks_,
+                     scene_->flat);
     propShift_.assign(props_.size(), Vec3{});
     propTurn_.assign(props_.size(), Quat{});
     propTime_ = 0;
@@ -1856,7 +1858,8 @@ void Game::updateNetwork(double now) {
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
-            if (map || !welcome->world.empty) useEngineModels(); // (before those of the project: they stand behind)
+            // (before those of the project: they stand behind; a map in 2D shows none of them)
+            if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
             loadProjectModels(pack, map ? &*map : nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
@@ -1864,8 +1867,10 @@ void Game::updateNetwork(double now) {
             characterGraphs_.load(playStyles_, &report);
             for (const std::string& line : report) logInfo("{}", line);
             // The images of the screen rune (they came with the content) and its disc: into the renderer once
-            if (!playStyles_.screen.graph.nodes.empty()) {
-                screenSprites_.build(pack);
+            // (a map in 2D draws its level of pictures in the same atlas: the built-in looks go in with them)
+            const bool flat = map && map->flat;
+            if (!playStyles_.screen.graph.nodes.empty() || flat) {
+                screenSprites_.build(pack, flat);
                 renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }
@@ -2187,7 +2192,8 @@ void Game::updatePlaying(float dt, double now) {
     int steps = player_.update(input, bindings_, *world_, dt);
     // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
     if (mode_ == Mode::Online && steps > 0)
-        net_.sendInput(player_.pendingCommands(), actions_.pending(), now, worldSettings_.empty);
+        // (sparse: a game on the screen has no figure to move - a map in 2D has, it sends every command)
+        net_.sendInput(player_.pendingCommands(), actions_.pending(), now, worldSettings_.empty && !scene_);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // clock and snapshots of the own figure (online the server)
     remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;

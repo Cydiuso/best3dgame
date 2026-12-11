@@ -8,7 +8,7 @@ B=build/linux-Release
 ```
 
 Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
-(`--frames 30 --screenshot F` shows it); --new custom|seed creates a scene, --scene NAME opens one, --project NAME /
+(`--frames 30 --screenshot F` shows it); --new custom|seed|flat creates a scene (flat: a map in 2D, EditorFlat.cpp), --scene NAME opens one, --project NAME /
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
