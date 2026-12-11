@@ -529,7 +529,7 @@ void Game::drawCharacterPage(const MenuArea& a) {
     };
     const float raceX = x, factionX = x + colW + colGap;
     sectionTitle(o, raceX, cy, tr("Race"), s);
-    sectionTitle(o, factionX, cy, tr("Faction"), s);
+    sectionTitle(o, factionX, cy, tr("Faction (projects with sides)"), s);
     cy += lh + 8 * s;
     const int rows = std::max(kRaceCount, kFactionCount);
     for (int i = 0; i < rows; ++i) {
@@ -545,11 +545,12 @@ void Game::drawCharacterPage(const MenuArea& a) {
         }
     }
     cy += (float)rows * (cardH + 6 * s) + 10 * s;
-    wrappedText(o, x, cy, w,
-                tr("Online the race belongs to the save state of a world. The faction applies anew every time you "
-                   "enter: whoever belongs to the same faction cannot harm you, all others can. After dying you "
-                   "start again in the camp of the faction."),
-                UiColor::kTextDim, s);
+    // The hint below the cards - left out where it would run over the panel (large interface: the cards matter more)
+    const std::string_view hint = tr("The race belongs to the save state of a world. The faction only counts in "
+                                     "projects with sides: whoever belongs to the same one cannot harm you, after "
+                                     "dying you start in its camp.");
+    const float lines = std::ceil(Overlay::textWidth(hint, s) / w) + 1; // one in reserve: words wrap early
+    if (cy + lines * lh * 1.3f <= a.y + a.h - m) wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
 }
 
 void Game::drawOptionsPage(const MenuArea& a) {
@@ -1485,14 +1486,15 @@ void Game::drawDebugPanel() {
 // ---------------------------------------------------------------------------
 void Game::drawCharacterScreen() {
     const float s = uiScale();
+    // Race, the faction where the project has sides (Project::factions), and where one plays
+    std::string who = tr(raceDef(player_.race()).name);
+    if (worldSettings_.factions) who = std::format("{} · {}", who, tr(factionDef(ownFaction()).name));
     CharacterScreen::Info info{
         .name = nameInput_,
         .color = kPlayerColors[ownColorIndex()],
         .subtitle = mode_ == Mode::Online
-                        ? trf("{} · {} · on {}", tr(raceDef(player_.race()).name), tr(factionDef(ownFaction()).name),
-                                      serverName_)
-                        : std::format("{} · {} · {}", tr(raceDef(player_.race()).name), tr(factionDef(ownFaction()).name),
-                                      localStore_ ? pathToUtf8(localStore_->dir().filename()) : tr("Local game")),
+                        ? trf("{} · on {}", who, serverName_)
+                        : std::format("{} · {}", who, localStore_ ? pathToUtf8(localStore_->dir().filename()) : tr("Local game")),
     };
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())

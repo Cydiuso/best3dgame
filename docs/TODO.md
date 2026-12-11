@@ -133,8 +133,10 @@ Left:
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
    leaves out now (see 2), and a project without items has no bag. Still the engine's look: drawDeathScreen,
    drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
-   drawCrafting, drawPlayerList, the notices; the character screen (ui/CharacterScreen) and the main menu page
-   "Character" assume a figure with equipment and factions - a project without them should not offer that page.
+   drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
+   has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
+   menu page "Character" of the engine's launcher still offers race and faction for every project ("Faction
+   (projects with sides)") - a project should be able to say which races its figures may be.
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /
