@@ -77,10 +77,11 @@ multilingual: the English text stands in the source and is the key, every furthe
    starts at it and can lie in it; (4) items, recipes and gathering spots are templates of the base types "item",
    "recipe" and "gather" (rules/Equipment.h ItemCatalog, rules/Crafting.h, rules/Resources.h) – a match has the items
    of its project and no others. The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
-   built-in looks a template may choose; the items of free play are templates as well, those of the built-in project
-   "Freies Spiel" (assets/projects/freiesspiel – what a world without a match plays: the server loads it for such a
-   world like any project, and its factions, camps and computer opponent are properties a project names: "sides
-   factions", "opponents 1"; what is left of free play in the game itself stands in docs/TODO.md). There is no
+   built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
+   project "Freies Spiel"; removed on 2026-12-11): a world without a project is the bare valley from the seed - no
+   items, no rules, no sides (Project::bareValley; older worlds and test runs) -, every new world plays a project, and
+   a new project starts empty. Factions, camps and a computer opponent are properties any project may name ("sides
+   factions", "opponents 1"). There is no
    list of systems a project switches on any more – what a project has follows from its templates and runes; never
    bring one back. The settings of a world that only the example read went the same way afterwards: rounds,
    difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and
@@ -91,7 +92,7 @@ multilingual: the English text stands in the source and is the key, every furthe
    rules/Match.h, ServerMatch.cpp, match.txt (the older names of the options, of the API command and of the save file
    still work). "Defense" now only names the example. The menu of a match (Esc) went the same way: it is always
    a screen rune (event "Draw the menu", nodes of the category "Menu"; game/ScreenGraph.h) – every project draws its
-   own with its options and its colors, a project without one and free play get runes of the built-in package
+   own with its options and its colors, a project without one and the bare valley get runes of the built-in package
    "Standard" (assets/packages/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
    bag). A building block is made once: runes use and run other runes ("Run a rune" with the
    variables a rune marks as pins), packages hold runes for several projects (folder "packages" beside "projects",

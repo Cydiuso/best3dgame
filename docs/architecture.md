@@ -110,13 +110,13 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
                lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
                previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths
-               in the snapshot. Also: which project the world plays (mode 0 = free play: the built-in project
-               "Freies Spiel", 1 = the one the world names; logic/Project.h projectOfWorld - the server treats
-               both alike: it loads the project, runs its rules, saves match.txt, takes every action and API
-               command; what free play is beyond that are properties of its project: Project::factions - the
-               players choose a faction, start and come back at its camp - and Project::opponents - the computer
-               opponent of rules/NpcAi; WorldSettings::factions carries the first to the clients for the camps
-               and the messages), the size of the area of
+               in the snapshot. Also: which project the world plays (1 = the one the world names - every new world; 0 = none:
+               the bare valley, Project::bareValley - older worlds, a server or a test run without a project;
+               logic/Project.h projectOfWorld - the server treats both alike: it loads the project, runs its rules,
+               saves match.txt, takes every action and API command; Project::factions - the players choose a
+               faction, start and come back at its camp - and Project::opponents - the computer opponent of
+               rules/NpcAi - are properties any project may name; WorldSettings::factions carries the first to the
+               clients for the camps and the messages), the size of the area of
                a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the
                world defines (MatchSetting: name and number; only the server needs them, they are not in the
                Welcome), and WorldSettings::empty – no landscape: World then is a flat, bare ground with no
@@ -213,7 +213,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                neighbours). A new empty project uses "Standard" and has a screen rune that uses its menu. A package is no project and a project
                never uses another project: a package has its own place (packagesDir(): the folder "packages"
                beside the projects, NAME/runes and NAME/lang) or is built in - "Standard"
-               (assets/packages/standard, Project::builtinStandard): the plain menu, the menu of free play and
+               (assets/packages/standard, Project::builtinStandard): the plain menu and
                the building blocks all menus are made of ("Entry" = a button with the exit "Clicked", "DisplayOptions",
                "GraphicsOptions", "Connection").
                Language files of a project (folder "lang", CODE.txt with lines "English" = "Translation";
@@ -281,16 +281,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
                the server the one of its project (Server::items_, set in loadProject and at the start of run – the
                server inside the game runs in its own thread), the game the one from the content of its server
-               (Game::items_), and without one – free play, the menus – the items of the built-in project
-               "Freies Spiel" (standardItems = the catalog of Project::builtinFreePlay, assets/projects/
-               freiesspiel/templates.txt: the engine has no table of items any more). An item also says what a
-               new player has of it (ItemDef::start: worn, quick bar, bag - starterInventory reads the catalog,
-               so the defense starts empty and free play equipped without a special case), its place in the
-               pouch (pouchPlace) and whether its name and description are English texts to translate
-               (translated: those of "Freies Spiel" stand in assets/lang, tools/lang.py reads them from the
-               templates). Save states name items by their names (WorldStore players: "items=", "pouch="); the
-               numbers of older ones are standard items and become the items of the project that look like them
-               (ItemCatalog::like). Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to three
+               (Game::items_), and without one – the bare valley, the menus – none (the engine has no table of
+               items). An item also says what a new player has of it (ItemDef::start: worn, quick bar, bag -
+               starterInventory reads the catalog, so one project starts empty and another equipped without a
+               special case), its place in the pouch (pouchPlace) and whether its name and description are
+               English texts to translate (translated: a language file of the game knows them). Save states name
+               items by their names (WorldStore players: "items=", "pouch="); older ones named the items of the
+               former free play by number - those start with an empty bag. Recipes (rules/Crafting.h, Project::recipesOf: result, count, up to three
                ingredients, station = StructureDef::station of a structure nearby, empty = by hand; action Craft =
                place among the recipe templates). Gathering spots (rules/Resources.h, Project::gatherDefsOf ->
                GatherDef, index = number of the template): look, item, amount per pick or blow, mined with a tool or
@@ -584,8 +581,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                choice of its project – a game on the screen shows no shadows. "Session" tells online/hosting/
                players/ping, a text names "{world}", "{port}", "{internet}", "{network}" (what friends of a host
                enter) and "{address}"; "Time and weather" hour, clouds and wind. The engine has no menu in C++:
-               the menu is always a screen rune (Game::menuGraph) – the project's, otherwise one of the built-in
-               project "Freies Spiel" in a world without a match and of the package "Standard" (logic/Project.h: "Menu" for a project
+               the menu is always a screen rune (Game::menuGraph) – the project's, otherwise one of the package
+               "Standard" (logic/Project.h: "Menu" for a project
                whose screen rune has no event "Draw the menu"; nobody may be caught in a match). The first
                screen of a game started with its project alone (--project X and nothing to play) is the
                project's too: the event "Draw the title screen" (LogicEvent::ScreenTitle, ScreenGraph::drawTitle -
@@ -614,14 +611,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the
                box around it to an anchor – anchor 0 leaves it where it is; the game then leaves that part out).
-               A world without a match has a screen rune as well: "Screen" of the built-in project "Freies Spiel"
-               (Game::useFreePlayScreen) draws the three parts, shows the marks and the rest ("Basics") and
-               draws the menu. The
+               A world without a project gets "Hud" of the package "Standard" as well. The
                screen (event "Draw the screen") is drawn at the scale of the HUD (kHudScale = 0.7 of that of the
                menus, Game::hudScale), the menu at the scale of the menus (Game::uiScale). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
                after the first Esc) – a game in 2D is nothing but this picture. The lines at the top left
                (Game::drawPerformance, on top of everything) are the performance in every game; weather,
-               connection and the debug switches only in free play – they are facts of a game, a project shows
+               connection and the world code only in the bare valley – they are facts of a game, a project shows
                what it wants with those nodes)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,

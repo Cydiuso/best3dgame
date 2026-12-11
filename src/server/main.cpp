@@ -78,7 +78,7 @@ void printUsage() {
     logInfo("  --weather      weather: (changeable), mostly sunny, mostly overcast, stormy");
     logInfo("  --day MIN      day length in minutes, 5..720 in steps of 5 (15)");
     logInfo("  --night MIN    night length in minutes, likewise (5)");
-    logInfo("  --mode         game mode: (0 free play), 1 a match of a project; plus:");
+    logInfo("  --mode         game mode: 0 no project (the bare valley), 1 a match of a project; plus:");
     logInfo("  --project      project with the rules of the match (editor, area logic); default: the example Verteidigung");
     logInfo("  --setting NAME=NUMBER  a setting of the project for this world, e.g. --setting Runden=15 (several: one");
     logInfo("                 option each; without: the standard of the project; later: server API command setting)");

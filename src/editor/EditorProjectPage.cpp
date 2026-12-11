@@ -151,7 +151,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
     y += wrappedText(*overlay_, x, y, w,
                      tr("Without factions all players belong together and start where the map or the rules say. With "
                         "them everyone chooses one in the menu \"Character\", starts and comes back at its camp, and "
-                        "the factions can hurt each other - as in free play. The computer opponent belongs to another "
+                        "the factions can hurt each other. The computer opponent belongs to another "
                         "faction than the first player and hunts the players."),
                      th().textDim, S * 0.9f) + 3 * gap;
 

@@ -49,7 +49,7 @@ struct ServerConfig {
 // Dedicated server: accepts connections, simulates all players authoritatively at 60 Hz and distributes snapshots to
 // all clients. The world (seed) and the save states come from the WorldStore; saving happens when a player leaves,
 // every minute and on shutdown.
-// In a project with computer opponents (Project::opponents - free play): while players are present, an NPC runs along: it occupies a free player slot (Client::npc) and is a player
+// In a project with computer opponents (Project::opponents): while players are present, an NPC runs along: it occupies a free player slot (Client::npc) and is a player
 // like any other for the clients, only without a connection and save state.
 class Server : private LogicHost {
 public:

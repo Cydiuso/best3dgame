@@ -18,9 +18,9 @@ const kWorldSettings = [
     { key: 'weather', label: 'Wetter', levels: ['Wechselhaft', 'Meist sonnig', 'Meist trüb', 'Stürmisch'], standard: 0 },
     { key: 'day', label: 'Tag (min)', minutes: true, standard: 15 },
     { key: 'night', label: 'Nacht (min)', minutes: true, standard: 5 },
-    // Game mode (switch at the top of the form): free play or a match of a project. What there is to choose for a
+    // Game mode (switch at the top of the form): no project (the bare valley) or a match of a project. What there is to choose for a
     // match – rounds, difficulty, the size of the area ... – the project defines (form.matchSettings, --setting)
-    { key: 'mode', label: 'Spielmodus', levels: ['Freies Spiel', 'Partie eines Projekts'], standard: 0, mode: true },
+    { key: 'mode', label: 'Spielmodus', levels: ['Ohne Projekt (leeres Tal)', 'Partie eines Projekts'], standard: 1, mode: true },
 ];
 // "Runden=15, Schwierigkeit=1.3" -> [["Runden", "15"], ...] (only for the preview, the backend checks)
 const matchSettingsOf = (form) =>

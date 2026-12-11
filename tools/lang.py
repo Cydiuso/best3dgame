@@ -5,8 +5,7 @@
     python tools/lang.py new fr     begin assets/lang/fr.txt with all texts (empty = not translated yet)
     python tools/lang.py add fr     append the texts that are missing in assets/lang/fr.txt (empty)
 
-Keys are also the names and descriptions of the items of the built-in project "Freies Spiel"
-(assets/projects/freiesspiel/templates.txt: templates with "translated 1"). Keys are found in the source by tr("..."), trf("..."), trn("one", "many", ...), trKey("..."), packText("...") and
+Keys are found in the source by tr("..."), trf("..."), trn("one", "many", ...), trKey("..."), packText("...") and
 TrArg{"..."}; in tables between the comment lines "lang-table-begin" and "lang-table-end" every text counts that is not
 a key of a file format (those consist only of lowercase letters, digits, "." and "_").
 Exit code 1 if a language misses texts or has broken lines.
@@ -103,26 +102,6 @@ def source_keys():
                 key, pos = read_literal(body, start)
                 if key and not FORMAT_KEY.match(key):
                     keys.setdefault(key, f'{name}:{offset + body.count(chr(10), 0, start) + 1}')
-    # The items of the built-in project "Freies Spiel" are English and shown in the language of the player: the name
-    # and the description of every template that says "translated 1"
-    path = os.path.join(ROOT, 'assets', 'projects', 'freiesspiel', 'templates.txt')
-    name = os.path.relpath(path, ROOT)
-    block = []  # (line number, text) of the template being read
-
-    def close():
-        if any(line.startswith('property "translated" 1') for _, line in block):
-            for number, line in block:
-                for start in ('template ', 'property "description" '):
-                    if line.startswith(start):
-                        key = read_literal(line, len(start))[0]
-                        if key:
-                            keys.setdefault(key, f'{name}:{number}')
-        block.clear()
-    for number, line in enumerate(open(path, encoding='utf-8'), 1):
-        if line.startswith('template '):
-            close()
-        block.append((number, line.strip()))
-    close()
     return keys
 
 

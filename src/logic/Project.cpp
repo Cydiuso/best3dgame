@@ -76,16 +76,6 @@ const unsigned char kTicTacToeMenu[] = {
 const unsigned char kStandardMenu[] = {
 #include "standard-menu.rune.inc"
 };
-// The project "Freies Spiel" (assets/projects/freiesspiel): what a world without a match is - its items, its screen
-const unsigned char kFreePlayProject_[] = {
-#include "freiesspiel-project.txt.inc"
-};
-const unsigned char kFreePlayTemplates[] = {
-#include "freiesspiel-templates.txt.inc"
-};
-const unsigned char kFreePlayScreen[] = {
-#include "freiesspiel-screen.rune.inc"
-};
 const unsigned char kStandardHudRune[] = { // the parts of the built-in HUD: all of them / what is no HUD of a figure
 #include "standard-hud.rune.inc"
 };
@@ -302,77 +292,6 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
     });
 }
 
-// What the engine used to bring for the defense, as templates for an older project that named those systems: the
-// items its matches had (the resources, the tools and what the recipes made – from the standard items, with their
-// English names), the gathering spots and the recipes
-constexpr ItemId kOldItems[] = {kItemWood, kItemStone, kItemIronOre, kItemGold, kItemStoneAxe, kItemStonePickaxe, kItemTorch,
-                                kItemAxe,  kItemIronPickaxe, kItemBattleAxe, 3, 8, 12, 14, 17, 5};
-
-void addOldItems(Project& p) {
-    for (ItemId id : kOldItems) {
-        const ItemDef& item = *standardItems().find(id);
-        if (std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == item.name; }))
-            p.templates.push_back(Project::itemTemplate(item, item.name));
-    }
-}
-
-void addOldGathering(Project& p) {
-    struct Spot {
-        const char*  name;
-        GatherLook   look;
-        const char*  item;
-        int          most, hits;
-        bool         mined;
-        float        regrow;
-        GatherSpread spread;
-    };
-    for (const Spot& spot : {Spot{"Branch", GatherLook::Branches, "Wood", 2, 1, false, 300, GatherSpread::UnderTrees},
-                             Spot{"Loose stone", GatherLook::Stones, "Stone", 2, 1, false, 300, GatherSpread::Scattered},
-                             Spot{"Rock", GatherLook::Rock, "Stone", 1, 6, true, 900, GatherSpread::Rocky},
-                             Spot{"Ore vein", GatherLook::OreVein, "Iron ore", 1, 5, true, 900, GatherSpread::Veins}}) {
-        if (std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return t.name == spot.name; })) continue;
-        AssetTemplate t{.name = spot.name, .base = "gather"};
-        t.fillDefaults();
-        t.set("look", (double)spot.look);
-        t.setText("item", spot.item);
-        t.set("amount_max", spot.most);
-        t.set("hits", spot.hits);
-        t.set("mined", spot.mined ? 1 : 0);
-        t.set("regrow", spot.regrow);
-        t.set("spread", (double)spot.spread);
-        p.templates.push_back(std::move(t));
-    }
-}
-
-void addOldRecipes(Project& p) {
-    struct Old {
-        ItemId      result;
-        const char* needs;
-        bool        workbench;
-    };
-    for (const Old& old : {Old{kItemStoneAxe, "Wood 3, Stone 2", false},
-                           Old{kItemStonePickaxe, "Wood 3, Stone 3", false},
-                           Old{kItemTorch, "Wood 2", false},
-                           Old{kItemAxe, "Wood 2, Iron ore 3", true},
-                           Old{kItemIronPickaxe, "Wood 2, Iron ore 4", true},
-                           Old{kItemBattleAxe, "Wood 3, Iron ore 6, Gold 5", true},
-                           Old{3, "Iron ore 5", true},
-                           Old{8, "Iron ore 8, Gold 3", true},
-                           Old{12, "Iron ore 6", true},
-                           Old{14, "Iron ore 4", true},
-                           Old{17, "Iron ore 4, Gold 2", true},
-                           Old{5, "Gold 12, Iron ore 4", true}}) {
-        const std::string result = standardItems().find(old.result)->name;
-        AssetTemplate t{.name = "Recipe: " + result, .base = "recipe"};
-        if (std::ranges::any_of(p.templates, [&](const AssetTemplate& other) { return other.name == t.name; })) continue;
-        t.fillDefaults();
-        t.setText("result", result);
-        t.setText("needs", old.needs);
-        t.setText("station", old.workbench ? "workbench" : "");
-        p.templates.push_back(std::move(t));
-    }
-}
-
 // The three settings the engine itself used to bring for every world, for an older project whose runes still ask for
 // them (LogicNodes.h oldSettingNode: its nodes became "Setting of the world" with these names) – with the options of
 // then, so a world created then keeps what was chosen for it (Server::resolveSettings)
@@ -405,7 +324,7 @@ void addOldSettings(Project& p) {
 bool parseProject(std::string_view projectText, std::string_view templatesText, std::string_view modeText, Project& p,
                   LogicGraph& legacyGraph, PlayRules& legacyPlay, std::string& error) {
     std::vector<std::pair<std::string, std::string>> templateFolders; // name of a template, its folder
-    bool featuresNamed = false, oldBeds = false, oldBuilding = false, oldGathering = false, oldCrafting = false;
+    bool featuresNamed = false, oldBeds = false, oldBuilding = false;
     bool areaNamed = false;
     if (!forEachLine(projectText, "project.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
             if (w[0] == "name" && w.size() > 1) p.name = w[1];
@@ -448,8 +367,6 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 for (const std::string& key : std::span(w).subspan(1)) {
                     oldBeds |= key == "beds";
                     oldBuilding |= key == "building";
-                    oldGathering |= key == "gathering";
-                    oldCrafting |= key == "crafting";
                 }
             }
             else if (w[0] == "assets") p.assetsListed = true;
@@ -471,15 +388,10 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         p.settings.push_back(std::move(setting));
         p.areaSetting = "Area";
     }
-    // An older project whose matches had the beds, the building, the gathering and the crafting of the engine: all
-    // of that is templates now – it gets the templates the engine used to bring (with their English names)
-    if (!featuresNamed) oldBeds = oldBuilding = oldGathering = oldCrafting = true;
-    auto has = [&](std::string_view base) {
-        return std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return t.base == base; });
-    };
-    if ((oldBeds || oldBuilding || oldGathering || oldCrafting) && !has("item")) addOldItems(p);
-    if (oldGathering && !has("gather")) addOldGathering(p);
-    if (oldCrafting && !has("recipe")) addOldRecipes(p);
+    // An older project whose matches had the beds and the building of the engine: those are templates now – it gets
+    // the structures the engine used to bring (with their English names). (Its items, gathering spots and recipes
+    // came from the free play that was once built in; it has none now)
+    if (!featuresNamed) oldBeds = oldBuilding = true;
     auto missing = [&](std::string_view name) {
         return std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.name == name; });
     };
@@ -654,7 +566,7 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("A resource: its place in the pouch from 1; 0 = behind those that name one, in the order of the items")},
              {"translated", trKey("Translated"), 0, 0, 1, "",
               trKey("Name and description are English texts that are shown in the language of the player where a "
-                    "language file knows them (the items of \"Freies Spiel\")"),
+                    "language file knows them"),
               PropertyKind::Flag},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("A line below its name in the bag"), PropertyKind::Text},
              // (in the hand of the figure; the icon and what is worn stay the built-in look)
@@ -915,19 +827,6 @@ Project Project::builtinTicTacToe() {
                         kTicTacToeProject);
 }
 
-// The project "Freies Spiel": no example but what the engine plays where no project was chosen (free play) - its
-// items are these templates (standardItems below), its screen this rune. Like an example it is only a project
-Project Project::builtinFreePlay() {
-    return parseExample(embedded(kFreePlayProject_, sizeof(kFreePlayProject_)), embedded(kFreePlayTemplates, sizeof(kFreePlayTemplates)),
-                        {{"Screen", embedded(kFreePlayScreen, sizeof(kFreePlayScreen))}}, kFreePlayProject);
-}
-
-// (declared in rules/Equipment.h: the rules ask for the items of free play, the project knows them)
-const ItemCatalog& standardItems() {
-    static const std::shared_ptr<const ItemCatalog> catalog = Project::itemCatalogOf(Project::builtinFreePlay().templates);
-    return *catalog;
-}
-
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
 // connection: what a project gets that draws none), "Hud" and "Basics" (they show the parts of the built-in HUD: all
 // of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
@@ -1005,12 +904,20 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kDefaultProject) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();
-    } else if (name == kFreePlayProject) {
-        note = "Project \"Freies Spiel\" (built-in)";
-        return builtinFreePlay();
+    } else if (name.empty()) { // a world without a project
+        note = "No project: the bare valley";
+        return bareValley();
     }
     note = std::format("ERROR: the project \"{}\" is missing ({}) - the match runs without rules", name, utf8Of(dir));
     return instead(trKey("The project of this world is missing - the match runs without rules."));
+}
+
+Project Project::bareValley() {
+    Project p = empty("");
+    p.valley = true;
+    p.runes.clear(); // (no rules at all; its menu and HUD are those of the package "Standard")
+    p.projectRunes.clear();
+    return p;
 }
 
 Project Project::empty(std::string_view name) {

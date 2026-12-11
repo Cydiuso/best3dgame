@@ -21,11 +21,12 @@ $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # 
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
                                                            # debug = debug panel on the right)
-# Free play is a world of the built-in project "Freies Spiel" (assets/projects/freiesspiel): a server logs 'Project
-# "Freies Spiel" (built-in)' and 'Match: Frei ...' for it, the API works as in any match (logic, spawn, restart ...;
-# state says "mode":"free"), the world folder gets a match.txt. Its factions and its NPC are lines of that project
-# (sides factions, opponents 1). Alone (without --host/--connect) the game still plays it without a server.
-# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in free play that of the built-in project "Freies Spiel" and for
+# There is no free play: a world without a project (a test run without --match, a server without --mode 1) is the
+# bare valley from the seed - no items, no rules, no sides, no NPC. A server logs 'No project: the bare valley' for it,
+# the API works as in any match (state says "mode":"none"). Alone (without --host/--connect) the game plays it
+# without a server (reproducible with --screenshot). What needs items (chopping, torches, combat) needs a world of
+# a project that has them: --world W --match --project Verteidigung, items with the server API "give".
+# The menu of a match (Esc) is a screen rune: the project's (event "Draw the menu"), in the bare valley and for
 # a project without one "Menu" of the built-in package "Standard" (the log names them when first shown). Its buttons and settings are widgets like those of every menu: --ui
 # clicks them by label, "next LABEL"/"prev LABEL" change a setting, "key down"/"key enter" choose with the keys,
 # "key esc" leads from a page back to the first; the log lists them ("UI: Volume = 70 %"):
@@ -61,8 +62,9 @@ $B/best3dgame --connect 127.0.0.1:27999 --faction iron --pos 1.2 0 --view -90 0 
 # Trees fell trees (test world): --testworld --pos 28.8 5 --view 90 5 --chop (a spruce knocks over two pines, output
 # "Tree 8 hits tree ... while falling"), --pos 28.8 16 (a birch gets stuck at the oak); on the slope (tree 1916) the
 # rolling trunk knocks over tree 2057 ("Physics: rolling trunk ... fells tree ...").
-# Locally with --screenshot the game time also runs in fixed 1/60 s (reproducible); online real time (--frames 5500
-# without --novsync or similar)
+# Chopping needs an axe: a world of a project with one (--world W --match --project Verteidigung, then the server API
+# "give" - the bare valley has no items). Locally with --screenshot the game time also runs in fixed 1/60 s
+# (reproducible); online real time (--frames 5500 without --novsync or similar)
 $B/best3dgame --pos 83.66 -1095.6 --view 60 0 --chop --stop-npcs --frames 700 --novsync --time 13 \
   --cam 96 137 -1074 -30 -14 --screenshot /tmp/trunk.bmp
 # Collision: fell tree 501, a second player walks towards the trunk (gets stuck at the crown at z ≈ -6.3)
@@ -97,9 +99,8 @@ $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated s
 # Chat and AI (tools/mcp): --chat TEXT sends a chat line after connecting, received ones stand as "Chat: ..." in the
 # output. Admin commands directly: printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999 (also spawn/killall/say ...)
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
-# NPC: stands still at first for now (debug switch, F9); --run-npcs lets it walk, then it comes out of the enemy camp
-# after ~20 s. The output at the end names its health (locally the same without --connect)
-$B/best3dgame --frames 3000 --attack --run-npcs   # fight against the NPC
+# NPC: only in a project that names "opponents 1" (no built-in one does); it stands still at first (debug switch, F9),
+# --run-npcs lets it walk, then it comes out of the enemy camp after ~20 s. The output at the end names its health
 # Test world with known positions (local only): trees fixed around the pond (table placeTestTrees in Trees.cpp),
 # pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
@@ -116,9 +117,10 @@ $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
 # Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
 # turns them off (compare performance). Fog in the morning/at night (--time 6), fireflies at night (--time 23)
-# Torches and point lights: --equip 28 equips the torch (also online), --lights N places N test torches in a 7 m grid
+# Torches and point lights: --equip N equips the item N of the bag (a world of a project with a torch: give it with
+# the server API "give", "items" lists them), --lights N places N test torches in a 7 m grid
 # around the start point (measure performance: 0/16/64/256); the output names "Point lights: N"
-$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --equip 28 --screenshot /tmp/f.bmp
+$B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -12 --lights 16 --screenshot /tmp/f.bmp
 # Sound: test runs are silent; --audio-out records the mix as WAV (check without speakers),
 # --sound really outputs it. The output names length and peak level (< 1 = nothing clips)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav

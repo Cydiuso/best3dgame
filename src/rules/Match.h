@@ -40,7 +40,7 @@ float areaRadius(const WorldSettings& s);       // radius of the player area aro
 const char* matchPhaseName(PhaseKind phase);
 
 // Where a match starts as long as its rules do not say otherwise ("Set start place"): at the first spawn point of the
-// map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands in free play.
+// map, on a custom map without one in its middle, in the valley where the camp of the Hainbund stands.
 // (A player who owns a structure one starts at – StructureDef::spawn, a bed – starts there instead.)
 Vec3 defaultStart(const World& world);
 // Enemy village of a round: one of the villages of the map (in turn), otherwise behind the border, direction from seed

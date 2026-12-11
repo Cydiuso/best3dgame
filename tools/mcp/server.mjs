@@ -138,15 +138,15 @@ const tools = [
     },
     {
         name: 'kill_all_enemies',
-        description: 'Defeats all enemies: the enemies of a match or the computer-controlled enemy (free play).',
+        description: 'Defeats all enemies: the enemies of a match or the computer-controlled opponent of a project.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('killall'),
     },
     {
         name: 'restart_level',
         description:
-            'A match: from the start (the rules begin anew, structures as at the start - e.g. the nexus of the defense intact). Free play: all players back to ' +
-            'their camp with full health.',
+            'A match: from the start (the rules begin anew, structures as at the start - e.g. the nexus of the defense intact). ' +
+            'All players back to their start with full health.',
         inputSchema: { type: 'object', properties: {} },
         run: () => command('restart'),
     },

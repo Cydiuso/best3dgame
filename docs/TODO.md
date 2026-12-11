@@ -14,7 +14,7 @@ kind of game sits in C++, it is a missing building block.
 - The menu of a match (Esc) is always a screen rune: event "Draw the menu", nodes of the category "Menu", pages
   ("Page of the menu"), options as rows "Draw a setting" (Game::setting), the connection as texts with placeholders
   and "Session", the look by "Colors of the menu". The engine has no menu in C++ any more – a project without one and
-  free play get runes of the built-in package "Standard" (Game::menuGraph). Pages of the engine a menu opens (key
+  the bare valley get runes of the built-in package "Standard" (Game::menuGraph). Pages of the engine a menu opens (key
   bindings) are drawn in its colors.
 - A rune is made of runes: it uses them (Rune::uses) or runs them as building blocks with values ("Run a rune": the
   pins are the variables the rune marks as input/output, text variables, and its exits as flow pins). Packages hold runes for several projects
@@ -31,8 +31,8 @@ kind of game sits in C++, it is a missing building block.
 
 A new empty project has no map and "landscape none" (Project::hasWorld): no valley, no trees, no tree models, no
 model files of the engine, no items of another project, no HUD; the picture is its screen rune. Decided by the user
-(2026-12-10): "Freies Spiel" is no base for new projects (the defense has all of it - the editor does not offer it
-under "Start from" any more), and an empty project must leave nothing of other projects, also nothing loaded in the
+(2026-12-10): "Freies Spiel" is no base for new projects (the defense has all of it; since 2026-12-11 there is no free
+play at all), and an empty project must leave nothing of other projects, also nothing loaded in the
 background. Still there in such a world:
 
 - **Every player has a figure** on the server (position, health, a faction, a bag) - nobody sees it. Its traffic
@@ -40,7 +40,7 @@ background. Still there in such a world:
   change, otherwise 4 times a second, the server snapshots 4 times a second (NetClient::sendInput sparse,
   kScreenSnapshotInterval). TicTacToe with one player: 4 instead of 60 packets a second to the server (0.3
   instead of about 3.6 KB/s), 4 instead of 30 snapshots back (0.5 instead of about 3.6 KB/s; the numbers before are
-  those of free play, which sent at the same rates, its snapshots a bit larger). Left: the messages a world
+  those of the former free play, which sent at the same rates, its snapshots a bit larger). Left: the messages a world
   has every second (forest, resources, structures, match: together about 0.4 KB/s) and the figure itself on
   the server (a world of screens could have players without one: health, faction and bag only where a
   project uses them). Not tried: the keys of a character's actions in such a world (they go with the
@@ -64,8 +64,8 @@ background. Still there in such a world:
   valley when the project has no world (Game::loadTitle, bareTitle) - see "A title screen of a project" below.
 - **The list "Open a scene"** of an empty project offers the scenes of the built-in examples (Rennen, Runen,
   Sprunglauf: Editor::drawScenesPage, listScenes) - they belong to their projects.
-- **Free play alone** loads the valley twice at its start (the background of the menu, then the same valley with
-  the area and factions of "Freies Spiel": Game::startLocal).
+- **The bare valley alone** loads the valley twice at its start (the background of the menu, then the same valley
+  without an area: Game::startLocal).
 
 ## The start of a game with a world - what was done and what is left
 
@@ -91,34 +91,32 @@ Left:
 
 ## Next steps towards the generic engine (in this order)
 
-1. **Free play becomes a project.** Done: the built-in project "Freies Spiel" (assets/projects/freiesspiel) holds
-   what free play is made of - its items are its templates (the engine has no table of items any more), what a new
-   player wears and carries is the property "start" of the items, its screen (HUD and menu) is its rune "Screen",
-   its factions with their camps and its computer opponent are lines of the project ("sides factions", "opponents
-   1"; project page "Sides"). The server knows no free play any more: a world of mode 0 is a world of that project
-   (projectOfWorld) - it loads it, runs its rules, saves match.txt, takes every action and API command.
-   What is left, in the order to take it:
-   - **The game plays free play alone without a server** (Game::startLocal: its own forest, NPC - startLocalNpc -,
-     inventory and save state, localStore_; a match always runs on a server inside the game). Start a world of free
-     play on the hosted server like a match, then delete the local path - the largest piece left. In the way: a
-     test run with --screenshot is reproducible only alone (fixed 1/60 s per frame: Game.cpp "fixedStep && mode_ ==
-     Mode::Local"; a server inside the game runs in real time in a second thread) - it needs a server the game
-     steps itself; and a world without a folder (a test run, a world code, `--scene` from the editor) has nothing
-     a server could open. Check the phone and the frame time too.
-   - **The menu "New world" chooses a mode** (free play / match + project; GameUi.cpp, Game.cpp newWorldSettings_).
-     It should list "Freies Spiel" among the projects and world.txt should name it (read mode 0 as that project;
-     then WorldSettings::mode and isMatch() go: left in Game.cpp 3, GameUi.cpp 6, PropModels.cpp 1, the API's
-     "mode" and a log line of the server).
-   - **The lines at the top left** (time and weather, connection, "NPCs stopped": GameUi.cpp drawPerformance) are
-     drawn by the engine in free play only - they belong into the rune "Screen" of "Freies Spiel" (texts with
-     "Clock and weather" and "Session"; the world code and the debug switches have no node yet).
+1. **No free play.** Done (2026-12-11, decided by the user: "only an empty project, no free play"): free play was
+   once the engine, then the built-in project "Freies Spiel"; it is gone. Every new world plays a project (the menu
+   "New world" has no game mode any more), a world without a project (mode 0: older worlds, a server or a test run
+   without --mode 1 / --match) is the bare valley from the seed (Project::bareValley: no items, no rules, no sides;
+   menu and HUD of the package "Standard"; the API says "mode":"none"). The engine has no items at all (an empty
+   catalog where no project names one); older save states that named the items of free play by number start with an
+   empty bag, an older project without "features" gets no items, recipes or gathering spots any more (only the
+   structures). What is left:
+   - **The bare valley alone runs without a server** (Game::startLocal, Mode::Local: its own forest, inventory and
+     save state, localStore_; the computer opponent and the combat it had are gone). It stays because a test run
+     with --screenshot is reproducible only alone (fixed 1/60 s per frame; a server inside the game runs in real
+     time in a second thread), and a world without a folder (a test run, a world code, `--scene` from the editor)
+     has nothing a server could open. To delete it the game would need a server it steps itself.
+   - **WorldSettings::mode** stays (0 = no project) - it could become "the world names no project".
    - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) and the
      camps are the three of the valley (factionCamp) - a template for the opponent and camps placed on a map
-     would make both the project's. Decoration stones differ by the mode instead of by the gathering templates
-     (PropModels.cpp). The death screen guesses the seconds to the revival from the factions (5 s after a fight
-     between players, 10 s in a match: the server should say them).
+     would make both the project's. No built-in project uses factions or an opponent any more. Decoration stones
+     differ by the mode instead of by the gathering templates (PropModels.cpp). The death screen guesses the
+     seconds to the revival from the factions (5 s after a fight between players, 10 s in a match: the server
+     should say them).
    - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
      them (a race without felling) is not said anywhere.
+   - **The main menu still has the character page** with race and faction (MenuPage::Character), and the model
+     viewer shows figures without equipment now (there are no items without a project) - see 4.
+   - Tests in docs/testing that equipped the items of free play alone (--equip 28 for a torch, --chop) need a world
+     of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
    screen rune shows (1 to 11: vitals, map, resources, marks, death screen, list of the players, messages, chat,
    build mode and recipes, choice of a figure, crosshair and names); there is no switch "built-in HUD" - the runes

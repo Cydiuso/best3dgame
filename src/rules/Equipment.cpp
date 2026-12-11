@@ -122,12 +122,13 @@ void ItemCatalog::finish() {
 }
 
 namespace {
-thread_local std::shared_ptr<const ItemCatalog> currentItems; // (empty: the standard items)
+thread_local std::shared_ptr<const ItemCatalog> currentItems; // (empty: no items)
+const ItemCatalog kNoItems;
 }
 
 void useItems(std::shared_ptr<const ItemCatalog> catalog) { currentItems = std::move(catalog); }
 
-const ItemCatalog& items() { return currentItems ? *currentItems : standardItems(); } // (standardItems: logic/Project.cpp)
+const ItemCatalog& items() { return currentItems ? *currentItems : kNoItems; }
 
 namespace {
 // Its place in the pouch, -1: it lies in the bag

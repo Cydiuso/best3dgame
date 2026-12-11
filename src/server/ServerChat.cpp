@@ -188,7 +188,7 @@ std::string Server::adminStateJson() const {
             c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)));
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
-                                     jsonString(world_.settings().isMatch() ? "match" : "free"),
+                                     jsonString(world_.settings().isMatch() ? "match" : "none"),
                                      jsonString(clockText(clock_)), players);
     {
         std::string structures;
@@ -287,7 +287,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              serverLog("API: {} forest creatures in front of {}", spawned, target->name);
              return ok(std::format("\"spawned\":{}", spawned));
          }},
-        {"killall", "", "Defeat all enemies: forest creatures or the NPC in free play",
+        {"killall", "", "Defeat all enemies: forest creatures or the computer opponents",
          [](Server& s, std::string&, double now) {
              int killed = 0;
              for (Monster& m : s.monsters_) // also the guards of the map (back with "guards reset")
@@ -1007,7 +1007,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  "\"seed\":{},\"mode\":{},\"mountains\":{},\"valley_mountains\":{},\"lakes\":{},\"rivers\":{},\"forest\":{},"
                  "\"weather\":{},\"day_minutes\":{},\"night_minutes\":{},\"trees\":{},\"trees_felled\":{},"
                  "\"players_online\":{},\"players_max\":{},\"world\":{}",
-                 s.world_.seed(), jsonString(w.isMatch() ? "match" : "free"), w.mountains, w.valleyMountains, w.lakes, w.rivers,
+                 s.world_.seed(), jsonString(w.isMatch() ? "match" : "none"), w.mountains, w.valleyMountains, w.lakes, w.rivers,
                  w.trees, w.weather, w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
@@ -1067,7 +1067,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.clock_.moonPhase = std::clamp(v, 0.0f, 0.999f);
              return ok();
          }},
-        {"npcs", "0|1", "Free play: stop the NPC (1) or let it run (0)", [](Server& s, std::string& args, double) {
+        {"npcs", "0|1", "Stop the computer opponents (1) or let them run (0)", [](Server& s, std::string& args, double) {
              s.npcsPaused_ = nextWord(args) == "1";
              s.playerListDirty_ = true;
              return ok();

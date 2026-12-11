@@ -147,21 +147,6 @@ int repairInventory(Inventory& inv) {
     return repaired;
 }
 
-// Every player has an axe: whoever was here before the axes gets one (into the hand, otherwise into the bag)
-// (free play with the standard items; a match with a project gives what its rules give)
-bool grantAxe(Inventory& inv) {
-    if (&items() != &standardItems() || countItem(inv, kItemAxe) > 0) return false;
-    if (inv.slots[kSlotTool] == 0) inv.set(kSlotTool, kItemAxe);
-    else addItem(inv, kItemAxe, 1);
-    return true;
-}
-
-// Likewise a torch for everyone who was here before the torches (into the bag)
-bool grantTorch(Inventory& inv) {
-    if (&items() != &standardItems() || countItem(inv, kItemTorch) > 0) return false;
-    return addItem(inv, kItemTorch, 1) > 0;
-}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -243,7 +228,7 @@ static std::string worldFileText(const WorldInfo& info) {
         "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
         "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
         "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
-        "(5..720); game mode (0 free play, 1 a match of the project) with what was chosen for the settings of the "
+        "(5..720); game mode (0 no project: the bare valley, 1 a match of the project) with what was chosen for the settings of the "
         "project (setting:NAME=NUMBER)\n"
         "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
         "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\n",
@@ -414,31 +399,14 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
         if (slot < kInventorySlotCount) r.inventory.set(slot, id, count);
         else if (id != 0) overflow.push_back({id, count}); // the bag used to be larger
     }
-    std::array<uint32_t, 4> oldPouch{}; // older: the pouch as amounts of wood, stone, iron ore, gold
-    if (!named && v.contains("materials")) {
-        std::istringstream in(v["materials"]);
-        for (uint32_t& amount : oldPouch) {
-            std::string token;
-            if (!(in >> token)) break;
-            ok &= parseNumber(token, amount);
-        }
-    }
+    // (older: "materials" - the pouch as amounts of wood, stone, iron ore, gold; gone like those items, see below)
     if (!named) {
-        // The numbers name standard items. A match with a project has its own items: each becomes the item of the
-        // project that looks like it (the example "Verteidigung" has them all), what has none is dropped
-        const ItemCatalog& standard = standardItems();
-        const ItemCatalog& now = ::items();
-        auto translate = [&](ItemId old) -> ItemId {
-            const ItemDef* def = standard.find(old);
-            return !def ? 0 : &now == &standard ? old : now.like(*def);
-        };
-        for (int s = 0; s < kInventorySlotCount; ++s)
-            if (const ItemId old = r.inventory.slots[(size_t)s]) r.inventory.set(s, translate(old), r.inventory.count(s));
-        for (auto& [id, count] : overflow) id = translate(id);
-        std::erase_if(overflow, [](const auto& entry) { return entry.first == 0; });
-        static constexpr ItemId kOldPouch[4] = {kItemWood, kItemStone, kItemIronOre, kItemGold};
-        for (size_t m = 0; m < oldPouch.size(); ++m)
-            if (oldPouch[m] > 0) addItem(r.inventory, translate(kOldPouch[m]), (int)std::min<uint32_t>(oldPouch[m], 999999999u));
+        // The numbers name the items of the free play that was once built into the engine: there are none of them
+        // any more, the player starts with an empty bag
+        if (std::ranges::any_of(r.inventory.slots, [](ItemId id) { return id != 0; }) || !overflow.empty())
+            logInfo("{}: the items of an older save state are gone (they were those of the former free play).", r.name);
+        r.inventory = Inventory{};
+        overflow.clear();
     }
     for (auto [id, count] : overflow) {
         auto free = std::find(r.inventory.slots.begin() + kFirstBagSlot, r.inventory.slots.end(), (ItemId)0);
@@ -460,8 +428,6 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
     if (int repaired = repairInventory(r.inventory); repaired > 0)
         logInfo("WARNING: {} unknown or misplaced items corrected in the save state of {}.", repaired,
                 r.name);
-    if (grantAxe(r.inventory)) logInfo("{} gets a lumberjack axe.", r.name);
-    if (grantTorch(r.inventory)) logInfo("{} gets a torch.", r.name);
     return r;
 }
 

@@ -29,7 +29,7 @@ constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
-// Map of the world: the scene its project names (free play - "Freies Spiel" - names none: the valley from the seed)
+// Map of the world: the scene its project names (none - a world without a project too: the valley from the seed)
 std::optional<Scene> loadMap(const WorldStore& store) {
     const std::string name(projectOfWorld(store.settings(), store.project()));
     std::string note;
@@ -55,7 +55,7 @@ std::optional<Scene> loadMap(const WorldStore& store) {
 // World from the map or from seed and settings of the world
 World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
     WorldSettings settings = store.settings();
-    { // how large the player area is, the project says (a map: at most as large as it is; free play: no border)
+    { // how large the player area is, the project says (a map: at most as large as it is; no project: no border)
         std::string note;
         const Project project = Project::forName(projectOfWorld(settings, store.project()), note);
         settings.areaMeters = (uint16_t)project.areaOf(settings.match);
@@ -115,7 +115,7 @@ int Server::run() {
     const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock();
     if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
-    loadMatch(); // (every world is a world of a project: free play that of "Freies Spiel")
+    loadMatch(); // (every world is a world of a project: one without a project that of the bare valley)
     if (config_.consoleHelp)
         serverLog("Commands: status, save, kick <id|name>, quit, restart (the match from the start)   (Ctrl+C quits as well)");
 
@@ -271,7 +271,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     c.state = spawn;
     c.credit = 4;
     // What a new player wears and carries the items of the project say (their property "start": the defense starts
-    // with nothing – gather first, then craft –, free play with the equipment of "Freies Spiel")
+    // with nothing – gather first, then craft; without a project there are no items)
     c.inventory = record ? record->inventory : starterInventory();
     c.inventoryDirty = true;
     c.key = msg.playerKey;

@@ -172,7 +172,7 @@ image that is missing or too large (2 MB). Turning, mirroring and a sprite sheet
 nodes `screen.image` with `value N "columns" 4` and `"frame"`, `"turn" 90`, `"mirror" 1`, one whose frame comes from a node
 `math.animation` (`data 1 "time" M "time"`, `"per_second" 4`): two screenshots 15 frames apart show the next picture. A
 copy of TicTacToe runs as a match only with its own world: `--world W --match --project T` (without `--world` the game
-plays free play). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
+plays the bare valley without a project). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
 in project.txt) loads unchanged and is saved with the names of today.
 ```sh
 $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp

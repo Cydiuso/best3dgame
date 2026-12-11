@@ -81,8 +81,7 @@ friends, your save state in it stays the same.
 
 ### Defense
 
-When creating a world, **Spielmodus** (game mode) chooses between free play and a **Partie** (match) of a
-**Projekt** – the included project **Verteidigung** (defense, concept: [docs/CONCEPT.md](docs/CONCEPT.md)) is the
+When creating a world, you choose the **Projekt** it plays – the included project **Verteidigung** (defense, concept: [docs/CONCEPT.md](docs/CONCEPT.md)) is the
 default: all players defend a **nexus** (100 health) together against waves of **forest creatures** (Waldwesen).
 On top of that come the settings the chosen project defines for its worlds – other projects have others, or none
 (in the editor: page *Projekt*, "Einstellungen einer Welt"):
@@ -403,11 +402,10 @@ of the category *Menü*: *Menü schließen*, *Seite des Menüs zeigen*, *Seite d
 game on the screen shows no shadows), the connection is texts with `{world}`, `{port}`, `{internet}`, `{network}` and
 the node *Sitzung*. *Farben des Menüs* gives buttons and settings the colors of the game. Mouse, arrow keys and Enter,
 or the stick and A of a gamepad, choose an entry; Esc leads back to the first page. The engine itself has no menu:
-a project that draws none gets the menu of the built-in package **Standard**, a world without a match the screen of
-the built-in project **Freies Spiel** – both are runes like any other. (*Freies Spiel* is what free play is made of:
-its items are templates of that project, what a new player wears and carries is their property *Am Anfang*, and its
-factions with their camps and the computer opponent are two switches of the project page, *Seiten*. In the editor,
-*Neues Projekt* can start from it.) The engine only brings pages a menu may open (the key bindings, the bag),
+a project that draws none gets the menu of the built-in package **Standard**, a world without a project (the bare
+valley of older worlds and test runs) the same – it is a rune like any other. (Factions with their camps and a computer
+opponent are two switches of the project page, *Seiten*; what a new player wears and carries is the property *Am
+Anfang* of the items of the project.) The engine only brings pages a menu may open (the key bindings, the bag),
 shown in the colors of that menu. The lines at the top left show the performance in every game; time, weather and
 connection only in worlds without a project (a project shows what it wants: nodes *Uhrzeit und Wetter*, *Sitzung*).
 
@@ -432,8 +430,7 @@ figure, the crosshair – are parts a screen rune shows: the choice *Eingebautes
 *Meldungen und Chat*, *nichts*) uses a rune of the package *Standard* that shows them, the node *Teil des eingebauten
 HUD zeigen* shows single ones (a screen that draws its own death screen – node *Eigene Niederlage* – leaves part 5
 out), *Teil des eingebauten HUD zeichnen* puts one where
-the rune wants it (anchor, x, y, size) – the screen of a world without a project is such a rune too (*Screen* of the
-built-in project *Freies Spiel*).
+the rune wants it (anchor, x, y, size).
 
 **Arranging the screen with the mouse:** the page *Bildschirm* of the editor (a game in 2D shows it instead of the
 scene; otherwise the button *Auf dem Bildschirm anordnen* in the inspector of the screen rune) draws the screen rune as

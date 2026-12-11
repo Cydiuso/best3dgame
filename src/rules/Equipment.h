@@ -12,7 +12,7 @@
 //
 // Which items there are is data: the items of the templates of a project (base type "item", logic/Project.h – name,
 // where it is worn and how it looks, values, what a tool can do, whether a new player starts with it). The engine
-// brings none itself: free play and the menus have those of the built-in project "Freies Spiel" (standardItems).
+// brings none itself: a world without a project and the menus have no items.
 // ItemCatalog below.
 //
 // An inventory is a fixed row of slots: first the 9 equipment slots, then the bag. Every slot holds an item ID (0 =
@@ -98,7 +98,7 @@ struct ItemDef {
     uint8_t      pouchPlace = 0;    // a resource: its place in the pouch from 1, 0 = behind those that name one
     ItemStart    start = ItemStart::None; // what a new player has of it (starterInventory)
     // Name and description are English texts shown in the language of the player where a language file knows them
-    // (core/Text.h) - the items of "Freies Spiel"; otherwise they are shown as written
+    // (core/Text.h); otherwise they are shown as written
     bool         translated = false;
 };
 
@@ -118,27 +118,11 @@ struct ItemCatalog {
     ItemId         like(const ItemDef& other) const;
     void           finish(); // after filling `items`: their ids, the places in the pouch, what trees give
 };
-// The items of the built-in project "Freies Spiel" (logic/Project.cpp): what free play (worlds without a project)
-// and the menus have. Not items of the engine - a table of that project, read once
-const ItemCatalog& standardItems();
 // The catalog this thread computes with – every function below reads it. The server sets the one of its project when
-// it loads it, the game the one from the content of its server (Project::itemCatalogOf); nullptr = the standard items.
+// it loads it, the game the one from the content of its server (Project::itemCatalogOf); nullptr = none.
 // Per thread, because a server inside the game (HostedServer) runs next to it and shares no state with it
 void               useItems(std::shared_ptr<const ItemCatalog> catalog);
 const ItemCatalog& items();
-
-// Items of "Freies Spiel" by their place among its templates, as older save states of free play name them (the
-// repairs of WorldStore, the templates an older project of the defense gets) - never reorder those templates
-constexpr ItemId kItemAxe = 25;       // fells trees, also works as a weapon
-constexpr ItemId kItemWood = 26;
-constexpr ItemId kItemBattleAxe = 27; // pure weapon: more damage, but fells no trees
-constexpr ItemId kItemTorch = 28;     // glows in the hand (point light, game/TorchFire), weak striking weapon
-constexpr ItemId kItemGold = 29;
-constexpr ItemId kItemStone = 30;
-constexpr ItemId kItemIronOre = 31;
-constexpr ItemId kItemStoneAxe = 32;     // first tool (wood + stone), fells trees
-constexpr ItemId kItemStonePickaxe = 33; // mines rocks and ore
-constexpr ItemId kItemIronPickaxe = 34;  // twice as much per blow
 
 // Shape variants per kind (for figure and icon)
 namespace ItemStyle {

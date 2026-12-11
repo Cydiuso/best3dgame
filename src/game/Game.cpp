@@ -1475,7 +1475,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
 
 void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew, const WorldSettings& settings) {
     menuMessage_.clear();
-    items_.reset(); // free play: the standard items, no recipes, no gathering spots
+    items_.reset(); // a world without a project: no items, no recipes, no gathering spots
     useItems(nullptr);
     recipes_.clear();
     gatherDefs_.clear();
@@ -1509,7 +1509,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         seed = code->seed;
         worldSettings = code->settings;
     }
-    useFreePlayScreen(); // (from here on it is free play alone: its screen; a match gets its own from its server)
+    loadScreen({}, nullptr); // (from here on it is the bare valley alone: the screen of the package "Standard"; a
+                             // match gets its own from its server)
     std::optional<Scene> scene;
     if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
         std::string error;
@@ -1530,17 +1531,17 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
-        // Free play: the player area is that of its project "Freies Spiel" - none (the settings of a world carry the
-        // size for a match, which the project of the match says; a server does the same: makeWorld)
-        const Project free = Project::builtinFreePlay();
-        worldSettings.areaMeters = (uint16_t)free.areaMeters;
-        worldSettings.factions = free.factions;
+        // The bare valley: no player area, no sides (the settings of a world carry those for a match, which its
+        // project says; a server does the same: makeWorld)
+        worldSettings.areaMeters = 0;
+        worldSettings.factions = false;
         loadWorld(seed, worldSettings, options_.testWorld);
     }
 
-    // Start point: --pos, otherwise the saved position (with the same faction, as online), otherwise the camp (scene:
-    // its spawn point, otherwise the middle)
-    PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : campStart(faction_);
+    // Start point: --pos, otherwise the saved position (with the same faction, as online), otherwise the start place
+    // of the valley as on a server (scene: its spawn point, otherwise the middle)
+    const Vec3 start = defaultStart(*world_);
+    PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : spawnPlayerState(*world_, start.x, start.z - 4, 0);
     Vec3 sceneFeet;
     float sceneYaw = 0;
     if (scene_ && sceneSpawn(*scene_, world_->terrain(), sceneFeet, sceneYaw))
@@ -1588,7 +1589,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     hasCombatState_ = false;
     hurtAt_ = hitAt_ = -100;
     lastHealth_.clear();
-    startLocalNpc();
+    startLocalTicks();
     screen_ = Screen::Playing;
     playingSince_ = localSavedAt_ = time_;
     if (localStore_ && !record) saveLocal(); // new world or new in this world: create right away
@@ -1643,7 +1644,7 @@ void Game::startOnline(const std::string& address) {
     maxFpsInput_ = maxFps_ > 0 ? std::format("{}", maxFps_) : std::string();
     saveSettings();
 
-    // (the screen comes with the content of the server: that of its project - free play: of "Freies Spiel". Until
+    // (the screen comes with the content of the server: that of its project. Until
     // then there is none, and nothing of another project is loaded for a world that does not play it)
     screenGraph_.clear();
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
@@ -1672,6 +1673,7 @@ void Game::openNewWorld() {
     newWorldName_.clear();
     newWorldSeed_.clear();
     newWorldSettings_ = {};
+    newWorldSettings_.mode = 1;   // a new world plays a project
     newWorldSettings_.lakes = 1;  // new worlds: a few lakes and brooks (the default of WorldSettings is the old
     newWorldSettings_.rivers = 1; // world without, for worlds created before these settings)
     // Projects to choose from (a match): the built-in example and those from the editor
@@ -1765,7 +1767,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 void Game::leaveSession(std::string message, bool isError) {
     saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
-    items_.reset(); // (menus and free play: the standard items again)
+    items_.reset(); // (menus and the bare valley: no items)
     useItems(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
@@ -1826,9 +1828,8 @@ void Game::updateNetwork(double now) {
                 monsterDefs_ = Project::monsterDefsOf(templates);
                 structureDefs_ = Project::structureDefsOf(templates);
             }
-            // Items, recipes and gathering spots of the project: what its templates say (free play on a server:
-            // those of "Freies Spiel"; a server without content: the same, as standardItems)
-            // (a project without items has none: an empty project gets nothing of another one)
+            // Items, recipes and gathering spots of the project: what its templates say (a project without items
+            // and a server without content have none: an empty project gets nothing of another one)
             items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
             recipes_ = Project::recipesOf(templates);
@@ -2162,7 +2163,7 @@ void Game::updatePlaying(float dt, double now) {
     // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
     if (mode_ == Mode::Online && steps > 0)
         net_.sendInput(player_.pendingCommands(), actions_.pending(), now, worldSettings_.empty);
-    if (mode_ == Mode::Local) updateLocalWorld(dt); // NPC and combat (online the server does that)
+    if (mode_ == Mode::Local) updateLocalWorld(dt); // clock and snapshots of the own figure (online the server)
     remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
     });
@@ -2581,15 +2582,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 }
 
 // ---------------------------------------------------------------------------
-// Local game: NPC and combat (the same rules as on the server, see Server::updateNpc/handleAttack)
+// Local game: the bare valley without a server - only clock and own figure (a project always plays on a server)
 // ---------------------------------------------------------------------------
-PlayerState Game::campStart(Faction faction) const {
-    const Vec3 camp = factionCamp(*world_, faction);
-    const float yaw = std::atan2(-camp.x, camp.z); // towards the world center
-    const Vec3 p = camp + Vec3{std::sin(yaw), 0, -std::cos(yaw)} * 3.0f; // 3 m in front of the banner
-    return spawnPlayerState(*world_, p.x, p.z, yaw);
-}
-
 void Game::toggleDebugPanel() {
     debugPanel_ = !debugPanel_;
     window_.setMouseCaptured(!debugPanel_); // open: mouse free for the sliders, the game keeps running
@@ -2697,14 +2691,8 @@ void Game::sendClockDebug() {
     }
 }
 
-void Game::startLocalNpc() {
-    localSelf_ = LocalFighter{.faction = faction_, .race = race_, .equipment = inventory_.view().equipment()};
-    localSelf_.life.health = maxHealth(localSelf_.equipment);
-    const Faction enemy = npcFactionAgainst(faction_);
-    localNpc_ = LocalFighter{.state = campStart(enemy), .faction = enemy, .race = npcRace(enemy),
-                             .equipment = starterInventory().equipment()};
-    localNpc_.life.health = maxHealth(localNpc_.equipment);
-    localNpc_.brain.lastFeet = localNpc_.state.feet;
+void Game::startLocalTicks() {
+    localLife_ = Vitality{.health = maxHealth(inventory_.view().equipment())};
     localAccumulator_ = 0;
     localTick_ = 0;
     remotes_.setLocalId(kLocalSelfId);
@@ -2715,8 +2703,6 @@ void Game::sendLocalPlayerList() {
     PlayerListMsg list{.npcsPaused = npcsPaused_};
     list.players.push_back({.id = kLocalSelfId, .color = 0, .race = race_, .faction = faction_, .name = nameInput_,
                             .equipment = inventory_.view().equipment()});
-    list.players.push_back({.id = kLocalNpcId, .color = 1, .race = localNpc_.race, .faction = localNpc_.faction,
-                            .npc = true, .name = npcName(localNpc_.faction), .equipment = localNpc_.equipment});
     std::vector<std::string> events;
     remotes_.onPlayerList(list, events);
 }
@@ -2736,68 +2722,14 @@ void Game::tickLocalWorld() {
     localClock_.advance(kTickDt);
     advanceClouds(localClock_, (double)localTick_ / kTickRate, worldSeed_, kTickDt);
     clock_ = localClock_;
-    LocalFighter& me = localSelf_;
-    LocalFighter& npc = localNpc_;
-    me.equipment = inventory_.view().equipment();
-    for (LocalFighter* f : {&me, &npc})
-        f->swingCredit = std::min(f->swingCredit + kTickDt / (swingSeconds(f->equipment) * 0.85f), 2.0f);
-    updateLocalLife(me, true);
-    updateLocalLife(npc, false);
-
-    // NPC: think, walk, strike
-    std::vector<NpcTarget> enemies;
-    if (me.life.vulnerable(now_) && canDamage(npc.faction, me.faction))
-        enemies.push_back({kLocalSelfId, player_.state().feet});
-    NpcAction action =
-        thinkNpc(npc.brain, npc.state, factionCamp(*world_, npc.faction), enemies, swingSeconds(npc.equipment),
-                 npcsPaused_ || !npc.life.alive());
-    if (!npc.life.alive()) action.command.buttons = 0;
-    applyKnockback(npc.state.feet, npc.knock, kTickDt);
-    std::vector<LogCollider> logs;
-    forest_.logs(*world_, now_, logs);
-    appendRockColliders(resources_, resourceField_, now_, logs);
-    const Vec3 meFeet = player_.state().feet;
-    const MoveObstacles obstacles{.players = me.life.alive() ? std::span<const Vec3>(&meFeet, 1) : std::span<const Vec3>(),
-                                  .logs = logs,
-                                  .felled = forest_.felledFlags()};
-    simulatePlayer(npc.state, action.command, *world_, npc.race, obstacles);
-    if (action.attackTarget == kLocalSelfId) localHit(npc, kLocalNpcId, me, kLocalSelfId);
-
-    // As online at 30 Hz: snapshot to display and combat messages
+    // As online at 30 Hz: a snapshot of the own figure (nobody hurts it here: no rules, no opponents)
     if (localTick_ % kSnapshotInterval != 0) return;
+    localLife_.health = maxHealth(inventory_.view().equipment());
     SnapshotMsg snapshot{.serverTick = localTick_, .clock = localClock_};
-    snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .chops = me.chops,
-                                .health = (uint16_t)me.life.health, .lives = me.life.lives,
-                                .attacker = me.life.lastAttacker});
-    snapshot.players.push_back({.id = kLocalNpcId, .state = npc.state, .chops = npc.chops,
-                                .health = (uint16_t)npc.life.health, .lives = npc.life.lives,
-                                .attacker = npc.life.lastAttacker});
+    snapshot.players.push_back({.id = kLocalSelfId, .state = player_.state(), .health = (uint16_t)localLife_.health,
+                                .lives = localLife_.lives, .attacker = localLife_.lastAttacker});
     remotes_.onSnapshot(snapshot);
     onCombatSnapshot(snapshot);
-}
-
-void Game::localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& target, uint8_t targetId) {
-    if (!attacker.life.alive() || !target.life.alive() || !canDamage(attacker.faction, target.faction)) return;
-    const Vec3 from = attackerId == kLocalSelfId ? player_.state().feet : attacker.state.feet;
-    const Vec3 to = targetId == kLocalSelfId ? player_.state().feet : target.state.feet;
-    // The player aims at the figure shown somewhat delayed (interpolation): some slack as online
-    if (!inAttackRange(from, to, attackerId == kLocalSelfId ? 0.75f : 0.0f) || attacker.swingCredit < 1.0f) return;
-    attacker.swingCredit -= 1.0f;
-    ++attacker.chops;
-    const int damage = damageAfterArmor(attackDamage(attacker.equipment), equipmentStats(target.equipment).armor);
-    if (targetId != kLocalSelfId) target.knock = knockbackFrom(from, to); // only the NPC (see Combat.h)
-    applyHit(target.life, damage, attackerId, now_);
-}
-
-void Game::updateLocalLife(LocalFighter& f, bool self) {
-    const int maximum = maxHealth(f.equipment);
-    if (!updateVitality(f.life, maximum, now_, kTickDt)) return;
-    if (self) player_.reset(campStart(f.faction), false);
-    else {
-        f.state = campStart(f.faction);
-        f.brain.lastFeet = f.state.feet;
-    }
-    respawn(f.life, maximum, now_);
 }
 
 void Game::toggleNpcs() {
@@ -2834,8 +2766,7 @@ void Game::startSwing() {
 // closer while winding up thus hits). Opponents come before trees; the action now goes to the server
 void Game::chooseSwingTarget() {
     if (const int enemy = findEnemy(); enemy >= 0) {
-        if (mode_ == Mode::Local) localHit(localSelf_, kLocalSelfId, localNpc_, (uint8_t)enemy);
-        if (mode_ == Mode::Local || actions_.attack((uint8_t)enemy)) swingVictim_ = enemy;
+        if (mode_ != Mode::Local && actions_.attack((uint8_t)enemy)) swingVictim_ = enemy;
         return;
     }
     if (const int monster = findMonster(); monster >= 0) { // a match: forest creatures

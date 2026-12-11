@@ -121,11 +121,9 @@ TEMPLATE`). The server names "N templates (I items, R recipes, G kinds of gather
 spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: Holz 43, Stein 48, ...". Test: `--gather`,
 `--debug-match 4`, `--craft N` ("Crafting Rezept: Steinaxt"; the server "... crafted Steinaxt"), server API
 `player 0` (bag and resources by name), `logic` (items, recipes, gathering_kinds, gathering_spots), `resources -1`,
-`give PLAYER_ID ITEM_ID COUNT`. Older things are taken over: a project that named the features gathering or crafting
-gets the templates the engine used to bring (English names), a scene with "gather.*" objects loads them with the
-template "look:KEY", a player's save state with item numbers becomes the items of the project that look like the
-standard items of then. Free play (a world without --match) has the items of the built-in project "Freies Spiel"
-(assets/projects/freiesspiel: 34 item templates, `translated 1`). What a new player
+`give PLAYER_ID ITEM_ID COUNT`. Older things: a scene with "gather.*" objects loads them with the template
+"look:KEY"; a player's save state with item numbers (the items of the former free play) starts with an empty bag. A
+world without a project (without --match) has no items at all. What a new player
 wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
 defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
 resources in the pouch.

@@ -353,10 +353,9 @@ struct Project {
     // Fifth example "TicTacToe" (assets/projects/tictactoe): a game in 2D - the camera view "Only the screen", a screen rune
     // with buttons and the mouse pointer, the board as a list variable of the rules
     static Project builtinTicTacToe();
-    // "Freies Spiel" (assets/projects/freiesspiel): what a world without a match plays - the items of free play as
-    // templates (rules/Equipment.h standardItems is their catalog; what a new player starts with is their property
-    // "start"), its screen (HUD and menu) as a rune. No example, but only a project all the same
-    static Project builtinFreePlay();
+    // What a world without a project plays (an older world, a server or a test run without one): the valley from the
+    // seed and nothing else - no rules, no items, no sides; menu and HUD those of the package "Standard"
+    static Project bareValley();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
     // built-in game, no map (the valley from the seed), free movement in first person. What a new project starts from
     static Project empty(std::string_view name);
@@ -420,12 +419,10 @@ inline constexpr std::string_view kRunesProject = "Runen";
 inline constexpr std::string_view kRaceProject = "Rennen";
 inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
-// Not an example: what a world without a match plays (free play) - its items and its screen (builtinFreePlay)
-inline constexpr std::string_view kFreePlayProject = "Freies Spiel";
-// The project of a world: the one it was created with, and for a world of free play (mode 0: it names none, and
-// older ones are of a time before projects) "Freies Spiel"
+// The project of a world: the one it was created with; none ("": Project::bareValley) for a world of mode 0 (older
+// ones are of a time before projects or played the free play that was once built in)
 inline std::string_view projectOfWorld(const WorldSettings& settings, std::string_view named) {
-    return settings.isMatch() ? named : kFreePlayProject;
+    return settings.isMatch() ? named : std::string_view();
 }
 // Runes of the package "Standard" that show the parts of the built-in HUD (node "Show a part of the built-in HUD"):
 // all of them, or only what is no HUD of a figure - messages, chat, the list of the players, the death screen, the

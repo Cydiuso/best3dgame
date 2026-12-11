@@ -1,7 +1,7 @@
 # best3dgame – game concept "defense" (Verteidigung)
 
 3D tower defense · survival · base building · coop (later PvP). A match lasts 30 minutes to 2 hours.
-Next to the existing "free play" this is its own game mode, selectable when creating a world.
+It is the built-in example project "Verteidigung", selectable when creating a world.
 
 Cycle: **gather → build → prepare → defend → improve**
 

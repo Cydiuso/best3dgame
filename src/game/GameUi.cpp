@@ -870,9 +870,8 @@ void Game::drawNewWorldMenu() {
         std::string value;
     };
     const float colW = (w - gap) * 0.5f;
-    // Game mode: free play or a match of a project (editor: runes, templates, page Project) – then the project, the
-    // size of its area in the valley and the settings the project defines for its worlds (logic/Project.h
-    // ProjectSetting: the rules of the match read what is chosen here)
+    // The project the world plays (editor: runes, templates, page Project) and the settings the project defines for
+    // its worlds (logic/Project.h ProjectSetting: the rules of the match read what is chosen here)
     cy = sectionTitle(o, x, cy, tr("Game"), s);
     std::string map; // if the project brings a map (scene from the editor), the landscape comes from there
     bool screenOnly = false; // the project is a game on the screen: no landscape, weather or time of day to choose
@@ -894,8 +893,7 @@ void Game::drawNewWorldMenu() {
             newWorldOptions_.clear();
             for (const ProjectSetting& setting : own) newWorldOptions_.push_back(setting.standard);
         }
-        float labelW = 0;
-        for (const std::string& label : {tr("Game mode"), tr("Project")}) labelW = std::max(labelW, Overlay::textWidth(label, s));
+        float labelW = Overlay::textWidth(tr("Project"), s);
         for (const ProjectSetting& setting : own) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
         labelW = std::min(labelW, colW * 0.45f);
         const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
@@ -907,8 +905,8 @@ void Game::drawNewWorldMenu() {
             const int d = ui_.choice(fitText(std::string(label), labelW, s), fitText(std::string(value), valueW, s), sx, sy, colW, bh, position, count, valueW);
             return std::clamp(position + d, 0, count - 1);
         };
-        n.mode = (uint8_t)row(tr("Game mode"), tr(gameModeName(n.mode)), n.mode, 2);
-        if (n.isMatch()) {
+        n.mode = 1; // (every new world plays a project: 0 is the bare valley of older worlds and of test runs)
+        {
             const int project = row(tr("Project"), projectChoices_[(size_t)at], at, (int)projectChoices_.size());
             if (project != at) newWorldProject_ = projectChoices_[(size_t)project];
             for (int& option : newWorldOptions_) option = std::max(option, 0);
@@ -1079,7 +1077,7 @@ std::string Game::leaveMessage() const {
                                     : std::string();
 }
 
-// The screen rune that draws the menu: the one of the match (the project's, in free play that of "Freies Spiel"), otherwise
+// The screen rune that draws the menu: the one of the match (the project's), otherwise
 // "Menu" of the built-in package "Standard" (a folder packages/Standard replaces it) - nobody is caught in a match
 ScreenGraph& Game::menuGraph() {
     if (title_ && screen_ == Screen::MainMenu) return titleGraph_; // (a page of the engine opened from the title)
@@ -1103,14 +1101,6 @@ void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
     const Rune* rune = standard.findRune(kStandardHud.substr(kStandardHud.find('/') + 1));
     if (rune) screenGraph_.load(standard.screenStyle(*rune));
     else screenGraph_.clear();
-}
-
-// A world without a match has a screen rune too: that of the built-in project "Freies Spiel" puts the parts of the
-// built-in HUD where they belong and draws the menu. (A world of a match gets its screen with the content of the server)
-void Game::useFreePlayScreen() {
-    const Project free = Project::builtinFreePlay();
-    const Rune* rune = free.findRune(free.screenRune);
-    loadScreen(rune ? free.screenStyle(*rune) : ScreenStyle{}, nullptr);
 }
 
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
@@ -1715,7 +1705,7 @@ void Game::drawSideHud(float s) {
 void Game::drawPerformance() {
     const float s = hudScale();
     Overlay& o = overlay_;
-    // Below it in free play: game time including weather (so screenshots show under which conditions something
+    // Below it in the bare valley: game time including weather (so screenshots show under which conditions something
     // happened) and connection
     const double skyTime = remotes_.serverSeconds().value_or(time_);
     std::string perf = std::format("{} FPS · 1 % Low {} · {:.1f} ms · CPU {:.1f} ms", fps_.fps(), fps_.lowFps(),
@@ -1732,9 +1722,10 @@ void Game::drawPerformance() {
                              : std::string(tr("Local"))) +
                         (worldIsTest_ ? std::string(tr(" · test world"))
                                       : tr(" · world ") + worldCode(worldSeed_, worldSettings_));
-    // The performance is the engine's to show in every game. Weather, connection and the debug switches are facts of
-    // the game: free play (a world without a project) shows them here, a project shows what it wants itself (screen
-    // rune: "Time and weather", "Session") – there only the camera line remains, which the developer asks for (F3)
+    // The performance is the engine's to show in every game. Weather, connection and world code are facts of the
+    // game: the bare valley (a world without a project: older worlds, test runs) shows them here, a project shows what
+    // it wants itself (screen rune: "Time and weather", "Session") – there only the camera line remains, which the
+    // developer asks for (F3)
     struct Line {
         std::string text;
         uint32_t    color;
@@ -1743,7 +1734,6 @@ void Game::drawPerformance() {
     if (!worldSettings_.isMatch()) {
         lines.push_back({line1, UiColor::kText});
         lines.push_back({line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim});
-        if (npcsPaused_) lines.push_back({tr("Debug: NPCs stopped"), UiColor::kAccent});
     }
     if (showCamera_) lines.push_back({cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""), UiColor::kAccent});
     const float lh = Overlay::lineHeight(s);

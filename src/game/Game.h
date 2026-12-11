@@ -111,7 +111,7 @@ struct GameOptions {
     bool        grass = true;       // --no-grass: no grass (check ground textures)
     bool        walk = false;       // --walk: walk stubbornly straight ahead (collision tests)
     bool        fly = false;        // --fly: start flying (F4)
-    bool        match = false;      // --match: new worlds are matches of a project (not free play)
+    bool        match = false;      // --match: new worlds are matches of a project (not the bare valley)
     std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
     std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
     bool        ready = false;      // --ready: tap the first action of the character once (a vote "ready")
@@ -209,20 +209,9 @@ private:
         float x, y, w, h; // area for the page (pixels)
     };
 
-    // Local game: the game itself is the authority for combat and NPC – like the server online. It generates the same
-    // snapshots, so display, death and revival take the same path as online.
-    struct LocalFighter {
-        PlayerState state; // NPC only (player_ simulates the own figure)
-        Faction     faction = Faction::Grove;
-        Race        race = Race::Human;
-        EquipmentIds equipment{};
-        Vitality    life;
-        uint8_t     chops = 0;       // counts the blows (animation)
-        float       swingCredit = 2; // blows in stock, as on the server
-        NpcBrain    brain;
-        Vec3        knock;           // NPC only: knockback after a hit (m/s)
-    };
-    static constexpr uint8_t kLocalSelfId = 0, kLocalNpcId = 1;
+    // Local game: the game generates the snapshots of its own figure like a server, so the display takes the same
+    // path as online
+    static constexpr uint8_t kLocalSelfId = 0;
 
     struct Notice {
         std::string text;
@@ -313,14 +302,11 @@ private:
     // Health, death and revival from the snapshot (own figure and messages about defeated players)
     void onCombatSnapshot(const SnapshotMsg& snapshot);
     uint8_t ownId() const { return mode_ == Mode::Online ? net_.playerId() : kLocalSelfId; }
-    // Local game: simulate NPC and combat at a fixed rate (kTickRate)
-    void startLocalNpc();
+    // Local game (the bare valley without a server): clock and snapshots of the own figure at a fixed rate (kTickRate)
+    void startLocalTicks();
     void updateLocalWorld(float dt);
     void tickLocalWorld();
-    void localHit(LocalFighter& attacker, uint8_t attackerId, LocalFighter& target, uint8_t targetId);
-    void updateLocalLife(LocalFighter& fighter, bool self);
-    PlayerState campStart(Faction faction) const; // start point in the camp, view towards the world center
-    void sendLocalPlayerList(); // player list (me + NPC) to RemotePlayers, as the server sends it online
+    void sendLocalPlayerList(); // player list (only me) to RemotePlayers, as the server sends it online
     // Debug switch: stop or resume NPCs (online for everyone, via the server)
     void toggleNpcs();
     void toggleCameraInfo(); // F3: show the camera as a --cam command, copy it, print it
@@ -387,7 +373,6 @@ private:
     ScreenGraph& menuGraph();
     void         useEngineModels(); // the models next to the program, before the first world that shows one
     bool         engineModels_ = false;
-    void         useFreePlayScreen(); // a world without a match: the screen rune of the built-in project "Freies Spiel"
     // The screen rune of a project, or - it has none, or one with errors - the rune "Hud" of the package "Standard"
     void         loadScreen(const ScreenStyle& style, const ScreenSprites* sprites);
     Overlay      unseenScreen_;       // what the screen rune draws while it is not seen (behind the bag): thrown away
@@ -523,7 +508,7 @@ private:
     PlayStyles             playStyles_;
     // What the templates of the project of the match say besides enemies and structures (from the content of the
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
-    // free play and the menus: the standard items) –, its recipes and its kinds of gathering spots
+    // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
     std::vector<Recipe>    recipes_;
     std::vector<GatherDef> gatherDefs_;
@@ -800,7 +785,7 @@ private:
     bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
     int                 volume_ = 70;            // master volume in percent
     int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: set the switch like this as soon as possible
-    LocalFighter        localSelf_, localNpc_;   // only in the local game
+    Vitality            localLife_;             // only in the local game: health of the own figure
     float               localAccumulator_ = 0;   // time not yet simulated (s)
     uint32_t            localTick_ = 0;
     // World selection (single player and hosting) and new world

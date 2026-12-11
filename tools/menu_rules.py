@@ -13,8 +13,7 @@ editor. This script only saves writing the same nodes five times by hand:
   - Run by itself it writes the rune "Menu" of each of the five examples - a screen rune with nothing but the menu,
     which the screen rune of the project uses (line "use") -, the screen runes "Hud" of "Runen" and "Sprunglauf", and
     the built-in package "Standard" (assets/packages/standard): the plain menu for a project that draws none, in
-    English with a German language file - and the screen rune of the built-in project "Freies Spiel" (free play: its
-    HUD and its menu). Rebuild afterwards (everything is embedded).
+    English with a German language file. Rebuild afterwards (everything is embedded).
 
     python tools/menu_rules.py
 
@@ -579,7 +578,7 @@ def main():
           "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
 
     # --- The package "Standard": the look of the engine (dark panel, gold), English with a German language file.
-    # "Menu" = what a project gets that draws no menu; the same look for the screen of "Freies Spiel" (free play)
+    # "Menu" = what a project gets that draws no menu
     light, soft, amber = "#F2EBDD", "#B5AA96", "#E8BE6A"
 
     def panel(width, height):
@@ -599,26 +598,8 @@ def main():
             ("Menu", [("button", "Continue", CONTINUE), ("button", "Options", page(1)), ("button", "Connection", page(3)),
                       ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)], 330,
              "# The plain menu (Esc) of the engine as a rune: what a project gets whose screen rune draws none. Use it in\n"
-             "# your own (project.txt: use \"Standard\"; the screen rune: use \"@Standard/Menu\") or copy it and change it\n"),
-            ("FreePlay", [("button", "Continue", CONTINUE), ("button", "Character", CHARACTER),
-                          ("button", "Options", page(1)), ("button", "Connection", page(3)),
-                          ("button", "Debug panel", DEBUG), ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)],
-             410, "")]:
-        free = name == "FreePlay"  # the screen of the built-in project "Freies Spiel": its menu and its HUD
-        bottom = add_menu(40, 40, standard_pages(entries, height), package=PACKAGE if free else "", **standard)
-        if free:  # ... the HUD: the parts of the built-in one where the game puts them (anchor 0)
-            last = node("screen.frame", 40, bottom + 40)
-            for index, part in enumerate((3, 1, 2)):  # resources and actions, health and quick bar, the map
-                last = flow(last, node("screen.draw_part", 40 + (index + 1) * COL, bottom + 40, part=part, anchor=0))
-            flow(last, node("screen.show_part", 40 + 4 * COL, bottom + 40, part=4))
-            frame("Every picture: the HUD of free play - the parts of the built-in one where the game puts them "
-                  "(give them an anchor to move them)", 20, bottom, 5 * COL + 40, 2 * ROW, 2)
-            write("freiesspiel", "Screen", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
-                  "# Written by tools/menu_rules.py. The screen of free play (the built-in project \"Freies Spiel\"): its HUD -\n"
-                  "# the parts of the built-in one, drawn by nodes - and its menu (Esc), made of the building blocks of the\n"
-                  "# package \"Standard\" (English; the language file of the package says the texts in German)\n"
-                  "rune 2 screen\nuse \"@Standard/Basics\"\n")
-            continue
+             "# your own (project.txt: use \"Standard\"; the screen rune: use \"@Standard/Menu\") or copy it and change it\n")]:
+        add_menu(40, 40, standard_pages(entries, height), package="", **standard)
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\". English; lang/de.txt beside the\n"
               "# runes says the texts in German.\n" + about + "rune 2 screen\n")

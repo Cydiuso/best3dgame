@@ -38,9 +38,9 @@ struct WorldSettings {
     uint8_t weather = 0;   // weather: changeable, mostly sunny, mostly overcast, stormy
     uint16_t dayMinutes = 15;  // sunrise to sunset
     uint16_t nightMinutes = 5; // sunset to sunrise
-    // Which project the world plays: 0 = free play - the built-in project "Freies Spiel" (logic/Project.h
-    // projectOfWorld; its factions, camps and computer opponent are what that project says), 1 = the project the
-    // world names. Only what world.txt and the menu "New world" say: the server treats both alike
+    // Which project the world plays: 1 = the project the world names (every world the menu "New world" makes),
+    // 0 = none - the bare valley from the seed (older worlds, a server or a test run without --mode 1 / --match;
+    // logic/Project.h projectOfWorld)
     uint8_t mode = 0;
     // A match: radius of the player area around the middle of the world in m, 0 = no border (rules/Match.h
     // areaRadius). The project of the world says it (Project::areaOf – a fixed radius or one of its settings); the
@@ -101,8 +101,6 @@ inline const char* weatherName(int level) {
     static const char* names[] = {trKey("Changeable"), trKey("Mostly sunny"), trKey("Mostly overcast"), trKey("Stormy")};
     return names[level % WorldSettings::kLevels];
 }
-// (1 = a match of a project; which one: the project of the world)
-inline const char* gameModeName(int mode) { return mode == 1 ? trKey("Match##game mode") : trKey("Free play"); }
 // Duration for humans: "45 min", "2 h", "1 h 30 min"
 inline std::string durationText(int minutes) {
     if (minutes < 60) return std::to_string(minutes) + " min";
