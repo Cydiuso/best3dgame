@@ -81,6 +81,9 @@ struct GameOptions {
     int         cloudQuality = -1; // --cloud-quality 0|1|2: clouds low/medium/high instead of the saved one
     int         shafts = -1;       // --shafts 0|1|2: light shafts off/simple/high instead of the saved one
     bool        fullscreen = false; // --fullscreen: test run in borderless fullscreen (performance at screen resolution)
+    // --windowed: open in a window whatever display mode the settings name (the editor's play mode "In a window" and
+    // its two players); the setting itself stays as it is
+    bool        windowed = false;
     std::string drawSkip;          // --skip sky,trees,...: do not draw these object kinds (measure the GPU share, Renderer)
     int         mobilePath = -1;   // --mobile 0|1: lean phone path off/on instead of by GPU (test on the PC)
     int         compactHdr = -1;   // --hdr32 0|1: scene in 64/32 bits per pixel instead of by GPU (phone GPU: 32)

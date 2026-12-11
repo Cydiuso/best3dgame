@@ -144,7 +144,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   "GPU per section" splits it up (shadows, scene, copy, clouds, ...; timestamps only between render passes).
   --skip sky,trees,far,props,figures,grass,terrain,water,particles leaves out object kinds (measure the share; also
   applies in the shadow maps – section "shadows"); "Real trees in the last image" names count and triangles (also
-  terrain nodes, grass tufts, props); --fullscreen measures in borderless fullscreen instead of the 1280x720 window;
+  terrain nodes, grass tufts, props); --fullscreen measures in borderless fullscreen instead of the 1280x720 window
+  (`--windowed` opens a normal start in a window whatever the settings say - the editor passes it for "In a window");
   with --render-scale 40 against 100 it shows whether something depends on pixels or on geometry. --shading 0|1:
   shader detail simple/full (specialization constant kSimpleShading; terrain with its own compact path simpleTerrain
   – large shaders with arrays per material become ~5x slower on phone GPUs; trees from 120 m as an image). On an

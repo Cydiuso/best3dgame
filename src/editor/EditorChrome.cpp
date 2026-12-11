@@ -461,6 +461,8 @@ void Editor::playMenu() {
 
 std::vector<std::string> Editor::playArguments() const {
     std::vector<std::string> args;
+    // "In a window" and the two players open in a window even when the game's own setting is fullscreen
+    if (playMode_ == PlayMode::Window || playMode_ == PlayMode::TwoPlayers) args.push_back("--windowed");
     // A hidden test run of the editor starts hidden test runs of the game (their output: editor/play*.log)
     if (options_.hidden && options_.maxFrames > 0) args.insert(args.end(), {"--hidden", "--frames", "900"});
     return args;

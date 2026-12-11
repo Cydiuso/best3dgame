@@ -243,7 +243,8 @@ bool Game::begin(const GameOptions& options) {
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
         window_.setHidden(options.hidden && options.maxFrames > 0);
         window_.setShowLater(true); // it appears with its first picture (run)
-        if (options.maxFrames == 0) window_.create("best3dgame", 1280, 720, monitor_, displayMode_);
+        if (options.maxFrames == 0)
+            window_.create("best3dgame", 1280, 720, monitor_, options.windowed ? DisplayMode::Windowed : displayMode_);
         // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
         else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
         else window_.create("best3dgame", 1280, 720);

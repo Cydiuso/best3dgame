@@ -311,6 +311,8 @@ int runGame(const std::vector<std::string>& args) {
             options.shading = atoi(arg(++i));
         } else if (strcmp(a, "--fullscreen") == 0) {
             options.fullscreen = true;
+        } else if (strcmp(a, "--windowed") == 0) {
+            options.windowed = true;
         } else if (strcmp(a, "--skip") == 0) {
             options.drawSkip = arg(++i);
         } else if (strcmp(a, "--render-scale") == 0) {
