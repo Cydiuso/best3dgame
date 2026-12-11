@@ -550,7 +550,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                of up to 256 fields, one byte per entry while they are whole numbers 0..255; the server fills a
                message up to kMaxScreenBytes and tells the players if the rules show more); "Draw image" draws an
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
-               names with the content, the editor takes a dropped file, importImageFile), "Draw circle" a filled
+               names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,
+               turned in hud.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the
+               math node "Frame of an animation" picks it by the time), "Draw circle" a filled
                circle; both are sprites from ScreenSprites (same file): the images packed into one atlas next to
                a white disc, uploaded once per project to a second image atlas of the HudRenderer
                (Renderer::uploadScreenSprites, Overlay::sprite: 16 MB of GPU memory; its own atlas so the game

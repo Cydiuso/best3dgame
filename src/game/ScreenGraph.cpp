@@ -474,22 +474,30 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         break;
     }
-    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity
+    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
         if (sprite.width <= 0) break; // (no such image: load() said so in the log)
-        // Both 0: as large as the image; one 0: it follows the other
+        // A sprite sheet: the picture "frame" of a grid of columns x rows (1 = top left, row by row; outside: the last)
+        const int columns = (int)number(in[10], 1.0, 64.0), rows = (int)number(in[11], 1.0, 64.0);
+        const int frame = std::clamp((int)number(in[12], 1.0, 4096.0), 1, columns * rows) - 1;
+        const float du = (sprite.u1 - sprite.u0) / (float)columns, dv = (sprite.v1 - sprite.v0) / (float)rows;
+        float u0 = sprite.u0 + du * (float)(frame % columns), v0 = sprite.v0 + dv * (float)(frame / columns);
+        float u1 = u0 + du, v1 = v0 + dv;
+        if (in[9] != 0) std::swap(u0, u1); // mirrored: left and right swapped
+        // Both 0: as large as the picture; one 0: it follows the other
+        const float pictureW = (float)sprite.width / (float)columns, pictureH = (float)sprite.height / (float)rows;
         float w = number(in[3], 0.0, 4000.0), h = number(in[4], 0.0, 4000.0);
-        const float aspect = (float)sprite.width / (float)sprite.height;
-        if (w <= 0 && h <= 0) w = (float)sprite.width, h = (float)sprite.height;
+        const float aspect = pictureW / pictureH;
+        if (w <= 0 && h <= 0) w = pictureW, h = pictureH;
         else if (w <= 0) w = h * aspect;
         else if (h <= 0) h = w / aspect;
         w *= f.scale, h *= f.scale;
         float left, top;
         place(f, in[5], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
-        overlay_->sprite(left, top, w, h, sprite.u0, sprite.v0, sprite.u1, sprite.v1,
-                         withAlpha(color(in[6]), number(in[7], 0.0, 1.0)));
+        const float turn = std::isfinite(in[8]) ? (float)std::remainder(in[8], 360.0) * 0.017453292f : 0.0f; // radians
+        overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn);
         note(left, top, w, h);
         break;
     }

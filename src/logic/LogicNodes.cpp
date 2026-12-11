@@ -77,6 +77,12 @@ void evalLogicOp(LogicOp op, const double* in, double* out) {
     case LogicOp::Abs: out[0] = std::abs(in[0]); break;
     case LogicOp::Mod: out[0] = in[1] != 0 ? in[0] - std::floor(in[0] / in[1]) * in[1] : 0; break; // never negative
     case LogicOp::Lerp: out[0] = in[0] + (in[1] - in[0]) * in[2]; break;
+    case LogicOp::Animation: { // the frame that shows at this time: one after the other, then again or the last one
+        const double frames = std::max(1.0, std::floor(in[1]));
+        const double step = std::isfinite(in[0] * in[2]) ? std::floor(std::max(0.0, in[0] * in[2])) : 0.0;
+        out[0] = 1 + (in[3] != 0 ? step - std::floor(step / frames) * frames : std::min(step, frames - 1));
+        break;
+    }
     case LogicOp::Noise: { // value noise: random values at the whole numbers, blended softly in between
         auto random = [&](double cell) {
             uint64_t h = (uint64_t)(int64_t)cell * 0x9E3779B97F4A7C15ull + (uint64_t)(int64_t)in[1] * 0xC2B2AE3D27D4EB4Full;
@@ -695,6 +701,13 @@ std::vector<NodeDef> buildCatalog() {
         math("math.abs", "Amount", "Math", LogicOp::Abs, {{"number", "Number", T::Number}}, {result}, "Without the sign."),
         math("math.mod", "Remainder of A / B", "Math", LogicOp::Mod, {a, {"b", "B", T::Number, 1}}, {result},
              "E.g. a time that starts over every B seconds."),
+        math("math.animation", "Frame of an animation", "Math", LogicOp::Animation,
+             {{"time", "Time", T::Number}, {"frames", "Frames", T::Number, 4}, {"per_second", "Per second", T::Number, 8},
+              {"loop", "Again and again", T::Bool, 1}},
+             {{"frame", "Frame", T::Number}},
+             "Which picture of an animation shows at this time (seconds, e.g. the time of \"Draw the screen\" minus "
+             "when it started): 1, 2 ... Frames, then from 1 again - or it stays on the last one. For the frame of "
+             "\"Draw image\"."),
         math("math.lerp", "Blend", "Math", LogicOp::Lerp, {a, {"b", "B", T::Number, 1}, {"share", "Share", T::Number, 0.5}}, {result},
              "Between A (share 0) and B (share 1)."),
         math("math.noise", "Noise", "Math", LogicOp::Noise, {{"x", "x", T::Number}, {"seed", "Seed", T::Number}}, {result},
@@ -898,11 +911,16 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
-                {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1}},
+                {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1},
+                {"turn", "Turn", T::Number}, {"mirror", "Mirror", T::Bool}, {"columns", "Columns", T::Number, 1},
+                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}},
                {},
                "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
                "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
-               "= it follows the other. The color tints it (white = as it is)."),
+               "= it follows the other. The color tints it (white = as it is). Turn: degrees clockwise about its middle; "
+               "mirror: left and right swapped (a figure that walks the other way). An image of several pictures in a "
+               "grid (a sprite sheet): columns and rows say how it is divided, frame which picture is drawn (1 = top "
+               "left, row by row) - with \"Frame of an animation\" it plays."),
         action("screen.circle", "Draw circle", "Screen", LogicFn::ScreenCircle,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 40},
                 {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1}},

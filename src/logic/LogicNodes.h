@@ -110,6 +110,7 @@ enum class LogicOp : uint8_t {
     Sin, Cos, Abs, Mod, Lerp,
     Noise,    // x, seed -> smooth random curve -1..1 (the same x gives the same value)
     Approach, // current, target, rate (1/s), seconds -> nearer to the target, independent of the frame rate
+    Animation, // time (s), frames, frames per second, loop -> frame 1..frames
     // Vectors (three values each)
     MakeVector, VectorX, VectorY, VectorZ, VectorAdd, VectorSub, VectorScale, VectorLength, VectorLerp,
     VectorOffset, // point, yaw, pitch, forward, right, up -> point moved along the axes of this view direction
@@ -231,7 +232,7 @@ enum class LogicFn : uint16_t {
     ScreenText, ScreenBar, ScreenBox,
     ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
     ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size -> hovered, clicked
-    ScreenImage,                 // image, x, y, width, height, anchor, color, opacity
+    ScreenImage,                 // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame
     ScreenCircle,                // x, y, size, anchor, color, opacity
     // Graphs on the client (camera, HUD): an action of the own character is held
     OwnActionHeld,

@@ -39,7 +39,8 @@ background. Still there in such a world:
   is gone (done): in a world without a landscape the client sends an input only when its keys or an action
   change, otherwise 4 times a second, the server snapshots 4 times a second (NetClient::sendInput sparse,
   kScreenSnapshotInterval). TicTacToe with one player: 4 instead of 60 packets a second to the server (0.3
-  instead of 3.6 KB/s), 4 instead of 30 snapshots back (0.5 instead of 5.1 KB/s). Left: the messages a world
+  instead of about 3.6 KB/s), 4 instead of 30 snapshots back (0.5 instead of about 3.6 KB/s; the numbers before are
+  those of free play, which sent at the same rates, its snapshots a bit larger). Left: the messages a world
   has every second (forest, resources, structures, match: together about 0.4 KB/s) and the figure itself on
   the server (a world of screens could have players without one: health, faction and bag only where a
   project uses them). Not tried: the keys of a character's actions in such a world (they go with the
@@ -202,6 +203,25 @@ vectors yet. Names of
 pins show as they are written (they go through tr() in the editor: a test run with --lang reports them as
 untranslated). Not wanted: code plugins (DLLs/scripts) – they break "the server is authoritative, the client
 predicts with the same rules", the two platforms and the phone; runes are the extension language.
+
+## Games in 2D: what is there and what is missing
+
+There: a screen rune draws texts, boxes, bars, circles, buttons and images of the project; an image can be turned,
+mirrored and cut from a sprite sheet (columns x rows, frame), the math node "Frame of an animation" plays one; a
+world without a landscape sends a few packets a second (inputs only when keys change, snapshots 4 times a second).
+Missing for an action game in 2D (a jump and run, a shooter seen from above):
+
+- **Things that move on the screen, decided by the server**: a 2D object with a position, a speed and an image,
+  that the rules create, move and remove and every player sees the same (today only lists of numbers travel:
+  ScreenMsg, at most 4 times a second in such a world - fine for a board, not for something flying). The live
+  objects of a map (scene/LiveObjects, ObjectsMsg) are the 3D form of it; a 2D form could share their messages.
+- **Collision in 2D**: boxes or circles that hit each other, walls of a level (the side view of the rules,
+  rules/SideScroller, does that for figures in 3D - it is the model).
+- **The own figure in 2D**: keys move it at once on the client (prediction) - with the sparse inputs of a world
+  without a landscape there is none; such a game needs the normal 60 inputs a second (a project setting, or
+  sparse only while no figure is shown).
+- An image's frames bleed a pixel into their neighbours when scaled (linear filtering in the atlas): leave a border
+  of one pixel around each picture of a sheet.
 
 ## Smaller things left open
 

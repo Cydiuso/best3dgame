@@ -10,6 +10,7 @@ layout(push_constant) uniform PC {
 layout(location = 0) in vec4 inRect;  // x, y, w, h in pixels
 layout(location = 1) in vec4 inUv;    // u0, v0, u1, v1 in the font atlas (rectangles: white block)
 layout(location = 2) in vec4 inColor; // sRGB + alpha
+layout(location = 3) in float inAngle; // radians, clockwise about the center of the rectangle (0: most of them)
 
 layout(location = 0) out vec2 vUv;
 layout(location = 1) flat out vec4 vColor;
@@ -21,6 +22,11 @@ const vec2 kCorners[6] = vec2[6](
 void main() {
     vec2 corner = kCorners[gl_VertexIndex];
     vec2 px = inRect.xy + corner * inRect.zw;
+    if (inAngle != 0.0) { // (y points down on the screen: this turns clockwise)
+        vec2 center = inRect.xy + 0.5 * inRect.zw, d = px - center;
+        float c = cos(inAngle), s = sin(inAngle);
+        px = center + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+    }
     vUv = mix(inUv.xy, inUv.zw, corner);
     vColor = inColor;
     gl_Position = vec4(px / pc.screen * 2.0 - 1.0, 0.0, 1.0);

@@ -168,7 +168,11 @@ Images and large lists have no built-in example (an embedded project has no imag
 project, as when dropped onto the editor) and a node `screen.image` with `value N "image" "FILE.png"` in its
 runes/Bildschirm.rune; a variable `list=200 show=screen` in GameMode.rune arrives whole (node `screen.entry`). The log
 of the server says "Content for the clients: ..., 1 images", that of the game "Screen rune: 1 images" - and names an
-image that is missing or too large (2 MB). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
+image that is missing or too large (2 MB). Turning, mirroring and a sprite sheet: an image of four pictures side by side,
+nodes `screen.image` with `value N "columns" 4` and `"frame"`, `"turn" 90`, `"mirror" 1`, one whose frame comes from a node
+`math.animation` (`data 1 "time" M "time"`, `"per_second" 4`): two screenshots 15 frames apart show the next picture. A
+copy of TicTacToe runs as a match only with its own world: `--world W --match --project T` (without `--world` the game
+plays free play). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
 in project.txt) loads unchanged and is saved with the names of today.
 ```sh
 $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp
