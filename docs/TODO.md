@@ -112,8 +112,14 @@ Left:
      differ by the mode instead of by the gathering templates (PropModels.cpp). The death screen guesses the
      seconds to the revival from the factions (5 s after a fight between players, 10 s in a match: the server
      should say them).
-   - **Chopping, firewood, flying and the debug switches** are engine rules every world has; whether a project wants
-     them (a race without felling) is not said anywhere.
+   - **Chopping, firewood and flying** are engine rules every world has; whether a project wants them (a race
+     without felling) is not said anywhere.
+   - **The debug panel (F2)** has nothing of a match any more (done 2026-12-13: it shows only what the world has; the
+     buttons of the defense - next phase, all enemies, restart, resources - are a page "Debug" of its menu, nodes
+     "End the phase now" and "Start a new match"). Left: the action DebugMatch and `--debug-match` (tests) still
+     carry engine code of one game - 4 gives the pouch, 5 walls in the first structure with the first wall
+     template, 6 brings enemies close, 7 halves the health, 8 summons enemies (Server::handleDebugMatch); a test
+     could reach most of it by the server API or by a rune of the project.
    - **The main menu still has the character page** with the figure (MenuPage::Character), and the model viewer
      shows figures without equipment now (there are no items without a project) - see 4. Races and factions are the
      project's (done 2026-12-11: templates "race" and "faction"); the menu chooses only one of the four built-in

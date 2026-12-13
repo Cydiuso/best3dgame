@@ -62,6 +62,7 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 # Rows of a page (from top to bottom):
 #   ("text", words, color, size)     a line
 #   ("button", label, what)          what = CONTINUE, page(1), ... - the building block "Entry"
+#   ("press", label, name, number)   a button the rules hear: "Player pressed a button" with this name and number
 #   ("display", extras)              the settings of display and sound, plus the first `extras` of FIGURE
 #   ("graphics",)                    the settings of the graphics of a world
 #   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
@@ -191,7 +192,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             kind = row[0]
             if kind == "text":
                 return LINE * row[3] + 6
-            if kind == "button":
+            if kind in ("button", "press"):
                 return height + gap
             if kind == "display":
                 return (len(DISPLAY) + row[1]) * STEP
@@ -239,6 +240,9 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 does = node(what, at_x, block_y + DROP,
                             **({} if shows is None else shows if isinstance(shows, dict) else {"page": shows}))
                 flow(drawn, does, "exit:Clicked")
+            elif kind == "press":  # "Draw button" with a name: the click goes to the rules of the match
+                drawn = node("screen.button", at_x, block_y, name=row[2], number=row[3], text=row[1], x=ax,
+                             y=down(t, height), width=width, height=height, anchor=p_anchor, color=button)
             elif kind == "field":
                 drawn = node("screen.text_field", at_x, block_y, name=row[1], text=row[2], x=ax, y=down(t, FIELD_HEIGHT),
                              width=setting_width, height=FIELD_HEIGHT, anchor=p_anchor)
@@ -523,13 +527,18 @@ def main():
         return [dict(x=0, y=0, width=width + 4, height=height + 4, anchor=5, color="#5A4426", opacity=1),
                 dict(x=0, y=0, width=width, height=height, anchor=5, color="#1C150E", opacity=1)]
     menu("verteidigung", "a dark wooden board in the middle, the title in gold", [
-        dict(title="Verteidigung", title_color=gold, title_size=2.4, boxes=board(344, 420), rows=[
+        dict(title="Verteidigung", title_color=gold, title_size=2.4, boxes=board(344, 464), rows=[
             ("text", "{world}", dim, 1), ("gap", 10),
             ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER),
-            ("button", "Options", page(1)), ("button", "Connection", page(3)), ("button", "Leave", LEAVE),
-            ("button", "Quit the game", QUIT)]),
+            ("button", "Options", page(1)), ("button", "Connection", page(3)), ("button", "Debug", page(4)),
+            ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
         dict(title="Connection", title_color=gold, boxes=board(480, 300), rows=connection_rows(parchment, dim)),
+        # What only this game needs for trying things out: its rules (GameMode.rune) hear the buttons "debug"
+        dict(title="Debug", title_color=gold, boxes=board(344, 384), rows=[
+            ("press", "Next phase", "debug", 1), ("press", "Defeat all enemies", "debug", 2),
+            ("press", "Restart the match", "debug", 3), ("press", "Give resources (50 each)", "debug", 4),
+            ("gap", 8), ("button", "Debug panel", DEBUG), ("button", "Back", page(0))]),
     ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 300), board(480, 300),
                          board(480, 520), board(480, 480), board(480, 380)][i], dim, 2, 2.4,
                          settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet")),
@@ -639,6 +648,9 @@ def main():
               "# runes says the texts in German.\n" + about + "rune 2 screen\n")
     german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
               "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
+              # (the debug page of a match; the rules of the project say what its buttons do)
+              "Next phase": "Phase weiter", "Defeat all enemies": "Alle Gegner besiegen",
+              "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)",
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",

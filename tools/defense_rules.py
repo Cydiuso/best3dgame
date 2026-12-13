@@ -315,6 +315,35 @@ for row, (event, values) in enumerate([("event.structure_built", {"template": "B
     data(beds, "count", remember, "value")
     flow(happened, remember)
 
+section("Debug: the buttons \"debug\" of the debug page of the menu (Menu.rune, page 4) - 1 the phase is over now, "
+        "2 all enemies gone, 3 a new match, 4 50 of every resource for the one who pressed")
+pressed = node("event.button_pressed", 40, y, name="debug")
+do = [node("match.end_phase", 40 + 3 * COL, y), node("enemy.remove_all", 40 + 3 * COL, y + ROW),
+      node("match.restart", 40 + 3 * COL, y + 2 * ROW)]
+gifts = [node("player.give", 40 + (3 + k) * COL, y + 3 * ROW, item=item, count=50)
+         for k, item in enumerate(["Holz", "Stein", "Eisenerz", "Gold"])]
+for gift in gifts:
+    data(pressed, "player", gift, "player")
+chain(*gifts)
+do.append(gifts[0])
+starts = []
+for number, first in enumerate(do, 1):
+    which = node("compare.equal", 40 + COL, y + (number - 1) * ROW + 40, b=number)
+    data(pressed, "number", which, "a")
+    branch = node("flow.branch", 40 + 2 * COL, y + (number - 1) * ROW)
+    data(which, "result", branch, "condition")
+    flow(branch, first, "true")
+    starts.append(branch)
+sequence = node("flow.sequence", 40 + COL, y - ROW)
+flow(pressed, sequence)
+flow(sequence, starts[0], "then1")
+flow(sequence, starts[1], "then2")
+more = node("flow.sequence", 40 + COL, y + 4 * ROW)
+flow(sequence, more, "then3")
+flow(more, starts[2], "then1")
+flow(more, starts[3], "then2")
+y += 5 * ROW
+
 with open(path, "w", encoding="utf-8", newline="\n") as f:
     f.write(head + MARK + "\n" + "\n".join(lines).lstrip("\n") + "\n")
 print(f"{path}: nodes {first}..{next_node[0] - 1} written")

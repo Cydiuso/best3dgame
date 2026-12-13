@@ -587,3 +587,61 @@ value 197 "name" "Bett"
 data 195 "player" 197 "player"
 data 196 "count" 197 "value"
 flow 195 "out" 197
+
+# --- Debug: the buttons "debug" of the debug page of the menu (Menu.rune, page 4) - 1 the phase is over now, 2 all enemies gone, 3 a new match, 4 50 of every resource for the one who pressed ---
+node 198 event.button_pressed 40 8280
+value 198 "name" "debug"
+node 199 match.end_phase 850 8280
+node 200 enemy.remove_all 850 8390
+node 201 match.restart 850 8500
+node 202 player.give 850 8610
+value 202 "item" "Holz"
+value 202 "count" 50
+node 203 player.give 1120 8610
+value 203 "item" "Stein"
+value 203 "count" 50
+node 204 player.give 1390 8610
+value 204 "item" "Eisenerz"
+value 204 "count" 50
+node 205 player.give 1660 8610
+value 205 "item" "Gold"
+value 205 "count" 50
+data 198 "player" 202 "player"
+data 198 "player" 203 "player"
+data 198 "player" 204 "player"
+data 198 "player" 205 "player"
+flow 202 "out" 203
+flow 203 "out" 204
+flow 204 "out" 205
+node 206 compare.equal 310 8320
+value 206 "b" 1
+data 198 "number" 206 "a"
+node 207 flow.branch 580 8280
+data 206 "result" 207 "condition"
+flow 207 "true" 199
+node 208 compare.equal 310 8430
+value 208 "b" 2
+data 198 "number" 208 "a"
+node 209 flow.branch 580 8390
+data 208 "result" 209 "condition"
+flow 209 "true" 200
+node 210 compare.equal 310 8540
+value 210 "b" 3
+data 198 "number" 210 "a"
+node 211 flow.branch 580 8500
+data 210 "result" 211 "condition"
+flow 211 "true" 201
+node 212 compare.equal 310 8650
+value 212 "b" 4
+data 198 "number" 212 "a"
+node 213 flow.branch 580 8610
+data 212 "result" 213 "condition"
+flow 213 "true" 202
+node 214 flow.sequence 310 8170
+flow 198 "out" 214
+flow 214 "then1" 207
+flow 214 "then2" 209
+node 215 flow.sequence 310 8720
+flow 214 "then3" 215
+flow 215 "then1" 211
+flow 215 "then2" 213

@@ -543,6 +543,7 @@ private:
     // A match
     MatchState         match_;
     bool                 matchDirty_ = true;
+    bool                 restartRequested_ = false; // node "Start a new match": resetMatch after the rules ran
     std::vector<Monster> monsters_;
     uint16_t             nextMonsterId_ = 1;
     int                  monstersToSpawn_ = 0;

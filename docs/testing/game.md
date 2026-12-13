@@ -84,7 +84,7 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # everything within reach, --craft N crafts recipe N (collect over several runs with --key), --place NAME places a
 # structure of the template NAME (one players place) in front of the figure as soon as the bag pays for it ("Placing
 # Holzwand at ..." or "Placing not possible: ..."), --tear-down tears down the one the figure looks at,
-# --debug-match 4 gives 50 of every resource of the project (also debug panel F2). Build and walk against it:
+# --debug-match 4 gives 50 of every resource of the project (Verteidigung also: Esc, "Debug"). Build and walk against it:
 # --debug-match 4 --place Holzwand --pos 10 -55 --view 0 -5 --walk
 # Several commands: --debug-match 5,1,6 walls in the first structure (the nexus; 5 – with the first wall template of
 # the project), starts the attack (1) and brings the enemies to 40 m (6) – the server names "A structure (Holzwand) was
@@ -175,8 +175,11 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   and height of their template, times its size) and figures (pink) - two frames overlap exactly when the rules count a
   touch (`--project Pixelsprung --match --bot --collision --frames 330 --screenshot F`: the slime is framed by its
   picture).
-  In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – put new debug tools
-  there), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
+  In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – only what the world
+  has: sky, weather, water and floating in a valley in 3D, NPC, coordinates and collision also on a map in 2D, a game
+  on the screen none; put new debug tools of the engine there, those of one game on a page of its menu – Verteidigung:
+  "Debug", buttons "debug" 1..4 that its rules hear, `--menu --page pause --ui "click Debug; click Next phase"` or
+  the server API `button 0 debug 1`), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
   in simulatePlayer; test: `--fly`, with `--walk` in the view direction), **F3** shows the camera as a
   `--world-code CODE --cam ...` command, copies it and writes it into the output – that way a user can pass on a spot
   exactly.

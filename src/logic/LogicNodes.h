@@ -182,7 +182,7 @@ enum class LogicEvent : uint8_t {
 enum class LogicFn : uint16_t {
     NextPlayer, // (previous or -1) -> next player or -1
     StartTimer, StopTimer,
-    SetPhase, CurrentPhase, PhaseSecondsLeft,
+    SetPhase, CurrentPhase, PhaseSecondsLeft, EndPhase, RestartMatch,
     Announce, LogLine,
     Setting,
     PlayerCount, HealAllPlayers, AllPlayersToStart, HealPlayer, GiveItem, GiveItemToAll, PlayerHealth, PlayerPlace,

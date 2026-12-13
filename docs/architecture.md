@@ -375,7 +375,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                defeat. tools/defense_rules.py writes the rune Hud and the lower part of GameMode (nodes from 83, also
                the rules of the nexus; the
                upper part is written by hand – the test recipes name its nodes 18, 26, 36). The server API `phase`
-               and the debug panel act as if the time of the phase were up (Aufbau has a rule for it).
+               acts as if the time of the phase were up (Aufbau has a rule for it). The debug page of its menu
+               (Menu.rune page 4, tools/menu_rules.py: rows "press") draws buttons "debug" 1..4; GameMode hears them
+               ("Player pressed a button"): 1 "End the phase now" (match.end_phase: the event "Time of the phase is
+               up", queued), 2 "Remove all enemies", 3 "Start a new match" (match.restart: Server::resetMatch after
+               the pass of the rules, restartRequested_ – it runs the rules itself), 4 50 of each of its resources.
+               The debug panel of the engine (F2) has nothing of a match: only what the world has (Game::drawDebugPanel
+               – sky, weather, water, picture, flying in a valley in 3D; NPCs, coordinates, collision in any world).
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
                files: everyone loads templates and map from the server when connecting (net/Content,

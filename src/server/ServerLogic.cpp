@@ -430,6 +430,11 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SetPhase: enterPhase((int)in[0], (float)in[1], true); break;
     case LogicFn::CurrentPhase: out[0] = phaseIndex_; break;
     case LogicFn::PhaseSecondsLeft: out[0] = match_.secondsLeft; break;
+    case LogicFn::EndPhase: // queued like the clock would do it (skipPhase would run the rules inside the rules)
+        if (match_.phase != PhaseKind::Won && match_.phase != PhaseKind::Lost)
+            fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
+        break;
+    case LogicFn::RestartMatch: restartRequested_ = true; break; // resetMatch runs the rules itself: after this pass
     case LogicFn::Announce: addChatLine(ChatLine::Kind::System, "", withNumber(text(in[0]), in[1]), now); break;
     case LogicFn::AnnouncePlayer: {
         std::string line = withNumber(text(in[0]), in[2]);

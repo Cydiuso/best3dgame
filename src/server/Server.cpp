@@ -957,6 +957,10 @@ void Server::tick(double now) {
 
     if (activeCount() == 0 && botCount() > 0) setBots(0, {}, now); // nobody they could play with: they leave
     updateMatch(now); // what the rules of the project run: phases, timers, enemies, objects
+    if (restartRequested_) { // a rule asked for a new match (node "Start a new match")
+        restartRequested_ = false;
+        resetMatch(now);
+    }
     if (project_.opponents > 0 || npcCount() > 0) updateNpc(now); // the computer opponent of a project that has one
     if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {

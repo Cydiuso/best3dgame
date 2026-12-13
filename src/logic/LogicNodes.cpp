@@ -322,6 +322,13 @@ std::vector<NodeDef> buildCatalog() {
              {truth}, "True if both phases are the same (e.g. Current phase and attack)."),
         value("match.seconds_left", "Time left of the phase", "Match", LogicFn::PhaseSecondsLeft, {}, {{"seconds", "Seconds", T::Number}},
               "Seconds until the end of the phase, -1 = without a time limit."),
+        action("match.end_phase", "End the phase now", "Match", LogicFn::EndPhase, {}, {},
+               "As if the time of the phase were up: the rules get \"Time of the phase is up\" and do what they do then "
+               "(e.g. a button of a debug page that skips the waiting). Nothing after the match is won or lost."),
+        action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
+               "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
+               "objects of the map, the values of the players and the variables; then \"New match begins\" runs "
+               "(the players stay where they are and keep what they carry)."),
         action("match.announce", "Message to everyone", "Match", LogicFn::Announce, {{"text", "Text", T::Text}, {"number", "Number", T::Number}},
                {}, "Line in the chat of all players. {} in the text is replaced by the number."),
         action("match.announce_player", "Message about a player", "Match", LogicFn::AnnouncePlayer,

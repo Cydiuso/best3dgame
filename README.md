@@ -249,7 +249,10 @@ transmitted for it.
 cover as sliders, weather fixed or changing, stopping the clock (all online for all players), stopping the NPC (F9),
 camera coordinates (F3, copies them together with the world code as a start command), floating (F4: the figure flies
 through terrain and trees, also visible online; switched off it falls to the ground there) and ambience on/off (with
-the number of particles in the picture). F2 or Esc closes it again. At the top left stands the world code (seed and
+the number of particles in the picture). It shows only what the world has: on a map in 2D the NPC, the coordinates
+and the collision, in a game on the screen nothing. What one game needs for trying things out is a page of its own
+menu: "Verteidigung" has "Debug" (next phase, defeat all enemies, restart the match, resources). F2 or Esc closes it
+again. At the top left stands the world code (seed and
 settings, e.g. `1337-200010-15-5`): `best3dgame --world-code CODE` replays exactly this world, without a save state –
 that way bugs at one spot can be reported and reproduced.
 

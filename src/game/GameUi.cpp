@@ -1392,10 +1392,15 @@ void Game::drawDebugPanel() {
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, time_);
 
+    // Only what this world has: sky, weather, water and the picture belong to a valley in 3D, the figure and the
+    // collision to any world; a game on the screen has none of it. What a project needs for trying out its own game
+    // (a phase over, enemies gone) is a page of its own menu (e.g. the debug page of the example "Verteidigung").
+    const bool valley = !worldSettings_.empty && !flatMap(), world = valley || flatMap(); // (a map in 2D has no landscape)
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const int matchRows = match_.active() ? 4 : 0; // a match: next phase, defeat all, restart, resources
-    const float ph = m + Overlay::lineHeight(s) + 8 * s + 5 * (sliderH + gap) + (float)(8 + matchRows) * (rowH + gap) +
+    const int sliders = valley ? 5 : 0;                        // time of day, moon, clouds, cirrus, wind
+    const int rows = (valley ? 6 : 0) + (world ? 3 : 0);       // switches and choices
+    const float ph = m + Overlay::lineHeight(s) + 8 * s + (float)sliders * (sliderH + gap) + (float)rows * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
     float cy = py + m;
@@ -1404,73 +1409,77 @@ void Game::drawDebugPanel() {
     o.text(x + w - Overlay::textWidth(hint, s * 0.85f), cy + 2 * s, hint, UiColor::kTextDim, s * 0.85f);
     cy += Overlay::lineHeight(s) + 8 * s;
 
-    float time = clock_.time;
-    const bool timeChanged = ui_.slider(tr("Time of day"), time, 0.0f, clock_.cycleSeconds(),
-                                        clockText(clock_) + (clock_.isNight() ? tr(" night") : ""), x, cy, w, sliderH);
-    cy += sliderH + gap;
-    const bool stop = ui_.checkbox(tr("Time runs"), !clock_.stopped, x, cy, w, rowH);
-    cy += rowH + gap;
-    float moon = clock_.moonPhase;
-    const bool moonChanged = ui_.slider(tr("Moon"), moon, 0.0f, 0.999f,
-                                        std::format("{} {:.0f} %", tr(moonPhaseName(moon)), moon * 100.0f), x, cy, w,
-                                        sliderH);
-    cy += sliderH + gap;
-    // Clouds: set fixed (slider) or let the weather change
+    bool timeChanged = false, stop = false, moonChanged = false, cloudsChanged = false, cirrusChanged = false;
+    bool windChanged = false, weather = false, npcs = false, camera = false, fly = false, ambience = false;
+    bool collision = false;
+    int water = 0, picture = 0;
+    float time = clock_.time, moon = clock_.moonPhase;
     const double serverTime = remotes_.serverSeconds().value_or(time_);
     float clouds = cloudCover(clock_, serverTime, worldSeed_);
-    const bool cloudsChanged = ui_.slider(tr("Clouds"), clouds, 0.0f, 1.0f,
-                                          std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? tr(" (weather)") : ""),
-                                          x, cy, w, sliderH);
-    cy += sliderH + gap;
     float cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
-    const bool cirrusChanged = ui_.slider(tr("Cirrus"), cirrus, 0.0f, 1.0f,
-                                          std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? tr(" (weather)") : ""),
-                                          x, cy, w, sliderH);
-    cy += sliderH + gap;
     float wind = windStrength(clock_, serverTime, worldSeed_);
-    const bool windChanged = ui_.slider(tr("Wind"), wind, 0.0f, 1.0f,
-                                        std::format("{:.0f} % · {:.0f} m/s{}", wind * 100.0f, windSpeed(wind),
-                                                    clock_.wind < 0 ? tr(" (weather)") : ""),
-                                        x, cy, w, sliderH);
-    cy += sliderH + gap;
-    // Weather: clouds and wind change by themselves or stay fixed as they are right now
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
-    const bool weather = ui_.checkbox(tr("Weather changes"), weatherRuns, x, cy, w, rowH);
-    cy += rowH + gap;
-    const bool npcs = ui_.checkbox(tr("NPCs stopped (F9)"), npcsPaused_, x, cy, w, rowH);
-    cy += rowH + gap;
-    int matchCommand = 0; // DebugMatch: 1 next phase, 2 defeat all enemies, 3 restart the match
-    if (matchRows > 0) {
-        if (ui_.button(tr("Next phase"), x, cy, w, rowH)) matchCommand = 1;
+    if (valley) {
+        timeChanged = ui_.slider(tr("Time of day"), time, 0.0f, clock_.cycleSeconds(),
+                                 clockText(clock_) + (clock_.isNight() ? tr(" night") : ""), x, cy, w, sliderH);
+        cy += sliderH + gap;
+        stop = ui_.checkbox(tr("Time runs"), !clock_.stopped, x, cy, w, rowH);
         cy += rowH + gap;
-        if (ui_.button(tr("Defeat all enemies"), x, cy, w, rowH)) matchCommand = 2;
-        cy += rowH + gap;
-        if (ui_.button(tr("Restart the match"), x, cy, w, rowH)) matchCommand = 3;
-        cy += rowH + gap;
-        if (ui_.button(tr("Give resources (50 each)"), x, cy, w, rowH)) matchCommand = 4;
+        moonChanged = ui_.slider(tr("Moon"), moon, 0.0f, 0.999f,
+                                 std::format("{} {:.0f} %", tr(moonPhaseName(moon)), moon * 100.0f), x, cy, w, sliderH);
+        cy += sliderH + gap;
+        // Clouds: set fixed (slider) or let the weather change
+        cloudsChanged = ui_.slider(tr("Clouds"), clouds, 0.0f, 1.0f,
+                                   std::format("{:.0f} %{}", clouds * 100.0f, clock_.clouds < 0 ? tr(" (weather)") : ""),
+                                   x, cy, w, sliderH);
+        cy += sliderH + gap;
+        cirrusChanged = ui_.slider(tr("Cirrus"), cirrus, 0.0f, 1.0f,
+                                   std::format("{:.0f} %{}", cirrus * 100.0f, clock_.cirrus < 0 ? tr(" (weather)") : ""),
+                                   x, cy, w, sliderH);
+        cy += sliderH + gap;
+        windChanged = ui_.slider(tr("Wind"), wind, 0.0f, 1.0f,
+                                 std::format("{:.0f} % · {:.0f} m/s{}", wind * 100.0f, windSpeed(wind),
+                                             clock_.wind < 0 ? tr(" (weather)") : ""),
+                                 x, cy, w, sliderH);
+        cy += sliderH + gap;
+        // Weather: clouds and wind change by themselves or stay fixed as they are right now
+        weather = ui_.checkbox(tr("Weather changes"), weatherRuns, x, cy, w, rowH);
         cy += rowH + gap;
     }
-    const bool camera = ui_.checkbox(tr("Coordinates (F3)"), showCamera_, x, cy, w, rowH);
-    cy += rowH + gap;
-    const bool fly = ui_.checkbox(tr("Fly (F4)"), flying(), x, cy, w, rowH);
-    cy += rowH + gap;
-    // Ambience (only for this player; number = particles in the picture, to estimate the cost)
-    const bool ambience = ui_.checkbox(tr("Ambience"), showAmbience_, x, cy, w, rowH,
-                                       showAmbience_ ? trf("{} particles", particles_.size()) : "");
-    cy += rowH + gap;
-    const bool collision = ui_.checkbox(tr("Show collision"), showCollision_, x, cy, w, rowH);
-    cy += rowH + gap;
-    static constexpr const char* kWaterViews[] = {trKey("normal"), trKey("Fresnel"), trKey("Normals"),
-                                                  trKey("reflection only"), trKey("SSR/probe")};
-    const int water = ui_.choice(tr("Water"), tr(kWaterViews[waterView_]), x, cy, w, rowH);
-    cy += rowH + gap;
-    // View the post-processing individually (like --post-view)
-    static constexpr const char* kPostViews[] = {trKey("normal"), trKey("occlusion only"), trKey("bloom only")};
-    const int picture = ui_.choice(tr("Image"), tr(kPostViews[postView_]), x, cy, w, rowH);
-    cy += rowH + gap;
-    o.text(x, cy, trf("Day {:.0f} min, night {:.0f} min, moon +{:.0f} %/night", clock_.daySeconds() / 60.0f,
-                              clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
-           UiColor::kTextDim, s * 0.85f);
+    if (world) {
+        npcs = ui_.checkbox(tr("NPCs stopped (F9)"), npcsPaused_, x, cy, w, rowH);
+        cy += rowH + gap;
+        camera = ui_.checkbox(tr("Coordinates (F3)"), showCamera_, x, cy, w, rowH);
+        cy += rowH + gap;
+    }
+    if (valley) {
+        fly = ui_.checkbox(tr("Fly (F4)"), flying(), x, cy, w, rowH);
+        cy += rowH + gap;
+        // Ambience (only for this player; number = particles in the picture, to estimate the cost)
+        ambience = ui_.checkbox(tr("Ambience"), showAmbience_, x, cy, w, rowH,
+                                showAmbience_ ? trf("{} particles", particles_.size()) : "");
+        cy += rowH + gap;
+    }
+    if (world) {
+        collision = ui_.checkbox(tr("Show collision"), showCollision_, x, cy, w, rowH);
+        cy += rowH + gap;
+    }
+    if (valley) {
+        static constexpr const char* kWaterViews[] = {trKey("normal"), trKey("Fresnel"), trKey("Normals"),
+                                                      trKey("reflection only"), trKey("SSR/probe")};
+        water = ui_.choice(tr("Water"), tr(kWaterViews[waterView_]), x, cy, w, rowH);
+        cy += rowH + gap;
+        // View the post-processing individually (like --post-view)
+        static constexpr const char* kPostViews[] = {trKey("normal"), trKey("occlusion only"), trKey("bloom only")};
+        picture = ui_.choice(tr("Image"), tr(kPostViews[postView_]), x, cy, w, rowH);
+        cy += rowH + gap;
+        o.text(x, cy, trf("Day {:.0f} min, night {:.0f} min, moon +{:.0f} %/night", clock_.daySeconds() / 60.0f,
+                          clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
+               UiColor::kTextDim, s * 0.85f);
+    } else {
+        o.text(x, cy, world ? tr("A map in 2D: no sky, weather or water") : tr("A game on the screen: no world to set"),
+               UiColor::kTextDim, s * 0.85f);
+    }
     ui_.end();
 
     if (stop) toggleClockStopped();
@@ -1485,7 +1494,6 @@ void Game::drawDebugPanel() {
         setWind(weatherRuns ? windStrength(clock_, serverTime, worldSeed_) : -1.0f);
     }
     if (npcs) toggleNpcs();
-    if (matchCommand > 0) actions_.debugMatch((uint8_t)matchCommand);
     if (camera) toggleCameraInfo();
     if (fly) toggleFlying();
     if (ambience) showAmbience_ = !showAmbience_;
