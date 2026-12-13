@@ -114,11 +114,109 @@ void Editor::updateFlatCamera() {
     flatMouseY_ = my;
 }
 
+int Editor::selectInFlatFrame(float x0, float y0, float x1, float y1, bool add) {
+    if (!add) select(0);
+    int count = 0;
+    for (const SceneEntity& e : scene_->entities) {
+        float box[4];
+        if (hiddenIds_.contains(e.id) || lockedIds_.contains(e.id) || !flatBox(e, box)) continue;
+        if (box[2] < x0 || box[0] > x1 || box[3] < y0 || box[1] > y1 || isSelected(e.id)) continue;
+        if (!selected_) selected_ = e.id;
+        else alsoSelected_.push_back(e.id);
+        ++count;
+    }
+    return count;
+}
+
+int Editor::flatSideUnder() const {
+    const SceneEntity* e = alsoSelected_.empty() ? scene_->find(selected_) : nullptr;
+    float box[4];
+    if (!e || !e->hasSize() || !flatBox(*e, box)) return -1;
+    const FlatView view = flatView();
+    const Input& in = window_->input();
+    const float reach = 7 * s(); // screen pixels around the middle of a side
+    const float midX = (view.screenX(box[0]) + view.screenX(box[2])) * 0.5f;
+    const float midY = (view.screenY(box[1]) + view.screenY(box[3])) * 0.5f;
+    const float spots[4][2] = {{view.screenX(box[0]), midY}, {view.screenX(box[2]), midY},
+                               {midX, view.screenY(box[3])}, {midX, view.screenY(box[1])}};
+    for (int side = 0; side < 4; ++side)
+        if (std::abs(in.mouseX() - spots[side][0]) <= reach && std::abs(in.mouseY() - spots[side][1]) <= reach) return side;
+    return -1;
+}
+
+void Editor::flatSideHandles(const FlatView& view) const {
+    const SceneEntity* e = alsoSelected_.empty() ? scene_->find(selected_) : nullptr;
+    float box[4];
+    if (!e || !e->hasSize() || !flatBox(*e, box)) return;
+    const float half = std::round(4 * s());
+    const int hot = flatSide_ >= 0 ? flatSide_ : overViewport() ? flatSideUnder() : -1;
+    const float midX = (view.screenX(box[0]) + view.screenX(box[2])) * 0.5f;
+    const float midY = (view.screenY(box[1]) + view.screenY(box[3])) * 0.5f;
+    const float spots[4][2] = {{view.screenX(box[0]), midY}, {view.screenX(box[2]), midY},
+                               {midX, view.screenY(box[3])}, {midX, view.screenY(box[1])}};
+    for (int side = 0; side < 4; ++side)
+        overlay_->rect(spots[side][0] - half, spots[side][1] - half, 2 * half, 2 * half,
+                       side == hot ? 0xFFFFFFFF : 0xF0A0FFFF);
+}
+
 void Editor::updateFlatClicks() {
     Input& in = window_->input();
     const bool over = overViewport();
     gizmoHot_ = Handle::None; // (there is no gizmo: the objects are dragged themselves)
     const Terrain& terrain = world_->terrain();
+    if (flatFraming_) { // a frame from an empty spot: on release, what it touches is selected (Shift: added)
+        if (in.wasKeyPressed(VK_ESCAPE)) {
+            flatFraming_ = false;
+            return;
+        }
+        if (in.isMouseDown()) return;
+        flatFraming_ = false;
+        const bool add = in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL);
+        if (std::abs(in.mouseX() - flatFrameX_) < 3 && std::abs(in.mouseY() - flatFrameY_) < 3) { // only a click
+            if (!add) select(0);
+            return;
+        }
+        const FlatView view = flatView();
+        const float x0 = view.planeX(std::min(flatFrameX_, in.mouseX())), x1 = view.planeX(std::max(flatFrameX_, in.mouseX()));
+        const float y0 = view.planeY(std::max(flatFrameY_, in.mouseY())), y1 = view.planeY(std::min(flatFrameY_, in.mouseY()));
+        if (const int count = selectInFlatFrame(x0, y0, x1, y1, add); count > 1) say(trf("{} objects selected", count));
+        return;
+    }
+    if (flatSide_ >= 0) { // a side of a volume or shape: its size follows the mouse
+        SceneEntity* e = grabs_.empty() ? nullptr : scene_->find(grabs_.front().id);
+        Vec3 at;
+        if (in.wasKeyPressed(VK_ESCAPE) || !e) {
+            restoreGrabs();
+            flatSide_ = -1;
+            markChanged(false);
+            return;
+        }
+        if (!in.isMouseDown()) {
+            flatSide_ = -1;
+            if (flatMoved_) markChanged(false);
+            return;
+        }
+        if (!flatPoint(at)) return;
+        const Grab& g = grabs_.front();
+        const float scale = std::max(g.scale, 0.01f), least = 0.25f; // (0.01: the smallest size, as in the inspector)
+        // The edges where the drag began (m): the box stands on its foot point, middle of its width at x
+        const float left = g.world.x - g.size.x * scale * 0.5f, right = g.world.x + g.size.x * scale * 0.5f;
+        const float bottom = g.height, top = g.height + g.size.y * scale;
+        const float d = flatSide_ <= 1 ? std::round((at.x - flatGrabAt_.x) / kFlatSnap) * kFlatSnap
+                                       : std::round((at.y - flatGrabAt_.y) / kFlatSnap) * kFlatSnap;
+        float l = left, r = right, b = bottom, t = top;
+        if (flatSide_ == 0) l = std::min(left + d, right - least);
+        if (flatSide_ == 1) r = std::max(right + d, left + least);
+        if (flatSide_ == 2) t = std::max(top + d, bottom + least);
+        if (flatSide_ == 3) b = std::min(bottom + d, top - least);
+        e->size.x = (r - l) / scale;
+        e->size.y = (t - b) / scale;
+        scene_->setWorldXZ(*e, (l + r) * 0.5f, g.world.z, terrain);
+        e->position.y = b;
+        flatMoved_ |= d != 0;
+        changed_ = true;
+        return;
+    }
     if (flatDragging_) {
         if (in.wasKeyPressed(VK_ESCAPE)) { // cancel: back to where they were
             restoreGrabs();
@@ -157,13 +255,29 @@ void Editor::updateFlatClicks() {
         if (!in.isKeyHeld(VK_SHIFT)) placing_.clear();
         return;
     }
+    // On a side of the selected volume or shape: its size
+    if (const int side = flatSideUnder(); side >= 0 && flatPoint(flatGrabAt_)) {
+        const SceneEntity* o = scene_->find(selected_);
+        Grab grab{o->id, scene_->placement(*o, terrain).position, o->position.y, o->yaw, o->scale, o->size};
+        std::copy(std::begin(o->corners), std::end(o->corners), grab.corners);
+        grabs_ = {grab};
+        flatSide_ = side;
+        flatMoved_ = false;
+        return;
+    }
     const uint32_t hit = pickEntity();
+    if (hit == 0) { // an empty spot: a frame to select by (a click alone selects nothing)
+        flatFraming_ = true;
+        flatFrameX_ = in.mouseX();
+        flatFrameY_ = in.mouseY();
+        return;
+    }
     if (in.isKeyHeld(VK_SHIFT) || in.isKeyHeld(VK_CONTROL)) {
         toggleSelected(hit);
         return;
     }
     if (!selectionCovers(hit)) select(hit);
-    if (hit == 0 || !flatPoint(flatGrabAt_)) return;
+    if (!flatPoint(flatGrabAt_)) return;
     // Held: the selection follows the mouse (all selected objects, those below another one go along with it)
     grabs_.clear();
     for (uint32_t id : selectionRoots()) {
@@ -311,6 +425,12 @@ void Editor::drawFlatScene() {
         float box[4];
         if ((chosen || e.id == hot) && flatBox(e, box))
             view.outline(box[0], box[1], box[2], box[3], chosen ? 0xF0A0FFFF : 0xFFFFFF90, chosen ? 2.0f : 1.0f);
+    }
+    flatSideHandles(view);
+    if (flatFraming_) { // the frame being drawn
+        const Input& in = window_->input();
+        overlay_->outline(std::min(flatFrameX_, in.mouseX()), std::min(flatFrameY_, in.mouseY()),
+                          std::abs(in.mouseX() - flatFrameX_), std::abs(in.mouseY() - flatFrameY_), 1, 0xF0A0FFFF);
     }
     Vec3 at;
     if (!placing_.empty() && overViewport() && flatPoint(at))

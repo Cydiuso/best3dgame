@@ -112,6 +112,15 @@ private:
     bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;
     float      flatMouseX_ = 0, flatMouseY_ = 0;
     Vec3       flatGrabAt_;          // the point of the plane where the drag began
+    // A frame drawn from an empty spot selects what it touches (flatFraming_; corner where it began, screen pixels);
+    // a side of the one selected volume or shape dragged changes its size (flatSide_: 0..3 = left, right, top, bottom)
+    bool       flatFraming_ = false;
+    float      flatFrameX_ = 0, flatFrameY_ = 0;
+    int        flatSide_ = -1;
+    int        flatSideUnder() const; // the side of the selected volume or shape under the mouse (-1 = none)
+    // Selects what touches the box x0..x1, y0..y1 of the plane (m), added to the selection or instead of it; how many
+    int        selectInFlatFrame(float x0, float y0, float x1, float y1, bool add);
+    void       flatSideHandles(const FlatView& view) const; // (drawn at its sides)
     bool       flatSpritesFresh_ = false;
     double     flatSpritesCheckAt_ = 0;
     std::string flatImagesKey_;      // names, sizes and dates of the image files in the atlas

@@ -250,8 +250,9 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   it needs the enemies where the server has them (the client shows them a moment late).
 - **Crates carry only at rest** (world/PropPhysics standTops: a sliding one is where the client's own physics has it,
   not where the server's is) and only lying on a side (less than 20 degrees from it).
-- **The editor**: no frame to select several by dragging (Shift+click adds), no resizing of volumes in the 2D view
-  (the inspector has their size), the inspector still shows the 3D fields (Z, "On the ground").
+- **The editor**: the frame to select by, the squares at the sides of a volume and its 2D view are checked by script
+  (`flat-frame`) and screenshot only - dragging with a real mouse is untested. The asset browser shows its 3D pictures
+  also for a map in 2D.
 
 ## Smaller things left open
 

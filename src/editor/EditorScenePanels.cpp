@@ -396,8 +396,11 @@ void Editor::drawInspector() {
         // Several selected: what applies to all of them, and one step that makes them one thing
         heading(trf("{} objects selected", alsoSelected_.size() + 1));
         y += wrappedText(*overlay_, x, y - 2 * S, w,
-                         tr("The gizmo, Del, Ctrl+D and \"On the ground\" apply to all of them; the values below belong to "
-                            "the one selected last."), th().textDim, S * 0.9f) + 4 * S;
+                         flatScene() ? tr("Dragging, Del and Ctrl+D apply to all of them; the values below belong to the one "
+                                          "selected last.")
+                                     : tr("The gizmo, Del, Ctrl+D and \"On the ground\" apply to all of them; the values below "
+                                          "belong to the one selected last."),
+                         th().textDim, S * 0.9f) + 4 * S;
         if (ui_->button(tr("Put into a new group"), x, y, w, rowH)) {
             groupSelection();
             return;
@@ -542,7 +545,8 @@ void Editor::drawInspector() {
             const std::string width = tr("W##width"), height = tr("H##height"), depth = tr("D##depth");
             const char* const axes[3] = {width.c_str(), height.c_str(), depth.c_str()};
             float* const values[3] = {&e->size.x, &e->size.y, &e->size.z};
-            if (const int axis = vectorRow(axes, values, x, y, w, rowH); axis >= 0) {
+            // (a map in 2D: no depth to set)
+            if (const int axis = vectorRow(axes, values, x, y, w, rowH, flatScene() ? 2 : 3); axis >= 0) {
                 *values[axis] = std::clamp(*values[axis], 0.1f, 4000.0f);
                 moved = true;
             }
@@ -677,8 +681,9 @@ void Editor::drawInspector() {
     }
     if (e->hasSize())
         y += wrappedText(*overlay_, x, y, w,
-                         tr("Click the selected object once more: that side or corner lights up and gets arrows to move "
-                            "it. Esc: the whole object again."),
+                         flatScene() ? tr("Drag the squares at its sides to change its size.")
+                                     : tr("Click the selected object once more: that side or corner lights up and gets "
+                                          "arrows to move it. Esc: the whole object again."),
                          th().textDim, S * 0.9f) + gap;
     if (tree || (def && def->kind == AssetKind::Light)) {
         if (ui_->slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,

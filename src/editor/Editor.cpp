@@ -1433,6 +1433,12 @@ void Editor::runScript(int frame) {
             if (!selected_) selected_ = id;
             else if (!isSelected(id)) alsoSelected_.push_back(id);
         }
+    } else if (cmd == "flat-frame") { // flat-frame X0 Y0 X1 Y1 [add]: a map in 2D, like a frame drawn over the plane
+        float v[4] = {};
+        std::string add;
+        in >> v[0] >> v[1] >> v[2] >> v[3] >> add;
+        logInfo("Frame: {} objects selected", selectInFlatFrame(std::min(v[0], v[2]), std::min(v[1], v[3]),
+                                                                 std::max(v[0], v[2]), std::max(v[1], v[3]), add == "add"));
     } else if (cmd == "group") { // the selected objects into a new group (button of the inspector)
         groupSelection();
     } else if (cmd == "duplicate") { // like Ctrl+D
