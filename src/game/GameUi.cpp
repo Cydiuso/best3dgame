@@ -1771,15 +1771,10 @@ void Game::drawFlatMap(float dt) {
     const CameraStyle& style = ownCamera();
     const PlayerState& own = player_.state();
     const float facing = own.yaw >= 0 ? 1.0f : -1.0f; // (the side view turns the figure to +x or -x)
-    const float targetX = own.feet.x + style.lead * facing, targetY = own.feet.y + style.height;
-    if (!flatCameraPlaced_) {
-        flatCamera_.x = targetX;
-        flatCamera_.y = targetY;
-        flatCameraPlaced_ = true;
-    }
-    const float follow = std::min(1.0f, dt * 4.0f);
-    flatCamera_.x += (targetX - flatCamera_.x) * follow;
-    flatCamera_.y += (targetY - flatCamera_.y) * follow;
+    const Vec3 ownFeet = player_.shownFeet(); // (smooth: between the steps, a correction glides away)
+    flatFollow_.update(ownFeet, own.onGround, facing, style.lead, style.height, dt);
+    flatCamera_.x = flatFollow_.x;
+    flatCamera_.y = flatFollow_.y;
     flatCamera_.pixels = flatPixels(style.pixels, (float)viewHeight());
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
@@ -1809,7 +1804,7 @@ void Game::drawFlatMap(float dt) {
         view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     }
     if (!ownDead())
-        view.figure(own.feet, figureOf(own.figure, player_.race()), facing,
+        view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
                     FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
 }

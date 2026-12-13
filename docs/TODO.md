@@ -250,7 +250,11 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).
 - **Crates carry only at rest** (world/PropPhysics standTops: a sliding one is where the client's own physics has it,
-  not where the server's is) and only lying on a side (less than 20 degrees from it).
+  not where the server's is) and only lying on a side (less than 20 degrees from it). A fixed crate looks like a
+  loose one (only its own picture tells them apart); a patrol turns only at a crate at rest.
+- **The camera** (FlatFollow: eased, stays at the height the figure last stood on while it jumps, glides in screen
+  pixels) and the hit box of the slime (its template's body_radius/height = its picture) are checked by screenshots
+  and the bot - how calm it feels with real keys only a player can say.
 - **The editor**: the frame to select by, the squares at the sides of a volume and its 2D view are checked by script
   (`flat-frame`) and screenshot only - dragging with a real mouse is untested. The asset browser shows its 3D pictures
   also for a map in 2D.

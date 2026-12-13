@@ -20,7 +20,9 @@ struct MonsterDef;
 // enemies, crates where the server has them), the editor the scene it edits.
 //
 // Scale: a picture has kPixelsPerMeter pixels per m (a block of 2 m is 16 x 16); FlatCamera::pixels says how many pixels
-// of the screen one of them takes. Positions are rounded to whole pixels of the pictures, so nothing shimmers.
+// of the screen one of them takes. Positions are rounded to whole pixels of the screen (not of the pictures: the view
+// glides smoothly instead of jumping a picture pixel - 4 screen pixels - at a time); the tiles still meet exactly, as a
+// picture pixel is a whole number of screen pixels.
 //
 // What it draws of a scene: blocks (their tile), the crystal (model.nexus), pickups, enemies, crates, figures - each
 // with a built-in look of the engine (assets/pixel/looks.txt, "look:NAME" in the sprite atlas) or the image of the
@@ -31,6 +33,19 @@ struct MonsterDef;
 struct FlatCamera {
     float x = 0, y = 0;  // m: the point of the play plane in the middle of the view
     float pixels = 4;    // pixels of the screen per pixel of a picture
+};
+
+// How the camera of a map in 2D follows a figure, as in good platformers: ahead in the running direction (the lead
+// swings over slowly when it turns, so a short turn does not throw the view about), and up and down only to where the
+// figure stands - a jump does not move the view, unless the figure leaves its middle part (high up, or falling below
+// the ground it stood on). Eased without depending on the frame rate
+struct FlatFollow {
+    float x = 0, y = 0;   // m: the point the view is centred on
+    float lead = 0;       // m: ahead of the figure now (towards lead * facing)
+    float ground = 0;     // m: height of the feet when the figure last stood
+    bool  placed = false; // (the first time it is put there at once)
+    // feet: of the figure; facing: +1 right, -1 left; lead and height: of the camera of the character (m)
+    void update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt);
 };
 
 // The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
@@ -54,8 +69,9 @@ public:
     // The sky by the time of day (hours 0..24) with two rows of hills behind the level (they move slower: depth) - or,
     // backdrop names an image of the atlas, that image repeated to the sides
     void sky(float hours, const std::string& backdrop = {}) const;
-    // What of the scene stands still: blocks, the crystal, and every other object with a picture of its own (not
-    // pickups, enemies, crates, starts and volumes: the caller draws those where they are now). Hidden ones are left out
+    // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
+    // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
+    // they are now). Hidden ones are left out
     void level(const Scene& scene, const Terrain& terrain) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
@@ -76,7 +92,7 @@ public:
     static uint32_t hurtTint(float hurt);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
-    void crate(const Vec3& feet, float angle, const std::string& picture = {}) const;
+    void crate(const Vec3& feet, float angle, const std::string& picture = {}, uint32_t tint = 0xFFFFFFFF) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
     // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels

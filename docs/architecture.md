@@ -103,6 +103,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                where the tops of crates at rest carry figures (standTops -> MoveObstacles::platforms, each side from
                its own physics; a figure's body begins kStandGap above its feet there); a fast hit
                knocks the object up and aside at most as fast as the mover and lets it fly over that mover for 1 s.
+               Three kinds by the inspector's "Collision": loose (physics), fixed (SceneEntity::fixed, file line
+               "fixed ID": no body, a box like a block - Scene::solidBoxes - drawn as a static mesh) and decoration
+               ("ghost ID": no contact at all). Enemies shove with their own body (MonsterDef radius/height); on a map
+               in 2D a patrol turns at a crate at rest (ServerMatch updateSideMonster) instead of shoving it.
                Fixed surroundings: height field around the objects, raised roads, shapes, blocks. The server computes
                them (Server::props_, updateProps; back at their place after kReturnSeconds at rest elsewhere) and
                sends PropsMsg – moving ones 20/s, all every second; the client runs the same physics with its own
@@ -715,7 +719,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                shapes (AssetKind::Shape, folder "Shapes" of the asset browser: shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
                any size: SceneEntity::size, look (ShapeLook), steps, corners = height of the top face at its four corners
                as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK
-               STEPS C0..C3", "ghost ID" = without collision, also for blocks. sceneShape gives the parts (stairs one per
+               STEPS C0..C3", "ghost ID" = without collision, also for blocks and loose objects ("fixed ID": a loose object
+               standing like a block). sceneShape gives the parts (stairs one per
                step) as rules/PlayerMovement ShapeCollider: drawn by game/SceneObjects appendShape (top face as the same
                two triangles 0-1-2/0-2-3 as shapeTopAt) and collided with via MoveObstacles::shapes – only players (like
                the beds; enemies and their pathfinder do not know them yet, nor does the side view): low edges up to

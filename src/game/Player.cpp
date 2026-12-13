@@ -193,6 +193,10 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
     current_ = state;
 }
 
+Vec3 Player::shownFeet() const {
+    return lerp(previous_.feet, current_.feet, accumulator_ / kTickDt) + correction_;
+}
+
 Camera Player::camera() const {
     float t = accumulator_ / kTickDt;
     Camera cam;

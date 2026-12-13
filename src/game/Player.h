@@ -35,6 +35,9 @@ public:
     const std::deque<PlayerCommand>& pendingCommands() const { return pending_; }
 
     const PlayerState& state() const { return current_; }
+    // Where the figure is drawn: between the last two steps by the time since, plus what is left of a correction
+    // (it glides away) - as the camera has it
+    Vec3               shownFeet() const;
     // Eyes of the figure, view by the mouse. In bed the eyes lie at the head end on the pillow
     Camera             camera() const;
     // Largest deviation between prediction and server (m) – should practically be 0

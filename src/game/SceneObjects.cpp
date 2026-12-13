@@ -347,8 +347,9 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
         case AssetKind::Light:
             appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
             break;
-        case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps)
-            if (!match) appendLooseProp(mesh, (LooseKind)def->sub, p.position, quatFromAxisAngle({0, 1, 0}, -p.yaw));
+        case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps) - unless it
+                               // stands fixed or is a decoration
+            if (!match || !e.solid || e.fixed) appendLooseProp(mesh, (LooseKind)def->sub, p.position, quatFromAxisAngle({0, 1, 0}, -p.yaw));
             break;
         default: break; // trees: World; structures and models: moving; groups and spawn points: invisible
         }

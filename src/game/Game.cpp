@@ -960,7 +960,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     projectiles_.clear();
     if (sceneMatch_) live_.load(*scene_, world_->terrain());
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
-    sceneBlocks_ = scene_->blocks(world_->terrain(), true);
+    sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
     allShapes_ = sceneShapes_;
@@ -1377,8 +1377,10 @@ void Game::updateProps(float dt) {
         propMovers_.push_back(mover(p.id, moved ? p.feet : p.feet + Vec3{p.velocity.x, 0, p.velocity.z} * behind, p.yaw,
                                     p.character, p.figure));
     }
-    for (const MatchView::Shown& m : match_.shown())
-        if (m.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = kPlayerRadius});
+    for (const MatchView::Shown& m : match_.shown()) // (with its own body, like on the server)
+        if (m.alive())
+            propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.feet, .radius = monsterDefOf(m.kind).radius,
+                                   .height = monsterDefOf(m.kind).height});
     propTime_ = std::min(propTime_ + dt, 4.0f * kTickDt);
     while (propTime_ >= kTickDt) {
         propTime_ -= kTickDt;
@@ -2396,7 +2398,10 @@ int Game::findMonster() const {
 
 // A match on the client: building, lying down and gathering by their keys; enemy events become sound and effects
 void Game::updateMatch(float dt) {
-    match_.update(dt, remotes_.serverSeconds());
+    // (a map in 2D: the enemies where the server has them as the own figure sees it - jumping on them must fit)
+    const float ahead = flatMap() ? MatchView::delaySeconds() + (mode_ == Mode::Online ? (float)net_.pingMs() / 2000.0f : 0.0f)
+                                  : 0.0f;
+    match_.update(dt, remotes_.serverSeconds(), ahead);
     const PhaseKind phase = match_.state().phase;
     const bool voting = phase == PhaseKind::Setup || phase == PhaseKind::Prepare;
     if (!matchOptionsSent_ && actions_.hasServerState()) { // --ready, --debug-match (tests)

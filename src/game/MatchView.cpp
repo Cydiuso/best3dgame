@@ -114,10 +114,14 @@ void MatchView::predictHit(uint16_t id) {
     it->second.predicted = 0.8f; // longer than ping plus interpolation
 }
 
-void MatchView::update(float dt, std::optional<double> serverSeconds) {
+float MatchView::delaySeconds() { return (float)(kDelayTicks / kTickRate); }
+
+void MatchView::update(float dt, std::optional<double> serverSeconds, float ahead) {
     time_ += dt;
     if (secondsLeft_ > 0) secondsLeft_ = std::max(0.0f, secondsLeft_ - dt);
     renderTick_ = serverSeconds ? *serverSeconds * kTickRate - kDelayTicks : (double)latestTick_ - kDelayTicks;
+    renderTick_ += (double)ahead * kTickRate;
+    constexpr double kMaxAheadTicks = 0.3 * kTickRate; // (moved on at most this far beyond the last sample)
 
     shown_.clear();
     for (auto& [id, m] : monsters_) {
@@ -138,6 +142,15 @@ void MatchView::update(float dt, std::optional<double> serverSeconds) {
                 feet = a.feet + (b.feet - a.feet) * t;
                 yaw = a.yaw + std::remainder(b.yaw - a.yaw, 2.0f * kPi) * t;
                 break;
+            }
+        }
+        // Beyond the last sample (only when shown ahead): on along the motion between the last two
+        if (m.samples.size() >= 2 && renderTick_ > (double)m.samples.back().tick && m.health > 0) {
+            const Sample& a = m.samples[m.samples.size() - 2];
+            const Sample& b = m.samples.back();
+            if (b.tick > a.tick) {
+                const double beyond = std::min(renderTick_ - (double)b.tick, kMaxAheadTicks);
+                feet = b.feet + (b.feet - a.feet) * (float)(beyond / (double)(b.tick - a.tick));
             }
         }
         // Animation: step cycle from the distance covered, blow, hit and death run in seconds

@@ -523,8 +523,8 @@ private:
     // A map in 2D (Scene::flat): no world in 3D, game/FlatView draws the level into the overlay (drawFlatMap)
     bool                   flatMap() const { return scene_ && scene_->flat; }
     void                   drawFlatMap(float dt);
-    FlatCamera             flatCamera_;             // follows the own figure (eased)
-    bool                   flatCameraPlaced_ = false; // (the first picture puts it there at once)
+    FlatCamera             flatCamera_;             // follows the own figure (flatFollow_)
+    FlatFollow             flatFollow_;
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
     // 2D) or there is none (a project without map and valley, WorldSettings::empty)
     bool                   screenView() const {

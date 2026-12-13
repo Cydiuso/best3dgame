@@ -121,8 +121,11 @@ struct SceneEntity {
     // AssetKind::Volume and Shape: width (x), height and depth (z) of the box in m, times scale. It stands on its foot
     // point (sphere: diameter = width, all three the same)
     Vec3        size{4.0f, 3.0f, 4.0f};
-    // Shapes and blocks: collision for players (off: only to look at, you walk through)
+    // Shapes and blocks: collision for players (off: only to look at, you walk through). Loose objects: off = a
+    // decoration (no physics, nobody touches it); on and fixed = it stands like a block (a wall from the side, you stand
+    // on it, nothing moves it); on and not fixed = a physics object figures shove (and stand on, on a map in 2D)
     bool        solid = true;
+    bool        fixed = false;
     // Shapes: look (ShapeLook), number of steps (stairs) and the height of the top face at its corners as a share of the
     // height 0..1 – corners (-x,-z), (+x,-z), (+x,+z), (-x,+z), local -z = front (a wedge: 0 0 1 1)
     uint8_t     look = 0;
@@ -311,7 +314,10 @@ public:
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
-    std::vector<LooseSpot>    looseProps(const class Terrain& terrain) const; // loose objects (at most PropPhysics::kMaxProps)
+    // Loose objects the physics moves (at most PropPhysics::kMaxProps; not the fixed ones and the decorations)
+    std::vector<LooseSpot>    looseProps(const class Terrain& terrain) const;
+    // What stands like a block for the movement: the solid blocks and the fixed loose objects (their box, upright)
+    std::vector<BoxCollider>  solidBoxes(const class Terrain& terrain) const;
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
     // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them
     std::vector<std::string>  modelFiles() const;

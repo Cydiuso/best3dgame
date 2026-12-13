@@ -24,7 +24,11 @@ world: GPU ~0.4 ms). `--world W --match --project Pixelsprung --bot --realtime -
 es von vorn los." and a prediction correction below a metre (a map in 2D sends every input: only a game without a map
 sends sparsely; the largest is the bounce off a slime, which only the server decides - docs/TODO.md). Standing on a
 crate: on a server, `teleport 0 -45 0 7` puts the figure above the first crate - `players` says y 4.8 and on_ground,
-`props` that the crate did not move (`teleport 0 -43 0 9`: on the stacked one, y 5.6). Look at the screenshot: tiles, figure in its pose (standing, two steps, in the air), slimes, crates,
+`props` that the crate did not move (`teleport 0 -43 0 9`: on the stacked one, y 5.6). The three kinds of crates
+(inspector "Collision"): `teleport 0 -47 0 8` stands on the fixed step ("Feste Kiste", y 5.6; `props` lists only the
+8 loose ones), `teleport 0 68 0 7` falls through the decoration ("Deko-Kiste") to the ground (y 4.0). The stack at
+x 45-47 stays where it is (the slime at 51 turns at it); after the goal the bot runs a second round (with the double
+jump kept). Look at the screenshot: tiles, figure in its pose (standing, two steps, in the air), slimes, crates,
 the sky with clouds and hills, below y = 0 the dark depth. Online with two players (`best3dgame_server --world DIR
 --mode 1 --project Pixelsprung`, two clients with `--connect`, one with `--hold d`): the other figure runs with its
 name over it. Editor: `--project Pixelsprung --scene Pixelsprung --script "place block.grass -56 8; place enemy -55

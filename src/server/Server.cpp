@@ -1010,8 +1010,10 @@ void Server::updateProps() {
                                .radius = style ? drive.bodyRadius : kPlayerRadius, .height = style ? 1.4f : 1.8f,
                                .yaw = c.state.yaw, .halfLength = style ? drive.bodyLength * 0.5f : 0.0f});
     }
-    for (const Monster& m : monsters_)
-        if (m.life.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = kPlayerRadius});
+    for (const Monster& m : monsters_) // (with its own body: in 2D a crate stops where its picture does)
+        if (m.life.alive())
+            propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = defOf(m).radius,
+                                   .height = defOf(m).height});
     props_.step(propMovers_, kTickDt, true);
     crateTops_.clear();
     props_.standTops(crateTops_); // (the figures stand on them in the next tick, as the client's prediction does)

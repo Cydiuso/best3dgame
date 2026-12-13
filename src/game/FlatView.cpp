@@ -98,6 +98,25 @@ float flatPixels(float cameraPixels, float viewHeight) {
     return std::max(1.0f, std::round(viewHeight / (22.0f * FlatView::kPixelsPerMeter)));
 }
 
+void FlatFollow::update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt) {
+    constexpr float kAbove = 4.0f, kBelow = 0.5f; // m the feet may be above / below the ground they stood on
+    if (onGround) ground = feet.y;
+    // (high up, or below where it stood: the view follows after all)
+    const float stand = std::clamp(ground, feet.y - kAbove, feet.y + kBelow);
+    if (!placed || std::abs(feet.x - x) > 30.0f || std::abs(feet.y - y) > 30.0f) { // first, or after a jump far away
+        lead = leadAhead * facing;
+        ground = feet.y;
+        x = feet.x + lead;
+        y = feet.y + height;
+        placed = true;
+        return;
+    }
+    auto ease = [dt](float rate) { return 1.0f - std::exp(-rate * dt); }; // (share of the way per frame, s^-1)
+    lead += (leadAhead * facing - lead) * ease(1.5f);
+    x += (feet.x + lead - x) * ease(6.0f);
+    y += (stand + height - y) * ease(onGround ? 4.0f : 3.0f);
+}
+
 FlatView::Pose FlatView::pose(bool onGround, float speedX, float speedY, float walked) {
     if (!onGround || std::abs(speedY) > 1.0f) return Pose::Air;
     if (std::abs(speedX) < 0.4f) return Pose::Stand;
@@ -108,13 +127,13 @@ FlatView::FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCam
                    float h)
     : overlay_(overlay), sprites_(sprites), camera_(camera), x_(x), y_(y), w_(w), h_(h) {
     camera_.pixels = std::max(1.0f, std::round(camera_.pixels));
-    // The camera on whole pixels of the pictures: everything moves in steps of one, nothing shimmers
-    originX_ = std::round(x + w * 0.5f) - std::round(camera_.x * kPixelsPerMeter) * camera_.pixels;
-    originY_ = std::round(y + h * 0.5f) + std::round(camera_.y * kPixelsPerMeter) * camera_.pixels;
+    // The camera on whole pixels of the screen: the view glides (one picture pixel is camera_.pixels of them)
+    originX_ = std::round(x + w * 0.5f - camera_.x * kPixelsPerMeter * camera_.pixels);
+    originY_ = std::round(y + h * 0.5f + camera_.y * kPixelsPerMeter * camera_.pixels);
 }
 
-float FlatView::screenX(float x) const { return originX_ + std::round(x * kPixelsPerMeter) * camera_.pixels; }
-float FlatView::screenY(float y) const { return originY_ - std::round(y * kPixelsPerMeter) * camera_.pixels; }
+float FlatView::screenX(float x) const { return originX_ + std::round(x * kPixelsPerMeter * camera_.pixels); }
+float FlatView::screenY(float y) const { return originY_ - std::round(y * kPixelsPerMeter * camera_.pixels); }
 float FlatView::planeX(float sx) const { return (sx - originX_) / (camera_.pixels * kPixelsPerMeter); }
 float FlatView::planeY(float sy) const { return (originY_ - sy) / (camera_.pixels * kPixelsPerMeter); }
 
@@ -229,6 +248,12 @@ void FlatView::level(const Scene& scene, const Terrain& terrain) const {
                 }
             continue;
         }
+        if (def->kind == AssetKind::Loose && (!e.solid || e.fixed)) { // (one that does not move: here)
+            const WorldPlacement p = scene.placement(e, terrain);
+            // (a decoration a little darker: it stands behind, nobody touches it)
+            if ((LooseKind)def->sub == LooseKind::Crate || own) crate(p.position, 0, e.picture, e.solid ? 0xFFFFFFFF : 0xB0B0C0FF);
+            continue;
+        }
         switch (def->kind) {
         case AssetKind::Pickup: case AssetKind::Enemy: case AssetKind::Loose: case AssetKind::Spawn:
         case AssetKind::Volume: case AssetKind::Group: case AssetKind::RoadPoint:
@@ -284,7 +309,7 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
     picture("look:enemy.eyes", feet, frame, facing < 0, tint, 0, squash);
 }
 
-void FlatView::crate(const Vec3& feet, float angle, const std::string& own) const {
+void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint32_t tint) const {
     // The crate turns about its middle, 0.4 m above its foot point when upright
     const Vec3 middle{feet.x - 0.4f * std::sin(angle), feet.y + 0.4f * std::cos(angle), 0};
     const ScreenSprites::Sprite* s = sprites_.find(has(own) ? own : std::string("look:crate"));
@@ -293,7 +318,7 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own) cons
     const float cx = screenX(middle.x), cy = screenY(middle.y);
     if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
     const float u1 = s->u0 + (s->u1 - s->u0) / (float)std::max(1, s->frames); // (the first frame of a sheet)
-    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, 0xFFFFFFFF, -angle);
+    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle);
 }
 
 void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) const {

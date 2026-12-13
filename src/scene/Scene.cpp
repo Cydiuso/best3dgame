@@ -750,9 +750,24 @@ std::vector<LooseSpot> Scene::looseProps(const Terrain& terrain) const {
     std::vector<LooseSpot> out;
     for (const SceneEntity& e : entities)
         if (const AssetDef* def = findAsset(e.asset);
-            def && def->kind == AssetKind::Loose && out.size() < (size_t)PropPhysics::kMaxProps && !e.moves) {
+            def && def->kind == AssetKind::Loose && out.size() < (size_t)PropPhysics::kMaxProps && !e.moves &&
+            e.solid && !e.fixed) {
             const WorldPlacement p = placement(e, terrain);
             out.push_back({e.id, (LooseKind)def->sub, p.position, p.yaw});
+        }
+    return out;
+}
+
+std::vector<BoxCollider> Scene::solidBoxes(const Terrain& terrain) const {
+    std::vector<BoxCollider> out = blocks(terrain, true);
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Loose && e.solid && e.fixed && !e.moves) {
+            // (its box upright and along the axes - a crate of 0.8 m, a cone's foot of 0.4 m and 0.7 m high)
+            const WorldPlacement p = placement(e, terrain);
+            const bool crate = (LooseKind)def->sub == LooseKind::Crate;
+            const float half = (crate ? 0.4f : 0.2f) * p.scale, height = (crate ? 0.8f : 0.7f) * p.scale;
+            out.push_back({.minX = p.position.x - half, .minZ = p.position.z - half, .maxX = p.position.x + half,
+                           .maxZ = p.position.z + half, .bottom = p.position.y, .top = p.position.y + height});
         }
     return out;
 }
@@ -796,7 +811,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   template ID NAME...               (enemy, structure: name of its template in the project, SceneEntity::templateName)
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
-//   ghost ID                          (shape or block without collision, SceneEntity::solid)
+//   ghost ID                          (shape, block or loose object without collision, SceneEntity::solid)
+//   fixed ID                          (loose object that stands like a block, SceneEntity::fixed)
 //   road ID WIDTH CLOSED              (road: width of its surface in m, 1 = its last point leads back to the first;
 //                                     its points are the objects "road.point" below it in the tree, in their order)
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
@@ -837,6 +853,8 @@ std::string Scene::text() const {
             out << std::format("road {} {} {}\n", e.id, e.roadWidth, e.roadClosed ? 1 : 0);
     for (const SceneEntity& e : entities)
         if (!e.solid) out << std::format("ghost {}\n", e.id);
+    for (const SceneEntity& e : entities)
+        if (e.fixed) out << std::format("fixed {}\n", e.id);
     for (const SceneEntity& e : entities) {
         if (e.live || !e.rune.empty()) out << std::format("live {}\n", e.id);
         if (e.usable) out << std::format("usable {}\n", e.id);
@@ -1040,6 +1058,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) e->solid = false;
+        } else if (key == "fixed") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) e->fixed = true;
         } else if (key == "live" || key == "usable") {
             uint32_t id = 0;
             ls >> id;

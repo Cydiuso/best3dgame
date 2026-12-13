@@ -25,6 +25,7 @@ class Level:
         self.entities = []  # (asset, x, y, z, yaw, scale, variant, name, floating)
         self.boxes = {}     # name of a volume -> (width, height, depth) in m
         self.templates = {} # name of an enemy object -> its template
+        self.contact = {}   # name of a loose object -> "fixed" (stands like a block) or "ghost" (decoration)
 
     def column(self, n):
         return self.first + n
@@ -62,17 +63,19 @@ class Level:
         lines = ["scene 1", f"name {name}", "terrain custom 127.5 flat 0", f"seed {seed}", f"time {time}"]
         if flat:
             lines.append("view 2d")
-        templates, floating_lines, box_lines = [], [], []
+        templates, floating_lines, box_lines, contact_lines = [], [], [], []
         for number, ((asset, x, y, z, yaw, scale, variant, label, floating), parent) in enumerate(ordered, 1):
             lines.append(f"object {number} {parent} {asset} {x:g} {y:g} {z:g} {yaw:g} {scale:g} {variant:g} {label}")
             if floating:
                 floating_lines.append(f"floating {number}")
             if asset == "enemy":
                 templates.append(f"template {number} {self.templates[label]}")
+            if label in self.contact:
+                contact_lines.append(f"{self.contact[label]} {number}")
             if asset == "volume":
                 box_lines.append("box {} {:g} {:g} {:g}".format(number, *self.boxes[label]))
         with open(target, "w", encoding="utf-8", newline="\n") as out:
-            out.write("\n".join(lines + floating_lines + box_lines + templates) + "\n")
+            out.write("\n".join(lines + floating_lines + box_lines + contact_lines + templates) + "\n")
         print(f"written: {target}, {len(self.entities)} objects, {len(self.ground)} columns "
               f"(x {self.first * BLOCK:g} to {(self.first + len(self.ground)) * BLOCK:g} m)")
 
@@ -167,6 +170,14 @@ def pixelsprung(target):
                             (22, 0, "Kistenstapel"), (23, 0, "Kistenstapel"), (22, 0.8, "Kistenstapel"),
                             (23, 0.8, "Kistenstapel"), (22.5, 1.6, "Kistenstapel")):
         add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name=name)
+    # The other two kinds of crates (inspector "Collision"): fixed ones stand like a block - a step that carries and
+    # stops a figure, in front of the loose crates (no pit right behind it: one jumps off it onto level ground) -,
+    # decoration has no contact at all: crates the figures walk past at the goal
+    for i, height in ((-25, 0), (-24, 0), (-24, 0.8)):
+        add("loose.crate", i * BLOCK + 1, top(i) + height, name="Feste Kiste")
+    for i, height in ((33, 0), (34, 0), (33.5, 0.8)):
+        add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name="Deko-Kiste")
+    level.contact.update({"Feste Kiste": "fixed", "Deko-Kiste": "ghost"})
 
     level.write("Pixelsprung", target, 17.6, 1987, flat=True)
 

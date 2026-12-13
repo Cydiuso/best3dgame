@@ -378,7 +378,8 @@ pick up and a **Volumen** (volume) as the goal. What happens when falling off, p
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
 **C** changes it later. **Pixelsprung** is a real **2D game**: its map is a *map in 2D*, drawn flat of pixel
 pictures – grass and stone tiles, pixel figures that run and jump, slimes that patrol and lie squashed when you jump
-on them, wooden crates that tumble when you run into them and carry you when you jump on them, a sky after the time
+on them, wooden crates that tumble when you run into them and carry you when you jump on them (or stand fixed like a
+block, or are only decoration – "Collision" in the editor), a sky after the time
 of day with hills behind – and no world in 3D at all. Online it plays like every map. In the editor a map in 2D is
 edited in the same 2D view: the right button moves the view, the wheel zooms, a click places a block in the cell
 under the mouse (or an enemy, a crate, the jump spring on the block below), selected objects are dragged with the

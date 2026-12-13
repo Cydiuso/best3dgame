@@ -49,7 +49,11 @@ public:
     bool onStructures(const StructuresMsg& msg, std::span<const StructureDef> defs, const class Terrain& terrain);
     void onMonsters(const MonstersMsg& msg);
     // renderTick: server tick currently shown (estimated server time minus delay)
-    void update(float dt, std::optional<double> serverSeconds);
+    // ahead: s later than the usual moment shown (100 ms in the past): a map in 2D shows the enemies where the server
+    // has them by now as seen from the own predicted figure (the delay plus half the ping), moved on along their last
+    // motion - whoever jumps on one must see it where the server checks it
+    void update(float dt, std::optional<double> serverSeconds, float ahead = 0);
+    static float delaySeconds(); // how far in the past enemies are shown (without ahead)
 
     const MatchState&       state() const { return state_; }
     const std::vector<StructureView>& structures() const { return structures_; }

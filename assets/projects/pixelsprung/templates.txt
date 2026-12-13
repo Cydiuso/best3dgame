@@ -1,6 +1,7 @@
 # best3dgame templates of the example "Pixelsprung": one enemy, a squat slime. In side view it patrols (back and forth
 # up to the edge or wall); whoever touches it loses "damage" health, whoever jumps on it from above defeats it.
-# speed is a factor on the run speed of the play style.
+# speed is a factor on the run speed of the play style. body_radius and height are its hit box in side view; they
+# match its picture (14 x 10 pixels at 8 pixels a metre: 1.75 m wide, 1.25 m high), so a jump hits what one sees.
 template "Schleimling" enemy
 property "health" 10
 property "damage" 34
@@ -9,8 +10,8 @@ property "speed" 0.25
 property "swing_pause" 2
 property "reach" 2
 property "attention" 9
-property "body_radius" 0.45
-property "height" 1.4
+property "body_radius" 0.8
+property "height" 1.25
 property "size" 0.5
 property "width" 1.7
 property "antlers" 0

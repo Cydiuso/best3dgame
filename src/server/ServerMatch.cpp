@@ -118,7 +118,7 @@ void Server::sendResources(double now) {
 void Server::loadMatch() {
     loadProject();
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
-    blockBoxes_ = scene_ ? scene_->blocks(world_.terrain(), true) : std::vector<BoxCollider>{};
+    blockBoxes_ = scene_ ? scene_->solidBoxes(world_.terrain()) : std::vector<BoxCollider>{}; // (and fixed crates)
     loadObjects(); // shapes that stand and the live objects the logic moves (ServerRunes.cpp)
     if (!shapes_.empty()) serverLog("Map: {} shape parts with collision", shapes_.size());
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
@@ -514,6 +514,13 @@ void Server::updateSideMonster(Monster& m, double now) {
     if (m.state.onGround) { // edge ahead: no ground at foot height a bit in front of it
         const float ahead = m.state.feet.x + m.patrolDir * (def.radius + 0.4f);
         if (sideStandHeight(ahead, m.state.feet.y + 0.3f) < m.state.feet.y - 0.6f) turn();
+        // A crate at rest just in front (a map in 2D: crateTops_, its top 0.1 m thick, the crate 0.8 m high): turn as
+        // at a wall, before the body touches it - a patrol does not shove the crates of the level into the pits
+        const float front = m.state.feet.x + m.patrolDir * (def.radius + 0.2f);
+        for (const BoxCollider& crate : crateTops_)
+            if (front >= crate.minX && front <= crate.maxX && crate.top > m.state.feet.y + 0.3f &&
+                crate.top - 0.8f < m.state.feet.y + def.height)
+                turn();
     }
     PlayerCommand command;
     command.sequence = ++m.brain.sequence;

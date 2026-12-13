@@ -411,6 +411,7 @@ void Editor::drawFlatScene() {
         case AssetKind::Pickup: view.pickup(p.position, def->sub, t, e.picture); break;
         case AssetKind::Enemy: view.enemy(p.position, enemyDef(e.templateName), facing, false, t); break;
         case AssetKind::Loose:
+            if (!e.solid || e.fixed) break; // (one that stands still: the level drew it)
             if ((LooseKind)def->sub == LooseKind::Crate || view.has(e.picture)) view.crate(p.position, 0.0f, e.picture);
             else if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xC0C0C080, 1);
             break;

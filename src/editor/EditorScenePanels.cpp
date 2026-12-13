@@ -598,6 +598,29 @@ void Editor::drawInspector() {
         }
         y += rowH + gap;
     }
+    if (def && def->kind == AssetKind::Loose) {
+        // Loose object: shoved by the figures (physics), standing fixed like a block, or a decoration nobody touches
+        // (short words: the value has little room in a narrow inspector)
+        static const char* const kKinds[3] = {trKey("loose"), trKey("fixed"), trKey("decor")};
+        const int kind = !e->solid ? 2 : e->fixed ? 1 : 0;
+        if (const int step = ui_->choice(tr("Collision"), tr(kKinds[kind]), x, y, w, rowH, kind, 3)) {
+            const int next = std::clamp(kind + step, 0, 2);
+            e->solid = next != 2;
+            e->fixed = next == 1;
+            for (uint32_t id : alsoSelected_)
+                if (SceneEntity* other = scene_->find(id)) {
+                    other->solid = next != 2;
+                    other->fixed = next == 1;
+                }
+            moved = true;
+        }
+        y += rowH + gap;
+        y += wrappedText(*overlay_, x, y, w,
+                         kind == 0   ? tr("Figures shove it away; on a map in 2D they also stand on it.")
+                         : kind == 1 ? tr("Stands like a block: a wall from the side, you stand on top, nothing moves it.")
+                                     : tr("Only to look at: you walk through it, nothing moves it."),
+                         th().textDim, S * 0.9f) + gap;
+    }
     if (!e->prefab.empty()) { // an instance of a prefab: update the prefab from it, reset, unlink (EditorPrefabs.cpp)
         const uint32_t before = e->id;
         const size_t   count = scene_->entities.size();
