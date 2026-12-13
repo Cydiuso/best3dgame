@@ -156,7 +156,7 @@ void MatchView::update(float dt, std::optional<double> serverSeconds) {
         m.pose.kind = m.kind;
         m.pose.feet = feet;
         m.pose.yaw = yaw;
-        shown_.push_back({id, m.kind, feet, yaw, m.health, m.maxHealth});
+        shown_.push_back({id, m.kind, feet, yaw, m.health, m.maxHealth, m.pose.hurt, m.pose.death});
     }
 }
 

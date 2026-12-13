@@ -39,6 +39,9 @@ Own pictures: copy the project into a test folder, put .pix files into its folde
 steps `picture ID FILE|-` and `backdrop FILE|-` do the same. The server log says "Content for the clients: ... N
 images" (they travel with the content), the screenshot shows them instead of the built-in looks; in the editor the
 inspector of an object of a map in 2D has "Picture in 2D" and "Faces left" (no Z, no "On the ground", no size).
+Hit and defeat in 2D: on a server, `teleport 0 5 0 7` next to the second slime, then `killall` - a screenshot within
+0.8 s shows it squashed flat (FlatView::enemy, from the health every client gets); a hit makes enemies and figures
+blink red for 0.3 s.
 Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
 (or --race; a driving character: `--figure car|kart-human|kart-elf|kart-orc|kart-mossling|kart-sprout`); with `--ui`
 it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms; W/Space confirm too, so `--hold w`

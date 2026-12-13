@@ -67,9 +67,13 @@ public:
     void figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint = 0xFFFFFFFF,
                 const std::string& picture = {}) const;
     // An enemy of this template: its picture or the slime of the engine in its body color; moving: it squeezes as it
-    // goes. tint multiplies (a hit flashes it)
-    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time,
-               uint32_t tint = 0xFFFFFFFF) const;
+    // goes. hurt: s since a hit (it blinks red for kHurtSeconds), death: s since it was defeated (squashed flat, then it
+    // fades away within kDeathSeconds); -1 = not
+    static constexpr float kHurtSeconds = 0.3f, kDeathSeconds = 0.8f;
+    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time, float hurt = -1,
+               float death = -1) const;
+    // The tint of a figure hit hurt s ago: red blinking for kHurtSeconds, otherwise white (no change)
+    static uint32_t hurtTint(float hurt);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
     void crate(const Vec3& feet, float angle, const std::string& picture = {}) const;
@@ -87,8 +91,9 @@ public:
 private:
     void backdrop(const std::string& name) const; // (sky: the image of the scene behind the level)
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
+    // heightScale: squashed to this share of its height (it keeps standing on its foot point)
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
-                 float angle = 0) const;
+                 float angle = 0, float heightScale = 1) const;
 
     Overlay&             overlay_;
     const ScreenSprites& sprites_;

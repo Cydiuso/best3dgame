@@ -38,6 +38,7 @@ public:
         uint8_t     character = 0;     // number of the character played (PlayStyles)
         uint8_t     figure = kNoFigure; // PlayerState::figure (a kart is smaller than the car: vehicleRules)
         Vec3        velocity;          // motion in the world at the shown moment (m/s)
+        float       flash = 0;         // s it still glows after a hit
     };
 
     // Another player wound up for a blow (for the sound)

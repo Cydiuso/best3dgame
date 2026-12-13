@@ -193,12 +193,13 @@ void FlatView::backdrop(const std::string& name) const {
 }
 
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
-                       float angle) const {
+                       float angle, float heightScale) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s || s->width <= 0) return;
     const int frames = std::max(1, s->frames);
     const float frameWidth = (float)(s->width / frames);
-    const float w = frameWidth * camera_.pixels, h = (float)s->height * camera_.pixels;
+    const float w = frameWidth * camera_.pixels;
+    const float h = std::max(1.0f, std::round((float)s->height * heightScale)) * camera_.pixels; // (whole pixels)
     const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels, top = screenY(feet.y) - h;
     if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
     const float du = (s->u1 - s->u0) / (float)frames;
@@ -250,11 +251,25 @@ void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose,
     picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint);
 }
 
-void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time,
-                     uint32_t tint) const {
-    const int frame = moving ? (int)std::floor(time * 4.0f) % 2 : 0;
+uint32_t FlatView::hurtTint(float hurt) {
+    // (blinks: red every other 0.075 s while it lasts)
+    if (hurt < 0 || hurt >= kHurtSeconds || (int)(hurt / 0.075f) % 2 == 1) return 0xFFFFFFFF;
+    return 0xFF6050FF;
+}
+
+void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time, float hurt,
+                     float death) const {
+    if (death >= kDeathSeconds) return; // (gone; the server still keeps it a moment)
+    const int frame = death >= 0 ? 0 : moving ? (int)std::floor(time * 4.0f) % 2 : 0;
+    uint32_t tint = hurtTint(death >= 0 ? -1 : hurt);
+    float squash = 1;
+    if (death >= 0) { // squashed flat at once, then it fades
+        squash = 0.35f;
+        const float fade = std::clamp((kDeathSeconds - death) / (kDeathSeconds * 0.5f), 0.0f, 1.0f);
+        tint = (tint & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * fade);
+    }
     if (has(def.style.picture)) { // the template's own picture
-        picture(def.style.picture, feet, frame, facing < 0, tint);
+        picture(def.style.picture, feet, frame, facing < 0, tint, 0, squash);
         return;
     }
     const uint32_t body = rgba(def.style.body);
@@ -264,8 +279,8 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
             out |= ((a >> shift & 0xFF) * (b >> shift & 0xFF) / 255) << shift;
         return out;
     };
-    picture("look:enemy", feet, frame, facing < 0, times(body, tint));
-    picture("look:enemy.eyes", feet, frame, facing < 0, tint);
+    picture("look:enemy", feet, frame, facing < 0, times(body, tint), 0, squash);
+    picture("look:enemy.eyes", feet, frame, facing < 0, tint, 0, squash);
 }
 
 void FlatView::crate(const Vec3& feet, float angle, const std::string& own) const {

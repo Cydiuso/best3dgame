@@ -207,6 +207,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .character = r.current.character,
             .figure = r.current.figure,
             .velocity = worldVelocity(r.current),
+            .flash = r.flash,
         });
     }
 }

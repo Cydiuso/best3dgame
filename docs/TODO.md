@@ -252,7 +252,6 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   not where the server's is) and only lying on a side (less than 20 degrees from it).
 - **The editor**: no frame to select several by dragging (Shift+click adds), no resizing of volumes in the 2D view
   (the inspector has their size), the inspector still shows the 3D fields (Z, "On the ground").
-- **Enemies** show no hit or death (they just vanish); figures have no hurt flash of their own (the HUD's applies).
 
 ## Smaller things left open
 

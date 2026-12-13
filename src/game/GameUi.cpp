@@ -1796,21 +1796,22 @@ void Game::drawFlatMap(float dt) {
         const PropPose pose = props_.pose(i);
         view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w), own); // (it only turns about z)
     }
-    for (const MatchView::Shown& m : match_.shown())
-        if (m.alive()) view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, true, time);
+    for (const MatchView::Shown& m : match_.shown()) // (a defeated one squashed flat for a moment)
+        view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive(), time, m.hurt,
+                   m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came already defeated)
     // The other players with their names, then the own figure in front of all
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.vehicle || p.health <= 0) continue;
         const Vec3& v = p.velocity;
         view.figure(p.feet, figureOf(p.figure, p.race), std::sin(p.yaw) >= 0 ? 1.0f : -1.0f,
-                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x), 0xFFFFFFFF,
+                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x), p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu,
                     playStyles_.character(p.character).picture);
         view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     }
     if (!ownDead())
         view.figure(own.feet, figureOf(own.figure, player_.race()), facing,
-                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x), 0xFFFFFFFF,
-                    ownCharacter().picture);
+                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
+                    FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
 }
 
 void Game::drawHud(const Camera& camera) {

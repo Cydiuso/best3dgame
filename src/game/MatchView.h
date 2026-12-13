@@ -28,6 +28,7 @@ public:
         Vec3        feet;
         float       yaw;
         int         health, maxHealth;
+        float       hurt = -1, death = -1; // s since the last hit and since it was defeated (-1 = not); a map in 2D
         bool        alive() const { return health > 0; }
     };
     // Events for sound and effects since the last takeEvents
