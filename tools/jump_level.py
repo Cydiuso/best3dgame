@@ -42,14 +42,14 @@ class Level:
         self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating, extra))
 
     # Ground: per column blocks from the terrain up to the ground height; the top layers grass, stone in the depth.
-    # Borders left and right: high stone walls. Object names (Boden, Wand, Ziel, ...) are shown in the editor and stay
-    # German like the rest of the examples
-    def blocks(self, top_layers=2):
+    # Borders left and right: high stone walls (walls=False: the level brings its own ends, e.g. hills). Object names
+    # (Boden, Wand, Ziel, ...) are shown in the editor and stay German like the rest of the examples
+    def blocks(self, top_layers=2, walls=True):
         for n, height in enumerate(self.ground):
             for level in range(height):
                 look = "block.grass" if level >= height - top_layers else "block.stone"
                 self.add(look, x_of(self.column(n)), level * BLOCK, name="Boden")
-        for i in (self.first - 1, self.first + len(self.ground)):
+        for i in (self.first - 1, self.first + len(self.ground)) if walls else ():
             for level in range(8):
                 self.add("block.stone", x_of(i), level * BLOCK, name="Wand")
 
@@ -147,8 +147,11 @@ def sprunglauf(target):
 
 def pixelsprung(target):
     # A level in 2D: the camera sees ~22 m high. Sections from left to right: (number of columns, ground height in
-    # blocks)
-    level = Level([
+    # blocks). At both ends a wooded hill closes the world: a first step of 4 blocks (8 m, higher than the double
+    # jump reaches) with ivy hanging over its ledge, then two terraces with trees, low enough to be seen - the camera
+    # stops at the outermost blocks (game/FlatView levelBounds), so there is no empty space beside the world
+    hill = [8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 6, 6]
+    level = Level([(1, h) for h in hill] + [
         (8, 2),           # start
         (2, 0),           # first pit
         (6, 2),           # crates to knock over
@@ -162,9 +165,9 @@ def pixelsprung(target):
         (8, 3),           # a stack of crates and the third slime
         (2, 0),           # last pit
         (7, 2),           # goal
-    ], first=-36)
+    ] + [(1, h) for h in reversed(hill)], first=-36 - len(hill))
     add, top = level.add, level.top
-    level.blocks(top_layers=1)  # (one layer of grass: the stone below reads as a clear second color in pixels)
+    level.blocks(top_layers=1, walls=False)  # (one layer of grass: the stone below reads as a clear second color)
     # Floating platforms above the wide pit (columns -6 to 1), level with the landing before it (top edge 8 m)
     for i in (-5, -4, -1, 0):
         add("block.stone", x_of(i), 3 * BLOCK, name="Plattform")
@@ -261,8 +264,18 @@ def dress(level):
                     ("saeule.png", 21.5), ("laterne.png", 27.5), ("saeule.png", 40.5), ("grasbuschel.png", 42.3),
                     ("laterne.png", 49), ("felsbrocken.png", 52.5),
                     # the goal
-                    ("kristalle.png", 59.5), ("blumen.png", 61.5), ("kristalle.png", 65.5), ("busch.png", 70)):
+                    ("kristalle.png", 59.5), ("blumen.png", 61.5), ("kristalle.png", 65.5), ("busch.png", 70),
+                    # the hills at the ends of the world
+                    ("birke.png", -94.5), ("kiefer.png", -91), ("eiche.png", -86), ("kiefer.png", -82.5),
+                    ("farn.png", -78.8), ("busch.png", -76), ("grasbuschel.png", -73),
+                    ("grasbuschel.png", 73), ("busch.png", 76), ("farn.png", 78.8), ("kiefer.png", 82.5),
+                    ("eiche.png", 86), ("kiefer.png", 91), ("birke.png", 94.5)):
         decor(file, x)
+    # Ivy over the ledges of the hills (hanging from the top of the first step down its face)
+    for x, length in ((-73, 40), (-75.2, 28), (73, 40), (75.2, 28)):
+        file = "ranken.png" if length == 40 else "ranken_kurz.png"
+        top = level.top(int(x // BLOCK))
+        level.add("shape.box", x, top - length / 8, name="Deko", picture=file, box=(2, length / 8, 1), ghost=True)
     level.backdrops = ["berge.png", "wald_fern.png", "huegel.png"]
 
 

@@ -72,6 +72,9 @@ public:
     // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
     // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
     // they are now). Hidden ones are left out
+    // The width of the level: from the left edge of its leftmost block to the right edge of its rightmost (m); false
+    // without blocks. The camera of the game stays inside it, so the world never ends in empty space at the sides
+    static bool levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX);
     // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same)
     void level(const Scene& scene, const Terrain& terrain, float time) const;
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,

@@ -1784,6 +1784,12 @@ void Game::drawFlatMap(float dt) {
     flatCamera_.x = flatFollow_.x;
     flatCamera_.y = flatFollow_.y;
     flatCamera_.pixels = flatPixels(style.pixels, (float)viewHeight());
+    // The view stays inside the width of the level: past its outermost blocks there is nothing to see
+    if (float minX, maxX; FlatView::levelBounds(*scene_, world_->terrain(), minX, maxX)) {
+        const float half = (float)viewWidth() / (flatCamera_.pixels * FlatView::kPixelsPerMeter) * 0.5f; // m
+        if (maxX - minX > 2.0f * half) flatCamera_.x = std::clamp(flatCamera_.x, minX + half, maxX - half);
+        else flatCamera_.x = (minX + maxX) * 0.5f;
+    }
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
     view.sky(clock_.hours(), scene_->backdrops);

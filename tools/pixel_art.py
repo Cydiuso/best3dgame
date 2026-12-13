@@ -477,6 +477,23 @@ def fern():
     return pic
 
 
+def vines(length=40, seed=41):
+    """Ivy hanging down from a ledge: strands of leaves of several lengths (the picture hangs from its top edge)."""
+    pic = Picture(16, length)
+    rng = random.Random(seed)
+    for x in range(1, 16, 3):
+        x += rng.choice((-1, 0, 0, 1))
+        end = rng.randrange(length // 3, length)
+        for y in range(end):
+            sway = int(round(math.sin(y * 0.35 + x) * 0.8))
+            pic.set(x + sway, y, LEAVES[1 + (y // 3) % 2])
+            if y % 3 == rng.randrange(3):  # a leaf beside the stem
+                side = rng.choice((-1, 1))
+                pic.set(x + sway + side, y, shade(LEAVES, 2.5 + rng.random() * 2.0 * (1 - y / length), x + side, y))
+    pic.outline(0.3)
+    return pic
+
+
 # -------------------------------------------------------------------------------------------------------- backdrops
 def strip(width, height, profile, colors, seed, detail=None, texture=0.45):
     """A layer behind the level: a silhouette whose top is profile(x) (pixels from the bottom), painted in colors
@@ -592,7 +609,7 @@ def all_pictures():
     for name, draw in (("busch", bush), ("grasbuschel", tuft), ("blumen", flowers), ("pilze", mushrooms),
                        ("kiefer", pine), ("eiche", oak), ("birke", birch), ("felsbrocken", boulder), ("zaun", fence),
                        ("wegweiser", signpost), ("laterne", lantern), ("saeule", column), ("kristalle", crystals),
-                       ("farn", fern)):
+                       ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43))):
         out[name + ".png"] = draw()
     # Backdrops, far to near
     out["berge.png"] = mountains()

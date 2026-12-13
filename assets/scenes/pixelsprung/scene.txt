@@ -29,494 +29,870 @@ object 19 0 loose.crate 67 4 0 0 1 0.5 Deko-Kiste
 object 20 0 loose.crate 69 4 0 0 1 0.5 Deko-Kiste
 object 21 0 loose.crate 68 4.8 0 0 1 0.5 Deko-Kiste
 object 22 0 group 0 0 0 0 1 0.5 Blöcke
-object 23 22 block.stone -71 0 0 0 1 0.5 Boden
-object 24 22 block.grass -71 2 0 0 1 0.5 Boden
-object 25 22 block.stone -69 0 0 0 1 0.5 Boden
-object 26 22 block.grass -69 2 0 0 1 0.5 Boden
-object 27 22 block.stone -67 0 0 0 1 0.5 Boden
-object 28 22 block.grass -67 2 0 0 1 0.5 Boden
-object 29 22 block.stone -65 0 0 0 1 0.5 Boden
-object 30 22 block.grass -65 2 0 0 1 0.5 Boden
-object 31 22 block.stone -63 0 0 0 1 0.5 Boden
-object 32 22 block.grass -63 2 0 0 1 0.5 Boden
-object 33 22 block.stone -61 0 0 0 1 0.5 Boden
-object 34 22 block.grass -61 2 0 0 1 0.5 Boden
-object 35 22 block.stone -59 0 0 0 1 0.5 Boden
-object 36 22 block.grass -59 2 0 0 1 0.5 Boden
-object 37 22 block.stone -57 0 0 0 1 0.5 Boden
-object 38 22 block.grass -57 2 0 0 1 0.5 Boden
-object 39 22 block.stone -51 0 0 0 1 0.5 Boden
-object 40 22 block.grass -51 2 0 0 1 0.5 Boden
-object 41 22 block.stone -49 0 0 0 1 0.5 Boden
-object 42 22 block.grass -49 2 0 0 1 0.5 Boden
-object 43 22 block.stone -47 0 0 0 1 0.5 Boden
-object 44 22 block.grass -47 2 0 0 1 0.5 Boden
-object 45 22 block.stone -45 0 0 0 1 0.5 Boden
-object 46 22 block.grass -45 2 0 0 1 0.5 Boden
-object 47 22 block.stone -43 0 0 0 1 0.5 Boden
-object 48 22 block.grass -43 2 0 0 1 0.5 Boden
-object 49 22 block.stone -41 0 0 0 1 0.5 Boden
-object 50 22 block.grass -41 2 0 0 1 0.5 Boden
-object 51 22 block.stone -39 0 0 0 1 0.5 Boden
-object 52 22 block.stone -39 2 0 0 1 0.5 Boden
-object 53 22 block.grass -39 4 0 0 1 0.5 Boden
-object 54 22 block.stone -37 0 0 0 1 0.5 Boden
-object 55 22 block.stone -37 2 0 0 1 0.5 Boden
-object 56 22 block.stone -37 4 0 0 1 0.5 Boden
-object 57 22 block.grass -37 6 0 0 1 0.5 Boden
-object 58 22 block.stone -35 0 0 0 1 0.5 Boden
-object 59 22 block.stone -35 2 0 0 1 0.5 Boden
-object 60 22 block.stone -35 4 0 0 1 0.5 Boden
-object 61 22 block.grass -35 6 0 0 1 0.5 Boden
-object 62 22 block.stone -33 0 0 0 1 0.5 Boden
-object 63 22 block.stone -33 2 0 0 1 0.5 Boden
-object 64 22 block.stone -33 4 0 0 1 0.5 Boden
-object 65 22 block.grass -33 6 0 0 1 0.5 Boden
-object 66 22 block.stone -31 0 0 0 1 0.5 Boden
-object 67 22 block.stone -31 2 0 0 1 0.5 Boden
-object 68 22 block.stone -31 4 0 0 1 0.5 Boden
-object 69 22 block.grass -31 6 0 0 1 0.5 Boden
-object 70 22 block.stone -29 0 0 0 1 0.5 Boden
-object 71 22 block.stone -29 2 0 0 1 0.5 Boden
-object 72 22 block.stone -29 4 0 0 1 0.5 Boden
-object 73 22 block.grass -29 6 0 0 1 0.5 Boden
-object 74 22 block.stone -27 0 0 0 1 0.5 Boden
-object 75 22 block.stone -27 2 0 0 1 0.5 Boden
-object 76 22 block.stone -27 4 0 0 1 0.5 Boden
-object 77 22 block.grass -27 6 0 0 1 0.5 Boden
-object 78 22 block.stone -21 0 0 0 1 0.5 Boden
-object 79 22 block.stone -21 2 0 0 1 0.5 Boden
-object 80 22 block.stone -21 4 0 0 1 0.5 Boden
-object 81 22 block.grass -21 6 0 0 1 0.5 Boden
-object 82 22 block.stone -19 0 0 0 1 0.5 Boden
-object 83 22 block.stone -19 2 0 0 1 0.5 Boden
-object 84 22 block.stone -19 4 0 0 1 0.5 Boden
-object 85 22 block.grass -19 6 0 0 1 0.5 Boden
-object 86 22 block.stone -17 0 0 0 1 0.5 Boden
-object 87 22 block.stone -17 2 0 0 1 0.5 Boden
-object 88 22 block.stone -17 4 0 0 1 0.5 Boden
-object 89 22 block.grass -17 6 0 0 1 0.5 Boden
-object 90 22 block.stone -15 0 0 0 1 0.5 Boden
-object 91 22 block.stone -15 2 0 0 1 0.5 Boden
-object 92 22 block.stone -15 4 0 0 1 0.5 Boden
-object 93 22 block.grass -15 6 0 0 1 0.5 Boden
-object 94 22 block.stone -13 0 0 0 1 0.5 Boden
-object 95 22 block.stone -13 2 0 0 1 0.5 Boden
-object 96 22 block.stone -13 4 0 0 1 0.5 Boden
-object 97 22 block.grass -13 6 0 0 1 0.5 Boden
-object 98 22 block.stone 5 0 0 0 1 0.5 Boden
-object 99 22 block.stone 5 2 0 0 1 0.5 Boden
-object 100 22 block.grass 5 4 0 0 1 0.5 Boden
-object 101 22 block.stone 7 0 0 0 1 0.5 Boden
-object 102 22 block.stone 7 2 0 0 1 0.5 Boden
-object 103 22 block.grass 7 4 0 0 1 0.5 Boden
-object 104 22 block.stone 9 0 0 0 1 0.5 Boden
-object 105 22 block.stone 9 2 0 0 1 0.5 Boden
-object 106 22 block.grass 9 4 0 0 1 0.5 Boden
-object 107 22 block.stone 11 0 0 0 1 0.5 Boden
-object 108 22 block.stone 11 2 0 0 1 0.5 Boden
-object 109 22 block.grass 11 4 0 0 1 0.5 Boden
-object 110 22 block.stone 13 0 0 0 1 0.5 Boden
-object 111 22 block.stone 13 2 0 0 1 0.5 Boden
-object 112 22 block.grass 13 4 0 0 1 0.5 Boden
-object 113 22 block.stone 15 0 0 0 1 0.5 Boden
-object 114 22 block.stone 15 2 0 0 1 0.5 Boden
-object 115 22 block.grass 15 4 0 0 1 0.5 Boden
-object 116 22 block.stone 17 0 0 0 1 0.5 Boden
-object 117 22 block.stone 17 2 0 0 1 0.5 Boden
-object 118 22 block.grass 17 4 0 0 1 0.5 Boden
-object 119 22 block.stone 19 0 0 0 1 0.5 Boden
-object 120 22 block.stone 19 2 0 0 1 0.5 Boden
-object 121 22 block.grass 19 4 0 0 1 0.5 Boden
-object 122 22 block.stone 21 0 0 0 1 0.5 Boden
-object 123 22 block.stone 21 2 0 0 1 0.5 Boden
-object 124 22 block.stone 21 4 0 0 1 0.5 Boden
-object 125 22 block.stone 21 6 0 0 1 0.5 Boden
-object 126 22 block.grass 21 8 0 0 1 0.5 Boden
-object 127 22 block.stone 23 0 0 0 1 0.5 Boden
-object 128 22 block.stone 23 2 0 0 1 0.5 Boden
-object 129 22 block.stone 23 4 0 0 1 0.5 Boden
-object 130 22 block.stone 23 6 0 0 1 0.5 Boden
-object 131 22 block.grass 23 8 0 0 1 0.5 Boden
-object 132 22 block.stone 25 0 0 0 1 0.5 Boden
-object 133 22 block.stone 25 2 0 0 1 0.5 Boden
-object 134 22 block.stone 25 4 0 0 1 0.5 Boden
-object 135 22 block.stone 25 6 0 0 1 0.5 Boden
-object 136 22 block.grass 25 8 0 0 1 0.5 Boden
-object 137 22 block.stone 27 0 0 0 1 0.5 Boden
-object 138 22 block.stone 27 2 0 0 1 0.5 Boden
-object 139 22 block.stone 27 4 0 0 1 0.5 Boden
-object 140 22 block.stone 27 6 0 0 1 0.5 Boden
-object 141 22 block.grass 27 8 0 0 1 0.5 Boden
-object 142 22 block.stone 29 0 0 0 1 0.5 Boden
-object 143 22 block.stone 29 2 0 0 1 0.5 Boden
-object 144 22 block.stone 29 4 0 0 1 0.5 Boden
-object 145 22 block.stone 29 6 0 0 1 0.5 Boden
-object 146 22 block.grass 29 8 0 0 1 0.5 Boden
-object 147 22 block.stone 39 0 0 0 1 0.5 Boden
-object 148 22 block.stone 39 2 0 0 1 0.5 Boden
-object 149 22 block.grass 39 4 0 0 1 0.5 Boden
-object 150 22 block.stone 41 0 0 0 1 0.5 Boden
-object 151 22 block.stone 41 2 0 0 1 0.5 Boden
-object 152 22 block.grass 41 4 0 0 1 0.5 Boden
-object 153 22 block.stone 43 0 0 0 1 0.5 Boden
-object 154 22 block.stone 43 2 0 0 1 0.5 Boden
-object 155 22 block.grass 43 4 0 0 1 0.5 Boden
-object 156 22 block.stone 45 0 0 0 1 0.5 Boden
-object 157 22 block.stone 45 2 0 0 1 0.5 Boden
-object 158 22 block.grass 45 4 0 0 1 0.5 Boden
-object 159 22 block.stone 47 0 0 0 1 0.5 Boden
-object 160 22 block.stone 47 2 0 0 1 0.5 Boden
-object 161 22 block.grass 47 4 0 0 1 0.5 Boden
-object 162 22 block.stone 49 0 0 0 1 0.5 Boden
-object 163 22 block.stone 49 2 0 0 1 0.5 Boden
-object 164 22 block.grass 49 4 0 0 1 0.5 Boden
-object 165 22 block.stone 51 0 0 0 1 0.5 Boden
-object 166 22 block.stone 51 2 0 0 1 0.5 Boden
-object 167 22 block.grass 51 4 0 0 1 0.5 Boden
-object 168 22 block.stone 53 0 0 0 1 0.5 Boden
-object 169 22 block.stone 53 2 0 0 1 0.5 Boden
-object 170 22 block.grass 53 4 0 0 1 0.5 Boden
-object 171 22 block.stone 59 0 0 0 1 0.5 Boden
-object 172 22 block.grass 59 2 0 0 1 0.5 Boden
-object 173 22 block.stone 61 0 0 0 1 0.5 Boden
-object 174 22 block.grass 61 2 0 0 1 0.5 Boden
-object 175 22 block.stone 63 0 0 0 1 0.5 Boden
-object 176 22 block.grass 63 2 0 0 1 0.5 Boden
-object 177 22 block.stone 65 0 0 0 1 0.5 Boden
-object 178 22 block.grass 65 2 0 0 1 0.5 Boden
-object 179 22 block.stone 67 0 0 0 1 0.5 Boden
-object 180 22 block.grass 67 2 0 0 1 0.5 Boden
-object 181 22 block.stone 69 0 0 0 1 0.5 Boden
-object 182 22 block.grass 69 2 0 0 1 0.5 Boden
-object 183 22 block.stone 71 0 0 0 1 0.5 Boden
-object 184 22 block.grass 71 2 0 0 1 0.5 Boden
-object 185 22 block.stone -73 0 0 0 1 0.5 Wand
-object 186 22 block.stone -73 2 0 0 1 0.5 Wand
-object 187 22 block.stone -73 4 0 0 1 0.5 Wand
-object 188 22 block.stone -73 6 0 0 1 0.5 Wand
-object 189 22 block.stone -73 8 0 0 1 0.5 Wand
-object 190 22 block.stone -73 10 0 0 1 0.5 Wand
-object 191 22 block.stone -73 12 0 0 1 0.5 Wand
-object 192 22 block.stone -73 14 0 0 1 0.5 Wand
-object 193 22 block.stone 73 0 0 0 1 0.5 Wand
-object 194 22 block.stone 73 2 0 0 1 0.5 Wand
-object 195 22 block.stone 73 4 0 0 1 0.5 Wand
-object 196 22 block.stone 73 6 0 0 1 0.5 Wand
-object 197 22 block.stone 73 8 0 0 1 0.5 Wand
-object 198 22 block.stone 73 10 0 0 1 0.5 Wand
-object 199 22 block.stone 73 12 0 0 1 0.5 Wand
-object 200 22 block.stone 73 14 0 0 1 0.5 Wand
-object 201 22 block.stone -9 6 0 0 1 0.5 Plattform
-object 202 22 block.stone -7 6 0 0 1 0.5 Plattform
-object 203 22 block.stone -1 6 0 0 1 0.5 Plattform
-object 204 22 block.stone 1 6 0 0 1 0.5 Plattform
-object 205 0 group 0 0 0 0 1 0.5 Deko
-object 206 205 shape.box -69 4 0 0 1 0.5 Deko
-object 207 205 shape.box -66.5 4 0 0 1 0.5 Deko
-object 208 205 shape.box -64 4 0 0 1 0.5 Deko
-object 209 205 shape.box -60.5 4 0 0 1 0.5 Deko
-object 210 205 shape.box -57.3 4 0 0 1 0.5 Deko
-object 211 205 shape.box -51 4 0 0 1 0.5 Deko
-object 212 205 shape.box -41 4 0 0 1 0.5 Deko
-object 213 205 shape.box -39 6 0 0 1 0.5 Deko
-object 214 205 shape.box -36 8 0 0 1 0.5 Deko
-object 215 205 shape.box -28 8 0 0 1 0.5 Deko
-object 216 205 shape.box -20.5 8 0 0 1 0.5 Deko
-object 217 205 shape.box -17 8 0 0 1 0.5 Deko
-object 218 205 shape.box -14.8 8 0 0 1 0.5 Deko
-object 219 205 shape.box -13.5 8 0 0 1 0.5 Deko
-object 220 205 shape.box 5.5 6 0 0 1 0.5 Deko
-object 221 205 shape.box 8.5 6 0 0 1 0.5 Deko
-object 222 205 shape.box 13 6 0 0 1 0.5 Deko
-object 223 205 shape.box 15.5 6 0 0 1 0.5 Deko
-object 224 205 shape.box 17.3 6 0 0 1 0.5 Deko
-object 225 205 shape.box 21.5 10 0 0 1 0.5 Deko
-object 226 205 shape.box 27.5 10 0 0 1 0.5 Deko
-object 227 205 shape.box 40.5 6 0 0 1 0.5 Deko
-object 228 205 shape.box 42.3 6 0 0 1 0.5 Deko
-object 229 205 shape.box 49 6 0 0 1 0.5 Deko
-object 230 205 shape.box 52.5 6 0 0 1 0.5 Deko
-object 231 205 shape.box 59.5 4 0 0 1 0.5 Deko
-object 232 205 shape.box 61.5 4 0 0 1 0.5 Deko
-object 233 205 shape.box 65.5 4 0 0 1 0.5 Deko
-object 234 205 shape.box 70 4 0 0 1 0.5 Deko
+object 23 22 block.stone -95 0 0 0 1 0.5 Boden
+object 24 22 block.stone -95 2 0 0 1 0.5 Boden
+object 25 22 block.stone -95 4 0 0 1 0.5 Boden
+object 26 22 block.stone -95 6 0 0 1 0.5 Boden
+object 27 22 block.stone -95 8 0 0 1 0.5 Boden
+object 28 22 block.stone -95 10 0 0 1 0.5 Boden
+object 29 22 block.stone -95 12 0 0 1 0.5 Boden
+object 30 22 block.grass -95 14 0 0 1 0.5 Boden
+object 31 22 block.stone -93 0 0 0 1 0.5 Boden
+object 32 22 block.stone -93 2 0 0 1 0.5 Boden
+object 33 22 block.stone -93 4 0 0 1 0.5 Boden
+object 34 22 block.stone -93 6 0 0 1 0.5 Boden
+object 35 22 block.stone -93 8 0 0 1 0.5 Boden
+object 36 22 block.stone -93 10 0 0 1 0.5 Boden
+object 37 22 block.stone -93 12 0 0 1 0.5 Boden
+object 38 22 block.grass -93 14 0 0 1 0.5 Boden
+object 39 22 block.stone -91 0 0 0 1 0.5 Boden
+object 40 22 block.stone -91 2 0 0 1 0.5 Boden
+object 41 22 block.stone -91 4 0 0 1 0.5 Boden
+object 42 22 block.stone -91 6 0 0 1 0.5 Boden
+object 43 22 block.stone -91 8 0 0 1 0.5 Boden
+object 44 22 block.stone -91 10 0 0 1 0.5 Boden
+object 45 22 block.stone -91 12 0 0 1 0.5 Boden
+object 46 22 block.grass -91 14 0 0 1 0.5 Boden
+object 47 22 block.stone -89 0 0 0 1 0.5 Boden
+object 48 22 block.stone -89 2 0 0 1 0.5 Boden
+object 49 22 block.stone -89 4 0 0 1 0.5 Boden
+object 50 22 block.stone -89 6 0 0 1 0.5 Boden
+object 51 22 block.stone -89 8 0 0 1 0.5 Boden
+object 52 22 block.stone -89 10 0 0 1 0.5 Boden
+object 53 22 block.stone -89 12 0 0 1 0.5 Boden
+object 54 22 block.grass -89 14 0 0 1 0.5 Boden
+object 55 22 block.stone -87 0 0 0 1 0.5 Boden
+object 56 22 block.stone -87 2 0 0 1 0.5 Boden
+object 57 22 block.stone -87 4 0 0 1 0.5 Boden
+object 58 22 block.stone -87 6 0 0 1 0.5 Boden
+object 59 22 block.stone -87 8 0 0 1 0.5 Boden
+object 60 22 block.stone -87 10 0 0 1 0.5 Boden
+object 61 22 block.grass -87 12 0 0 1 0.5 Boden
+object 62 22 block.stone -85 0 0 0 1 0.5 Boden
+object 63 22 block.stone -85 2 0 0 1 0.5 Boden
+object 64 22 block.stone -85 4 0 0 1 0.5 Boden
+object 65 22 block.stone -85 6 0 0 1 0.5 Boden
+object 66 22 block.stone -85 8 0 0 1 0.5 Boden
+object 67 22 block.stone -85 10 0 0 1 0.5 Boden
+object 68 22 block.grass -85 12 0 0 1 0.5 Boden
+object 69 22 block.stone -83 0 0 0 1 0.5 Boden
+object 70 22 block.stone -83 2 0 0 1 0.5 Boden
+object 71 22 block.stone -83 4 0 0 1 0.5 Boden
+object 72 22 block.stone -83 6 0 0 1 0.5 Boden
+object 73 22 block.stone -83 8 0 0 1 0.5 Boden
+object 74 22 block.stone -83 10 0 0 1 0.5 Boden
+object 75 22 block.grass -83 12 0 0 1 0.5 Boden
+object 76 22 block.stone -81 0 0 0 1 0.5 Boden
+object 77 22 block.stone -81 2 0 0 1 0.5 Boden
+object 78 22 block.stone -81 4 0 0 1 0.5 Boden
+object 79 22 block.stone -81 6 0 0 1 0.5 Boden
+object 80 22 block.stone -81 8 0 0 1 0.5 Boden
+object 81 22 block.stone -81 10 0 0 1 0.5 Boden
+object 82 22 block.grass -81 12 0 0 1 0.5 Boden
+object 83 22 block.stone -79 0 0 0 1 0.5 Boden
+object 84 22 block.stone -79 2 0 0 1 0.5 Boden
+object 85 22 block.stone -79 4 0 0 1 0.5 Boden
+object 86 22 block.stone -79 6 0 0 1 0.5 Boden
+object 87 22 block.stone -79 8 0 0 1 0.5 Boden
+object 88 22 block.grass -79 10 0 0 1 0.5 Boden
+object 89 22 block.stone -77 0 0 0 1 0.5 Boden
+object 90 22 block.stone -77 2 0 0 1 0.5 Boden
+object 91 22 block.stone -77 4 0 0 1 0.5 Boden
+object 92 22 block.stone -77 6 0 0 1 0.5 Boden
+object 93 22 block.stone -77 8 0 0 1 0.5 Boden
+object 94 22 block.grass -77 10 0 0 1 0.5 Boden
+object 95 22 block.stone -75 0 0 0 1 0.5 Boden
+object 96 22 block.stone -75 2 0 0 1 0.5 Boden
+object 97 22 block.stone -75 4 0 0 1 0.5 Boden
+object 98 22 block.stone -75 6 0 0 1 0.5 Boden
+object 99 22 block.stone -75 8 0 0 1 0.5 Boden
+object 100 22 block.grass -75 10 0 0 1 0.5 Boden
+object 101 22 block.stone -73 0 0 0 1 0.5 Boden
+object 102 22 block.stone -73 2 0 0 1 0.5 Boden
+object 103 22 block.stone -73 4 0 0 1 0.5 Boden
+object 104 22 block.stone -73 6 0 0 1 0.5 Boden
+object 105 22 block.stone -73 8 0 0 1 0.5 Boden
+object 106 22 block.grass -73 10 0 0 1 0.5 Boden
+object 107 22 block.stone -71 0 0 0 1 0.5 Boden
+object 108 22 block.grass -71 2 0 0 1 0.5 Boden
+object 109 22 block.stone -69 0 0 0 1 0.5 Boden
+object 110 22 block.grass -69 2 0 0 1 0.5 Boden
+object 111 22 block.stone -67 0 0 0 1 0.5 Boden
+object 112 22 block.grass -67 2 0 0 1 0.5 Boden
+object 113 22 block.stone -65 0 0 0 1 0.5 Boden
+object 114 22 block.grass -65 2 0 0 1 0.5 Boden
+object 115 22 block.stone -63 0 0 0 1 0.5 Boden
+object 116 22 block.grass -63 2 0 0 1 0.5 Boden
+object 117 22 block.stone -61 0 0 0 1 0.5 Boden
+object 118 22 block.grass -61 2 0 0 1 0.5 Boden
+object 119 22 block.stone -59 0 0 0 1 0.5 Boden
+object 120 22 block.grass -59 2 0 0 1 0.5 Boden
+object 121 22 block.stone -57 0 0 0 1 0.5 Boden
+object 122 22 block.grass -57 2 0 0 1 0.5 Boden
+object 123 22 block.stone -51 0 0 0 1 0.5 Boden
+object 124 22 block.grass -51 2 0 0 1 0.5 Boden
+object 125 22 block.stone -49 0 0 0 1 0.5 Boden
+object 126 22 block.grass -49 2 0 0 1 0.5 Boden
+object 127 22 block.stone -47 0 0 0 1 0.5 Boden
+object 128 22 block.grass -47 2 0 0 1 0.5 Boden
+object 129 22 block.stone -45 0 0 0 1 0.5 Boden
+object 130 22 block.grass -45 2 0 0 1 0.5 Boden
+object 131 22 block.stone -43 0 0 0 1 0.5 Boden
+object 132 22 block.grass -43 2 0 0 1 0.5 Boden
+object 133 22 block.stone -41 0 0 0 1 0.5 Boden
+object 134 22 block.grass -41 2 0 0 1 0.5 Boden
+object 135 22 block.stone -39 0 0 0 1 0.5 Boden
+object 136 22 block.stone -39 2 0 0 1 0.5 Boden
+object 137 22 block.grass -39 4 0 0 1 0.5 Boden
+object 138 22 block.stone -37 0 0 0 1 0.5 Boden
+object 139 22 block.stone -37 2 0 0 1 0.5 Boden
+object 140 22 block.stone -37 4 0 0 1 0.5 Boden
+object 141 22 block.grass -37 6 0 0 1 0.5 Boden
+object 142 22 block.stone -35 0 0 0 1 0.5 Boden
+object 143 22 block.stone -35 2 0 0 1 0.5 Boden
+object 144 22 block.stone -35 4 0 0 1 0.5 Boden
+object 145 22 block.grass -35 6 0 0 1 0.5 Boden
+object 146 22 block.stone -33 0 0 0 1 0.5 Boden
+object 147 22 block.stone -33 2 0 0 1 0.5 Boden
+object 148 22 block.stone -33 4 0 0 1 0.5 Boden
+object 149 22 block.grass -33 6 0 0 1 0.5 Boden
+object 150 22 block.stone -31 0 0 0 1 0.5 Boden
+object 151 22 block.stone -31 2 0 0 1 0.5 Boden
+object 152 22 block.stone -31 4 0 0 1 0.5 Boden
+object 153 22 block.grass -31 6 0 0 1 0.5 Boden
+object 154 22 block.stone -29 0 0 0 1 0.5 Boden
+object 155 22 block.stone -29 2 0 0 1 0.5 Boden
+object 156 22 block.stone -29 4 0 0 1 0.5 Boden
+object 157 22 block.grass -29 6 0 0 1 0.5 Boden
+object 158 22 block.stone -27 0 0 0 1 0.5 Boden
+object 159 22 block.stone -27 2 0 0 1 0.5 Boden
+object 160 22 block.stone -27 4 0 0 1 0.5 Boden
+object 161 22 block.grass -27 6 0 0 1 0.5 Boden
+object 162 22 block.stone -21 0 0 0 1 0.5 Boden
+object 163 22 block.stone -21 2 0 0 1 0.5 Boden
+object 164 22 block.stone -21 4 0 0 1 0.5 Boden
+object 165 22 block.grass -21 6 0 0 1 0.5 Boden
+object 166 22 block.stone -19 0 0 0 1 0.5 Boden
+object 167 22 block.stone -19 2 0 0 1 0.5 Boden
+object 168 22 block.stone -19 4 0 0 1 0.5 Boden
+object 169 22 block.grass -19 6 0 0 1 0.5 Boden
+object 170 22 block.stone -17 0 0 0 1 0.5 Boden
+object 171 22 block.stone -17 2 0 0 1 0.5 Boden
+object 172 22 block.stone -17 4 0 0 1 0.5 Boden
+object 173 22 block.grass -17 6 0 0 1 0.5 Boden
+object 174 22 block.stone -15 0 0 0 1 0.5 Boden
+object 175 22 block.stone -15 2 0 0 1 0.5 Boden
+object 176 22 block.stone -15 4 0 0 1 0.5 Boden
+object 177 22 block.grass -15 6 0 0 1 0.5 Boden
+object 178 22 block.stone -13 0 0 0 1 0.5 Boden
+object 179 22 block.stone -13 2 0 0 1 0.5 Boden
+object 180 22 block.stone -13 4 0 0 1 0.5 Boden
+object 181 22 block.grass -13 6 0 0 1 0.5 Boden
+object 182 22 block.stone 5 0 0 0 1 0.5 Boden
+object 183 22 block.stone 5 2 0 0 1 0.5 Boden
+object 184 22 block.grass 5 4 0 0 1 0.5 Boden
+object 185 22 block.stone 7 0 0 0 1 0.5 Boden
+object 186 22 block.stone 7 2 0 0 1 0.5 Boden
+object 187 22 block.grass 7 4 0 0 1 0.5 Boden
+object 188 22 block.stone 9 0 0 0 1 0.5 Boden
+object 189 22 block.stone 9 2 0 0 1 0.5 Boden
+object 190 22 block.grass 9 4 0 0 1 0.5 Boden
+object 191 22 block.stone 11 0 0 0 1 0.5 Boden
+object 192 22 block.stone 11 2 0 0 1 0.5 Boden
+object 193 22 block.grass 11 4 0 0 1 0.5 Boden
+object 194 22 block.stone 13 0 0 0 1 0.5 Boden
+object 195 22 block.stone 13 2 0 0 1 0.5 Boden
+object 196 22 block.grass 13 4 0 0 1 0.5 Boden
+object 197 22 block.stone 15 0 0 0 1 0.5 Boden
+object 198 22 block.stone 15 2 0 0 1 0.5 Boden
+object 199 22 block.grass 15 4 0 0 1 0.5 Boden
+object 200 22 block.stone 17 0 0 0 1 0.5 Boden
+object 201 22 block.stone 17 2 0 0 1 0.5 Boden
+object 202 22 block.grass 17 4 0 0 1 0.5 Boden
+object 203 22 block.stone 19 0 0 0 1 0.5 Boden
+object 204 22 block.stone 19 2 0 0 1 0.5 Boden
+object 205 22 block.grass 19 4 0 0 1 0.5 Boden
+object 206 22 block.stone 21 0 0 0 1 0.5 Boden
+object 207 22 block.stone 21 2 0 0 1 0.5 Boden
+object 208 22 block.stone 21 4 0 0 1 0.5 Boden
+object 209 22 block.stone 21 6 0 0 1 0.5 Boden
+object 210 22 block.grass 21 8 0 0 1 0.5 Boden
+object 211 22 block.stone 23 0 0 0 1 0.5 Boden
+object 212 22 block.stone 23 2 0 0 1 0.5 Boden
+object 213 22 block.stone 23 4 0 0 1 0.5 Boden
+object 214 22 block.stone 23 6 0 0 1 0.5 Boden
+object 215 22 block.grass 23 8 0 0 1 0.5 Boden
+object 216 22 block.stone 25 0 0 0 1 0.5 Boden
+object 217 22 block.stone 25 2 0 0 1 0.5 Boden
+object 218 22 block.stone 25 4 0 0 1 0.5 Boden
+object 219 22 block.stone 25 6 0 0 1 0.5 Boden
+object 220 22 block.grass 25 8 0 0 1 0.5 Boden
+object 221 22 block.stone 27 0 0 0 1 0.5 Boden
+object 222 22 block.stone 27 2 0 0 1 0.5 Boden
+object 223 22 block.stone 27 4 0 0 1 0.5 Boden
+object 224 22 block.stone 27 6 0 0 1 0.5 Boden
+object 225 22 block.grass 27 8 0 0 1 0.5 Boden
+object 226 22 block.stone 29 0 0 0 1 0.5 Boden
+object 227 22 block.stone 29 2 0 0 1 0.5 Boden
+object 228 22 block.stone 29 4 0 0 1 0.5 Boden
+object 229 22 block.stone 29 6 0 0 1 0.5 Boden
+object 230 22 block.grass 29 8 0 0 1 0.5 Boden
+object 231 22 block.stone 39 0 0 0 1 0.5 Boden
+object 232 22 block.stone 39 2 0 0 1 0.5 Boden
+object 233 22 block.grass 39 4 0 0 1 0.5 Boden
+object 234 22 block.stone 41 0 0 0 1 0.5 Boden
+object 235 22 block.stone 41 2 0 0 1 0.5 Boden
+object 236 22 block.grass 41 4 0 0 1 0.5 Boden
+object 237 22 block.stone 43 0 0 0 1 0.5 Boden
+object 238 22 block.stone 43 2 0 0 1 0.5 Boden
+object 239 22 block.grass 43 4 0 0 1 0.5 Boden
+object 240 22 block.stone 45 0 0 0 1 0.5 Boden
+object 241 22 block.stone 45 2 0 0 1 0.5 Boden
+object 242 22 block.grass 45 4 0 0 1 0.5 Boden
+object 243 22 block.stone 47 0 0 0 1 0.5 Boden
+object 244 22 block.stone 47 2 0 0 1 0.5 Boden
+object 245 22 block.grass 47 4 0 0 1 0.5 Boden
+object 246 22 block.stone 49 0 0 0 1 0.5 Boden
+object 247 22 block.stone 49 2 0 0 1 0.5 Boden
+object 248 22 block.grass 49 4 0 0 1 0.5 Boden
+object 249 22 block.stone 51 0 0 0 1 0.5 Boden
+object 250 22 block.stone 51 2 0 0 1 0.5 Boden
+object 251 22 block.grass 51 4 0 0 1 0.5 Boden
+object 252 22 block.stone 53 0 0 0 1 0.5 Boden
+object 253 22 block.stone 53 2 0 0 1 0.5 Boden
+object 254 22 block.grass 53 4 0 0 1 0.5 Boden
+object 255 22 block.stone 59 0 0 0 1 0.5 Boden
+object 256 22 block.grass 59 2 0 0 1 0.5 Boden
+object 257 22 block.stone 61 0 0 0 1 0.5 Boden
+object 258 22 block.grass 61 2 0 0 1 0.5 Boden
+object 259 22 block.stone 63 0 0 0 1 0.5 Boden
+object 260 22 block.grass 63 2 0 0 1 0.5 Boden
+object 261 22 block.stone 65 0 0 0 1 0.5 Boden
+object 262 22 block.grass 65 2 0 0 1 0.5 Boden
+object 263 22 block.stone 67 0 0 0 1 0.5 Boden
+object 264 22 block.grass 67 2 0 0 1 0.5 Boden
+object 265 22 block.stone 69 0 0 0 1 0.5 Boden
+object 266 22 block.grass 69 2 0 0 1 0.5 Boden
+object 267 22 block.stone 71 0 0 0 1 0.5 Boden
+object 268 22 block.grass 71 2 0 0 1 0.5 Boden
+object 269 22 block.stone 73 0 0 0 1 0.5 Boden
+object 270 22 block.stone 73 2 0 0 1 0.5 Boden
+object 271 22 block.stone 73 4 0 0 1 0.5 Boden
+object 272 22 block.stone 73 6 0 0 1 0.5 Boden
+object 273 22 block.stone 73 8 0 0 1 0.5 Boden
+object 274 22 block.grass 73 10 0 0 1 0.5 Boden
+object 275 22 block.stone 75 0 0 0 1 0.5 Boden
+object 276 22 block.stone 75 2 0 0 1 0.5 Boden
+object 277 22 block.stone 75 4 0 0 1 0.5 Boden
+object 278 22 block.stone 75 6 0 0 1 0.5 Boden
+object 279 22 block.stone 75 8 0 0 1 0.5 Boden
+object 280 22 block.grass 75 10 0 0 1 0.5 Boden
+object 281 22 block.stone 77 0 0 0 1 0.5 Boden
+object 282 22 block.stone 77 2 0 0 1 0.5 Boden
+object 283 22 block.stone 77 4 0 0 1 0.5 Boden
+object 284 22 block.stone 77 6 0 0 1 0.5 Boden
+object 285 22 block.stone 77 8 0 0 1 0.5 Boden
+object 286 22 block.grass 77 10 0 0 1 0.5 Boden
+object 287 22 block.stone 79 0 0 0 1 0.5 Boden
+object 288 22 block.stone 79 2 0 0 1 0.5 Boden
+object 289 22 block.stone 79 4 0 0 1 0.5 Boden
+object 290 22 block.stone 79 6 0 0 1 0.5 Boden
+object 291 22 block.stone 79 8 0 0 1 0.5 Boden
+object 292 22 block.grass 79 10 0 0 1 0.5 Boden
+object 293 22 block.stone 81 0 0 0 1 0.5 Boden
+object 294 22 block.stone 81 2 0 0 1 0.5 Boden
+object 295 22 block.stone 81 4 0 0 1 0.5 Boden
+object 296 22 block.stone 81 6 0 0 1 0.5 Boden
+object 297 22 block.stone 81 8 0 0 1 0.5 Boden
+object 298 22 block.stone 81 10 0 0 1 0.5 Boden
+object 299 22 block.grass 81 12 0 0 1 0.5 Boden
+object 300 22 block.stone 83 0 0 0 1 0.5 Boden
+object 301 22 block.stone 83 2 0 0 1 0.5 Boden
+object 302 22 block.stone 83 4 0 0 1 0.5 Boden
+object 303 22 block.stone 83 6 0 0 1 0.5 Boden
+object 304 22 block.stone 83 8 0 0 1 0.5 Boden
+object 305 22 block.stone 83 10 0 0 1 0.5 Boden
+object 306 22 block.grass 83 12 0 0 1 0.5 Boden
+object 307 22 block.stone 85 0 0 0 1 0.5 Boden
+object 308 22 block.stone 85 2 0 0 1 0.5 Boden
+object 309 22 block.stone 85 4 0 0 1 0.5 Boden
+object 310 22 block.stone 85 6 0 0 1 0.5 Boden
+object 311 22 block.stone 85 8 0 0 1 0.5 Boden
+object 312 22 block.stone 85 10 0 0 1 0.5 Boden
+object 313 22 block.grass 85 12 0 0 1 0.5 Boden
+object 314 22 block.stone 87 0 0 0 1 0.5 Boden
+object 315 22 block.stone 87 2 0 0 1 0.5 Boden
+object 316 22 block.stone 87 4 0 0 1 0.5 Boden
+object 317 22 block.stone 87 6 0 0 1 0.5 Boden
+object 318 22 block.stone 87 8 0 0 1 0.5 Boden
+object 319 22 block.stone 87 10 0 0 1 0.5 Boden
+object 320 22 block.grass 87 12 0 0 1 0.5 Boden
+object 321 22 block.stone 89 0 0 0 1 0.5 Boden
+object 322 22 block.stone 89 2 0 0 1 0.5 Boden
+object 323 22 block.stone 89 4 0 0 1 0.5 Boden
+object 324 22 block.stone 89 6 0 0 1 0.5 Boden
+object 325 22 block.stone 89 8 0 0 1 0.5 Boden
+object 326 22 block.stone 89 10 0 0 1 0.5 Boden
+object 327 22 block.stone 89 12 0 0 1 0.5 Boden
+object 328 22 block.grass 89 14 0 0 1 0.5 Boden
+object 329 22 block.stone 91 0 0 0 1 0.5 Boden
+object 330 22 block.stone 91 2 0 0 1 0.5 Boden
+object 331 22 block.stone 91 4 0 0 1 0.5 Boden
+object 332 22 block.stone 91 6 0 0 1 0.5 Boden
+object 333 22 block.stone 91 8 0 0 1 0.5 Boden
+object 334 22 block.stone 91 10 0 0 1 0.5 Boden
+object 335 22 block.stone 91 12 0 0 1 0.5 Boden
+object 336 22 block.grass 91 14 0 0 1 0.5 Boden
+object 337 22 block.stone 93 0 0 0 1 0.5 Boden
+object 338 22 block.stone 93 2 0 0 1 0.5 Boden
+object 339 22 block.stone 93 4 0 0 1 0.5 Boden
+object 340 22 block.stone 93 6 0 0 1 0.5 Boden
+object 341 22 block.stone 93 8 0 0 1 0.5 Boden
+object 342 22 block.stone 93 10 0 0 1 0.5 Boden
+object 343 22 block.stone 93 12 0 0 1 0.5 Boden
+object 344 22 block.grass 93 14 0 0 1 0.5 Boden
+object 345 22 block.stone 95 0 0 0 1 0.5 Boden
+object 346 22 block.stone 95 2 0 0 1 0.5 Boden
+object 347 22 block.stone 95 4 0 0 1 0.5 Boden
+object 348 22 block.stone 95 6 0 0 1 0.5 Boden
+object 349 22 block.stone 95 8 0 0 1 0.5 Boden
+object 350 22 block.stone 95 10 0 0 1 0.5 Boden
+object 351 22 block.stone 95 12 0 0 1 0.5 Boden
+object 352 22 block.grass 95 14 0 0 1 0.5 Boden
+object 353 22 block.stone -9 6 0 0 1 0.5 Plattform
+object 354 22 block.stone -7 6 0 0 1 0.5 Plattform
+object 355 22 block.stone -1 6 0 0 1 0.5 Plattform
+object 356 22 block.stone 1 6 0 0 1 0.5 Plattform
+object 357 0 group 0 0 0 0 1 0.5 Deko
+object 358 357 shape.box -69 4 0 0 1 0.5 Deko
+object 359 357 shape.box -66.5 4 0 0 1 0.5 Deko
+object 360 357 shape.box -64 4 0 0 1 0.5 Deko
+object 361 357 shape.box -60.5 4 0 0 1 0.5 Deko
+object 362 357 shape.box -57.3 4 0 0 1 0.5 Deko
+object 363 357 shape.box -51 4 0 0 1 0.5 Deko
+object 364 357 shape.box -41 4 0 0 1 0.5 Deko
+object 365 357 shape.box -39 6 0 0 1 0.5 Deko
+object 366 357 shape.box -36 8 0 0 1 0.5 Deko
+object 367 357 shape.box -28 8 0 0 1 0.5 Deko
+object 368 357 shape.box -20.5 8 0 0 1 0.5 Deko
+object 369 357 shape.box -17 8 0 0 1 0.5 Deko
+object 370 357 shape.box -14.8 8 0 0 1 0.5 Deko
+object 371 357 shape.box -13.5 8 0 0 1 0.5 Deko
+object 372 357 shape.box 5.5 6 0 0 1 0.5 Deko
+object 373 357 shape.box 8.5 6 0 0 1 0.5 Deko
+object 374 357 shape.box 13 6 0 0 1 0.5 Deko
+object 375 357 shape.box 15.5 6 0 0 1 0.5 Deko
+object 376 357 shape.box 17.3 6 0 0 1 0.5 Deko
+object 377 357 shape.box 21.5 10 0 0 1 0.5 Deko
+object 378 357 shape.box 27.5 10 0 0 1 0.5 Deko
+object 379 357 shape.box 40.5 6 0 0 1 0.5 Deko
+object 380 357 shape.box 42.3 6 0 0 1 0.5 Deko
+object 381 357 shape.box 49 6 0 0 1 0.5 Deko
+object 382 357 shape.box 52.5 6 0 0 1 0.5 Deko
+object 383 357 shape.box 59.5 4 0 0 1 0.5 Deko
+object 384 357 shape.box 61.5 4 0 0 1 0.5 Deko
+object 385 357 shape.box 65.5 4 0 0 1 0.5 Deko
+object 386 357 shape.box 70 4 0 0 1 0.5 Deko
+object 387 357 shape.box -94.5 16 0 0 1 0.5 Deko
+object 388 357 shape.box -91 16 0 0 1 0.5 Deko
+object 389 357 shape.box -86 14 0 0 1 0.5 Deko
+object 390 357 shape.box -82.5 14 0 0 1 0.5 Deko
+object 391 357 shape.box -78.8 12 0 0 1 0.5 Deko
+object 392 357 shape.box -76 12 0 0 1 0.5 Deko
+object 393 357 shape.box -73 12 0 0 1 0.5 Deko
+object 394 357 shape.box 73 12 0 0 1 0.5 Deko
+object 395 357 shape.box 76 12 0 0 1 0.5 Deko
+object 396 357 shape.box 78.8 12 0 0 1 0.5 Deko
+object 397 357 shape.box 82.5 14 0 0 1 0.5 Deko
+object 398 357 shape.box 86 14 0 0 1 0.5 Deko
+object 399 357 shape.box 91 16 0 0 1 0.5 Deko
+object 400 357 shape.box 94.5 16 0 0 1 0.5 Deko
+object 401 357 shape.box -73 7 0 0 1 0.5 Deko
+object 402 357 shape.box -75.2 8.5 0 0 1 0.5 Deko
+object 403 357 shape.box 73 7 0 0 1 0.5 Deko
+object 404 357 shape.box 75.2 8.5 0 0 1 0.5 Deko
 box 3 4 6 4
-box 206 3.75 7 1
-box 207 2.25 1.25 1
-box 208 2.25 3 1
-box 209 4.25 1.875 1
-box 210 1.75 1.125 1
-box 211 2.25 1.25 1
-box 212 3.75 7 1
-box 213 1.75 1.125 1
-box 214 3.25 1.875 1
-box 215 4.25 7.75 1
-box 216 2.25 1.5 1
-box 217 6.25 6.75 1
-box 218 1.75 1.25 1
-box 219 4.25 7.75 1
-box 220 4.25 7.75 1
-box 221 6.25 6.75 1
-box 222 1.75 1.25 1
-box 223 2.25 1.5 1
-box 224 2.75 1.625 1
-box 225 2.25 5.75 1
-box 226 1.5 3.5 1
-box 227 2.25 5.75 1
-box 228 1.75 1.125 1
-box 229 1.5 3.5 1
-box 230 2.75 1.625 1
-box 231 3 2.75 1
-box 232 2.25 1.25 1
-box 233 3 2.75 1
-box 234 3.25 1.875 1
+box 358 3.75 7 1
+box 359 2.25 1.25 1
+box 360 2.25 3 1
+box 361 4.25 1.875 1
+box 362 1.75 1.125 1
+box 363 2.25 1.25 1
+box 364 3.75 7 1
+box 365 1.75 1.125 1
+box 366 3.25 1.875 1
+box 367 4.25 7.75 1
+box 368 2.25 1.5 1
+box 369 6.25 6.75 1
+box 370 1.75 1.25 1
+box 371 4.25 7.75 1
+box 372 4.25 7.75 1
+box 373 6.25 6.75 1
+box 374 1.75 1.25 1
+box 375 2.25 1.5 1
+box 376 2.75 1.625 1
+box 377 2.25 5.75 1
+box 378 1.5 3.5 1
+box 379 2.25 5.75 1
+box 380 1.75 1.125 1
+box 381 1.5 3.5 1
+box 382 2.75 1.625 1
+box 383 3 2.75 1
+box 384 2.25 1.25 1
+box 385 3 2.75 1
+box 386 3.25 1.875 1
+box 387 3.75 7 1
+box 388 4.25 7.75 1
+box 389 6.25 6.75 1
+box 390 4.25 7.75 1
+box 391 2.25 1.5 1
+box 392 3.25 1.875 1
+box 393 1.75 1.125 1
+box 394 1.75 1.125 1
+box 395 3.25 1.875 1
+box 396 2.25 1.5 1
+box 397 4.25 7.75 1
+box 398 6.25 6.75 1
+box 399 4.25 7.75 1
+box 400 3.75 7 1
+box 401 2 5 1
+box 402 2 3.5 1
+box 403 2 5 1
+box 404 2 3.5 1
 fixed 16
 fixed 17
 fixed 18
 ghost 19
 ghost 20
 ghost 21
-ghost 206
-ghost 207
-ghost 208
-ghost 209
-ghost 210
-ghost 211
-ghost 212
-ghost 213
-ghost 214
-ghost 215
-ghost 216
-ghost 217
-ghost 218
-ghost 219
-ghost 220
-ghost 221
-ghost 222
-ghost 223
-ghost 224
-ghost 225
-ghost 226
-ghost 227
-ghost 228
-ghost 229
-ghost 230
-ghost 231
-ghost 232
-ghost 233
-ghost 234
+ghost 358
+ghost 359
+ghost 360
+ghost 361
+ghost 362
+ghost 363
+ghost 364
+ghost 365
+ghost 366
+ghost 367
+ghost 368
+ghost 369
+ghost 370
+ghost 371
+ghost 372
+ghost 373
+ghost 374
+ghost 375
+ghost 376
+ghost 377
+ghost 378
+ghost 379
+ghost 380
+ghost 381
+ghost 382
+ghost 383
+ghost 384
+ghost 385
+ghost 386
+ghost 387
+ghost 388
+ghost 389
+ghost 390
+ghost 391
+ghost 392
+ghost 393
+ghost 394
+ghost 395
+ghost 396
+ghost 397
+ghost 398
+ghost 399
+ghost 400
+ghost 401
+ghost 402
+ghost 403
+ghost 404
 picture 23 fels_2.png
-picture 24 wiese.png
-picture 25 fels_2.png
-picture 26 wiese.png
-picture 27 fels.png
-picture 28 wiese.png
-picture 29 fels_2.png
-picture 30 wiese.png
+picture 24 erde_2.png
+picture 25 erde_2.png
+picture 26 erde_2.png
+picture 27 erde_2.png
+picture 28 erde_2.png
+picture 29 erde_2.png
+picture 30 wiese_2.png
 picture 31 fels_3.png
-picture 32 wiese_2.png
-picture 33 fels.png
-picture 34 wiese_2.png
-picture 35 fels.png
-picture 36 wiese_2.png
-picture 37 fels_3.png
-picture 38 wiese_rechts.png
-picture 39 fels_3.png
-picture 40 wiese_links.png
-picture 41 fels_3.png
-picture 42 wiese.png
-picture 43 fels_2.png
-picture 44 wiese.png
-picture 45 fels_3.png
+picture 32 erde_3.png
+picture 33 erde_3.png
+picture 34 erde_3.png
+picture 35 erde_3.png
+picture 36 erde_3.png
+picture 37 erde_3.png
+picture 38 wiese.png
+picture 39 fels.png
+picture 40 erde.png
+picture 41 erde.png
+picture 42 erde.png
+picture 43 erde.png
+picture 44 erde.png
+picture 45 erde.png
 picture 46 wiese.png
 picture 47 fels.png
-picture 48 wiese_2.png
-picture 49 fels_2.png
-picture 50 wiese_2.png
-picture 51 fels_2.png
-picture 52 erde_2.png
-picture 53 wiese_links.png
-picture 54 fels.png
-picture 55 erde.png
-picture 56 erde.png
-picture 57 wiese_links.png
-picture 58 fels_2.png
-picture 59 erde_2.png
-picture 60 erde_2.png
+picture 48 erde.png
+picture 49 erde.png
+picture 50 erde.png
+picture 51 erde.png
+picture 52 erde.png
+picture 53 erde.png
+picture 54 wiese_rechts.png
+picture 55 fels_3.png
+picture 56 erde_3.png
+picture 57 erde_3.png
+picture 58 erde_3.png
+picture 59 erde_3.png
+picture 60 erde_3.png
 picture 61 wiese_2.png
-picture 62 fels_3.png
-picture 63 erde_3.png
-picture 64 erde_3.png
-picture 65 wiese.png
-picture 66 fels.png
+picture 62 fels.png
+picture 63 erde.png
+picture 64 erde.png
+picture 65 erde.png
+picture 66 erde.png
 picture 67 erde.png
-picture 68 erde.png
-picture 69 wiese.png
-picture 70 fels.png
-picture 71 erde.png
-picture 72 erde.png
-picture 73 wiese.png
-picture 74 fels_3.png
-picture 75 erde_3.png
-picture 76 erde_3.png
-picture 77 wald_rechts.png
-picture 78 fels_3.png
+picture 68 wiese_2.png
+picture 69 fels_2.png
+picture 70 erde_2.png
+picture 71 erde_2.png
+picture 72 erde_2.png
+picture 73 erde_2.png
+picture 74 erde_2.png
+picture 75 wiese.png
+picture 76 fels_3.png
+picture 77 erde_3.png
+picture 78 erde_3.png
 picture 79 erde_3.png
 picture 80 erde_3.png
-picture 81 wald_links.png
-picture 82 fels_3.png
-picture 83 erde_3.png
+picture 81 erde_3.png
+picture 82 wiese_rechts.png
+picture 83 fels_3.png
 picture 84 erde_3.png
-picture 85 wald_2.png
-picture 86 fels_2.png
-picture 87 erde_2.png
-picture 88 erde_2.png
-picture 89 wald_2.png
-picture 90 fels_3.png
-picture 91 erde_3.png
-picture 92 erde_3.png
-picture 93 wald_2.png
-picture 94 fels.png
-picture 95 erde.png
-picture 96 erde.png
-picture 97 wald_rechts.png
-picture 98 fels.png
-picture 99 erde.png
-picture 100 wald_links.png
-picture 101 fels_2.png
-picture 102 erde_2.png
-picture 103 wald_2.png
-picture 104 fels_3.png
-picture 105 erde_3.png
-picture 106 wald_2.png
-picture 107 fels_3.png
-picture 108 erde_3.png
-picture 109 wald_2.png
-picture 110 fels_2.png
-picture 111 erde_2.png
-picture 112 wald_2.png
-picture 113 fels_3.png
-picture 114 erde_3.png
-picture 115 wald_2.png
-picture 116 fels.png
-picture 117 erde.png
-picture 118 wald.png
-picture 119 fels_2.png
-picture 120 erde_2.png
-picture 121 wald.png
-picture 122 mauerwerk.png
-picture 123 mauerwerk_2.png
-picture 124 mauerwerk.png
-picture 125 mauerwerk_2.png
-picture 126 ruine_links.png
-picture 127 mauerwerk.png
-picture 128 mauerwerk_2.png
-picture 129 mauerwerk.png
-picture 130 mauerwerk_2.png
-picture 131 ruine.png
-picture 132 mauerwerk.png
-picture 133 mauerwerk_2.png
-picture 134 mauerwerk.png
-picture 135 mauerwerk_2.png
-picture 136 ruine.png
-picture 137 mauerwerk_2.png
-picture 138 mauerwerk.png
-picture 139 mauerwerk_2.png
-picture 140 mauerwerk.png
-picture 141 ruine_2.png
-picture 142 mauerwerk_2.png
-picture 143 mauerwerk.png
-picture 144 mauerwerk_2.png
-picture 145 mauerwerk.png
-picture 146 ruine_rechts.png
-picture 147 mauerwerk.png
-picture 148 mauerwerk_2.png
-picture 149 ruine_links.png
-picture 150 mauerwerk.png
-picture 151 mauerwerk_2.png
-picture 152 ruine.png
-picture 153 mauerwerk.png
-picture 154 mauerwerk_2.png
-picture 155 ruine.png
-picture 156 mauerwerk.png
-picture 157 mauerwerk_2.png
-picture 158 ruine.png
-picture 159 mauerwerk_2.png
-picture 160 mauerwerk.png
-picture 161 ruine_2.png
-picture 162 mauerwerk_2.png
-picture 163 mauerwerk.png
-picture 164 ruine_2.png
-picture 165 fels_2.png
-picture 166 erde_2.png
-picture 167 wiese_2.png
-picture 168 fels.png
-picture 169 erde.png
-picture 170 wiese_rechts.png
-picture 171 fels.png
-picture 172 wiese_links.png
-picture 173 fels.png
-picture 174 wiese_2.png
-picture 175 fels_3.png
-picture 176 wiese_2.png
-picture 177 fels.png
-picture 178 wiese_2.png
-picture 179 fels_2.png
-picture 180 wiese.png
-picture 181 fels_3.png
-picture 182 wiese.png
-picture 183 fels_3.png
-picture 184 wiese.png
-picture 185 mauer.png
-picture 186 mauer.png
-picture 187 mauer.png
-picture 188 mauer.png
-picture 189 mauer.png
-picture 190 mauer.png
-picture 191 mauer.png
-picture 192 mauer.png
-picture 193 mauer.png
-picture 194 mauer.png
-picture 195 mauer.png
-picture 196 mauer.png
-picture 197 mauer.png
-picture 198 mauer.png
-picture 199 mauer.png
-picture 200 mauer.png
-picture 201 schwebestein.png
-picture 202 schwebestein.png
-picture 203 schwebestein.png
-picture 204 schwebestein.png
-picture 206 birke.png
-picture 207 blumen.png
-picture 208 wegweiser.png
-picture 209 zaun.png
-picture 210 grasbuschel.png
-picture 211 blumen.png
-picture 212 birke.png
-picture 213 grasbuschel.png
-picture 214 busch.png
-picture 215 kiefer.png
-picture 216 farn.png
-picture 217 eiche.png
-picture 218 pilze.png
-picture 219 kiefer.png
-picture 220 kiefer.png
-picture 221 eiche.png
-picture 222 pilze.png
-picture 223 farn.png
-picture 224 felsbrocken.png
-picture 225 saeule.png
-picture 226 laterne.png
-picture 227 saeule.png
-picture 228 grasbuschel.png
-picture 229 laterne.png
-picture 230 felsbrocken.png
-picture 231 kristalle.png
-picture 232 blumen.png
-picture 233 kristalle.png
-picture 234 busch.png
+picture 85 erde_3.png
+picture 86 erde_3.png
+picture 87 erde_3.png
+picture 88 wiese_2.png
+picture 89 fels_2.png
+picture 90 erde_2.png
+picture 91 erde_2.png
+picture 92 erde_2.png
+picture 93 erde_2.png
+picture 94 wiese_2.png
+picture 95 fels_3.png
+picture 96 erde_3.png
+picture 97 erde_3.png
+picture 98 erde_3.png
+picture 99 erde_3.png
+picture 100 wiese_2.png
+picture 101 fels.png
+picture 102 erde.png
+picture 103 erde.png
+picture 104 erde.png
+picture 105 erde.png
+picture 106 wiese_rechts.png
+picture 107 fels_2.png
+picture 108 wiese.png
+picture 109 fels_2.png
+picture 110 wiese.png
+picture 111 fels.png
+picture 112 wiese.png
+picture 113 fels_2.png
+picture 114 wiese.png
+picture 115 fels_3.png
+picture 116 wiese_2.png
+picture 117 fels.png
+picture 118 wiese_2.png
+picture 119 fels.png
+picture 120 wiese_2.png
+picture 121 fels_3.png
+picture 122 wiese_rechts.png
+picture 123 fels_3.png
+picture 124 wiese_links.png
+picture 125 fels_3.png
+picture 126 wiese.png
+picture 127 fels_2.png
+picture 128 wiese.png
+picture 129 fels_3.png
+picture 130 wiese.png
+picture 131 fels.png
+picture 132 wiese_2.png
+picture 133 fels_2.png
+picture 134 wiese_2.png
+picture 135 fels_2.png
+picture 136 erde_2.png
+picture 137 wiese_links.png
+picture 138 fels.png
+picture 139 erde.png
+picture 140 erde.png
+picture 141 wiese_links.png
+picture 142 fels_2.png
+picture 143 erde_2.png
+picture 144 erde_2.png
+picture 145 wiese_2.png
+picture 146 fels_3.png
+picture 147 erde_3.png
+picture 148 erde_3.png
+picture 149 wiese.png
+picture 150 fels.png
+picture 151 erde.png
+picture 152 erde.png
+picture 153 wiese.png
+picture 154 fels.png
+picture 155 erde.png
+picture 156 erde.png
+picture 157 wiese.png
+picture 158 fels_3.png
+picture 159 erde_3.png
+picture 160 erde_3.png
+picture 161 wald_rechts.png
+picture 162 fels_3.png
+picture 163 erde_3.png
+picture 164 erde_3.png
+picture 165 wald_links.png
+picture 166 fels_3.png
+picture 167 erde_3.png
+picture 168 erde_3.png
+picture 169 wald_2.png
+picture 170 fels_2.png
+picture 171 erde_2.png
+picture 172 erde_2.png
+picture 173 wald_2.png
+picture 174 fels_3.png
+picture 175 erde_3.png
+picture 176 erde_3.png
+picture 177 wald_2.png
+picture 178 fels.png
+picture 179 erde.png
+picture 180 erde.png
+picture 181 wald_rechts.png
+picture 182 fels.png
+picture 183 erde.png
+picture 184 wald_links.png
+picture 185 fels_2.png
+picture 186 erde_2.png
+picture 187 wald_2.png
+picture 188 fels_3.png
+picture 189 erde_3.png
+picture 190 wald_2.png
+picture 191 fels_3.png
+picture 192 erde_3.png
+picture 193 wald_2.png
+picture 194 fels_2.png
+picture 195 erde_2.png
+picture 196 wald_2.png
+picture 197 fels_3.png
+picture 198 erde_3.png
+picture 199 wald_2.png
+picture 200 fels.png
+picture 201 erde.png
+picture 202 wald.png
+picture 203 fels_2.png
+picture 204 erde_2.png
+picture 205 wald.png
+picture 206 mauerwerk.png
+picture 207 mauerwerk_2.png
+picture 208 mauerwerk.png
+picture 209 mauerwerk_2.png
+picture 210 ruine_links.png
+picture 211 mauerwerk.png
+picture 212 mauerwerk_2.png
+picture 213 mauerwerk.png
+picture 214 mauerwerk_2.png
+picture 215 ruine.png
+picture 216 mauerwerk.png
+picture 217 mauerwerk_2.png
+picture 218 mauerwerk.png
+picture 219 mauerwerk_2.png
+picture 220 ruine.png
+picture 221 mauerwerk_2.png
+picture 222 mauerwerk.png
+picture 223 mauerwerk_2.png
+picture 224 mauerwerk.png
+picture 225 ruine_2.png
+picture 226 mauerwerk_2.png
+picture 227 mauerwerk.png
+picture 228 mauerwerk_2.png
+picture 229 mauerwerk.png
+picture 230 ruine_rechts.png
+picture 231 mauerwerk.png
+picture 232 mauerwerk_2.png
+picture 233 ruine_links.png
+picture 234 mauerwerk.png
+picture 235 mauerwerk_2.png
+picture 236 ruine.png
+picture 237 mauerwerk.png
+picture 238 mauerwerk_2.png
+picture 239 ruine.png
+picture 240 mauerwerk.png
+picture 241 mauerwerk_2.png
+picture 242 ruine.png
+picture 243 mauerwerk_2.png
+picture 244 mauerwerk.png
+picture 245 ruine_2.png
+picture 246 mauerwerk_2.png
+picture 247 mauerwerk.png
+picture 248 ruine_2.png
+picture 249 fels_2.png
+picture 250 erde_2.png
+picture 251 wiese_2.png
+picture 252 fels.png
+picture 253 erde.png
+picture 254 wiese_rechts.png
+picture 255 fels.png
+picture 256 wiese_links.png
+picture 257 fels.png
+picture 258 wiese_2.png
+picture 259 fels_3.png
+picture 260 wiese_2.png
+picture 261 fels.png
+picture 262 wiese_2.png
+picture 263 fels_2.png
+picture 264 wiese.png
+picture 265 fels_3.png
+picture 266 wiese.png
+picture 267 fels_3.png
+picture 268 wiese.png
+picture 269 fels_2.png
+picture 270 erde_2.png
+picture 271 erde_2.png
+picture 272 erde_2.png
+picture 273 erde_2.png
+picture 274 wiese_links.png
+picture 275 fels_3.png
+picture 276 erde_3.png
+picture 277 erde_3.png
+picture 278 erde_3.png
+picture 279 erde_3.png
+picture 280 wiese.png
+picture 281 fels.png
+picture 282 erde.png
+picture 283 erde.png
+picture 284 erde.png
+picture 285 erde.png
+picture 286 wiese_2.png
+picture 287 fels_2.png
+picture 288 erde_2.png
+picture 289 erde_2.png
+picture 290 erde_2.png
+picture 291 erde_2.png
+picture 292 wiese_2.png
+picture 293 fels_2.png
+picture 294 erde_2.png
+picture 295 erde_2.png
+picture 296 erde_2.png
+picture 297 erde_2.png
+picture 298 erde_2.png
+picture 299 wiese_links.png
+picture 300 fels.png
+picture 301 erde.png
+picture 302 erde.png
+picture 303 erde.png
+picture 304 erde.png
+picture 305 erde.png
+picture 306 wiese.png
+picture 307 fels_2.png
+picture 308 erde_2.png
+picture 309 erde_2.png
+picture 310 erde_2.png
+picture 311 erde_2.png
+picture 312 erde_2.png
+picture 313 wiese.png
+picture 314 fels_3.png
+picture 315 erde_3.png
+picture 316 erde_3.png
+picture 317 erde_3.png
+picture 318 erde_3.png
+picture 319 erde_3.png
+picture 320 wiese_2.png
+picture 321 fels.png
+picture 322 erde.png
+picture 323 erde.png
+picture 324 erde.png
+picture 325 erde.png
+picture 326 erde.png
+picture 327 erde.png
+picture 328 wiese_links.png
+picture 329 fels.png
+picture 330 erde.png
+picture 331 erde.png
+picture 332 erde.png
+picture 333 erde.png
+picture 334 erde.png
+picture 335 erde.png
+picture 336 wiese.png
+picture 337 fels_3.png
+picture 338 erde_3.png
+picture 339 erde_3.png
+picture 340 erde_3.png
+picture 341 erde_3.png
+picture 342 erde_3.png
+picture 343 erde_3.png
+picture 344 wiese.png
+picture 345 fels.png
+picture 346 erde.png
+picture 347 erde.png
+picture 348 erde.png
+picture 349 erde.png
+picture 350 erde.png
+picture 351 erde.png
+picture 352 wiese.png
+picture 353 schwebestein.png
+picture 354 schwebestein.png
+picture 355 schwebestein.png
+picture 356 schwebestein.png
+picture 358 birke.png
+picture 359 blumen.png
+picture 360 wegweiser.png
+picture 361 zaun.png
+picture 362 grasbuschel.png
+picture 363 blumen.png
+picture 364 birke.png
+picture 365 grasbuschel.png
+picture 366 busch.png
+picture 367 kiefer.png
+picture 368 farn.png
+picture 369 eiche.png
+picture 370 pilze.png
+picture 371 kiefer.png
+picture 372 kiefer.png
+picture 373 eiche.png
+picture 374 pilze.png
+picture 375 farn.png
+picture 376 felsbrocken.png
+picture 377 saeule.png
+picture 378 laterne.png
+picture 379 saeule.png
+picture 380 grasbuschel.png
+picture 381 laterne.png
+picture 382 felsbrocken.png
+picture 383 kristalle.png
+picture 384 blumen.png
+picture 385 kristalle.png
+picture 386 busch.png
+picture 387 birke.png
+picture 388 kiefer.png
+picture 389 eiche.png
+picture 390 kiefer.png
+picture 391 farn.png
+picture 392 busch.png
+picture 393 grasbuschel.png
+picture 394 grasbuschel.png
+picture 395 busch.png
+picture 396 farn.png
+picture 397 kiefer.png
+picture 398 eiche.png
+picture 399 kiefer.png
+picture 400 birke.png
+picture 401 ranken.png
+picture 402 ranken_kurz.png
+picture 403 ranken.png
+picture 404 ranken_kurz.png
 template 4 Schleimling
 template 5 Schleimling
 template 6 Schleimling

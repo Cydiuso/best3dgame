@@ -213,8 +213,18 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     for (float sx = left; sx < x_ + w_; sx += w)
         overlay_.pixelSprite(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, tint, 0);
     // Below it one plain colour down to the edge of the view (no sky under the backdrop): the average of its bottom
-    // row - stretching that row down would show its pixels as long vertical streaks
-    if (bottom < y_ + h_) overlay_.rect(x_, bottom, w_, y_ + h_ - bottom, bottomColor(s->u0, s->v1, s->width / frames, tint));
+    // row - stretching that row down would show its pixels as long vertical streaks. Its lowest kFade rows of pixels
+    // fade into that colour, so its pattern does not end in an edge
+    constexpr int kFade = 12;
+    const uint32_t fill = bottomColor(s->u0, s->v1, s->width / frames, tint);
+    if (fill == 0) return; // (a picture without a bottom row: nothing below it)
+    const float row = camera_.pixels;
+    for (int i = 0; i < kFade; ++i) {
+        const float top = bottom - (float)(kFade - i) * row;
+        if (top + row <= y_ || top >= y_ + h_) continue;
+        overlay_.rect(x_, top, w_, row, (fill & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * (float)(i + 1) / (kFade + 1)));
+    }
+    if (bottom < y_ + h_) overlay_.rect(x_, bottom, w_, y_ + h_ - bottom, fill);
 }
 
 uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) const {
@@ -255,6 +265,19 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
     float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
     if (mirror) std::swap(u0, u1);
     overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle);
+}
+
+bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX) {
+    minX = 1e9f;
+    maxX = -1e9f;
+    for (const SceneEntity& e : scene.entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Block || e.hidden) continue;
+        const BoxCollider box = sceneBlock(scene.placement(e, terrain));
+        minX = std::min(minX, box.minX);
+        maxX = std::max(maxX, box.maxX);
+    }
+    return minX < maxX;
 }
 
 void FlatView::level(const Scene& scene, const Terrain& terrain, float time) const {
