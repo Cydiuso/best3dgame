@@ -97,6 +97,10 @@ struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)
     Movement    movement = Movement::Free;
     uint8_t     figure = kNoFigure;  // kFigureChoice, kNoFigure or a fixed figure
+    // A map in 2D (game/FlatView.h): an image of the project the figure is drawn as instead of the built-in one of its
+    // figure - four frames side by side: standing, two steps of running, in the air (each looks to the right). Empty
+    // = the built-in figure
+    std::string picture;
     float       speed = 1.0f;        // factor on the walking speed (free movement)
     float       jump = 1.0f;         // factor on the jump height (free movement)
     float       stamina = 1.0f;      // factor on what sprinting, jumping and "Use stamina" cost; 0 = endless

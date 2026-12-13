@@ -789,6 +789,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
 //   character PATH, camera PATH       (character and camera of a match on this map: runes of these kinds)
 //   view 2d                           (a map in 2D, Scene::flat)
+//   backdrop FILE                     (a map in 2D: image behind the level, Scene::backdrop)
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
@@ -801,6 +802,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
 //   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
+//   picture ID FILE...                (a map in 2D: an image of the project it is drawn as, SceneEntity::picture)
 std::string Scene::text() const {
     std::ostringstream out;
     out << "scene 1\n";
@@ -818,6 +820,7 @@ std::string Scene::text() const {
     if (!character.empty()) out << "character " << character << "\n";
     if (!camera.empty()) out << "camera " << camera << "\n";
     if (flat) out << "view 2d\n";
+    if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -845,6 +848,8 @@ std::string Scene::text() const {
         if (e.color != 0) out << std::format("color {} {}\n", e.id, (int)e.color);
     for (const SceneEntity& e : entities)
         if (!e.model.empty()) out << std::format("model {} {}\n", e.id, e.model);
+    for (const SceneEntity& e : entities)
+        if (!e.picture.empty()) out << std::format("picture {} {}\n", e.id, e.picture);
     for (const SceneEntity& e : entities)
         if (!e.prefab.empty()) out << std::format("prefab {} {} {}\n", e.id, e.prefabStamp, e.prefab);
     return out.str();
@@ -1004,6 +1009,12 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->model);
+        } else if (key == "picture") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->picture);
+        } else if (key == "backdrop") {
+            std::getline(ls >> std::ws, s.backdrop);
         } else if (key == "prefab") { // prefab ID STAMP PATH: the object is an instance of this prefab of the project
             uint32_t id = 0, stamp = 0;
             ls >> id >> stamp;

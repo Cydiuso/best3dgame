@@ -239,13 +239,12 @@ level is a map of blocks (tiles of 2 m), enemies, pickups and crates in the plan
 game/FlatView (no world in 3D); figures move with the side view (rules/SideScroller: predicted, server-authoritative),
 crates with Jolt held in the plane. The editor edits it in the same 2D view (EditorFlat.cpp). Left open there:
 
-- **Own pictures for more than enemies**: the figures of the players, blocks, pickups and crates have only the
-  built-in looks (assets/pixel/looks.txt); a character template (or the character rune) and the objects of a map could
-  name a picture of the project as an enemy template does ("picture"). The editor cannot draw a pixel picture yet
-  (a .pix file is written by hand or a PNG imported).
-- **What has no picture in 2D** is left out of the game's picture: trees, models, shapes, structures, roads, live
-  objects, cones (the editor shows a frame where they are). The sky is fixed (by the time of day); a map cannot choose
-  its own background or more layers.
+- **Pictures**: every object of a map may name an image of the project (SceneEntity::picture, the editor's "Picture
+  in 2D"), a character one with four frames (CharacterStyle::picture), the map one backdrop (Scene::backdrop). Left:
+  the editor cannot draw a pixel picture (a .pix file is written by hand or a PNG imported); an object's picture has
+  one frame (no animation of its own); a backdrop is one layer (no several at different depths); the start in the
+  editor shows the built-in figure, not the picture of the character. What has no picture of its own (a tree, a model,
+  a shape ...) is still left out of the game (the editor frames it).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

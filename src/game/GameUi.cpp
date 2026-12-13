@@ -1783,15 +1783,18 @@ void Game::drawFlatMap(float dt) {
     flatCamera_.pixels = flatPixels(style.pixels, (float)viewHeight());
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
-    view.sky(clock_.hours());
+    view.sky(clock_.hours(), scene_->backdrop);
     view.level(*scene_, world_->terrain());
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
-        if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u))
-            view.pickup(scenePickups_[i].position, scenePickups_[i].kind, time);
+        if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
+            const SceneEntity* e = scene_->find(scenePickups_[i].entity);
+            view.pickup(scenePickups_[i].position, scenePickups_[i].kind, time, e ? e->picture : std::string());
+        }
     for (size_t i = 0; i < props_.size(); ++i) {
-        if (props_.kind(i) != LooseKind::Crate) continue; // (a cone has no picture in 2D)
+        const std::string& own = i < propPictures_.size() ? propPictures_[i] : std::string();
+        if (props_.kind(i) != LooseKind::Crate && !view.has(own)) continue; // (a cone has no look in 2D)
         const PropPose pose = props_.pose(i);
-        view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w)); // (it only turns about z)
+        view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w), own); // (it only turns about z)
     }
     for (const MatchView::Shown& m : match_.shown())
         if (m.alive()) view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, true, time);
@@ -1800,12 +1803,14 @@ void Game::drawFlatMap(float dt) {
         if (p.vehicle || p.health <= 0) continue;
         const Vec3& v = p.velocity;
         view.figure(p.feet, figureOf(p.figure, p.race), std::sin(p.yaw) >= 0 ? 1.0f : -1.0f,
-                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x));
+                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x), 0xFFFFFFFF,
+                    playStyles_.character(p.character).picture);
         view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     }
     if (!ownDead())
         view.figure(own.feet, figureOf(own.figure, player_.race()), facing,
-                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x));
+                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x), 0xFFFFFFFF,
+                    ownCharacter().picture);
 }
 
 void Game::drawHud(const Camera& camera) {

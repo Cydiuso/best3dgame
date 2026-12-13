@@ -105,6 +105,9 @@ private:
     bool       flatBox(const SceneEntity& e, float box[4]) const; // what its picture covers: min x, y, max x, y (m)
     uint32_t   flatPick(bool volumesOnly) const;           // the smallest object under the mouse (0 = none)
     void       ensureFlatSprites();  // the built-in looks and the images of the project in the atlas
+    std::vector<std::string> projectImages() const; // file names in the folder "images" of the project, sorted
+    // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
+    bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
     bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;
     float      flatMouseX_ = 0, flatMouseY_ = 0;
@@ -318,8 +321,9 @@ private:
     bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
-    // Dragging on the label of a number field changes its value (numberField); vectorRow: three of them in one row
-    int  vectorRow(const char* const labels[3], float* const values[3], float x, float y, float w, float h);
+    // Dragging on the label of a number field changes its value (numberField); vectorRow: count of them (3: x, y, z)
+    // in one row
+    int  vectorRow(const char* const labels[], float* const values[], float x, float y, float w, float h, int count = 3);
     std::string scrubKey_;           // field whose label is held (as editLabel_; empty = none)
     float       scrubX_ = 0, scrubStart_ = 0;
     bool        scrubMoved_ = false, scrubCursor_ = false; // dragged far enough; this frame: the mouse is on such a label

@@ -621,6 +621,7 @@ private:
     std::vector<PropMover>     propMovers_;
     std::vector<Vec3>          propShift_;
     std::vector<Quat>          propTurn_;
+    std::vector<std::string>   propPictures_; // per object: its picture on a map in 2D (SceneEntity::picture)
     float                      propTime_ = 0; // s not yet simulated
     std::vector<ScenePickup> scenePickups_; // pickups of the scene (number = bit in MatchState::pickupsTaken)
     std::optional<Scene>   scene_; // played scene (--scene) or map of the world from the server, otherwise empty

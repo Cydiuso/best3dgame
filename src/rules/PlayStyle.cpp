@@ -203,6 +203,7 @@ const char* cameraViewName(CameraView view) {
 
 void appendCharacterText(const CharacterStyle& style, std::string& out) {
     out += std::format("movement {}\nfigure {}\n", movementKey(style.movement), figureKey(style.figure));
+    if (!style.picture.empty()) out += std::format("picture {}\n", quoteText(style.picture));
     for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
@@ -273,6 +274,10 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
     }
     if (w[0] == "figure") {
         style.figure = figureFromKey(w[1]);
+        return true;
+    }
+    if (w[0] == "picture") {
+        style.picture = w[1];
         return true;
     }
     if (w[0] == "rule" && w.size() >= 3) { // (the rules of the movement named in the line "movement" before)

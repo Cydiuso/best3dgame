@@ -33,6 +33,12 @@ height: a block goes into the cell there, others onto the block below; the log l
 -50/4), the screenshot shows the 2D view of the editor with the selection framed; `--new flat` makes a new map in 2D;
 `play-mode editor; wait 20; play; wait 300` plays it in the editor. Check changes of hud.frag (pixelSprite: u from 6,
 texelFetch) with the Debug build.
+Own pictures: copy the project into a test folder, put .pix files into its folder "images" and name them - the line
+`picture FILE` in the rune "Character" (four frames of 8 x 16: standing, two steps, in the air), in the scene
+`picture ID FILE` for any object (block, crate, pickup, a model as a decoration) and `backdrop FILE`; the editor's
+steps `picture ID FILE|-` and `backdrop FILE|-` do the same. The server log says "Content for the clients: ... N
+images" (they travel with the content), the screenshot shows them instead of the built-in looks; in the editor the
+inspector of an object of a map in 2D has "Picture in 2D" and "Faces left" (no Z, no "On the ground", no size).
 Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
 (or --race; a driving character: `--figure car|kart-human|kart-elf|kart-orc|kart-mossling|kart-sprout`); with `--ui`
 it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms; W/Space confirm too, so `--hold w`

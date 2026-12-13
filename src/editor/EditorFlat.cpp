@@ -8,7 +8,9 @@
 #include <iterator>
 
 #include "core/Text.h"
+#include "editor/ui/EditorLayout.h"
 #include "net/Content.h"
+#include "renderer/image/ImageFile.h" // isImageFileName
 
 namespace {
 constexpr float kMinPixels = 1, kMaxPixels = 12; // pixels of the screen per pixel of a picture
@@ -37,6 +39,13 @@ bool Editor::flatBox(const SceneEntity& e, float box[4]) const {
         box[0] = p.position.x - halfWidth, box[1] = p.position.y;
         box[2] = p.position.x + halfWidth, box[3] = p.position.y + height;
     };
+    // An object with a picture of its own: the size of that picture (its bottom middle at the foot point)
+    if (const ScreenSprites::Sprite* s = e.picture.empty() ? nullptr : screenSprites_.find(e.picture);
+        s && def->kind != AssetKind::Block && def->kind != AssetKind::Volume && def->kind != AssetKind::Loose) {
+        const float frame = (float)(s->width / std::max(1, s->frames)) / FlatView::kPixelsPerMeter;
+        around(std::max(frame * 0.5f, 0.25f), std::max((float)s->height / FlatView::kPixelsPerMeter, 0.25f));
+        return true;
+    }
     switch (def->kind) {
     case AssetKind::Block: {
         const BoxCollider b = sceneBlock(p);
@@ -167,6 +176,50 @@ void Editor::updateFlatClicks() {
     flatMoved_ = false;
 }
 
+std::vector<std::string> Editor::projectImages() const {
+    std::vector<std::string> names;
+    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
+    std::error_code ec;
+    if (std::filesystem::is_directory(dir, ec))
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            const std::u8string u8 = entry.path().filename().u8string();
+            std::string name(u8.begin(), u8.end());
+            if (entry.is_regular_file(ec) && isImageFileName(name)) names.push_back(std::move(name));
+        }
+    std::ranges::sort(names);
+    return names;
+}
+
+bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w) {
+    if (!def) return false;
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    bool changed = false;
+    // Its picture: what it is drawn as instead of the built-in look (an enemy has the one of its template, a start and
+    // a volume are not seen in the game)
+    const AssetKind kind = def->kind;
+    if (kind != AssetKind::Enemy && kind != AssetKind::Spawn && kind != AssetKind::Volume && kind != AssetKind::Group &&
+        kind != AssetKind::RoadPoint) {
+        const std::vector<std::string> images = projectImages();
+        changed |= pickName(tr("Picture in 2D"), e.picture, images, tr("(built-in look)").c_str(), x, y, w,
+                            "flat picture", "images " + project_.name);
+        if (images.empty())
+            y += wrappedText(*overlay_, x, y, w,
+                             tr("Pictures are the images in the folder \"images\" of the project (PNG, or a pixel picture "
+                                ".pix as text)."),
+                             th().textDim, S * 0.9f) + gap;
+    }
+    // Which way it looks: to the right (yaw 90 degrees, as a start of a jump and run) or mirrored to the left
+    if (kind != AssetKind::Block && kind != AssetKind::Volume && kind != AssetKind::Group && kind != AssetKind::RoadPoint) {
+        const bool left = std::sin(e.yaw * kPi / 180.0f) < 0;
+        if (ui_->checkbox(tr("Faces left"), left, x, y, w, rowH, left ? tr("mirrored") : tr("to the right"))) {
+            e.yaw = left ? 90.0f : 270.0f;
+            changed = true;
+        }
+        y += rowH + gap;
+    }
+    return changed;
+}
+
 void Editor::ensureFlatSprites() {
     // The images of the project (an enemy may name one as its picture in 2D) and the built-in looks: looked at again
     // once a second, built anew if a file changed (or the screen page or a game used the atlas meanwhile)
@@ -202,7 +255,7 @@ void Editor::drawFlatScene() {
     const Terrain& terrain = world_->terrain();
     const float x0 = viewLeft(), y0 = viewTop(), x1 = viewRight(), y1 = viewBottom();
     const float t = (float)time_;
-    view.sky(scene_->hours);
+    view.sky(scene_->hours, shown.backdrop);
     // The grid of the blocks: a faint line every 2 m, the bottom of the abyss (y = 0) a little clearer
     if (flatCamera_.pixels >= 2.0f) {
         const float first = std::floor(view.planeX(x0) / kBlockSize) * kBlockSize;
@@ -230,10 +283,10 @@ void Editor::drawFlatScene() {
         const float facing = std::sin(p.yaw) >= 0 ? 1.0f : -1.0f;
         float box[4];
         switch (def->kind) {
-        case AssetKind::Pickup: view.pickup(p.position, def->sub, t); break;
+        case AssetKind::Pickup: view.pickup(p.position, def->sub, t, e.picture); break;
         case AssetKind::Enemy: view.enemy(p.position, enemyDef(e.templateName), facing, false, t); break;
         case AssetKind::Loose:
-            if ((LooseKind)def->sub == LooseKind::Crate) view.crate(p.position, 0.0f);
+            if ((LooseKind)def->sub == LooseKind::Crate || view.has(e.picture)) view.crate(p.position, 0.0f, e.picture);
             else if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xC0C0C080, 1);
             break;
         case AssetKind::Spawn: // (only the editor shows it: a pale figure looking where the start looks)
@@ -246,8 +299,8 @@ void Editor::drawFlatScene() {
         case AssetKind::Nexus:
         case AssetKind::Group:
         case AssetKind::RoadPoint: break;
-        default: // (no picture in 2D: a dim frame where it is)
-            if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xC0C0C080, 1);
+        default: // (no picture in 2D: a dim frame where it is; one with a picture the level drew)
+            if (!view.has(e.picture) && flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xC0C0C080, 1);
             break;
         }
     }

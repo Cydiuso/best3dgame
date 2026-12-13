@@ -969,9 +969,13 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     scenePickups_ = scene_->pickups(world_->terrain());
     gridBoxes_ = sceneBlocks_;
     props_.clear(); // loose objects: in a match the physics moves them, otherwise they stand in the fixed mesh
-    if (sceneMatch_)
-        props_.build(world_->terrain(), scene_->looseProps(world_->terrain()), sceneRoads_, sceneShapes_, sceneBlocks_,
-                     scene_->flat);
+    propPictures_.clear();
+    if (sceneMatch_) {
+        const std::vector<LooseSpot> loose = scene_->looseProps(world_->terrain());
+        props_.build(world_->terrain(), loose, sceneRoads_, sceneShapes_, sceneBlocks_, scene_->flat);
+        for (size_t i = 0; i < props_.size(); ++i) // (in the order of the spots, as the physics keeps them)
+            propPictures_.push_back(scene_->find(loose[i].entity) ? scene_->find(loose[i].entity)->picture : "");
+    }
     propShift_.assign(props_.size(), Vec3{});
     propTurn_.assign(props_.size(), Quat{});
     propTime_ = 0;

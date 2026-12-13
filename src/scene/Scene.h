@@ -138,6 +138,10 @@ struct SceneEntity {
     bool        live = false;
     bool        usable = false;
     std::string rune;
+    // A map in 2D (Scene::flat): the image of the project (folder "images", PNG or pixel picture .pix) it is drawn as
+    // instead of its built-in look (game/FlatView.h) - its bottom middle at the foot point, mirrored when it faces left
+    // (yaw). Empty = the built-in look; a kind without one (a model, a shape, a tree ...) shows only with a picture
+    std::string picture;
     // Only while a match runs (not in the file): the object or one above it is live (LiveObjects::load) – its
     // colliders and picture are then rebuilt as it moves, the fixed parts of the scene leave it out; hidden by the logic
     bool        moves = false;
@@ -239,6 +243,9 @@ public:
     // drawn of it - the flat ground at y = 0 under the level is only the bottom of the abyss), and the editor edits it
     // in a 2D view. Figures move with the side view (rules/SideScroller.h), loose objects only in the plane
     bool          flat = false;
+    // A map in 2D: an image of the project behind the level instead of the hills of the engine (file line "backdrop
+    // FILE"), repeated to the sides; it moves with a third of the camera (depth). Empty = the hills
+    std::string   backdrop;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

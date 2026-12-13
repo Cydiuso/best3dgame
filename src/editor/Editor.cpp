@@ -1318,6 +1318,22 @@ void Editor::runScript(int frame) {
             e->live |= !e->rune.empty();
             markChanged(false);
         }
+    } else if (cmd == "picture") { // picture ID FILE|- (a map in 2D: an image of the project it is drawn as)
+        uint32_t id = 0;
+        std::string file;
+        in >> id;
+        std::getline(in >> std::ws, file);
+        if (SceneEntity* e = scene_->find(id); e && !file.empty()) {
+            e->picture = file == "-" ? std::string() : file;
+            markChanged(false);
+        }
+    } else if (cmd == "backdrop") { // backdrop FILE|- (a map in 2D: the image behind the level)
+        std::string file;
+        std::getline(in >> std::ws, file);
+        if (!file.empty()) {
+            scene_->backdrop = file == "-" ? std::string() : file;
+            markChanged(false);
+        }
     } else if (cmd == "road") { // road ID WIDTH CLOSED (width of the surface in m, 1 = a closed loop)
         uint32_t id = 0;
         float width = 10;

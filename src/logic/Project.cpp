@@ -298,7 +298,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
         }
         // The values of the kind, otherwise a line of the rune's graph
         if (rune.kind == RuneKind::Character) {
-            for (const char* key : {"movement", "figure", "rule", "action", "speed", "jump", "stamina"})
+            for (const char* key : {"movement", "figure", "picture", "rule", "action", "speed", "jump", "stamina"})
                 if (w[0] == key) return parseCharacterLine(w, rune.character) || true;
         }
         if (rune.kind == RuneKind::Camera) {

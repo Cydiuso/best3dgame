@@ -22,10 +22,12 @@ struct MonsterDef;
 // Scale: a picture has kPixelsPerMeter pixels per m (a block of 2 m is 16 x 16); FlatCamera::pixels says how many pixels
 // of the screen one of them takes. Positions are rounded to whole pixels of the pictures, so nothing shimmers.
 //
-// What it draws of a scene: blocks (their tile), the crystal (model.nexus), pickups, enemies, crates - each with a
-// built-in look of the engine (assets/pixel/looks.txt, "look:NAME" in the sprite atlas) or, an enemy, the picture its
-// template names (MonsterStyle::picture). Behind them a sky after the time of day with two rows of hills.
-// Trees, models, shapes and structures have no picture in 2D (yet): they are left out.
+// What it draws of a scene: blocks (their tile), the crystal (model.nexus), pickups, enemies, crates, figures - each
+// with a built-in look of the engine (assets/pixel/looks.txt, "look:NAME" in the sprite atlas) or the image of the
+// project it names: an object of the map its SceneEntity::picture, an enemy the one of its template
+// (MonsterStyle::picture), a figure the one of its character (CharacterStyle::picture). Any other object of the map
+// (a model, a shape, a tree, a structure ...) shows only with a picture of its own. Behind them a sky after the time
+// of day with two rows of hills, or the backdrop of the scene (Scene::backdrop).
 struct FlatCamera {
     float x = 0, y = 0;  // m: the point of the play plane in the middle of the view
     float pixels = 4;    // pixels of the screen per pixel of a picture
@@ -49,18 +51,28 @@ public:
     // A picture into the rectangle x, y, w, h of the screen (pixels)
     FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w, float h);
 
-    // The sky by the time of day (hours 0..24) with two rows of hills behind the level (they move slower: depth)
-    void sky(float hours) const;
-    // The blocks and the crystal of the scene (what does not move)
+    // The sky by the time of day (hours 0..24) with two rows of hills behind the level (they move slower: depth) - or,
+    // backdrop names an image of the atlas, that image repeated to the sides
+    void sky(float hours, const std::string& backdrop = {}) const;
+    // What of the scene stands still: blocks, the crystal, and every other object with a picture of its own (not
+    // pickups, enemies, crates, starts and volumes: the caller draws those where they are now). Hidden ones are left out
     void level(const Scene& scene, const Terrain& terrain) const;
-    // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s)
-    void pickup(const Vec3& feet, uint8_t kind, float time) const;
-    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left; tint multiplies
-    void figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint = 0xFFFFFFFF) const;
-    // An enemy of this template: its picture or the slime of the engine in its body color; moving: it squeezes as it goes
-    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time) const;
-    // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z)
-    void crate(const Vec3& feet, float angle) const;
+    // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
+    bool has(const std::string& picture) const;
+    // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
+    // of the atlas instead of the built-in look (empty or missing: the look)
+    void pickup(const Vec3& feet, uint8_t kind, float time, const std::string& picture = {}) const;
+    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left; tint multiplies.
+    // picture: an image of four frames (Pose) instead of the built-in figure
+    void figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint = 0xFFFFFFFF,
+                const std::string& picture = {}) const;
+    // An enemy of this template: its picture or the slime of the engine in its body color; moving: it squeezes as it
+    // goes. tint multiplies (a hit flashes it)
+    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time,
+               uint32_t tint = 0xFFFFFFFF) const;
+    // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
+    // instead of the built-in crate (drawn 0.8 m wide, turned with it)
+    void crate(const Vec3& feet, float angle, const std::string& picture = {}) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
     // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels
@@ -73,6 +85,7 @@ public:
     float planeY(float sy) const;
 
 private:
+    void backdrop(const std::string& name) const; // (sky: the image of the scene behind the level)
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
                  float angle = 0) const;

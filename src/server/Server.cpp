@@ -394,20 +394,37 @@ void Server::buildContent() {
             pack.files.push_back({name, std::move(bytes)});
         }
     }
-    // The image files the screen rune draws (folder "images" of the project), the same way
+    // The image files the screen rune draws (folder "images" of the project), the same way - and, a map in 2D, the
+    // pictures it is drawn of (game/FlatView.h): its objects and backdrop, its enemies, the figures of the characters
     const std::filesystem::path imageDir = projectDirFor(store_.project()) / "images";
     size_t images = 0;
-    for (const std::string& name : screenImageNames(styles_.screen.graph)) {
+    std::vector<std::string> imageNames = screenImageNames(styles_.screen.graph);
+    const size_t drawnByScreen = imageNames.size();
+    if (scene_ && scene_->flat) {
+        auto add = [&](const std::string& name) {
+            if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
+        };
+        add(scene_->backdrop);
+        for (const SceneEntity& e : scene_->entities) add(e.picture);
+        for (const AssetTemplate& t : project_.templates)
+            if (t.base == "enemy") add(t.text("picture"));
+        for (const CharacterStyle& c : styles_.characters) add(c.picture);
+    }
+    for (size_t i = 0; i < imageNames.size(); ++i) {
+        const std::string& name = imageNames[i];
         if (!isImageFileName(name)) {
-            serverLog("ERROR: the screen rune draws \"{}\", which is not the name of an image file (.png, .jpg, .bmp)", name);
+            if (i < drawnByScreen)
+                serverLog("ERROR: the screen rune draws \"{}\", which is not the name of an image file (.png, .jpg, .bmp)", name);
+            else
+                serverLog("ERROR: the map in 2D names the picture \"{}\", which is not the name of an image file", name);
             continue;
         }
         std::ifstream in(imageDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (!in || bytes.empty()) {
-            serverLog("ERROR: image \"{}\" missing in {} - the screen rune draws nothing for it", name, pathToUtf8(imageDir));
+            serverLog("ERROR: image \"{}\" missing in {} - nothing is drawn for it", name, pathToUtf8(imageDir));
         } else if (bytes.size() > kMaxImageFileBytes || bytes.size() > room) {
-            serverLog("ERROR: image \"{}\" is too large at {:.1f} MB (at most {} MB) - the screen rune draws nothing for it",
+            serverLog("ERROR: image \"{}\" is too large at {:.1f} MB (at most {} MB) - nothing is drawn for it",
                       name, (double)bytes.size() / (1024.0 * 1024.0), kMaxImageFileBytes >> 20);
         } else {
             room -= bytes.size();

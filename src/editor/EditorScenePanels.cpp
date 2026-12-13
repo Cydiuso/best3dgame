@@ -266,10 +266,10 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
 
 // Three numbers in one row, each with a letter in front of its field (dragging on the letter changes the value).
 // Returns the index of the field that changed, -1 if none
-int Editor::vectorRow(const char* const labels[3], float* const values[3], float x, float y, float w, float h) {
-    const float gap = 6 * s(), fieldW = (w - 2 * gap) / 3;
+int Editor::vectorRow(const char* const labels[], float* const values[], float x, float y, float w, float h, int count) {
+    const float gap = 6 * s(), fieldW = (w - (float)(count - 1) * gap) / (float)count;
     int changed = -1;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < count; ++i)
         if (numberField(labels[i], *values[i], x + (float)i * (fieldW + gap), y, fieldW, h, 17)) changed = i;
     return changed;
 }
@@ -357,6 +357,10 @@ void Editor::drawInspector() {
             changed_ = true;
         }
         y += 40 * S + gap;
+        // A map in 2D: an image of the project behind the level instead of the hills
+        if (flatScene() && pickName(tr("Backdrop"), scene_->backdrop, projectImages(), tr("(hills)").c_str(), x, y, w,
+                                    "scene backdrop", "images " + project_.name))
+            changed_ = true;
         // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
         {
             const std::vector<std::string> runes = project_.runesOfKind(RuneKind::Logic);
@@ -479,44 +483,49 @@ void Editor::drawInspector() {
     const bool tree = def && def->kind == AssetKind::Tree;
     bool moved = false;
     {
-        // Position in one row: x and z relative to the parent, y = the height (above the ground or fixed, see below)
+        // Position in one row: x and z relative to the parent, y = the height (above the ground or fixed, see below);
+        // a map in 2D has only its plane (x and the height)
         static const char* const kAxes[3] = {"X", "Y", "Z"};
         float* const values[3] = {&e->position.x, &e->position.y, &e->position.z};
-        moved |= vectorRow(kAxes, values, x, y, w, rowH) >= 0;
+        moved |= vectorRow(kAxes, values, x, y, w, rowH, flatScene() ? 2 : 3) >= 0;
         y += rowH + gap;
     }
-    // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
-    // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
-    if (ui_->checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
-        const bool grounded = !e->grounded;
-        int count = scene_->setGrounded(*e, grounded, world_->terrain());
-        for (uint32_t id : alsoSelected_) // the other selected objects take it over
-            if (SceneEntity* other = scene_->find(id)) count += scene_->setGrounded(*other, grounded, world_->terrain());
-        if (!alsoSelected_.empty()) {
-            say(grounded ? trf("{} objects now follow the terrain", count) : trf("{} objects now keep a fixed height", count));
-        } else if (count > 1)
-            say(e->grounded ? trf("{} and the {} objects in it now follow the terrain", e->name, count - 1)
-                            : trf("{} and the {} objects in it now keep a fixed height", e->name, count - 1));
-        moved = true;
-    }
-    y += rowH + gap;
-    float yaw = std::fmod(std::fmod(e->yaw, 360.0f) + 360.0f, 360.0f);
-    if (ui_->slider(tr("Rotation"), yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
-        e->yaw = yaw;
-        moved = true;
-    }
-    y += 40 * S + gap;
-    // Size: number field without an upper limit, below it a slider for the usual range up to 3 (stands at the end for
-    // larger values and only changes them when dragged)
-    if (!enemy) { // the size of an enemy is determined by its template
-        if (numberField(tr("Size"), e->scale, x, y, w, rowH)) {
-            e->scale = std::max(e->scale, kMinScale);
+    if (flatScene()) { // (no ground to follow, no turn, no size in 2D: its picture and which way it looks instead)
+        moved |= flatObjectRows(*e, def, x, y, w);
+    } else {
+        // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
+        // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
+        if (ui_->checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
+            const bool grounded = !e->grounded;
+            int count = scene_->setGrounded(*e, grounded, world_->terrain());
+            for (uint32_t id : alsoSelected_) // the other selected objects take it over
+                if (SceneEntity* other = scene_->find(id)) count += scene_->setGrounded(*other, grounded, world_->terrain());
+            if (!alsoSelected_.empty()) {
+                say(grounded ? trf("{} objects now follow the terrain", count) : trf("{} objects now keep a fixed height", count));
+            } else if (count > 1)
+                say(e->grounded ? trf("{} and the {} objects in it now follow the terrain", e->name, count - 1)
+                                : trf("{} and the {} objects in it now keep a fixed height", e->name, count - 1));
             moved = true;
         }
-        y += rowH + 2 * S;
-        if (ui_->slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
-        y += 20 * S + gap;
-    }
+        y += rowH + gap;
+        float yaw = std::fmod(std::fmod(e->yaw, 360.0f) + 360.0f, 360.0f);
+        if (ui_->slider(tr("Rotation"), yaw, 0.0f, 360.0f, std::format("{:.0f}°", yaw), x, y, w, 40 * S, 5.0f)) {
+            e->yaw = yaw;
+            moved = true;
+        }
+        y += 40 * S + gap;
+        // Size: number field without an upper limit, below it a slider for the usual range up to 3 (stands at the end for
+        // larger values and only changes them when dragged)
+        if (!enemy) { // the size of an enemy is determined by its template
+            if (numberField(tr("Size"), e->scale, x, y, w, rowH)) {
+                e->scale = std::max(e->scale, kMinScale);
+                moved = true;
+            }
+            y += rowH + 2 * S;
+            if (ui_->slider("", e->scale, 0.1f, 3.0f, "", x, y, w, 20 * S, 0.05f)) moved = true;
+            y += 20 * S + gap;
+        }
+    } // (not a map in 2D)
     const bool shape = def && def->kind == AssetKind::Shape;
     const ShapeKind shapeKind = shape ? (ShapeKind)def->sub : ShapeKind::Box;
     if (e->hasSize()) {
