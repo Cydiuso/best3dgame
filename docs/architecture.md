@@ -244,7 +244,12 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
                likewise the second example "Sprunglauf" (assets/projects/sprunglauf: jump and run in side view –
                its runes "Character" and "SideCamera", rules/PlayStyle.h; they go to the clients as ContentPack::rules) and
-               "Pixelsprung" (assets/projects/pixelsprung: a jump and run in 2D - its map is a map in 2D, Scene::flat).
+               "Pixelsprung" (assets/projects/pixelsprung: a jump and run in 2D - its map is a map in 2D, Scene::flat;
+               its folder "images" holds the PNGs tools/pixel_art.py paints: tiles in variants, decorations, three
+               backdrops). A built-in example brings its image files as Project::images (CMakeLists.txt embeds every
+               file of that folder, pixelsprung-images.inc); projectImage/projectImageNames read those or the folder
+               "images" of a project on disk - the server's content, the title screen and the editor use them, and
+               Project::save writes them into a project made from the example (a file already there stays).
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;
@@ -518,7 +523,8 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                (Server::givePower/takePower, each with its own time: Client::powerUntil)
 --- game only ---
 src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after the time of day with clouds and two rows
-               of hills, the blocks as tiles, the depth below y = 0, pickups, crates (pose from PropPhysics, turned about
+               of hills (or up to three backdrops of the scene, Scene::backdrops, far to near: depth 0.15..0.55 of the
+               camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0, pickups, crates (pose from PropPhysics, turned about
                z), enemies (the slime of the engine in the body color of the template or its "picture"), figures in four
                poses (standing, two steps, in the air: FlatView::pose from the motion) with names; all of it pixel
                pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C #RRGGBB", "row ..."; the

@@ -201,6 +201,12 @@ const unsigned char kPixelHud[] = {
 const unsigned char kPixelMenu[] = {
 #include "pixelsprung-menu.rune.inc"
 };
+struct EmbeddedImage {
+    const char*          name;
+    const unsigned char* bytes;
+    size_t               size; // (with the null EmbedText.cmake appends)
+};
+#include "pixelsprung-images.inc" // kPixelImages: the files of assets/projects/pixelsprung/images (CMakeLists.txt)
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -907,13 +913,16 @@ Project Project::builtinTicTacToe() {
 
 Project Project::builtinPixelJump() {
     auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
-    return parseExample(text(kPixelProject_, sizeof(kPixelProject_)), text(kPixelTemplates, sizeof(kPixelTemplates)),
+    Project p = parseExample(text(kPixelProject_, sizeof(kPixelProject_)), text(kPixelTemplates, sizeof(kPixelTemplates)),
                         {{kExampleRune, text(kPixelGameMode, sizeof(kPixelGameMode))},
                          {"Character", text(kPixelCharacter, sizeof(kPixelCharacter))},
                          {"PixelKamera", text(kPixelCamera, sizeof(kPixelCamera))},
                          {"Hud", text(kPixelHud, sizeof(kPixelHud))},
                          {"Menu", text(kPixelMenu, sizeof(kPixelMenu))}},
                         kPixelProject);
+    for (const EmbeddedImage& image : kPixelImages) // its folder "images" (tools/pixel_art.py)
+        p.images.emplace_back(image.name, std::string(embedded(image.bytes, image.size)));
+    return p;
 }
 
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
@@ -1625,6 +1634,13 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         if (!writeAtomic(file, asset.data, error)) return false;
         written.push_back(file.lexically_normal());
     }
+    // The images it brings (a project made from a built-in example): a file that is there already stays the user's
+    for (const auto& [name, bytes] : images) {
+        if (!isImageFileName(name)) continue;
+        fs::create_directories(dir / "images", ec);
+        const fs::path file = dir / "images" / pathOf(name);
+        if (!fs::exists(file, ec) && !writeAtomic(file, bytes, error)) return false;
+    }
     // Its own texts in other languages (lang/CODE.txt), not those of the packages it uses
     for (const Language& language : languages) {
         if (language.own == 0) continue;
@@ -2083,6 +2099,27 @@ bool isModelFileName(std::string_view name) {
     std::string end(name.substr(name.size() - 4));
     for (char& c : end) c = (char)std::tolower((unsigned char)c);
     return end == ".glb";
+}
+
+std::vector<uint8_t> projectImage(const Project& project, std::string_view name) {
+    if (!isImageFileName(name)) return {};
+    for (const auto& [file, bytes] : project.images)
+        if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
+    std::ifstream in(projectDirFor(project.name) / "images" / pathOf(name), std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+std::vector<std::string> projectImageNames(const Project& project) {
+    std::vector<std::string> names;
+    for (const auto& [file, bytes] : project.images) names.push_back(file);
+    std::error_code ec;
+    for (fs::directory_iterator it(projectDirFor(project.name) / "images", ec), end; !ec && it != end; it.increment(ec)) {
+        std::string name = utf8Of(it->path().filename());
+        if (it->is_regular_file(ec) && isImageFileName(name) && std::ranges::find(names, name) == names.end())
+            names.push_back(std::move(name));
+    }
+    std::ranges::sort(names);
+    return names;
 }
 
 bool isImageFileName(std::string_view name) {

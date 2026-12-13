@@ -1327,11 +1327,14 @@ void Editor::runScript(int frame) {
             e->picture = file == "-" ? std::string() : file;
             markChanged(false);
         }
-    } else if (cmd == "backdrop") { // backdrop FILE|- (a map in 2D: the image behind the level)
+    } else if (cmd == "backdrop") { // backdrop FILE|- (a map in 2D: one more image behind the level, far to near; - = none)
         std::string file;
         std::getline(in >> std::ws, file);
-        if (!file.empty()) {
-            scene_->backdrop = file == "-" ? std::string() : file;
+        if (file == "-") {
+            scene_->backdrops.clear();
+            markChanged(false);
+        } else if (!file.empty() && scene_->backdrops.size() < Scene::kMaxBackdrops) {
+            scene_->backdrops.push_back(file);
             markChanged(false);
         }
     } else if (cmd == "road") { // road ID WIDTH CLOSED (width of the surface in m, 1 = a closed loop)

@@ -139,17 +139,13 @@ float FlatView::planeY(float sy) const { return (originY_ - sy) / (camera_.pixel
 
 bool FlatView::has(const std::string& picture) const { return !picture.empty() && sprites_.find(picture); }
 
-void FlatView::sky(float hours, const std::string& backdrop) const {
+void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const {
     const SkyKey sky = skyAt(hours);
     // The gradient in bands of four pixels of a picture (it is pixel art too)
     const float band = 4.0f * camera_.pixels;
     for (float top = y_; top < y_ + h_; top += band) {
         const float t = (top - y_) / std::max(h_ - band, 1.0f);
         overlay_.rect(x_, top, w_, std::min(band, y_ + h_ - top), rgba(mixRgb(sky.top, sky.bottom, t)));
-    }
-    if (has(backdrop)) { // the image of the scene instead of clouds and hills
-        this->backdrop(backdrop);
-        return;
     }
     // Clouds far back (they move with a tenth of the camera), white in the light of the hour
     const uint32_t cloudTint = rgba(mixRgb(sky.top, 0xFFFFFF, 0.6f), 0xE0);
@@ -164,6 +160,18 @@ void FlatView::sky(float hours, const std::string& backdrop) const {
         const Vec3 at{cx + camera_.x * (1.0f - cloudDepth), cy + camera_.y * (1.0f - cloudDepth), 0};
         picture("look:cloud", at, 0, (hash & 1) != 0, cloudTint);
     }
+    // The images of the scene instead of the hills, far to near: the farthest slowest and most in the colour of the sky
+    // (haze; it follows the time of day), the nearest nearly as it is
+    std::vector<const std::string*> layers;
+    for (const std::string& name : backdrops)
+        if (has(name)) layers.push_back(&name);
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const float t = layers.size() == 1 ? 0.5f : (float)i / (float)(layers.size() - 1); // 0 = the farthest
+        const float depth = layers.size() == 1 ? 1.0f / 3.0f : 0.15f + 0.4f * t;
+        const float haze = layers.size() == 1 ? 0.15f : 0.45f - 0.35f * t;
+        backdrop(*layers[i], depth, rgba(mixRgb(0xFFFFFF, sky.bottom, haze)));
+    }
+    if (!layers.empty()) return;
     // Two rows of hills: far ones paler and slower, near ones darker (blue haze in the distance)
     struct Row {
         float    depth;  // share of the camera's motion they follow
@@ -189,9 +197,9 @@ void FlatView::sky(float hours, const std::string& backdrop) const {
     }
 }
 
-void FlatView::backdrop(const std::string& name) const {
-    // One layer at a third of the depth: its bottom edge stands on y = 0 of the layer, it repeats to both sides
-    constexpr float kDepth = 1.0f / 3.0f; // share of the camera's motion it follows
+void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) const {
+    // One layer: its bottom edge stands on y = 0 of the layer, it repeats to both sides
+    const float kDepth = depth;
     const ScreenSprites::Sprite* s = sprites_.find(name);
     const int frames = std::max(1, s->frames);
     const float w = (float)(s->width / frames) * camera_.pixels, h = (float)s->height * camera_.pixels;
@@ -204,10 +212,10 @@ void FlatView::backdrop(const std::string& name) const {
     const float du = (s->u1 - s->u0) / (float)frames;
     const float lastRow = s->v1 - (s->v1 - s->v0) / (float)std::max(1, s->height); // (v of its bottom row of pixels)
     for (float sx = left; sx < x_ + w_; sx += w) {
-        overlay_.pixelSprite(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, 0xFFFFFFFF, 0);
+        overlay_.pixelSprite(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, tint, 0);
         // Below it its bottom row goes on down to the edge of the view (no sky under the backdrop)
         if (bottom < y_ + h_)
-            overlay_.pixelSprite(sx, bottom, w, y_ + h_ - bottom, s->u0, lastRow, s->u0 + du, s->v1, 0xFFFFFFFF, 0);
+            overlay_.pixelSprite(sx, bottom, w, y_ + h_ - bottom, s->u0, lastRow, s->u0 + du, s->v1, tint, 0);
     }
 }
 

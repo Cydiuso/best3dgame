@@ -246,9 +246,11 @@ public:
     // drawn of it - the flat ground at y = 0 under the level is only the bottom of the abyss), and the editor edits it
     // in a 2D view. Figures move with the side view (rules/SideScroller.h), loose objects only in the plane
     bool          flat = false;
-    // A map in 2D: an image of the project behind the level instead of the hills of the engine (file line "backdrop
-    // FILE"), repeated to the sides; it moves with a third of the camera (depth). Empty = the hills
-    std::string   backdrop;
+    // A map in 2D: images of the project behind the level instead of the hills of the engine (file lines "backdrop
+    // FILE", far to near, at most kMaxBackdrops), each repeated to the sides; the farther one moves slower with the
+    // camera (depth) and takes more of the colour of the sky. Empty = the hills
+    static constexpr size_t  kMaxBackdrops = 3;
+    std::vector<std::string> backdrops;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

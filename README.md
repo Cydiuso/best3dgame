@@ -389,7 +389,9 @@ under the mouse (or an enemy, a crate, the jump spring on the block below), sele
 mouse, a frame drawn from an empty spot selects several, the squares at the sides of a volume size it. Make your own
 under *New scene* with *Terrain: Map in 2D*. Every object can be drawn as an image of the project ("Picture in 2D":
 a PNG or a pixel picture .pix in the folder "images", 8 pixels to the metre) – blocks, crates, pickups, decorations
-–, an enemy template and a character rune name their own (a figure: four poses side by side), the scene a backdrop.
+–, an enemy template and a character rune name their own (a figure: four poses side by side), the scene up to three
+backdrops (far to near: the farther, the slower it moves). The example "Pixelsprung" shows it: a meadow, a forest,
+ruins and a crystal meadow of its own pictures, trees and bushes as shapes without collision.
 
 **Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
 more it turns –, Space is the handbrake and lets the car drift; let it go after a good half second of drifting and the

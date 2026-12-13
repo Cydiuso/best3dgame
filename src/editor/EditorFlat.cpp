@@ -301,18 +301,8 @@ const std::vector<std::string>& Editor::projectImages() {
     if (time_ < projectImagesAt_ && projectImagesOf_ == project_.name) return projectImages_;
     projectImagesAt_ = time_ + 1.0;
     projectImagesOf_ = project_.name;
-    std::vector<std::string>& names = projectImages_;
-    names.clear();
-    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
-    std::error_code ec;
-    if (std::filesystem::is_directory(dir, ec))
-        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            const std::u8string u8 = entry.path().filename().u8string();
-            std::string name(u8.begin(), u8.end());
-            if (entry.is_regular_file(ec) && isImageFileName(name)) names.push_back(std::move(name));
-        }
-    std::ranges::sort(names);
-    return names;
+    projectImages_ = projectImageNames(project_); // (its folder "images", or what a built-in example brings)
+    return projectImages_;
 }
 
 bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w) {
@@ -354,16 +344,12 @@ void Editor::ensureFlatSprites() {
     std::string key;
     const std::filesystem::path dir = projectDirFor(project_.name) / "images";
     std::error_code ec;
-    if (std::filesystem::is_directory(dir, ec))
-        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            const std::u8string u8 = entry.path().filename().u8string();
-            const std::string name(u8.begin(), u8.end());
-            if (!entry.is_regular_file(ec) || !isImageFileName(name)) continue;
-            std::ifstream in(entry.path(), std::ios::binary);
-            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            key += std::format("{}:{}:{};", name, bytes.size(), entry.last_write_time(ec).time_since_epoch().count());
-            pack.files.push_back({name, std::move(bytes)});
-        }
+    for (const std::string& name : projectImageNames(project_)) { // (its folder, or what a built-in example brings)
+        std::vector<uint8_t> bytes = projectImage(project_, name);
+        const std::filesystem::path file = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+        key += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
+        pack.files.push_back({name, std::move(bytes)});
+    }
     if (flatSpritesFresh_ && key == flatImagesKey_) return;
     screenSprites_.build(pack, true);
     renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
@@ -380,7 +366,7 @@ void Editor::drawFlatScene() {
     const Terrain& terrain = world_->terrain();
     const float x0 = viewLeft(), y0 = viewTop(), x1 = viewRight(), y1 = viewBottom();
     const float t = (float)time_;
-    view.sky(scene_->hours, shown.backdrop);
+    view.sky(scene_->hours, shown.backdrops);
     // The grid of the blocks: a faint line every 2 m, the bottom of the abyss (y = 0) a little clearer
     if (flatCamera_.pixels >= 2.0f) {
         const float first = std::floor(view.planeX(x0) / kBlockSize) * kBlockSize;

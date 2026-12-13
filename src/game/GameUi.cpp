@@ -1786,7 +1786,7 @@ void Game::drawFlatMap(float dt) {
     flatCamera_.pixels = flatPixels(style.pixels, (float)viewHeight());
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
-    view.sky(clock_.hours(), scene_->backdrop);
+    view.sky(clock_.hours(), scene_->backdrops);
     view.level(*scene_, world_->terrain());
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {

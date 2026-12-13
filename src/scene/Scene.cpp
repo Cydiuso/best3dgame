@@ -804,7 +804,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
 //   character PATH, camera PATH       (character and camera of a match on this map: runes of these kinds)
 //   view 2d                           (a map in 2D, Scene::flat)
-//   backdrop FILE                     (a map in 2D: image behind the level, Scene::backdrop)
+//   backdrop FILE                     (a map in 2D: an image behind the level, up to three lines far to near,
+//                                      Scene::backdrops)
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
@@ -836,7 +837,8 @@ std::string Scene::text() const {
     if (!character.empty()) out << "character " << character << "\n";
     if (!camera.empty()) out << "camera " << camera << "\n";
     if (flat) out << "view 2d\n";
-    if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
+    for (const std::string& backdrop : backdrops)
+        if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -1032,7 +1034,9 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->picture);
         } else if (key == "backdrop") {
-            std::getline(ls >> std::ws, s.backdrop);
+            std::string file;
+            std::getline(ls >> std::ws, file);
+            if (!file.empty() && s.backdrops.size() < kMaxBackdrops) s.backdrops.push_back(file);
         } else if (key == "prefab") { // prefab ID STAMP PATH: the object is an instance of this prefab of the project
             uint32_t id = 0, stamp = 0;
             ls >> id >> stamp;

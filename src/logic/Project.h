@@ -289,6 +289,9 @@ struct Project {
         size_t own = 0; // the first `own` texts are the project's (lang/CODE.txt, save writes them); then its packages'
     };
     std::vector<Language>      languages;
+    // Image files a built-in example brings (name, bytes): a project on disk has them in its folder "images" -
+    // projectImage reads both; saving writes these into that folder (a file that is there already stays)
+    std::vector<std::pair<std::string, std::string>> images;
     void loadPackages(); // fills packageRunes and adds the languages of the packages
     // After its runes were read: the screen rune of an older project gets what its switch "built-in HUD" meant as a
     // rune of the package "Standard" it uses (Rune::oldHud), and a package its runes name is one the project uses
@@ -466,3 +469,7 @@ constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is n
 // extension .png, .jpg, .jpeg or .bmp
 bool isImageFileName(std::string_view name);
 constexpr size_t kMaxImageFileBytes = 2u << 20; // an image larger than this is not sent to the clients
+// An image of the project: one the project brings (a built-in example: Project::images) or a file of its folder
+// "images"; empty if there is none. And the names of all of them (sorted)
+std::vector<uint8_t>     projectImage(const Project& project, std::string_view name);
+std::vector<std::string> projectImageNames(const Project& project);

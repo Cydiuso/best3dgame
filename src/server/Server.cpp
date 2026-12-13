@@ -404,7 +404,7 @@ void Server::buildContent() {
         auto add = [&](const std::string& name) {
             if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
         };
-        add(scene_->backdrop);
+        for (const std::string& backdrop : scene_->backdrops) add(backdrop);
         for (const SceneEntity& e : scene_->entities) add(e.picture);
         for (const AssetTemplate& t : project_.templates)
             if (t.base == "enemy") add(t.text("picture"));
@@ -419,9 +419,8 @@ void Server::buildContent() {
                 serverLog("ERROR: the map in 2D names the picture \"{}\", which is not the name of an image file", name);
             continue;
         }
-        std::ifstream in(imageDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (!in || bytes.empty()) {
+        std::vector<uint8_t> bytes = projectImage(project_, name); // (a built-in example brings its own)
+        if (bytes.empty()) {
             serverLog("ERROR: image \"{}\" missing in {} - nothing is drawn for it", name, pathToUtf8(imageDir));
         } else if (bytes.size() > kMaxImageFileBytes || bytes.size() > room) {
             serverLog("ERROR: image \"{}\" is too large at {:.1f} MB (at most {} MB) - nothing is drawn for it",

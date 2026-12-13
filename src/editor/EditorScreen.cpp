@@ -342,8 +342,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         for (const std::string& name : screenImageNames(style.graph)) {
             if (!isImageFileName(name)) continue;
             const std::filesystem::path file = imageDir / std::filesystem::path(std::u8string(name.begin(), name.end()));
-            std::ifstream file_in(file, std::ios::binary);
-            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file_in)), std::istreambuf_iterator<char>());
+            std::vector<uint8_t> bytes = projectImage(project_, name); // (or one a built-in example brings)
             if (bytes.empty()) continue;
             std::error_code ec;
             imagesKey += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());

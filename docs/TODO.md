@@ -249,9 +249,11 @@ game/FlatView (no world in 3D); figures move with the side view (rules/SideScrol
 crates with Jolt held in the plane. The editor edits it in the same 2D view (EditorFlat.cpp). Left open there:
 
 - **Pictures**: every object of a map may name an image of the project (SceneEntity::picture, the editor's "Picture
-  in 2D"), a character one with four frames (CharacterStyle::picture), the map one backdrop (Scene::backdrop). Left:
+  in 2D"), a character one with four frames (CharacterStyle::picture), the map up to three backdrops (Scene::backdrops, far to near). Left:
   the editor cannot draw a pixel picture (a .pix file is written by hand or a PNG imported); an object's picture has
-  one frame (no animation of its own); a backdrop is one layer (no several at different depths); the start in the
+  one frame (no animation of its own); a decoration is a shape without collision that shows a picture (there is no
+  asset "decoration" of its own: Pixelsprung's trees and bushes are such shapes); a tile of a block knows nothing of its
+  neighbours (edges and variants are chosen by whoever builds the map - tools/jump_level.py does it); the start in the
   editor shows the built-in figure, not the picture of the character. What has no picture of its own (a tree, a model,
   a shape ...) is still left out of the game (the editor frames it). A PNG has one frame (a figure's is cut into four);
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).

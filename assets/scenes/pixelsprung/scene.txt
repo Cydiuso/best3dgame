@@ -4,6 +4,9 @@ terrain custom 127.5 flat 0
 seed 1987
 time 17.6
 view 2d
+backdrop berge.png
+backdrop wald_fern.png
+backdrop huegel.png
 object 1 0 spawn -67 4 0 90 1 0.5 Start
 object 2 0 model.nexus 63 4 0 0 1 0.5 Zielkristall
 object 3 0 volume 63 4 0 0 1 0.5 Ziel
@@ -208,13 +211,312 @@ object 201 22 block.stone -9 6 0 0 1 0.5 Plattform
 object 202 22 block.stone -7 6 0 0 1 0.5 Plattform
 object 203 22 block.stone -1 6 0 0 1 0.5 Plattform
 object 204 22 block.stone 1 6 0 0 1 0.5 Plattform
+object 205 0 group 0 0 0 0 1 0.5 Deko
+object 206 205 shape.box -69 4 0 0 1 0.5 Deko
+object 207 205 shape.box -66.5 4 0 0 1 0.5 Deko
+object 208 205 shape.box -64 4 0 0 1 0.5 Deko
+object 209 205 shape.box -60.5 4 0 0 1 0.5 Deko
+object 210 205 shape.box -57.3 4 0 0 1 0.5 Deko
+object 211 205 shape.box -51 4 0 0 1 0.5 Deko
+object 212 205 shape.box -41 4 0 0 1 0.5 Deko
+object 213 205 shape.box -39 6 0 0 1 0.5 Deko
+object 214 205 shape.box -36 8 0 0 1 0.5 Deko
+object 215 205 shape.box -28 8 0 0 1 0.5 Deko
+object 216 205 shape.box -20.5 8 0 0 1 0.5 Deko
+object 217 205 shape.box -17 8 0 0 1 0.5 Deko
+object 218 205 shape.box -14.8 8 0 0 1 0.5 Deko
+object 219 205 shape.box -13.5 8 0 0 1 0.5 Deko
+object 220 205 shape.box 5.5 6 0 0 1 0.5 Deko
+object 221 205 shape.box 8.5 6 0 0 1 0.5 Deko
+object 222 205 shape.box 13 6 0 0 1 0.5 Deko
+object 223 205 shape.box 15.5 6 0 0 1 0.5 Deko
+object 224 205 shape.box 17.3 6 0 0 1 0.5 Deko
+object 225 205 shape.box 21.5 10 0 0 1 0.5 Deko
+object 226 205 shape.box 27.5 10 0 0 1 0.5 Deko
+object 227 205 shape.box 40.5 6 0 0 1 0.5 Deko
+object 228 205 shape.box 42.3 6 0 0 1 0.5 Deko
+object 229 205 shape.box 49 6 0 0 1 0.5 Deko
+object 230 205 shape.box 52.5 6 0 0 1 0.5 Deko
+object 231 205 shape.box 59.5 4 0 0 1 0.5 Deko
+object 232 205 shape.box 61.5 4 0 0 1 0.5 Deko
+object 233 205 shape.box 65.5 4 0 0 1 0.5 Deko
+object 234 205 shape.box 70 4 0 0 1 0.5 Deko
 box 3 4 6 4
+box 206 3.75 7 1
+box 207 2.25 1.25 1
+box 208 2.25 3 1
+box 209 4.25 1.875 1
+box 210 1.75 1.125 1
+box 211 2.25 1.25 1
+box 212 3.75 7 1
+box 213 1.75 1.125 1
+box 214 3.25 1.875 1
+box 215 4.25 7.75 1
+box 216 2.25 1.5 1
+box 217 6.25 6.75 1
+box 218 1.75 1.25 1
+box 219 4.25 7.75 1
+box 220 4.25 7.75 1
+box 221 6.25 6.75 1
+box 222 1.75 1.25 1
+box 223 2.25 1.5 1
+box 224 2.75 1.625 1
+box 225 2.25 5.75 1
+box 226 1.5 3.5 1
+box 227 2.25 5.75 1
+box 228 1.75 1.125 1
+box 229 1.5 3.5 1
+box 230 2.75 1.625 1
+box 231 3 2.75 1
+box 232 2.25 1.25 1
+box 233 3 2.75 1
+box 234 3.25 1.875 1
 fixed 16
 fixed 17
 fixed 18
 ghost 19
 ghost 20
 ghost 21
+ghost 206
+ghost 207
+ghost 208
+ghost 209
+ghost 210
+ghost 211
+ghost 212
+ghost 213
+ghost 214
+ghost 215
+ghost 216
+ghost 217
+ghost 218
+ghost 219
+ghost 220
+ghost 221
+ghost 222
+ghost 223
+ghost 224
+ghost 225
+ghost 226
+ghost 227
+ghost 228
+ghost 229
+ghost 230
+ghost 231
+ghost 232
+ghost 233
+ghost 234
+picture 23 fels_2.png
+picture 24 wiese.png
+picture 25 fels_2.png
+picture 26 wiese.png
+picture 27 fels.png
+picture 28 wiese.png
+picture 29 fels_2.png
+picture 30 wiese.png
+picture 31 fels_3.png
+picture 32 wiese_2.png
+picture 33 fels.png
+picture 34 wiese_2.png
+picture 35 fels.png
+picture 36 wiese_2.png
+picture 37 fels_3.png
+picture 38 wiese_rechts.png
+picture 39 fels_3.png
+picture 40 wiese_links.png
+picture 41 fels_3.png
+picture 42 wiese.png
+picture 43 fels_2.png
+picture 44 wiese.png
+picture 45 fels_3.png
+picture 46 wiese.png
+picture 47 fels.png
+picture 48 wiese_2.png
+picture 49 fels_2.png
+picture 50 wiese_2.png
+picture 51 fels_2.png
+picture 52 erde_2.png
+picture 53 wiese_links.png
+picture 54 fels.png
+picture 55 erde.png
+picture 56 erde.png
+picture 57 wiese_links.png
+picture 58 fels_2.png
+picture 59 erde_2.png
+picture 60 erde_2.png
+picture 61 wiese_2.png
+picture 62 fels_3.png
+picture 63 erde_3.png
+picture 64 erde_3.png
+picture 65 wiese.png
+picture 66 fels.png
+picture 67 erde.png
+picture 68 erde.png
+picture 69 wiese.png
+picture 70 fels.png
+picture 71 erde.png
+picture 72 erde.png
+picture 73 wiese.png
+picture 74 fels_3.png
+picture 75 erde_3.png
+picture 76 erde_3.png
+picture 77 wald_rechts.png
+picture 78 fels_3.png
+picture 79 erde_3.png
+picture 80 erde_3.png
+picture 81 wald_links.png
+picture 82 fels_3.png
+picture 83 erde_3.png
+picture 84 erde_3.png
+picture 85 wald_2.png
+picture 86 fels_2.png
+picture 87 erde_2.png
+picture 88 erde_2.png
+picture 89 wald_2.png
+picture 90 fels_3.png
+picture 91 erde_3.png
+picture 92 erde_3.png
+picture 93 wald_2.png
+picture 94 fels.png
+picture 95 erde.png
+picture 96 erde.png
+picture 97 wald_rechts.png
+picture 98 fels.png
+picture 99 erde.png
+picture 100 wald_links.png
+picture 101 fels_2.png
+picture 102 erde_2.png
+picture 103 wald_2.png
+picture 104 fels_3.png
+picture 105 erde_3.png
+picture 106 wald_2.png
+picture 107 fels_3.png
+picture 108 erde_3.png
+picture 109 wald_2.png
+picture 110 fels_2.png
+picture 111 erde_2.png
+picture 112 wald_2.png
+picture 113 fels_3.png
+picture 114 erde_3.png
+picture 115 wald_2.png
+picture 116 fels.png
+picture 117 erde.png
+picture 118 wald.png
+picture 119 fels_2.png
+picture 120 erde_2.png
+picture 121 wald.png
+picture 122 mauerwerk.png
+picture 123 mauerwerk_2.png
+picture 124 mauerwerk.png
+picture 125 mauerwerk_2.png
+picture 126 ruine_links.png
+picture 127 mauerwerk.png
+picture 128 mauerwerk_2.png
+picture 129 mauerwerk.png
+picture 130 mauerwerk_2.png
+picture 131 ruine.png
+picture 132 mauerwerk.png
+picture 133 mauerwerk_2.png
+picture 134 mauerwerk.png
+picture 135 mauerwerk_2.png
+picture 136 ruine.png
+picture 137 mauerwerk_2.png
+picture 138 mauerwerk.png
+picture 139 mauerwerk_2.png
+picture 140 mauerwerk.png
+picture 141 ruine_2.png
+picture 142 mauerwerk_2.png
+picture 143 mauerwerk.png
+picture 144 mauerwerk_2.png
+picture 145 mauerwerk.png
+picture 146 ruine_rechts.png
+picture 147 mauerwerk.png
+picture 148 mauerwerk_2.png
+picture 149 ruine_links.png
+picture 150 mauerwerk.png
+picture 151 mauerwerk_2.png
+picture 152 ruine.png
+picture 153 mauerwerk.png
+picture 154 mauerwerk_2.png
+picture 155 ruine.png
+picture 156 mauerwerk.png
+picture 157 mauerwerk_2.png
+picture 158 ruine.png
+picture 159 mauerwerk_2.png
+picture 160 mauerwerk.png
+picture 161 ruine_2.png
+picture 162 mauerwerk_2.png
+picture 163 mauerwerk.png
+picture 164 ruine_2.png
+picture 165 fels_2.png
+picture 166 erde_2.png
+picture 167 wiese_2.png
+picture 168 fels.png
+picture 169 erde.png
+picture 170 wiese_rechts.png
+picture 171 fels.png
+picture 172 wiese_links.png
+picture 173 fels.png
+picture 174 wiese_2.png
+picture 175 fels_3.png
+picture 176 wiese_2.png
+picture 177 fels.png
+picture 178 wiese_2.png
+picture 179 fels_2.png
+picture 180 wiese.png
+picture 181 fels_3.png
+picture 182 wiese.png
+picture 183 fels_3.png
+picture 184 wiese.png
+picture 185 mauer.png
+picture 186 mauer.png
+picture 187 mauer.png
+picture 188 mauer.png
+picture 189 mauer.png
+picture 190 mauer.png
+picture 191 mauer.png
+picture 192 mauer.png
+picture 193 mauer.png
+picture 194 mauer.png
+picture 195 mauer.png
+picture 196 mauer.png
+picture 197 mauer.png
+picture 198 mauer.png
+picture 199 mauer.png
+picture 200 mauer.png
+picture 201 schwebestein.png
+picture 202 schwebestein.png
+picture 203 schwebestein.png
+picture 204 schwebestein.png
+picture 206 birke.png
+picture 207 blumen.png
+picture 208 wegweiser.png
+picture 209 zaun.png
+picture 210 grasbuschel.png
+picture 211 blumen.png
+picture 212 birke.png
+picture 213 grasbuschel.png
+picture 214 busch.png
+picture 215 kiefer.png
+picture 216 farn.png
+picture 217 eiche.png
+picture 218 pilze.png
+picture 219 kiefer.png
+picture 220 kiefer.png
+picture 221 eiche.png
+picture 222 pilze.png
+picture 223 farn.png
+picture 224 felsbrocken.png
+picture 225 saeule.png
+picture 226 laterne.png
+picture 227 saeule.png
+picture 228 grasbuschel.png
+picture 229 laterne.png
+picture 230 felsbrocken.png
+picture 231 kristalle.png
+picture 232 blumen.png
+picture 233 kristalle.png
+picture 234 busch.png
 template 4 Schleimling
 template 5 Schleimling
 template 6 Schleimling

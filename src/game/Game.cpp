@@ -862,14 +862,11 @@ void Game::loadTitle(const std::string& name) {
     const Rune* rune = project.findRune(project.screenRune);
     if (!rune) return;
     const ScreenStyle style = project.screenStyle(*rune);
-    // Its images: a match gets them with the content of the server, the title reads the folder "images" of the
-    // project (a built-in example has none: then only the disc of "Draw circle")
+    // Its images: a match gets them with the content of the server, the title those of the project (its folder
+    // "images", or the ones a built-in example brings)
     ContentPack images;
-    const std::filesystem::path imageDir = projectDirFor(project.name) / "images";
     for (const std::string& file : screenImageNames(style.graph)) {
-        if (!isImageFileName(file)) continue;
-        std::ifstream in(imageDir / std::filesystem::path(std::u8string(file.begin(), file.end())), std::ios::binary);
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::vector<uint8_t> bytes = projectImage(project, file);
         if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
     }
     titleSprites_.build(images);

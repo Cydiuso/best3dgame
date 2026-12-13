@@ -10,6 +10,8 @@ Play happens in the plane z = 0. Dimensions fit the play style of the projects (
 double jump (jump spring) 4 m high and across four blocks. Everything here can be placed by hand in the editor too
 (asset browser, folders "Jump and run" and "Physics objects").
 """
+import os
+import struct
 import sys
 
 BLOCK = 2.0
@@ -22,7 +24,8 @@ class Level:
         for count, height in sections:
             self.ground += [height] * count
         self.first = first  # leftmost column
-        self.entities = []  # (asset, x, y, z, yaw, scale, variant, name, floating)
+        self.entities = []  # (asset, x, y, z, yaw, scale, variant, name, floating, extra)
+        self.backdrops = [] # a map in 2D: images of the project behind the level, far to near
         self.boxes = {}     # name of a volume -> (width, height, depth) in m
         self.templates = {} # name of an enemy object -> its template
         self.contact = {}   # name of a loose object -> "fixed" (stands like a block) or "ghost" (decoration)
@@ -33,8 +36,10 @@ class Level:
     def top(self, i):
         return self.ground[i - self.first] * BLOCK
 
-    def add(self, asset, x, y, z=0.0, yaw=0.0, scale=1.0, variant=0.5, name=None, floating=False):
-        self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating))
+    def add(self, asset, x, y, z=0.0, yaw=0.0, scale=1.0, variant=0.5, name=None, floating=False, **extra):
+        """extra: picture= an image of the project it is drawn as (a map in 2D), box= (w, h, d) of a shape,
+        ghost=True without collision."""
+        self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating, extra))
 
     # Ground: per column blocks from the terrain up to the ground height; the top layers grass, stone in the depth.
     # Borders left and right: high stone walls. Object names (Boden, Wand, Ziel, ...) are shown in the editor and stay
@@ -53,18 +58,20 @@ class Level:
         # trees each in a group (group at 0/0: the coordinates of the children stay as they are)
         is_block = lambda e: e[0].startswith("block.")
         is_tree = lambda e: e[0].startswith("tree.")
-        ordered = [(e, 0) for e in self.entities if not is_block(e) and not is_tree(e)]
-        for title, pick in (("Blöcke", is_block), ("Bäume", is_tree)):
+        is_decor = lambda e: e[7] == "Deko"
+        ordered = [(e, 0) for e in self.entities if not is_block(e) and not is_tree(e) and not is_decor(e)]
+        for title, pick in (("Blöcke", is_block), ("Bäume", is_tree), ("Deko", is_decor)):
             if not any(pick(e) for e in self.entities):
                 continue
             group = len(ordered) + 1
-            ordered.append((("group", 0, 0, 0, 0, 1, 0.5, title, False), 0))
+            ordered.append((("group", 0, 0, 0, 0, 1, 0.5, title, False, {}), 0))
             ordered += [(e, group) for e in self.entities if pick(e)]
         lines = ["scene 1", f"name {name}", "terrain custom 127.5 flat 0", f"seed {seed}", f"time {time}"]
         if flat:
             lines.append("view 2d")
-        templates, floating_lines, box_lines, contact_lines = [], [], [], []
-        for number, ((asset, x, y, z, yaw, scale, variant, label, floating), parent) in enumerate(ordered, 1):
+        lines += [f"backdrop {file}" for file in self.backdrops]
+        templates, floating_lines, box_lines, contact_lines, picture_lines = [], [], [], [], []
+        for number, ((asset, x, y, z, yaw, scale, variant, label, floating, extra), parent) in enumerate(ordered, 1):
             lines.append(f"object {number} {parent} {asset} {x:g} {y:g} {z:g} {yaw:g} {scale:g} {variant:g} {label}")
             if floating:
                 floating_lines.append(f"floating {number}")
@@ -74,8 +81,14 @@ class Level:
                 contact_lines.append(f"{self.contact[label]} {number}")
             if asset == "volume":
                 box_lines.append("box {} {:g} {:g} {:g}".format(number, *self.boxes[label]))
+            if "box" in extra:
+                box_lines.append("box {} {:g} {:g} {:g}".format(number, *extra["box"]))
+            if extra.get("ghost"):
+                contact_lines.append(f"ghost {number}")
+            if "picture" in extra:
+                picture_lines.append(f"picture {number} {extra['picture']}")
         with open(target, "w", encoding="utf-8", newline="\n") as out:
-            out.write("\n".join(lines + floating_lines + box_lines + contact_lines + templates) + "\n")
+            out.write("\n".join(lines + floating_lines + box_lines + contact_lines + picture_lines + templates) + "\n")
         print(f"written: {target}, {len(self.entities)} objects, {len(self.ground)} columns "
               f"(x {self.first * BLOCK:g} to {(self.first + len(self.ground)) * BLOCK:g} m)")
 
@@ -155,6 +168,7 @@ def pixelsprung(target):
     # Floating platforms above the wide pit (columns -6 to 1), level with the landing before it (top edge 8 m)
     for i in (-5, -4, -1, 0):
         add("block.stone", x_of(i), 3 * BLOCK, name="Plattform")
+    dress(level)
 
     add("spawn", x_of(-34), top(-34), yaw=90, name="Start")
     add("model.nexus", x_of(31), top(31), name="Zielkristall")
@@ -180,6 +194,76 @@ def pixelsprung(target):
     level.contact.update({"Feste Kiste": "fixed", "Deko-Kiste": "ghost"})
 
     level.write("Pixelsprung", target, 17.6, 1987, flat=True)
+
+
+# --- The look of "Pixelsprung": pictures of the project (tools/pixel_art.py, its folder "images") on the blocks, and
+# decorations - shapes without collision that only show a picture. Four stretches: a meadow at the start, a forest,
+# ruins around the wall, a meadow with crystals at the goal. The collision of the level stays as it is.
+IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "projects", "pixelsprung", "images")
+
+
+def picture_size(file):
+    """Width and height of a PNG of the project in m (8 pixels are 1 m)."""
+    with open(os.path.join(IMAGES, file), "rb") as f:
+        width, height = struct.unpack(">II", f.read(24)[16:24])
+    return width / 8, height / 8
+
+
+def variant(name, count, i, step):
+    """One of the variants of a tile (NAME.png, NAME_2.png ...), mixed by the place - no pattern every 2 m."""
+    k = (i * 7 + step * 3 + (i * i) % 5) % count
+    return name + ("" if k == 0 else f"_{k + 1}") + ".png"
+
+
+def theme(i):
+    return "wiese" if i < -14 else "wald" if i < 10 else "ruine" if i < 25 else "wiese"
+
+
+def dress(level):
+    entities = level.entities
+    level.entities = []
+    heights = {level.column(n): h for n, h in enumerate(level.ground)}
+    for asset, x, y, z, yaw, scale, seed, name, floating, extra in entities:
+        if not asset.startswith("block."):
+            level.entities.append((asset, x, y, z, yaw, scale, seed, name, floating, extra))
+            continue
+        i = int((x - BLOCK / 2) // BLOCK)
+        step = round(y / BLOCK)
+        look = theme(i)
+        if name == "Wand":
+            file = "mauer.png"
+        elif name == "Plattform":
+            file = "schwebestein.png"
+        elif step == heights.get(i, 0) - 1:  # the top: grass or moss, wrapping down where the ground falls away
+            left, right = heights.get(i - 1, 99) < heights[i], heights.get(i + 1, 99) < heights[i]
+            file = look + "_links.png" if left else look + "_rechts.png" if right else variant(look, 2, i, step)
+        elif step == 0:  # (repeated down into the depth)
+            file = variant("mauerwerk", 2, i, step) if look == "ruine" else variant("fels", 3, i, step)
+        else:
+            file = variant("mauerwerk", 2, i, step) if look == "ruine" else variant("erde", 3, i, step)
+        level.entities.append((asset, x, y, z, yaw, scale, seed, name, floating, dict(extra, picture=file)))
+
+    def decor(file, x, at=None):
+        width, height = picture_size(file)
+        i = int(x // BLOCK)
+        assert at is not None or level.top(i) > 0, f"{file} at x {x} would stand in a pit"
+        level.add("shape.box", x, level.top(i) if at is None else at, name="Deko", picture=file,
+                  box=(width, height, 1), ghost=True)
+    # (x in m; on the ground of the column there)
+    for file, x in (("birke.png", -69), ("blumen.png", -66.5), ("wegweiser.png", -64), ("zaun.png", -60.5),
+                    ("grasbuschel.png", -57.3), ("blumen.png", -51), ("birke.png", -41), ("grasbuschel.png", -39),
+                    ("busch.png", -36), ("kiefer.png", -28),
+                    # forest
+                    ("farn.png", -20.5), ("eiche.png", -17), ("pilze.png", -14.8), ("kiefer.png", -13.5),
+                    ("kiefer.png", 5.5), ("eiche.png", 8.5), ("pilze.png", 13), ("farn.png", 15.5),
+                    ("felsbrocken.png", 17.3),
+                    # ruins
+                    ("saeule.png", 21.5), ("laterne.png", 27.5), ("saeule.png", 40.5), ("grasbuschel.png", 42.3),
+                    ("laterne.png", 49), ("felsbrocken.png", 52.5),
+                    # the goal
+                    ("kristalle.png", 59.5), ("blumen.png", 61.5), ("kristalle.png", 65.5), ("busch.png", 70)):
+        decor(file, x)
+    level.backdrops = ["berge.png", "wald_fern.png", "huegel.png"]
 
 
 LEVELS = {"sprunglauf": sprunglauf, "pixelsprung": pixelsprung}

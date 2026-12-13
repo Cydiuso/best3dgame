@@ -29,7 +29,7 @@ struct MonsterDef;
 // project it names: an object of the map its SceneEntity::picture, an enemy the one of its template
 // (MonsterStyle::picture), a figure the one of its character (CharacterStyle::picture). Any other object of the map
 // (a model, a shape, a tree, a structure ...) shows only with a picture of its own. Behind them a sky after the time
-// of day with two rows of hills, or the backdrop of the scene (Scene::backdrop).
+// of day with clouds and two rows of hills, or the backdrops of the scene (Scene::backdrops) in front of the clouds.
 struct FlatCamera {
     float x = 0, y = 0;  // m: the point of the play plane in the middle of the view
     float pixels = 4;    // pixels of the screen per pixel of a picture
@@ -66,9 +66,9 @@ public:
     // A picture into the rectangle x, y, w, h of the screen (pixels)
     FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w, float h);
 
-    // The sky by the time of day (hours 0..24) with two rows of hills behind the level (they move slower: depth) - or,
-    // backdrop names an image of the atlas, that image repeated to the sides
-    void sky(float hours, const std::string& backdrop = {}) const;
+    // The sky by the time of day (hours 0..24) with clouds and two rows of hills behind the level (they move slower:
+    // depth) - or, where backdrops name images of the atlas (far to near), those images repeated to the sides
+    void sky(float hours, const std::vector<std::string>& backdrops = {}) const;
     // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
     // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
     // they are now). Hidden ones are left out
@@ -105,7 +105,8 @@ public:
     float planeY(float sy) const;
 
 private:
-    void backdrop(const std::string& name) const; // (sky: the image of the scene behind the level)
+    // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
+    void backdrop(const std::string& name, float depth, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
     // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")

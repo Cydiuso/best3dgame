@@ -357,10 +357,27 @@ void Editor::drawInspector() {
             changed_ = true;
         }
         y += 40 * S + gap;
-        // A map in 2D: an image of the project behind the level instead of the hills
-        if (flatScene() && pickName(tr("Backdrop"), scene_->backdrop, projectImages(), tr("(hills)").c_str(), x, y, w,
-                                    "scene backdrop", "images " + project_.name))
-            changed_ = true;
+        // A map in 2D: images of the project behind the level instead of the hills, far to near - the rows there are and
+        // one empty to add another (choosing nothing removes a row)
+        if (flatScene()) {
+            std::vector<std::string>& layers = scene_->backdrops;
+            for (size_t i = 0; i <= layers.size() && i < Scene::kMaxBackdrops; ++i) {
+                std::string file = i < layers.size() ? layers[i] : std::string();
+                const std::string label = layers.empty() ? std::string(tr("Backdrop")) : trf("Backdrop {}", i + 1);
+                const std::string none(i == 0 ? tr("(hills)") : tr("(none)"));
+                if (pickName(label, file, projectImages(), none.c_str(), x, y, w,
+                             std::format("scene backdrop {}", i), "images " + project_.name)) {
+                    if (i == layers.size()) layers.push_back(file);
+                    else if (file.empty()) layers.erase(layers.begin() + (std::ptrdiff_t)i);
+                    else layers[i] = file;
+                    changed_ = true;
+                    break;
+                }
+            }
+            if (layers.size() > 1)
+                y += wrappedText(*overlay_, x, y, w, tr("The first is the farthest: it moves slowest."), th().textDim,
+                                 S * 0.9f) + gap;
+        }
         // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
         {
             const std::vector<std::string> runes = project_.runesOfKind(RuneKind::Logic);

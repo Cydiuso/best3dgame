@@ -331,6 +331,28 @@ foreach(entry ${EMBED_FILES})
   list(APPEND EMBED_INCS ${out})
 endforeach()
 
+# The images of "Pixelsprung" (assets/projects/pixelsprung/images, written by tools/pixel_art.py) the same way, every
+# file of the folder; pixelsprung-images.inc lists them for logic/Project.cpp (kPixelImages)
+file(GLOB PIXEL_IMAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/projects/pixelsprung/images/*.png)
+list(SORT PIXEL_IMAGES)
+set(PIXEL_IMAGE_ARRAYS "")
+set(PIXEL_IMAGE_TABLE "")
+foreach(src ${PIXEL_IMAGES})
+  get_filename_component(name ${src} NAME)
+  string(MAKE_C_IDENTIFIER ${name} id)
+  set(out ${EMBED_OUT}/pixelsprung-image-${name}.inc)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    COMMENT "Embedding image: ${name}")
+  list(APPEND EMBED_INCS ${out})
+  string(APPEND PIXEL_IMAGE_ARRAYS "const unsigned char kPixelImage_${id}[] = {\n#include \"pixelsprung-image-${name}.inc\"\n};\n")
+  string(APPEND PIXEL_IMAGE_TABLE "    {\"${name}\", kPixelImage_${id}, sizeof(kPixelImage_${id})},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${EMBED_OUT}/pixelsprung-images.inc
+     CONTENT "${PIXEL_IMAGE_ARRAYS}constexpr EmbeddedImage kPixelImages[] = {\n${PIXEL_IMAGE_TABLE}};\n")
+
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
     options quit rune scene template character camera screen chevron-right eye eye-off lock search prefab model crosshair check
