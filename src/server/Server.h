@@ -250,6 +250,7 @@ private:
     std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
     PropPhysics                props_;              // loose objects of the map (cones, crates) with Jolt
     std::vector<PropMover>     propMovers_;         // buffer: who shoves them in this tick
+    std::vector<BoxCollider>   crateTops_;          // a map in 2D: the tops of the crates after the last step (platforms)
     std::vector<uint8_t>       propsMoving_;        // per object: moved when last sent (one more message at rest)
     void                       updateProps();
     bool                      objectsDirty_ = false;

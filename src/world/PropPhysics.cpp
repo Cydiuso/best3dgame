@@ -180,6 +180,7 @@ struct PropPhysics::Impl {
     std::unordered_map<uint32_t, uint64_t>           moverSeen; // step a mover was last given
     uint64_t                                         steps = 0;
     float                                            stepSeconds = 1.0f / 60.0f;
+    bool                                             plane = false; // a map in 2D (build)
 
     Impl() {
         system.Init(1024, 0, 2048, 1024, broadLayers, objectVsBroad, objectPairs);
@@ -234,6 +235,7 @@ void PropPhysics::build(const Terrain& terrain, std::span<const LooseSpot> spots
                         std::span<const ShapeCollider> shapes, std::span<const BoxCollider> blocks, bool plane) {
     Impl& m = *impl_;
     m.clear();
+    m.plane = plane;
     if (spots.empty()) return;
     spots = spots.first(std::min(spots.size(), (size_t)kMaxProps));
 
@@ -327,7 +329,10 @@ void PropPhysics::step(std::span<const PropMover> movers, float dt, bool returnH
     for (const PropMover& mover : movers) {
         const bool  box = mover.halfLength > mover.radius + 0.01f;
         const float half = box ? mover.height * 0.5f : std::max(mover.height * 0.5f, mover.radius + 0.01f);
-        const JPH::RVec3 center(mover.feet.x, mover.feet.y + half, mover.feet.z);
+        // (a map in 2D: the body begins a little above the feet - a figure that stands on a crate does not touch it,
+        // it only shoves what it runs into)
+        const float lift = m.plane && !box ? kStandGap : 0.0f;
+        const JPH::RVec3 center(mover.feet.x, mover.feet.y + lift + half, mover.feet.z);
         // The front of the box is local -z; yaw turns it to (sin yaw, 0, -cos yaw): around y by -yaw
         const JPH::Quat turn = box ? JPH::Quat::sRotation(JPH::Vec3::sAxisY(), -mover.yaw) : JPH::Quat::sIdentity();
         auto found = m.movers.find(mover.id);
@@ -412,6 +417,26 @@ void PropPhysics::setPose(size_t i, const PropPose& pose) {
 }
 
 bool PropPhysics::moving(size_t i) const { return impl_->bodies().IsActive(impl_->prop[i].body); }
+
+void PropPhysics::standTops(std::vector<BoxCollider>& out) const {
+    if (!impl_->plane) return;
+    constexpr float kHalf = 0.4f; // m: half the edge of a crate (propShape)
+    for (size_t i = 0; i < impl_->prop.size(); ++i) {
+        // (only one at rest: one that slides or tumbles is where the client's own physics has it, a moment before the
+        // server's - landing on it would differ between the two)
+        if (impl_->prop[i].kind != LooseKind::Crate || moving(i)) continue;
+        const PropPose p = pose(i);
+        // (in the plane it only turns about z; its middle is kHalf above the foot point, turned with it)
+        const float angle = 2.0f * std::atan2(p.rotation.z, p.rotation.w);
+        const float quarter = std::remainder(angle, kPi * 0.5f); // turn from the nearest side lying down
+        if (std::abs(quarter) > kStandTilt) continue;
+        const Vec3 middle = p.position + rotate(p.rotation, {0, kHalf, 0});
+        const float reach = kHalf * std::cos(quarter);
+        const float top = middle.y + reach;
+        out.push_back({.minX = middle.x - reach, .minZ = middle.z - kHalf, .maxX = middle.x + reach,
+                       .maxZ = middle.z + kHalf, .bottom = top - 0.1f, .top = top});
+    }
+}
 
 float PropPhysics::touchedAgo(size_t i, uint32_t mover) const {
     for (const TouchListener::Touch& t : impl_->touches[i])

@@ -54,6 +54,8 @@ void Server::loadObjects() {
         const std::vector<LooseSpot> loose = scene_->looseProps(world_.terrain());
         props_.build(world_.terrain(), loose, roads_, fixedShapes_, scene_->blocks(world_.terrain(), true), scene_->flat);
         propsMoving_.assign(props_.size(), 0);
+        crateTops_.clear();
+        props_.standTops(crateTops_);
         if (!loose.empty()) serverLog("Map: {} loose objects (physics)", loose.size());
     }
     motions_.assign(live_.objects().size(), ObjectMotion());

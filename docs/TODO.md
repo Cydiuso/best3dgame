@@ -246,7 +246,11 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
 - **What has no picture in 2D** is left out of the game's picture: trees, models, shapes, structures, roads, live
   objects, cones (the editor shows a frame where they are). The sky is fixed (by the time of day); a map cannot choose
   its own background or more layers.
-- **Crates cannot be stood on** (figures shove them, the side movement does not collide with them).
+- **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
+  learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
+  it needs the enemies where the server has them (the client shows them a moment late).
+- **Crates carry only at rest** (world/PropPhysics standTops: a sliding one is where the client's own physics has it,
+  not where the server's is) and only lying on a side (less than 20 degrees from it).
 - **The editor**: no frame to select several by dragging (Shift+click adds), no resizing of volumes in the 2D view
   (the inspector has their size), the inspector still shows the 3D fields (Z, "On the ground").
 - **Enemies** show no hit or death (they just vanish); figures have no hurt flash of their own (the HUD's applies).

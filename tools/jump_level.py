@@ -161,10 +161,11 @@ def pixelsprung(target):
         add("enemy", x_of(i), top(i), yaw=-90, name="Schleimling")
     level.templates["Schleimling"] = "Schleimling"
     add("pickup.spring", x_of(9), top(9), name="Sprungfeder")  # right in front of the wall
-    # Loose crates (Jolt physics: the figures shove them, they tumble, fall into the pits and come back later)
-    for i, height, name in ((-23, 0, "Kiste"), (-22, 0, "Kiste"), (-22, 1.0, "Kiste"),
-                            (22, 0, "Kistenstapel"), (23, 0, "Kistenstapel"), (22, 1.0, "Kistenstapel"),
-                            (23, 1.0, "Kistenstapel"), (22.5, 2.0, "Kistenstapel")):
+    # Loose crates (Jolt physics: the figures shove them and stand on them, they tumble, fall into the pits and come
+    # back later; one is 0.8 m high, a stack puts them on each other)
+    for i, height, name in ((-23, 0, "Kiste"), (-22, 0, "Kiste"), (-22, 0.8, "Kiste"),
+                            (22, 0, "Kistenstapel"), (23, 0, "Kistenstapel"), (22, 0.8, "Kistenstapel"),
+                            (23, 0.8, "Kistenstapel"), (22.5, 1.6, "Kistenstapel")):
         add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name=name)
 
     level.write("Pixelsprung", target, 17.6, 1987, flat=True)

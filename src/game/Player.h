@@ -64,6 +64,8 @@ public:
     }
     // Other vehicles (movement Drive) where they are on the server now – like setObstacles, anew every frame
     void setVehicles(std::vector<VehicleBody> vehicles) { obstacleVehicles_ = std::move(vehicles); }
+    // Tops of the crates of a map in 2D (MoveObstacles::platforms) – anew every frame
+    void setPlatforms(std::vector<BoxCollider> platforms) { obstaclePlatforms_ = std::move(platforms); }
     // Developer option --attack: turn the view to a target (instead of by mouse)
     void setYaw(float yaw) { yaw_ = yaw; }
 
@@ -111,6 +113,7 @@ private:
     bool                      flying_ = false;
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<VehicleBody>  obstacleVehicles_;
+    std::vector<BoxCollider>  obstaclePlatforms_;
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
     std::span<const uint8_t>  obstacleFelled_;
@@ -129,7 +132,7 @@ private:
 public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .vehicles = obstacleVehicles_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
-                .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .speedFactor = speedFactor_,
+                .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .platforms = obstaclePlatforms_, .speedFactor = speedFactor_,
                 .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .drive = drive_, .roads = obstacleRoads_,
                 .script = script_};
     }

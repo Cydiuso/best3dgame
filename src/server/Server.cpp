@@ -726,7 +726,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = furniture_, .shapes = shapes_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
+            .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(), .roads = roads_,
             .script = self.npc ? nullptr : &characterGraphs_};
 }
@@ -996,6 +996,8 @@ void Server::updateProps() {
     for (const Monster& m : monsters_)
         if (m.life.alive()) propMovers_.push_back({.id = 0x10000u + m.id, .feet = m.state.feet, .radius = kPlayerRadius});
     props_.step(propMovers_, kTickDt, true);
+    crateTops_.clear();
+    props_.standTops(crateTops_); // (the figures stand on them in the next tick, as the client's prediction does)
 
     const bool all = tick_ % kTickRate == 23;
     if (!all && tick_ % 3 != 0) return;

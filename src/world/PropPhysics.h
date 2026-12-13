@@ -78,6 +78,13 @@ public:
     bool     moving(size_t i) const;                  // not at rest
     // Seconds since mover touched object i (a large number if never)
     float    touchedAgo(size_t i, uint32_t mover) const;
+    // A map in 2D: the top faces of the crates figures stand on (MoveObstacles::platforms - one way, from above), of
+    // those at rest (one that slides or tumbles carries nobody) that lie on a side (turned less than kStandTilt from a multiple of 90 degrees; a crate on its edge has no
+    // face to stand on, it is only shoved). Nothing in 3D (there the figures shove crates, they do not climb them)
+    static constexpr float kStandTilt = 0.35f; // radians (20 degrees)
+    // m: in 2D the body of a figure begins this far above its feet, so one that stands on a crate does not shove it
+    static constexpr float kStandGap = 0.15f;
+    void     standTops(std::vector<BoxCollider>& out) const;
 
 private:
     struct Impl;

@@ -194,6 +194,9 @@ struct MoveObstacles {
     std::span<const uint8_t>     felled;  // per tree 1 = felled (Forest::felledFlags): only the stump blocks
     std::span<const TurnedBox>   furniture; // structures that stand free (only for players; enemies walk through, their pathfinder does not know them)
     std::span<const ShapeCollider> shapes;  // shapes of the map with collision (only for players, like the beds)
+    // Side view only: tops you land on from above and stand on, but run through from the side (the crates of a map in
+    // 2D: running into one shoves it, world/PropPhysics standTops). They move, so landing forgives kPlatformSnap
+    std::span<const BoxCollider> platforms;
     bool throughDoors = true;             // doors let through (players yes, enemies no)
     bool roamFree = false;                // may leave the player area (enemies in a match)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)

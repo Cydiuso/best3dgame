@@ -13,12 +13,12 @@ object 6 0 enemy 51 6 0 -90 1 0.5 Schleimling
 object 7 0 pickup.spring 19 6 0 0 1 0.5 Sprungfeder
 object 8 0 loose.crate -45 4 0 0 1 0.5 Kiste
 object 9 0 loose.crate -43 4 0 0 1 0.5 Kiste
-object 10 0 loose.crate -43 5 0 0 1 0.5 Kiste
+object 10 0 loose.crate -43 4.8 0 0 1 0.5 Kiste
 object 11 0 loose.crate 45 6 0 0 1 0.5 Kistenstapel
 object 12 0 loose.crate 47 6 0 0 1 0.5 Kistenstapel
-object 13 0 loose.crate 45 7 0 0 1 0.5 Kistenstapel
-object 14 0 loose.crate 47 7 0 0 1 0.5 Kistenstapel
-object 15 0 loose.crate 46 8 0 0 1 0.5 Kistenstapel
+object 13 0 loose.crate 45 6.8 0 0 1 0.5 Kistenstapel
+object 14 0 loose.crate 47 6.8 0 0 1 0.5 Kistenstapel
+object 15 0 loose.crate 46 7.6 0 0 1 0.5 Kistenstapel
 object 16 0 group 0 0 0 0 1 0.5 Blöcke
 object 17 16 block.stone -71 0 0 0 1 0.5 Boden
 object 18 16 block.grass -71 2 0 0 1 0.5 Boden

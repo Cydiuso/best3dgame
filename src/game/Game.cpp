@@ -2179,6 +2179,9 @@ void Game::updatePlaying(float dt, double now) {
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
         player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
                              allShapes_, sceneRoads_);
+        std::vector<BoxCollider> crateTops; // (a map in 2D: the crates as the own physics has them now)
+        props_.standTops(crateTops);
+        player_.setPlatforms(std::move(crateTops));
         player_.setStyle(ownCharacter());
         bindings_.setActions(ownCharacter().actions); // its keys: rows of the options "Controls"
         if (const bool side = sideView(); side != wasSideView_) { // the logic switched: the side camera starts anew

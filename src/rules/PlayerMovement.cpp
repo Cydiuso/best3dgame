@@ -550,6 +550,13 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
             }
         }
     }
+    // Platforms (one way): land from above. They move a little (a crate settles, the client has its own pose of it a
+    // moment before the server's), so a figure up to kPlatformSnap below the top still stands on it
+    constexpr float kPlatformSnap = 0.12f; // m
+    for (const BoxCollider& top : obstacles.platforms) {
+        if (!inLane(top) || s.feet.x + kRadius <= top.minX + kSkin || s.feet.x - kRadius >= top.maxX - kSkin) continue;
+        if (s.velY <= 0 && beforeY >= top.top - kPlatformSnap && s.feet.y <= top.top) ground = std::max(ground, top.top);
+    }
     if (s.velY <= 0 && s.feet.y <= ground) {
         s.feet.y = ground;
         s.velY = 0;
