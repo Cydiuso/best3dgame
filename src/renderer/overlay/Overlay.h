@@ -60,10 +60,13 @@ public:
                 float angle = 0) {
         push({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
     }
-    // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D)
+    // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D).
+    // normals: its normal map lies in the sprite atlas shifted by normalDu, normalDv (lit quads use it; u0 > u1
+    // mirrors the normals with the picture)
     void pixelSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
-                     float angle = 0) {
-        push({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle}); // u from 6 (hud.frag)
+                     float angle = 0, bool normals = false, float normalDu = 0, float normalDv = 0) {
+        push({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle,
+              {normalDu, normalDv, normals ? 1.0f : 0.0f, u0 > u1 ? 1.0f : 0.0f}}); // u from 6 (hud.frag)
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // The haze of the depth of a map in 2D (hud.frag: drifting mist in picture pixels that grows thick and dark the

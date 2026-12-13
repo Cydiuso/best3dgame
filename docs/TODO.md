@@ -262,7 +262,10 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   inspector. **Light in 2D**: the sun, the night and torches of figures light the map (hud.frag lightAt); objects of
   the map that glow (the lanterns of Pixelsprung, a torch placed in the scene) do not give light yet - a value of an
   object of the map ("light" radius and colour) would add them to the light block. The light of the hour is the
-  engine's (FlatView::lighting); a scene could set its colours.
+  engine's (FlatView::lighting); a scene could set its colours. Pictures are lit by their normal maps (NAME_n.png),
+  but nothing casts a shadow yet: a tree or a figure does not darken the ground behind or below it from the sun or a
+  torch (would need the solid pixels of the level as an occlusion mask, e.g. a small shadow texture marched in
+  hud.frag).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

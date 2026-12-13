@@ -473,3 +473,6 @@ constexpr size_t kMaxImageFileBytes = 2u << 20; // an image larger than this is 
 // "images"; empty if there is none. And the names of all of them (sorted)
 std::vector<uint8_t>     projectImage(const Project& project, std::string_view name);
 std::vector<std::string> projectImageNames(const Project& project);
+// The normal map of a picture of a map in 2D: "NAME_n.png" beside "NAME.png" (x right, y up, z towards the viewer as
+// colours; game/FlatView lights the picture with it). A picture without one is lit as if flat
+std::string normalMapOf(std::string_view picture);

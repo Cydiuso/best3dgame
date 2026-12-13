@@ -17,6 +17,7 @@ layout(location = 1) flat in vec4 vColor;
 layout(location = 2) in vec2 vLocal;
 layout(location = 3) flat in vec4 vFx;
 layout(location = 4) flat in vec2 vLight; // the light block (+1, 0 = not lit), 1 = mirrored
+layout(location = 5) flat in float vAngle;
 
 // The instances of this draw (HudRenderer::Instance, std430): a lit quad reads its light block from them
 struct Instance {
@@ -128,11 +129,12 @@ vec4 haze(float front) {
     return vec4(color, a);
 }
 
-// A colour (sRGB) as the target wants it: lit by its light block if it has one (in linear light), else as it is
-vec3 shaded(vec3 srgb) {
+// A colour (sRGB) as the target wants it: lit by its light block if it has one (in linear light), else as it is;
+// n: the normal of the surface there (flat: 0, 0, 1)
+vec3 shaded(vec3 srgb, vec3 n) {
     if (vLight.x <= 0.5) return pc.srgbTarget > 0.5 ? pow(srgb, vec3(2.2)) : srgb; // (most of the HUD)
     vec3 linear = pow(srgb, vec3(2.2));
-    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, vec3(0.0, 0.0, 1.0));
+    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, n);
     return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
 }
 
@@ -140,7 +142,7 @@ void main() {
     if (vUv.x >= 7.5) { // a haze (u from 8; v: 0 behind the level, 1 in front)
         vec4 h = haze(vUv.y);
         if (h.a <= 0.0) discard;
-        outColor = vec4(shaded(h.rgb), h.a);
+        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0)), h.a);
         return;
     }
     // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
@@ -148,11 +150,21 @@ void main() {
     // square (Overlay::pixelSprite, a map in 2D); color = image times tint
     vec4 col = vColor;
     float coverage;
+    vec3 normal = vec3(0.0, 0.0, 1.0);
     if (vUv.x >= 5.5) {
         vec2 size = vec2(textureSize(sprites, 0));
-        vec4 tex = texelFetch(sprites, ivec2(clamp((vUv - vec2(6.0, 0.0)) * size, vec2(0.0), size - 1.0)), 0);
+        vec2 uv = vUv - vec2(6.0, 0.0);
+        vec4 tex = texelFetch(sprites, ivec2(clamp(uv * size, vec2(0.0), size - 1.0)), 0);
         col.rgb *= tex.rgb;
         coverage = tex.a;
+        // Its normal map (Overlay::pixelSprite): the same pixel of the picture beside it; mirrored and turned with it
+        // (the angle turns clockwise on the screen: the same in the plane, y up)
+        if (vFx.z > 0.5 && vLight.x > 0.5) {
+            vec3 n = texelFetch(sprites, ivec2(clamp((uv + vFx.xy) * size, vec2(0.0), size - 1.0)), 0).xyz * 2.0 - 1.0;
+            if (vFx.w > 0.5) n.x = -n.x;
+            float c = cos(vAngle), s = sin(vAngle);
+            normal = normalize(vec3(n.x * c + n.y * s, -n.x * s + n.y * c, n.z));
+        }
     } else if (vUv.x >= 3.5) {
         vec4 tex = texture(sprites, vUv - vec2(4.0, 0.0));
         col.rgb *= tex.rgb;
@@ -166,5 +178,5 @@ void main() {
     }
     if (coverage <= 0.0) discard;
 
-    outColor = vec4(shaded(col.rgb), col.a * coverage);
+    outColor = vec4(shaded(col.rgb, normal), col.a * coverage);
 }

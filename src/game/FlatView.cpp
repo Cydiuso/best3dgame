@@ -333,7 +333,7 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
     const float du = (s->u1 - s->u0) / (float)frames;
     float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
     if (mirror) std::swap(u0, u1);
-    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle);
+    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv);
 }
 
 bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX) {
@@ -452,7 +452,8 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint
     const float cx = screenX(middle.x), cy = screenY(middle.y);
     if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
     const float u1 = s->u0 + (s->u1 - s->u0) / (float)std::max(1, s->frames); // (the first frame of a sheet)
-    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle);
+    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle, s->normals,
+                         s->normalDu, s->normalDv);
 }
 
 void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) const {

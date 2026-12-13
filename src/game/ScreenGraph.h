@@ -61,6 +61,10 @@ public:
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0; // section of the atlas, 0..1
         int   width = 0, height = 0;          // pixels of the image (its size in units of the interface)
         int   frames = 1;                     // pictures side by side (a pixel picture says it; game/FlatView)
+        // Its normal map (normalMapOf: an image of the same size beside it): where in the atlas, as the shift from
+        // this one (u, v); normals = false without one
+        bool  normals = false;
+        float normalDu = 0, normalDv = 0;
     };
     // Packs the disc and every image file among these (others, e.g. models, are skipped); broken files and what no
     // longer fits are left out (the log names them). flatLooks: also the built-in looks of a map in 2D

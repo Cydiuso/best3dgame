@@ -19,6 +19,7 @@ layout(location = 1) flat out vec4 vColor;
 layout(location = 2) out vec2 vLocal;     // pixels from the top left corner of the rectangle (a haze: where on the map)
 layout(location = 3) flat out vec4 vFx;
 layout(location = 4) flat out vec2 vLight;
+layout(location = 5) flat out float vAngle; // (a lit picture turns its normals with it)
 
 const vec2 kCorners[6] = vec2[6](
     vec2(0, 0), vec2(1, 0), vec2(1, 1),
@@ -37,5 +38,6 @@ void main() {
     vLocal = corner * inRect.zw;
     vFx = inFx;
     vLight = inLight;
+    vAngle = inAngle;
     gl_Position = vec4(px / pc.screen * 2.0 - 1.0, 0.0, 1.0);
 }

@@ -19,6 +19,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGET = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "assets", "projects", "pixelsprung", "images")
+BACKDROPS = ("berge.png", "wald_fern.png", "huegel.png")  # pictures behind the level: not lit, no normal map
 
 
 # ----------------------------------------------------------------------------------------------------------- basics
@@ -102,6 +103,47 @@ class Picture:
         with open(os.path.join(TARGET, name), "wb") as f:
             f.write(png)
         return len(png)
+
+
+def normal_map(pic, strength=2.2):
+    """The normal map of a picture (NAME_n.png beside NAME.png; game/FlatView lights a map in 2D with it): a height
+    from how bright a pixel is and how far it lies inside its body (bodies are round at their silhouette, tiles have
+    none - the border of the picture continues itself, so tiles stay seamless), normals from its slopes. x right, y up,
+    z towards the viewer, each as 0..255; transparent where the picture is."""
+    w, h = pic.w, pic.h
+    lum = {}
+    for y in range(h):
+        for x in range(w):
+            c = pic.px[y][x]
+            if c is not None:
+                lum[(x, y)] = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255.0
+    if not lum:
+        return Picture(w, h)
+    low, high = min(lum.values()), max(lum.values())
+    clamp = lambda x, y: (min(max(x, 0), w - 1), min(max(y, 0), h - 1))
+    # Distance into the body (in pixels, up to 3): rings around what is transparent inside the picture
+    inside = {}
+    for (x, y) in lum:
+        d = 3
+        for r in range(1, 4):
+            if any(pic.px[cy][cx] is None for cx, cy in (clamp(x + dx, y + dy) for dx in range(-r, r + 1)
+                                                          for dy in range(-r, r + 1) if max(abs(dx), abs(dy)) == r)):
+                d = r - 1
+                break
+        inside[(x, y)] = d
+    height = {}
+    for p, l in lum.items():
+        body = math.sqrt(inside[p] / 3.0)  # (round: steep at the rim, flat inside)
+        height[p] = 0.55 * body + 0.45 * ((l - low) / max(high - low, 1e-6))
+    at = lambda x, y: height.get(clamp(x, y), 0.0)
+    out = Picture(w, h)
+    for (x, y) in lum:
+        dx = (at(x + 1, y) - at(x - 1, y)) * 0.5
+        dy = (at(x, y - 1) - at(x, y + 1)) * 0.5  # (rows go down, y of the normal up)
+        n = (-dx * strength, -dy * strength, 1.0)
+        length = math.sqrt(sum(v * v for v in n))
+        out.set(x, y, tuple(int(round((v / length * 0.5 + 0.5) * 255)) for v in n))
+    return out
 
 
 def shade(colors, value, x, y):
@@ -611,7 +653,7 @@ def all_pictures():
                        ("wegweiser", signpost), ("laterne", lantern), ("saeule", column), ("kristalle", crystals),
                        ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43))):
         out[name + ".png"] = draw()
-    # Backdrops, far to near
+    # Backdrops, far to near (BACKDROPS)
     out["berge.png"] = mountains()
     out["wald_fern.png"] = far_forest()
     out["huegel.png"] = near_hills()
@@ -620,7 +662,11 @@ def all_pictures():
 
 if __name__ == "__main__":
     os.makedirs(TARGET, exist_ok=True)
-    total = 0
+    total = count = 0
     for name, pic in all_pictures().items():
         total += pic.save(name)
-    print(f"{TARGET}: {len(all_pictures())} pictures, {total / 1024:.1f} KB")
+        count += 1
+        if name not in BACKDROPS:  # (backdrops are not lit, only tinted: no normals)
+            total += normal_map(pic).save(name[:-4] + "_n.png")
+            count += 1
+    print(f"{TARGET}: {count} pictures (with the normal maps), {total / 1024:.1f} KB")

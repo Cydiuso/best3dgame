@@ -2101,6 +2101,12 @@ bool isModelFileName(std::string_view name) {
     return end == ".glb";
 }
 
+std::string normalMapOf(std::string_view picture) {
+    const size_t dot = picture.rfind('.');
+    if (dot == std::string_view::npos) return std::string(picture) + "_n";
+    return std::string(picture.substr(0, dot)) + "_n" + std::string(picture.substr(dot));
+}
+
 std::vector<uint8_t> projectImage(const Project& project, std::string_view name) {
     if (!isImageFileName(name)) return {};
     for (const auto& [file, bytes] : project.images)

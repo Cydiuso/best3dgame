@@ -536,7 +536,11 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                FlatView::lighting -, the depth, up to 16 point lights), Overlay::setLit marks the quads drawn after it;
                hud.frag reads the block from the instances (a storage buffer, set 1; HudRenderer::Instance 64 bytes)
                and lights each picture pixel in linear light, in dithered steps (sky and backdrops are only tinted by
-               FlatView::daylight). A figure whose character has "light" (CharacterStyle::light, m) holds a torch
+               FlatView::daylight). A picture NAME.png may have a normal map NAME_n.png beside it (logic/Project
+               normalMapOf; RGB = the normal, x right, y up, z out of the picture): ScreenSprites packs it as its own
+               sprite and pairs it (Sprite::normals, normalDu/Dv), pixelSprite passes its offset in fx and hud.frag
+               turns it with the picture (mirrored, angle) - the sun and torches then light the relief of a texture;
+               the server sends the companions of the map's pictures with the content. A figure whose character has "light" (CharacterStyle::light, m) holds a torch
                (look "torch", FlatView::torch: an unlit flame and a flickering point light). The editor's view of a
                map is not lit (it stays readable at night); playing in the editor is. Game::drawFlatMap fills it before
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws

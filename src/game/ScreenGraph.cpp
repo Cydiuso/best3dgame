@@ -625,6 +625,16 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
         sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
         sprites_.back().second.frames = std::max(1, image.frames);
     }
+    // Pictures with a normal map beside them (a map in 2D lights them with it)
+    for (auto& [name, sprite] : sprites_) {
+        const std::string normals = normalMapOf(name);
+        for (const auto& [other, map] : sprites_)
+            if (other == normals && map.width == sprite.width && map.height == sprite.height) {
+                sprite.normals = true;
+                sprite.normalDu = map.u0 - sprite.u0;
+                sprite.normalDv = map.v0 - sprite.v0;
+            }
+    }
 }
 
 const ScreenSprites::Sprite* ScreenSprites::find(std::string_view name) const {

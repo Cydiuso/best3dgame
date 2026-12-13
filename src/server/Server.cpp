@@ -409,6 +409,10 @@ void Server::buildContent() {
         for (const AssetTemplate& t : project_.templates)
             if (t.base == "enemy") add(t.text("picture"));
         for (const CharacterStyle& c : styles_.characters) add(c.picture);
+        // (and the normal maps of those that have one: the client lights the pictures with them)
+        for (size_t i = drawnByScreen, n = imageNames.size(); i < n; ++i)
+            if (const std::string normals = normalMapOf(imageNames[i]); !projectImage(project_, normals).empty())
+                add(normals);
     }
     for (size_t i = 0; i < imageNames.size(); ++i) {
         const std::string& name = imageNames[i];
