@@ -1807,6 +1807,46 @@ void Game::drawFlatMap(float dt) {
         view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
                     FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
+    if (showCollision_) drawFlatCollision(view);
+}
+
+// Debug "Show collision" on a map in 2D: frames of what the side view collides with, over the level. The boxes are
+// chosen so that two frames overlap exactly when the rules count a touch: a figure is kPlayerRadius wide to each side
+// and 1.8 m high (the body of PlayerMovement and of the touch tests), an enemy its template's radius and height (ServerMatch updateSideGame), a pickup its reach
+// less the figure's half (updatePickups). Some hundred frames in the overlay - only meant for investigating
+void Game::drawFlatCollision(const FlatView& view) const {
+    constexpr uint32_t kWall = 0xF0A040FFu, kTop = 0xF0D040FFu, kLoose = 0xF0D04080u, kFigure = 0xF060E0FFu,
+                       kEnemy = 0xF04040FFu, kPickup = 0x70F070FFu, kVolume = 0x40E0F0FFu;
+    const MoveObstacles obstacles = player_.obstacles();
+    for (const BoxCollider& b : obstacles.boxes) view.outline(b.minX, b.bottom, b.maxX, b.top, kWall); // blocks, fixed crates
+    for (const BoxCollider& b : obstacles.platforms) view.outline(b.minX, b.bottom, b.maxX, b.top, kTop, 3); // crate tops
+    constexpr float kCrateHalf = 0.4f; // m (PropPhysics: a crate is 0.8 m)
+    for (size_t i = 0; i < props_.size(); ++i) { // loose crates: the box around them as they lie (turned about z)
+        const PropPose pose = props_.pose(i);
+        const float angle = 2.0f * std::atan2(pose.rotation.z, pose.rotation.w);
+        const float reach = kCrateHalf * (std::abs(std::cos(angle)) + std::abs(std::sin(angle)));
+        const Vec3 middle = pose.position + rotate(pose.rotation, {0, kCrateHalf, 0});
+        view.outline(middle.x - reach, middle.y - reach, middle.x + reach, middle.y + reach, kLoose, 1);
+    }
+    for (const SceneVolume& v : scene_->volumes(world_->terrain())) // (the logic counts the middle of the body in it)
+        view.outline(v.center.x - v.half.x, v.center.y - v.half.y, v.center.x + v.half.x, v.center.y + v.half.y, kVolume);
+    const float pickupHalf = std::max(0.05f, kPickupReach - kPlayerRadius);
+    for (size_t i = 0; i < scenePickups_.size(); ++i)
+        if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
+            const Vec3& at = scenePickups_[i].position;
+            view.outline(at.x - pickupHalf, at.y, at.x + pickupHalf, at.y + 2.0f, kPickup);
+        }
+    for (const MatchView::Shown& m : match_.shown())
+        if (m.alive()) {
+            const MonsterDef& def = monsterDefOf(m.kind);
+            view.outline(m.feet.x - def.radius, m.feet.y, m.feet.x + def.radius, m.feet.y + def.height, kEnemy);
+        }
+    auto figure = [&](const Vec3& feet) {
+        view.outline(feet.x - kPlayerRadius, feet.y, feet.x + kPlayerRadius, feet.y + 1.8f, kFigure);
+    };
+    for (const RemotePlayers::Shown& p : remotes_.shown())
+        if (!p.vehicle && p.health > 0) figure(p.feet);
+    if (!ownDead()) figure(player_.shownFeet());
 }
 
 void Game::drawHud(const Camera& camera) {

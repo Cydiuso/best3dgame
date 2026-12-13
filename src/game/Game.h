@@ -523,6 +523,7 @@ private:
     // A map in 2D (Scene::flat): no world in 3D, game/FlatView draws the level into the overlay (drawFlatMap)
     bool                   flatMap() const { return scene_ && scene_->flat; }
     void                   drawFlatMap(float dt);
+    void                   drawFlatCollision(const class FlatView& view) const; // debug "Show collision" in 2D
     FlatCamera             flatCamera_;             // follows the own figure (flatFollow_)
     FlatFollow             flatFollow_;
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
