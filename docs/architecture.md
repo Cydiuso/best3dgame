@@ -524,7 +524,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
 --- game only ---
 src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after the time of day with clouds and two rows
                of hills (or up to three backdrops of the scene, Scene::backdrops, far to near: depth 0.15..0.55 of the
-               camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0, pickups, crates (pose from PropPhysics, turned about
+               camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0 (a shaft that fades to black in bands of two picture pixels from 1.5 m above y = 0 to 7 m below, over the level and under the figures; FlatView::depthShade), pickups, crates (pose from PropPhysics, turned about
                z), enemies (the slime of the engine in the body color of the template or its "picture"), figures in four
                poses (standing, two steps, in the air: FlatView::pose from the motion) with names; all of it pixel
                pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C #RRGGBB", "row ..."; the

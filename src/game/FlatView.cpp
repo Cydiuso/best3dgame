@@ -237,9 +237,10 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
 
 void FlatView::level(const Scene& scene, const Terrain& terrain) const {
     // Below y = 0 lies the depth (the bottom of the abyss): dark, a pit shows as a hole into it; blocks that stand on
-    // y = 0 go on down into it as darker stone, so the ground looks solid to the bottom of the view
+    // y = 0 go on down into it as stone, so the ground looks solid to the bottom of the view. At the end the shade of
+    // the shaft (depthShade) darkens both the further down they lie
     const float depthTop = std::max(screenY(0.0f), y_);
-    if (depthTop < y_ + h_) overlay_.rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x14121E));
+    if (depthTop < y_ + h_) overlay_.rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x283048));
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.hidden) continue;
@@ -250,7 +251,7 @@ void FlatView::level(const Scene& scene, const Terrain& terrain) const {
             picture(own ? e.picture : std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false);
             if (std::abs(box.bottom) < 0.01f) // (each tile further down a little darker: stone, or its own picture)
                 for (int below = 1; screenY(-(float)(below - 1) * kBlockSize) < y_ + h_ && below < 64; ++below) {
-                    const uint32_t shade = mixRgb(0x9098B0, 0x303448, std::min(1.0f, (float)below / 4.0f));
+                    const uint32_t shade = mixRgb(0xB0B6C8, 0x707488, std::min(1.0f, (float)below / 6.0f));
                     picture(own ? e.picture : std::string("look:block.stone"), {middle, -(float)below * kBlockSize, 0},
                             0, false, rgba(shade));
                 }
@@ -271,6 +272,34 @@ void FlatView::level(const Scene& scene, const Terrain& terrain) const {
         const WorldPlacement p = scene.placement(e, terrain);
         if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
         else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
+    }
+    depthShade();
+}
+
+void FlatView::depthShade() const {
+    // The abyss as a deep shaft: from kRim above y = 0 (where a pit opens) everything (the backdrop in a pit, its void,
+    // the stone of its walls) fades towards black with depth, in bands two picture pixels high (on the pixel grid, like
+    // the bands of the sky) instead of a smooth gradient, as dark as it gets kShaftDepth below y = 0.
+    // The overlay blends in linear light, where a share of black looks much brighter than it is: the darkness the eye
+    // should see (dark, 0..1) becomes the alpha 1 - (1 - dark)^2.2.
+    // Cost: one rect per band in view (about 35 at the usual zoom), drawn over the level and before the figures
+    constexpr float kRim = 1.5f;                    // m above y = 0 where it begins (faint)
+    constexpr float kShaftDepth = 7.0f;             // m below y = 0 where it is as dark as it gets
+    constexpr float kBand = 2.0f / kPixelsPerMeter; // m: two picture pixels
+    constexpr float kDarkest = 0.9f;                // seen darkness at the bottom (a trace of the stone stays)
+    const float bottom = y_ + h_;
+    const int bands = (int)std::ceil((kRim + kShaftDepth) / kBand);
+    for (int band = 0; band <= bands; ++band) {
+        const float upper = kRim - band * kBand; // m: the top of this band
+        const float top = std::max(screenY(upper), y_), low = std::min(screenY(upper - kBand), bottom);
+        if (top >= bottom) break;
+        if (low <= top) continue;
+        const float t = std::min(1.0f, (band + 0.5f) / bands);
+        const float dark = kDarkest * t * (2.0f - t); // eased: it darkens fast at the rim, slowly near the bottom
+        const float alpha = 1.0f - std::pow(1.0f - dark, 2.2f);
+        // (the last band reaches to the bottom of the view: further down it stays this dark)
+        const float height = band == bands ? bottom - top : low - top;
+        overlay_.rect(x_, top, w_, height, rgba(0x06050C, (uint32_t)std::lround(alpha * 255)));
     }
 }
 

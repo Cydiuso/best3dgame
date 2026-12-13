@@ -105,6 +105,8 @@ public:
     float planeY(float sy) const;
 
 private:
+    // (level: the shade of the depth below y = 0, darker the deeper, over the level and under the figures)
+    void depthShade() const;
     // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
