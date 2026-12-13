@@ -210,13 +210,35 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     float left = std::round(centerX - camera_.x * kDepth * scale);
     left -= std::ceil((left - x_) / w) * w; // (the first copy that reaches into the view from the left)
     const float du = (s->u1 - s->u0) / (float)frames;
-    const float lastRow = s->v1 - (s->v1 - s->v0) / (float)std::max(1, s->height); // (v of its bottom row of pixels)
-    for (float sx = left; sx < x_ + w_; sx += w) {
+    for (float sx = left; sx < x_ + w_; sx += w)
         overlay_.pixelSprite(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, tint, 0);
-        // Below it its bottom row goes on down to the edge of the view (no sky under the backdrop)
-        if (bottom < y_ + h_)
-            overlay_.pixelSprite(sx, bottom, w, y_ + h_ - bottom, s->u0, lastRow, s->u0 + du, s->v1, tint, 0);
+    // Below it one plain colour down to the edge of the view (no sky under the backdrop): the average of its bottom
+    // row - stretching that row down would show its pixels as long vertical streaks
+    if (bottom < y_ + h_) overlay_.rect(x_, bottom, w_, y_ + h_ - bottom, bottomColor(s->u0, s->v1, s->width / frames, tint));
+}
+
+uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) const {
+    // (the atlas: rows of HudRenderer::kImageAtlasSize pixels, each R, G, B, A from the lowest byte up)
+    const std::vector<uint32_t>& atlas = sprites_.pixels();
+    const int rows = sprites_.height();
+    if (atlas.empty() || rows <= 0) return tint;
+    const int width = (int)(atlas.size() / (size_t)rows);
+    const int y = std::clamp((int)std::lround(v1 * (float)rows) - 1, 0, rows - 1);
+    const int x0 = (int)std::lround(u0 * (float)width), count = std::max(1, pixels);
+    float sum[3] = {0, 0, 0}, weight = 0;
+    for (int x = x0; x < std::min(width, x0 + count); ++x) {
+        const uint32_t p = atlas[(size_t)y * (size_t)width + (size_t)x];
+        const float a = (float)(p >> 24) / 255.0f;
+        for (int c = 0; c < 3; ++c) sum[c] += (float)(p >> (8 * c) & 0xFF) * a;
+        weight += a;
     }
+    if (weight <= 0) return 0; // (a transparent bottom row: nothing below it)
+    uint32_t color = 0;
+    for (int c = 0; c < 3; ++c) { // times the tint, as the shader does with the picture
+        const float tinted = sum[c] / weight * (float)(tint >> (24 - 8 * c) & 0xFF) / 255.0f;
+        color |= (uint32_t)std::lround(std::clamp(tinted, 0.0f, 255.0f)) << (24 - 8 * c);
+    }
+    return color | 0xFF;
 }
 
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,

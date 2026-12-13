@@ -113,6 +113,9 @@ private:
     void haze(float time, int front) const;
     // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
+    // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
+    // row ending at v1 in the atlas, times tint; 0xRRGGBBAA)
+    uint32_t bottomColor(float u0, float v1, int pixels, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
     // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")
