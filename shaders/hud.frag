@@ -21,9 +21,12 @@ layout(location = 0) out vec4 outColor;
 
 // --- The haze of the depth of a map in 2D (Overlay::haze) ---
 // Units: m on the plane of the map; a picture has 8 pixels per m (FlatView::kPixelsPerMeter). The haze begins
-// kHazeTop above y = 0 (where a pit opens) and is as thick and dark as it gets kHazeBottom below it
+// kHazeTop above y = 0 (inside a pit, below its rim) and is as thick and dark as it gets kHazeBottom below it.
+// Nowhere a hard edge: behind the level it turns the backdrop seen through a pit smoothly into the colour of the void
+// (kVoid, FlatView::level's rect below y = 0) by y = 0, and in front everything darkens smoothly with depth
 const float kPicturePixels = 8.0;
-const float kHazeTop = 1.5, kHazeBottom = -8.0;
+const float kHazeTop = 2.5, kHazeBottom = -7.0;
+const vec3 kVoid = vec3(0x28, 0x30, 0x48) / 255.0; // sRGB, as the rect of the void
 
 float hash12(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -61,18 +64,21 @@ vec4 haze(float front) {
     vec3 mistColor = mix(vec3(0.42, 0.48, 0.62), vec3(0.16, 0.15, 0.27), deep); // blue-grey, violet-dark below
     float a;
     vec3 color;
-    if (front < 0.5) { // behind the level: only the mist (the void of a pit is already dark)
-        a = mist * 0.85;
-        color = mistColor;
+    if (front < 0.5) { // behind the level: mist over the backdrop fading into the void, opaque at y = 0
+        float down = clamp((kHazeTop - p.y) / kHazeTop, 0.0, 1.0);
+        float fill = down * down * (3.0 - 2.0 * down);
+        float veil = mist * 0.7;
+        a = veil + fill * (1.0 - veil);
+        color = a > 0.0 ? (mistColor * veil + kVoid * fill * (1.0 - veil)) / a : kVoid;
     } else {           // in front: the darkness of the depth with a thinner mist over it
         // (blending is in linear light, where a share of black looks brighter than it is: 1 - (1 - d)^2.2)
-        float dark = 1.0 - pow(1.0 - 0.92 * thick, 2.2);
+        float dark = 1.0 - pow(1.0 - 0.97 * thick, 2.2);
         float veil = mist * 0.45 * (1.0 - 0.6 * deep);
         a = veil + dark * (1.0 - veil);
         color = a > 0.0 ? (mistColor * veil + vec3(0.02, 0.02, 0.04) * dark * (1.0 - veil)) / a : mistColor;
     }
-    // A few steps, dithered between
-    const float kSteps = 7.0;
+    // In steps, dithered between (enough of them that no step shows as an edge or a band of dots)
+    const float kSteps = 24.0;
     a = clamp(floor(a * kSteps + bayer4(pixel)) / kSteps, 0.0, 1.0);
     return vec4(color, a);
 }

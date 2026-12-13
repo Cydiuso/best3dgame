@@ -250,12 +250,12 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
             const BoxCollider box = sceneBlock(scene.placement(e, terrain));
             const float middle = box.minX + kBlockSize * 0.5f;
             picture(own ? e.picture : std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false);
-            if (std::abs(box.bottom) < 0.01f) // (each tile further down a little darker: stone, or its own picture)
-                for (int below = 1; screenY(-(float)(below - 1) * kBlockSize) < y_ + h_ && below < 64; ++below) {
-                    const uint32_t shade = mixRgb(0xB0B6C8, 0x707488, std::min(1.0f, (float)below / 6.0f));
+            // (stone, or its own picture, as it is: the haze in front darkens it smoothly - a tint per tile would
+            // show a step at every tile)
+            if (std::abs(box.bottom) < 0.01f)
+                for (int below = 1; screenY(-(float)(below - 1) * kBlockSize) < y_ + h_ && below < 64; ++below)
                     picture(own ? e.picture : std::string("look:block.stone"), {middle, -(float)below * kBlockSize, 0},
-                            0, false, rgba(shade));
-                }
+                            0, false);
             continue;
         }
         if (def->kind == AssetKind::Loose && (!e.solid || e.fixed)) { // (one that does not move: here)
@@ -277,9 +277,9 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
 }
 
 void FlatView::haze(float time, int front) const {
-    // From where the haze begins (1.5 m above y = 0, hud.frag kHazeTop) to the bottom of the view; above it the
+    // From where the haze begins (2.5 m above y = 0, hud.frag kHazeTop) to the bottom of the view; above it the
     // shader would draw nothing, so the quad starts there
-    const float top = std::max(screenY(1.5f), y_), bottom = y_ + h_;
+    const float top = std::max(screenY(2.5f), y_), bottom = y_ + h_;
     if (top >= bottom) return;
     overlay_.haze(x_, top, w_, bottom - top, planeX(x_), planeY(top), camera_.pixels * kPixelsPerMeter, time, front);
 }
