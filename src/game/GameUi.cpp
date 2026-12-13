@@ -1398,8 +1398,9 @@ void Game::drawDebugPanel() {
     const bool valley = !worldSettings_.empty && !flatMap(), world = valley || flatMap(); // (a map in 2D has no landscape)
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
-    const int sliders = valley ? 5 : 0;                        // time of day, moon, clouds, cirrus, wind
-    const int rows = (valley ? 6 : 0) + (world ? 3 : 0);       // switches and choices
+    // (a map in 2D has its time of day too: sun, moon and night light it - game/FlatView lighting)
+    const int sliders = valley ? 5 : world ? 1 : 0;            // time of day, moon, clouds, cirrus, wind
+    const int rows = (valley ? 6 : world ? 1 : 0) + (world ? 3 : 0); // switches and choices
     const float ph = m + Overlay::lineHeight(s) + 8 * s + (float)sliders * (sliderH + gap) + (float)rows * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
@@ -1419,12 +1420,14 @@ void Game::drawDebugPanel() {
     float cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
     float wind = windStrength(clock_, serverTime, worldSeed_);
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
-    if (valley) {
+    if (world) {
         timeChanged = ui_.slider(tr("Time of day"), time, 0.0f, clock_.cycleSeconds(),
                                  clockText(clock_) + (clock_.isNight() ? tr(" night") : ""), x, cy, w, sliderH);
         cy += sliderH + gap;
         stop = ui_.checkbox(tr("Time runs"), !clock_.stopped, x, cy, w, rowH);
         cy += rowH + gap;
+    }
+    if (valley) {
         moonChanged = ui_.slider(tr("Moon"), moon, 0.0f, 0.999f,
                                  std::format("{} {:.0f} %", tr(moonPhaseName(moon)), moon * 100.0f), x, cy, w, sliderH);
         cy += sliderH + gap;
@@ -1477,7 +1480,7 @@ void Game::drawDebugPanel() {
                           clock_.nightSeconds() / 60.0f, kMoonStepPerNight * 100.0f),
                UiColor::kTextDim, s * 0.85f);
     } else {
-        o.text(x, cy, world ? tr("A map in 2D: no sky, weather or water") : tr("A game on the screen: no world to set"),
+        o.text(x, cy, world ? tr("A map in 2D: no weather or water") : tr("A game on the screen: no world to set"),
                UiColor::kTextDim, s * 0.85f);
     }
     ui_.end();
@@ -1792,7 +1795,11 @@ void Game::drawFlatMap(float dt) {
     }
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
-    view.sky(clock_.hours(), scene_->backdrops);
+    view.sky(clock_.hours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
+    // Everything of the level is lit by the light of the hour and the torches of the figures (hud.frag); the names and
+    // the collision frames over it are not
+    const int light = overlay_.lighting(view.lighting(clock_.hours()));
+    overlay_.setLit(light);
     view.level(*scene_, world_->terrain(), time);
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
@@ -1809,19 +1816,26 @@ void Game::drawFlatMap(float dt) {
         view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive(), time, m.hurt,
                    m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came already defeated)
     // The other players with their names, then the own figure in front of all
+    // (a figure whose character carries a light holds a torch: every client sees it, the character is the project's)
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
         if (p.vehicle || p.health <= 0) continue;
         const Vec3& v = p.velocity;
-        view.figure(p.feet, figureOf(p.figure, p.race), std::sin(p.yaw) >= 0 ? 1.0f : -1.0f,
-                    FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x), p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu,
-                    playStyles_.character(p.character).picture);
-        view.name(p.feet, p.name, p.color << 8 | 0xFFu);
+        const float side = std::sin(p.yaw) >= 0 ? 1.0f : -1.0f;
+        const CharacterStyle& character = playStyles_.character(p.character);
+        view.figure(p.feet, figureOf(p.figure, p.race), side, FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x),
+                    p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu, character.picture);
+        if (character.light > 0) view.torch(light, p.feet, side, character.light, time);
     }
-    if (!ownDead())
+    if (!ownDead()) {
         view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
                     FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
+        if (ownCharacter().light > 0) view.torch(light, ownFeet, facing, ownCharacter().light, time);
+    }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
+    overlay_.setLit(0);
+    for (const RemotePlayers::Shown& p : remotes_.shown()) // (names over all, not lit)
+        if (!p.vehicle && p.health > 0) view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     if (showCollision_) drawFlatCollision(view);
 }
 

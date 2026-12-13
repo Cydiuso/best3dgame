@@ -531,7 +531,14 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
                true)) drawn with Overlay::pixelSprite (hud.frag: u from 6, texelFetch - sharp squares). 8 pixels of a
                picture are 1 m, FlatCamera::pixels screen pixels one of them (flatPixels: the camera value "pixels" or
-               ~22 m of height); positions rounded to whole pixels of the pictures. Game::drawFlatMap fills it before
+               ~22 m of height); positions rounded to whole pixels of the pictures. Light: Overlay::lighting puts a light
+               block into the overlay (data quads of no area: the light of the hour - ambient, sun or moon from
+               FlatView::lighting -, the depth, up to 16 point lights), Overlay::setLit marks the quads drawn after it;
+               hud.frag reads the block from the instances (a storage buffer, set 1; HudRenderer::Instance 64 bytes)
+               and lights each picture pixel in linear light, in dithered steps (sky and backdrops are only tinted by
+               FlatView::daylight). A figure whose character has "light" (CharacterStyle::light, m) holds a torch
+               (look "torch", FlatView::torch: an unlit flame and a flickering point light). The editor's view of a
+               map is not lit (it stays readable at night); playing in the editor is. Game::drawFlatMap fills it before
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
                no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
                inputs and snapshots as usual - only a game without a map is sparse).

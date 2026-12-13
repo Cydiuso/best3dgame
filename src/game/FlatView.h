@@ -10,6 +10,7 @@
 
 class Overlay;
 class ScreenSprites;
+struct OverlayLighting;
 class Scene;
 class Terrain;
 struct MonsterDef;
@@ -80,6 +81,13 @@ public:
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
     // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
     void depthHaze(float time) const;
+    // The light of the hour (0..24) on this view, for Overlay::lighting: the sun rises at 6 on the left and sets at 18
+    // on the right (golden low, white high), the moon the other way at night (weak, blue), an ambient light from deep
+    // blue at night to bright by day, violet at dusk; the light of the sky fades out below the ground (the depth)
+    OverlayLighting lighting(float hours) const;
+    // A torch held by a figure (CharacterStyle::light): its picture at the hand - its flame glows, so it is not lit -
+    // and a flickering warm light of radius m into the light block (Overlay::lighting); time: s
+    void torch(int block, const Vec3& feet, float facing, float radius, float time) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
@@ -116,6 +124,8 @@ private:
     void haze(float time, int front) const;
     // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
+    // (sky: what the backdrops and hills are multiplied with at this hour - darker and bluer at night, 0xRRGGBB)
+    uint32_t daylight(float hours) const;
     // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
     // row ending at v1 in the atlas, times tint; 0xRRGGBBAA)
     uint32_t bottomColor(float u0, float v1, int pixels, uint32_t tint) const;

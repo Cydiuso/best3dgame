@@ -65,7 +65,7 @@ uint32_t latin1Glyph(char32_t cp) {
 void Overlay::rect(float x, float y, float w, float h, uint32_t rgba) {
     if (w <= 0 || h <= 0 || (rgba & 0xFF) == 0) return;
     constexpr float uv = FontAtlas::kWhiteUv;
-    quads_.push_back({x, y, w, h, uv, uv, uv, uv, rgba});
+    push({x, y, w, h, uv, uv, uv, uv, rgba});
 }
 
 void Overlay::outline(float x, float y, float w, float h, float t, uint32_t rgba) {
@@ -126,4 +126,34 @@ float Overlay::text(float x, float y, std::string_view utf8, uint32_t rgba, floa
 float Overlay::textCentered(float centerX, float y, std::string_view utf8, uint32_t rgba, float scale, bool shadow,
                             FontStyle style) {
     return text(centerX - textWidth(utf8, scale, style) * 0.5f, y, utf8, rgba, scale, shadow, style);
+}
+
+// The light block (hud.frag reads it from the instances): quads of no area that carry numbers only. u0 12 marks them.
+// [0]: screen pixels of the plane's origin and pixels per m (rect - append moves them with the rest), the number of
+// lights and the depth (v0, u1, v1), the ambient light (fx); [1]: the direction towards the sun (v0, u1, v1) and its
+// colour (fx); then kMaxLights point lights: position and radius in pixels (rect), colour and strength (fx)
+int Overlay::lighting(const OverlayLighting& l) {
+    const int block = (int)quads_.size() + 1;
+    OverlayQuad head{l.originX, l.originY, l.pixelsPerMeter, 0, 12.0f, 0, l.depthTop, l.depthBottom, 0};
+    std::copy(l.ambient, l.ambient + 3, head.fx);
+    OverlayQuad sun{0, 0, 0, 0, 12.0f, l.sunDirection[0], l.sunDirection[1], l.sunDirection[2], 0};
+    std::copy(l.sun, l.sun + 3, sun.fx);
+    quads_.push_back(head);
+    quads_.push_back(sun);
+    for (int i = 0; i < kMaxLights; ++i) quads_.push_back({0, 0, 0, 0, 12.0f, 0, 0, 0, 0});
+    return block;
+}
+
+void Overlay::addLight(int block, float x, float y, float radius, const float color[3], float strength) {
+    if (block <= 0 || (size_t)block + 1 + kMaxLights > quads_.size()) return;
+    OverlayQuad& head = quads_[(size_t)block - 1];
+    const int count = (int)head.v0;
+    if (count >= kMaxLights || radius <= 0) return;
+    OverlayQuad& light = quads_[(size_t)block + 1 + (size_t)count];
+    light.x = x;
+    light.y = y;
+    light.w = radius;
+    std::copy(color, color + 3, light.fx);
+    light.fx[3] = strength;
+    head.v0 = (float)(count + 1);
 }

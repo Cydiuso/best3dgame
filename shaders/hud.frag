@@ -16,6 +16,19 @@ layout(location = 0) in vec2 vUv;
 layout(location = 1) flat in vec4 vColor;
 layout(location = 2) in vec2 vLocal;
 layout(location = 3) flat in vec4 vFx;
+layout(location = 4) flat in vec2 vLight; // the light block (+1, 0 = not lit), 1 = mirrored
+
+// The instances of this draw (HudRenderer::Instance, std430): a lit quad reads its light block from them
+struct Instance {
+    vec4  rect;
+    vec4  uv;
+    uint  color;
+    float angle;
+    float light;
+    float flags;
+    vec4  fx;
+};
+layout(std430, set = 1, binding = 0) readonly buffer Instances { Instance inst[]; };
 
 layout(location = 0) out vec4 outColor;
 
@@ -47,6 +60,35 @@ float bayer4(vec2 pixel) {
     return (m[p.y * 4 + p.x] + 0.5) / 16.0;
 }
 
+// --- The light of a map in 2D (Overlay::lighting; the block: see Overlay.cpp) ---
+// In linear light per picture pixel (8 per m): the light of the sky (ambient and sun, by the time of day) that fades
+// out with the depth below the ground, and the point lights (torches) with their fall-off; n: the normal of the
+// surface (x right, y up, z towards the viewer). Returned in steps, dithered - light in pixel art falls in bands
+vec3 lightAt(int block, vec3 n) {
+    Instance head = inst[block], sun = inst[block + 1];
+    float ppm = head.rect.z, pp = ppm / kPicturePixels; // screen pixels per m and per picture pixel
+    vec2 origin = head.rect.xy;
+    vec2 cell = floor((gl_FragCoord.xy - origin) / pp);
+    vec2 pos = origin + (cell + 0.5) * pp;              // the middle of its picture pixel (screen, y down)
+    float y = (origin.y - pos.y) / ppm;                 // m
+    float deep = clamp((head.uv.z - y) / (head.uv.z - head.uv.w), 0.0, 1.0);
+    float open = 1.0 - deep * (2.0 - deep) * 0.97;      // share of the light of the sky that reaches down here
+    vec3 light = (head.fx.rgb + sun.fx.rgb * max(dot(n, sun.uv.yzw), 0.0)) * open;
+    int count = int(head.uv.y + 0.5);
+    for (int i = 0; i < count; ++i) {
+        Instance l = inst[block + 2 + i];
+        vec2 d = pos - l.rect.xy;
+        float r = l.rect.z, q = dot(d, d) / (r * r);
+        if (q >= 1.0) continue;
+        vec3 toLight = normalize(vec3(-d.x, d.y, r * 0.4)); // (screen y points down, the plane's up)
+        light += l.fx.rgb * (l.fx.w * (1.0 - q) * (1.0 - q) * max(dot(n, toLight), 0.0));
+    }
+    // (the steps are even for the eye - on the square root -, so the dark is not coarser than the bright)
+    const float kSteps = 20.0;
+    vec3 eye = floor(sqrt(max(light, vec3(0.0))) * kSteps + bayer4(cell)) / kSteps;
+    return eye * eye;
+}
+
 // The colour (sRGB) and coverage of the haze at this pixel; front 0: the mist behind the level, 1: in front of it
 vec4 haze(float front) {
     vec2 plane = vec2(vFx.x + vLocal.x / vFx.z, vFx.y - vLocal.y / vFx.z);
@@ -70,7 +112,10 @@ vec4 haze(float front) {
         float veil = mist * 0.7;
         a = veil + fill * (1.0 - veil);
         color = a > 0.0 ? (mistColor * veil + kVoid * fill * (1.0 - veil)) / a : kVoid;
-    } else {           // in front: the darkness of the depth with a thinner mist over it
+    } else if (vLight.x > 0.5) { // in front, lit: a thinner mist only (the light fades out with the depth itself)
+        a = mist * 0.5 * (1.0 - 0.4 * deep);
+        color = mistColor;
+    } else {           // in front, not lit: the darkness of the depth with a thinner mist over it
         // (blending is in linear light, where a share of black looks brighter than it is: 1 - (1 - d)^2.2)
         float dark = 1.0 - pow(1.0 - 0.97 * thick, 2.2);
         float veil = mist * 0.45 * (1.0 - 0.6 * deep);
@@ -83,12 +128,19 @@ vec4 haze(float front) {
     return vec4(color, a);
 }
 
+// A colour (sRGB) as the target wants it: lit by its light block if it has one (in linear light), else as it is
+vec3 shaded(vec3 srgb) {
+    if (vLight.x <= 0.5) return pc.srgbTarget > 0.5 ? pow(srgb, vec3(2.2)) : srgb; // (most of the HUD)
+    vec3 linear = pow(srgb, vec3(2.2));
+    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, vec3(0.0, 0.0, 1.0));
+    return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
+}
+
 void main() {
     if (vUv.x >= 7.5) { // a haze (u from 8; v: 0 behind the level, 1 in front)
         vec4 h = haze(vUv.y);
         if (h.a <= 0.0) discard;
-        if (pc.srgbTarget > 0.5) h.rgb = pow(h.rgb, vec3(2.2));
-        outColor = h;
+        outColor = vec4(shaded(h.rgb), h.a);
         return;
     }
     // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
@@ -114,6 +166,5 @@ void main() {
     }
     if (coverage <= 0.0) discard;
 
-    if (pc.srgbTarget > 0.5) col.rgb = pow(col.rgb, vec3(2.2)); // the hardware converts back when writing
-    outColor = vec4(col.rgb, col.a * coverage);
+    outColor = vec4(shaded(col.rgb), col.a * coverage);
 }

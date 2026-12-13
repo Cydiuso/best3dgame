@@ -104,6 +104,7 @@ struct CharacterStyle {
     float       speed = 1.0f;        // factor on the walking speed (free movement)
     float       jump = 1.0f;         // factor on the jump height (free movement)
     float       stamina = 1.0f;      // factor on what sprinting, jumping and "Use stamina" cost; 0 = endless
+    float       light = 0;           // m: a map in 2D - the figure carries a torch that lights this far; 0 = none
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)

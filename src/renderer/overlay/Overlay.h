@@ -19,6 +19,21 @@ struct OverlayQuad {
     // Only a haze (Overlay::haze): the point of the plane of a map in 2D at its top left corner (m), screen pixels per
     // m, time (s) - the shader works out where on the map each of its pixels lies, so the haze sticks to the map
     float    fx[4] = {0, 0, 0, 0};
+    // Lit by the light block that starts at quad light - 1 of the same overlay (Overlay::lighting; 0 = not lit: the
+    // HUD, menus, text); flags 1: mirrored (a picture drawn mirrored: its normals turn with it)
+    float    light = 0;
+    float    flags = 0;
+};
+
+// The light of a map in 2D (game/FlatView): what Overlay::lighting puts into the overlay for hud.frag. Colours are
+// linear light (1 = as the picture is painted), directions in the plane (x right, y up, z towards the viewer)
+struct OverlayLighting {
+    float originX = 0, originY = 0;    // screen pixels of the point 0, 0 of the plane
+    float pixelsPerMeter = 32;         // of the screen
+    float ambient[3] = {0.4f, 0.45f, 0.55f};
+    float sun[3] = {0.6f, 0.58f, 0.52f};
+    float sunDirection[3] = {0, 0.7f, 0.7f}; // towards the sun, unit length
+    float depthTop = 2.5f, depthBottom = -7.0f; // m: from here down the light of the sky fades out, gone at the bottom
 };
 
 class Overlay {
@@ -28,6 +43,7 @@ public:
     // At the start of every frame: clears the list (and the font atlas if it has run full)
     void clear() {
         quads_.clear();
+        lit_ = mirrored_ = 0;
         uiFont().resetIfFull();
     }
 
@@ -36,18 +52,18 @@ public:
     // Horizontal gradient from leftRgba to rightRgba (made of narrow strips, steps pieces)
     // Color image from the image atlas (Renderer::uploadUiImages): section u0..u1, v0..v1 (0..1), times tint (sRGB)
     void image(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF) {
-        quads_.push_back({x, y, w, h, u0 + 2.0f, v0, u1 + 2.0f, v1, tint}); // u from 2 = image atlas (hud.frag)
+        push({x, y, w, h, u0 + 2.0f, v0, u1 + 2.0f, v1, tint}); // u from 2 = image atlas (hud.frag)
     }
     // Color image from the sprite atlas (Renderer::uploadScreenSprites: what a screen rune draws), like image()
     // (angle: turned about its center, radians clockwise; u0 > u1 mirrors it)
     void sprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
                 float angle = 0) {
-        quads_.push_back({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
+        push({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
     }
     // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D)
     void pixelSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
                      float angle = 0) {
-        quads_.push_back({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle}); // u from 6 (hud.frag)
+        push({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle}); // u from 6 (hud.frag)
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // The haze of the depth of a map in 2D (hud.frag: drifting mist in picture pixels that grows thick and dark the
@@ -55,7 +71,7 @@ public:
     // screen; time: s (it drifts with it); front: 0 = the mist behind the level (only the void of a pit shows it),
     // 1 = in front of everything of the map (darkness and a thinner mist over walls and figures)
     void haze(float x, float y, float w, float h, float planeX, float planeY, float pixelsPerMeter, float time, int front) {
-        quads_.push_back({x, y, w, h, 8.0f, (float)front, 8.0f, (float)front, 0xFFFFFFFF, 0, {planeX, planeY, pixelsPerMeter, time}});
+        push({x, y, w, h, 8.0f, (float)front, 8.0f, (float)front, 0xFFFFFFFF, 0, {planeX, planeY, pixelsPerMeter, time}});
     }
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.
@@ -72,13 +88,27 @@ public:
     static void  setTextScale(float factor) { textScale_ = factor; }
     static float textScale() { return textScale_; }
 
+    // The light of a map in 2D: puts a light block into the overlay and returns its number for OverlayQuad::light;
+    // setLit(that number) lights every quad drawn from then on, until setLit(0). Up to kMaxLights point lights may be
+    // added to the block (a torch, a lantern): screen position (pixels), radius (pixels), colour (linear) and strength.
+    // The block is data only (quads of no area: nothing is drawn of it)
+    static constexpr int kMaxLights = 16;
+    int  lighting(const OverlayLighting& light);
+    void addLight(int block, float x, float y, float radius, const float color[3], float strength);
+    void setLit(int block, bool mirrored = false) {
+        lit_ = (float)block;
+        mirrored_ = mirrored ? 1.0f : 0.0f;
+    }
+
     const std::vector<OverlayQuad>& quads() const { return quads_; }
     // Everything another overlay holds, moved by dx, dy pixels (the editor puts the HUD of the game it shows into its
     // section; whole pixels keep the text sharp)
     void append(const Overlay& other, float dx, float dy) {
+        const float base = (float)quads_.size(); // (the light blocks of the other overlay move up by as many quads)
         for (OverlayQuad q : other.quads_) {
             q.x += dx;
             q.y += dy;
+            if (q.light > 0) q.light += base;
             quads_.push_back(q);
         }
     }
@@ -88,8 +118,15 @@ public:
     void setShadows(bool on) { shadows_ = on; }
 
 private:
+    void push(const OverlayQuad& q) { // (every quad gets the light that is on)
+        quads_.push_back(q);
+        quads_.back().light = lit_;
+        quads_.back().flags = mirrored_;
+    }
+
     inline static float textScale_ = 1;
     bool shadows_ = true;
+    float lit_ = 0, mirrored_ = 0;
     std::vector<OverlayQuad> quads_;
 };
 

@@ -48,14 +48,22 @@ public:
         float    uv[4];   // u0, v0, u1, v1 in the atlas
         uint32_t color;   // RGBA8 (sRGB)
         float    angle;   // radians, clockwise about the center of rect
+        float    light;   // lit by the light block at instance light - 1 (0: not lit; OverlayQuad::light)
+        float    flags;   // 1: the picture is mirrored (its normals turn with it)
         float    fx[4];   // a haze: plane point at the top left (m), pixels per m, time (OverlayQuad::fx)
     };
-    static_assert(sizeof(Instance) == 56, "Instance must be tightly packed");
+    // (the fragment shader also reads the instances as a storage buffer - std430: 64 bytes, fx on 16 bytes)
+    static_assert(sizeof(Instance) == 64, "Instance must be tightly packed (hud.frag struct Instance)");
 
 private:
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkDescriptorSet       set_ = VK_NULL_HANDLE;
+    // Set 1: the instances of the frame as a storage buffer (hud.frag reads the light block of a map in 2D from them),
+    // one per target and frame slot - written anew each frame, as the buffer may have grown
+    VkDescriptorSetLayout instanceLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool      instancePool_ = VK_NULL_HANDLE;
+    VkDescriptorSet       instanceSets_[kMaxTargets][DynamicBuffer::kMaxSlots] = {};
     VkPipelineLayout      layout_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
     VkImage               atlas_ = VK_NULL_HANDLE;
@@ -73,7 +81,9 @@ private:
     bool                  atlasInitialized_ = false; // layout already transitioned from UNDEFINED once
     bool                  srgbTarget_ = false;
     std::vector<Instance> instances_; // reused
-    DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
-                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT},
-                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT}};
+    DynamicBuffer         buffers_[kMaxTargets] = {DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT},
+                                                   DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT}};
 };

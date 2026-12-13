@@ -5,6 +5,7 @@ movement side
 figure choice
 speed 1
 jump 1
+light 7
 rule run_speed 7.5
 rule acceleration 70
 rule braking 90

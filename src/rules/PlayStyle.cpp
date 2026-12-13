@@ -45,6 +45,8 @@ std::span<const StyleField<CharacterStyle>> characterFields() {
          trKey("Factor on the jump height (1 = about 1.2 m, 0 = no jumping).")},
         {"stamina", trKey("Stamina use"), &CharacterStyle::stamina, 0.0f, 4.0f, "x",
          trKey("Factor on what sprinting, jumping and the node \"Use stamina\" cost: 0 = endless stamina, 2 = twice as much.")},
+        {"light", trKey("Carried light"), &CharacterStyle::light, 0.0f, 20.0f, "m",
+         trKey("On a map in 2D: the figure holds a torch that lights the world around it this far. 0 = none.")},
     };
     return fields;
 }

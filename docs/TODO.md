@@ -259,9 +259,10 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
 - **The haze of the depth of a map in 2D is fixed in the engine** (hud.frag haze: where it begins, how deep, its
   colours and thickness): a scene should be able to set it (or turn it off) - values of the scene, shown in the
-  inspector. **Lights in 2D** (torches) are still missing: the plan is a light list the haze reads (a light thins the
-  darkness and tints the mist where it shines - possible in the same quad, the overlay only blends). Light that makes
-  pictures brighter than they are (not only less dark) needs the map drawn into a target of its own first.
+  inspector. **Light in 2D**: the sun, the night and torches of figures light the map (hud.frag lightAt); objects of
+  the map that glow (the lanterns of Pixelsprung, a torch placed in the scene) do not give light yet - a value of an
+  object of the map ("light" radius and colour) would add them to the light block. The light of the hour is the
+  engine's (FlatView::lighting); a scene could set its colours.
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

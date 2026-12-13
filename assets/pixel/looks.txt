@@ -288,3 +288,21 @@ row .llllwwwwwwwwwwwwwwwwwwwwwwlllll
 row ..mmlllllllllllllllllllllllllmm.
 row ....mmmmmmmmmmmmmmmmmmmmmmmmm...
 row ................................
+
+# A torch in the hand of a figure (a character with a carried light, CharacterStyle::light): three frames of its flame
+picture torch
+pixels 3 9 3
+color Y #FFE896
+color O #F2A040
+color R #C8502A
+color w #8A5E36
+color W #5E3C22
+row .Y...YY..
+row YOY.YOOY.
+row OROYROORY
+row .R..R..R.
+row .w..w..w.
+row .w..w..w.
+row .w..w..w.
+row .W..W..W.
+row .W..W..W.

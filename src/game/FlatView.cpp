@@ -139,8 +139,77 @@ float FlatView::planeY(float sy) const { return (originY_ - sy) / (camera_.pixel
 
 bool FlatView::has(const std::string& picture) const { return !picture.empty() && sprites_.find(picture); }
 
+namespace {
+float smooth(float edge0, float edge1, float x) {
+    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+// Two colours multiplied (0xRRGGBB)
+uint32_t mulRgb(uint32_t a, uint32_t b) {
+    uint32_t out = 0;
+    for (int shift : {16, 8, 0}) out |= ((a >> shift & 0xFF) * (b >> shift & 0xFF) / 255) << shift;
+    return out;
+}
+} // namespace
+
+OverlayLighting FlatView::lighting(float hours) const {
+    OverlayLighting l;
+    l.originX = originX_;
+    l.originY = originY_;
+    l.pixelsPerMeter = camera_.pixels * kPixelsPerMeter;
+    const float way = (hours - 6.0f) / 12.0f * kPi; // radians along the sun's arc: 0 rising (left), pi setting (right)
+    const float height = std::sin(way);              // of the sun: > 0 by day
+    const float day = smooth(-0.12f, 0.25f, height);
+    const float dusk = std::max(0.0f, 1.0f - std::abs(height) * 4.0f); // near the horizon
+    // By day the sun, at night the moon (the same arc half a day later)
+    const bool sunUp = height > -0.05f;
+    const float arc = sunUp ? way : way - kPi;
+    const Vec3 toward = normalize(Vec3{-std::cos(arc), std::max(std::sin(arc), 0.1f), 0.9f});
+    const float warm = smooth(0.05f, 0.5f, height);
+    const Vec3 sun = sunUp ? (Vec3{1.0f, 0.55f, 0.3f} * (1.0f - warm) + Vec3{1.0f, 0.93f, 0.82f} * warm) *
+                                 (0.75f * smooth(-0.05f, 0.2f, height))
+                           : Vec3{0.10f, 0.13f, 0.26f} * smooth(-0.05f, 0.2f, -height);
+    const Vec3 ambient = Vec3{0.05f, 0.06f, 0.13f} * (1.0f - day) + Vec3{0.42f, 0.45f, 0.52f} * day +
+                         Vec3{0.10f, 0.03f, 0.10f} * dusk;
+    auto put = [](float out[3], const Vec3& v) {
+        out[0] = v.x;
+        out[1] = v.y;
+        out[2] = v.z;
+    };
+    put(l.ambient, ambient);
+    put(l.sun, sun);
+    put(l.sunDirection, toward);
+    return l;
+}
+
+// What the sky and the backdrops are multiplied with at this hour (0xRRGGBB): the light on a flat picture
+uint32_t FlatView::daylight(float hours) const {
+    const OverlayLighting l = lighting(hours);
+    uint32_t out = 0;
+    for (int c = 0; c < 3; ++c) {
+        const float linear = std::min(1.0f, (l.ambient[c] + l.sun[c] * std::max(l.sunDirection[2], 0.0f)) * 1.15f);
+        out |= (uint32_t)std::lround(std::pow(linear, 1.0f / 2.2f) * 255.0f) << (16 - 8 * c);
+    }
+    return out;
+}
+
+void FlatView::torch(int block, const Vec3& feet, float facing, float radius, float time) const {
+    const Vec3 hand{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
+    overlay_.setLit(0); // (the flame glows)
+    picture("look:torch", hand, (int)(time * 8.0f) % 3, facing < 0);
+    overlay_.setLit(block);
+    // (it flickers: two waves of the strength, a little of the reach)
+    const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
+    const float color[3] = {1.0f, 0.6f, 0.28f};
+    const float scale = camera_.pixels * kPixelsPerMeter;
+    overlay_.addLight(block, screenX(hand.x), screenY(hand.y + 1.0f), radius * scale * (0.97f + 0.03f * flicker), color,
+                      1.5f * flicker);
+}
+
 void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const {
     const SkyKey sky = skyAt(hours);
+    const uint32_t light = daylight(hours); // (backdrops and hills darken at night like the level)
     // The gradient in bands of four pixels of a picture (it is pixel art too)
     const float band = 4.0f * camera_.pixels;
     for (float top = y_; top < y_ + h_; top += band) {
@@ -169,7 +238,7 @@ void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const
         const float t = layers.size() == 1 ? 0.5f : (float)i / (float)(layers.size() - 1); // 0 = the farthest
         const float depth = layers.size() == 1 ? 1.0f / 3.0f : 0.15f + 0.4f * t;
         const float haze = layers.size() == 1 ? 0.15f : 0.45f - 0.35f * t;
-        backdrop(*layers[i], depth, rgba(mixRgb(0xFFFFFF, sky.bottom, haze)));
+        backdrop(*layers[i], depth, rgba(mulRgb(mixRgb(0xFFFFFF, sky.bottom, haze), light)));
     }
     if (!layers.empty()) return;
     // Two rows of hills: far ones paler and slower, near ones darker (blue haze in the distance)
@@ -180,8 +249,8 @@ void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const
         uint32_t color;
     };
     const Row rows[] = {
-        {0.25f, 4.0f, 1.3f, mixRgb(sky.bottom, 0x5A78A8, 0.55f)},
-        {0.5f, 1.0f, 4.1f, mixRgb(sky.bottom, 0x24403E, 0.7f)},
+        {0.25f, 4.0f, 1.3f, mulRgb(mixRgb(sky.bottom, 0x5A78A8, 0.55f), light)},
+        {0.5f, 1.0f, 4.1f, mulRgb(mixRgb(sky.bottom, 0x24403E, 0.7f), light)},
     };
     const float column = 2.0f * camera_.pixels; // two pixels of a picture wide
     const float scale = kPixelsPerMeter * camera_.pixels;
