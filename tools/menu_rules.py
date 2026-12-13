@@ -648,9 +648,6 @@ def main():
               "# runes says the texts in German.\n" + about + "rune 2 screen\n")
     german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
               "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
-              # (the debug page of a match; the rules of the project say what its buttons do)
-              "Next phase": "Phase weiter", "Defeat all enemies": "Alle Gegner besiegen",
-              "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)",
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
@@ -660,10 +657,20 @@ def main():
               # (titles in capitals, as the race writes them)
               "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG", "JOIN A GAME": "SPIEL BEITRETEN",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}
-    out = os.path.join(PACKAGES, "standard", "lang", "de.txt")
+    write_language(os.path.join(PACKAGES, "standard", "lang", "de.txt"), german, "the package \"Standard\"")
+    # Words only one project draws belong to its own language file, not to the package (the project's come first)
+    write_language(os.path.join(ASSETS, "verteidigung", "lang", "de.txt"), {
+        # (the debug page of its menu; its rules say what the buttons do)
+        "Debug": "Debug", "Next phase": "Phase weiter", "Defeat all enemies": "Alle Gegner besiegen",
+        "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)"},
+        "the example \"Verteidigung\"")
+
+
+def write_language(out, german, whose):
+    """A language file: lines "English" = "German" (what is the same in both is left out)."""
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# best3dgame language file of a project: the texts its screen runes draw, in German\n"
+        f.write(f"# best3dgame language file of {whose}: the texts its screen runes draw, in German\n"
                 "# (written by tools/menu_rules.py; lines \"English\" = \"Translation\", as assets/lang)\n")
         for english_text, german_text in german.items():
             if english_text != german_text:

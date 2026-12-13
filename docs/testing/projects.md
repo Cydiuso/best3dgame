@@ -250,7 +250,9 @@ project (`new-project NAME`) has `use "Standard"` and a screen rune "Screen" wit
 The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune
 with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
 language file of the package (a project brings its own in `lang/de.txt`: lines `"English" = "Deutsch"` for the texts
-its screen rune draws). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
+its screen rune draws; they come before those of its packages, and saving the project writes only its own - the
+example Verteidigung has one for its debug page: `new-project Probe defense; save` gives `projects/Probe/lang/de.txt`
+with those four lines). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
 What the game itself draws into the picture are parts a screen rune shows: nodes `screen.show_part` (`value N
 "part" 1` .. 11: 1 health and quick bar, 2 map, 3 resources, 4 marks of a match, 5 death screen, 6 list of the
 players, 7 messages, 8 chat, 9 build mode and recipes, 10 choice of a figure, 11 crosshair and names), or a line

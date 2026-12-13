@@ -286,6 +286,7 @@ struct Project {
     struct Language {
         std::string code; // "de"
         std::vector<std::pair<std::string, std::string>> texts;
+        size_t own = 0; // the first `own` texts are the project's (lang/CODE.txt, save writes them); then its packages'
     };
     std::vector<Language>      languages;
     void loadPackages(); // fills packageRunes and adds the languages of the packages

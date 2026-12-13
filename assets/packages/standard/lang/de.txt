@@ -1,4 +1,4 @@
-# best3dgame language file of a project: the texts its screen runes draw, in German
+# best3dgame language file of the package "Standard": the texts its screen runes draw, in German
 # (written by tools/menu_rules.py; lines "English" = "Translation", as assets/lang)
 "Continue" = "Weiterspielen"
 "Character" = "Charakter"
@@ -8,10 +8,6 @@
 "Connection" = "Verbindung"
 "Debug panel" = "Debug-Leiste"
 "Leave" = "Verlassen"
-"Next phase" = "Phase weiter"
-"Defeat all enemies" = "Alle Gegner besiegen"
-"Restart the match" = "Partie neu beginnen"
-"Give resources (50 each)" = "Rohstoffe geben (je 50)"
 "Quit the game" = "Spiel beenden"
 "Quit" = "Beenden"
 "Back" = "Zurück"

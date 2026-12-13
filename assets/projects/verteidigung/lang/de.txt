@@ -1,0 +1,6 @@
+# best3dgame language file of the example "Verteidigung": the texts its screen runes draw, in German
+# (written by tools/menu_rules.py; lines "English" = "Translation", as assets/lang)
+"Next phase" = "Phase weiter"
+"Defeat all enemies" = "Alle Gegner besiegen"
+"Restart the match" = "Partie neu beginnen"
+"Give resources (50 each)" = "Rohstoffe geben (je 50)"

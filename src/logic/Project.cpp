@@ -59,6 +59,9 @@ const unsigned char kSideHud[] = { // runes/Hud.rune: the built-in HUD, and it u
 const unsigned char kDefenseMenu[] = {
 #include "verteidigung-menu.rune.inc"
 };
+const unsigned char kDefenseGerman[] = { // lang/de.txt: the texts of its screen runes that are its own, in German
+#include "verteidigung-lang-de.txt.inc"
+};
 const unsigned char kSideMenu[] = {
 #include "sprunglauf-menu.rune.inc"
 };
@@ -474,9 +477,14 @@ void migratePlayStyle(Project& p, const PlayRules& legacyPlay) {
     p.runes.push_back(std::move(camera));
 }
 
-// An example: project.txt, templates.txt and its runes (file name and text)
+} // namespace
+static Project::Language parseProjectLanguage(std::string_view code, std::string_view text); // (further below)
+namespace {
+
+// An example: project.txt, templates.txt, its runes (file name and text) and its language files (code and text)
 Project parseExample(std::string_view projectText, std::string_view templatesText,
-                     std::initializer_list<std::pair<std::string_view, std::string_view>> runeFiles, std::string_view name) {
+                     std::initializer_list<std::pair<std::string_view, std::string_view>> runeFiles, std::string_view name,
+                     std::initializer_list<std::pair<std::string_view, std::string_view>> languageFiles = {}) {
     Project p;
     std::string error;
     LogicGraph none;
@@ -489,9 +497,10 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
         p.runes.push_back(std::move(rune));
     }
     migratePlayStyle(p, play);
+    for (const auto& [code, text] : languageFiles) p.languages.push_back(parseProjectLanguage(code, text));
     p.sortRunes();
     p.finishRunes();
-    p.loadPackages();
+    p.loadPackages(); // (after its own languages: those come first)
     return p;
 }
 
@@ -840,7 +849,7 @@ Project Project::builtinDefense() {
                          {"Verteidiger", embedded(kBuiltinCharacter, sizeof(kBuiltinCharacter))},
                          {"Hud", embedded(kBuiltinHud, sizeof(kBuiltinHud))},
                          {"Menu", embedded(kDefenseMenu, sizeof(kDefenseMenu))}},
-                        kDefaultProject);
+                        kDefaultProject, {{"de", embedded(kDefenseGerman, sizeof(kDefenseGerman))}});
 }
 
 Project Project::builtinSideScroller() {
@@ -1081,6 +1090,7 @@ static Project::Language parseProjectLanguage(std::string_view code, std::string
         if (w.size() == 3 && w[1] == "=" && !w[2].empty()) language.texts.emplace_back(w[0], w[2]);
         return true;
     });
+    language.own = language.texts.size();
     return language;
 }
 
@@ -1165,8 +1175,10 @@ void Project::loadPackages() {
         }
         for (Language& theirs : package->languages) { // the project's own texts come first
             auto mine = std::ranges::find(languages, theirs.code, &Language::code);
-            if (mine == languages.end()) languages.push_back(std::move(theirs));
-            else mine->texts.insert(mine->texts.end(), theirs.texts.begin(), theirs.texts.end());
+            if (mine == languages.end()) {
+                theirs.own = 0; // (none of them is the project's: saving it does not write them)
+                languages.push_back(std::move(theirs));
+            } else mine->texts.insert(mine->texts.end(), theirs.texts.begin(), theirs.texts.end());
         }
     }
     refreshParts();
@@ -1612,6 +1624,16 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, asset.data, error)) return false;
         written.push_back(file.lexically_normal());
+    }
+    // Its own texts in other languages (lang/CODE.txt), not those of the packages it uses
+    for (const Language& language : languages) {
+        if (language.own == 0) continue;
+        std::string text = "# best3dgame language file of a project: the texts its screen runes draw\n"
+                           "# (lines \"English\" = \"Translation\", as assets/lang)\n";
+        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
+            text += std::format("{} = {}\n", quoteText(language.texts[i].first), quoteText(language.texts[i].second));
+        fs::create_directories(dir / "lang", ec);
+        if (!writeAtomic(dir / "lang" / pathOf(language.code + ".txt"), text, error)) return false;
     }
     std::vector<fs::path> stale;
     for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
