@@ -48,8 +48,9 @@ public:
         float    uv[4];   // u0, v0, u1, v1 in the atlas
         uint32_t color;   // RGBA8 (sRGB)
         float    angle;   // radians, clockwise about the center of rect
+        float    fx[4];   // a haze: plane point at the top left (m), pixels per m, time (OverlayQuad::fx)
     };
-    static_assert(sizeof(Instance) == 40, "Instance must be tightly packed");
+    static_assert(sizeof(Instance) == 56, "Instance must be tightly packed");
 
 private:
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;

@@ -376,7 +376,7 @@ void Editor::drawFlatScene() {
         for (float y = low; view.screenY(y) > y0; y += kBlockSize)
             if (view.screenY(y) <= y1) overlay_->rect(x0, view.screenY(y), x1 - x0, 1, std::abs(y) < 0.01f ? 0xFFFFFF40 : 0xFFFFFF14);
     }
-    view.level(shown, terrain);
+    view.level(shown, terrain, t);
     const std::vector<MonsterDef> enemies = sceneEnemyDefs();
     auto enemyDef = [&](const std::string& templateName) -> const MonsterDef& {
         int index = 0; // (the defs are the templates of the base type "enemy" in their order)
@@ -416,6 +416,7 @@ void Editor::drawFlatScene() {
             break;
         }
     }
+    view.depthHaze(t); // (as in the game; the frames of the selection stay clear over it)
     // Under the mouse and selected: frames; while placing a block the cell it goes into
     const uint32_t hot = overViewport() && placing_.empty() && !flatDragging_ ? flatPick(false) : 0;
     for (const SceneEntity& e : shown.entities) {

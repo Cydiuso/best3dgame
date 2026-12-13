@@ -16,6 +16,9 @@ struct OverlayQuad {
     float    u0, v0, u1, v1; // section in the font atlas (0..1)
     uint32_t color;
     float    angle = 0;      // turned about its center, radians, clockwise on the screen (an image of a screen rune)
+    // Only a haze (Overlay::haze): the point of the plane of a map in 2D at its top left corner (m), screen pixels per
+    // m, time (s) - the shader works out where on the map each of its pixels lies, so the haze sticks to the map
+    float    fx[4] = {0, 0, 0, 0};
 };
 
 class Overlay {
@@ -47,6 +50,13 @@ public:
         quads_.push_back({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle}); // u from 6 (hud.frag)
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
+    // The haze of the depth of a map in 2D (hud.frag: drifting mist in picture pixels that grows thick and dark the
+    // deeper it lies) over x, y, w, h; planeX, planeY: the point of the plane (m) at x, y; pixelsPerMeter: of the
+    // screen; time: s (it drifts with it); front: 0 = the mist behind the level (only the void of a pit shows it),
+    // 1 = in front of everything of the map (darkness and a thinner mist over walls and figures)
+    void haze(float x, float y, float w, float h, float planeX, float planeY, float pixelsPerMeter, float time, int front) {
+        quads_.push_back({x, y, w, h, 8.0f, (float)front, 8.0f, (float)front, 0xFFFFFFFF, 0, {planeX, planeY, pixelsPerMeter, time}});
+    }
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.
     // Returns the width in pixels.

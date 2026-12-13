@@ -1787,7 +1787,7 @@ void Game::drawFlatMap(float dt) {
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
     view.sky(clock_.hours(), scene_->backdrops);
-    view.level(*scene_, world_->terrain());
+    view.level(*scene_, world_->terrain(), time);
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
             const SceneEntity* e = scene_->find(scenePickups_[i].entity);
@@ -1815,6 +1815,7 @@ void Game::drawFlatMap(float dt) {
         view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
                     FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
+    view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
     if (showCollision_) drawFlatCollision(view);
 }
 

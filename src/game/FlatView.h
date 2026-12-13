@@ -72,7 +72,11 @@ public:
     // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
     // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
     // they are now). Hidden ones are left out
-    void level(const Scene& scene, const Terrain& terrain) const;
+    // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same)
+    void level(const Scene& scene, const Terrain& terrain, float time) const;
+    // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
+    // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
+    void depthHaze(float time) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
@@ -105,8 +109,8 @@ public:
     float planeY(float sy) const;
 
 private:
-    // (level: the shade of the depth below y = 0, darker the deeper, over the level and under the figures)
-    void depthShade() const;
+    // (the haze of the depth, Overlay::haze: front 0 behind the level, 1 in front of it)
+    void haze(float time, int front) const;
     // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
