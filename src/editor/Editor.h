@@ -105,7 +105,11 @@ private:
     bool       flatBox(const SceneEntity& e, float box[4]) const; // what its picture covers: min x, y, max x, y (m)
     uint32_t   flatPick(bool volumesOnly) const;           // the smallest object under the mouse (0 = none)
     void       ensureFlatSprites();  // the built-in looks and the images of the project in the atlas
-    std::vector<std::string> projectImages() const; // file names in the folder "images" of the project, sorted
+    // File names in the folder "images" of the project, sorted (looked at again once a second)
+    const std::vector<std::string>& projectImages();
+    std::vector<std::string> projectImages_;
+    std::string              projectImagesOf_;
+    double                   projectImagesAt_ = -1;
     // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
     bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};

@@ -193,10 +193,10 @@ void FlatView::backdrop(const std::string& name) const {
 }
 
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
-                       float angle, float heightScale) const {
+                       float angle, float heightScale, int sheet) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s || s->width <= 0) return;
-    const int frames = std::max(1, s->frames);
+    const int frames = s->frames > 1 ? s->frames : std::max(1, sheet);
     const float frameWidth = (float)(s->width / frames);
     const float w = frameWidth * camera_.pixels;
     const float h = std::max(1.0f, std::round((float)s->height * heightScale)) * camera_.pixels; // (whole pixels)
@@ -248,7 +248,8 @@ void FlatView::pickup(const Vec3& feet, uint8_t kind, float time, const std::str
 
 void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint,
                       const std::string& own) const {
-    picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint);
+    // (its own picture has the four poses side by side - also a PNG, which says nothing of its frames)
+    picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint, 0, 1, 4);
 }
 
 uint32_t FlatView::hurtTint(float hurt) {

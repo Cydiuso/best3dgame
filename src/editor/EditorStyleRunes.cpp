@@ -219,8 +219,8 @@ void Editor::drawStyleWorkspace() {
             if (pickName(tr("Picture in 2D"), c.picture, projectImages(), tr("(built-in figure)").c_str(), x0, y, colW,
                          "character picture", "images " + project_.name))
                 projectChanged();
-            note(x0, y, tr("On a map in 2D: an image of the project with four frames side by side - standing, two steps "
-                           "of running, in the air - each looking to the right."));
+            note(x0, y, tr("On a map in 2D: an image of the project with four frames of the same width side by side - "
+                           "standing, two steps of running, in the air - each looking to the right."));
         }
         heading(x0, y, c.movement == Movement::Side    ? tr("Rules of the jump and run")
                        : c.movement == Movement::Drive ? tr("Rules of driving")

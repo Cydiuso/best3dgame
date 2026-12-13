@@ -377,12 +377,15 @@ pick up and a **Volumen** (volume) as the goal. What happens when falling off, p
 "Sprunglauf" (or `--match --project Sprunglauf`). At the beginning you choose your **figure** – human (balanced), elf
 (jumps highest), orc (fastest, jumps flat), mossling (agile, sinks slowly) or the sprout (nimble and light-footed);
 **C** changes it later. **Pixelsprung** is a real **2D game**: its map is a *map in 2D*, drawn flat of pixel
-pictures – grass and stone tiles, pixel figures that run and jump, slimes that patrol, wooden crates that tumble when
-you run into them, a sky after the time of day with hills behind – and no world in 3D at all. Online it plays like
-every map. In the editor a map in 2D is edited in the same 2D view: the right button moves the view, the wheel
-zooms, a click places a block in the cell under the mouse (or an enemy, a crate, the jump spring on the block below),
-selected objects are dragged with the mouse. Make your own under *New scene* with *Terrain: Map in 2D*; an enemy
-template can name its own picture ("Picture in 2D": a PNG or a pixel picture .pix in the folder "images").
+pictures – grass and stone tiles, pixel figures that run and jump, slimes that patrol and lie squashed when you jump
+on them, wooden crates that tumble when you run into them and carry you when you jump on them, a sky after the time
+of day with hills behind – and no world in 3D at all. Online it plays like every map. In the editor a map in 2D is
+edited in the same 2D view: the right button moves the view, the wheel zooms, a click places a block in the cell
+under the mouse (or an enemy, a crate, the jump spring on the block below), selected objects are dragged with the
+mouse, a frame drawn from an empty spot selects several, the squares at the sides of a volume size it. Make your own
+under *New scene* with *Terrain: Map in 2D*. Every object can be drawn as an image of the project ("Picture in 2D":
+a PNG or a pixel picture .pix in the folder "images", 8 pixels to the metre) – blocks, crates, pickups, decorations
+–, an enemy template and a character rune name their own (a figure: four poses side by side), the scene a backdrop.
 
 **Racing:** a character can also **drive** (movement "Fahren"): W/S are gas and brake, A/D steer – the faster, the
 more it turns –, Space is the handbrake and lets the car drift; let it go after a good half second of drifting and the

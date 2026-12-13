@@ -244,7 +244,8 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   the editor cannot draw a pixel picture (a .pix file is written by hand or a PNG imported); an object's picture has
   one frame (no animation of its own); a backdrop is one layer (no several at different depths); the start in the
   editor shows the built-in figure, not the picture of the character. What has no picture of its own (a tree, a model,
-  a shape ...) is still left out of the game (the editor frames it).
+  a shape ...) is still left out of the game (the editor frames it). A PNG has one frame (a figure's is cut into four);
+  an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

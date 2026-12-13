@@ -128,10 +128,16 @@ int Editor::selectInFlatFrame(float x0, float y0, float x1, float y1, bool add) 
     return count;
 }
 
+// (only a volume: it is drawn as its box; a shape has no picture of its size in 2D)
+static bool flatSized(const SceneEntity* e) {
+    const AssetDef* def = e ? findAsset(e->asset) : nullptr;
+    return def && def->kind == AssetKind::Volume;
+}
+
 int Editor::flatSideUnder() const {
     const SceneEntity* e = alsoSelected_.empty() ? scene_->find(selected_) : nullptr;
     float box[4];
-    if (!e || !e->hasSize() || !flatBox(*e, box)) return -1;
+    if (!flatSized(e) || !flatBox(*e, box)) return -1;
     const FlatView view = flatView();
     const Input& in = window_->input();
     const float reach = 7 * s(); // screen pixels around the middle of a side
@@ -147,7 +153,7 @@ int Editor::flatSideUnder() const {
 void Editor::flatSideHandles(const FlatView& view) const {
     const SceneEntity* e = alsoSelected_.empty() ? scene_->find(selected_) : nullptr;
     float box[4];
-    if (!e || !e->hasSize() || !flatBox(*e, box)) return;
+    if (!flatSized(e) || !flatBox(*e, box)) return;
     const float half = std::round(4 * s());
     const int hot = flatSide_ >= 0 ? flatSide_ : overViewport() ? flatSideUnder() : -1;
     const float midX = (view.screenX(box[0]) + view.screenX(box[2])) * 0.5f;
@@ -290,8 +296,13 @@ void Editor::updateFlatClicks() {
     flatMoved_ = false;
 }
 
-std::vector<std::string> Editor::projectImages() const {
-    std::vector<std::string> names;
+const std::vector<std::string>& Editor::projectImages() {
+    // (looked at again once a second: the inspector asks every frame it is drawn)
+    if (time_ < projectImagesAt_ && projectImagesOf_ == project_.name) return projectImages_;
+    projectImagesAt_ = time_ + 1.0;
+    projectImagesOf_ = project_.name;
+    std::vector<std::string>& names = projectImages_;
+    names.clear();
     const std::filesystem::path dir = projectDirFor(project_.name) / "images";
     std::error_code ec;
     if (std::filesystem::is_directory(dir, ec))
@@ -313,13 +324,13 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
     const AssetKind kind = def->kind;
     if (kind != AssetKind::Enemy && kind != AssetKind::Spawn && kind != AssetKind::Volume && kind != AssetKind::Group &&
         kind != AssetKind::RoadPoint) {
-        const std::vector<std::string> images = projectImages();
+        const std::vector<std::string>& images = projectImages();
         changed |= pickName(tr("Picture in 2D"), e.picture, images, tr("(built-in look)").c_str(), x, y, w,
                             "flat picture", "images " + project_.name);
         if (images.empty())
             y += wrappedText(*overlay_, x, y, w,
                              tr("Pictures are the images in the folder \"images\" of the project (PNG, or a pixel picture "
-                                ".pix as text)."),
+                                ".pix as text; 8 pixels are 1 m, at most 1024 pixels a side)."),
                              th().textDim, S * 0.9f) + gap;
     }
     // Which way it looks: to the right (yaw 90 degrees, as a start of a jump and run) or mirrored to the left

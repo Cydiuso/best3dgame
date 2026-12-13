@@ -91,9 +91,10 @@ public:
 private:
     void backdrop(const std::string& name) const; // (sky: the image of the scene behind the level)
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
-    // heightScale: squashed to this share of its height (it keeps standing on its foot point)
+    // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
+    // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
-                 float angle = 0, float heightScale = 1) const;
+                 float angle = 0, float heightScale = 1, int sheet = 1) const;
 
     Overlay&             overlay_;
     const ScreenSprites& sprites_;

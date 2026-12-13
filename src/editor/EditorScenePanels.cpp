@@ -679,7 +679,7 @@ void Editor::drawInspector() {
                             "lowers only that one. Front = the side the gizmo \"Rotate\" points to."),
                          th().textDim, S * 0.9f) + gap;
     }
-    if (e->hasSize())
+    if (e->hasSize() && (!flatScene() || (def && def->kind == AssetKind::Volume)))
         y += wrappedText(*overlay_, x, y, w,
                          flatScene() ? tr("Drag the squares at its sides to change its size.")
                                      : tr("Click the selected object once more: that side or corner lights up and gets "

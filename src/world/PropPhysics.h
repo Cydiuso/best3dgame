@@ -16,7 +16,9 @@ class Terrain;
 // Vehicles and figures are kinematic bodies here (PropMover: an upright cylinder, a vehicle the box of its body, moved
 // to where the movement put it):
 // they push the objects, the objects never push back. That keeps the movement of the players free of physics – it
-// stays the shared deterministic simulatePlayer, the prediction stays exact.
+// stays the shared deterministic simulatePlayer. One exception: on a map in 2D figures stand on the crates
+// (standTops: the top faces of those at rest, one-way platforms of the side movement) - server and client each take
+// them from their own physics, which agree for a crate at rest.
 //
 // The server computes the objects (Server::props_) and sends their poses (PropsMsg); it puts an object back at its
 // place after kReturnSeconds of rest away from it. The client runs the same physics with its own figure where the

@@ -99,7 +99,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                normal.y 1..2 = unrest (bends, slope); rapids by slope as white water),
                PropPhysics (loose objects of a map – scene assets "loose.cone", "loose.crate", AssetKind::Loose,
                Scene::looseProps – as Jolt bodies: figures are kinematic cylinders, vehicles the box of their body (PropMover) that shove
-               them and never get pushed back, so the movement stays the deterministic simulatePlayer; a fast hit
+               them and never get pushed back, so the movement stays the deterministic simulatePlayer - except on a map in 2D,
+               where the tops of crates at rest carry figures (standTops -> MoveObstacles::platforms, each side from
+               its own physics; a figure's body begins kStandGap above its feet there); a fast hit
                knocks the object up and aside at most as fast as the mover and lets it fly over that mover for 1 s.
                Fixed surroundings: height field around the objects, raised roads, shapes, blocks. The server computes
                them (Server::props_, updateProps; back at their place after kReturnSeconds at rest elsewhere) and
