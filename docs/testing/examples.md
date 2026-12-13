@@ -4,6 +4,11 @@ The example projects "Sprunglauf" (jump and run), "Pixelsprung" (a jump and run 
 editor), "Rennen" (racing) and "TicTacToe" (a game in 2D). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
 recipes in [projects.md](projects.md).
 
+After a change to an example run `python tools/example_projects.py` (after the build; `--build DIR` for another build
+folder): it writes every example anew as a project "EXAMPLE (wird ersetzt)" into the user's projects folder, as the
+editor's "New project" with that start would, so the developer can open what the examples are now. The name says it:
+the next run replaces such a project, changes made to it are lost. It touches no other project and no world.
+
 ```sh
 B=build/linux-Release
 ```

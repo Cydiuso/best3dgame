@@ -46,7 +46,7 @@ resting mouse, at the top left), `asset-back` / `asset-forward` (the folder show
 the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID`, `rename-object ID`
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection; a test run without a script starts there, in its small window 1080 x 680),
-`new-project NAME [empty|defense|side|runes|race|tictactoe]` (without: empty) and `open-project NAME` (as on that page),
+`new-project NAME [empty|defense|side|runes|race|tictactoe|pixel]` (without: empty; a name with spaces in quotes) and `open-project NAME` (as on that page),
 `project-search TEXT`, `project-menu NAME` (the right click menu of a card), `project-picture NAME FILE|-` (as an image
 file dropped onto its card; `-` removes its own picture), `project-picture view` (in a project: the view of the scene
 becomes its picture), `projects-folder PATH|-` (the folder of the projects; `-` = the standard one), `scenes` (list of the scenes),

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 #include "core/Log.h"
@@ -1120,9 +1121,10 @@ void Editor::runScript(int frame) {
         return;
     }
     // new-project NAME [empty|defense|side|runes|race|tictactoe|pixel] (without: empty); open-project NAME
+    // (a name with spaces in quotes: new-project "Rennen (wird ersetzt)" race)
     if (cmd == "new-project" || cmd == "open-project") {
         std::string name, base;
-        in >> name >> base;
+        in >> std::quoted(name) >> base;
         if (cmd == "open-project") {
             openProject(name);
         } else {
