@@ -170,7 +170,11 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   `--cam X Y Z YAW PITCH`. Compare before/after with the same commands.
   Looking at collision: `--collision` (debug panel "Show collision") draws trunks (cylinders at the main trunk of
   the model, treeTrunkShapes), lying trunks, building pieces, figures and the outlines of vehicles glowing into the
-  scene.
+  scene. On a map in 2D (Game::drawFlatCollision) it frames over the level: blocks and fixed crates (orange), the tops
+  of crates at rest that carry (yellow), loose crates (faint), volumes (cyan), pickups (green), enemies (red: radius
+  and height of their template, times its size) and figures (pink) - two frames overlap exactly when the rules count a
+  touch (`--project Pixelsprung --match --bot --collision --frames 330 --screenshot F`: the slime is framed by its
+  picture).
   In the game: **F2** debug panel on the right (time of day, moon, clouds, NPC, camera, floating – put new debug tools
   there), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
   in simulatePlayer; test: `--fly`, with `--walk` in the view direction), **F3** shows the camera as a

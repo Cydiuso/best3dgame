@@ -253,8 +253,8 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   not where the server's is) and only lying on a side (less than 20 degrees from it). A fixed crate looks like a
   loose one (only its own picture tells them apart); a patrol turns only at a crate at rest.
 - **The camera** (FlatFollow: eased, stays at the height the figure last stood on while it jumps, glides in screen
-  pixels) and the hit box of the slime (its template's body_radius/height = its picture) are checked by screenshots
-  and the bot - how calm it feels with real keys only a player can say.
+  pixels) and the hit box of the slime (its template's body_radius/height = its picture, size 1: size scales the
+  hit box but not a picture in 2D) are checked by screenshots ("Show collision") and the bot - how calm it feels with real keys only a player can say.
 - **The editor**: the frame to select by, the squares at the sides of a volume and its 2D view are checked by script
   (`flat-frame`) and screenshot only - dragging with a real mouse is untested. The asset browser shows its 3D pictures
   also for a map in 2D.
