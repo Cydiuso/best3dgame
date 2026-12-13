@@ -192,6 +192,9 @@ removes the picked one (EditorScreen.cpp). Missing:
 
 ## Menus: what is still missing
 
+- **The translations of a project cannot be edited in the editor.** A project's lang/CODE.txt is read, kept and
+  written again (Project::Language::own, done 2026-12-13), but whoever builds a project writes it by hand; the
+  editor has no page that lists the texts its screen runes draw and lets them be translated.
 - **Packages in the editor**: the project page lists them (checkbox, their runes with "Open" and "Make it my
   own", "New package" from a folder of runes); a new empty project uses "Standard" and has a screen rune that uses
   its menu. Missing: the runes of a package are not in the asset browser, a package cannot be renamed or deleted
