@@ -88,7 +88,7 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 - **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
   up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch.held`, 7 x 9 pixels, leaning forward; without it the upright `torch`).
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
-  cell, 11 cells - stand 1 2 (1000 and 800 ms: a breath of the head alone, one pixel; the body and the arm stay), run 3-6 (0.6 m each: contact, pass, contact with the other
+  cell, 11 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact, pass, contact with the other
   leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11 - and a hand in every cell (x 11: an arm of three pixels in front of the body - a longer one, held far
   ahead, looks stiff). It has no
   walk: the run shows at any speed. A project names its own with `picture FILE` in the character rune or as the
@@ -195,9 +195,12 @@ its top fast, holds and falls fast has a feel of its own). Here that is the char
 
 ### Standing (stand)
 
-The pose everything returns to; the editor and the choice of a figure show its first cell. Two cells can breathe:
-the pose of rest and the same with the chest a pixel up or down, the rest held longer - the built-in holds 1000 and
-800 ms and moves only the head - the whole upper body a pixel down at 16 pixels looked like a gasp ("make the breathing 1px big", Hapiel; the ends of a motion held longer, Breathing Life Into Your Sprites).
+The pose everything returns to; the editor and the choice of a figure show its first cell. A large figure can
+breathe: the pose of rest and the same with the chest a pixel up or down, the rest held longer ("make the breathing
+1px big", Hapiel; the ends of a motion held longer, Breathing Life Into Your Sprites). A figure of about 16 pixels
+cannot: a pixel is too much of it. The built-in first moved its upper body, then its head alone a pixel down - the
+user found both too strong. It now blinks: the same pose with the eye shut, 3200 and 140 ms ("an idle action suits
+small sprites better than breathing", Breathing Life Into Your Sprites; the flame of its torch moves as well).
 The pose itself has to live too: weight on one leg, arms that are not mirror images, the head turned the way it
 looks (a conclusion from the rule on twinning).
 
