@@ -72,6 +72,7 @@ struct FlatMotion {
     float       since = 0;       // the clock (s) when the state it shows began
     std::string state;           // the state it shows
     float       handTurn = 0;    // degrees its cell turns what the hand holds (line "hand ... turn"; set by figure)
+    std::string handHold;        // the state of the held picture in its cell (line "hand ... hold"; set by figure)
     // Every picture: where its feet are, whether it stands, its motion (m/s), the clock (s)
     void update(const Vec3& feet, bool onGround, float speedX, float speedY, float time);
 
@@ -155,7 +156,9 @@ public:
     // A torch held by a figure (CharacterStyle::light): its picture with its foot at hand (what figure returns) - its
     // flame glows, so it is not lit - and a flickering warm light of radius m; time: s. turn: degrees the cell turns
     // it about the hand (FlatMotion::handTurn: clockwise facing right, mirrored facing left), the light goes along
-    void torch(const Vec3& hand, float facing, float radius, float time, float turn = 0) const;
+    // hold: the state of the torch's picture to show (FlatMotion::handHold: "swing" its smear; empty or missing: idle)
+    void torch(const Vec3& hand, float facing, float radius, float time, float turn = 0,
+               const std::string& hold = {}) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
@@ -171,6 +174,12 @@ public:
     // walks; motion: kept per enemy as for a figure). hurt: s since a hit (it blinks red for kHurtSeconds), death: s
     // since it was defeated (it fades away within kDeathSeconds); -1 = not
     static constexpr float kHurtSeconds = 0.3f, kDeathSeconds = 0.8f;
+    // The hit stop (skill pixel-attacks: 60-120 ms): an enemy just hit - also the blow that defeats it - holds its first
+    // cell this long and shakes a pixel from side to side; the own figure holds its blow as long (Game). Only the
+    // pictures stop: the server's game goes on
+    static constexpr float kHitStop = 0.08f;
+    // The spark where a hit lands (the look "hit.spark", state "burst", unlit), at, its middle; age: s since the hit
+    void hitSpark(const Vec3& at, float age) const;
     void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, FlatMotion& motion, float time,
                float hurt = -1, float death = -1) const;
     // The tint of a figure hit hurt s ago: red blinking for kHurtSeconds, otherwise white (no change)

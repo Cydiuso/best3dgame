@@ -95,13 +95,12 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   hit, defeat): what one player sees of a figure, all see. The clock of the map is the server's: a flame, a tile or
   an enemy at rest shows the same cell on every client.
 - **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
-  up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch.held`, 7 x 9 pixels, leaning forward; without it the upright `torch`).
+  up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch.held`, 13 x 9 pixels - the torch in its middle, room for the trail of a swing -, leaning forward; without it the upright `torch`), and on an enemy that is hit an 80 ms stop with a shake and the spark `hit.spark`.
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
   cell, 17 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact,
   pass, contact with the other leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11, crouch 12,
   crawl 13 14 (0.35 m each: the feet shuffle), attack 16 15 17 (80, 170, 70 ms: the strike with the torch turned
-  45 degrees and a smear of flame - no outline, colours of its own, f and F -, the thrust level ahead, back; skill
-  pixel-attacks) - and a hand in every cell but 11 (x 11 standing: an arm of three
+  45 degrees, the torch playing its trail `swing` (`hold swing`), the thrust level ahead, back; skill pixel-attacks) - and a hand in every cell but 11 (x 11 standing: an arm of three
   pixels in front of the body - a longer one, held far ahead, looks stiff). Its details at 16 pixels: a lit streak
   in the hair, the lit side of the shirt, a belt with a buckle and a scarf whose loose end flutters behind it in the
   run, the rise and the fall (secondary motion that costs no pixel of the body). A recoloured look names its own
@@ -242,7 +241,9 @@ looks (a conclusion from the rule on twinning).
   wide and 9 high and stands from a pixel below that point upwards: keep the face clear of it in every cell. `turn
   DEGREES` turns it about the hand (clockwise facing right, mirrored facing left): a swing or a thrust without a
   picture of the torch for each direction. 90 and 0 keep its pixels square; other angles stair its edges - use them
-  only in a short cell (the strike).
+  only in a short cell (the strike). `hold STATE` makes the held picture play one of its states in that cell (the
+  built-in strike: `hold swing`, the trail of the flame): a smear of a held weapon belongs to its picture, so it turns
+  and sits with it.
 
 ### In the air (rise, top, fall, land)
 

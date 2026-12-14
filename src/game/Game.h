@@ -737,6 +737,7 @@ private:
     uint32_t            forestShown_ = 0; // forest_.revision() treeFx_ was last synchronized with
     float               swing_ = -1;  // s since the start of the own axe blow, < 0: none
     float               sideSwing_ = 1000; // s since the own last blow ahead in the side view began
+    float               sideHitStop_ = 0;  // s the own blow still stands still: it hit (FlatView::kHitStop)
     static constexpr float kSideSwingShown = 0.45f; // s the 3D figure swings its torch or axe for a blow ahead
     int                 swingTarget_ = -1;
     int                 swingLog_ = -1;

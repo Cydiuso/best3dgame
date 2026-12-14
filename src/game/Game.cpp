@@ -2300,7 +2300,8 @@ void Game::updateChopping(float dt) {
 // the blow hits and tells the others (the counter of blows); the own picture shows it at once. Not while crouching,
 // not faster than the character's pause between blows
 void Game::updateSideAttack(float dt) {
-    sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
+    if (sideHitStop_ > 0) sideHitStop_ -= dt; // (the hit stop: its picture holds a moment)
+    else sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
     const SideRules* side = sideView() ? &ownCharacter().side : nullptr;
     if (!side || side->attackDamage <= 0 || ownDead() || screen_ != Screen::Playing || character_.isOpen() ||
         chatOpen_ || (player_.state().sideFlags & kSideCrouched))
@@ -2516,6 +2517,11 @@ void Game::updateMatch(float dt) {
         switch (e.kind) {
         case MatchView::Event::Kind::Hurt:
         case MatchView::Event::Kind::Died: {
+            // Side view: the own blow that just hit holds a moment (an enemy in front within its reach)
+            if (const float ahead = (e.at.x - player_.state().feet.x) * (player_.state().yaw >= 0 ? 1.0f : -1.0f);
+                sideView() && sideSwing_ < kSideSwingShown && ahead > -0.5f &&
+                ahead < ownCharacter().side.attackReach + 1.5f && std::abs(e.at.y - player_.state().feet.y) < 2.0f)
+                sideHitStop_ = FlatView::kHitStop;
             // Own hit if the blow was just going at this creature (otherwise a teammate)
             const bool mine = swingVictim_ == 1000 + (int)e.id;
             const bool died = e.kind == MatchView::Event::Kind::Died;

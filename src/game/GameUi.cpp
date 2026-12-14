@@ -1809,8 +1809,22 @@ void Game::drawFlatMap(float dt) {
         FlatMotion& motion = flatEnemyMotions_[m.id];
         motion.phase = (float)(m.id % 16) * 0.37f; // (not all in step)
         motion.update(m.feet, true, 0, 0, time);
-        view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive() && m.moving, motion,
+        const MonsterDef& def = monsterDefOf(m.kind);
+        view.enemy(m.feet, def, std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive() && m.moving, motion,
                    time, m.hurt, m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came defeated)
+        // A spark where the hit landed: on the side of the nearest figure (who struck - every client finds the same
+        // one closely enough), on its top when that one came from above (a jump on it)
+        if (const float age = m.alive() ? m.hurt : m.death; age >= 0 && age < 0.3f) {
+            Vec3  from = ownFeet;
+            float nearest = ownDead() ? 1e9f : std::abs(ownFeet.x - m.feet.x);
+            for (const RemotePlayers::Shown& p : remotes_.shown())
+                if (p.health > 0 && std::abs(p.feet.x - m.feet.x) < nearest)
+                    nearest = std::abs(p.feet.x - m.feet.x), from = p.feet;
+            const Vec3 at = from.y > m.feet.y + def.height * 0.8f
+                                ? m.feet + Vec3{0, def.height, 0}
+                                : m.feet + Vec3{(from.x >= m.feet.x ? 1.0f : -1.0f) * def.radius * 0.8f, def.height * 0.5f, 0};
+            view.hitSpark(at, age);
+        }
     }
     // The other players with their names, then the own figure in front of all
     // (a figure whose character carries a light holds a torch: every client sees it, the character is the project's;
@@ -1835,7 +1849,7 @@ void Game::drawFlatMap(float dt) {
             view.figure(p.feet, figureOf(p.figure, p.race), side, motion, time, FlatView::hurtTint(p.hurt),
                         chosen.picture.empty() ? character.picture : chosen.picture);
         if (hand && !motion.defeated && character.light > 0)
-            view.torch(*hand, side, character.light, time, motion.handTurn);
+            view.torch(*hand, side, character.light, time, motion.handTurn, motion.handHold);
     }
     {
         const FigureDef& chosen = figureDef(own.pick);
@@ -1851,7 +1865,7 @@ void Game::drawFlatMap(float dt) {
                         FlatView::hurtTint((float)(time_ - hurtAt_)),
                         chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
         if (hand && !ownDead() && ownCharacter().light > 0)
-            view.torch(*hand, facing, ownCharacter().light, time, flatOwnMotion_.handTurn);
+            view.torch(*hand, facing, ownCharacter().light, time, flatOwnMotion_.handTurn, flatOwnMotion_.handHold);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
     view.finish(); // (the lanterns of the map after the torches of the figures)

@@ -545,8 +545,9 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                #RRGGBB", "row ...", "image FILE" for the pixels of a PNG strip; the
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
                true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
-               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y [turn DEGREES]" of a
-               picture (the turn: the held torch turned about the hand, FlatMotion::handTurn, FlatView::torch)
+               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y [turn DEGREES] [hold STATE]"
+               of a picture (the turn: the held torch turned about the hand, FlatMotion::handTurn; hold: the state the
+               held picture plays in that cell, e.g. "swing" of "torch.held" - its trail behind the flame; FlatView::torch)
                (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say
                its states; FlatView picks one - a figure stand, walk, run, rise, top, fall, land, crouch, crawl, attack, hurt,
                defeat
@@ -584,7 +585,10 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                turns it with the picture (mirrored, angle) - the sun and torches then light the relief of a texture;
                the server sends the companions of the map's pictures with the content. A figure whose character has "light" (CharacterStyle::light, m) holds a torch
                (look "torch.held", leaning forward at the hand of the cell, or the upright "torch"; FlatView::torch: an unlit flame
-               and a flickering point light). Objects of the map give
+               and a flickering point light). A hit on an enemy (MatchView events Hurt/Died) stops its picture
+               FlatView::kHitStop (0.08 s) shaking a pixel, blinks red (also when it is defeated) and shows a spark
+               (look "hit.spark", FlatView::hitSpark) on the side of the figure; the own blow holds as long
+               (Game::sideHitStop_) - only pictures stop, the server goes on. Objects of the map give
                light too (SceneEntity::glow and glowColor, scene line "glow ID REACH RRGGBB", inspector "Light" and
                "Light color"; a torch of the scene AssetKind::Light gives its glow too - the editor places one with
                kTorchGlow, 0 puts it out; the inspector offers the rows only for what the map draws where it stands): FlatView::level keeps them and

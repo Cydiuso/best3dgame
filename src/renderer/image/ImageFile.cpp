@@ -145,18 +145,17 @@ ImageFile decodePixelPicture(std::string_view text) {
             std::istringstream words(line.substr(5));
             if (PictureState state; readState(words, state) && cells.states.size() < 32) cells.states.push_back(state);
         } else if (line.starts_with("hand ")) {
-            // ("hand [CELL] X Y [turn DEGREES]": two or three numbers, then the word)
+            // ("hand [CELL] X Y [turn DEGREES] [hold STATE]": two or three numbers, then the words)
             std::istringstream words(line.substr(5));
             std::vector<int> numbers;
             PictureHand       hand;
             for (std::string word; words >> word;) {
-                if (word == "turn") {
-                    words >> hand.turn;
-                    break;
-                }
-                int n = 0;
-                if (std::from_chars(word.data(), word.data() + word.size(), n).ec != std::errc{}) break;
-                numbers.push_back(n);
+                if (word == "turn") words >> hand.turn;
+                else if (word == "hold") words >> hand.hold;
+                else if (int n = 0; std::from_chars(word.data(), word.data() + word.size(), n).ec == std::errc{} &&
+                                    hand.hold.empty() && hand.turn == 0)
+                    numbers.push_back(n);
+                else break;
             }
             if (numbers.size() == 2 || numbers.size() == 3) {
                 const size_t at = numbers.size() - 2;

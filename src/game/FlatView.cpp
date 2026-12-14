@@ -247,7 +247,8 @@ uint32_t FlatView::daylight(float hours) const {
     return out;
 }
 
-void FlatView::torch(const Vec3& hand, float facing, float radius, float time, float turn) const {
+void FlatView::torch(const Vec3& hand, float facing, float radius, float time, float turn,
+                     const std::string& hold) const {
     if (!layer_) return;
     layer_->lit = false; // (the flame glows)
     // (held in a hand it leans forward - the look "torch.held"; the upright torch of a map otherwise)
@@ -263,7 +264,8 @@ void FlatView::torch(const Vec3& hand, float facing, float radius, float time, f
         foot.x += (dx * c - dy * sn - dx) / kPixelsPerMeter;
         foot.y -= (dx * sn + dy * c - dy) / kPixelsPerMeter;
     }
-    picture(look, foot, idleCell(look, time), facing < 0, 0xFFFFFFFF, angle);
+    const PictureState* held = s && !hold.empty() ? s->cells.find(hold) : nullptr;
+    picture(look, foot, held ? held->cellAt(time) : idleCell(look, time), facing < 0, 0xFFFFFFFF, angle);
     layer_->lit = true;
     // (it flickers: two waves of the strength, a little of the reach)
     const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
@@ -647,9 +649,11 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
     // or (said for none) 0.4 m ahead and 0.55 m up
     const int cellWidth = s->width / frames;
     motion.handTurn = 0;
+    motion.handHold.clear();
     if (const PictureHand* hand = s->cells.hand(cell)) {
         const int col = mirror ? cellWidth - 1 - hand->x : hand->x;
         motion.handTurn = hand->turn;
+        motion.handHold = hand->hold;
         return Vec3{feet.x + (float)(col - cellWidth / 2) / kPixelsPerMeter,
                     feet.y + (float)(s->height - hand->y - 2) / kPixelsPerMeter, 0};
     }
@@ -702,10 +706,15 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
     const PictureState* state = nullptr;
     float elapsed = 0;
     bool  byClock = true;
+    // (a hit - or the blow that defeats it - first stops and shakes: kHitStop; its states begin after it)
+    const float hitAge = death >= 0 ? death : hurt;
+    const float held = std::max(0.0f, hitAge - kHitStop);
+    Vec3 at = feet;
+    if (hitAge >= 0 && hitAge < kHitStop) at.x += ((int)(hitAge / 0.025f) % 2 == 0 ? 1.0f : -1.0f) / kPixelsPerMeter;
     const PictureState* defeat = cells.find("defeat");
-    if (death >= 0) state = defeat, elapsed = death, byClock = false;
-    else if (const PictureState* h = cells.find("hurt"); h && hurt >= 0 && hurt < h->length())
-        state = h, elapsed = hurt, byClock = false;
+    if (death >= 0) state = defeat, elapsed = held, byClock = false;
+    else if (const PictureState* h = cells.find("hurt"); h && hurt >= 0 && held < h->length())
+        state = h, elapsed = held, byClock = false;
     else if (moving) state = firstOf(cells, {"move", "idle"});
     if (!state && !(death >= 0)) state = cells.find("idle");
     int frame = 0;
@@ -714,7 +723,7 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
         // (a loop by the clock goes by the shared clock and the enemy's phase - the same cell for every player)
         frame = std::clamp(cellOf(*state, motion, byClock ? time : elapsed, byClock), 0, std::max(1, s->frames) - 1);
     }
-    uint32_t tint = hurtTint(death >= 0 ? -1 : hurt);
+    uint32_t tint = hurtTint(hitAge); // (red blinking - also when the hit defeated it)
     float squash = 1;
     if (death >= 0) { // (without a state of its own squashed flat at once), then it fades
         if (!defeat) squash = 0.35f;
@@ -723,7 +732,7 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
     }
     if (death < 0) groundShadow(feet, 2.0f * def.radius);
     if (has(def.style.picture)) { // the template's own picture
-        picture(def.style.picture, feet, frame, facing < 0, tint, 0, squash, 1);
+        picture(def.style.picture, at, frame, facing < 0, tint, 0, squash, 1);
         return;
     }
     const uint32_t body = rgba(def.style.body);
@@ -733,8 +742,19 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
             out |= ((a >> shift & 0xFF) * (b >> shift & 0xFF) / 255) << shift;
         return out;
     };
-    picture("look:enemy", feet, frame, facing < 0, times(body, tint), 0, squash, 1);
-    picture("look:enemy.eyes", feet, frame, facing < 0, tint, 0, squash);
+    picture("look:enemy", at, frame, facing < 0, times(body, tint), 0, squash, 1);
+    picture("look:enemy.eyes", at, frame, facing < 0, tint, 0, squash);
+}
+
+void FlatView::hitSpark(const Vec3& at, float age) const {
+    const ScreenSprites::Sprite* s = sprites_.find("look:hit.spark");
+    const PictureState* burst = s ? s->cells.find("burst") : nullptr;
+    if (!layer_ || !burst || age < 0 || age >= burst->length()) return;
+    layer_->lit = false; // (it glows: the same at night)
+    // (its middle on the point: the foot point half its height lower, on whole picture pixels)
+    const Vec3 foot{at.x, at.y - std::floor((float)s->height * 0.5f) / kPixelsPerMeter, 0};
+    picture("look:hit.spark", foot, burst->cellAt(age), false);
+    layer_->lit = true;
 }
 
 void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint32_t tint, bool casts) const {

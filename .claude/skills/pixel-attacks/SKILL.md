@@ -31,7 +31,7 @@ Three things decide everything here:
 |---|---|---|
 | A blow of the player's figure | The key "attack" (mouse left, J, RT) strikes ahead when the character rune has `rule attack_damage` > 0; `attack_reach` (m ahead, plus the enemy's radius), `attack_seconds` (the least pause between blows, default 0.4 s). Never while crouching. The picture plays its state `attack` once, on the ground and in the air; others see it from the counter of blows. A sound of a swing at the start. | A wind-up the key waits for, a second blow (combo), a blow up or down, a blow in the air of its own |
 | Where the blow hits | The server (Server::handleSideSwing): every enemy in front within reach whose body overlaps the figure's height, **at the moment the action arrives** - not on a cell of the picture | A moment of the hit later than the key (an active cell), a hit box drawn from the picture |
-| An enemy that is hit | Its state `hurt` once, and the engine's red blink (0.3 s, red every other 0.075 s: FlatView::hurtTint); `defeat`, then gone after 0.8 s. A push back: `attack_push` m (default 0.5), fast at first, then braked; it does not patrol for 0.3 s; one the blow defeats slides too (the server: all see it) | Hit-stop, a shake, a spark at the hit point, a sound of the hit of its own |
+| An enemy that is hit | Its state `hurt` once, and the engine's red blink (0.3 s, red every other 0.075 s: FlatView::hurtTint); `defeat`, then gone after 0.8 s. A push back: `attack_push` m (default 0.5), fast at first, then braked; it does not patrol for 0.3 s; one the blow defeats slides too (the server: all see it). A hit-stop of the pictures (FlatView::kHitStop, 80 ms: the enemy holds its first cell and shakes a pixel, the own blow holds too; the server goes on), the red blink also on the defeating blow, a spark on the side of the figure (look `hit.spark`, state `burst`, unlit), the hit sound of the game | A shake of the view, a sound of the hit per weapon or enemy |
 | A player that is hit | Only by touching an enemy: damage of its template, knockback, 1.2 s invulnerable (rules/Match.h); `hurt` and the red blink | Hits by an enemy's attack |
 | An enemy's attack | None: on a map in 2D enemies only patrol, they hurt by touch | Any attack of an enemy, its wind-up (no state for it) |
 | Shots, arrows, spells | The logic has "Shoot projectile" and "Enemy shoots" (server, ProjectilesMsg, at most 32 in flight); in 3D a ball of fire is drawn for each | **On a map in 2D FlatView draws no projectile** (a conclusion from the code: nothing of it there) - a picture of a shot, a muzzle flash, an impact |
@@ -53,7 +53,7 @@ the player needs engine work (an active moment of the attack the server waits fo
 1. **Timing and weight of the own blow** - the cells `attack` and their `ms`, `attack_seconds`, `attack_reach`: this
    skill and pixel-animation; nothing to build.
 2. **The hit should land harder** - the enemy's `hurt` cells (thrown back, a pose of its own), a sound, the push
-   (`attack_push`); everything else (hit-stop, shake, a spark) is engine work: say so and name it.
+   (`attack_push`), the spark `hit.spark`; a shake of the view is engine work: say so and name it.
 3. **Shots, arrows, spells on a map in 2D, an enemy that attacks** - engine work first (the table). Design it with the
    rules below so the work has a target; until then a screen rune can show it (a game its rune draws, a title).
 4. **The fight is hard to read** - "Readable in a fight" below; often it is the colours, not the motion.
@@ -76,8 +76,8 @@ punished") (DashFight). A game frame at 60 Hz is 16.7 ms: think in it when the n
   "subtle, and not held for too long" (Slynyrd 9); one frame past the target and back (overshoot, Slynyrd 9 and 53).
   The numbers of Slynyrd 56 (sword 400 ms in all, spear 550, hammer 800, the smear frames 50 ms each whatever the
   weapon) are in longer-animations.md.
-- **The built-in blow** (looks.txt, `figure`, `anim attack 16 15 17`): struck through with a smear of flame, the
-  torch turned 45 degrees, 80 ms; thrust level ahead at chest height, the farthest reach (its flame about 1.5 m ahead,
+- **The built-in blow** (looks.txt, `figure`, `anim attack 16 15 17`): struck through, the torch turned 45 degrees
+  with the trail of its flame (`hold swing`), 80 ms; thrust level ahead at chest height, the farthest reach (its flame about 1.5 m ahead,
   with `attack_reach` 1.4 m), held 170 ms; back with the hand low 70 ms - 320 ms, inside the pause of 0.4 s so the
   state never loops. The torch turns with `hand CELL X Y turn DEGREES` (clockwise, about the hand; pixel-animation):
   a picture of a held weapon needs no cells of its own for each direction. Keep a new blow shorter than
@@ -94,7 +94,9 @@ punished") (DashFight). A game frame at 60 Hz is 16.7 ms: think in it when the n
 - **The smear is the strike.** It follows the path from the stance to the follow-through and carries "the main key
   position" of the blow; "Keep colors simple in the smear for better legibility" (Slynyrd 53). Never on the way into
   the wind-up or out of the recovery (Slynyrd 56). Here: the smear in the colours of the weapon or of its light (the
-  built-in uses the two of the flame, `f` and `F`), never a white blur over the whole cell.
+  built-in draws its trail in the held picture: `torch.held` plays its state `swing` in the strike - `hand 16 13 8 turn
+  45 hold swing` -, so the trail turns and moves with the flame instead of standing in the cell of the figure), never a
+  white blur over the whole cell.
 - **The body takes part.** A blow is not an arm moved alone: "the head drops 1 pixel", "The torso leans forward 2
   pixels" (Slynyrd 53); a heavier kick takes "2 prep frames" and "uses delay, screen shake, and a heavier hit effect"
   (Slynyrd 53). At 16 pixels a lean of one pixel is the most there is (pixel-animation).
@@ -185,7 +187,8 @@ search, so: a rule of thumb).
    **Not for the server here:** Sakurai holds his hit-stop back because of fights of many - while two are frozen "that
    creates a chance for a third player to move in and strike". The server here runs the game of all players and cannot
    stop for one hit; a stop could only hold the pictures of one client (the conclusion of longer-animations.md, now
-   with Sakurai's reason).
+   with Sakurai's reason). That is what the engine does: 80 ms of the pictures (FlatView::kHitStop), the enemy shakes
+   side to side by a pixel, the own blow holds.
 5. **A shake of the view** - for the big hits only. "Camera-shake is a privelage, not a right. The less it appears,
    the more it'll mean for the player when it does happen" (Molinari); "It's not the genre that demands more screen
    shake - It's the intensity of the moments within that genre" (Patel); a hit shakes more than a miss (Mega Cat). The
@@ -241,7 +244,7 @@ A session cannot feel a hit. What it can check:
 | They say | Look at | In the pictures | In the rules / engine |
 |---|---|---|---|
 | the blow is laggy, sluggish | the first cell and the `ms` before the strike | strike in the first or second cell; wind-up one short cell or none | the hit comes with the action - a long wind-up is drawn after it |
-| it has no punch, feels weak | the hit, not the blow | `hurt` thrown back, its own pose; the hit cell held a little longer; overshoot | `attack_push`; hit-stop, spark, sound: engine work |
+| it has no punch, feels weak | the hit, not the blow | `hurt` thrown back, its own pose; the hit cell held a little longer; overshoot | `attack_push`; the hit-stop (kHitStop), the spark `hit.spark` |
 | it feels sticky, slow to strike again | follow-through and recovery | short recovery | `attack_seconds` |
 | it hits what it never touched (or the other way) | smear against reach | the smear as long as the reach | `attack_reach` |
 | the blow loops or restarts | the sum of the `ms` | shorter than the pause | `attack_seconds` |
