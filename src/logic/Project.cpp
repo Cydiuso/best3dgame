@@ -17,7 +17,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-// The example project (assets/projects/verteidigung), embedded by CMake as a list of numbers (cmake/EmbedText.cmake)
+// The example project (assets/projects/verteidigung), embedded by CMake as a string of its bytes (cmake/EmbedText.cmake)
 const unsigned char kBuiltinProject[] = {
 #include "project.txt.inc"
 };
