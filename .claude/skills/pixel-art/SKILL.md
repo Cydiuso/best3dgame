@@ -76,8 +76,9 @@ Know these before drawing - most of them decide what a picture may and may not c
 ## The light is the engine's - paint form, not lighting
 
 The map is lit at run time: the sun rises at 6 on the left and sets at 18 on the right, the moon follows at night,
-torches and glowing objects (`glow`) light their surroundings, and what is solid in the play plane (blocks, crates,
-figures, enemies - not decorations, pickups or backdrops) casts shadows (hud.frag lightAt). The light is computed
+torches and glowing objects (`glow`) light their surroundings; blocks and fixed crates shade the sun and use up
+the light of a lamp that has to pass through them, and what moves (figures, enemies, loose crates) gets a small
+shadow on the ground below it instead (hud.frag lightAt, FlatView::groundShadow). The light is computed
 per picture pixel in 20 dithered steps: soft gradients are the engine's job, not the picture's.
 
 - **The light multiplies the picture.** By day a surface that faces the viewer is shown about as painted and a

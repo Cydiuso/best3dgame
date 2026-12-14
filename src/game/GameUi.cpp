@@ -1811,7 +1811,8 @@ void Game::drawFlatMap(float dt) {
         const std::string& own = i < propPictures_.size() ? propPictures_[i] : std::string();
         if (props_.kind(i) != LooseKind::Crate && !view.has(own)) continue; // (a cone has no look in 2D)
         const PropPose pose = props_.pose(i);
-        view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w), own); // (it only turns about z)
+        // (it only turns about z; it moves: no shadow thrown sideways, one on the ground below it)
+        view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w), own, 0xFFFFFFFF, false);
     }
     for (const MatchView::Shown& m : match_.shown()) // (a defeated one squashed flat for a moment)
         view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive(), time, m.hurt,

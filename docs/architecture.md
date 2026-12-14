@@ -546,12 +546,15 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                "Light color"; a torch of the scene AssetKind::Light gives its glow too - the editor places one with
                kTorchGlow, 0 puts it out; the inspector offers the rows only for what the map draws where it stands): FlatView::level keeps them and
                finishLight adds them after the torches of figures, nearest to the middle of the view first.
-               Shadows: FlatView::beginShadows - while drawing, blocks, solid crates, figures and enemies (not
-               decorations, not what is see-through) put their opaque pixels into FlatShadows, a bit per picture pixel
+               Shadows: FlatView::beginShadows - while drawing, what stands still and is solid (blocks, fixed crates;
+               not decorations, not what is see-through) puts its opaque pixels into FlatShadows, a bit per picture pixel
                over the view and 6 m around it; finishLight hands it to Overlay::shadowMask (data quads of 208 bits,
-               u0 13, never drawn). hud.frag reaches(): a ray per picture pixel towards the sun (6 m) and towards every
-               torch, two cells a step; it ignores thin things and the first metre of air (blades of grass) and lets a
-               shadow fade 2 m into the ground. Costs (integrated AMD 890M): ~0.4 ms of the GPU in a window of 720p,
+               u0 13, never drawn). What moves (figures, enemies, loose crates) is not in it: in one plane a shadow
+               thrown sideways jumps about with every step - they get FlatView::groundShadow, two rows of pixels on the
+               ground below them, narrower and paler the higher they are. hud.frag reaches(): a ray per picture pixel
+               towards the sun (6 m), two cells a step; it ignores thin things and the first metre of air (blades of
+               grass) and lets a shadow fade 2 m into the ground. seeps(): the light of a torch or lantern is used up
+               by what is solid on its way (gone after 2.25 m of it) - the ground glows near its surface, no hard wedges. Costs (integrated AMD 890M): ~0.4 ms of the GPU in a window of 720p,
                ~0.8 ms in fullscreen 2256 x 1504 - every screen pixel of a picture pixel traces the same ray. The editor's view of a map is
                lit at the hour of the scene like the game. Game::drawFlatMap fills it before
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws

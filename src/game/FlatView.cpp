@@ -499,7 +499,36 @@ void FlatView::pickup(const Vec3& feet, uint8_t kind, float time, const std::str
 void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint,
                       const std::string& own) const {
     // (its own picture has the four poses side by side - also a PNG, which says nothing of its frames)
-    picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint, 0, 1, 4, true);
+    groundShadow(feet, 0.9f);
+    picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint, 0, 1, 4);
+}
+
+void FlatView::groundShadow(const Vec3& feet, float width) const {
+    if (!shadows_) return;
+    constexpr int kReach = 24; // picture pixels (3 m): higher up it has no shadow
+    const float pp = camera_.pixels;
+    const int col = (int)std::floor((screenX(feet.x) - originX_) / pp);
+    const int row = (int)std::floor((screenY(feet.y) - originY_) / pp + 0.5f); // the first row below its feet
+    int ground = -1;
+    for (int d = 0; d <= kReach && ground < 0; ++d)
+        if (shadows_->get(col, row + d)) ground = d;
+    if (ground < 0) return;
+    const float near = 1.0f - (float)ground / (float)(kReach + 1); // 1 standing, towards 0 high above
+    const int half = std::max(1, (int)std::lround(width * kPixelsPerMeter * 0.5f * (0.55f + 0.45f * near)));
+    const uint32_t color = 0x0C1C2400u | (uint32_t)std::lround(165.0f * near); // (blue-green, as shadows are here)
+    for (int line = 0; line < 2; ++line) { // (the second row a pixel shorter at both ends: a flat oval)
+        const int r = row + ground + line, reach = half - line;
+        // (only where there is ground: runs of such pixels, one rectangle each)
+        int from = 0;
+        bool open = false;
+        for (int c = col - reach; c <= col + reach + 1; ++c) {
+            const bool on = c <= col + reach && shadows_->get(c, r);
+            if (on && !open) from = c;
+            if (!on && open)
+                overlay_.rect(originX_ + (float)from * pp, originY_ + (float)r * pp, (float)(c - from) * pp, pp, color);
+            open = on;
+        }
+    }
 }
 
 uint32_t FlatView::hurtTint(float hurt) {
@@ -519,8 +548,9 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
         const float fade = std::clamp((kDeathSeconds - death) / (kDeathSeconds * 0.5f), 0.0f, 1.0f);
         tint = (tint & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * fade);
     }
+    if (death < 0) groundShadow(feet, 2.0f * def.radius);
     if (has(def.style.picture)) { // the template's own picture
-        picture(def.style.picture, feet, frame, facing < 0, tint, 0, squash, 1, true);
+        picture(def.style.picture, feet, frame, facing < 0, tint, 0, squash, 1);
         return;
     }
     const uint32_t body = rgba(def.style.body);
@@ -530,7 +560,7 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
             out |= ((a >> shift & 0xFF) * (b >> shift & 0xFF) / 255) << shift;
         return out;
     };
-    picture("look:enemy", feet, frame, facing < 0, times(body, tint), 0, squash, 1, true);
+    picture("look:enemy", feet, frame, facing < 0, times(body, tint), 0, squash, 1);
     picture("look:enemy.eyes", feet, frame, facing < 0, tint, 0, squash);
 }
 
@@ -545,6 +575,8 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint
     if (casts && (tint & 0xFF) == 0xFF)
         castShadow(sprites_, s->u0, s->v0, s->width / std::max(1, s->frames), s->height, cx - side * 0.5f,
                    cy - side * 0.5f, side, side, false, -angle);
+    else if (!casts && tint == 0xFFFFFFFF) // (a loose one; a decoration is tinted and stands behind)
+        groundShadow(feet, 0.8f);
     if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
     overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle, s->normals,
                          s->normalDu, s->normalDv);

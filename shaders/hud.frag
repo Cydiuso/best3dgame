@@ -115,6 +115,21 @@ float reaches(Instance sun, int block, ivec2 cell, vec2 dir, int cells) {
     }
     return 1.0;
 }
+// How much of the light of a lamp reaches this picture pixel through what is solid on the way: light seeps into the
+// ground and through a wall and is used up in it - gone after kSeep solid cells along the ray (as in games of blocks
+// lit by torches: no hard wedge of shadow that swings about with every step of the one who carries the torch, but
+// the ground glowing near its surface and dark in its depth, and a room behind a wall staying dark). cells: how far
+// the light is; kStride cells a step
+const float kSeep = 18.0; // cells (2.25 m)
+float seeps(Instance sun, int block, ivec2 cell, vec2 dir, int cells) {
+    vec2 p = vec2(cell) + 0.5;
+    float solid = solidAt(sun, block, cell) ? 1.0 : 0.0;
+    for (int i = kStride; i <= cells; i += kStride)
+        if (solidAt(sun, block, ivec2(floor(p + dir * float(i)))) && (solid += float(kStride)) >= kSeep) return 0.0;
+    float left = 1.0 - solid / kSeep;
+    return left * left;
+}
+
 // In linear light per picture pixel (8 per m): the light of the sky (ambient and sun, by the time of day) that fades
 // out with the depth below the ground, and the point lights (torches) with their fall-off; n: the normal of the
 // surface (x right, y up, z towards the viewer). Returned in steps, dithered - light in pixel art falls in bands
@@ -147,12 +162,11 @@ vec3 lightAt(int block, vec3 n, bool shadows) {
         if (q >= 1.0) continue;
         vec3 toLight = normalize(vec3(-d.x, d.y, r * 0.4)); // (screen y points down, the plane's up)
         float strength = l.fx.w * (1.0 - q) * (1.0 - q) * max(dot(n, toLight), 0.0);
-        // Its shadows: the ray towards the light ends kNearLight short of it (what holds the light - a hand, a
-        // lantern's frame - does not shade it)
-        const float kNearLight = 6.0; // cells (0.75 m)
+        // What is solid between uses the light up (seeps); the last cell before the light is left out (a lantern
+        // stands on a block)
         float cells = length(d) / pp;
-        if (masked && strength > 0.004 && cells > kNearLight)
-            strength *= reaches(sun, block, at, -d / (pp * cells), int(cells - kNearLight));
+        if (masked && strength > 0.004 && cells > 2.0)
+            strength *= seeps(sun, block, at, -d / (pp * cells), int(cells - 2.0));
         light += l.fx.rgb * strength;
     }
     // (the steps are even for the eye - on the square root -, so the dark is not coarser than the bright)

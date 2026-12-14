@@ -50,9 +50,11 @@ struct FlatFollow {
     void update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt);
 };
 
-// What casts shadows on a map in 2D in one frame (Overlay::shadowMask): a bit per picture pixel of the map, around the
-// view. FlatView fills it while it draws (blocks, solid crates, figures, enemies - not decorations, which stand behind
-// the play plane, nor what is see-through); kept by the caller so its memory is reused
+// What holds light back on a map in 2D in one frame (Overlay::shadowMask): a bit per picture pixel of the map, around
+// the view. FlatView fills it while it draws with what stands still and is solid (blocks, fixed crates) - not what moves
+// (figures, enemies, loose crates: all of it lies in one plane, a shadow thrown sideways from a figure onto the ground
+// beside it is no shadow anybody knows, and it jumps about with every step; they get a shadow on the ground below them
+// instead, FlatView::groundShadow), nor decorations behind the play plane; kept by the caller so its memory is reused
 struct FlatShadows {
     int col0 = 0, row0 = 0, cols = 0, rows = 0; // picture pixels from the plane's origin, x right, y down
     std::vector<uint32_t> bits;
@@ -61,6 +63,12 @@ struct FlatShadows {
         if (c < 0 || r < 0 || c >= cols || r >= rows) return;
         const size_t i = (size_t)r * (size_t)cols + (size_t)c;
         bits[i / 32] |= 1u << (i % 32);
+    }
+    bool get(int col, int row) const {
+        const int c = col - col0, r = row - row0;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
+        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
+        return (bits[i / 32] >> (i % 32) & 1u) != 0;
     }
 };
 
@@ -129,9 +137,14 @@ public:
     static uint32_t hurtTint(float hurt);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
-    // casts: it is solid (a decoration is not: no shadow)
+    // casts: it stands still and is solid - it holds light back (a loose one does not: it gets the shadow on the ground
+    // below it; a decoration neither)
     void crate(const Vec3& feet, float angle, const std::string& picture = {}, uint32_t tint = 0xFFFFFFFF,
                bool casts = true) const;
+    // The shadow of something that moves on the ground below it (within 3 m): two rows of pixels, narrower and paler
+    // the higher it is above the ground - it says where a figure in the air will land. width: of the thing (m). Only
+    // between beginShadows and finishLight (it looks the ground up in what was drawn solid: call it after level)
+    void groundShadow(const Vec3& feet, float width) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
     // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels
