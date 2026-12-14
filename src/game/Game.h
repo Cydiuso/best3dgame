@@ -57,6 +57,7 @@
 struct GameOptions {
     int         maxFrames = 0;    // > 0: exit after this many frames (test mode)
     std::string screenshotPath;   // save the image of the last frame (only with maxFrames)
+    int         screenshotFrom = 0; // > 0: every frame from this one on (screenshotPath with the number of the frame)
     bool        hasSpawn = false; // --pos given
     float       spawnX = 0, spawnZ = 0;
     float       yawDegrees = 0, pitchDegrees = 0; // view direction at the start
@@ -527,6 +528,11 @@ private:
     void                   drawFlatCollision(const class FlatView& view) const; // debug "Show collision" in 2D
     FlatCamera             flatCamera_;             // follows the own figure (flatFollow_)
     FlatFollow             flatFollow_;
+    // What the figures and enemies of a map in 2D do as their pictures show it (FlatView::figure, enemy): the own
+    // figure, the other players by id, the enemies by id
+    FlatMotion                     flatOwnMotion_;
+    std::map<uint8_t, FlatMotion>  flatPlayerMotions_;
+    std::map<uint16_t, FlatMotion> flatEnemyMotions_;
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
     // 2D) or there is none (a project without map and valley, WorldSettings::empty)
     bool                   screenView() const {

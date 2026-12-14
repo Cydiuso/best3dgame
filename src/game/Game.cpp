@@ -565,8 +565,15 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
 
     if (minimized) return true;
-    if (!options_.screenshotPath.empty() && frames_ + 1 == options_.maxFrames)
+    if (!options_.screenshotPath.empty() && options_.screenshotFrom > 0 && frames_ + 1 >= options_.screenshotFrom &&
+        frames_ + 1 <= options_.maxFrames) { // (a sequence: one file per frame, the number before the extension)
+        const std::string& path = options_.screenshotPath;
+        const size_t dot = path.rfind('.'), slash = path.find_last_of("/\\");
+        const size_t at = dot == std::string::npos || (slash != std::string::npos && dot < slash) ? path.size() : dot;
+        renderer_.requestScreenshot(path.substr(0, at) + std::format("_{:04}", frames_ + 1) + path.substr(at));
+    } else if (!options_.screenshotPath.empty() && frames_ + 1 == options_.maxFrames) {
         renderer_.requestScreenshot(options_.screenshotPath);
+    }
     const bool playing = screen_ == Screen::Playing;
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();

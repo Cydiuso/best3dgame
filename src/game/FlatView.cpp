@@ -119,11 +119,62 @@ void FlatFollow::update(const Vec3& feet, bool onGround, float facing, float lea
     y += (stand + height - y) * ease(onGround ? 4.0f : 3.0f);
 }
 
-FlatView::Pose FlatView::pose(bool onGround, float speedX, float speedY, float walked) {
-    if (!onGround || std::abs(speedY) > 1.0f) return Pose::Air;
-    if (std::abs(speedX) < 0.4f) return Pose::Stand;
-    return std::fmod(std::abs(walked), 1.2f) < 0.6f ? Pose::Run1 : Pose::Run2; // a step every 0.6 m
+void FlatMotion::update(const Vec3& feet, bool ground, float vx, float vy, float time) {
+    constexpr float kLandAfter = 0.12f; // s in the air before coming down counts as a landing (not every bump)
+    // (far away at once: put somewhere else - a start, a revival - and no step or landing from that)
+    if (!placed_ || std::abs(feet.x - lastX_) > 4.0f) {
+        placed_ = true;
+        airborne_ = 0;
+    } else if (ground && onGround) {
+        walked += std::abs(feet.x - lastX_);
+    }
+    if (ground && !onGround && airborne_ >= kLandAfter) landed = time;
+    airborne_ = ground ? 0 : airborne_ + std::clamp(time - lastTime_, 0.0f, 0.25f);
+    lastX_ = feet.x;
+    lastTime_ = time;
+    onGround = ground;
+    speedX = vx;
+    speedY = vy;
 }
+
+namespace {
+// What a picture without states shows (a PNG, or a pixel picture of the time before states): a figure has four cells -
+// standing, two steps of 0.6 m, in the air -, an enemy shows its cells a quarter of a second each as long as it lives
+const PictureCells& classicFigure() {
+    static const PictureCells cells{.states = {{.name = "stand", .cells = {0}, .seconds = {0.1f}},
+                                               {.name = "run", .cells = {1, 2}, .seconds = {0.1f, 0.1f}, .way = 0.6f},
+                                               {.name = "air", .cells = {3}, .seconds = {0.1f}}}};
+    return cells;
+}
+PictureCells classicEnemy(int frames) {
+    PictureState all{.name = "idle"};
+    for (int i = 0; i < std::max(1, frames); ++i) all.cells.push_back(i), all.seconds.push_back(0.25f);
+    PictureState moving = all;
+    moving.name = "move";
+    return {.states = {all, moving}};
+}
+// The first of these states the picture has
+const PictureState* firstOf(const PictureCells& cells, std::initializer_list<const char*> names) {
+    for (const char* name : names)
+        if (const PictureState* s = cells.find(name)) return s;
+    return nullptr;
+}
+// The cell of a state now: by the way it went, or by the time since it began (byClock: since it is shown - then with
+// the phase of the motion; otherwise since what began it, a hit or a landing)
+int cellOf(const PictureState& state, const FlatMotion& motion, float elapsed, bool byClock) {
+    if (state.way > 0) return state.cellAtWay(motion.walked);
+    return state.cellAt(byClock ? elapsed + motion.phase : elapsed);
+}
+// (shows this state from now on: it begins now, unless it is the one shown)
+void show(FlatMotion& motion, const PictureState& state, float time) {
+    if (motion.state != state.name) motion.state = state.name, motion.since = time;
+}
+// A phase of its own for a thing of the map, from its place (s): the same on every client
+float phaseOf(const Vec3& at) {
+    const float h = std::sin(at.x * 12.9898f + at.y * 78.233f) * 43758.547f;
+    return (h - std::floor(h)) * 10.0f;
+}
+} // namespace
 
 FlatView::FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w,
                    float h)
@@ -196,11 +247,10 @@ uint32_t FlatView::daylight(float hours) const {
     return out;
 }
 
-void FlatView::torch(const Vec3& feet, float facing, float radius, float time) const {
+void FlatView::torch(const Vec3& hand, float facing, float radius, float time) const {
     if (!layer_) return;
-    const Vec3 hand{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
     layer_->lit = false; // (the flame glows)
-    picture("look:torch", hand, (int)(time * 8.0f) % 3, facing < 0);
+    picture("look:torch", hand, idleCell("look:torch", time), facing < 0);
     layer_->lit = true;
     // (it flickers: two waves of the strength, a little of the reach)
     const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
@@ -371,12 +421,21 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
     const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels, top = screenY(feet.y) - h;
     const float du = (s->u1 - s->u0) / (float)frames;
     float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
+    // (the shadow of its first cell: one that changes with every cell would flicker on the ground)
     if ((cast == FlatCast::Solid || cast == FlatCast::Tall) && (tint & 0xFF) == 0xFF)
-        castShadow(sprites_, u0, s->v0, (int)frameWidth, s->height, left, top, w, h, mirror, angle, cast == FlatCast::Tall);
+        castShadow(sprites_, s->u0, s->v0, (int)frameWidth, s->height, left, top, w, h, mirror, angle,
+                   cast == FlatCast::Tall);
     if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
     if (mirror) std::swap(u0, u1);
     layer_->picture(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv,
                     cast == FlatCast::Solid || cast == FlatCast::Low);
+}
+
+int FlatView::idleCell(const std::string& name, float time) const {
+    const ScreenSprites::Sprite* s = sprites_.find(name);
+    if (!s) return 0;
+    if (const PictureState* idle = s->cells.find("idle")) return idle->cellAt(time);
+    return s->frames > 1 ? (int)std::floor(std::max(time, 0.0f) * 8.0f) % s->frames : 0;
 }
 
 bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX) {
@@ -408,8 +467,9 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         if (def->kind == AssetKind::Block) {
             const BoxCollider box = sceneBlock(scene.placement(e, terrain));
             const float middle = box.minX + kBlockSize * 0.5f;
-            picture(own ? e.picture : std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false,
-                    0xFFFFFFFF, 0, 1, 1, FlatCast::Solid);
+            const std::string tile = own ? e.picture : std::string("look:") + blockLook(def->sub);
+            picture(tile, {middle, box.bottom, 0}, idleCell(tile, time), false, 0xFFFFFFFF, 0, 1, 1, FlatCast::Solid);
+            // (the tiles of a level in step: water or lava flows as one)
             glow(e, {middle, box.bottom, 0}, kBlockSize * 2.0f / 3.0f); // (from its middle)
             // (stone, or its own picture, as it is: the haze in front darkens it smoothly - a tint per tile would
             // show a step at every tile)
@@ -436,8 +496,8 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         const WorldPlacement p = scene.placement(e, terrain);
         if (def->kind == AssetKind::Light) { // a torch of the scene: its flame glows (not lit), and gives light
             layer_->lit = false;
-            if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
-            else picture("look:torch", p.position, (int)(time * 8.0f + e.variant * 3.0f) % 3, false);
+            const std::string flame = own ? e.picture : std::string("look:torch");
+            picture(flame, p.position, idleCell(flame, time + phaseOf(p.position)), own && std::sin(p.yaw) < 0);
             layer_->lit = true;
             const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f + e.variant * 5.0f) + 0.03f * std::sin(time * 27.1f);
             if (e.glow > 0) addMapLight(p.position + Vec3{0, 1.0f, 0}, e.glow * (0.97f + 0.03f * flicker), e.glowColor, flicker);
@@ -448,7 +508,9 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         const ScreenSprites::Sprite* s = own ? sprites_.find(e.picture) : nullptr;
         const FlatCast cast = !s || e.glow > 0 ? FlatCast::None
                               : (float)s->height > 2.0f * kPixelsPerMeter ? FlatCast::Tall : FlatCast::Low;
-        if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0, 0xFFFFFFFF, 0, 1, 1, cast);
+        if (own)
+            picture(e.picture, p.position, idleCell(e.picture, time + phaseOf(p.position)), std::sin(p.yaw) < 0,
+                    0xFFFFFFFF, 0, 1, 1, cast);
         else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
         glow(e, p.position, s ? (float)s->height / kPixelsPerMeter : 1.0f);
     }
@@ -516,14 +578,58 @@ void FlatView::depthHaze(float time) const { haze(time, true); }
 
 void FlatView::pickup(const Vec3& feet, uint8_t kind, float time, const std::string& own) const {
     const float bob = std::round(std::sin(time * 3.0f)) / kPixelsPerMeter; // one pixel up and down
-    picture(has(own) ? own : std::string("look:") + pickupLook(kind), feet + Vec3{0, bob, 0}, 0, false);
+    const std::string name = has(own) ? own : std::string("look:") + pickupLook(kind);
+    picture(name, feet + Vec3{0, bob, 0}, idleCell(name, time + phaseOf(feet)), false);
 }
 
-void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint,
-                      const std::string& own) const {
-    // (its own picture has the four poses side by side - also a PNG, which says nothing of its frames)
-    groundShadow(feet, 0.9f);
-    picture(has(own) ? own : std::string("look:") + figureLook(figure), feet, (int)pose, facing < 0, tint, 0, 1, 4);
+std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float facing, FlatMotion& motion, float time,
+                                     uint32_t tint, const std::string& own) const {
+    const std::string name = has(own) ? own : std::string("look:") + figureLook(figure);
+    const ScreenSprites::Sprite* s = sprites_.find(name);
+    if (!s || s->width <= 0) return std::nullopt;
+    const int frames = s->frames > 1 ? s->frames : 4; // (a PNG says nothing of its cells: four)
+    const PictureCells& cells = s->cells.states.empty() ? classicFigure() : s->cells;
+    // The state: defeated, hit, in the air, just landed, walking or running, standing - each falls back to the next
+    // the picture has
+    const PictureState* state = nullptr;
+    float elapsed = 0;    // s in it: since what began it (defeat, hurt, land)
+    bool  byClock = true; // (or since it is shown)
+    const float vx = std::abs(motion.speedX), vy = motion.speedY;
+    if (motion.defeated) {
+        state = cells.find("defeat");
+        if (!state) return std::nullopt; // (a figure without health is not drawn)
+        elapsed = motion.defeatedFor, byClock = false;
+    } else if (const PictureState* hurt = cells.find("hurt"); hurt && motion.hurt >= 0 && motion.hurt < hurt->length()) {
+        state = hurt, elapsed = motion.hurt, byClock = false;
+    } else if (!motion.onGround) {
+        state = vy > kTopSpeed    ? firstOf(cells, {"rise", "air"})
+                : vy < -kTopSpeed ? firstOf(cells, {"fall", "air"})
+                                  : firstOf(cells, {"top", vy >= 0 ? "rise" : "fall", "air"});
+    } else if (const PictureState* land = cells.find("land"); land && time - motion.landed < land->length()) {
+        state = land, elapsed = time - motion.landed, byClock = false;
+    } else if (vx >= 0.4f) {
+        const PictureState* walk = cells.find("walk");
+        const PictureState* run = cells.find("run");
+        state = walk && (!run || vx < (walk->below > 0 ? walk->below : kWalkBelow)) ? walk : run;
+    }
+    if (!state) state = firstOf(cells, {"stand"});
+    int cell = 0;
+    if (state) {
+        show(motion, *state, time);
+        cell = std::clamp(cellOf(*state, motion, byClock ? time - motion.since : elapsed, byClock), 0, frames - 1);
+    }
+    if (!motion.defeated) groundShadow(feet, 0.9f);
+    const bool mirror = facing < 0;
+    picture(name, feet, cell, mirror, tint, 0, 1, 4);
+    // Where it holds a torch: the hand of its cell - the handle through the hand pixel, its foot a pixel below it -,
+    // or (said for none) 0.4 m ahead and 0.55 m up
+    const int cellWidth = s->width / frames;
+    if (int hx = 0, hy = 0; s->cells.hand(cell, hx, hy)) {
+        const int col = mirror ? cellWidth - 1 - hx : hx;
+        return Vec3{feet.x + (float)(col - cellWidth / 2) / kPixelsPerMeter,
+                    feet.y + (float)(s->height - hy - 2) / kPixelsPerMeter, 0};
+    }
+    return Vec3{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
 }
 
 void FlatView::groundShadow(const Vec3& feet, float width) const {
@@ -560,14 +666,34 @@ uint32_t FlatView::hurtTint(float hurt) {
     return 0xFF6050FF;
 }
 
-void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time, float hurt,
-                     float death) const {
+void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, FlatMotion& motion, float time,
+                     float hurt, float death) const {
     if (death >= kDeathSeconds) return; // (gone; the server still keeps it a moment)
-    const int frame = death >= 0 ? 0 : moving ? (int)std::floor(time * 4.0f) % 2 : 0;
+    const std::string name = has(def.style.picture) ? def.style.picture : std::string("look:enemy");
+    const ScreenSprites::Sprite* s = sprites_.find(name);
+    if (!s) return;
+    const PictureCells fallback = s->cells.states.empty() ? classicEnemy(s->frames) : PictureCells{};
+    const PictureCells& cells = s->cells.states.empty() ? fallback : s->cells;
+    // The state: defeated, hit, walking, resting
+    const PictureState* state = nullptr;
+    float elapsed = 0;
+    bool  byClock = true;
+    const PictureState* defeat = cells.find("defeat");
+    if (death >= 0) state = defeat, elapsed = death, byClock = false;
+    else if (const PictureState* h = cells.find("hurt"); h && hurt >= 0 && hurt < h->length())
+        state = h, elapsed = hurt, byClock = false;
+    else if (moving) state = firstOf(cells, {"move", "idle"});
+    if (!state && !(death >= 0)) state = cells.find("idle");
+    int frame = 0;
+    if (state) {
+        show(motion, *state, time);
+        frame = std::clamp(cellOf(*state, motion, byClock ? time - motion.since : elapsed, byClock), 0,
+                           std::max(1, s->frames) - 1);
+    }
     uint32_t tint = hurtTint(death >= 0 ? -1 : hurt);
     float squash = 1;
-    if (death >= 0) { // squashed flat at once, then it fades
-        squash = 0.35f;
+    if (death >= 0) { // (without a state of its own squashed flat at once), then it fades
+        if (!defeat) squash = 0.35f;
         const float fade = std::clamp((kDeathSeconds - death) / (kDeathSeconds * 0.5f), 0.0f, 1.0f);
         tint = (tint & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * fade);
     }

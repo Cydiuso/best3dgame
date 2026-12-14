@@ -40,6 +40,8 @@ public:
         uint8_t     pick = kNoPick;     // PlayerState::pick: the figure chosen (its picture in 2D)
         Vec3        velocity;          // motion in the world at the shown moment (m/s)
         float       flash = 0;         // s it still glows after a hit
+        float       hurt = -1;         // s since the last hit (-1 = none yet): a map in 2D shows it as for the own figure
+        bool        onGround = true;   // stands on something (from the snapshot)
     };
 
     // Another player wound up for a blow (for the sound)
@@ -104,6 +106,7 @@ private:
         uint8_t            lives = 0; // revivals: new value -> jump to the camp instead of gliding
         int                health = 0;
         float              flash = 0; // s: still glows this long after a hit
+        float              hurt = -1; // s since the last hit (-1 = none)
     };
 
     uint8_t                   localId_ = 255;

@@ -2169,6 +2169,19 @@ std::string normalMapOf(std::string_view picture) {
     return std::string(picture.substr(0, dot)) + "_n" + std::string(picture.substr(dot));
 }
 
+std::string pixelsImageOf(std::string_view name, std::span<const uint8_t> bytes) {
+    if (name.size() < 4 || name.substr(name.size() - 4) != ".pix") return {};
+    std::istringstream in(std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.starts_with("image ")) continue;
+        std::string file = line.substr(6);
+        while (!file.empty() && file.back() == ' ') file.pop_back();
+        return isImageFileName(file) && !file.ends_with(".pix") ? file : std::string();
+    }
+    return {};
+}
+
 std::vector<uint8_t> projectImage(const Project& project, std::string_view name) {
     if (!isImageFileName(name)) return {};
     for (const auto& [file, bytes] : project.images)

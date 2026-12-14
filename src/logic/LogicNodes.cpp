@@ -946,6 +946,13 @@ std::vector<NodeDef> buildCatalog() {
                "mirror: left and right swapped (a figure that walks the other way). An image of several pictures in a "
                "grid (a sprite sheet): columns and rows say how it is divided, frame which picture is drawn (1 = top "
                "left, row by row) - with \"Frame of an animation\" it plays."),
+        value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
+              {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
+              {{"frame", "Frame", T::Number}},
+              "Which picture of a pixel picture (.pix) shows at this time (seconds since the state began) in a state it "
+              "names in a line \"anim\": its own pictures in its order, each as long as the line says (one held "
+              "longer than another), again and again or staying on the last one. 1 = its first picture; 1 too if it "
+              "has no such state. For the frame of \"Draw image\" (one row, as many columns as it has pictures)."),
         action("screen.circle", "Draw circle", "Screen", LogicFn::ScreenCircle,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 40},
                 {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1}},

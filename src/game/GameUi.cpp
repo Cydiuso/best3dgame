@@ -1797,27 +1797,51 @@ void Game::drawFlatMap(float dt) {
         // (it only turns about z; it moves: no shadow thrown sideways, one on the ground below it)
         view.crate(pose.position, 2.0f * std::atan2(pose.rotation.z, pose.rotation.w), own, 0xFFFFFFFF, false);
     }
-    for (const MatchView::Shown& m : match_.shown()) // (a defeated one squashed flat for a moment)
-        view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive(), time, m.hurt,
-                   m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came already defeated)
+    // (each with the motion its picture shows: kept per enemy and per player, fed only with what every client knows)
+    std::erase_if(flatEnemyMotions_, [&](const auto& entry) {
+        return std::ranges::none_of(match_.shown(), [&](const MatchView::Shown& m) { return m.id == entry.first; });
+    });
+    for (const MatchView::Shown& m : match_.shown()) {
+        FlatMotion& motion = flatEnemyMotions_[m.id];
+        motion.phase = (float)(m.id % 16) * 0.37f; // (not all in step)
+        motion.update(m.feet, true, 0, 0, time);
+        view.enemy(m.feet, monsterDefOf(m.kind), std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive() && m.moving, motion,
+                   time, m.hurt, m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came defeated)
+    }
     // The other players with their names, then the own figure in front of all
-    // (a figure whose character carries a light holds a torch: every client sees it, the character is the project's)
+    // (a figure whose character carries a light holds a torch: every client sees it, the character is the project's;
+    // another player shows its states and hits as the own figure does)
+    std::erase_if(flatPlayerMotions_, [&](const auto& entry) {
+        return std::ranges::none_of(remotes_.shown(), [&](const RemotePlayers::Shown& p) { return p.id == entry.first; });
+    });
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
-        if (p.vehicle || p.health <= 0) continue;
-        const Vec3& v = p.velocity;
+        if (p.vehicle) continue;
         const float side = std::sin(p.yaw) >= 0 ? 1.0f : -1.0f;
         const CharacterStyle& character = playStyles_.character(p.character);
         const FigureDef& chosen = figureDef(p.pick); // (a picture of the figure chosen comes first)
-        view.figure(p.feet, figureOf(p.figure, p.race), side, FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x),
-                    p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu, chosen.picture.empty() ? character.picture : chosen.picture);
-        if (character.light > 0) view.torch(p.feet, side, character.light, time);
+        FlatMotion& motion = flatPlayerMotions_[p.id];
+        if (p.health > 0) motion.defeatedFor = 0;
+        else if (motion.defeated) motion.defeatedFor += dt;
+        motion.defeated = p.health <= 0;
+        motion.hurt = p.hurt;
+        motion.update(p.feet, p.onGround, p.velocity.x, p.velocity.y, time);
+        const std::optional<Vec3> hand =
+            view.figure(p.feet, figureOf(p.figure, p.race), side, motion, time, FlatView::hurtTint(p.hurt),
+                        chosen.picture.empty() ? character.picture : chosen.picture);
+        if (hand && !motion.defeated && character.light > 0) view.torch(*hand, side, character.light, time);
     }
-    if (!ownDead()) {
+    {
         const FigureDef& chosen = figureDef(own.pick);
-        view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
-                    FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
-                    FlatView::hurtTint((float)(time_ - hurtAt_)), chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
-        if (ownCharacter().light > 0) view.torch(ownFeet, facing, ownCharacter().light, time);
+        if (!ownDead()) flatOwnMotion_.defeatedFor = 0;
+        else if (flatOwnMotion_.defeated) flatOwnMotion_.defeatedFor += dt;
+        flatOwnMotion_.defeated = ownDead();
+        flatOwnMotion_.hurt = time_ - hurtAt_ < 60 ? (float)(time_ - hurtAt_) : -1.0f;
+        flatOwnMotion_.update(ownFeet, own.onGround, own.velForward * facing, own.velY, time);
+        const std::optional<Vec3> hand =
+            view.figure(ownFeet, figureOf(own.figure, player_.race()), facing, flatOwnMotion_, time,
+                        FlatView::hurtTint((float)(time_ - hurtAt_)),
+                        chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
+        if (hand && !ownDead() && ownCharacter().light > 0) view.torch(*hand, facing, ownCharacter().light, time);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
     view.finish(); // (the lanterns of the map after the torches of the figures)

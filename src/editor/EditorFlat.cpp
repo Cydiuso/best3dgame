@@ -431,15 +431,22 @@ void Editor::drawFlatScene() {
         float box[4];
         switch (def->kind) {
         case AssetKind::Pickup: view.pickup(p.position, def->sub, t, e.picture); break;
-        case AssetKind::Enemy: view.enemy(p.position, enemyDef(e.templateName), facing, false, t); break;
+        case AssetKind::Enemy: { // (at rest: a motion of its own every picture - its first cell of rest)
+            FlatMotion rest;
+            view.enemy(p.position, enemyDef(e.templateName), facing, false, rest, t);
+            break;
+        }
         case AssetKind::Loose:
             if (!e.solid || e.fixed) break; // (one that stands still: the level drew it)
             if ((LooseKind)def->sub == LooseKind::Crate || view.has(e.picture)) view.crate(p.position, 0.0f, e.picture);
             else if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xC0C0C080, 1);
             break;
         case AssetKind::Spawn: // (only the editor shows it: a pale figure looking where the start looks)
-            view.figure(p.position, 0, facing, FlatView::Pose::Stand, 0xFFFFFF90);
+        { // (standing: its first cell)
+            FlatMotion stand;
+            view.figure(p.position, 0, facing, stand, t, 0xFFFFFF90);
             break;
+        }
         case AssetKind::Volume:
             if (flatBox(e, box)) view.outline(box[0], box[1], box[2], box[3], 0xA050D0FF, 2);
             break;

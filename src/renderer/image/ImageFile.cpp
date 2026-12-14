@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -19,7 +21,8 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels) {
     ImageFile image;
     if (encoded.empty()) return image;
     const std::string_view text(reinterpret_cast<const char*>(encoded.data()), encoded.size());
-    if (text.starts_with("pixels") || text.starts_with("#")) { // a pixel picture (its comments come first, if any)
+    if (text.starts_with("pixels") || text.starts_with("#") || text.starts_with("image ")) { // a pixel picture (its
+        // comments come first, if any)
         image = decodePixelPicture(text);
         if (image.valid() && channels != 4) { // (RGBA to what was asked for)
             std::vector<uint8_t> out;
@@ -29,7 +32,7 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels) {
             image.pixels = std::move(out);
             image.channels = channels;
         }
-        if (image.valid() || text.starts_with("pixels")) return image;
+        if (image.valid() || !image.image.empty() || text.starts_with("pixels")) return image; // (its pixels elsewhere)
     }
     int w = 0, h = 0, n = 0;
     stbi_uc* data = stbi_load_from_memory(encoded.data(), (int)encoded.size(), &w, &h, &n, channels);
@@ -42,9 +45,88 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels) {
     return image;
 }
 
+float PictureState::length() const {
+    float sum = 0;
+    for (float s : seconds) sum += s;
+    return sum;
+}
+
+int PictureState::cellAt(float t) const {
+    if (cells.empty()) return 0;
+    const float total = length();
+    if (total <= 0) return cells.front();
+    if (once && t >= total) return cells.back();
+    t = std::fmod(std::max(t, 0.0f), total);
+    for (size_t i = 0; i < cells.size(); ++i) {
+        if (t < seconds[i]) return cells[i];
+        t -= seconds[i];
+    }
+    return cells.back();
+}
+
+int PictureState::cellAtWay(float meters) const {
+    if (cells.empty() || way <= 0) return cells.empty() ? 0 : cells.front();
+    const long step = (long)std::floor(std::max(meters, 0.0f) / way);
+    if (once && step >= (long)cells.size()) return cells.back();
+    return cells[(size_t)(step % (long)cells.size())];
+}
+
+const PictureState* PictureCells::find(std::string_view name) const {
+    for (const PictureState& s : states)
+        if (s.name == name) return &s;
+    return nullptr;
+}
+
+bool PictureCells::hand(int cell, int& x, int& y) const {
+    bool found = false;
+    for (const auto& [c, hx, hy] : hands) // (a line for this cell wins over one for every cell)
+        if (c == cell || (c < 0 && !found)) {
+            x = hx, y = hy;
+            found = true;
+            if (c == cell) return true;
+        }
+    return found;
+}
+
+namespace {
+// A line "anim NAME CELLS... [ms T...] [m WAY] [below SPEED] [once]" (decodePixelPicture); false if it says nothing
+bool readState(std::istringstream& words, PictureState& state) {
+    if (!(words >> state.name)) return false;
+    std::string word, mode = "cells";
+    std::vector<float> ms;
+    while (words >> word) {
+        if (word == "ms" || word == "m" || word == "below") { mode = word; continue; }
+        if (word == "once") { state.once = true; continue; }
+        char* end = nullptr;
+        if (mode == "cells") {
+            const long first = std::strtol(word.c_str(), &end, 10);
+            long last = first;
+            if (*end == '-') last = std::strtol(end + 1, &end, 10);
+            if (first < 1 || last < 1 || last - first > 64 || first - last > 64) continue;
+            for (long c = first; ; c += first <= last ? 1 : -1) {
+                if (state.cells.size() < 256) state.cells.push_back((int)c - 1);
+                if (c == last) break;
+            }
+        } else {
+            const float value = std::strtof(word.c_str(), &end);
+            if (end == word.c_str() || !(value > 0)) continue;
+            if (mode == "ms") ms.push_back(value);
+            else if (mode == "m") state.way = value;
+            else state.below = value;
+        }
+    }
+    if (state.cells.empty()) return false;
+    for (size_t i = 0; i < state.cells.size(); ++i) // (one value for all; a missing one like the last)
+        state.seconds.push_back(std::min((ms.empty() ? 100.0f : ms[std::min(i, ms.size() - 1)]) / 1000.0f, 60.0f));
+    return true;
+}
+} // namespace
+
 ImageFile decodePixelPicture(std::string_view text) {
     ImageFile image;
     int width = 0, height = 0, frames = 1;
+    PictureCells cells;
+    std::string source;
     std::array<uint32_t, 256> colors{}; // RGBA (byte order R, G, B, A in memory) per character, 0 = transparent
     std::vector<std::string> rows;
     std::istringstream in{std::string(text)};
@@ -61,9 +143,38 @@ ImageFile decodePixelPicture(std::string_view text) {
                 colors[(unsigned char)line[6]] = 0xFF000000u | (rgb & 0xFFu) << 16 | (rgb & 0xFF00u) | (rgb >> 16 & 0xFFu);
         } else if (line.starts_with("row ")) {
             rows.push_back(line.substr(4));
+        } else if (line.starts_with("anim ")) {
+            std::istringstream words(line.substr(5));
+            if (PictureState state; readState(words, state) && cells.states.size() < 32) cells.states.push_back(state);
+        } else if (line.starts_with("hand ")) {
+            std::istringstream words(line.substr(5));
+            int a = 0, b = 0, c = 0;
+            if (words >> a >> b) {
+                if (words >> c) cells.hands.push_back({a - 1, b, c});
+                else cells.hands.push_back({-1, a, b});
+            }
+        } else if (line.starts_with("image ")) {
+            source = line.substr(6);
+            while (!source.empty() && source.back() == ' ') source.pop_back();
         }
     }
     frames = std::clamp(frames, 1, 64);
+    // (cells that do not exist are left out: a state of none is no state)
+    for (PictureState& s : cells.states)
+        for (size_t i = s.cells.size(); i-- > 0;)
+            if (s.cells[i] >= frames) {
+                s.cells.erase(s.cells.begin() + (ptrdiff_t)i);
+                s.seconds.erase(s.seconds.begin() + (ptrdiff_t)i);
+            }
+    std::erase_if(cells.states, [](const PictureState& s) { return s.cells.empty(); });
+    image.cells = std::move(cells);
+    image.image = source;
+    if (!source.empty()) { // (the pixels come from another file: the caller takes them)
+        image.frames = frames;
+        image.width = width * frames;
+        image.height = height;
+        return image;
+    }
     if (width < 1 || height < 1 || width * frames > 1024 || height > 1024) return image;
     image.width = width * frames;
     image.height = height;

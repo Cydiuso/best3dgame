@@ -238,7 +238,7 @@ std::vector<std::string> screenButtonNames(const LogicGraph& graph) {
 std::vector<std::string> screenImageNames(const LogicGraph& graph) {
     std::vector<std::string> names;
     for (const LogicNode& node : graph.nodes) {
-        if (node.type != "screen.image" || node.values.empty()) continue;
+        if ((node.type != "screen.image" && node.type != "screen.image_frame") || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the file)
         if (!name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
     }

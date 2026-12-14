@@ -105,6 +105,7 @@ void RemotePlayers::startHurt(uint8_t id) {
     if (auto it = remotes_.find(id); it != remotes_.end()) {
         it->second.animation.startHurt();
         it->second.flash = modelkit::kHitFlashSeconds;
+        it->second.hurt = 0;
     }
 }
 
@@ -145,6 +146,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
     shown_.clear();
     for (auto& [id, r] : remotes_) {
         r.flash = std::max(0.0f, r.flash - frameTime);
+        if (r.hurt >= 0) r.hurt = std::min(r.hurt + frameTime, 60.0f);
         if (r.samples.empty()) continue;
 
         // Find the two samples around renderTick; hold at the edge outside of them
@@ -209,6 +211,8 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .pick = r.current.pick,
             .velocity = worldVelocity(r.current),
             .flash = r.flash,
+            .hurt = r.hurt,
+            .onGround = r.current.onGround,
         });
     }
 }

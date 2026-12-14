@@ -280,6 +280,8 @@ enum class LogicFn : uint16_t {
     // Factions of the project (rules/Faction.h)
     SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
     PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)
+    // A state of an image of a screen rune (a pixel picture's line "anim"): image, state, time -> its frame then
+    ScreenImageFrame,
     Count,
 };
 

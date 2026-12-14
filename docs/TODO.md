@@ -263,31 +263,19 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   editor shows the built-in figure, not the picture of the character. What has no picture of its own (a tree, a model,
   a shape ...) is still left out of the game (the editor frames it). A PNG has one frame (a figure's is cut into four);
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
-- **Animation of the pictures of a map in 2D** is fixed in the engine (game/FlatView; how to draw for it and how to
-  review it: the skill .claude/skills/pixel-animation): a figure has four cells - standing, two steps, in the air
-  (FlatView::pose) -, an enemy two if a .pix says so (a PNG has one), the built-in torch three; nothing else of a
-  map is animated. Left open, each as a building block a project sets (which states a picture has, how many cells,
-  their pace - lines of the .pix or of the rune), never as the cells of one example:
-  - states a figure lacks: an idle that moves, rising apart from falling, a landing, an action, being hit, being
-    defeated (a figure without health is not drawn);
-  - a step is 0.6 m for every figure (the legs of a small or slow figure cannot go at a pace of their own, a walk
-    cannot differ from a run), and its phase is the absolute x (fmod(|x|, 1.2)): with more than two cells the steps
-    would play backwards left of x = 0 - count the way run instead;
-  - the carried torch hangs at one point in every cell (0.4 m ahead, 0.55 m up: 3.2 and 4.4 picture pixels, so
-    beside the pixel grid of the figure) - a hand point per cell, in whole picture pixels;
-  - the cells of an enemy alternate by the clock as long as it lives (also while it stands, all enemies in step), a
-    quarter of a second each whatever its speed, and it has no states: moving, standing, a wind-up before it acts
-    (what a player reads an enemy by), hit, defeated (the engine squashes cell 1);
-  - an object of a map shows one picture: no water, no grass in the wind, no lamp that flickers; a torch with a
-    picture of its own shows its first cell only;
-  - other players are shown differently: their figure is plain red for 0.1 s after a hit (RemotePlayers flash,
-    kHitFlashSeconds), the own figure and enemies blink red for 0.3 s (FlatView::hurtTint); and their cell in the air
-    is guessed from the vertical speed alone (|v.y| >= 0.5 m/s - a snapshot has no "on the ground"), so at the top
-    of a jump a cell of the ground can show for a picture or two (read from the code, not seen in a test);
-  - a screen rune's "Frame of an animation" shows every cell equally long (a pose that holds takes two cells);
-  - testing: a run saves one screenshot, so stills of a motion are one run each and not always one picture apart
-    (now and then a run is a picture behind) - an option that writes every picture from picture N on would give
-    real sequences (docs/testing/examples.md, "Stills of a motion").
+- **Animation of the pictures of a map in 2D** (game/FlatView; lines `anim` and `hand` of a pixel picture,
+  renderer/image/ImageFile.h; how to draw and review it: the skill .claude/skills/pixel-animation). The engine picks
+  the states stand, walk, run, rise, top, fall, land, hurt, defeat of a figure, idle, move, hurt, defeat of an enemy
+  and idle of anything else of a map; a picture says its cells, their times or the way per cell, and where the hand
+  is. Left open:
+  - no state for what a figure does (an action, an attack - an axe blow, "Bereit") and none for a wind-up of an
+    enemy: on a map in 2D enemies only patrol (ServerMatch), and an action of a character is not known to the other
+    clients as a moment. A state "act" needs that moment in the snapshot (or a message), the same for all players;
+  - things of a map play only their idle by the clock: no state for being touched, opened or taken (a chest, a door,
+    a lever), no wind for grass or flags;
+  - the built-in figure has no walk (its run shows at any speed) - a picture may bring one;
+  - the editor has no page that shows or edits the states of a picture (they are lines of its file);
+  - the screen rune's "Draw figure" shows the first cell of "stand" only.
 - **Crates of a map in 2D are not drawn pixel for pixel:** their picture is fitted into a square of 0.8 m (6.4 picture
   pixels - FlatView::crate), so an 8 x 8 crate comes out with pixels of uneven size, and loose ones turn freely. A
   crate of 1 m, a picture of its own size drawn as it is, or turning in steps would keep the grid.

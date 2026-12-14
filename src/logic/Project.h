@@ -478,3 +478,6 @@ std::vector<std::string> projectImageNames(const Project& project);
 // The normal map of a picture of a map in 2D: "NAME_n.png" beside "NAME.png" (x right, y up, z towards the viewer as
 // colours; game/FlatView lights the picture with it). A picture without one is lit as if flat
 std::string normalMapOf(std::string_view picture);
+// A pixel picture (*.pix) whose pixels are another image file (its line "image FILE", renderer/image/ImageFile.h):
+// the name of that file; empty for any other
+std::string pixelsImageOf(std::string_view name, std::span<const uint8_t> bytes);

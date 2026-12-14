@@ -416,20 +416,26 @@ void Server::buildContent() {
     size_t images = 0;
     std::vector<std::string> imageNames = screenImageNames(styles_.screen.graph);
     const size_t drawnByScreen = imageNames.size();
+    auto add = [&](const std::string& name) {
+        if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
+    };
     if (scene_ && scene_->flat) {
-        auto add = [&](const std::string& name) {
-            if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
-        };
         for (const std::string& backdrop : scene_->backdrops) add(backdrop);
         for (const SceneEntity& e : scene_->entities) add(e.picture);
         for (const AssetTemplate& t : project_.templates)
             if (t.base == "enemy" || t.base == "figure") add(t.text("picture")); // (in 2D)
         for (const CharacterStyle& c : styles_.characters) add(c.picture);
-        // (and the normal maps of those that have one: the client lights the pictures with them)
+        // (the normal maps of those that have one: the client lights the pictures with them)
         for (size_t i = drawnByScreen, n = imageNames.size(); i < n; ++i)
             if (const std::string normals = normalMapOf(imageNames[i]); !projectImage(project_, normals).empty())
                 add(normals);
     }
+    // (the image a pixel picture takes its pixels from - also one of the screen rune - and its normal map)
+    for (size_t i = 0, n = imageNames.size(); i < n; ++i)
+        if (const std::string pixels = pixelsImageOf(imageNames[i], projectImage(project_, imageNames[i])); !pixels.empty()) {
+            add(pixels);
+            if (scene_ && scene_->flat && !projectImage(project_, normalMapOf(pixels)).empty()) add(normalMapOf(pixels));
+        }
     for (size_t i = 0; i < imageNames.size(); ++i) {
         const std::string& name = imageNames[i];
         if (!isImageFileName(name)) {

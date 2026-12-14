@@ -1,10 +1,35 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
+
+// A state of a picture whose cells lie side by side (a line "anim" of a pixel picture): which cells it shows, in this
+// order, and how long each (or after how much way - a step of a figure). The names the engine looks for are those of
+// a map in 2D (game/FlatView.h: a figure stand, walk, run, rise, top, fall, land, hurt, defeat; an enemy idle, move,
+// hurt, defeat; anything else of the map idle)
+struct PictureState {
+    std::string        name;
+    std::vector<int>   cells;        // 0-based, may repeat (1 2 3 2: there and back)
+    std::vector<float> seconds;      // how long each cell shows (s; as many as cells)
+    float              way = 0;      // m of way per cell instead of the time (> 0): the cell follows how far it went
+    float              below = 0;    // m/s: a walk is shown below this speed (0 = the engine's)
+    bool               once = false; // it stays on its last cell instead of starting over
+    float length() const;            // s: all its cells once
+    int   cellAt(float seconds) const;   // the cell this long after it began (looped, or held at the end)
+    int   cellAtWay(float meters) const; // the cell after this way (m, looped)
+};
+// What a picture says of its cells: its states and the hand of a figure (where it holds a torch)
+struct PictureCells {
+    std::vector<PictureState>      states;
+    std::vector<std::array<int, 3>> hands; // cell (0-based, -1 = every cell), x, y: a pixel of the cell from its top left
+    const PictureState* find(std::string_view name) const; // nullptr = it has no such state
+    bool hand(int cell, int& x, int& y) const;              // false = none said for this cell
+};
 
 // Read an image file (PNG, JPG, BMP) – via stb_image (third_party/stb, public domain). For textures next to the
 // program. Also a pixel picture: pixel art written as text (decodePixelPicture, file *.pix).
@@ -13,6 +38,8 @@ struct ImageFile {
     int                  channels = 0;  // per pixel (as requested)
     std::vector<uint8_t> pixels;        // row by row from the top, channels bytes per pixel
     int                  frames = 1;    // pictures side by side, each width / frames wide (a pixel picture says it)
+    PictureCells         cells;         // what a pixel picture says of them (empty for any other file)
+    std::string          image;         // a pixel picture whose pixels are another image file (its line "image")
 
     bool valid() const { return !pixels.empty(); }
 };
@@ -27,5 +54,14 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels);
 //   pixels W H [FRAMES]   size of one frame in pixels; FRAMES frames lie side by side (W * FRAMES wide)
 //   color C #RRGGBB       what the character C stands for ('.' is always transparent; a later line wins)
 //   row TEXT              one row from the top, W * FRAMES characters (missing ones are transparent); H rows
-// Other lines are left out (# comments). RGBA; empty if "pixels" is missing or the size is out of 1..1024.
+//   image FILE            the pixels are those of this image file beside it instead (a PNG strip of FRAMES cells,
+//                         each W x H; no rows): a picture drawn elsewhere that gets its states here
+//   anim NAME CELLS... [ms T...] [m WAY] [below SPEED] [once]
+//                         a state (PictureState): its cells from 1, also ranges ("3-6"); ms: how long each shows (one
+//                         value for all or one per cell, default 100); m: way per cell instead (a step); below: m/s
+//                         under which a walk shows; once: it stays on its last cell
+//   hand [CELL] X Y       where the hand of a figure is in a cell (from 1; without: every cell) - the pixel from the
+//                         top left of the cell; a carried torch is held there
+// Other lines are left out (# comments). RGBA; empty if "pixels" is missing or the size is out of 1..1024 (with "image":
+// no pixels, only the size, the cells and the name of the image - the caller takes the pixels from it).
 ImageFile decodePixelPicture(std::string_view text);

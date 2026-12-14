@@ -280,6 +280,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = in[0] + (in[1] - in[0]) * rng_.uniform();
         return;
     }
+    if (fn == LogicFn::ScreenImageFrame) { // image, state, time -> frame (from 1)
+        out[0] = 1;
+        if (in[0] < 0 || (size_t)in[0] >= imageOfText_.size() || in[1] < 0 || (size_t)in[1] >= texts.size()) return;
+        if (const PictureState* state = imageOfText_[(size_t)in[0]].cells.find(texts[(size_t)in[1]]))
+            out[0] = state->cellAt(std::isfinite(in[2]) ? (float)in[2] : 0.0f) + 1;
+        return;
+    }
     if (fn == LogicFn::ScreenValue || fn == LogicFn::ScreenEntry) { // also while a signal runs
         out[0] = 0;
         if (in[0] < 0 || (size_t)in[0] >= texts.size()) return;
@@ -393,7 +400,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1)
             (fn == LogicFn::ScreenChooseFigure ? chosenFigure_ : shownFigure_) = (int)in[0];
         break;
-    case LogicFn::ScreenDrawFigure: { // place, x, y, size, anchor: the first picture (standing) of its frames
+    case LogicFn::ScreenDrawFigure: { // place, x, y, size, anchor: its picture standing (FlatView)
         const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1;
         const ScreenSprites::Sprite* s = there && sprites_ ? sprites_->find(f.figures[(size_t)in[0] - 1].picture) : nullptr;
         if (!s || s->width <= 0 || ++drawn_ > kMaxDraws) break;
@@ -405,7 +412,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
         left = std::round(left), top = std::round(top); // (whole pixels: a pixel picture stays sharp)
-        const float u0 = s->u0, u1 = s->u0 + (s->u1 - s->u0) / (float)frames;
+        // (the first cell of its state "stand", if its picture says so)
+        const PictureState* stand = s->cells.find("stand");
+        const int cell = std::clamp(stand ? stand->cells.front() : 0, 0, frames - 1);
+        const float u0 = s->u0 + (s->u1 - s->u0) / (float)frames * (float)cell, u1 = u0 + (s->u1 - s->u0) / (float)frames;
         overlay_->sprite(left, top, w, h, u0, s->v0, u1, s->v1, 0xFFFFFFFF);
         note(left, top, w, h);
         break;
@@ -614,9 +624,27 @@ ImageFile shrunk(ImageFile image) {
                                                  (size_t)std::min(2 * x + dx, image.width - 1)) * 4 + (size_t)c];
                     half.pixels[((size_t)y * half.width + (size_t)x) * 4 + (size_t)c] = (uint8_t)(sum / 4);
                 }
+        half.frames = image.frames; // (the cells stay where they were, at half the size)
+        half.cells = std::move(image.cells);
+        for (auto& [cell, x, y] : half.cells.hands) x /= 2, y /= 2;
         image = std::move(half);
     }
     return image;
+}
+
+// A pixel picture that names an image for its pixels (its line "image", renderer/image/ImageFile.h): that image of the
+// pack with the cells the picture says; invalid if the pack lacks it
+ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
+    for (const ContentPack::File& file : pack.files)
+        if (file.name == picture.image) {
+            ImageFile image = decodeImageFile(file.bytes, 4);
+            if (!image.valid() || !image.image.empty()) break;
+            image.frames = image.width % std::max(1, picture.frames) == 0 ? std::max(1, picture.frames) : 1;
+            image.cells = std::move(picture.cells);
+            image.image = std::move(picture.image);
+            return image;
+        }
+    return {};
 }
 } // namespace
 
@@ -632,7 +660,9 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
     std::vector<Loaded> images;
     for (const ContentPack::File& file : pack.files) {
         if (!isImageFileName(file.name)) continue;
-        ImageFile image = shrunk(decodeImageFile(file.bytes, 4));
+        ImageFile image = decodeImageFile(file.bytes, 4);
+        if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
+        image = shrunk(std::move(image));
         if (!image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", file.name);
         else images.push_back({file.name, std::move(image)});
     }
@@ -674,12 +704,15 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
                         &image.pixels[(size_t)row * image.width * 4], (size_t)image.width * 4);
         sprites_.emplace_back(loaded.name, rect(loaded.x, loaded.y, image.width, image.height));
         sprites_.back().second.frames = std::max(1, image.frames);
+        sprites_.back().second.cells = image.cells;
+        sprites_.back().second.pixelsOf = image.image;
     }
-    // Pictures with a normal map beside them (a map in 2D lights them with it)
+    // Pictures with a normal map beside them (a map in 2D lights them with it) - one whose pixels are another image:
+    // the normal map of that one
     for (auto& [name, sprite] : sprites_) {
-        const std::string normals = normalMapOf(name);
+        const std::string normals = normalMapOf(name), ofPixels = sprite.pixelsOf.empty() ? normals : normalMapOf(sprite.pixelsOf);
         for (const auto& [other, map] : sprites_)
-            if (other == normals && map.width == sprite.width && map.height == sprite.height) {
+            if ((other == normals || other == ofPixels) && map.width == sprite.width && map.height == sprite.height) {
                 sprite.normals = true;
                 sprite.normalDu = map.u0 - sprite.u0;
                 sprite.normalDv = map.v0 - sprite.v0;

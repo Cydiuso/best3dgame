@@ -528,11 +528,22 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
 src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after the time of day with clouds and two rows
                of hills (or up to three backdrops of the scene, Scene::backdrops, far to near: depth 0.15..0.55 of the
                camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0 with its haze (FlatLayer::haze, flat.frag: drifting mist in picture pixels, dithered in a few steps, from 2.5 m above y = 0 (inside a pit) to thick and nearly black 7 m below, without any hard edge - once behind the level (it turns the backdrop seen through a pit into the colour of the void by y = 0), and once over all of the map after the figures, FlatView::depthHaze; one quad each; it sticks to the map by the origin of the layer, also when the editor moves the game's overlay: FlatLayer::move), pickups, crates (pose from PropPhysics, turned about
-               z), enemies (the slime of the engine in the body color of the template or its "picture"), figures in four
-               poses (standing, two steps, in the air: FlatView::pose from the motion) with names; all of it pixel
-               pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C #RRGGBB", "row ..."; the
+               z), enemies (the slime of the engine in the body color of the template or its "picture"), figures with
+               names; all of it pixel pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C
+               #RRGGBB", "row ...", "image FILE" for the pixels of a PNG strip; the
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
-               true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). The map is not part of
+               true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
+               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y" of a picture
+               (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say
+               its states; FlatView picks one - a figure stand, walk, run, rise, top, fall, land, hurt, defeat
+               (FlatView::figure, which returns the hand that holds the torch), an enemy idle, move, hurt, defeat
+               (FlatView::enemy), anything else idle by the clock (FlatView::idleCell: tiles in step, other things at
+               a phase from their place). What a state needs over time - the way walked, the landing, since when it is
+               shown - is a FlatMotion the caller keeps per figure and enemy (Game: flatOwnMotion_, flatPlayerMotions_,
+               flatEnemyMotions_), fed with what every client knows (place, speed, onGround of the snapshot, hit,
+               defeat), so all players see the same. A picture without states plays as before (four cells of a
+               figure, the cells of an enemy a quarter of a second each). A screen rune reads a state with the node
+               "Frame of a state of an image" (LogicFn::ScreenImageFrame). The map is not part of
                the HUD: FlatView::begin opens a FlatLayer in the overlay (Overlay::beginFlat; renderer/overlay/
                FlatLayer.h: its quads, its light, its lamps and its shadow mask, the view it is cut to) and the
                FlatRenderer draws it with shaders of its own (flat.vert/.frag) between the quads of the interface

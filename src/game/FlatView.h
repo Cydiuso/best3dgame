@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,6 +52,31 @@ struct FlatFollow {
     void update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt);
 };
 
+// How a figure or an enemy of a map in 2D moves, as far as its picture shows it: which of its states (PictureState,
+// lines "anim" of a pixel picture) is shown and since when, how far it went on the ground (the steps follow the way, not
+// the time). The caller keeps one per figure and per enemy from picture to picture and feeds it only with what every
+// client knows of it - its place, its motion, whether it stands, its hits and health -, so all players see the same
+struct FlatMotion {
+    // Set by the caller before drawing
+    float hurt = -1;          // s since the last hit (-1 = none)
+    bool  defeated = false;   // no health left: the state "defeat", or nothing
+    float defeatedFor = 0;    // s since then
+    float phase = 0;          // s ahead on its clock in the states that loop by the time: enemies not all in step
+    // Kept by update and FlatView
+    bool        onGround = true;
+    float       speedX = 0, speedY = 0; // m/s
+    float       walked = 0;      // m on the ground, from the start (the cells of a step follow it)
+    float       landed = -1e9f;  // the clock (s) when it came down on the ground after being in the air
+    float       since = 0;       // the clock (s) when the state it shows began
+    std::string state;           // the state it shows
+    // Every picture: where its feet are, whether it stands, its motion (m/s), the clock (s)
+    void update(const Vec3& feet, bool onGround, float speedX, float speedY, float time);
+
+private:
+    float lastX_ = 0, lastTime_ = 0, airborne_ = 0; // m, s; s in the air until now
+    bool  placed_ = false;
+};
+
 // What a picture of a map in 2D does with shadows (FlatView::picture)
 enum class FlatCast : uint8_t {
     None,  // it moves or glows: it neither holds light back nor takes the shade of what stands behind
@@ -77,11 +103,17 @@ class FlatView {
 public:
     static constexpr float kPixelsPerMeter = 8;
 
-    // Frames of a figure (picture "figure.*"): standing, two steps of running, in the air
-    enum class Pose : uint8_t { Stand, Run1, Run2, Air };
-    // The pose of a figure by its motion: in the air (or rising/falling), running (the step after the way it went:
-    // `walked` m), standing
-    static Pose pose(bool onGround, float speedX, float speedY, float walked);
+    // The states a map in 2D shows of a picture (lines "anim" of a pixel picture, renderer/image/ImageFile.h):
+    //   a figure:  stand, walk (moving slower than its "below", default kWalkBelow), run, rise, top (near the top of a
+    //              jump: slower up or down than kTopSpeed), fall, land (once, after coming down), hurt (once, after a
+    //              hit), defeat (no health left; without it a defeated figure is not drawn). In the air: top, else rise
+    //              or fall, else "air"; a picture without states has four cells: stand, two steps of 0.6 m, air
+    //   an enemy:  idle, move (while it walks), hurt, defeat (without it the engine squashes the cell of rest); a
+    //              picture without states shows all its cells a quarter of a second each, as it lives
+    //   anything else of the map (a block, a decoration, a torch, a pickup): idle, looped by the clock - the tiles
+    //              of blocks in step, other things each at a phase of their own (by their place); a pixel picture of
+    //              several cells without states shows them 8 a second
+    static constexpr float kWalkBelow = 3.0f, kTopSpeed = 1.5f; // m/s
 
     // A picture into the rectangle x, y, w, h of the screen (pixels). Nothing is drawn before begin: such a view only
     // converts between the screen and the plane
@@ -117,24 +149,26 @@ public:
     // on the right (golden low, white high), the moon the other way at night (weak, blue), an ambient light from deep
     // blue at night to bright by day, violet at dusk; the light of the sky fades out below the ground (the depth)
     FlatLighting lighting(float hours) const;
-    // A torch held by a figure (CharacterStyle::light): its picture at the hand - its flame glows, so it is not lit -
-    // and a flickering warm light of radius m; time: s
-    void torch(const Vec3& feet, float facing, float radius, float time) const;
+    // A torch held by a figure (CharacterStyle::light): its picture with its foot at hand (what figure returns) - its
+    // flame glows, so it is not lit - and a flickering warm light of radius m; time: s
+    void torch(const Vec3& hand, float facing, float radius, float time) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
     // of the atlas instead of the built-in look (empty or missing: the look)
     void pickup(const Vec3& feet, uint8_t kind, float time, const std::string& picture = {}) const;
-    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left; tint multiplies.
-    // picture: an image of four frames (Pose) instead of the built-in figure
-    void figure(const Vec3& feet, uint8_t figure, float facing, Pose pose, uint32_t tint = 0xFFFFFFFF,
-                const std::string& picture = {}) const;
-    // An enemy of this template: its picture or the slime of the engine in its body color; moving: it squeezes as it
-    // goes. hurt: s since a hit (it blinks red for kHurtSeconds), death: s since it was defeated (squashed flat, then it
-    // fades away within kDeathSeconds); -1 = not
+    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left, in the state its
+    // motion picks (FlatMotion, updated before; time: the clock, s); tint multiplies. picture: an image of the project
+    // instead of the built-in figure. Returns where a torch it carries has its foot (the hand of its cell: line "hand"
+    // of the picture), nullopt when nothing is drawn (defeated without a state "defeat")
+    std::optional<Vec3> figure(const Vec3& feet, uint8_t figure, float facing, FlatMotion& motion, float time,
+                               uint32_t tint = 0xFFFFFFFF, const std::string& picture = {}) const;
+    // An enemy of this template: its picture or the slime of the engine in its body color, in its state (moving: it
+    // walks; motion: kept per enemy as for a figure). hurt: s since a hit (it blinks red for kHurtSeconds), death: s
+    // since it was defeated (it fades away within kDeathSeconds); -1 = not
     static constexpr float kHurtSeconds = 0.3f, kDeathSeconds = 0.8f;
-    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, float time, float hurt = -1,
-               float death = -1) const;
+    void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, FlatMotion& motion, float time,
+               float hurt = -1, float death = -1) const;
     // The tint of a figure hit hurt s ago: red blinking for kHurtSeconds, otherwise white (no change)
     static uint32_t hurtTint(float hurt);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
@@ -185,6 +219,8 @@ private:
     // cast: what it does with shadows (it casts none while it is see-through: tint alpha below 255)
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
                  float angle = 0, float heightScale = 1, int sheet = 1, FlatCast cast = FlatCast::None) const;
+    // (the cell of a thing of the map that loops by the clock: its state "idle", time s with its phase)
+    int idleCell(const std::string& name, float time) const;
 
     Overlay&             overlay_;
     const ScreenSprites& sprites_;

@@ -101,6 +101,8 @@
 //   --audio-out FILE      record the sound as WAV instead of outputting it (test mode, checks the mix without speakers)
 //   --screenshot FILE     save the last frame as BMP (together with --frames); then computes with fixed 1/60 s per
 //                         frame, so the same commands give the same images
+//   --screenshot-from N   with --screenshot: save every frame from frame N on, FILE with the number of the frame
+//                         before its extension (shot.bmp -> shot_0300.bmp): a motion as a sequence of stills
 //   --pos X Z             start position in meters (online: a request to the server)
 //   --view YAW PITCH      view direction at the start in degrees
 
@@ -136,6 +138,8 @@ int runGame(const std::vector<std::string>& args) {
             setHeadless(true);
         } else if (strcmp(a, "--screenshot") == 0) {
             options.screenshotPath = arg(++i);
+        } else if (strcmp(a, "--screenshot-from") == 0) {
+            options.screenshotFrom = atoi(arg(++i));
         } else if (strcmp(a, "--bot") == 0) {
             options.bot = true;
         } else if (strcmp(a, "--viewer") == 0) {

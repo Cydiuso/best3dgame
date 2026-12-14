@@ -11,6 +11,7 @@
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "math/Random.h"
+#include "renderer/image/ImageFile.h" // PictureCells
 #include "net/Protocol.h"
 #include "rules/PlayStyle.h"
 
@@ -62,6 +63,8 @@ public:
         float u0 = 0, v0 = 0, u1 = 0, v1 = 0; // section of the atlas, 0..1
         int   width = 0, height = 0;          // pixels of the image (its size in units of the interface)
         int   frames = 1;                     // pictures side by side (a pixel picture says it; game/FlatView)
+        PictureCells cells;                   // what a pixel picture says of them: states, the hand (ImageFile.h)
+        std::string  pixelsOf;                // a pixel picture whose pixels are another image: its name
         // Its normal map (normalMapOf: an image of the same size beside it): where in the atlas, as the shift from
         // this one (u, v); normals = false without one
         bool  normals = false;

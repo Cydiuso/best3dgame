@@ -50,7 +50,8 @@ height: a block goes into the cell there, others onto the block below; the log l
 `play-mode editor; wait 20; play; wait 300` plays it in the editor. Check changes of flat.frag and flatlight.frag (the map's
 shaders: pictures by texelFetch, the light image) with the Debug build; the GPU times list them as "Light 2D" and "Map 2D".
 Own pictures: copy the project into a test folder, put .pix files into its folder "images" and name them - the line
-`picture FILE` in the rune "Character" (four frames of 8 x 16: standing, two steps, in the air), in the scene
+`picture FILE` in the rune "Character" (its cells and states: lines `anim` and `hand`, the skill pixel-animation;
+without them four cells - standing, two steps, in the air), in the scene
 `picture ID FILE` for any object (block, crate, pickup, a shape without collision as a decoration) and up to three
 lines `backdrop FILE` (far to near); the editor's steps `picture ID FILE|-` and `backdrop FILE|-` (one more layer; `-`
 removes all) do the same. The server log says "Content for the clients: ... N
@@ -59,19 +60,19 @@ inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light"
 "On the ground", no size). Light and shadows: `time 8` over the API at x -60 (the hill casts a shadow on the meadow
 to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the scene, light the stones and crates);
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
-Stills of a motion (the cells of a figure as the game shows them): one run per number of pictures - `--world W
---match --project Pixelsprung --hold d --frames N --hidden --screenshot F.bmp` for N = 300, 301 ..., a new world each
-and without `--realtime`; the figure runs from the first picture on, falls into the first pit after about 100
-pictures and starts again (pictures 225 to 310 are its third run over flat ground, 312 to 327 are in the air;
-`--hold a` runs only 39 pictures to the wall at the left edge), and the log of each run names its place ("position
-(x, y, z)": 0.125 m after the run before, now and then the same place - a run is a sample, not the next picture of
-a film). `python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots F1.bmp F2.bmp ... --crop
-548 336 96 104 --out strip.png` lays them side by side, enlarged; with `--look figure` (or `enemy`, `torch`, a .pix or
-PNG strip) it lays the cells of a picture out as stills with what changes between them - the skill pixel-animation
-says how to read both.
+Stills of a motion (the states of a figure as the game shows them): `--world W --match --project Pixelsprung
+--hold d --frames 60 --screenshot-from 20 --screenshot F.bmp --hidden` saves every picture from 20 on (F_0020.bmp ...,
+fixed 1/60 s each): the run from the first picture on; `--hold d,space` jumps once at once - rise, fall, the landing
+(a crouch for 110 ms) and the run again lie between pictures 20 and 90. The slimes: over a server, the client with
+`--realtime --frames 520 --screenshot-from 400` and `teleport 0 -44 0 6` over the API puts the figure below the
+slime on the hill to its right, which crawls back and forth (stretch, squash, rest). Another player: two clients
+over a server, one with `--hold d,space` - the other sees its figure run, jump and land. `python
+.claude/skills/pixel-animation/scripts/frame_sheet.py --shots F_0020.bmp F_0021.bmp ... --crop 540 316 112 124 --out
+strip.png` lays them side by side, enlarged; with `--look figure --state run` (or `enemy`, `torch`, a .pix) it lays
+out the cells of a state as stills with what changes between them - the skill pixel-animation says how to read both.
 Hit and defeat in 2D: on a server, `teleport 0 5 0 7` next to the second slime, then `killall` - a screenshot within
-0.8 s shows it squashed flat (FlatView::enemy, from the health every client gets); a hit makes enemies and figures
-blink red for 0.3 s.
+0.8 s shows its state "defeat" (a splat, then a puddle that fades; FlatView::enemy, from the health every client
+gets); a hit blinks enemies and figures red for 0.3 s and shows their state "hurt".
 Figure choice (when entering, C changes it): the figures are templates "Figure" of the project (name, description,
 look, a picture for 2D; no values of their own - every figure plays with the values of the character), the screen rune
 draws the choice (the rune "FigureChoice" of the package "Standard", which "Basics" uses: cards below the models, on a
