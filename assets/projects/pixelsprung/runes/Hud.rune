@@ -3,66 +3,73 @@
 # defeat until the figure is back; the menu (Esc) is the rune "Menu", which this one uses
 rune 2 screen
 use "Menu"
-comment 1 20 0 2740 420 2 "Jedes Bild: das eingebaute HUD ohne Todesbildschirm, und nach einer Niederlage wird es dunkel"
+comment 1 20 0 3010 420 2 "Jedes Bild: das eingebaute HUD ohne Todesbildschirm - nur wenn das Bild nicht dunkel ist -, und nach einer Niederlage wird es dunkel"
 node 1 screen.frame 40 40
-node 2 screen.show_part 310 40
-value 2 "part" 1
+node 2 flow.branch 310 40
 flow 1 "out" 2
 node 3 screen.show_part 580 40
-value 3 "part" 2
-flow 2 "out" 3
+value 3 "part" 1
+flow 2 "true" 3
 node 4 screen.show_part 850 40
-value 4 "part" 3
+value 4 "part" 2
 flow 3 "out" 4
 node 5 screen.show_part 1120 40
-value 5 "part" 4
+value 5 "part" 3
 flow 4 "out" 5
 node 6 screen.show_part 1390 40
-value 6 "part" 6
+value 6 "part" 4
 flow 5 "out" 6
 node 7 screen.show_part 1660 40
-value 7 "part" 7
+value 7 "part" 6
 flow 6 "out" 7
 node 8 screen.show_part 1930 40
-value 8 "part" 8
+value 8 "part" 7
 flow 7 "out" 8
 node 9 screen.show_part 2200 40
-value 9 "part" 9
+value 9 "part" 8
 flow 8 "out" 9
 node 10 screen.show_part 2470 40
-value 10 "part" 11
+value 10 "part" 9
 flow 9 "out" 10
-node 11 screen.box 2740 40
-value 11 "x" 0
-value 11 "y" 0
-value 11 "width" 4000
-value 11 "height" 4000
-value 11 "anchor" 5
-value 11 "color" "#05040A"
-value 11 "opacity" 0
+node 11 screen.show_part 2740 40
+value 11 "part" 11
 flow 10 "out" 11
-node 12 screen.defeat 40 200
-node 13 math.sub 310 200
-value 13 "b" 0.5
-data 12 "since" 13 "a"
-node 14 math.div 580 200
-value 14 "b" 0.6
-data 13 "result" 14 "a"
-node 15 math.clamp 850 200
-value 15 "from" 0
-value 15 "to" 1
-data 14 "result" 15 "number"
-node 16 math.div 310 300
-value 16 "b" 0.35
-data 12 "back" 16 "a"
-node 17 math.sub 580 300
-value 17 "a" 1
-data 16 "result" 17 "b"
-node 18 math.clamp 850 300
-value 18 "from" 0
-value 18 "to" 1
-data 17 "result" 18 "number"
-node 19 math.max 1120 250
-data 15 "result" 19 "a"
-data 18 "result" 19 "b"
-data 19 "result" 11 "opacity"
+node 12 screen.box 3010 40
+value 12 "x" 0
+value 12 "y" 0
+value 12 "width" 4000
+value 12 "height" 4000
+value 12 "anchor" 5
+value 12 "color" "#05040A"
+value 12 "opacity" 0
+flow 11 "out" 12
+flow 2 "false" 12
+node 13 screen.defeat 40 200
+node 14 math.sub 310 200
+value 14 "b" 0.5
+data 13 "since" 14 "a"
+node 15 math.div 580 200
+value 15 "b" 0.6
+data 14 "result" 15 "a"
+node 16 math.clamp 850 200
+value 16 "from" 0
+value 16 "to" 1
+data 15 "result" 16 "number"
+node 17 math.div 310 300
+value 17 "b" 0.35
+data 13 "back" 17 "a"
+node 18 math.sub 580 300
+value 18 "a" 1
+data 17 "result" 18 "b"
+node 19 math.clamp 850 300
+value 19 "from" 0
+value 19 "to" 1
+data 18 "result" 19 "number"
+node 20 math.max 1120 250
+data 16 "result" 20 "a"
+data 19 "result" 20 "b"
+data 20 "result" 12 "opacity"
+node 21 compare.less 1390 250
+value 21 "b" 0.01
+data 20 "result" 21 "a"
+data 21 "result" 2 "condition"
