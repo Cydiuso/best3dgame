@@ -322,9 +322,10 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   also for a map in 2D.
 
 - **The ground of pixels of a map in 2D** (world/PixelGround, the level "Pixelsprung Höhlen"):
-  - The editor cannot make one yet (rule 11): the ground comes from the scene file (tools/jump_level.py); a brush that
-    paints and erases a material (PixelGround::paint is there) and inspector lines for the ground and its materials are
-    missing.
+  - The editor paints it pixel by pixel with a round brush; there is no fill, no line, no smoothing, and no shape of
+    the level made by a script (tools/jump_level.py does that outside the editor). Painting over the start leaves the
+    figure inside the rock.
+  - Painting with the real mouse is untested (only the script steps ground-paint and the screenshot).
   - Digging is not predicted: the hole appears when the server's message arrives (half a ping later); until then the
     figure may stand on what is gone - a small correction.
   - Crates of the physics (Jolt, world/PropPhysics) do not collide with the ground: loose objects belong on blocks.

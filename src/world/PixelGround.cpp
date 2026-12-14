@@ -15,7 +15,7 @@ std::atomic<uint64_t> gStates{0}; // (the numbers of the states of all grounds: 
 void PixelGround::resize(int width, int height) {
     width_ = std::clamp(width, 0, kMaxWidth);
     height_ = std::clamp(height, 0, kMaxHeight);
-    cells_.assign((size_t)width_ * (size_t)height_, 0);
+    cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
     carved_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
     readRow_ = 0;
@@ -24,22 +24,47 @@ void PixelGround::resize(int width, int height) {
 
 int PixelGround::material(int col, int row) const {
     if (col < 0 || row < 0 || col >= width_ || row >= height_) return 0;
-    return cells_[(size_t)row * (size_t)width_ + (size_t)col];
+    return (*cells_)[(size_t)row * (size_t)width_ + (size_t)col];
+}
+
+std::vector<uint8_t>& PixelGround::cellsToWrite() {
+    if (cells_.use_count() > 1) cells_ = std::make_shared<std::vector<uint8_t>>(*cells_); // (a copy still had them)
+    return *cells_;
+}
+
+void PixelGround::set(int col, int row, int material) {
+    cellsToWrite()[(size_t)row * (size_t)width_ + (size_t)col] = (uint8_t)std::clamp(material, 0, kMaxMaterials);
 }
 
 void PixelGround::setMaterial(int col, int row, int material) {
     if (col < 0 || row < 0 || col >= width_ || row >= height_) return;
-    cells_[(size_t)row * (size_t)width_ + (size_t)col] = (uint8_t)std::clamp(material, 0, kMaxMaterials);
+    set(col, row, material);
     touch(col, row, col + 1, row + 1);
 }
 
 void PixelGround::paint(float x, float y, float radius, int material) {
-    const int c0 = colOf(x - radius), c1 = colOf(x + radius), r0 = rowOf(y + radius), r1 = rowOf(y - radius);
-    for (int r = std::max(r0, 0); r <= std::min(r1, height_ - 1); ++r)
-        for (int c = std::max(c0, 0); c <= std::min(c1, width_ - 1); ++c) {
+    const int c0 = std::max(colOf(x - radius), 0), c1 = std::min(colOf(x + radius), width_ - 1);
+    const int r0 = std::max(rowOf(y + radius), 0), r1 = std::min(rowOf(y - radius), height_ - 1);
+    if (c0 > c1 || r0 > r1) return;
+    for (int r = r0; r <= r1; ++r)
+        for (int c = c0; c <= c1; ++c) {
             const float px = left + ((float)c + 0.5f) * kPixel - x, py = top() - ((float)r + 0.5f) * kPixel - y;
-            if (px * px + py * py <= radius * radius) setMaterial(c, r, material);
+            if (px * px + py * py <= radius * radius) set(c, r, material);
         }
+    touch(c0, r0, c1 + 1, r1 + 1); // (once for the circle: the look composes only its box anew)
+}
+
+void PixelGround::reframe(float newLeft, float newBottom, int width, int height) {
+    const PixelGround old = *this; // (shares the pixels: resize gives this one new ones)
+    left = std::round(newLeft * (float)kPixelsPerMeter) * kPixel;
+    bottom = std::round(newBottom * (float)kPixelsPerMeter) * kPixel;
+    resize(width, height);
+    for (int r = 0; r < height_; ++r)
+        for (int c = 0; c < width_; ++c) {
+            const float x = left + ((float)c + 0.5f) * kPixel, y = top() - ((float)r + 0.5f) * kPixel;
+            if (const int m = old.material(old.colOf(x), old.rowOf(y)); m != 0) set(c, r, m);
+        }
+    touch(0, 0, width_, height_);
 }
 
 int PixelGround::colOf(float x) const { return (int)std::floor((x - left) * (float)kPixelsPerMeter); }
@@ -57,7 +82,7 @@ bool PixelGround::isCarved(int col, int row) const {
 
 bool PixelGround::solid(int col, int row) const {
     if (col < 0 || row < 0 || col >= width_ || row >= height_) return false;
-    return cells_[(size_t)row * (size_t)width_ + (size_t)col] != 0 && !isCarved(col, row);
+    return (*cells_)[(size_t)row * (size_t)width_ + (size_t)col] != 0 && !isCarved(col, row);
 }
 
 bool PixelGround::solidAt(float x, float y) const { return solid(colOf(x), rowOf(y)); }
@@ -190,7 +215,7 @@ void PixelGround::write(std::ostream& out) const {
     }
     for (int r = 0; r < height_; ++r) {
         out << "groundrow";
-        const uint8_t* row = cells_.data() + (size_t)r * (size_t)width_;
+        const uint8_t* row = cells_->data() + (size_t)r * (size_t)width_;
         int end = width_;
         while (end > 0 && row[end - 1] == 0) --end; // (air at the end of a row is left out)
         for (int c = 0; c < end;) {
@@ -217,7 +242,7 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
     if (key == "material") {
         std::string file;
         std::getline(rest >> std::ws, file);
-        if (!file.empty() && (int)materials.size() < kMaxMaterials) materials.push_back({file, {}});
+        if ((int)materials.size() < kMaxMaterials) materials.push_back({file, {}}); // (no picture: a plain colour)
         return true;
     }
     if (key == "materialtop") { // (of the material before it)
@@ -230,7 +255,8 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         if (readRow_ < height_) {
             int col = 0, count = 0, m = 0;
             while (col < width_ && rest >> count >> m)
-                for (int i = 0; i < count && col < width_; ++i, ++col) setMaterial(col, readRow_, m);
+                for (int i = 0; i < count && col < width_; ++i, ++col) set(col, readRow_, m);
+            touch(0, readRow_, width_, readRow_ + 1);
             ++readRow_;
         }
         return true;

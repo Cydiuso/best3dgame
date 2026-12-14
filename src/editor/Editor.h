@@ -112,6 +112,15 @@ private:
     double                   projectImagesAt_ = -1;
     // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
     bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
+    // The ground of pixels (Scene::ground) with the tool "Paint ground" (tool_ Sculpt in a map in 2D): the left button
+    // paints the chosen material in a circle, Shift erases; the inspector has its place, size and materials
+    void       paintFlatGround();
+    void       flatGroundRows(float x, float& y, float w);
+    void       addFlatGround();      // a ground where the view is (64 x 16 m, its bottom 4 m of the first material)
+    int        groundMaterial_ = 1;  // what the brush paints (0 = air)
+    float      groundRadius_ = 1.0f; // m
+    bool       groundPainting_ = false;
+    Vec3       groundFrom_;          // where the stroke was in the frame before (x, y of the plane)
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
     FlatGroundLook groundLook_;      // the colours of the ground of pixels of the map (game/FlatView.h)
     bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;

@@ -167,6 +167,10 @@ void Editor::flatSideHandles(const FlatView& view) const {
 
 void Editor::updateFlatClicks() {
     Input& in = window_->input();
+    if (tool_ == Tool::Sculpt) { // the brush of the ground of pixels instead of selecting
+        paintFlatGround();
+        return;
+    }
     const bool over = overViewport();
     gizmoHot_ = Handle::None; // (there is no gizmo: the objects are dragged themselves)
     const Terrain& terrain = world_->terrain();
@@ -303,6 +307,129 @@ const std::vector<std::string>& Editor::projectImages() {
     projectImagesOf_ = project_.name;
     projectImages_ = projectImageNames(project_); // (its folder "images", or what a built-in example brings)
     return projectImages_;
+}
+
+void Editor::paintFlatGround() {
+    const Input& in = window_->input();
+    PixelGround& g = scene_->ground;
+    if (!in.isMouseDown()) {
+        groundPainting_ = false;
+        return;
+    }
+    Vec3 at;
+    if (g.empty() || !flatPoint(at)) return;
+    if (in.wasMouseClicked()) {
+        if (!overViewport()) return;
+        groundPainting_ = true;
+        groundFrom_ = at;
+        ui_->focus(-1);
+    }
+    if (!groundPainting_) return;
+    // Along the way the mouse went since the frame before, in steps of half the radius: a fast stroke leaves no gaps
+    const int   material = in.isKeyHeld(VK_SHIFT) ? 0 : std::clamp(groundMaterial_, 0, (int)g.materials.size());
+    const float dx = at.x - groundFrom_.x, dy = at.y - groundFrom_.y;
+    const int   steps = std::max(1, (int)std::ceil(std::hypot(dx, dy) / std::max(groundRadius_ * 0.5f, PixelGround::kPixel)));
+    for (int i = 1; i <= steps; ++i) {
+        const float t = (float)i / (float)steps;
+        g.paint(groundFrom_.x + dx * t, groundFrom_.y + dy * t, groundRadius_, material);
+    }
+    groundFrom_ = at;
+    changed_ = true; // (undo: one step per stroke - the history waits until the button is up)
+}
+
+void Editor::addFlatGround() {
+    PixelGround& g = scene_->ground;
+    const std::vector<std::string>& images = projectImages();
+    g.materials = {{images.empty() ? std::string() : images.front(), {}}};
+    const float left = std::floor(flatCamera_.x - 32.0f);
+    g.reframe(left, 0.0f, 64 * PixelGround::kPixelsPerMeter, 16 * PixelGround::kPixelsPerMeter);
+    for (int r = 12 * PixelGround::kPixelsPerMeter; r < g.height(); ++r) // its bottom 4 m solid, to paint on
+        for (int c = 0; c < g.width(); ++c) g.setMaterial(c, r, 1);
+    groundMaterial_ = 1;
+    markChanged(false);
+}
+
+void Editor::flatGroundRows(float x, float& y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    PixelGround& g = scene_->ground;
+    overlay_->text(x, y, tr("Ground of pixels"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    if (g.empty()) {
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Terrain of materials instead of blocks: figures walk up and down its slopes, blows and the "
+                            "rules dig holes into it. The map has none yet."),
+                         th().textDim, S * 0.9f) + gap;
+        if (ui_->button(tr("Add ground"), x, y, w, rowH)) addFlatGround();
+        y += rowH + gap;
+        return;
+    }
+    // The brush: a material or air, and its size
+    groundMaterial_ = std::clamp(groundMaterial_, 0, (int)g.materials.size());
+    auto materialName = [&](int i) {
+        if (i == 0) return tr("Air (erases)");
+        const std::string& fill = g.materials[(size_t)i - 1].fill;
+        return fill.empty() ? trf("Material {}", i) : trf("{}: {}", i, fill);
+    };
+    if (const int step = ui_->choice(tr("Brush"), materialName(groundMaterial_), x, y, w, rowH, groundMaterial_,
+                                     (int)g.materials.size() + 1);
+        step != 0)
+        groundMaterial_ = std::clamp(groundMaterial_ + step, 0, (int)g.materials.size());
+    y += rowH + gap;
+    ui_->slider(tr("Radius"), groundRadius_, 0.25f, 4.0f, std::format("{:.2f} m", groundRadius_), x, y, w, 40 * S, 0.25f);
+    y += 40 * S + gap;
+    y += wrappedText(*overlay_, x, y, w, tr("Paint with the left button, Shift erases. Right button: move the view."),
+                     th().textDim, S * 0.9f) + gap;
+    // Where it lies and how large it is (m; growing keeps what is painted, shrinking cuts it off)
+    float left = g.left, bottom = g.bottom;
+    float width = (float)g.width() * PixelGround::kPixel, height = (float)g.height() * PixelGround::kPixel;
+    bool  moved = false;
+    moved |= ui_->slider(tr("Left edge"), left, -512.0f, 512.0f, std::format("{:.0f} m", left), x, y, w, 40 * S, 1.0f);
+    y += 40 * S + gap;
+    moved |= ui_->slider(tr("Bottom edge"), bottom, -64.0f, 64.0f, std::format("{:.0f} m", bottom), x, y, w, 40 * S, 1.0f);
+    y += 40 * S + gap;
+    const float maxW = (float)PixelGround::kMaxWidth * PixelGround::kPixel, maxH = (float)PixelGround::kMaxHeight * PixelGround::kPixel;
+    moved |= ui_->slider(tr("Width"), width, 4.0f, maxW, std::format("{:.0f} m", width), x, y, w, 40 * S, 1.0f);
+    y += 40 * S + gap;
+    moved |= ui_->slider(tr("Height"), height, 2.0f, maxH, std::format("{:.0f} m", height), x, y, w, 40 * S, 1.0f);
+    y += 40 * S + gap;
+    if (moved) {
+        g.reframe(left, bottom, (int)std::lround(width * PixelGround::kPixelsPerMeter),
+                  (int)std::lround(height * PixelGround::kPixelsPerMeter));
+        changed_ = true;
+    }
+    // Its materials: the picture that fills each (repeated) and the one that grows where air is above it
+    const std::vector<std::string>& images = projectImages();
+    for (size_t i = 0; i < g.materials.size(); ++i) {
+        PixelGround::Material& m = g.materials[i];
+        overlay_->text(x, y, trf("Material {}", i + 1), th().text, S, true, FontStyle::Bold);
+        y += 20 * S;
+        bool changed = pickName(tr("Picture"), m.fill, images, tr("(a plain colour)").c_str(), x, y, w,
+                                std::format("ground fill {}", i), "images " + project_.name);
+        changed |= pickName(tr("Grows on top"), m.top, images, tr("(nothing)").c_str(), x, y, w,
+                            std::format("ground top {}", i), "images " + project_.name);
+        if (changed) {
+            g.materialsChanged();
+            markChanged(false);
+        }
+    }
+    if (images.empty())
+        y += wrappedText(*overlay_, x, y, w,
+                         tr("Pictures are the images in the folder \"images\" of the project (PNG, or a pixel picture "
+                            ".pix as text; 8 pixels are 1 m, at most 1024 pixels a side)."),
+                         th().textDim, S * 0.9f) + gap;
+    if ((int)g.materials.size() < PixelGround::kMaxMaterials && ui_->button(tr("+ Material"), x, y, w, rowH)) {
+        g.materials.push_back({images.empty() ? std::string() : images.front(), {}});
+        groundMaterial_ = (int)g.materials.size();
+        g.materialsChanged();
+        markChanged(false);
+    }
+    y += rowH + gap;
+    if (ui_->button(tr("Remove the ground"), x, y, w, rowH)) {
+        g.materials.clear();
+        g.resize(0, 0);
+        markChanged(false);
+    }
+    y += rowH + gap;
 }
 
 bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w) {
@@ -478,6 +605,17 @@ void Editor::drawFlatScene() {
                           std::abs(in.mouseX() - flatFrameX_), std::abs(in.mouseY() - flatFrameY_), 1, 0xF0A0FFFF);
     }
     Vec3 at;
+    if (tool_ == Tool::Sculpt && overViewport() && flatPoint(at)) { // the brush of the ground: a ring of dots
+        const Input& in = window_->input();
+        const float cx = view.screenX(at.x), cy = view.screenY(at.y);
+        const float r = groundRadius_ * FlatView::kPixelsPerMeter * flatCamera_.pixels;
+        const uint32_t color = in.isKeyHeld(VK_SHIFT) || groundMaterial_ == 0 ? 0xFF9080D0 : 0xFFFFFFD0;
+        const int dots = std::clamp((int)(r * 0.8f), 16, 96);
+        for (int i = 0; i < dots; ++i) {
+            const float a = (float)i * 2.0f * kPi / (float)dots;
+            overlay_->rect(cx + r * std::cos(a) - 1, cy + r * std::sin(a) - 1, 2, 2, color);
+        }
+    }
     if (!placing_.empty() && overViewport() && flatPoint(at))
         if (const AssetDef* def = findAsset(placing_); def && def->kind == AssetKind::Block) {
             const float cx = std::floor(at.x / kBlockSize) * kBlockSize, cy = std::floor(at.y / kBlockSize) * kBlockSize;

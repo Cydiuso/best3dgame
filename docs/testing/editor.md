@@ -17,7 +17,10 @@ tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it
 picture ID FILE|- and backdrop FILE|- (a map in 2D: an image of the project an object is drawn as; one more image
 behind the level, up to three far to near, - removes them); glow ID REACH [RRGGBB] (a map in 2D: the light an object
 gives, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touches this box of the plane, as a frame drawn
-from an empty spot; the log says how many); box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
+from an empty spot; the log says how many); ground-tool (the tool "Paint ground" of a map in 2D, its rows in the
+inspector), ground-add (as its button: 64 x 16 m where the view is, the bottom 4 m solid), ground-size LEFT BOTTOM WIDTH HEIGHT
+(m; what overlaps stays), ground-material N FILL|- [TOP] (pictures of material N; N = one more adds one), ground-paint X Y
+RADIUS MATERIAL (m; 0 = air: one dab of the brush); box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side
 0..5 = +x -x +y -y +z -z or corner of a volume/shape as with a second click on it, optionally drag arrow ARROW of its

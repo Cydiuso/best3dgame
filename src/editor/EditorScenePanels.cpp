@@ -64,6 +64,8 @@ void Editor::drawSceneWorkspace(float dt) {
     drawAssets();
 
     if (!placing_.empty()) hint_ = tr("Click into the scene to place it  ·  Shift: several in a row  ·  Esc: cancel");
+    else if (tool_ == Tool::Sculpt && flatScene())
+        hint_ = tr("Paint the ground with the left button  ·  Shift: erase  ·  right button: move the view  ·  Esc: back to selecting");
     else if (tool_ == Tool::Sculpt) hint_ = tr("Paint with the left button  ·  right button + WASD: fly  ·  Esc: back to selecting");
     else if (partActive())
         hint_ = part_ == Handle::Face
@@ -136,6 +138,15 @@ void Editor::drawViewBar() {
     // A map in 2D has none of them: its objects are dragged in its view, blocks snap into their cells by themselves
     // (EditorFlat.cpp) - the strip only names the scene
     if (flatScene()) {
+        const std::string& paint = tr("Paint ground"); // (the ground of pixels: EditorFlat.cpp)
+        if (const float bw = width(paint); x + bw <= limit) {
+            if (ui_->button(paint, x, y, bw, h)) {
+                tool_ = tool_ == Tool::Sculpt ? Tool::Select : Tool::Sculpt;
+                placing_.clear();
+            }
+            if (tool_ == Tool::Sculpt) overlay_->rect(x, y + h - std::max(2.0f, 2 * S), bw, std::max(2.0f, 2 * S), th().accent);
+            x += bw + 6 * S;
+        }
         const std::string label = tr("Map in 2D");
         if (x + Overlay::textWidth(label, S) <= limit)
             overlay_->text(x + kButtonPad * S, y + (h - Overlay::lineHeight(S)) * 0.5f, label, th().textDim, S);
@@ -325,6 +336,10 @@ void Editor::drawInspector() {
         y += 22 * S;
     };
 
+    if (tool_ == Tool::Sculpt && flatScene()) {
+        flatGroundRows(x, y, w);
+        return;
+    }
     if (tool_ == Tool::Sculpt) {
         heading(tr("Shape terrain"));
         static const char* kBrushNames[] = {trKey("Raise"), trKey("Lower"), trKey("Smooth"), trKey("Flatten")};

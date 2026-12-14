@@ -867,8 +867,14 @@ src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as t
                answer in the plane (flatPoint, flatPick: the smallest box under the mouse), so placing, selecting, the
                volume pick of a rune and the script step "place" work as in 3D; placeAsset puts a block into the cell
                under the mouse and other objects onto the block below; dragging moves the selection (blocks by cells,
-               others by 0.25 m; Esc puts it back: grabs_). The view bar only names "Map in 2D" (no gizmo, no
-               sculpting). New scene: "Terrain: Map in 2D" (Scene::flatMap: a floor of grass blocks and a start).
+               others by 0.25 m; Esc puts it back: grabs_). The view bar names "Map in 2D" (no gizmo) and has the
+               tool "Paint ground" (tool_ Sculpt): the ground of pixels (world/PixelGround) - the left button paints
+               the chosen material in a circle (PixelGround::paint, along the way of the mouse in steps of half the
+               radius), Shift or the material "Air" erases; the inspector adds one where the view is (addFlatGround),
+               moves and sizes it (reframe keeps what overlaps), names the pictures of its materials (fill and what
+               grows on top) and removes it. Undo covers it as text of the scene (its rows of runs of materials); the
+               copies of the scene the history keeps share the pixels until one changes them (PixelGround::cells_).
+               New scene: "Terrain: Map in 2D" (Scene::flatMap: a floor of grass blocks and a start).
 src/editor/    Editor (program best3dgame_editor), one class in several files. It starts with the project selection
                in a small window of its own (kLauncherW x kLauncherH units, like the launchers of other engines;
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the

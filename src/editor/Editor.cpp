@@ -1463,6 +1463,33 @@ void Editor::runScript(int frame) {
         in >> v[0] >> v[1] >> v[2] >> v[3] >> add;
         logInfo("Frame: {} objects selected", selectInFlatFrame(std::min(v[0], v[2]), std::min(v[1], v[3]),
                                                                  std::max(v[0], v[2]), std::max(v[1], v[3]), add == "add"));
+    } else if (cmd == "ground-tool") { // the tool "Paint ground" of a map in 2D (its rows in the inspector)
+        tool_ = Tool::Sculpt;
+        placing_.clear();
+    } else if (cmd == "ground-add") { // like the button "Add ground"
+        addFlatGround();
+    } else if (cmd == "ground-size") { // ground-size LEFT BOTTOM WIDTH HEIGHT (m): place and size of the ground of pixels
+        float l = 0, b = 0, w = 0, h = 0;
+        in >> l >> b >> w >> h;
+        scene_->ground.reframe(l, b, (int)std::lround(w * PixelGround::kPixelsPerMeter), (int)std::lround(h * PixelGround::kPixelsPerMeter));
+        markChanged(false);
+    } else if (cmd == "ground-material") { // ground-material N FILL [TOP]: picture(s) of material N (one more: a new one)
+        size_t n = 0;
+        std::string fill, top;
+        in >> n >> fill >> top;
+        auto& materials = scene_->ground.materials;
+        if (n == materials.size() + 1 && (int)n <= PixelGround::kMaxMaterials) materials.push_back({});
+        if (n >= 1 && n <= materials.size()) {
+            materials[n - 1] = {fill == "-" ? std::string() : fill, top};
+            scene_->ground.materialsChanged();
+            markChanged(false);
+        }
+    } else if (cmd == "ground-paint") { // ground-paint X Y RADIUS MATERIAL (m; 0 = air): one dab of the brush
+        float x = 0, y = 0, r = 1;
+        int m = 1;
+        in >> x >> y >> r >> m;
+        scene_->ground.paint(x, y, r, m);
+        markChanged(false);
     } else if (cmd == "group") { // the selected objects into a new group (button of the inspector)
         groupSelection();
     } else if (cmd == "duplicate") { // like Ctrl+D

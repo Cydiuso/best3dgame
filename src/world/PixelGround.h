@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <iosfwd>
 #include <limits>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,6 +48,11 @@ public:
     void setMaterial(int col, int row, int material);
     // The editor's brush: material (0 = air) in a circle (m) - the map itself, not the state of a match
     void paint(float x, float y, float radius, int material);
+    // The editor: another place and size (m of the bottom left corner, pixels); the pixels keep their material where
+    // the old and the new area overlap, the rest is air; nothing carved
+    void reframe(float left, float bottom, int width, int height);
+    // The pictures of the materials changed: the look composes all of it anew
+    void materialsChanged() { touch(0, 0, width_, height_); }
 
     // --- What is solid (the map minus what was carved away) ---
     int  colOf(float x) const;             // the column of the pixel x lies in (m; may be outside)
@@ -99,7 +105,11 @@ private:
     bool      isCarved(int col, int row) const;
 
     int                   width_ = 0, height_ = 0;
-    std::vector<uint8_t>  cells_;    // material per pixel, row by row from the top
+    // Material per pixel, row by row from the top. Shared by copies until one of them changes a pixel (cellsToWrite):
+    // the editor keeps a copy of the scene per step of its undo, the pixels of a large ground are most of it
+    std::shared_ptr<std::vector<uint8_t>> cells_ = std::make_shared<std::vector<uint8_t>>();
+    std::vector<uint8_t>& cellsToWrite();
+    void                  set(int col, int row, int material); // without noting the change (callers note it once)
     std::vector<uint64_t> carved_;   // per chunk 64 words (rows), bit per column
     std::vector<uint32_t> revisions_;
     uint64_t              changes_ = 0;
