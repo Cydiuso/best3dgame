@@ -286,8 +286,8 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
     of a jump a cell of the ground can show for a picture or two (read from the code, not seen in a test);
   - a screen rune's "Frame of an animation" shows every cell equally long (a pose that holds takes two cells);
   - testing: a run saves one screenshot, so stills of a motion are one run each and not always one picture apart
-    (when the figure starts differs by a picture now and then) - an option that writes every picture from picture
-    N on would give real sequences (docs/testing/examples.md, "Stills of a motion").
+    (now and then a run is a picture behind) - an option that writes every picture from picture N on would give
+    real sequences (docs/testing/examples.md, "Stills of a motion").
 - **Crates of a map in 2D are not drawn pixel for pixel:** their picture is fitted into a square of 0.8 m (6.4 picture
   pixels - FlatView::crate), so an 8 x 8 crate comes out with pixels of uneven size, and loose ones turn freely. A
   crate of 1 m, a picture of its own size drawn as it is, or turning in steps would keep the grid.

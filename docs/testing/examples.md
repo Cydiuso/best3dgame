@@ -61,9 +61,11 @@ to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
 Stills of a motion (the cells of a figure as the game shows them): one run per number of pictures - `--world W
 --match --project Pixelsprung --hold d --frames N --hidden --screenshot F.bmp` for N = 300, 301 ..., a new world each
-and without `--realtime`; the figure starts to run after about 220 pictures, and the log of each run names its place
-("position (x, y, z)": 0.125 m after the run before, now and then the same place - a run is a sample, not the next
-picture of a film). `python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots F1.bmp F2.bmp ... --crop
+and without `--realtime`; the figure runs from the first picture on, falls into the first pit after about 100
+pictures and starts again (pictures 225 to 310 are its third run over flat ground, 312 to 327 are in the air;
+`--hold a` runs only 39 pictures to the wall at the left edge), and the log of each run names its place ("position
+(x, y, z)": 0.125 m after the run before, now and then the same place - a run is a sample, not the next picture of
+a film). `python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots F1.bmp F2.bmp ... --crop
 548 336 96 104 --out strip.png` lays them side by side, enlarged; with `--look figure` (or `enemy`, `torch`, a .pix or
 PNG strip) it lays the cells of a picture out as stills with what changes between them - the skill pixel-animation
 says how to read both.

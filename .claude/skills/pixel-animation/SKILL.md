@@ -37,11 +37,12 @@ gameplay" (Jonathan Kim, sprite animator, in Caoili's 5 tips).
 ### A figure (FlatView::figure, FlatView::pose)
 
 - **The strip:** four cells of the same width side by side. A PNG says nothing of its cells and is cut into
-  quarters; a `.pix` says their number (`pixels W H 4`; with fewer the last cell stands in for the missing ones,
-  cells after the fourth are never shown). The built-in figures are 16 x 16 a cell, the body about 7 wide and 15 high
-  (assets/pixel/looks.txt: `figure`, recoloured as `figure.human`, `figure.elf` ...). A project names its own with
-  `picture FILE` in the character rune or as the picture of a figure template (docs/testing/examples.md). A normal
-  map `NAME_n.png` has the same cells.
+  quarters; a `.pix` says their number (`pixels W H 4`; with two or three the last cell stands in for the missing
+  ones, cells after the fourth are never shown, and one that names a single frame is cut into quarters like a PNG).
+  The built-in figures are 16 x 16 a cell, the body about 7 wide and 15 high (assets/pixel/looks.txt: `figure`,
+  recoloured as `figure.human`, `figure.elf` ...). A project names its own with `picture FILE` in the character
+  rune or as the picture of a figure template (docs/testing/examples.md). A normal map `NAME_n.png` has the same
+  cells.
 - **Where a cell stands:** its bottom edge on the ground, its middle on the place of the figure. Facing left mirrors
   the cell about its middle. So every cell stands on its bottom row (only the cell in the air and the flight of a run
   may leave it), and head and torso sit on the middle of the cell: a body 1.5 pixels beside it jumps 3 pixels when
@@ -167,9 +168,9 @@ conclusion from the rule on twinning; an idle that moves needs cells the engine 
   close to the body). Slynyrd 8 calls contact and pass the crucial key frames and builds its run of three frames from
   stride poses and one neutral pass, with a bounce up and down.
 - **Decide: a walk or a run - and draw that one.**
-  - A walk never leaves the ground. The body is lowest when the legs are wide apart and highest when they pass
-    (Slynyrd 50; Hapiel: a tiny walker "will feel more natural if he goes down when his legs are wide apart
-    immediately!").
+  - A walk always has a foot on the ground (the reverse of eishiya's sentence below - no page says it in these
+    words). Its body is lowest when the legs are wide apart and highest when they pass (Slynyrd 50; Hapiel: a tiny
+    walker "will feel more natural if he goes down when his legs are wide apart immediately!").
   - "Without both feet in the air for a bit, a motion is not a run" (eishiya). With only two cells the stride is that
     moment: both feet a pixel or more above the bottom row, the body at its highest; the pass stands on one foot, the
     body a pixel lower. (No page says which of two cells is the high one - this follows from eishiya's key frames,
@@ -203,7 +204,8 @@ conclusion from the rule on twinning; an idle that moves needs cells the engine 
 - **The area stays:** "when slimes stretch outward, their slime distribution has to squash inward to compensate for
   the stretch" (imonk). The built-in slime has 107 and 108 pixels in its two cells.
 - **The base keeps to the ground and drags:** a slime that crawls has "drag and friction involved at the base"
-  (imonk) - the bulge goes to the rear, the front edge leads. Eyes travel with the mass they sit in.
+  (imonk). The page says no more; a conclusion from the drag: what touches the ground lags behind the mass above it,
+  and eyes travel with the mass they sit in.
 - **It pulses while it stands too** and at one pace whatever its speed (the engine): draw cell 2 so that it reads as
   breathing as well. For an enemy with legs the two cells are stride and pass as for a figure - but its feet slide
   when it is faster or slower than its legs. (A conclusion.)
@@ -270,15 +272,21 @@ done' $B $D
 python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots $D/s30?.bmp --crop 548 336 96 104 --out $D/run.png
 ```
 
-- `--hold d` runs to the right (`--hold a` to the left: the mirrored cells). The figure starts to move after about
-  220 pictures - before that the world loads.
+- `--hold d` runs to the right from the first picture on. In Pixelsprung the figure starts at x -67, runs about 90
+  pictures over flat ground, falls into the first pit and starts again at the start: pictures 225 to 310 are its
+  third run (the numbers above).
+- **The cell in the air:** the same run, pictures 312 to 327 - they print "in the air" while it falls. It leaves
+  the cut above: `--crop 500 300 200 200` holds it.
+- **The mirrored cells:** `--hold a` runs to the left, but only for pictures 5 to 39; then the figure stands at the
+  wall that closes the level. The camera is still on its way there, so the cut is wider: pictures 10, 16, 22, 28
+  and 34 with `--crop 600 300 200 104`.
 - **Every run is a sample, not the next frame of a film.** Without `--realtime` the figure itself is reproducible,
-  but when it starts can differ by a picture: of eight such runs one repeated the place of the run before. The line
-  each run prints says where the figure was - order the stills by it. At 7.5 m/s the places lie 0.125 m apart, and
-  the step cell that is due follows from the place (`fmod(|x|, 1.2) < 0.6`: cell 2).
-- The cell in the air: let the figure run off a ledge (Pixelsprung: pictures 312 and later print "in the air").
-- `--crop X Y W H` cuts the same field out of every screenshot (1280 x 720; with the cut above the figure of
-  Pixelsprung is in it); a picture pixel is 4 screen pixels there.
+  but a run can be a picture behind: of eight such runs one repeated the place of the run before. The line each run
+  prints says where the figure was - order the stills by it. At 7.5 m/s the places lie 0.125 m apart, and the step
+  cell that is due follows from the place (`fmod(|x|, 1.2) < 0.6`: cell 2).
+- `--crop X Y W H` cuts the same field out of every screenshot (1280 x 720); a picture pixel is 4 screen pixels
+  there. The camera follows softly and looks ahead, so the figure is not at one place of the screen: look at one
+  whole screenshot (`--crop 0 0 1280 720 --zoom 1`) before choosing the cut of another run.
 - Look at day and night as pixel-art says (hour over the server API, docs/testing/examples.md): the flame and its
   light matter at night.
 
