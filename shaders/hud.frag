@@ -73,15 +73,17 @@ bool maskBit(int quad, int k) {
     return ((uint(v) >> uint(k & 15)) & 1u) != 0u;
 }
 
-// Whether the picture pixel at cell (counted from the block's origin, y down) is solid in the shadow mask; outside it
-// nothing is
-bool solidAt(Instance sun, int block, ivec2 cell) {
+// Whether the picture pixel at cell (counted from the block's origin, y down) is set in a plane of the shadow mask
+// (0: what is solid in the play plane; 1: what stands behind it and shades the sun only - trees; the planes lie one
+// after the other, each a whole number of data quads); outside it nothing is
+bool maskAt(Instance sun, int block, ivec2 cell, int plane) {
     ivec2 at = cell - ivec2(sun.rect.zw);
     int cols = int(sun.angle), rows = int(sun.flags);
     if (at.x < 0 || at.y < 0 || at.x >= cols || at.y >= rows) return false;
     int i = at.y * cols + at.x;
-    return maskBit(block + int(sun.fx.w) + i / 208, i % 208);
+    return maskBit(block + int(sun.fx.w) + plane * ((cols * rows + 207) / 208) + i / 208, i % 208);
 }
+bool solidAt(Instance sun, int block, ivec2 cell) { return maskAt(sun, block, cell, 0); }
 
 // How much of a light coming from direction dir (in cells, y down) reaches this picture pixel: 0 where something solid
 // lies between, 1 where nothing does. A ray from the pixel towards the light, a cell a step: first through what the
@@ -92,28 +94,42 @@ bool solidAt(Instance sun, int block, ivec2 cell) {
 // shade - the foot of a cliff lies in its shadow). The face of the ground is lit by the sky as a whole: a
 // shadow on its surface fades out over kSkin cells into it (the deeper the pixel lies below the surface the ray leaves
 // by, the less of the shadow) and does not reach deeper. cells: how far it looks. The ray goes kStride cells a step
-// (half the work; the edge of a shadow is dithered anyway)
+// (half the work; the edge of a shadow is dithered anyway).
+// shaded: the pixel also lies in the shade of what stands behind the play plane (the second plane of the mask: trees
+// over the ground). Such a thing in the open air on the ray's way, as thick and as far off as a block would have to
+// be, takes most of the sun but not as much as a block (kLeaves of what a block's shadow takes stays: light comes
+// through a crown, and a meadow full of black holes under its trees is no meadow) and the ray goes on - a cliff behind the tree still takes the rest. It is never
+// part of the pixel's own solid: the ground below a trunk is not "inside" the tree
 const int kSkin = 16; // cells (2 m)
 const int kThick = 3; // cells (0.375 m)
 const int kNear = 8;  // cells (1 m)
 const int kStride = 2;
-float reaches(Instance sun, int block, ivec2 cell, vec2 dir, int cells) {
+const float kLeaves = 0.2;
+float reaches(Instance sun, int block, ivec2 cell, vec2 dir, int cells, bool shaded) {
     vec2 p = vec2(cell) + 0.5;
     int inside = 0;  // cells of its own solid the ray went through
     int blocked = 0; // solid cells in a row after the air
+    int leaves = 0;  // cells of a tree in a row in the air
+    float most = 1.0; // what a tree on the way leaves of the sun
     bool wasOpen = !solidAt(sun, block, cell);
     for (int i = kStride; i <= cells; i += kStride) {
-        bool solid = solidAt(sun, block, ivec2(floor(p + dir * float(i))));
+        ivec2 at = ivec2(floor(p + dir * float(i)));
+        bool solid = solidAt(sun, block, at);
         if (!solid) {
             wasOpen = true;
             blocked = 0;
+            if (shaded && most == 1.0) {
+                if (!maskAt(sun, block, at, 1)) leaves = 0;
+                else if (i - inside > kNear && (leaves += kStride) >= kThick)
+                    most = mix(kLeaves, 1.0, float(inside) / float(kSkin));
+            }
         } else if (wasOpen) {
-            if (i - inside > kNear && (blocked += kStride) >= kThick) return float(inside) / float(kSkin);
+            if (i - inside > kNear && (blocked += kStride) >= kThick) return min(most, float(inside) / float(kSkin));
         } else if ((inside += kStride) >= kSkin) {
             return 1.0;
         }
     }
-    return 1.0;
+    return most;
 }
 // How much of the light of a lamp reaches this picture pixel through what is solid on the way: light seeps into the
 // ground and through a wall and is used up in it - gone after kSeep solid cells along the ray (as in games of blocks
@@ -133,7 +149,7 @@ float seeps(Instance sun, int block, ivec2 cell, vec2 dir, int cells) {
 // In linear light per picture pixel (8 per m): the light of the sky (ambient and sun, by the time of day) that fades
 // out with the depth below the ground, and the point lights (torches) with their fall-off; n: the normal of the
 // surface (x right, y up, z towards the viewer). Returned in steps, dithered - light in pixel art falls in bands
-vec3 lightAt(int block, vec3 n, bool shadows) {
+vec3 lightAt(int block, vec3 n, bool shadows, bool shaded) {
     Instance head = inst[block], sun = inst[block + 1];
     float ppm = head.rect.z, pp = ppm / kPicturePixels; // screen pixels per m and per picture pixel
     vec2 origin = head.rect.xy;
@@ -152,7 +168,7 @@ vec3 lightAt(int block, vec3 n, bool shadows) {
     vec2 sunWay = vec2(sun.uv.y, -sun.uv.z);
     float shadowing = smoothstep(0.08, 0.3, dot(sunLight, vec3(1.0)) * open);
     if (masked && shadowing > 0.0 && dot(sunWay, sunWay) > 1e-4)
-        sunLight *= mix(1.0, mix(0.1, 1.0, reaches(sun, block, at, normalize(sunWay), kSunReach)), shadowing);
+        sunLight *= mix(1.0, mix(0.1, 1.0, reaches(sun, block, at, normalize(sunWay), kSunReach, shaded)), shadowing);
     vec3 light = (head.fx.rgb + sunLight) * open;
     int count = int(head.uv.y + 0.5);
     for (int i = 0; i < count; ++i) {
@@ -216,11 +232,12 @@ vec4 haze(float front) {
 
 // A colour (sRGB) as the target wants it: lit by its light block if it has one (in linear light), else as it is;
 // n: the normal of the surface there (flat: 0, 0, 1)
-// shadows: whether it takes shadows (not the haze: it is air)
-vec3 shaded(vec3 srgb, vec3 n, bool shadows) {
+// shadows: whether it takes shadows (not the haze: it is air); behind: also those of what stands behind the play plane
+// (Overlay::pixelSprite shaded)
+vec3 shaded(vec3 srgb, vec3 n, bool shadows, bool behind) {
     if (vLight.x <= 0.5) return pc.srgbTarget > 0.5 ? pow(srgb, vec3(2.2)) : srgb; // (most of the HUD)
     vec3 linear = pow(srgb, vec3(2.2));
-    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, n, shadows);
+    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, n, shadows, behind);
     return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
 }
 
@@ -228,7 +245,7 @@ void main() {
     if (vUv.x >= 7.5) { // a haze (u from 8; v: 0 behind the level, 1 in front)
         vec4 h = haze(vUv.y);
         if (h.a <= 0.0) discard;
-        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0), false), h.a);
+        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0), false, false), h.a);
         return;
     }
     // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
@@ -236,6 +253,7 @@ void main() {
     // square (Overlay::pixelSprite, a map in 2D); color = image times tint
     vec4 col = vColor;
     float coverage;
+    bool behind = false; // (it lies in the shade of trees: fx.w from 2, Overlay::pixelSprite)
     vec3 normal = vec3(0.0, 0.0, 1.0);
     if (vUv.x >= 5.5) {
         vec2 size = vec2(textureSize(sprites, 0));
@@ -243,11 +261,12 @@ void main() {
         vec4 tex = texelFetch(sprites, ivec2(clamp(uv * size, vec2(0.0), size - 1.0)), 0);
         col.rgb *= tex.rgb;
         coverage = tex.a;
+        behind = vFx.w > 1.5;
         // Its normal map (Overlay::pixelSprite): the same pixel of the picture beside it; mirrored and turned with it
         // (the angle turns clockwise on the screen: the same in the plane, y up)
         if (vFx.z > 0.5 && vLight.x > 0.5) {
             vec3 n = texelFetch(sprites, ivec2(clamp((uv + vFx.xy) * size, vec2(0.0), size - 1.0)), 0).xyz * 2.0 - 1.0;
-            if (vFx.w > 0.5) n.x = -n.x;
+            if (mod(vFx.w, 2.0) > 0.5) n.x = -n.x; // (mirrored: 1, + 2 shaded)
             float c = cos(vAngle), s = sin(vAngle);
             normal = normalize(vec3(n.x * c + n.y * s, -n.x * s + n.y * c, n.z));
         }
@@ -264,5 +283,5 @@ void main() {
     }
     if (coverage <= 0.0) discard;
 
-    outColor = vec4(shaded(col.rgb, normal, true), col.a * coverage);
+    outColor = vec4(shaded(col.rgb, normal, true, behind), col.a * coverage);
 }

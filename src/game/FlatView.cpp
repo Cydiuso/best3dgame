@@ -321,7 +321,7 @@ uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) co
 }
 
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
-                       float angle, float heightScale, int sheet, bool casts) const {
+                       float angle, float heightScale, int sheet, FlatCast cast) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s || s->width <= 0) return;
     const int frames = s->frames > 1 ? s->frames : std::max(1, sheet);
@@ -331,10 +331,12 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
     const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels, top = screenY(feet.y) - h;
     const float du = (s->u1 - s->u0) / (float)frames;
     float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
-    if (casts && (tint & 0xFF) == 0xFF) castShadow(sprites_, u0, s->v0, (int)frameWidth, s->height, left, top, w, h, mirror, angle);
+    if ((cast == FlatCast::Solid || cast == FlatCast::Tall) && (tint & 0xFF) == 0xFF)
+        castShadow(sprites_, u0, s->v0, (int)frameWidth, s->height, left, top, w, h, mirror, angle, cast == FlatCast::Tall);
     if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
     if (mirror) std::swap(u0, u1);
-    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv);
+    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv,
+                         cast == FlatCast::Solid || cast == FlatCast::Low);
 }
 
 bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX) {
@@ -365,14 +367,14 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
             const BoxCollider box = sceneBlock(scene.placement(e, terrain));
             const float middle = box.minX + kBlockSize * 0.5f;
             picture(own ? e.picture : std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false,
-                    0xFFFFFFFF, 0, 1, 1, true);
+                    0xFFFFFFFF, 0, 1, 1, FlatCast::Solid);
             glow(e, {middle, box.bottom, 0}, kBlockSize * 2.0f / 3.0f); // (from its middle)
             // (stone, or its own picture, as it is: the haze in front darkens it smoothly - a tint per tile would
             // show a step at every tile)
             if (std::abs(box.bottom) < 0.01f)
                 for (int below = 1; screenY(-(float)(below - 1) * kBlockSize) < y_ + h_ && below < 64; ++below)
                     picture(own ? e.picture : std::string("look:block.stone"), {middle, -(float)below * kBlockSize, 0},
-                            0, false, 0xFFFFFFFF, 0, 1, 1, true);
+                            0, false, 0xFFFFFFFF, 0, 1, 1, FlatCast::Solid);
             continue;
         }
         if (def->kind == AssetKind::Loose && (!e.solid || e.fixed)) { // (one that does not move: here)
@@ -400,9 +402,13 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
             if (e.glow > 0) addMapLight(p.position + Vec3{0, 1.0f, 0}, e.glow * (0.97f + 0.03f * flicker), e.glowColor, flicker);
             continue;
         }
-        if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
-        else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
+        // (a decoration behind the play plane: one taller than 2 m - a tree, a pillar - shades the sun on the ground
+        // and on the lower ones; one that glows takes no shade)
         const ScreenSprites::Sprite* s = own ? sprites_.find(e.picture) : nullptr;
+        const FlatCast cast = !s || e.glow > 0 ? FlatCast::None
+                              : (float)s->height > 2.0f * kPixelsPerMeter ? FlatCast::Tall : FlatCast::Low;
+        if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0, 0xFFFFFFFF, 0, 1, 1, cast);
+        else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
         glow(e, p.position, s ? (float)s->height / kPixelsPerMeter : 1.0f);
     }
 }
@@ -430,11 +436,12 @@ void FlatView::beginShadows(FlatShadows& shadows) const {
     shadows.cols = (int)std::ceil(w_ / pp) + 2 * kMargin + 1;
     shadows.rows = (int)std::ceil(h_ / pp) + 2 * kMargin + 1;
     shadows.bits.assign(((size_t)shadows.cols * (size_t)shadows.rows + 31) / 32, 0u);
+    shadows.shade.assign(shadows.bits.size(), 0u);
     shadows_ = &shadows;
 }
 
 void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int frameWidth, int height, float left,
-                          float top, float w, float h, bool mirror, float angle) const {
+                          float top, float w, float h, bool mirror, float angle, bool behind) const {
     if (!shadows_ || frameWidth <= 0 || height <= 0) return;
     const float pp = camera_.pixels;
     const int cols = std::max(1, (int)std::lround(w / pp)), rows = std::max(1, (int)std::lround(h / pp));
@@ -464,7 +471,7 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
                 px = cx + dx * c - dy * s;
                 py = cy + dx * s + dy * c;
             }
-            shadows_->set((int)std::floor((px - originX_) / pp), (int)std::floor((py - originY_) / pp));
+            shadows_->set((int)std::floor((px - originX_) / pp), (int)std::floor((py - originY_) / pp), behind);
         }
     }
 }
@@ -477,7 +484,9 @@ void FlatView::finishLight(int block) const {
     });
     for (const MapLight& l : mapLights_) overlay_.addLight(block, l.x, l.y, l.radius, l.color, 1.0f);
     mapLights_.clear();
-    if (shadows_) overlay_.shadowMask(block, shadows_->col0, shadows_->row0, shadows_->cols, shadows_->rows, shadows_->bits);
+    if (shadows_)
+        overlay_.shadowMask(block, shadows_->col0, shadows_->row0, shadows_->cols, shadows_->rows, shadows_->bits,
+                            shadows_->shade);
     shadows_ = nullptr;
 }
 
@@ -578,8 +587,9 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint
     else if (!casts && tint == 0xFFFFFFFF) // (a loose one; a decoration is tinted and stands behind)
         groundShadow(feet, 0.8f);
     if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
+    // (one that stands still lies in the shade of trees: all but the loose one)
     overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle, s->normals,
-                         s->normalDu, s->normalDv);
+                         s->normalDu, s->normalDv, casts || tint != 0xFFFFFFFF);
 }
 
 void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) const {

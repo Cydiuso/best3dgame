@@ -62,11 +62,12 @@ public:
     }
     // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D).
     // normals: its normal map lies in the sprite atlas shifted by normalDu, normalDv (lit quads use it; u0 > u1
-    // mirrors the normals with the picture)
+    // mirrors the normals with the picture); shaded: it lies in the shade of what the second plane of the shadow mask
+    // holds (the ground and low things under trees; fx[3]: 1 mirrored, + 2 shaded)
     void pixelSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
-                     float angle = 0, bool normals = false, float normalDu = 0, float normalDv = 0) {
+                     float angle = 0, bool normals = false, float normalDu = 0, float normalDv = 0, bool shaded = false) {
         push({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle,
-              {normalDu, normalDv, normals ? 1.0f : 0.0f, u0 > u1 ? 1.0f : 0.0f}}); // u from 6 (hud.frag)
+              {normalDu, normalDv, normals ? 1.0f : 0.0f, (u0 > u1 ? 1.0f : 0.0f) + (shaded ? 2.0f : 0.0f)}}); // u from 6
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // The haze of the depth of a map in 2D (hud.frag: drifting mist in picture pixels that grows thick and dark the
@@ -103,7 +104,9 @@ public:
     // the plane's origin of the block (x right, y down - as hud.frag counts them). Without it nothing casts shadows.
     // Data quads again (kMaskBitsPerQuad bits each: in 13 of their numbers 16 bits each)
     static constexpr int kMaskBitsPerQuad = 13 * 16;
-    void shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& bits);
+    // shade: a second plane of the same size, written behind the first - what shades the sun only (trees)
+    void shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& bits,
+                    const std::vector<uint32_t>& shade);
     int  lit() const { return (int)lit_; } // (the block that lights what is drawn now)
     void setLit(int block, bool mirrored = false) {
         lit_ = (float)block;

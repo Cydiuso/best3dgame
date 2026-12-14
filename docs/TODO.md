@@ -266,8 +266,9 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   colours. At most 16 lights in a view (Overlay::kMaxLights; the farthest lanterns are left out). The shadows are
   traced per screen pixel (hud.frag reaches): at 1440p or 4K four to nine times the work of 720p, as every screen pixel
   of a picture pixel traces the same ray - a small pass that lights each picture pixel once into an image (a light
-  map of 320 x 180) would make it independent of the resolution. Decorations (trees, ruins) cast no shadow: they stand
-  behind the play plane; a value of the object could let one cast.
+  map of 320 x 180) would make it independent of the resolution. Decorations taller than 2 m (trees, pillars) shade
+  the sun on the ground (FlatCast::Tall), lower ones do not - a value of the object could say it instead of the
+  height of its picture; figures and enemies are not darker under a tree (kept readable on purpose).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

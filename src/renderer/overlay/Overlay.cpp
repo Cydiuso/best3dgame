@@ -132,7 +132,8 @@ float Overlay::textCentered(float centerX, float y, std::string_view utf8, uint3
 // [0]: screen pixels of the plane's origin and pixels per m (rect - append moves them with the rest), the number of
 // lights and the depth (v0, u1, v1), the ambient light (fx); [1]: the direction towards the sun (v0, u1, v1) and its
 // colour (fx), the shadow mask (w, h: its first column and row, angle, flags: its columns and rows, fx[3]: where its
-// data quads begin, counted from [0]; 0 columns = none); then kMaxLights point lights: position and radius in pixels
+// data quads begin, counted from [0]; 0 columns = none; two planes of bits one after the other, each a whole number
+// of quads: what is solid, then what shades the sun only); then kMaxLights point lights: position and radius in pixels
 // (rect), colour and strength (fx). Quads with u0 from 12 are never drawn (hud.vert)
 int Overlay::lighting(const OverlayLighting& l) {
     const int block = (int)quads_.size() + 1;
@@ -146,27 +147,31 @@ int Overlay::lighting(const OverlayLighting& l) {
     return block;
 }
 
-void Overlay::shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& bits) {
+void Overlay::shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& solid,
+                         const std::vector<uint32_t>& shade) {
     if (block <= 0 || (size_t)block + 1 + kMaxLights > quads_.size() || cols <= 0 || rows <= 0) return;
     const size_t count = (size_t)cols * (size_t)rows;
-    if (bits.size() * 32 < count) return;
+    if (solid.size() * 32 < count || shade.size() * 32 < count) return;
     const size_t first = quads_.size();
     // (13 numbers of a quad carry 16 bits each, as whole numbers - exact in a float; not u0 - the mark 13 -, the
     // colour - its bytes are turned for the GPU - nor light, which append moves)
-    for (size_t at = 0; at < count; at += kMaskBitsPerQuad) {
-        float n[13] = {};
-        for (int k = 0; k < 13; ++k) {
-            uint32_t value = 0;
-            for (int b = 0; b < 16; ++b) {
-                const size_t i = at + (size_t)(k * 16 + b);
-                if (i < count && (bits[i / 32] >> (i % 32) & 1u)) value |= 1u << b;
+    for (const std::vector<uint32_t>* plane : {&solid, &shade}) {
+        const std::vector<uint32_t>& bits = *plane;
+        for (size_t at = 0; at < count; at += kMaskBitsPerQuad) {
+            float n[13] = {};
+            for (int k = 0; k < 13; ++k) {
+                uint32_t value = 0;
+                for (int b = 0; b < 16; ++b) {
+                    const size_t i = at + (size_t)(k * 16 + b);
+                    if (i < count && (bits[i / 32] >> (i % 32) & 1u)) value |= 1u << b;
+                }
+                n[k] = (float)value;
             }
-            n[k] = (float)value;
+            OverlayQuad q{n[0], n[1], n[2], n[3], 13.0f, n[4], n[5], n[6], 0, n[7]};
+            q.flags = n[8];
+            std::copy(n + 9, n + 13, q.fx);
+            quads_.push_back(q);
         }
-        OverlayQuad q{n[0], n[1], n[2], n[3], 13.0f, n[4], n[5], n[6], 0, n[7]};
-        q.flags = n[8];
-        std::copy(n + 9, n + 13, q.fx);
-        quads_.push_back(q);
     }
     OverlayQuad& sun = quads_[(size_t)block];
     sun.w = (float)col0;

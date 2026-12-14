@@ -553,7 +553,12 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                thrown sideways jumps about with every step - they get FlatView::groundShadow, two rows of pixels on the
                ground below them, narrower and paler the higher they are. hud.frag reaches(): a ray per picture pixel
                towards the sun (6 m), two cells a step; it ignores thin things and the first metre of air (blades of
-               grass) and lets a shadow fade 2 m into the ground. seeps(): the light of a torch or lantern is used up
+               grass) and lets a shadow fade 2 m into the ground. Decorations stand behind the play plane: one taller
+               than 2 m (a tree, a pillar; FlatCast::Tall) goes into a second plane of the mask (FlatShadows::shade,
+               its data quads behind those of the first) that only the sun's ray reads and only for the ground, fixed
+               crates and low decorations (Overlay::pixelSprite shaded) - a softer shadow under trees that moves
+               with the sun; lamps, figures and the trees themselves ignore it (+0.08 ms of the GPU, +0.15 ms of the
+               frame for packing the second plane, 720p, 890M). seeps(): the light of a torch or lantern is used up
                by what is solid on its way (gone after 2.25 m of it) - the ground glows near its surface, no hard wedges. Costs (integrated AMD 890M): ~0.4 ms of the GPU in a window of 720p,
                ~0.8 ms in fullscreen 2256 x 1504 - every screen pixel of a picture pixel traces the same ray. The editor's view of a map is
                lit at the hour of the scene like the game. Game::drawFlatMap fills it before

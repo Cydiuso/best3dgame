@@ -50,19 +50,29 @@ struct FlatFollow {
     void update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt);
 };
 
+// What a picture of a map in 2D does with shadows (FlatView::picture)
+enum class FlatCast : uint8_t {
+    None,  // it moves or glows: it neither holds light back nor takes the shade of what stands behind
+    Solid, // solid in the play plane and standing still (a block, a fixed crate): it holds all light back
+    Tall,  // a decoration behind the play plane, taller than 2 m (a tree, a pillar): it shades the sun, nothing else
+    Low,   // a lower decoration (a bush, grass): it holds no light back and lies in the shade of the tall ones
+};
+
 // What holds light back on a map in 2D in one frame (Overlay::shadowMask): a bit per picture pixel of the map, around
-// the view. FlatView fills it while it draws with what stands still and is solid (blocks, fixed crates) - not what moves
-// (figures, enemies, loose crates: all of it lies in one plane, a shadow thrown sideways from a figure onto the ground
-// beside it is no shadow anybody knows, and it jumps about with every step; they get a shadow on the ground below them
-// instead, FlatView::groundShadow), nor decorations behind the play plane; kept by the caller so its memory is reused
+// the view. FlatView fills it while it draws. bits: what stands still and is solid (blocks, fixed crates) - not what
+// moves (figures, enemies, loose crates: all of it lies in one plane, a shadow thrown sideways from a figure onto the
+// ground beside it is no shadow anybody knows, and it jumps about with every step; they get a shadow on the ground
+// below them instead, FlatView::groundShadow). shade: tall decorations behind the play plane (trees) - they shade the
+// sun on the ground and on low decorations, softer than a block does, and leave lamps alone (a torch carried past a
+// trunk would swing a wedge of shadow about). Kept by the caller so its memory is reused
 struct FlatShadows {
     int col0 = 0, row0 = 0, cols = 0, rows = 0; // picture pixels from the plane's origin, x right, y down
-    std::vector<uint32_t> bits;
-    void set(int col, int row) {
+    std::vector<uint32_t> bits, shade;
+    void set(int col, int row, bool behind = false) {
         const int c = col - col0, r = row - row0;
         if (c < 0 || r < 0 || c >= cols || r >= rows) return;
         const size_t i = (size_t)r * (size_t)cols + (size_t)c;
-        bits[i / 32] |= 1u << (i % 32);
+        (behind ? shade : bits)[i / 32] |= 1u << (i % 32);
     }
     bool get(int col, int row) const {
         const int c = col - col0, r = row - row0;
@@ -138,7 +148,7 @@ public:
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
     // casts: it stands still and is solid - it holds light back (a loose one does not: it gets the shadow on the ground
-    // below it; a decoration neither)
+    // below it; a decoration neither - it lies in the shade of trees as the fixed one does)
     void crate(const Vec3& feet, float angle, const std::string& picture = {}, uint32_t tint = 0xFFFFFFFF,
                bool casts = true) const;
     // The shadow of something that moves on the ground below it (within 3 m): two rows of pixels, narrower and paler
@@ -169,17 +179,18 @@ private:
     void addMapLight(const Vec3& at, float reach, uint32_t rgb, float strength) const;
     // (picture, crate: puts the solid pixels of a picture drawn at left, top, w x h into the shadow mask - frame
     // frameWidth pixels wide from u0 of the atlas, mirrored, turned by angle about its middle)
+    // (behind: into the mask of what only shades the sun - FlatShadows::shade)
     void castShadow(const ScreenSprites& sprites, float u0, float v0, int frameWidth, int height, float left, float top,
-                    float w, float h, bool mirror, float angle) const;
+                    float w, float h, bool mirror, float angle, bool behind = false) const;
     // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
     // row ending at v1 in the atlas, times tint; 0xRRGGBBAA)
     uint32_t bottomColor(float u0, float v1, int pixels, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
     // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")
-    // casts: it is solid in the play plane - it casts a shadow (unless it is see-through: tint alpha below 255)
+    // cast: what it does with shadows (it casts none while it is see-through: tint alpha below 255)
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
-                 float angle = 0, float heightScale = 1, int sheet = 1, bool casts = false) const;
+                 float angle = 0, float heightScale = 1, int sheet = 1, FlatCast cast = FlatCast::None) const;
 
     Overlay&             overlay_;
     const ScreenSprites& sprites_;
