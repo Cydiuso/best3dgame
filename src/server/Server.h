@@ -113,6 +113,8 @@ private:
         std::string firstSeen;
         // Side view (ServerMatch.cpp updateSideGame): report events only once; expiry of the powers
         bool        fell = false;
+        float       sideFeetY = 0;      // m: the height of the feet at the last check - a fast fall crosses the top of an
+                                        // enemy between two checks
         // Character and camera (numbers among styles_; the logic switches them). Copied into state every tick, so
         // spawning anew (state = ...) keeps them (applyStyle)
         uint8_t     character = 0, camera = 0;

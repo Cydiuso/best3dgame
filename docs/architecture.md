@@ -455,7 +455,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                carry you from above, other figures do not push. Counters and flags for it are in PlayerState
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
                deviate). Server (ServerMatch.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
-               edges and walls), from above you defeat them and bounce off, otherwise they hit on contact; pickups
+               edges and walls), from above you defeat them and bounce off (falling, with the feet above its lower half at the last check -
+               Client::sideFeetY: a fast fall crosses the top of an enemy between two ticks), otherwise they hit on
+               contact; pickups
                (Scene::pickups, MatchState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a
                volume of its map (the example: "Ziel", around a crystal that is only a model).
                What follows from it is up to the graph: events "Player fell off" (event.player_fell, below
@@ -569,7 +571,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                sprite and pairs it (Sprite::normals, normalDu/Dv), FlatLayer::picture passes its offset in fx and flat.frag
                turns it with the picture (mirrored, angle) - the sun and torches then light the relief of a texture;
                the server sends the companions of the map's pictures with the content. A figure whose character has "light" (CharacterStyle::light, m) holds a torch
-               (look "torch", FlatView::torch: an unlit flame and a flickering point light). Objects of the map give
+               (look "torch.held", leaning forward at the hand of the cell, or the upright "torch"; FlatView::torch: an unlit flame
+               and a flickering point light). Objects of the map give
                light too (SceneEntity::glow and glowColor, scene line "glow ID REACH RRGGBB", inspector "Light" and
                "Light color"; a torch of the scene AssetKind::Light gives its glow too - the editor places one with
                kTorchGlow, 0 puts it out; the inspector offers the rows only for what the map draws where it stands): FlatView::level keeps them and

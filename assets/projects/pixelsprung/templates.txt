@@ -12,7 +12,7 @@ property "swing_pause" 2
 property "reach" 2
 property "attention" 9
 property "body_radius" 0.8
-property "height" 1.25
+property "height" 1.0
 property "size" 1
 property "width" 1.7
 property "antlers" 0

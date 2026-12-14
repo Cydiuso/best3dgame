@@ -86,10 +86,11 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   hit, defeat): what one player sees of a figure, all see. The clock of the map is the server's: a flame, a tile or
   an enemy at rest shows the same cell on every client.
 - **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
-  up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch`, 3 x 9 pixels).
+  up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch.held`, 7 x 9 pixels, leaning forward; without it the upright `torch`).
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
-  cell, 11 cells - stand 1 2 (700 and 500 ms: a breath), run 3-6 (0.6 m each: contact, pass, contact with the other
-  leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11 - and a hand in every cell. It has no
+  cell, 11 cells - stand 1 2 (1000 and 800 ms: a breath of the head alone, one pixel; the body and the arm stay), run 3-6 (0.6 m each: contact, pass, contact with the other
+  leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11 - and a hand in every cell (x 11: an arm of three pixels in front of the body - a longer one, held far
+  ahead, looks stiff). It has no
   walk: the run shows at any speed. A project names its own with `picture FILE` in the character rune or as the
   picture of a figure template (docs/testing/examples.md).
 - **No state for:** an attack or an action, a wind-up, climbing, swimming - nothing on a map tells the engine of them.
@@ -104,18 +105,21 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 - The first cell of idle is the pose of rest: the editor shows it.
 - **What the engine adds - do not paint it:** the red blink of a hit (0.3 s), the fade of defeat, a shadow on the
   ground as wide as the box of its template, mirroring by its direction.
-- **The box of the template decides what a jump hits**, not the picture (Pixelsprung's slime: a box of 1.75 x
-  1.25 m). Keep every cell inside it.
+- **The box of the template decides what a jump hits**, not the picture (Pixelsprung's slime: a box of 1.6 x
+  1.0 m). Keep every cell inside it - and let it be a little lower than the body: a stomp then sinks the feet
+  into the slime instead of leaving a gap above it.
 - **The built-in slime** is two pictures with the same cells: `enemy` (greys, tinted with the colour of the
-  template) and `enemy.eyes` (not tinted) - 16 x 16, 7 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
-  stretch, squash, rest), hurt 5 (300 ms), defeat 6 7 (150 and 650 ms: a splat, a puddle).
+  template) and `enemy.eyes` (not tinted) - 16 x 16, 8 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
+  stretch, squash, rest), hurt 5 (300 ms), defeat 6 7 8 (100, 150 and 550 ms: flattened with the eyes shut, a
+  splat, a puddle). Every cell keeps its dark outline on both sides: a body one pixel too wide loses it there.
 - On a map in 2D enemies only patrol (the server, ServerMatch): they never wind up or attack there.
 - **Pixelsprung puts a defeated figure back at the start at once** (its rune GameMode: "Player was defeated" -> "Put player at
   the start"): its defeat cells do not show there - test them in a project whose figure stays down.
 
 ### A flame and everything else on a map
 
-- **Idle, by the clock:** a torch (the built-in look `torch`: 3 x 9 pixels, 4 cells of 120, 90, 140 and 90 ms; or a
+- **Idle, by the clock:** a torch (the built-in look `torch`: 3 x 9 pixels, 4 cells of 200, 150, 230 and 160 ms - a flame of a few pixels that
+  changes faster than about five times a second flickers nervously; or a
   picture of its own), a decoration, a pickup, the tile of a block. The tiles of blocks go in step (water tiles flow
   as one surface); every other thing has a phase of its own from its place, the same on every client.
 - The flame is drawn unlit (it keeps its colours at night) and the light it gives flickers by itself: paint no glow.
@@ -192,8 +196,8 @@ its top fast, holds and falls fast has a feel of its own). Here that is the char
 ### Standing (stand)
 
 The pose everything returns to; the editor and the choice of a figure show its first cell. Two cells can breathe:
-the pose of rest and the same with the chest a pixel up or down, the rest held longer - the built-in holds 700 and
-500 ms ("make the breathing 1px big", Hapiel; the ends of a motion held longer, Breathing Life Into Your Sprites).
+the pose of rest and the same with the chest a pixel up or down, the rest held longer - the built-in holds 1000 and
+800 ms and moves only the head - the whole upper body a pixel down at 16 pixels looked like a gasp ("make the breathing 1px big", Hapiel; the ends of a motion held longer, Breathing Life Into Your Sprites).
 The pose itself has to live too: weight on one leg, arms that are not mirror images, the head turned the way it
 looks (a conclusion from the rule on twinning).
 
@@ -262,8 +266,8 @@ looks (a conclusion from the rule on twinning).
   the tip elsewhere in each.
 - **The tips change sides:** "the tips point the opposite direction from the previous frame" (Flash FX) - the
   built-in flame goes middle, right, low, left.
-- **Uneven times:** a flame that flickers by the same beat looks mechanical; the built-in holds its cells 120, 90,
-  140 and 90 ms (a conclusion from the rule on uneven time).
+- **Uneven times:** a flame that flickers by the same beat looks mechanical; the built-in holds its cells 200, 150,
+  230 and 160 ms (faster read as nervous) (a conclusion from the rule on uneven time).
 - **A strong base that thins towards the top** (VFX Apprentice) - never a blob of one width.
 - **The loop:** the step from the last cell to the first must be a step like the others, and no cell larger than the
   first ("don't go bigger than your original drawing", Flash FX). First and last are the hard ones.

@@ -250,14 +250,17 @@ uint32_t FlatView::daylight(float hours) const {
 void FlatView::torch(const Vec3& hand, float facing, float radius, float time) const {
     if (!layer_) return;
     layer_->lit = false; // (the flame glows)
-    picture("look:torch", hand, idleCell("look:torch", time), facing < 0);
+    // (held in a hand it leans forward - the look "torch.held"; the upright torch of a map otherwise)
+    const char* look = sprites_.find("look:torch.held") ? "look:torch.held" : "look:torch";
+    picture(look, hand, idleCell(look, time), facing < 0);
     layer_->lit = true;
     // (it flickers: two waves of the strength, a little of the reach)
     const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
     const float color[3] = {1.0f, 0.6f, 0.28f};
     const float scale = camera_.pixels * kPixelsPerMeter;
-    layer_->addLight(screenX(hand.x), screenY(hand.y + 1.0f), radius * scale * (0.97f + 0.03f * flicker), color,
-                     1.5f * flicker);
+    // (from the flame: 2 picture pixels ahead of the hand, 7 above it)
+    layer_->addLight(screenX(hand.x + 0.25f * facing), screenY(hand.y + 0.9f),
+                     radius * scale * (0.97f + 0.03f * flicker), color, 1.5f * flicker);
 }
 
 void FlatView::begin(float hours) const {

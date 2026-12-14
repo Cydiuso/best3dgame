@@ -637,6 +637,9 @@ void Server::updateSideGame(double now) {
         const bool fell = feet.y < side.abyss;
         if (fell && !c.fell) fireLogic(LogicEvent::PlayerFell, {(double)id});
         c.fell = fell;
+        // (where the feet were at the last check: up to a step of a fall above - a teleport is no fall)
+        const float before = std::clamp(c.sideFeetY, feet.y, feet.y + 2.0f);
+        c.sideFeetY = feet.y;
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
         const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
         for (Monster& m : monsters_) {
@@ -645,7 +648,10 @@ void Server::updateSideGame(double now) {
             const Vec3& mf = m.state.feet;
             if (std::abs(feet.x - mf.x) > kPlayerRadius + def.radius || feet.y > mf.y + def.height || feet.y + 1.8f < mf.y)
                 continue;
-            if (c.state.velY < -0.5f && feet.y > mf.y + def.height * 0.45f) {
+            // (from above: falling - or it came down since the last check and has just landed -, and the feet were
+            // above its lower half at the last check: a fast fall that crossed its top between two checks counts too)
+            const bool falling = c.state.velY < -0.5f || before > feet.y + 0.05f;
+            if (falling && std::max(feet.y, before) > mf.y + def.height * 0.45f) {
                 defeatMonster(m, now);
                 c.state.velY = side.jumpSpeed() * kStompBounce; // key held: high up, otherwise sideStep cuts it
                 c.state.onGround = false;
