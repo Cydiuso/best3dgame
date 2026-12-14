@@ -218,50 +218,56 @@ flow 42 "true" 43
 node 44 compare.greater 1390 1750
 value 44 "b" 0
 data 37 "value" 44 "a"
-node 45 flow.branch 1120 1750
-data 44 "result" 45 "condition"
-flow 35 "then3" 45
-node 46 screen.box 1390 1750
-value 46 "x" 0
-value 46 "y" -80
-value 46 "width" 400
-value 46 "height" 62
-value 46 "anchor" 5
-value 46 "color" "#101418"
-value 46 "opacity" 0.7
-flow 45 "true" 46
-node 47 screen.text 1390 1830
-value 47 "text" "Warte auf die Fahrzeugwahl: {}"
-value 47 "x" 0
-value 47 "y" -92
-value 47 "anchor" 5
-value 47 "size" 1.8
-value 47 "color" "#F2D8A0"
-data 37 "value" 47 "number"
-flow 46 "out" 47
-node 48 screen.text 1660 1830
-value 48 "text" "Start spätestens in {} s"
-value 48 "x" 0
-value 48 "y" -60
-value 48 "anchor" 5
-value 48 "size" 1.2
-value 48 "color" "#C8C0B0"
-data 41 "result" 48 "number"
-flow 47 "out" 48
-node 49 screen.value 580 1650
-value 49 "name" "Ziel"
-node 50 compare.greater 850 1650
-value 50 "b" 0
-data 49 "value" 50 "a"
-node 51 flow.branch 1120 1560
-data 50 "result" 51 "condition"
-flow 35 "then2" 51
-node 52 screen.text 1390 1560
-value 52 "text" "Im Ziel: Platz {}"
-value 52 "x" 0
-value 52 "y" -90
-value 52 "anchor" 5
-value 52 "size" 3.0
-value 52 "color" "#9FE8B0"
-data 49 "value" 52 "number"
-flow 51 "true" 52
+node 45 screen.figures 1120 1920
+node 46 compare.not 1390 1920
+data 45 "open" 46 "a"
+node 47 compare.and 1660 1920
+data 44 "result" 47 "a"
+data 46 "result" 47 "b"
+node 48 flow.branch 1120 1750
+data 47 "result" 48 "condition"
+flow 35 "then3" 48
+node 49 screen.box 1390 1750
+value 49 "x" 0
+value 49 "y" -80
+value 49 "width" 400
+value 49 "height" 62
+value 49 "anchor" 5
+value 49 "color" "#101418"
+value 49 "opacity" 0.7
+flow 48 "true" 49
+node 50 screen.text 1390 1830
+value 50 "text" "Warte auf die Fahrzeugwahl: {}"
+value 50 "x" 0
+value 50 "y" -92
+value 50 "anchor" 5
+value 50 "size" 1.8
+value 50 "color" "#F2D8A0"
+data 37 "value" 50 "number"
+flow 49 "out" 50
+node 51 screen.text 1660 1830
+value 51 "text" "Start spätestens in {} s"
+value 51 "x" 0
+value 51 "y" -60
+value 51 "anchor" 5
+value 51 "size" 1.2
+value 51 "color" "#C8C0B0"
+data 41 "result" 51 "number"
+flow 50 "out" 51
+node 52 screen.value 580 1650
+value 52 "name" "Ziel"
+node 53 compare.greater 850 1650
+value 53 "b" 0
+data 52 "value" 53 "a"
+node 54 flow.branch 1120 1560
+data 53 "result" 54 "condition"
+flow 35 "then2" 54
+node 55 screen.text 1390 1560
+value 55 "text" "Im Ziel: Platz {}"
+value 55 "x" 0
+value 55 "y" -90
+value 55 "anchor" 5
+value 55 "size" 3.0
+value 55 "color" "#9FE8B0"
+data 52 "value" 55 "number"
+flow 54 "true" 55

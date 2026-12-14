@@ -399,7 +399,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (!s || s->width <= 0 || ++drawn_ > kMaxDraws) break;
         // (a picture of the project says nothing of its frames: a figure has its four poses side by side, FlatView)
         const int frames = s->frames > 1 ? s->frames : 4;
-        const float size = number(in[3], 0.25, 64.0) * f.scale;
+        // (whole screen pixels per pixel of the picture: otherwise its pixels would differ in size)
+        const float size = std::max(1.0f, std::round(number(in[3], 0.25, 64.0) * f.scale));
         const float w = (float)(s->width / frames) * size, h = (float)s->height * size;
         float left, top;
         place(f, in[4], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);

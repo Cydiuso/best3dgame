@@ -1183,7 +1183,7 @@ void Game::updateCharacterChoice() {
         const FigureDef& def = figureDef(pick);
         player_.setFigure(def.look, pick); // the prediction computes with the new figure right away (the server likewise)
         sideCamValid_ = false;
-        logInfo("Figure chosen: {} ({})", def.name, def.description);
+        logInfo("Figure chosen: {}{}", def.name, def.description.empty() ? std::string() : " (" + def.description + ")");
     }
 }
 

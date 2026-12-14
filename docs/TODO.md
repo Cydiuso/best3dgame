@@ -149,7 +149,10 @@ Left:
    figures are templates "Figure" of the project, a screen rune draws it (nodes "Figure choice", "Figure to choose",
    "Choose a figure", "Draw a figure to choose"; the rune "FigureChoice" of the package "Standard"); the engine keeps
    the keys that move it and the row of models in a world in 3D (Game::appendChoiceModels; a project cannot place
-   them). Still the engine's look: drawDeathScreen, drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
+   them). Open there: the cards of "FigureChoice" take keys only (no click: a project may add buttons with "Choose
+   a figure"); the screen page of the editor shows nothing of a choice (no figures, never open there); a rune of an
+   older file that showed part 10 itself instead of using "Basics" has no choice now; the server API and the node
+   "Set the figure of a player" set the figure but leave the player's own choice open (it is not "chosen"). Still the engine's look: drawDeathScreen, drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which
