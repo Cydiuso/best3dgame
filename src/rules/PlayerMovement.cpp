@@ -17,7 +17,7 @@ constexpr float kAccel       = 12.0f;  // how fast the target velocity is reache
 constexpr float kGravity     = 20.0f;  // m/s² (a bit more than real, feels snappier)
 constexpr float kJumpSpeed   = 7.0f;   // m/s -> jump height v²/2g ≈ 1.2 m
 constexpr float kGroundSnap  = 0.4f;   // stay on the ground downhill as long as the distance is smaller
-constexpr float kBodyHeight  = 1.8f;   // m, for overlap with other figures and trunks
+constexpr float kBodyHeight  = kFigureHeight; // m, for overlap with other figures and trunks
 constexpr float kStepUp      = 0.4f;   // m: trunks this high are simply stepped over (thicker ones: jump)
 constexpr float kSteepNormalY = 0.74f; // normal flatter than this (slope steeper than ~42°): not walkable
 constexpr float kSlideSpeed  = 4.0f;   // m/s, this fast you slide down a very steep slope
@@ -444,6 +444,24 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.pitch = 0;
     s.velRight = 0;
     s.feet.z = r.laneZ;
+    auto inLane = [&](const BoxCollider& box) {
+        return !(box.door && obstacles.throughDoors) && r.laneZ >= box.minZ && r.laneZ <= box.maxZ;
+    };
+
+    // --- Crouching: the key down on the ground. It gets up again only where the whole body has room: under a low
+    // ceiling it stays down (and crawls on) until it is out ---
+    const float crouchHeight = std::clamp(r.crouchHeight, 0.3f, kBodyHeight);
+    auto roomToStand = [&] { // nothing in the play plane between the crouching head and a standing one
+        for (const BoxCollider& box : obstacles.boxes)
+            if (inLane(box) && s.feet.x + kRadius > box.minX + kSkin && s.feet.x - kRadius < box.maxX - kSkin &&
+                box.bottom < s.feet.y + kBodyHeight - kSkin && box.top > s.feet.y + crouchHeight + kSkin)
+                return false;
+        return true;
+    };
+    const bool wasCrouched = (s.sideFlags & kSideCrouched) != 0;
+    bool crouched = r.crouchHeight > 0 &&
+                    ((s.onGround && (cmd.buttons & kButtonDown)) || (wasCrouched && !roomToStand()));
+    float height = crouched ? crouchHeight : kBodyHeight;
 
     // --- Horizontal: target speed from the keys, accelerating and braking at fixed rates (not exponential: the speed
     // is reached after a fixed time, as known from 2D games) ---
@@ -451,21 +469,18 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     float facing = s.yaw >= 0 ? 1.0f : -1.0f;
     float velX = facing * s.velForward;
     if (dir != 0) facing = dir;
-    const float target = dir * r.runSpeed * obstacles.speedFactor * tune.speed;
+    const float target = dir * (crouched ? r.crawlSpeed : r.runSpeed) * obstacles.speedFactor * tune.speed;
     float rate = (dir == 0 || velX * dir < 0 ? r.groundBrake : r.groundAccel) * (s.onGround ? 1.0f : r.airControl);
     velX += std::clamp(target - velX, -rate * dt, rate * dt);
     const float beforeX = s.feet.x;
     s.feet.x += velX * dt;
-    auto inLane = [&](const BoxCollider& box) {
-        return !(box.door && obstacles.throughDoors) && r.laneZ >= box.minZ && r.laneZ <= box.maxZ;
-    };
     for (const BoxCollider& box : obstacles.boxes) {
-        if (!inLane(box) || s.feet.y >= box.top - kSkin || s.feet.y + kBodyHeight <= box.bottom + kSkin) continue;
+        if (!inLane(box) || s.feet.y >= box.top - kSkin || s.feet.y + height <= box.bottom + kSkin) continue;
         if (s.feet.x + kRadius <= box.minX || s.feet.x - kRadius >= box.maxX) continue;
         if (box.top - s.feet.y <= kLedgeLift) { // edge just missed: up instead of bouncing off ...
             bool free = true;                    // ... if there is room up there (no block above: wall of blocks)
             for (const BoxCollider& above : obstacles.boxes)
-                free &= !(inLane(above) && above.top > box.top + kSkin && above.bottom < box.top + kBodyHeight &&
+                free &= !(inLane(above) && above.top > box.top + kSkin && above.bottom < box.top + height &&
                           s.feet.x + kRadius > above.minX && s.feet.x - kRadius < above.maxX);
             if (free) {
                 s.feet.y = box.top;
@@ -497,7 +512,10 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     const int buffer = (int)std::lround(r.bufferSeconds * (float)kTickRate);
     // height times tune.jump at the same gravity: take-off faster by its square root
     const float jumpSpeed = r.jumpSpeed() * std::sqrt(std::max(tune.jump, 0.0f));
-    if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air
+    const bool canRise = !crouched || roomToStand(); // (crouching under a ceiling: no jump)
+    if (!canRise) {
+        // (the key press waits in the buffer as usual)
+    } else if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air
         s.velY = r.jumpSpeed() * std::sqrt(tune.jumpNow);
         s.onGround = false;
         s.sideFlags |= kSideRising;
@@ -513,6 +531,10 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
         s.velY = jumpSpeed * 0.9f; // second jump in the air
         s.sideFlags |= kSideRising | kSideAirJumped;
         s.jumpBuffer = 255;
+    }
+    if (crouched && !s.onGround && roomToStand()) { // a jump gets it up (off an edge too, where there is room)
+        crouched = false;
+        height = kBodyHeight;
     }
     // Variable height: key released while rising -> the rise is cut once
     if ((s.sideFlags & kSideRising) && !held && s.velY > 0) {
@@ -535,7 +557,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
         if (!inLane(box) || s.feet.x + kRadius <= box.minX + kSkin || s.feet.x - kRadius >= box.maxX - kSkin) continue;
         if (s.velY <= 0 && beforeY >= box.top - kSkin && s.feet.y <= box.top) {
             ground = std::max(ground, box.top);
-        } else if (s.velY > 0 && beforeY + kBodyHeight <= box.bottom + kSkin && s.feet.y + kBodyHeight > box.bottom) {
+        } else if (s.velY > 0 && beforeY + height <= box.bottom + kSkin && s.feet.y + height > box.bottom) {
             // Corner correction: if the head only grazes a corner, the figure moves aside and keeps rising
             const float overLeft = s.feet.x + kRadius - box.minX, overRight = box.maxX - (s.feet.x - kRadius);
             if (overLeft < kCornerNudge) {
@@ -543,7 +565,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
             } else if (overRight < kCornerNudge) {
                 s.feet.x = box.maxX + kRadius + kSkin;
             } else {
-                s.feet.y = box.bottom - kBodyHeight;
+                s.feet.y = box.bottom - height;
                 s.velY = 0;
                 s.sideFlags &= (uint8_t)~kSideRising;
             }
@@ -564,6 +586,12 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.onGround = landed;
     s.yaw = facing > 0 ? kPi * 0.5f : -kPi * 0.5f;
     s.velForward = velX * facing;
+    s.sideFlags = (uint8_t)(crouched ? s.sideFlags | kSideCrouched : s.sideFlags & ~kSideCrouched);
+}
+
+float sideBodyHeight(const PlayerState& s, const SideRules& rules) {
+    return (s.sideFlags & kSideCrouched) && rules.crouchHeight > 0 ? std::clamp(rules.crouchHeight, 0.3f, kFigureHeight)
+                                                                    : kFigureHeight;
 }
 
 int roadSpots(std::span<const RoadSegment> roads, const Vec3& feet, float extra, RoadSpot* out, int max) {

@@ -264,7 +264,12 @@ enum SideFlag : uint8_t {
     kSideJumpHeld  = 1 << 0, // "jump" was pressed in the last tick (detects the new press)
     kSideRising    = 1 << 1, // rising from a jump: releasing the key cuts the rise
     kSideAirJumped = 1 << 2, // the second jump in the air is used up (kPowerDoubleJump)
+    kSideCrouched  = 1 << 3, // crouches: the body is SideRules::crouchHeight high (it stays down under a low ceiling)
 };
+
+constexpr float kFigureHeight = 1.8f; // m: a standing figure (collisions in the side view, enemies, pickups)
+// m: how high the body of a figure in the side view is now - lower while it crouches
+float sideBodyHeight(const PlayerState& s, const SideRules& rules);
 
 // Height a figure with its feet here stands on: the terrain, or what carries it there – a raised road, a shape, a
 // trunk – if it is no more than a step below it (the same the movement uses; for the picture: a vehicle leans by the

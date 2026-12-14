@@ -42,6 +42,7 @@ public:
         float       flash = 0;         // s it still glows after a hit
         float       hurt = -1;         // s since the last hit (-1 = none yet): a map in 2D shows it as for the own figure
         bool        onGround = true;   // stands on something (from the snapshot)
+        bool        crouched = false;  // crouches in the side view (from the snapshot)
     };
 
     // Another player wound up for a blow (for the sound)

@@ -43,6 +43,8 @@ struct SideRules {
     float coyoteSeconds = 0.1f;   // the jump still works this long after the edge
     float bufferSeconds = 0.12f;  // the key press counts this long before landing
     float abyss = 1.5f;           // m: whoever falls deeper has fallen off (logic event)
+    float crouchHeight = 1.25f;   // m: the body while crouching (key down, on the ground); 0 = it cannot crouch
+    float crawlSpeed = 2.0f;      // m/s: top speed while crouching
 
     float gravity() const { return 2.0f * jumpHeight / (jumpSeconds * jumpSeconds); } // m/s² while rising
     float jumpSpeed() const { return 2.0f * jumpHeight / jumpSeconds; }               // m/s at take-off

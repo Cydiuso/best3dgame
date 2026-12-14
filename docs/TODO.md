@@ -265,7 +265,7 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
 - **Animation of the pictures of a map in 2D** (game/FlatView; lines `anim` and `hand` of a pixel picture,
   renderer/image/ImageFile.h; how to draw and review it: the skill .claude/skills/pixel-animation). The engine picks
-  the states stand, walk, run, rise, top, fall, land, hurt, defeat of a figure, idle, move, hurt, defeat of an enemy
+  the states stand, walk, run, rise, top, fall, land, crouch, crawl, hurt, defeat of a figure, idle, move, hurt, defeat of an enemy
   and idle of anything else of a map; a picture says its cells, their times or the way per cell, and where the hand
   is. Left open:
   - no state for what a figure does (an action, an attack - an axe blow, "Bereit") and none for a wind-up of an
@@ -297,6 +297,11 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   layer of the map (Renderer::recordOverlay). Decorations taller than 2 m (trees, pillars) shade
   the sun on the ground (FlatCast::Tall), lower ones do not - a value of the object could say it instead of the
   height of its picture; figures and enemies are not darker under a tree (kept readable on purpose).
+- **Crouching has nothing to crouch under yet**: a figure in the side view crouches with the key down (rules
+  crouch_height 1.25 m, crawl_speed 2 m/s), but blocks are 2 m - a ceiling between 1.25 and 1.8 m above the ground
+  needs a shape or a block placed off the grid, and Pixelsprung has none; nothing flies or shoots at head height to
+  duck under either. The 3D figure bends its knees (PlayerAnimation::crouch); the sprout only leans and bends them a
+  little (its feet leave the ground somewhat).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

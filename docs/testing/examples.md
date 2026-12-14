@@ -63,7 +63,9 @@ the editor's step `glow ID REACH [RRGGBB]` gives an object light.
 Stills of a motion (the states of a figure as the game shows them): `--world W --match --project Pixelsprung
 --hold d --frames 60 --screenshot-from 20 --screenshot F.bmp --hidden` saves every picture from 20 on (F_0020.bmp ...,
 fixed 1/60 s each): the run from the first picture on; `--hold d,space` jumps once at once - rise, fall, the landing
-(a crouch for 110 ms) and the run again lie between pictures 20 and 90. The slimes: over a server, the client with
+(a crouch for 110 ms) and the run again lie between pictures 20 and 90; `--hold s` crouches (state crouch), `--hold s,d`
+crawls (crawl, 2 m/s; over a server with `--realtime` the prediction stays at 0 m; Sprunglauf: the 3D figure bends its
+knees). The slimes: over a server, the client with
 `--realtime --frames 520 --screenshot-from 400` and `teleport 0 -44 0 6` over the API puts the figure below the
 slime on the hill to its right, which crawls back and forth (stretch, squash, rest). Another player: two clients
 over a server, one with `--hold d,space` - the other sees its figure run, jump and land. `python

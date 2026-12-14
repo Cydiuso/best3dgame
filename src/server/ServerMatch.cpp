@@ -585,10 +585,12 @@ void Server::updatePickups(double now) {
         const DriveRules* drive = driving ? &vehicle : nullptr;
         const bool  side = style.movement == Movement::Side; // (in its plane: only along it counts)
         const Vec3& feet = c.state.feet;
+        const SideRules* own = side ? sideOf(c) : nullptr;
+        const float tall = own ? sideBodyHeight(c.state, *own) : kFigureHeight; // m (lower while it crouches)
         const VehicleOutline body = drive ? vehicleOutline(feet, c.state.yaw, drive->bodyRadius, drive->bodyLength) : VehicleOutline{};
         for (size_t p = 0; p < pickups_.size(); ++p) {
             const Vec3& at = pickups_[p].position;
-            if (pickupBackAt_[p] != 0 || feet.y > at.y + 2.0f || feet.y + 1.8f < at.y) continue;
+            if (pickupBackAt_[p] != 0 || feet.y > at.y + 2.0f || feet.y + tall < at.y) continue;
             const float dx = feet.x - at.x, dz = side ? 0.0f : feet.z - at.z;
             // (a vehicle takes it with any part of its body)
             if (drive ? outlineDistance(body, at.x, at.z) > kPickupReach : dx * dx + dz * dz > kPickupReach * kPickupReach) continue;
@@ -642,11 +644,12 @@ void Server::updateSideGame(double now) {
         c.sideFeetY = feet.y;
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
         const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
+        const float tall = sideBodyHeight(c.state, side); // m (lower while it crouches: it ducks under what is above)
         for (Monster& m : monsters_) {
             if (!m.life.alive()) continue;
             const MonsterDef& def = defOf(m);
             const Vec3& mf = m.state.feet;
-            if (std::abs(feet.x - mf.x) > kPlayerRadius + def.radius || feet.y > mf.y + def.height || feet.y + 1.8f < mf.y)
+            if (std::abs(feet.x - mf.x) > kPlayerRadius + def.radius || feet.y > mf.y + def.height || feet.y + tall < mf.y)
                 continue;
             // (from above: falling - or it came down since the last check and has just landed -, and the feet were
             // above its lower half at the last check: a fast fall that crossed its top between two checks counts too)

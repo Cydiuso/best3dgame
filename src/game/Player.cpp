@@ -34,9 +34,11 @@ uint8_t buttonsFrom(const Input& input, const Bindings& keys, bool flying) {
     return b;
 }
 
-// Side view: left/right and jump – a jump-and-run needs no more keys ("forward" jumps too: W, arrow up)
+// Side view: left/right, jump and crouch – a jump-and-run needs no more keys ("forward" jumps too: W, arrow up;
+// "back" crouches: S, arrow down, the stick down)
 uint8_t sideButtonsFrom(const Bindings& keys) {
     uint8_t b = 0;
+    if (keys.held(Command::Back)) b |= kButtonDown;
     if (keys.held(Command::Left)) b |= kButtonLeft;
     if (keys.held(Command::Right)) b |= kButtonRight;
     if (keys.held(Command::Jump) || keys.held(Command::Forward)) b |= kButtonJump;

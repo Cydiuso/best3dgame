@@ -58,20 +58,27 @@ row SSsSSSSmSSSSSSSS
 row sssssssmssssssss
 row mmmmmmmmmmmmmmmm
 
-# A figure, facing right (mirrored for the left): 11 cells - standing and blinking, a run of four (stride in the air,
+# A figure, facing right (mirrored for the left): 14 cells - standing and blinking, a run of four (stride in the air,
 # pass on one foot, the other stride, the other pass: the legs alternate, the far one darker), rising, falling,
-# landing, hit, defeated (lying). Head and torso on the middle of every cell; the hand of the torch held forward
+# landing, hit, defeated (lying), crouching and crawling in the crouch (two cells). Head and torso on the middle of
+# every cell; the hand of the torch held forward. The light from the top left: a lit streak in the hair (H), the lit
+# side of the shirt (l); a belt with a buckle (y) and a scarf (s, S) whose loose end flutters behind when it runs
 picture figure
-pixels 16 16 11
+pixels 16 16 14
 color o #1E1A24
 color h #6E4222
+color H #96603A
 color k #E8B488
 color K #BE8862
 color c #B4403A
+color l #D2664C
 color C #7C2A28
 color p #3C4C70
 color P #2A3450
 color b #4C301E
+color y #E0B048
+color s #3E8E86
+color S #285E5A
 anim stand 1 2 ms 3200 140
 anim run 3-6 m 0.6
 anim rise 7
@@ -79,6 +86,8 @@ anim fall 8
 anim land 9 ms 110 once
 anim hurt 10 ms 250 once
 anim defeat 11 once
+anim crouch 12
+anim crawl 13 14 m 0.35
 hand 1 11 9
 hand 2 11 9
 hand 3 11 8
@@ -89,26 +98,33 @@ hand 7 11 8
 hand 8 11 7
 hand 9 11 11
 hand 10 10 9
-row ......................................oooo............................oooo...........................oooo............oooo.......................................................
-row .....oooo............oooo............ohhhho...........oooo...........ohhhho...........oooo..........ohhhho..........ohhhho.........................oooo.........................
-row ....ohhhho..........ohhhho...........ohkkkko.........ohhhho..........ohkkkko.........ohhhho.........ohkkkko.........ohkkkko.......................ohhhho........................
-row ....ohkkkko.........ohkkkko..........ohkkoko.........ohkkkko.........ohkkoko.........ohkkkko........ohkkoko.........ohkkoko..........oooo.........ohkkkko.......................
-row ....ohkkoko.........ohkkKko...........okkkKo.........ohkkoko..........okkkKo.........ohkkoko........ookkkKo..........okkkKo.........ohhhho........ohkkKko.......................
-row .....okkkKo..........okkkKo...........ooooo...........okkkKo..........ooooo...........okkkKo.......oKooooo............oooo..........ohkkkko........okkkKo.......................
-row ......oooo............oooo...........occcCo...........ooooo..........occcCo...........ooooo.........oCcccCo.........oocccCoo........ohkkoko........oooooo.......................
-row .....occcCo..........occcCo..........occccoo.........occcCo..........occccoo.........occcCo..........occccoo.......oKCcccccko........okkkKo.......oKCcccCo......................
-row .....occccoo.........occccoo........oCcccCcko........occccoo........oCcccCcko........occccoo.........occcCcko.......oocccCoo..........oooo.........ooccccoo.....................
-row ....oCcccCcko.......oCcccCcko......oKoCCCCoo.........occcCcko.......oKCCCCoo........oCcccCcko........oCCCCoo.........oCCCCo..........occcCo.........occcCcko....................
-row ....oKCCCCoo........oKCCCCoo........ooppppo..........oCCCCoo.........oppppo.........oKCCCCoo.........oppppoo.........oppppo.........ooccccoo........oCCCCoo.....................
-row .....oppppo..........oppppo.......ooPPPppppo.........oppppo........ooPpppoooo........oppppo.........oPPoppppo........oPPppo........oKCCCCCcko.......oppppo........oooo.ooooooo..
-row .....oPPppo..........oPPppo......obbbPoopppo........oPPoppo.......obbbPpppbbbo.......oppPPo.........oPPooppo........oPPooppo........ooppppoo........oPPoppo......ohhkKoccccppboo
-row .....oPPoppo.........oPPoppo.....oPPoo..obbbo........oPbbbo.......oPPooooppoo.........oppbo..........obbbbbbo.......obbbobbbo......oPPPoppppo.......oPPoppoo.....ohkkkocCCCppbbo
-row .....obbbbbbo........obbbbbbo.....oo.....ooo.........obbbo.........oo....oo...........obbbo...........oooooo.........ooo.ooo.......obbboopbbbo......obbbobbbo.....okkoooooooooo.
-row ......oooooo..........oooooo..........................ooo..............................ooo..........................................ooo..oooo........ooo.ooo.......oo...........
+hand 12 13 11
+hand 13 13 11
+hand 14 13 11
+row ......................................oooo............................oooo...........................oooo............oooo.......................................................................................................
+row .....oooo............oooo............ohHHho...........oooo...........ohHHho...........oooo..........ohHHho..........ohHHho.........................oooo.........................................................................
+row ....ohHHho..........ohHHho...........ohhkkko.........ohHHho..........ohhkkko.........ohHHho.........ohhkkko.........ohhkkko.......................ohHHho........................................................................
+row ....ohhkkko.........ohhkkko..........ohKkoko.........ohhkkko.........ohKkoko.........ohhkkko........ohKkoko.........ohKkoko..........oooo.........ohhkkko.......................................................................
+row ....ohKkoko.........ohKkKko.........oookkkKo.........ohKkoko........oookkkKo.........ohKkoko........ookkkKo.........oSkkkKo.........ohHHho........ohKkKko.......................................................................
+row .....okkkKo..........okkkKo........oSssssSo..........ookkkKo.......oSssssSo..........ookkkKo.......oKosssSo.........ossssSo.........ohhkkko........okkkKo..............................oooo............oooo............oooo.....
+row ....ossssSo.........ossssSo.........oolccCo.........ossssSo.........oolccCo.........ossssSo.........oslccCo.........oolccCoo........ohKkoko........ossssSo............................ohHHho..........ohHHho..........ohHHho....
+row ....oSlccCo.........oSlccCo..........olcccoo.......oSolccCo..........olcccoo.......oSolccCo.........oSlcccoo.......oKClccccko........okkkKo.......oKSlccCo............................ohhkkko.........ohhkkko.........ohhkkko...
+row .....olcccoo.........olcccoo........oCCCCCcko.......oolcccoo........oCCCCCcko.......oolcccoo.........oCCCCcko.......ooCCCCoo........ossssSo........oolcccoo...........................ohKkoko.........ohKkoko.........ohKkoko...
+row ....oCCCCCcko.......oCCCCCcko......oKobbyboo.........oCCCCcko.......oKbbyboo........oCCCCCcko........obbyboo.........obbybo.........oSlccCo.........oCCCCcko...........................okkkKo.........ookkkKo..........okkkKo...
+row ....oKbbyboo........oKbbyboo........oopppPo..........obbyboo.........opppPo.........oKbbyboo.........opppPoo.........oppppo.........ooCCCcoo........obbyboo...........................ossssSoo.......oSssssSoo........ossssSoo..
+row .....oppppo..........oppppo.......ooPPPppppo.........opppPo........ooPpppoooo........opppPo.........oPPoppppo........oPPppo........oKCbbybcko.......oppppo........oooo.ooooooo........oSlccccko.......oolccccko......oSolccccko.
+row .....oPPppo..........oPPppo......obbbPoopppo........oPPoppo.......obbbPpppbbbo.......oppPPo.........oPPooppo........oPPooppo........oopppPoo........oPPoppo......ohhkKoccccppboo......oCCCCpppo.......oCCCCpppo.......ooCCCppo..
+row .....oPPoppo.........oPPoppo.....oPPoo..obbbo........oPbbbo.......oPPooooppoo.........oppbo..........obbbbbbo.......obbbobbbo......oPPPoppppo.......oPPoppoo.....ohkkkocCCCppbbo......oKbbppppo......ooPbbppppo........obbppo...
+row .....obbbbbbo........obbbbbbo.....oo.....ooo.........obbbo.........oo....oo...........obbbo...........oooooo.........ooo.ooo.......obbboopbbbo......obbbobbbo.....okkoooooooooo.......obpppPbbb.....obbbpppPbbb........oppbbbo..
+row ......oooooo..........oooooo..........................ooo..............................ooo..........................................ooo..oooo........ooo.ooo.......oo..................oooooooo.....oPPoooooooo.........ooooo...
 
 picture figure.human like figure
 
 picture figure.elf like figure
+color H #F6EAB0
+color l #5CAE66
+color s #C8963C
+color S #8C6428
 color h #E8D27A
 color k #F2D2B4
 color K #CCA88A
@@ -118,6 +134,10 @@ color p #5A4A34
 color P #3E3224
 
 picture figure.orc like figure
+color H #4C4A52
+color l #9A8A74
+color s #9C3A30
+color S #6A2622
 color h #2A2A2A
 color k #7EA05A
 color K #5C7A40
@@ -127,6 +147,10 @@ color p #4A3A2E
 color P #33281F
 
 picture figure.mossling like figure
+color H #70A050
+color l #AA8A56
+color s #C8B070
+color S #8E7A48
 color h #4E7A3A
 color k #C8A87C
 color K #A08458
@@ -136,6 +160,10 @@ color p #3E5A3A
 color P #2A3E28
 
 picture figure.sprout like figure
+color H #BCEC86
+color l #80C85A
+color s #D8B848
+color S #9C8030
 color h #8ED452
 color k #CDEB9A
 color K #9CC46A

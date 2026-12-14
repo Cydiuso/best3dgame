@@ -542,6 +542,22 @@ BodyPose solvePose(const PlayerPose& pose) {
         b.chestTwist += 0.15f * k;
         b.arms[0].roll -= 0.25f * k;
     }
+
+    // Crouching (side view): knees bent, the pelvis as low as the bent legs bring it, the upper body forwards and the
+    // head up again
+    if (a.crouch > 0.001f) {
+        constexpr float kThigh = 1.2f, kKnee = 2.1f; // radians from hanging straight down
+        const float c = a.crouch;
+        for (LegPose& leg : b.legs) {
+            leg.thigh = mix(leg.thigh, kThigh, c);
+            leg.knee = mix(leg.knee, kKnee, c);
+            leg.foot = mix(leg.foot, kKnee - kThigh, c);
+        }
+        const float drop = kThighLength + kShinLength - kThighLength * std::cos(kThigh) - kShinLength * std::cos(kThigh - kKnee);
+        b.bob -= drop * c;
+        b.lean -= 0.35f * c;
+        b.neckPitch += 0.3f * c;
+    }
     return b;
 }
 
@@ -563,6 +579,7 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     time = std::fmod(time + dt, 1000.0f);
     if (chop >= 0 && (chop += dt * chopSpeed) >= kChopInterval) chop = -1;
     if (hurt >= 0 && (hurt += dt) >= kHurtSeconds) hurt = -1;
+    crouch += (((state.sideFlags & kSideCrouched) ? 1.0f : 0.0f) - crouch) * (1.0f - std::exp(-16.0f * dt));
 
     // The step length grows with the speed; walking backwards plays the cycle backwards
     if (state.onGround) {

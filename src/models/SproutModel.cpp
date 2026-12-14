@@ -864,6 +864,12 @@ SproutPose sproutPoseFrom(const PlayerAnimation& a) {
     p.elbow[0] += 0.3f * a.air;
     p.lean = 0.14f * ground + 0.06f * a.air;
     p.lift = std::abs(std::sin(a.phase)) * 0.04f * ground;
+    // Crouching (side view): both knees bent, leaning forwards
+    for (int side = 0; side < 2; ++side) {
+        p.leg[side] += 0.6f * a.crouch;
+        p.knee[side] += 1.0f * a.crouch;
+    }
+    p.lean += 0.3f * a.crouch;
     // Breathing while standing
     p.arm[0] += 0.03f * std::sin(a.time * 1.7f) * (1.0f - a.move);
     p.arm[1] += 0.03f * std::sin(a.time * 1.7f + 0.6f) * (1.0f - a.move);

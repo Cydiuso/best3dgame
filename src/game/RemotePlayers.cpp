@@ -213,6 +213,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .flash = r.flash,
             .hurt = r.hurt,
             .onGround = r.current.onGround,
+            .crouched = (r.current.sideFlags & kSideCrouched) != 0,
         });
     }
 }

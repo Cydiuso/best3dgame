@@ -22,6 +22,7 @@ struct PlayerAnimation {
     float chop = -1;     // seconds since the start of the axe blow (at the base pace kChopInterval), < 0: no blow
     float chopSpeed = 1; // speed of the current blow (dexterity makes it faster, see swingSeconds)
     float hurt = -1;     // seconds since a received hit (short flinch), < 0: none
+    float crouch = 0;    // 0 = upright, 1 = crouching (side view, kSideCrouched; smoothed)
     bool  chopConnected = false; // the blow hit something: the axe bounces off instead of swinging through
 
     void update(const PlayerState& state, float frameTime);

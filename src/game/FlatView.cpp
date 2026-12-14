@@ -608,6 +608,8 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
         state = vy > kTopSpeed    ? firstOf(cells, {"rise", "air"})
                 : vy < -kTopSpeed ? firstOf(cells, {"fall", "air"})
                                   : firstOf(cells, {"top", vy >= 0 ? "rise" : "fall", "air"});
+    } else if (motion.crouched) { // (crawling: its cells follow the way like a step; without them it crouches still)
+        state = vx >= 0.2f ? firstOf(cells, {"crawl", "crouch", "land"}) : firstOf(cells, {"crouch", "land"});
     } else if (const PictureState* land = cells.find("land"); land && time - motion.landed < land->length()) {
         state = land, elapsed = time - motion.landed, byClock = false;
     } else if (vx >= 0.4f) {

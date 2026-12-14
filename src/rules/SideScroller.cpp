@@ -28,6 +28,11 @@ std::span<const SideField> sideFields() {
          trKey("Pressed shortly before landing: the jump follows on touchdown.")},
         {"lane_z", trKey("Play plane"), &SideRules::laneZ, -1200.0f, 1200.0f, "m",
          trKey("z of the plane the jump and run is played in: switching to this character puts the figure there.")},
+        {"crouch_height", trKey("Crouch height"), &SideRules::crouchHeight, 0.0f, 1.8f, "m",
+         trKey("Height of the figure while it crouches (key down, on the ground): it fits under what is this high. 0 = "
+               "it cannot crouch.")},
+        {"crawl_speed", trKey("Crawl speed"), &SideRules::crawlSpeed, 0.0f, 16.0f, "m/s",
+         trKey("Top speed while crouching (0 = it stays in place).")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;
