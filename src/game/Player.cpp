@@ -166,9 +166,12 @@ void Player::reconcile(const PlayerState& serverState, uint32_t ackSequence, con
 
     // Re-apply all open commands from the acknowledged state (a just-chosen figure already applies)
     PlayerState state = serverState, before = serverState;
-    if (pendingFigure_ != 255) {
-        if (serverState.figure == pendingFigure_) pendingFigure_ = 255;
-        else state.figure = before.figure = pendingFigure_;
+    if (pendingPick_ != 255) {
+        if (serverState.pick == pendingPick_) pendingPick_ = pendingFigure_ = 255;
+        else {
+            state.figure = before.figure = pendingFigure_;
+            state.pick = before.pick = pendingPick_;
+        }
     }
     for (const PlayerCommand& cmd : pending_) {
         before = state;

@@ -19,3 +19,21 @@ property "antlers" 0
 property "body_color" #A8508C
 property "growth_color" #D88AB8
 property "eye_color" #F4E86A
+# The figures a player chooses from at the start (character "Character": figure choice; C changes it): templates of the
+# base type "figure" - a name, a few words and a built-in look. They differ only in their looks: every figure plays by
+# the rules of the character. The screen rune draws the choice (package "Standard": "FigureChoice")
+template "Mensch" figure
+property "look" human
+property "description" "Mittelgroß"
+template "Elfe" figure
+property "look" elf
+property "description" "Groß und schlank"
+template "Ork" figure
+property "look" orc
+property "description" "Breit und stark"
+template "Moosling" figure
+property "look" mossling
+property "description" "Klein, mit einer Kapuze aus Moos"
+template "Sprössling" figure
+property "look" sprout
+property "description" "Ein junger Trieb des Waldes"

@@ -93,6 +93,7 @@ bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(
 int Server::run() {
     useItems(items_); // (the thread the server runs on computes with the items and races of its project)
     useRaces(races_);
+    useFigures(figures_);
     useFactions(factions_);
     std::string error;
     if (!open(error)) {
@@ -528,12 +529,13 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             continue;
         }
         if (a.kind == PlayerAction::Kind::ChooseFigure) {
-            // Only one the character offers (rules/PlayStyle.h figureChoices: a figure of the jump and run, a car or
-            // a kart); the figure goes to everyone with the state (snapshot), the race stays
+            // Only one the character offers (rules/PlayStyle.h figureChoices: a figure of the project, a vehicle when
+            // it drives); place and look go to everyone with the state (snapshot), the race stays
             const std::span<const uint8_t> offered = figureChoices(styles_.character(client.character));
             if (std::ranges::find(offered, a.to) != offered.end()) {
-                if (client.state.figure != a.to) serverLog("{} now plays as {}", client.name, figureKey(a.to));
-                client.state.figure = a.to;
+                if (client.state.pick != a.to) serverLog("{} now plays as {}", client.name, figureDef(a.to).name);
+                client.state.pick = a.to;
+                client.state.figure = figureDef(a.to).look;
                 client.chosen = true; // (the same figure again counts too: it is confirmed)
                 fireLogic(LogicEvent::FigureChosen, {(double)(&client - clients_.data())});
             }
@@ -831,9 +833,11 @@ void Server::setBots(int count, std::string_view character, double now, float st
         c.character = (uint8_t)index;
         c.life.health = maxHealth(c.inventory.equipment());
         c.state = startSpawn(&c);
-        // A character with a figure choice: they choose too (the car or a kart with one of the figures at random)
-        if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty())
-            c.state.figure = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
+        // A character with a figure choice: they choose too (one of the figures of the project at random)
+        if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty()) {
+            c.state.pick = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
+            c.state.figure = figureDef(c.state.figure).look;
+        }
         applyStyle(c);
         c.driver.line = kLines[number % (int)std::size(kLines)];
         c.driver.skill = kSkills[number % (int)std::size(kSkills)];

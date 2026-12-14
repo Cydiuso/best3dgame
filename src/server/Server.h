@@ -408,6 +408,7 @@ private:
     // the thread the server runs on) –, its recipes and its kinds of gathering spots (index = number of the template)
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const RaceCatalog> races_; // its races (rules/Race.h useRaces; none: nullptr), like items_
+    std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
     std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_
     std::vector<Recipe>     recipes_;
     std::vector<GatherDef>  gatherDefs_;

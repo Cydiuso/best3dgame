@@ -399,6 +399,8 @@ struct Project {
     static std::shared_ptr<const FactionCatalog> factionCatalogOf(std::span<const AssetTemplate> templates);
     // Its races: templates of the base type "race", one per figure look (rules/Race.h useRaces; none: nullptr)
     static std::shared_ptr<const RaceCatalog> raceCatalogOf(std::span<const AssetTemplate> templates);
+    // Its figures to choose from: templates of the base type "figure" (rules/SideScroller.h useFigures; none: nullptr)
+    static std::shared_ptr<const FigureCatalog> figureCatalogOf(std::span<const AssetTemplate> templates);
     // The template an item is (the editor: a new item like one of the standard items; older projects)
     static AssetTemplate itemTemplate(const ItemDef& item, std::string_view name);
     // The recipes: its templates of the base type "recipe", in their order (the number of a recipe in the network)

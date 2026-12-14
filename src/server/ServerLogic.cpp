@@ -145,6 +145,8 @@ void Server::loadProject() {
     useItems(items_);
     races_ = Project::raceCatalogOf(project_.templates);
     useRaces(races_);
+    figures_ = Project::figureCatalogOf(project_.templates);
+    useFigures(figures_);
     factions_ = Project::factionCatalogOf(project_.templates);
     useFactions(factions_);
     recipes_ = Project::recipesOf(project_.templates);
@@ -238,12 +240,17 @@ void Server::applyStyle(Client& c) {
     c.state.camera = c.camera;
     const CharacterStyle& style = styles_.character(c.character);
     const uint8_t figure = style.figure;
-    if (isFixedFigure(figure)) c.state.figure = figure; // the character prescribes the figure
-    else if (figure == kNoFigure) c.state.figure = kNoFigure; // the look of the race
-    // A choice: what was chosen if this character offers it, otherwise its first (a driving one: the car)
-    else if (const std::span<const uint8_t> offered = figureChoices(style);
-             style.movement == Movement::Drive && std::ranges::find(offered, c.state.figure) == offered.end())
+    if (figure != kFigureChoice) { // the character prescribes the look (or the look of the race): neutral values
+        c.state.figure = figure;
+        c.state.pick = kNoPick;
+        return;
+    }
+    // A choice: what was chosen if this character offers it, otherwise its default (a driving one: the first vehicle)
+    if (const std::span<const uint8_t> offered = figureChoices(style);
+        std::ranges::find(offered, c.state.pick) == offered.end()) {
+        c.state.pick = defaultPick(style);
         c.state.figure = defaultFigure(style);
+    }
 }
 
 bool Server::hasChosen(const Client& c) const {
@@ -548,11 +555,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SendPlayerToStart:
         if (in[0] >= 0 && (size_t)in[0] < clients_.size() && clients_[(size_t)in[0]].active) {
             Client& c = clients_[(size_t)in[0]];
-            const uint8_t powers = c.state.powers, figure = c.state.figure; // only "Fähigkeiten nehmen" takes powers
+            const uint8_t powers = c.state.powers, figure = c.state.figure, pick = c.state.pick; // only "Fähigkeiten nehmen" takes powers
             const int full = maxHealth(c.inventory.equipment());
             c.state = startSpawn(&c);
             c.state.powers = powers;
             c.state.figure = figure;
+            c.state.pick = pick;
             if (c.life.alive()) ++c.life.lives; // jump (do not interpolate)
             else respawn(c.life, full, now);
             c.life.health = full;

@@ -1,1 +1,23 @@
-# best3dgame templates of the example "Rennen": none yet (no opponents of the computer)
+# best3dgame templates of the example "Rennen" (no opponents of the computer yet)
+# The vehicles a player chooses from at the start (character "Auto": figure choice; C changes it): templates of the
+# base type "figure" with the look of a vehicle - factors on the car of the character. A kart is smaller (width,
+# length: its body for collisions fits its model), lighter, a little slower on the straight but quicker off the line
+# and around bends. The screen rune draws the choice (package "Standard": "FigureChoice")
+template "Auto" figure
+property "look" car
+property "description" "Geschlossen und schwer"
+template "Kart: Mensch" figure
+property "look" kart-human
+property "description" "Offen und klein"
+template "Kart: Elfe" figure
+property "look" kart-elf
+property "description" "Offen und klein"
+template "Kart: Ork" figure
+property "look" kart-orc
+property "description" "Offen und klein"
+template "Kart: Moosling" figure
+property "look" kart-mossling
+property "description" "Offen und klein"
+template "Kart: Sprössling" figure
+property "look" kart-sprout
+property "description" "Offen und klein"

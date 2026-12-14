@@ -463,6 +463,29 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
     });
 }
 
+// An older project with "figure choice" but no templates of the base type "figure": the engine had five figures of the
+// jump and run and, for driving, a car and five karts - they become its templates (English names; the abilities of
+// the old figures are not taken over: a figure is a look)
+void addOldFigures(Project& p) {
+    if (std::ranges::any_of(p.templates, [](const AssetTemplate& t) { return t.base == "figure"; })) return;
+    bool walks = false, drives = false;
+    for (const Rune& rune : p.runes)
+        if (rune.kind == RuneKind::Character && rune.character.figure == kFigureChoice)
+            (rune.character.movement == Movement::Drive ? drives : walks) = true;
+    static constexpr const char* kNames[] = {"Human", "Elf", "Orc", "Mossling", "Sprout"};
+    auto add = [&](std::string name, int look) {
+        AssetTemplate t{.name = std::move(name), .base = "figure"};
+        t.fillDefaults();
+        t.set("look", look);
+        p.templates.push_back(std::move(t));
+    };
+    for (int i = 0; walks && i < 5; ++i) add(kNames[i], i);
+    if (drives) {
+        add("Car", 5);
+        for (int i = 0; i < 5; ++i) add(std::format("Kart: {}", kNames[i]), 6 + i);
+    }
+}
+
 // An older project with "play side": its rules become the character rune "Character" and the camera rune "SideCamera"
 void migratePlayStyle(Project& p, const PlayRules& legacyPlay) {
     if (!legacyPlay.sideView || !p.characterRune.empty()) return;
@@ -503,6 +526,7 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
         p.runes.push_back(std::move(rune));
     }
     migratePlayStyle(p, play);
+    addOldFigures(p);
     for (const auto& [code, text] : languageFiles) p.languages.push_back(parseProjectLanguage(code, text));
     p.sortRunes();
     p.finishRunes();
@@ -683,6 +707,24 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("Chop points per blow of an axe; 2 = normal, 3 fells a tree with about two thirds of the blows")},
              {"bonus_wood", trKey("Extra wood"), 0, 0, 20, "", trKey("Additional wood per felled tree")},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
+              PropertyKind::Text},
+         }},
+        // A figure the players may choose (rules/SideScroller.h FigureDef): a character with "figure choice" offers
+        // those of the project - in jump and run the ones with the look of a figure, when it drives the vehicles. Only
+        // a look: it plays by the rules of the character. Its place among them is its number (PlayerState::pick)
+        {"figure", trKey("Figure"),
+         {
+             {"look", trKey("Look"), 0, 0, 10, "", trKey("The built-in figure or vehicle it plays with"),
+              PropertyKind::Choice, false,
+              {{"human", trKey("Human")}, {"elf", trKey("Elf")}, {"orc", trKey("Orc")}, {"mossling", trKey("Mossling")},
+               {"sprout", trKey("Sprout")}, {"car", trKey("Car")}, {"kart-human", trKey("Kart: human")},
+               {"kart-elf", trKey("Kart: elf")}, {"kart-orc", trKey("Kart: orc")}, {"kart-mossling", trKey("Kart: mossling")},
+               {"kart-sprout", trKey("Kart: sprout")}}},
+             {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
+              PropertyKind::Text},
+             {"picture", trKey("Picture in 2D"), 0, 0, 0, "",
+              trKey("on a map in 2D: an image of the project (four frames side by side: standing, two steps, in the air). "
+                    "Empty = the built-in look"),
               PropertyKind::Text},
          }},
         // A faction (side) of the players (rules/Faction.h): with factions everyone belongs to one, starts at its
@@ -1079,6 +1121,7 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         p.projectRunes.insert(p.projectRunes.begin(), path);
     }
     migratePlayStyle(p, legacyPlay);
+    addOldFigures(p);
     addOldSettings(p);
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
@@ -1708,6 +1751,21 @@ std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetT
         def.bonusWood = std::clamp((int)t.value("bonus_wood", 0), 0, 20);
     }
     return catalog->any() ? catalog : nullptr;
+}
+
+std::shared_ptr<const FigureCatalog> Project::figureCatalogOf(std::span<const AssetTemplate> templates) {
+    auto catalog = std::make_shared<FigureCatalog>();
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "figure" || catalog->figures.size() >= (size_t)kMaxFigures) continue;
+        const int look = std::clamp((int)t.value("look"), 0, 10); // (the order of the options above)
+        FigureDef def{.name = t.name,
+                      .description = t.text("description"),
+                      .picture = isImageFileName(t.text("picture")) ? t.text("picture") : std::string(),
+                      .look = (uint8_t)(look < kSideFigures ? look : look == 5 ? kFigureCar : kFigureKart + (look - 6))};
+        (isVehicleFigure(def.look) ? catalog->driving : catalog->walking).push_back((uint8_t)catalog->figures.size());
+        catalog->figures.push_back(std::move(def));
+    }
+    return catalog->figures.empty() ? nullptr : catalog;
 }
 
 std::shared_ptr<const ItemCatalog> Project::itemCatalogOf(std::span<const AssetTemplate> templates) {

@@ -182,10 +182,11 @@ std::string Server::adminStateJson() const {
         if (!c.active) continue;
         players += std::format(
             "{}{{\"id\":{},\"name\":{},\"npc\":{},\"bot\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
-            "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{},\"figure\":{}}}",
+            "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{},\"figure\":{},\"chosen\":{}}}",
             players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false", c.bot ? "true" : "false",
             jsonString(factionDef(c.faction).name), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
-            c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)));
+            c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)),
+            jsonString(c.state.pick == kNoPick ? std::string() : figureDef(c.state.pick).name));
     }
     std::string fields = std::format("\"mode\":{},\"clock\":{},\"players\":[{}]",
                                      jsonString(world_.settings().isMatch() ? "match" : "none"),

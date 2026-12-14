@@ -10,6 +10,7 @@
 
 namespace {
 constexpr std::string_view kFigureKeys[kSideFigures] = {"human", "elf", "orc", "mossling", "sprout"};
+const char* const kFigureNames[kSideFigures] = {trKey("Human"), trKey("Elf"), trKey("Orc"), trKey("Mossling"), trKey("Sprout")};
 
 bool parseNumber(const std::string& word, float& value, float min, float max) {
     char* end = nullptr; // strtof instead of from_chars: libc++ (Android) cannot do that for floating-point numbers yet
@@ -146,36 +147,35 @@ const char* figureName(uint8_t figure) {
     if (figure == kFigureChoice) return trKey("Chosen by the player");
     if (figure == kFigureCar) return trKey("Car");
     if (isKart(figure)) return trKey("Kart");
-    if (figure < kSideFigures) return sideCharacter(figure).name;
+    if (figure < kSideFigures) return kFigureNames[figure];
     return trKey("Look of the race");
 }
 
 std::span<const uint8_t> figureChoices(const CharacterStyle& character) {
-    static constexpr uint8_t kSide[] = {0, 1, 2, 3, 4};
-    static constexpr uint8_t kDrive[] = {kFigureCar,      kFigureKart + 0, kFigureKart + 1,
-                                         kFigureKart + 2, kFigureKart + 3, kFigureKart + 4};
-    if (character.figure != kFigureChoice) return {};
-    if (character.movement == Movement::Drive) return kDrive;
-    return kSide; // (free movement too: the figure is the look)
+    const FigureCatalog* catalog = figureCatalog();
+    if (character.figure != kFigureChoice || !catalog) return {};
+    // (free movement too: the figure is the look)
+    return character.movement == Movement::Drive ? std::span(catalog->driving) : std::span(catalog->walking);
+}
+
+uint8_t defaultPick(const CharacterStyle& character) {
+    const std::span<const uint8_t> offered = figureChoices(character);
+    return character.movement == Movement::Drive && !offered.empty() ? offered.front() : kNoPick;
 }
 
 uint8_t defaultFigure(const CharacterStyle& character) {
     if (character.figure != kFigureChoice) return character.figure;
+    if (const uint8_t pick = defaultPick(character); pick != kNoPick) return figureDef(pick).look;
     return character.movement == Movement::Drive ? kFigureCar : kNoFigure;
 }
 
 DriveRules vehicleRules(const DriveRules& rules, uint8_t figure) {
     if (!isKart(figure)) return rules;
+    // The body of a kart fits its model (about 1.5 x 2.6 m, models/PlayerModel appendKartModel) - as a share of the
+    // car of the rune, so a project that makes its cars larger gets larger karts too. It drives like the car
     DriveRules kart = rules;
-    // Its body: about 1.5 x 2.6 m (models/PlayerModel appendKartModel) – as a share of the car of the rune, so a
-    // project that makes its cars larger gets larger karts too
     kart.bodyRadius = rules.bodyRadius * 0.8f;
     kart.bodyLength = rules.bodyLength * 0.63f;
-    kart.mass = rules.mass * 0.7f; // (shoved further by a car)
-    kart.topSpeed = rules.topSpeed * 0.96f;
-    kart.acceleration = rules.acceleration * 1.12f;
-    kart.steering = rules.steering * 1.12f;
-    kart.grip = rules.grip * 1.1f;
     return kart;
 }
 

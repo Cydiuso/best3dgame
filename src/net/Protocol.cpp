@@ -74,6 +74,7 @@ public:
         u8(s.sideFlags);
         u8(s.powers);
         u8(s.figure);
+        u8(s.pick);
         u8((uint8_t)s.steer);
         u8(s.character);
         u8(s.camera);
@@ -152,6 +153,7 @@ public:
         s.sideFlags = u8();
         s.powers = u8();
         s.figure = u8();
+        s.pick = u8();
         s.steer = (int8_t)std::clamp((int)(int8_t)u8(), -kFullSteer, kFullSteer);
         s.character = u8();
         s.camera = u8();

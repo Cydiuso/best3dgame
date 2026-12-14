@@ -4,6 +4,7 @@
 #include "net/Content.h"
 
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <tuple>
 #include <chrono>
@@ -1139,8 +1140,22 @@ void Game::updateCharacterChoice() {
     // --race / --figure (tests) or test runs without a menu: confirm right away, otherwise the test runner would stand
     // still. With --ui the choice stays open (then the script chooses with key right/enter)
     if (choosing_ && options_.maxFrames > 0 && options_.uiScript.empty()) {
-        if (options_.figure >= 0) choice_ = choiceIndexOf((uint8_t)options_.figure);
-        else if (options_.race && !choosingVehicle()) choice_ = choiceIndexOf((uint8_t)*options_.race);
+        // (the figure of the project with this name, or the first with this look; --race: the first with its look)
+        const std::span<const uint8_t> offered = choiceFigures();
+        auto same = [](std::string_view a, std::string_view b) {
+            return std::ranges::equal(a, b, [](char x, char y) { return std::tolower((unsigned char)x) == std::tolower((unsigned char)y); });
+        };
+        const std::string wanted = !options_.figure.empty() ? options_.figure
+                                   : options_.race && !choosingVehicle() ? std::string(figureKey((uint8_t)*options_.race))
+                                                                          : std::string();
+        int byLook = -1, byName = -1;
+        for (int i = 0; i < (int)offered.size(); ++i) {
+            const FigureDef& def = figureDef(offered[(size_t)i]);
+            if (byName < 0 && same(def.name, wanted)) byName = i;
+            if (byLook < 0 && same(figureKey(def.look), wanted)) byLook = i;
+        }
+        if (byName >= 0 || byLook >= 0) choice_ = byName >= 0 ? byName : byLook;
+        else if (!wanted.empty()) logInfo("--figure {}: the project offers no such figure", wanted);
         choosing_ = false;
         choicePending_ = true;
     }
@@ -1164,12 +1179,11 @@ void Game::updateCharacterChoice() {
     const std::span<const uint8_t> figures = choiceFigures();
     if (choicePending_ && choice_ < (int)figures.size() && (mode_ != Mode::Online || actions_.chooseFigure(figures[(size_t)choice_]))) {
         choicePending_ = false;
-        const uint8_t figure = figures[(size_t)choice_];
-        player_.setFigure(figure); // the prediction computes with the new figure right away (the server likewise)
+        const uint8_t   pick = figures[(size_t)choice_];
+        const FigureDef& def = figureDef(pick);
+        player_.setFigure(def.look, pick); // the prediction computes with the new figure right away (the server likewise)
         sideCamValid_ = false;
-        if (isKart(figure)) logInfo("Figure chosen: kart with {} at the wheel", sideCharacter(kartDriver(figure)).name);
-        else if (isVehicleFigure(figure)) logInfo("Figure chosen: car");
-        else logInfo("Figure chosen: {} ({})", sideCharacter(figure).name, sideCharacter(figure).strength);
+        logInfo("Figure chosen: {} ({})", def.name, def.description);
     }
 }
 
@@ -1493,6 +1507,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     useItems(nullptr);
     races_.reset();
     useRaces(nullptr);
+    figures_.reset();
+    useFigures(nullptr);
     factions_.reset();
     useFactions(nullptr);
     recipes_.clear();
@@ -1788,6 +1804,8 @@ void Game::leaveSession(std::string message, bool isError) {
     useItems(nullptr);
     races_.reset();
     useRaces(nullptr);
+    figures_.reset();
+    useFigures(nullptr);
     factions_.reset();
     useFactions(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
@@ -1855,6 +1873,8 @@ void Game::updateNetwork(double now) {
             useItems(items_);
             races_ = Project::raceCatalogOf(templates);
             useRaces(races_);
+            figures_ = Project::figureCatalogOf(templates);
+            useFigures(figures_);
             factions_ = Project::factionCatalogOf(templates);
             useFactions(factions_);
             if (world_) buildCamps(); // (the banners have the colors of the factions of the project)
@@ -1888,9 +1908,7 @@ void Game::updateNetwork(double now) {
             choosing_ = (start.movement == Movement::Side || start.movement == Movement::Drive) && !figureChoices(start).empty();
             choice_ = 0;
             for (size_t i = 0; i < figureChoices(start).size(); ++i)
-                if (figureChoices(start)[i] == (start.movement == Movement::Side ? figureOf(welcome->spawn.figure, welcome->race)
-                                                                                 : welcome->spawn.figure))
-                    choice_ = (int)i;
+                if (figureChoices(start)[i] == welcome->spawn.pick) choice_ = (int)i;
             choiceSince_ = time_;
             choicePending_ = false;
             if (map) {
@@ -2051,7 +2069,7 @@ void Game::updatePlaying(float dt, double now) {
     } else if (bindings_.pressed(Command::Character) && (sideView() || choosingVehicle()) && !choiceFigures().empty()) {
         // side view or a vehicle with a choice: C changes the figure (there is no bag)
         choosing_ = !choosing_ && !ownDead();
-        choice_ = choiceIndexOf(sideView() ? figureOf(player_.state().figure, player_.race()) : player_.state().figure);
+        choice_ = choiceIndexOf(player_.state().pick);
         choiceSince_ = time_;
     } else if (bindings_.pressed(Command::Character) && !chatOpen_) {
         openCharacter();

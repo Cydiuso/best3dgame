@@ -194,7 +194,7 @@ void Editor::drawStyleWorkspace() {
                         : tr("Walking, sprinting, jumping and swimming freely in 3D; the mouse turns the view."));
         heading(x0, y, tr("Figure"));
         auto modelName = [](uint8_t figure) {
-            return isKart(figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(figure)).name))
+            return isKart(figure) ? trf("Kart: {}", tr(figureName(kartDriver(figure))))
                                   : std::string(tr(figureName(figure)));
         };
         std::vector<DropItem> figures;
@@ -209,12 +209,14 @@ void Editor::drawStyleWorkspace() {
         }
         y += rowH + rowGap;
         note(x0, y, c.figure == kFigureChoice && c.movement == Movement::Drive
-                        ? tr("At the start every player chooses the car or a kart with one of the five figures at the wheel (C "
-                             "changes it).")
-                    : c.figure == kFigureChoice ? tr("At the start every player chooses one of the five figures (C changes it).")
-                    : c.figure == kNoFigure   ? tr("Every player looks like their race.")
-                                              : tr("Every player with this character looks like this figure; in jump and run "
-                                                   "it also plays like it (speed, jump height, falling)."));
+                        ? tr("At the start every player chooses one of the templates \"Figure\" of the project with the look "
+                             "of a vehicle (C changes it); the screen rune shows the choice.")
+                    : c.figure == kFigureChoice
+                        ? tr("At the start every player chooses one of the templates \"Figure\" of the project (C changes it); "
+                             "the screen rune shows the choice.")
+                    : c.figure == kNoFigure ? tr("Every player looks like their race.")
+                                            : tr("Every player with this character looks like this figure; it plays with the "
+                                                 "values of the character."));
         if (c.movement == Movement::Side) { // (on a map in 2D an image of the project may stand for the figure)
             if (pickName(tr("Picture in 2D"), c.picture, projectImages(), tr("(built-in figure)").c_str(), x0, y, colW,
                          "character picture", "images " + project_.name))

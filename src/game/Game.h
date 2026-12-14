@@ -128,7 +128,7 @@ struct GameOptions {
     std::optional<Race> race;      // --race: race for new characters instead of the saved one
     std::vector<InputCode> hold;  // --hold KEYS: these keys and gamepad buttons are held for the whole run (tests of the bindings)
     int         act = -1;          // --act N: press action N of the own character once per second (tests of runes)
-    int         figure = -1;       // --figure: side view, start right away with this figure (0..4, rules/SideScroller.h)
+    std::string figure;            // --figure: figure choice, choose right away this figure of the project (its name or look)
     std::optional<Faction> faction; // --faction N: the side wished for (1st, 2nd ... faction of the project)
     bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
     std::string audioOut;           // --audio-out: do not output sound but record it as a WAV file (tests)
@@ -511,6 +511,7 @@ private:
     // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
+    std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
     std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_
     std::vector<Recipe>    recipes_;
     std::vector<GatherDef> gatherDefs_;

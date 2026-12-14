@@ -1667,31 +1667,12 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
     const bool vehicles = choosingVehicle();
     o.textCentered(W * 0.5f, 24 * s, vehicles ? tr("Choose your vehicle") : tr("Choose your figure"), UiColor::kAccent,
                    1.6f * s, true, FontStyle::Title);
-    const DriveRules& drive = ownCharacter().drive;
     for (int i = 0; i < (int)figures.size(); ++i) {
         float sx, sy;
         if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
         const bool chosen = i == choice_;
-        const uint8_t figure = figures[(size_t)i];
-        std::string name, strength, labels[2];
-        float       factors[2];
-        if (vehicles) { // the car or a kart (the same for every driver): top speed and how quickly it turns
-            const DriveRules rules = vehicleRules(drive, figure);
-            name = isKart(figure) ? trf("Kart: {}", tr(sideCharacter(kartDriver(figure)).name)) : std::string(tr("Car"));
-            strength = isKart(figure) ? tr("Small and nimble") : tr("Large and heavy");
-            labels[0] = tr("Speed");
-            labels[1] = tr("Handling");
-            factors[0] = rules.topSpeed / std::max(drive.topSpeed, 0.1f);
-            factors[1] = rules.steering / std::max(drive.steering, 0.1f);
-        } else { // speed and jump height in comparison (human = middle)
-            const SideCharacter& who = sideCharacter(figure);
-            name = tr(who.name);
-            strength = tr(who.strength);
-            labels[0] = tr("Speed");
-            labels[1] = tr("Jump##stat");
-            factors[0] = who.speed;
-            factors[1] = who.height;
-        }
+        const FigureDef& who = figureDef(figures[(size_t)i]);
+        const std::string name = who.name, strength = who.description; // (data of the project)
         // Width at most such that all cards fit next to each other
         const float w = std::min(150 * s, W / ((float)figures.size() + 0.8f)), h = 64 * s;
         const float x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
@@ -1700,15 +1681,6 @@ void Game::drawCharacterChoice(float s, const Camera& camera) {
         o.textCentered(sx, y + 5 * s, fitText(std::format("{}  {}", i + 1, name), w - 8 * s, s),
                        chosen ? UiColor::kAccent : UiColor::kText, s, true, FontStyle::Bold);
         o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), fitText(strength, w - 8 * s, 0.75f * s), UiColor::kTextDim, 0.75f * s);
-        // Small bars: the two values in comparison
-        auto bar = [&](float row, std::string_view label, float factor) {
-            const float by = y + h - (row + 1) * 10 * s - 1 * s, bx = x + 50 * s, bw = w - 58 * s;
-            o.text(x + 8 * s, by - Overlay::lineHeight(0.65f * s) * 0.5f + 2 * s, label, UiColor::kTextDim, 0.65f * s);
-            o.rect(bx, by, bw, 4 * s, 0x00000090);
-            o.rect(bx, by, bw * std::clamp((factor - 0.75f) / 0.5f, 0.05f, 1.0f), 4 * s, chosen ? 0xE6B414FF : 0x8C7A62FF);
-        };
-        bar(1, labels[0], factors[0]);
-        bar(0, labels[1], factors[1]);
     }
     const std::string keys = trf("{} / {}: choose   ·   {}: go   ·   {}: change later", bindings_.label(Command::Left), bindings_.label(Command::Right),
                                  bindings_.label(Command::Jump), bindings_.label(Command::Character));
@@ -1823,14 +1795,16 @@ void Game::drawFlatMap(float dt) {
         const Vec3& v = p.velocity;
         const float side = std::sin(p.yaw) >= 0 ? 1.0f : -1.0f;
         const CharacterStyle& character = playStyles_.character(p.character);
+        const FigureDef& chosen = figureDef(p.pick); // (a picture of the figure chosen comes first)
         view.figure(p.feet, figureOf(p.figure, p.race), side, FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x),
-                    p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu, character.picture);
+                    p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu, chosen.picture.empty() ? character.picture : chosen.picture);
         if (character.light > 0) view.torch(p.feet, side, character.light, time);
     }
     if (!ownDead()) {
+        const FigureDef& chosen = figureDef(own.pick);
         view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
-                    FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
+                    FlatView::hurtTint((float)(time_ - hurtAt_)), chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
         if (ownCharacter().light > 0) view.torch(ownFeet, facing, ownCharacter().light, time);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)

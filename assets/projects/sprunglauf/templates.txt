@@ -17,3 +17,22 @@ property "antlers" 0.5
 property "body_color" #5A3A6A
 property "growth_color" #8A7A3A
 property "eye_color" #6FD8E8
+# The figures a player chooses from at the start (character "Character": figure choice; C changes it): templates of the
+# base type "figure" - a built-in look and factors on the rules of the character (speed, jump height, fall weight,
+# acceleration and braking). Each can finish the level: none jumps 4 m high (two blocks) without the double jump, none
+# gets across a gap of four blocks without it. The screen rune draws the choice (package "Standard": "FigureChoice")
+template "Mensch" figure
+property "look" human
+property "description" "Mittelgroß"
+template "Elfe" figure
+property "look" elf
+property "description" "Groß und schlank"
+template "Ork" figure
+property "look" orc
+property "description" "Breit und stark"
+template "Moosling" figure
+property "look" mossling
+property "description" "Klein, mit einer Kapuze aus Moos"
+template "Sprössling" figure
+property "look" sprout
+property "description" "Ein junger Trieb des Waldes"

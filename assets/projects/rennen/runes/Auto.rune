@@ -1,8 +1,8 @@
 # best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
 # A small arcade car: W/S gas and brake (and reverse), A/D steer, Space handbrake (it drifts; letting go after a good
 # half second of drifting gives a kick forward). The action "Einsatz" uses the item the rules gave it (GameMode).
-# Every player chooses at the start: the car, or a kart (smaller and nimbler) with one of the five figures at the
-# wheel (C changes it)
+# Every player chooses at the start one of the vehicles of the project (templates "figure": the car or a kart with a
+# figure at the wheel; C changes it)
 rune 1 character
 movement drive
 figure choice

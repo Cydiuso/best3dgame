@@ -244,7 +244,8 @@ struct PlayerState {
     uint8_t jumpBuffer = 255;  // ticks since pressing "jump" (jump buffer), 255 = none open
     uint8_t sideFlags = 0;     // SideFlag
     uint8_t powers = 0;        // SidePower – granted by the server (logic)
-    uint8_t figure = 255;      // chosen figure (SideScroller.h kSideFigures; 255 = none, then like the race)
+    uint8_t figure = 255;      // the look (SideScroller.h kSideFigures, a vehicle; 255 = none, then like the race)
+    uint8_t pick = 255;        // the figure chosen: its place among the figures of the project (FigureDef; 255 = none)
     // A vehicle (movement Drive): where its steering stands, -kFullSteer (left) .. kFullSteer (right). Moves towards
     // the keys over DriveRules::steerIn/steerOut; whole numbers, so server and prediction compute exactly the same
     int8_t  steer = 0;

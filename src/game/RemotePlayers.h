@@ -36,7 +36,8 @@ public:
         float       yaw = 0;
         bool        vehicle = false;   // looks like a vehicle (figure car or kart): no footsteps
         uint8_t     character = 0;     // number of the character played (PlayStyles)
-        uint8_t     figure = kNoFigure; // PlayerState::figure (a kart is smaller than the car: vehicleRules)
+        uint8_t     figure = kNoFigure; // PlayerState::figure: the look (a kart is smaller than the car: vehicleRules)
+        uint8_t     pick = kNoPick;     // PlayerState::pick: the figure chosen (its picture in 2D)
         Vec3        velocity;          // motion in the world at the shown moment (m/s)
         float       flash = 0;         // s it still glows after a hit
     };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -67,12 +68,10 @@ struct PlayRules {
 // Take over one line (already split into words); false = does not belong to the rules
 bool      parsePlayRulesLine(const std::vector<std::string>& words, PlayRules& rules);
 
-// Figures of the side view: selectable as in classic jump-and-runs, each plays differently (factors on the rules of the
-// project). 0..3 look like the races (rules/Race.h, PlayerModel), 4 is the sprout from the model viewer
-// (models/SproutModel, cel shading). The figure is part of the player state (PlayerState::figure), so prediction and
-// server compute with the same one; it has nothing to do with the race of the world (save state).
-// Deliberately so that the example level can be completed with each: none jumps 4 m high (two blocks) without double
-// jump, none gets across a gap of four blocks without it
+// The built-in looks of a figure (PlayerState::figure): 0..3 look like the races (rules/Race.h, PlayerModel), 4 is the
+// sprout from the model viewer (models/SproutModel, cel shading). A look is only a look: what a figure can do is the
+// data of a project (FigureDef below). The look is part of the player state, so every client draws the same one; it
+// has nothing to do with the race of the world (save state)
 constexpr int     kSideFigures = 5;
 constexpr uint8_t kFigureSprout = 4;
 // Figures of vehicles (the look for the movement Drive, rules/PlayStyle.h; models/PlayerModel appendVehicleModel): a
@@ -86,15 +85,30 @@ constexpr uint8_t kartDriver(uint8_t figure) { return (uint8_t)(figure - kFigure
 constexpr bool    isVehicleFigure(uint8_t figure) { return figure == kFigureCar || isKart(figure); }
 // A figure of its own (not the look of the race)
 constexpr bool isFixedFigure(uint8_t figure) { return figure < kSideFigures || isVehicleFigure(figure); }
-struct SideCharacter {
-    const char* name;      // figure choice (Latin-1 only)
-    const char* strength;  // in a few words
-    float       speed;     // factor on running speed
-    float       height;    // factor on the jump height (the jump duration grows with its square root)
-    float       fall;      // factor on the fall weight (< 1: sinks slower, glides farther)
-    float       control;   // factor on acceleration and braking
+
+// A figure players may choose (a character with "figure choice": rules/PlayStyle.h figureChoices): a template of the
+// base type "figure" of the project (logic/Project.cpp figureCatalogOf) - a name, a few words and one of the built-in
+// looks (or a picture in 2D). The engine has no figures of its own: a project without such templates offers no choice.
+// A figure is only a look: every figure plays by the rules of its character. The place of the template among the
+// figures of the project is part of the player state (PlayerState::pick), so every client shows the same; how the
+// choice is shown is the project's (a screen rune: nodes "Figure to choose", "Choose a figure")
+struct FigureDef {
+    std::string name, description; // data of the project (not translated)
+    std::string picture;           // a map in 2D: an image of the project instead of the built-in look (four frames)
+    uint8_t     look = 0;          // built-in look: 0..kSideFigures-1, kFigureCar or kFigureKart + driver
 };
-const SideCharacter& sideCharacter(uint8_t figure);
+constexpr int     kMaxFigures = 32;  // (more templates of the base type "figure" are left out)
+constexpr uint8_t kNoPick = 255;     // PlayerState::pick: no figure chosen (the neutral values)
+struct FigureCatalog {
+    std::vector<FigureDef> figures;          // in the order of the templates
+    std::vector<uint8_t>   walking, driving; // places of the figures with a look of a figure / of a vehicle
+};
+// The catalog the current thread computes with (the server thread: its project; the game: the content of its server),
+// set like useRaces (rules/Race.h). Empty (nullptr): the project has no figures
+void                 useFigures(std::shared_ptr<const FigureCatalog> catalog);
+const FigureCatalog* figureCatalog();
+// The figure at this place of the current catalog; the neutral values for kNoPick or a place it does not have
+const FigureDef&     figureDef(uint8_t pick);
 // Figure someone plays with: the chosen one, otherwise that of their race
 uint8_t figureOf(uint8_t figure, Race race);
 

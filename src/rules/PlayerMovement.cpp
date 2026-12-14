@@ -439,7 +439,6 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     constexpr float kCornerNudge = 0.3f;  // m: this little overlap at the head is corrected sideways
     constexpr float kApexSpeed = 2.5f;    // m/s: below this, half gravity applies at the apex (key held)
     const SideRules& r = *obstacles.side;
-    const SideCharacter& who = sideCharacter(figureOf(s.figure, race)); // every figure plays differently
     const Terrain& terrain = world.terrain();
     s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
     s.pitch = 0;
@@ -452,8 +451,8 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     float facing = s.yaw >= 0 ? 1.0f : -1.0f;
     float velX = facing * s.velForward;
     if (dir != 0) facing = dir;
-    const float target = dir * r.runSpeed * who.speed * obstacles.speedFactor * tune.speed;
-    float rate = (dir == 0 || velX * dir < 0 ? r.groundBrake : r.groundAccel) * (s.onGround ? 1.0f : r.airControl) * who.control;
+    const float target = dir * r.runSpeed * obstacles.speedFactor * tune.speed;
+    float rate = (dir == 0 || velX * dir < 0 ? r.groundBrake : r.groundAccel) * (s.onGround ? 1.0f : r.airControl);
     velX += std::clamp(target - velX, -rate * dt, rate * dt);
     const float beforeX = s.feet.x;
     s.feet.x += velX * dt;
@@ -496,10 +495,10 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     }
     const int coyote = (int)std::lround(r.coyoteSeconds * (float)kTickRate);
     const int buffer = (int)std::lround(r.bufferSeconds * (float)kTickRate);
-    // height times who.height at the same gravity: take-off faster by its square root
-    const float jumpSpeed = r.jumpSpeed() * std::sqrt(who.height * std::max(tune.jump, 0.0f));
+    // height times tune.jump at the same gravity: take-off faster by its square root
+    const float jumpSpeed = r.jumpSpeed() * std::sqrt(std::max(tune.jump, 0.0f));
     if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air
-        s.velY = r.jumpSpeed() * std::sqrt(who.height * tune.jumpNow);
+        s.velY = r.jumpSpeed() * std::sqrt(tune.jumpNow);
         s.onGround = false;
         s.sideFlags |= kSideRising;
         s.jumpBuffer = 255;
@@ -524,7 +523,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     // Gravity: half at the apex (key held), stronger when falling; fall limit
     float gravity = r.gravity() * std::max(tune.gravity, 0.0f);
     if (held && !s.onGround && std::abs(s.velY) < kApexSpeed) gravity *= 0.5f;
-    else if (s.velY < 0) gravity *= std::max(1.0f, r.fallGravity * who.fall);
+    else if (s.velY < 0) gravity *= std::max(1.0f, r.fallGravity);
     s.velY = std::max(s.velY - gravity * dt, -r.maxFall);
     const float beforeY = s.feet.y;
     s.feet.y += s.velY * dt;
@@ -786,7 +785,7 @@ static int steerTowards(int steer, int target, const DriveRules& r, float dt) {
 // sideways share away – slowly with the handbrake, so the vehicle drifts
 static void driveStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                       const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
-    const DriveRules r = vehicleRules(*obstacles.drive, s.figure); // (a kart: its own body and handling)
+    const DriveRules r = vehicleRules(*obstacles.drive, s.figure); // (a kart: a smaller body)
     s.pitch = 0;
     s.stamina = (uint16_t)std::min(kMaxStamina, (int)s.stamina + raceDef(race).staminaRegen); // costs nothing here
     // Powers the rules gave it (rules/SideScroller.h): spinning out or held at the start it does not obey its keys

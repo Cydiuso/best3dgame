@@ -33,15 +33,17 @@ std::span<const SideField> sideFields() {
     return fields;
 }
 
-const SideCharacter& sideCharacter(uint8_t figure) {
-    static constexpr SideCharacter kCharacters[kSideFigures] = {
-        {trKey("Human"), trKey("Balanced"), 1.0f, 1.0f, 1.0f, 1.0f},
-        {trKey("Elf"), trKey("Jumps the highest"), 0.95f, 1.15f, 1.0f, 0.9f},           // 3.6 m instead of 3.1
-        {trKey("Orc"), trKey("The fastest, jumps flat"), 1.18f, 0.88f, 1.1f, 1.15f},
-        {trKey("Mossling"), trKey("Agile, sinks slowly"), 0.92f, 0.97f, 0.7f, 1.35f},   // glides far
-        {trKey("Sprout"), trKey("Nimble and light-footed"), 1.08f, 1.06f, 0.85f, 1.2f},
-    };
-    return kCharacters[figure < kSideFigures ? figure : 0];
+namespace {
+thread_local std::shared_ptr<const FigureCatalog> currentFigures; // (empty: the project has no figures)
+} // namespace
+
+void useFigures(std::shared_ptr<const FigureCatalog> catalog) { currentFigures = std::move(catalog); }
+
+const FigureCatalog* figureCatalog() { return currentFigures.get(); }
+
+const FigureDef& figureDef(uint8_t pick) {
+    static const FigureDef neutral;
+    return currentFigures && pick < currentFigures->figures.size() ? currentFigures->figures[pick] : neutral;
 }
 
 uint8_t figureOf(uint8_t figure, Race race) { return isFixedFigure(figure) ? figure : (uint8_t)raceFromIndex((int)race); }

@@ -90,10 +90,13 @@ public:
     void setTestAction(int index) { testAction_ = index; }
     // Tests (--ready): press this action of the character once, as a short tap of its key
     void tapTestAction(int index) { tapAction_ = index, tapTicks_ = 3; }
-    // Side view: predict the chosen figure right away until the server confirms it (PlayerState::figure)
-    void setFigure(uint8_t figure) {
-        pendingFigure_ = figure;
-        current_.figure = previous_.figure = figure;
+    // Figure choice: predict the chosen figure (its look and its place among the figures of the project) right away
+    // until the server confirms it (PlayerState::figure, ::pick)
+    void setFigure(uint8_t look, uint8_t pick) {
+        pendingFigure_ = look;
+        pendingPick_ = pick;
+        current_.figure = previous_.figure = look;
+        current_.pick = previous_.pick = pick;
     }
 
     // Race of the figure (speed, jump power) – online the one the server names in the welcome
@@ -130,7 +133,7 @@ private:
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
     int                       tapAction_ = -1, tapTicks_ = 0; // tapTestAction: commands it is still held in
-    uint8_t                   pendingFigure_ = 255; // chosen, not yet confirmed by the server
+    uint8_t                   pendingFigure_ = 255, pendingPick_ = 255; // chosen, not yet confirmed by the server
     uint8_t sideBotButtons() const; // --bot in the side view: runs to the right and jumps over gaps and steps
 public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
