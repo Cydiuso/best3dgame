@@ -1778,7 +1778,9 @@ void Game::drawFlatMap(float dt) {
         else flatCamera_.x = (minX + maxX) * 0.5f;
     }
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
-    const float time = (float)time_;
+    // The clock of the pictures: the server's (estimated), so a flame or a slime shows the same cell for every player
+    // (s, within a day: a float keeps milliseconds); alone the own
+    const float time = (float)std::fmod(remotes_.serverSeconds().value_or(time_), 86400.0);
     // The picture of the map lies under the HUD (renderer/passes/FlatRenderer draws it): everything of the level is
     // lit by the light of the hour and the torches of the figures; the names and the collision frames over it are
     // interface and not lit

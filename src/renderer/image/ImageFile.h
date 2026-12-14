@@ -60,8 +60,8 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels);
 //                         a state (PictureState): its cells from 1, also ranges ("3-6"); ms: how long each shows (one
 //                         value for all or one per cell, default 100); m: way per cell instead (a step); below: m/s
 //                         under which a walk shows; once: it stays on its last cell
-//   hand [CELL] X Y       where the hand of a figure is in a cell (from 1; without: every cell) - the pixel from the
-//                         top left of the cell; a carried torch is held there
+//   hand [CELL] X Y       where the hand of a figure is in a cell (from 1; without: every cell) - the pixel X, Y counted
+//                         from 0 at the top left of the cell; a carried torch is held there
 // Other lines are left out (# comments). RGBA; empty if "pixels" is missing or the size is out of 1..1024 (with "image":
 // no pixels, only the size, the cells and the name of the image - the caller takes the pixels from it).
 ImageFile decodePixelPicture(std::string_view text);

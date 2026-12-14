@@ -687,8 +687,8 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
     int frame = 0;
     if (state) {
         show(motion, *state, time);
-        frame = std::clamp(cellOf(*state, motion, byClock ? time - motion.since : elapsed, byClock), 0,
-                           std::max(1, s->frames) - 1);
+        // (a loop by the clock goes by the shared clock and the enemy's phase - the same cell for every player)
+        frame = std::clamp(cellOf(*state, motion, byClock ? time : elapsed, byClock), 0, std::max(1, s->frames) - 1);
     }
     uint32_t tint = hurtTint(death >= 0 ? -1 : hurt);
     float squash = 1;

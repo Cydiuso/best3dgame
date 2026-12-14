@@ -80,9 +80,11 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   the figure turns round.
 - **The hand:** a character that carries a light (`light N`) holds the torch with its handle through the hand pixel
   of the cell shown, the foot of the torch a pixel below it, mirrored with the figure. Without a line `hand` it hangs
-  0.4 m ahead and 0.55 m up - beside the pixel grid, the same in every cell.
+  0.4 m ahead and 0.55 m up - beside the pixel grid, the same in every cell (often over the face of a figure made
+  for a hand).
 - **Other players** are drawn the same way, from what every client knows (place, speed, on the ground or not, the
-  hit, defeat): what one player sees of a figure, all see.
+  hit, defeat): what one player sees of a figure, all see. The clock of the map is the server's: a flame, a tile or
+  an enemy at rest shows the same cell on every client.
 - **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
   up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch`, 3 x 9 pixels).
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
@@ -108,6 +110,8 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   template) and `enemy.eyes` (not tinted) - 16 x 16, 7 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
   stretch, squash, rest), hurt 5 (300 ms), defeat 6 7 (150 and 650 ms: a splat, a puddle).
 - On a map in 2D enemies only patrol (the server, ServerMatch): they never wind up or attack there.
+- **Pixelsprung puts a defeated figure back at the start at once** (its rune GameMode: "Player was defeated" -> "Put player at
+  the start"): its defeat cells do not show there - test them in a project whose figure stays down.
 
 ### A flame and everything else on a map
 
@@ -322,7 +326,7 @@ python $T --shots $D/s_00[2-5]?.bmp --crop 540 316 112 124 --out $D/run.png
   not 1/60 s each - a sample, so order them by what they show.
 - **Other players:** two clients over a server, one with `--hold d,space`, the other saving pictures: its figure
   must run, jump and land as the own one does.
-- Each run of the debug build takes long (about 0.4 s a picture): test motion with the release build.
+- Writing a BMP takes time: about 0.4 s a picture, also in the release build - a film of 40 pictures is 15 s.
 - `--crop X Y W H` cuts the same field out of every screenshot (1280 x 720); a picture pixel is 4 screen pixels
   there. The camera follows softly and looks ahead, so the figure is not at one place of the screen: look at whole
   screenshots first, then choose the cut.
