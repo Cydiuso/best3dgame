@@ -1800,6 +1800,7 @@ void Game::drawFlatMap(float dt) {
     // the collision frames over it are not
     const int light = overlay_.lighting(view.lighting(clock_.hours()));
     overlay_.setLit(light);
+    view.beginShadows(flatShadows_); // (the level, crates, enemies and figures cast shadows in that light)
     view.level(*scene_, world_->terrain(), time);
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
@@ -1833,6 +1834,7 @@ void Game::drawFlatMap(float dt) {
         if (ownCharacter().light > 0) view.torch(light, ownFeet, facing, ownCharacter().light, time);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
+    view.finishLight(light); // (the lanterns of the map after the torches of the figures, and the shadows)
     overlay_.setLit(0);
     for (const RemotePlayers::Shown& p : remotes_.shown()) // (names over all, not lit)
         if (!p.vehicle && p.health > 0) view.name(p.feet, p.name, p.color << 8 | 0xFFu);

@@ -867,13 +867,17 @@ picture 375 farn.png
 picture 376 felsbrocken.png
 picture 377 saeule.png
 picture 378 laterne.png
+glow 378 8 FFD890
 picture 379 saeule.png
 picture 380 grasbuschel.png
 picture 381 laterne.png
+glow 381 8 FFD890
 picture 382 felsbrocken.png
 picture 383 kristalle.png
+glow 383 3.5 70F0E0
 picture 384 blumen.png
 picture 385 kristalle.png
+glow 385 3.5 70F0E0
 picture 386 busch.png
 picture 387 birke.png
 picture 388 kiefer.png

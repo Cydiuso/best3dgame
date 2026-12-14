@@ -27,6 +27,10 @@ const vec2 kCorners[6] = vec2[6](
 
 void main() {
     vec2 corner = kCorners[gl_VertexIndex];
+    if (inUv.x >= 11.5) { // data only (a light block, a shadow mask: Overlay::lighting): nothing to draw
+        gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+        return;
+    }
     vec2 px = inRect.xy + corner * inRect.zw;
     if (inAngle != 0.0) { // (y points down on the screen: this turns clockwise)
         vec2 center = inRect.xy + 0.5 * inRect.zw, d = px - center;

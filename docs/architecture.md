@@ -541,8 +541,18 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                sprite and pairs it (Sprite::normals, normalDu/Dv), pixelSprite passes its offset in fx and hud.frag
                turns it with the picture (mirrored, angle) - the sun and torches then light the relief of a texture;
                the server sends the companions of the map's pictures with the content. A figure whose character has "light" (CharacterStyle::light, m) holds a torch
-               (look "torch", FlatView::torch: an unlit flame and a flickering point light). The editor's view of a
-               map is not lit (it stays readable at night); playing in the editor is. Game::drawFlatMap fills it before
+               (look "torch", FlatView::torch: an unlit flame and a flickering point light). Objects of the map give
+               light too (SceneEntity::glow and glowColor, scene line "glow ID REACH RRGGBB", inspector "Light" and
+               "Color of the light"; a torch of the scene AssetKind::Light kTorchGlow): FlatView::level keeps them and
+               finishLight adds them after the torches of figures, nearest to the middle of the view first.
+               Shadows: FlatView::beginShadows - while drawing, blocks, solid crates, figures and enemies (not
+               decorations, not what is see-through) put their opaque pixels into FlatShadows, a bit per picture pixel
+               over the view and 6 m around it; finishLight hands it to Overlay::shadowMask (data quads of 208 bits,
+               u0 13, never drawn). hud.frag reaches(): a ray per picture pixel towards the sun (6 m) and towards every
+               torch, two cells a step; it ignores thin things and the first metre of air (blades of grass) and lets a
+               shadow fade 2 m into the ground. Costs ~0.3-0.5 ms of the GPU at 720p (integrated GPU), more at higher
+               resolutions: every screen pixel of a picture pixel traces the same ray. The editor's view of a map is
+               lit at the hour of the scene like the game. Game::drawFlatMap fills it before
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
                no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
                inputs and snapshots as usual - only a game without a map is sparse).

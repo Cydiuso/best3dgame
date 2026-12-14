@@ -332,6 +332,38 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
         }
         y += rowH + gap;
     }
+    // The light it gives (a lantern, a glowing crystal; a torch of the scene gives one anyway): its reach and colour
+    if (kind != AssetKind::Volume && kind != AssetKind::Spawn && kind != AssetKind::Group && kind != AssetKind::RoadPoint) {
+        const bool torch = kind == AssetKind::Light;
+        float reach = e.glow > 0 ? e.glow : torch ? kTorchGlow : 0.0f;
+        if (ui_->slider(tr("Light##2d"), reach, 0.0f, kMaxGlow, reach > 0 ? std::format("{:g} m", reach) : tr("off"), x, y, w,
+                        40 * S, 0.5f)) {
+            e.glow = reach;
+            changed = true;
+        }
+        y += 40 * S + gap;
+        if (reach > 0) {
+            struct Shade {
+                const char* name;
+                uint32_t    rgb;
+            };
+            static const Shade kShades[] = {{trKey("Fire"), 0xFFA850},    {trKey("Lamplight"), 0xFFD890},
+                                            {trKey("Cold light"), 0x90C8FF}, {trKey("Crystal"), 0x70F0E0},
+                                            {trKey("Magic"), 0xC090FF}};
+            constexpr int kCount = (int)std::size(kShades);
+            int at = -1;
+            for (int i = 0; i < kCount; ++i)
+                if (kShades[i].rgb == (e.glowColor & 0xFFFFFF)) at = i;
+            const std::string value = at >= 0 ? tr(kShades[at].name) : std::format("#{:06X}", e.glowColor & 0xFFFFFF);
+            if (const int step = ui_->choice(tr("Color of the light"), value, x, y, w, rowH, std::max(at, 0), kCount)) {
+                at = std::clamp(at + step, 0, kCount - 1);
+                e.glowColor = kShades[at].rgb;
+                if (e.glow <= 0) e.glow = reach; // (a torch keeps its reach with the colour)
+                changed = true;
+            }
+            y += rowH + gap;
+        }
+    }
     return changed;
 }
 
@@ -367,6 +399,9 @@ void Editor::drawFlatScene() {
     const float x0 = viewLeft(), y0 = viewTop(), x1 = viewRight(), y1 = viewBottom();
     const float t = (float)time_;
     view.sky(scene_->hours, shown.backdrops);
+    // Lit as in the game at the hour of the scene (its lanterns and torches give light, solid things cast shadows); the
+    // grid, frames and handles over it are not
+    const int light = overlay_->lighting(view.lighting(scene_->hours));
     // The grid of the blocks: a faint line every 2 m, the bottom of the abyss (y = 0) a little clearer
     if (flatCamera_.pixels >= 2.0f) {
         const float first = std::floor(view.planeX(x0) / kBlockSize) * kBlockSize;
@@ -376,6 +411,8 @@ void Editor::drawFlatScene() {
         for (float y = low; view.screenY(y) > y0; y += kBlockSize)
             if (view.screenY(y) <= y1) overlay_->rect(x0, view.screenY(y), x1 - x0, 1, std::abs(y) < 0.01f ? 0xFFFFFF40 : 0xFFFFFF14);
     }
+    overlay_->setLit(light);
+    view.beginShadows(flatShadows_);
     view.level(shown, terrain, t);
     const std::vector<MonsterDef> enemies = sceneEnemyDefs();
     auto enemyDef = [&](const std::string& templateName) -> const MonsterDef& {
@@ -409,6 +446,7 @@ void Editor::drawFlatScene() {
             break;
         case AssetKind::Block:
         case AssetKind::Nexus:
+        case AssetKind::Light: // (a torch: the level drew it)
         case AssetKind::Group:
         case AssetKind::RoadPoint: break;
         default: // (no picture in 2D: a dim frame where it is; one with a picture the level drew)
@@ -417,6 +455,8 @@ void Editor::drawFlatScene() {
         }
     }
     view.depthHaze(t); // (as in the game; the frames of the selection stay clear over it)
+    view.finishLight(light);
+    overlay_->setLit(0);
     // Under the mouse and selected: frames; while placing a block the cell it goes into
     const uint32_t hot = overViewport() && placing_.empty() && !flatDragging_ ? flatPick(false) : 0;
     for (const SceneEntity& e : shown.entities) {

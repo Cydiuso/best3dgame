@@ -30,6 +30,8 @@ struct Instance {
     vec4  fx;
 };
 layout(std430, set = 1, binding = 0) readonly buffer Instances { Instance inst[]; };
+// The same instances as numbers, 16 to an instance (a shadow mask reads one number of a quad, not all of it)
+layout(std430, set = 1, binding = 0) readonly buffer InstanceWords { float word[]; };
 
 layout(location = 0) out vec4 outColor;
 
@@ -62,10 +64,61 @@ float bayer4(vec2 pixel) {
 }
 
 // --- The light of a map in 2D (Overlay::lighting; the block: see Overlay.cpp) ---
+
+// Bit k (0..207) of a data quad of a shadow mask (Overlay::shadowMask: 16 bits in each of 13 of its numbers - rect,
+// v0..v1, angle, flags, fx: the numbers 0-3, 5-7, 9, 11, 12-15 of the instance)
+const int kMaskSlot[13] = int[13](0, 1, 2, 3, 5, 6, 7, 9, 11, 12, 13, 14, 15);
+bool maskBit(int quad, int k) {
+    float v = word[quad * 16 + kMaskSlot[k >> 4]];
+    return ((uint(v) >> uint(k & 15)) & 1u) != 0u;
+}
+
+// Whether the picture pixel at cell (counted from the block's origin, y down) is solid in the shadow mask; outside it
+// nothing is
+bool solidAt(Instance sun, int block, ivec2 cell) {
+    ivec2 at = cell - ivec2(sun.rect.zw);
+    int cols = int(sun.angle), rows = int(sun.flags);
+    if (at.x < 0 || at.y < 0 || at.x >= cols || at.y >= rows) return false;
+    int i = at.y * cols + at.x;
+    return maskBit(block + int(sun.fx.w) + i / 208, i % 208);
+}
+
+// How much of a light coming from direction dir (in cells, y down) reaches this picture pixel: 0 where something solid
+// lies between, 1 where nothing does. A ray from the pixel towards the light, a cell a step: first through what the
+// pixel itself belongs to (the solid it lies in), then through the open air; the first solid cell after the air holds
+// the light back - if it is at least kThick cells thick along the ray and lies more than kNear cells beyond where the
+// ray left its own solid (blades of grass, a thin twig, the bumps of the surface the ray skims along when the sun is
+// low cast none: else the top of every tile would shade the next one; a wall the ray still runs in beyond kNear does
+// shade - the foot of a cliff lies in its shadow). The face of the ground is lit by the sky as a whole: a
+// shadow on its surface fades out over kSkin cells into it (the deeper the pixel lies below the surface the ray leaves
+// by, the less of the shadow) and does not reach deeper. cells: how far it looks. The ray goes kStride cells a step
+// (half the work; the edge of a shadow is dithered anyway)
+const int kSkin = 16; // cells (2 m)
+const int kThick = 3; // cells (0.375 m)
+const int kNear = 8;  // cells (1 m)
+const int kStride = 2;
+float reaches(Instance sun, int block, ivec2 cell, vec2 dir, int cells) {
+    vec2 p = vec2(cell) + 0.5;
+    int inside = 0;  // cells of its own solid the ray went through
+    int blocked = 0; // solid cells in a row after the air
+    bool wasOpen = !solidAt(sun, block, cell);
+    for (int i = kStride; i <= cells; i += kStride) {
+        bool solid = solidAt(sun, block, ivec2(floor(p + dir * float(i))));
+        if (!solid) {
+            wasOpen = true;
+            blocked = 0;
+        } else if (wasOpen) {
+            if (i - inside > kNear && (blocked += kStride) >= kThick) return float(inside) / float(kSkin);
+        } else if ((inside += kStride) >= kSkin) {
+            return 1.0;
+        }
+    }
+    return 1.0;
+}
 // In linear light per picture pixel (8 per m): the light of the sky (ambient and sun, by the time of day) that fades
 // out with the depth below the ground, and the point lights (torches) with their fall-off; n: the normal of the
 // surface (x right, y up, z towards the viewer). Returned in steps, dithered - light in pixel art falls in bands
-vec3 lightAt(int block, vec3 n) {
+vec3 lightAt(int block, vec3 n, bool shadows) {
     Instance head = inst[block], sun = inst[block + 1];
     float ppm = head.rect.z, pp = ppm / kPicturePixels; // screen pixels per m and per picture pixel
     vec2 origin = head.rect.xy;
@@ -74,7 +127,18 @@ vec3 lightAt(int block, vec3 n) {
     float y = (origin.y - pos.y) / ppm;                 // m
     float deep = clamp((head.uv.z - y) / (head.uv.z - head.uv.w), 0.0, 1.0);
     float open = 1.0 - deep * (2.0 - deep) * 0.97;      // share of the light of the sky that reaches down here
-    vec3 light = (head.fx.rgb + sun.fx.rgb * max(dot(n, sun.uv.yzw), 0.0)) * open;
+    bool masked = shadows && sun.angle > 0.5; // (a shadow mask: Overlay::shadowMask)
+    ivec2 at = ivec2(cell);
+    // The sun: shadows along its way in the plane, up to kSunReach cells far. Where it hardly shines - the weak moon,
+    // deep below the ground - they fade out smoothly and are not looked for (they would not show; no edge where they
+    // end). A shadow keeps a little of it (light comes round from the sides as well)
+    vec3 sunLight = sun.fx.rgb * max(dot(n, sun.uv.yzw), 0.0);
+    const int kSunReach = 48; // cells (6 m)
+    vec2 sunWay = vec2(sun.uv.y, -sun.uv.z);
+    float shadowing = smoothstep(0.08, 0.3, dot(sunLight, vec3(1.0)) * open);
+    if (masked && shadowing > 0.0 && dot(sunWay, sunWay) > 1e-4)
+        sunLight *= mix(1.0, mix(0.1, 1.0, reaches(sun, block, at, normalize(sunWay), kSunReach)), shadowing);
+    vec3 light = (head.fx.rgb + sunLight) * open;
     int count = int(head.uv.y + 0.5);
     for (int i = 0; i < count; ++i) {
         Instance l = inst[block + 2 + i];
@@ -82,7 +146,14 @@ vec3 lightAt(int block, vec3 n) {
         float r = l.rect.z, q = dot(d, d) / (r * r);
         if (q >= 1.0) continue;
         vec3 toLight = normalize(vec3(-d.x, d.y, r * 0.4)); // (screen y points down, the plane's up)
-        light += l.fx.rgb * (l.fx.w * (1.0 - q) * (1.0 - q) * max(dot(n, toLight), 0.0));
+        float strength = l.fx.w * (1.0 - q) * (1.0 - q) * max(dot(n, toLight), 0.0);
+        // Its shadows: the ray towards the light ends kNearLight short of it (what holds the light - a hand, a
+        // lantern's frame - does not shade it)
+        const float kNearLight = 6.0; // cells (0.75 m)
+        float cells = length(d) / pp;
+        if (masked && strength > 0.004 && cells > kNearLight)
+            strength *= reaches(sun, block, at, -d / (pp * cells), int(cells - kNearLight));
+        light += l.fx.rgb * strength;
     }
     // (the steps are even for the eye - on the square root -, so the dark is not coarser than the bright)
     const float kSteps = 20.0;
@@ -131,10 +202,11 @@ vec4 haze(float front) {
 
 // A colour (sRGB) as the target wants it: lit by its light block if it has one (in linear light), else as it is;
 // n: the normal of the surface there (flat: 0, 0, 1)
-vec3 shaded(vec3 srgb, vec3 n) {
+// shadows: whether it takes shadows (not the haze: it is air)
+vec3 shaded(vec3 srgb, vec3 n, bool shadows) {
     if (vLight.x <= 0.5) return pc.srgbTarget > 0.5 ? pow(srgb, vec3(2.2)) : srgb; // (most of the HUD)
     vec3 linear = pow(srgb, vec3(2.2));
-    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, n);
+    if (vLight.x > 0.5) linear *= lightAt(int(vLight.x + 0.5) - 1, n, shadows);
     return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
 }
 
@@ -142,7 +214,7 @@ void main() {
     if (vUv.x >= 7.5) { // a haze (u from 8; v: 0 behind the level, 1 in front)
         vec4 h = haze(vUv.y);
         if (h.a <= 0.0) discard;
-        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0)), h.a);
+        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0), false), h.a);
         return;
     }
     // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
@@ -178,5 +250,5 @@ void main() {
     }
     if (coverage <= 0.0) discard;
 
-    outColor = vec4(shaded(col.rgb, normal), col.a * coverage);
+    outColor = vec4(shaded(col.rgb, normal, true), col.a * coverage);
 }

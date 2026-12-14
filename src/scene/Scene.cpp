@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -871,6 +872,8 @@ std::string Scene::text() const {
     for (const SceneEntity& e : entities)
         if (!e.picture.empty()) out << std::format("picture {} {}\n", e.id, e.picture);
     for (const SceneEntity& e : entities)
+        if (e.glow > 0) out << std::format("glow {} {} {:06X}\n", e.id, e.glow, e.glowColor & 0xFFFFFF);
+    for (const SceneEntity& e : entities)
         if (!e.prefab.empty()) out << std::format("prefab {} {} {}\n", e.id, e.prefabStamp, e.prefab);
     return out.str();
 }
@@ -1033,6 +1036,15 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->picture);
+        } else if (key == "glow") { // glow ID REACH RRGGBB: the light an object of a map in 2D gives
+            uint32_t id = 0;
+            float reach = 0;
+            std::string color;
+            ls >> id >> reach >> color;
+            if (SceneEntity* e = s.find(id); e && std::isfinite(reach)) {
+                e->glow = std::clamp(reach, 0.0f, kMaxGlow);
+                if (color.size() == 6) e->glowColor = (uint32_t)std::strtoul(color.c_str(), nullptr, 16);
+            }
         } else if (key == "backdrop") {
             std::string file;
             std::getline(ls >> std::ws, file);

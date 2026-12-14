@@ -38,7 +38,7 @@ class Level:
 
     def add(self, asset, x, y, z=0.0, yaw=0.0, scale=1.0, variant=0.5, name=None, floating=False, **extra):
         """extra: picture= an image of the project it is drawn as (a map in 2D), box= (w, h, d) of a shape,
-        ghost=True without collision."""
+        ghost=True without collision, glow=(reach m, "RRGGBB") the light it gives on a map in 2D."""
         self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating, extra))
 
     # Ground: per column blocks from the terrain up to the ground height; the top layers grass, stone in the depth.
@@ -87,6 +87,8 @@ class Level:
                 contact_lines.append(f"ghost {number}")
             if "picture" in extra:
                 picture_lines.append(f"picture {number} {extra['picture']}")
+            if "glow" in extra:
+                picture_lines.append("glow {} {:g} {}".format(number, *extra["glow"]))
         with open(target, "w", encoding="utf-8", newline="\n") as out:
             out.write("\n".join(lines + floating_lines + box_lines + contact_lines + picture_lines + templates) + "\n")
         print(f"written: {target}, {len(self.entities)} objects, {len(self.ground)} columns "
@@ -246,12 +248,16 @@ def dress(level):
             file = variant("mauerwerk", 2, i, step) if look == "ruine" else variant("erde", 3, i, step)
         level.entities.append((asset, x, y, z, yaw, scale, seed, name, floating, dict(extra, picture=file)))
 
+    # What glows: the lanterns of the ruins (lamplight) and the crystals at the goal
+    GLOW = {"laterne.png": (8, "FFD890"), "kristalle.png": (3.5, "70F0E0")}
+
     def decor(file, x, at=None):
         width, height = picture_size(file)
         i = int(x // BLOCK)
         assert at is not None or level.top(i) > 0, f"{file} at x {x} would stand in a pit"
+        extra = {"glow": GLOW[file]} if file in GLOW else {}
         level.add("shape.box", x, level.top(i) if at is None else at, name="Deko", picture=file,
-                  box=(width, height, 1), ghost=True)
+                  box=(width, height, 1), ghost=True, **extra)
     # (x in m; on the ground of the column there)
     for file, x in (("birke.png", -69), ("blumen.png", -66.5), ("wegweiser.png", -64), ("zaun.png", -60.5),
                     ("grasbuschel.png", -57.3), ("blumen.png", -51), ("birke.png", -41), ("grasbuschel.png", -39),

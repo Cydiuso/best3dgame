@@ -259,13 +259,12 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
 - **The haze of the depth of a map in 2D is fixed in the engine** (hud.frag haze: where it begins, how deep, its
   colours and thickness): a scene should be able to set it (or turn it off) - values of the scene, shown in the
-  inspector. **Light in 2D**: the sun, the night and torches of figures light the map (hud.frag lightAt); objects of
-  the map that glow (the lanterns of Pixelsprung, a torch placed in the scene) do not give light yet - a value of an
-  object of the map ("light" radius and colour) would add them to the light block. The light of the hour is the
-  engine's (FlatView::lighting); a scene could set its colours. Pictures are lit by their normal maps (NAME_n.png),
-  but nothing casts a shadow yet: a tree or a figure does not darken the ground behind or below it from the sun or a
-  torch (would need the solid pixels of the level as an occlusion mask, e.g. a small shadow texture marched in
-  hud.frag).
+  inspector. **Light in 2D**: the light of the hour is the engine's (FlatView::lighting); a scene could set its
+  colours. At most 16 lights in a view (Overlay::kMaxLights; the farthest lanterns are left out). The shadows are
+  traced per screen pixel (hud.frag reaches): at 1440p or 4K four to nine times the work of 720p, as every screen pixel
+  of a picture pixel traces the same ray - a small pass that lights each picture pixel once into an image (a light
+  map of 320 x 180) would make it independent of the resolution. Decorations (trees, ruins) cast no shadow: they stand
+  behind the play plane; a value of the object could let one cast.
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client
   learns it with the next snapshot - a correction of 0.2-0.6 m each time (the largest of a run of the bot). Predicting
   it needs the enemies where the server has them (the client shows them a moment late).

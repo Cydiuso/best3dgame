@@ -12,6 +12,7 @@ class Overlay;
 class ScreenSprites;
 struct OverlayLighting;
 class Scene;
+struct SceneEntity;
 class Terrain;
 struct MonsterDef;
 
@@ -49,6 +50,20 @@ struct FlatFollow {
     void update(const Vec3& feet, bool onGround, float facing, float leadAhead, float height, float dt);
 };
 
+// What casts shadows on a map in 2D in one frame (Overlay::shadowMask): a bit per picture pixel of the map, around the
+// view. FlatView fills it while it draws (blocks, solid crates, figures, enemies - not decorations, which stand behind
+// the play plane, nor what is see-through); kept by the caller so its memory is reused
+struct FlatShadows {
+    int col0 = 0, row0 = 0, cols = 0, rows = 0; // picture pixels from the plane's origin, x right, y down
+    std::vector<uint32_t> bits;
+    void set(int col, int row) {
+        const int c = col - col0, r = row - row0;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
+        bits[i / 32] |= 1u << (i % 32);
+    }
+};
+
 // The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
 std::vector<std::pair<std::string, ImageFile>> flatLooks();
 // Pixels of the screen per pixel of a picture: the camera's value, or (0) as many as show about 22 m of height
@@ -76,8 +91,15 @@ public:
     // The width of the level: from the left edge of its leftmost block to the right edge of its rightmost (m); false
     // without blocks. The camera of the game stays inside it, so the world never ends in empty space at the sides
     static bool levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX);
-    // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same)
+    // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same).
+    // Objects that give light (SceneEntity::glow; a torch of the scene) are kept for finishLight
     void level(const Scene& scene, const Terrain& terrain, float time) const;
+    // Shadows: from now on what is drawn and solid is put into shadows (and so are those just outside the view whose
+    // shadow may fall into it); finishLight hands it to the light block
+    void beginShadows(FlatShadows& shadows) const;
+    // After everything lit of the map: the lights of its objects (as many as the block still takes, the nearest to
+    // the middle of the view first - the torches of figures were added before) and the shadow mask into the block
+    void finishLight(int block) const;
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
     // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
     void depthHaze(float time) const;
@@ -107,7 +129,9 @@ public:
     static uint32_t hurtTint(float hurt);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
-    void crate(const Vec3& feet, float angle, const std::string& picture = {}, uint32_t tint = 0xFFFFFFFF) const;
+    // casts: it is solid (a decoration is not: no shadow)
+    void crate(const Vec3& feet, float angle, const std::string& picture = {}, uint32_t tint = 0xFFFFFFFF,
+               bool casts = true) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
     // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels
@@ -126,18 +150,34 @@ private:
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
     // (sky: what the backdrops and hills are multiplied with at this hour - darker and bluer at night, 0xRRGGBB)
     uint32_t daylight(float hours) const;
+    // (level: the light an object gives - SceneEntity::glow - from three quarters of its height m above its feet)
+    void glow(const SceneEntity& e, const Vec3& feet, float height) const;
+    // (a light of the map for finishLight: at a point of the plane, reach m, colour 0xRRGGBB times strength)
+    void addMapLight(const Vec3& at, float reach, uint32_t rgb, float strength) const;
+    // (picture, crate: puts the solid pixels of a picture drawn at left, top, w x h into the shadow mask - frame
+    // frameWidth pixels wide from u0 of the atlas, mirrored, turned by angle about its middle)
+    void castShadow(const ScreenSprites& sprites, float u0, float v0, int frameWidth, int height, float left, float top,
+                    float w, float h, bool mirror, float angle) const;
     // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
     // row ending at v1 in the atlas, times tint; 0xRRGGBBAA)
     uint32_t bottomColor(float u0, float v1, int pixels, uint32_t tint) const;
     // A picture of the atlas (frame of frames) with its bottom middle at the foot point, size in pixels of the picture
     // heightScale: squashed to this share of its height (it keeps standing on its foot point); sheet: frames side by
     // side an image without its own count has (a PNG: 1 unless said here; a pixel picture says it in its line "pixels")
+    // casts: it is solid in the play plane - it casts a shadow (unless it is see-through: tint alpha below 255)
     void picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint = 0xFFFFFFFF,
-                 float angle = 0, float heightScale = 1, int sheet = 1) const;
+                 float angle = 0, float heightScale = 1, int sheet = 1, bool casts = false) const;
 
     Overlay&             overlay_;
     const ScreenSprites& sprites_;
     FlatCamera           camera_;
     float                x_, y_, w_, h_;
     float                originX_, originY_; // screen position of the point 0, 0 of the plane (whole pixels)
+    // A light of an object of the map (level), added by finishLight: screen position, radius (pixels), colour
+    struct MapLight {
+        float x, y, radius;
+        float color[3];
+    };
+    mutable std::vector<MapLight> mapLights_;
+    mutable FlatShadows*          shadows_ = nullptr;
 };

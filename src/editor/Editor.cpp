@@ -1329,6 +1329,16 @@ void Editor::runScript(int frame) {
             e->picture = file == "-" ? std::string() : file;
             markChanged(false);
         }
+    } else if (cmd == "glow") { // glow ID REACH [RRGGBB] (a map in 2D: the light an object gives, 0 = none)
+        uint32_t id = 0;
+        float reach = 0;
+        std::string color;
+        in >> id >> reach >> color;
+        if (SceneEntity* e = scene_->find(id); e && std::isfinite(reach)) {
+            e->glow = std::clamp(reach, 0.0f, kMaxGlow);
+            if (color.size() == 6) e->glowColor = (uint32_t)std::strtoul(color.c_str(), nullptr, 16);
+            markChanged(false);
+        }
     } else if (cmd == "backdrop") { // backdrop FILE|- (a map in 2D: one more image behind the level, far to near; - = none)
         std::string file;
         std::getline(in >> std::ws, file);
@@ -1438,6 +1448,8 @@ void Editor::runScript(int frame) {
             if (!selected_) selected_ = id;
             else if (!isSelected(id)) alsoSelected_.push_back(id);
         }
+    } else if (cmd == "focus") { // focus: the view moves to the selected object (key F)
+        focusSelected();
     } else if (cmd == "flat-frame") { // flat-frame X0 Y0 X1 Y1 [add]: a map in 2D, like a frame drawn over the plane
         float v[4] = {};
         std::string add;

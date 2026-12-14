@@ -98,6 +98,13 @@ public:
     static constexpr int kMaxLights = 16;
     int  lighting(const OverlayLighting& light);
     void addLight(int block, float x, float y, float radius, const float color[3], float strength);
+    // What casts a shadow in the light of a block: one bit per picture pixel of the map (1 = solid), cols x rows of
+    // them row by row (bit i of word i / 32), the first at column col0, row row0 of the picture pixels counted from
+    // the plane's origin of the block (x right, y down - as hud.frag counts them). Without it nothing casts shadows.
+    // Data quads again (kMaskBitsPerQuad bits each: in 13 of their numbers 16 bits each)
+    static constexpr int kMaskBitsPerQuad = 13 * 16;
+    void shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& bits);
+    int  lit() const { return (int)lit_; } // (the block that lights what is drawn now)
     void setLit(int block, bool mirrored = false) {
         lit_ = (float)block;
         mirrored_ = mirrored ? 1.0f : 0.0f;
@@ -109,8 +116,10 @@ public:
     void append(const Overlay& other, float dx, float dy) {
         const float base = (float)quads_.size(); // (the light blocks of the other overlay move up by as many quads)
         for (OverlayQuad q : other.quads_) {
-            q.x += dx;
-            q.y += dy;
+            if (q.u0 < 12.5f) { // (the bits of a shadow mask stay as they are)
+                q.x += dx;
+                q.y += dy;
+            }
             if (q.light > 0) q.light += base;
             quads_.push_back(q);
         }

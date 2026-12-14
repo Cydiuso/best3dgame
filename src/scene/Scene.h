@@ -145,6 +145,11 @@ struct SceneEntity {
     // instead of its built-in look (game/FlatView.h) - its bottom middle at the foot point, mirrored when it faces left
     // (yaw). Empty = the built-in look; a kind without one (a model, a shape, a tree ...) shows only with a picture
     std::string picture;
+    // A map in 2D: the light it gives - reach in m (0 = none) and colour 0xRRGGBB (a lantern, a glowing crystal). It
+    // shines from three quarters of the height of its picture; a torch of the scene (AssetKind::Light) from its flame,
+    // with kTorchGlow when it says none
+    float       glow = 0;
+    uint32_t    glowColor = 0xFFA850;
     // Only while a match runs (not in the file): the object or one above it is live (LiveObjects::load) – its
     // colliders and picture are then rebuilt as it moves, the fixed parts of the scene leave it out; hidden by the logic
     bool        moves = false;
@@ -153,6 +158,8 @@ struct SceneEntity {
 };
 
 constexpr int kEntityColors = 8; // SceneEntity::color
+constexpr float kMaxGlow = 16.0f;  // m: SceneEntity::glow
+constexpr float kTorchGlow = 6.0f; // m: the light of a torch of a map in 2D that names no glow
 
 // Blocks: cubes with kBlockSize edges in the grid (x in steps of kBlockSize, bottom edge in steps of 1 m), kBlockDepth
 // deep across the play plane – seen from the side this gives a closed wall

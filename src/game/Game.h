@@ -526,6 +526,7 @@ private:
     void                   drawFlatCollision(const class FlatView& view) const; // debug "Show collision" in 2D
     FlatCamera             flatCamera_;             // follows the own figure (flatFollow_)
     FlatFollow             flatFollow_;
+    FlatShadows            flatShadows_;            // what casts shadows in this frame (kept: its memory is reused)
     // Only the screen rune is the picture: the camera of the player shows no world (CameraView::Screen, a game in
     // 2D) or there is none (a project without map and valley, WorldSettings::empty)
     bool                   screenView() const {
