@@ -529,6 +529,10 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             handleHitMonster(client, a.index, now);
             continue;
         }
+        if (a.kind == PlayerAction::Kind::Swing) {
+            handleSideSwing(client, now);
+            continue;
+        }
         if (a.kind == PlayerAction::Kind::DebugMatch) {
             handleDebugMatch(client, a.to, now);
             continue;

@@ -713,6 +713,32 @@ void Server::handleHitMonster(Client& client, int id, double now) {
     runLogic(now);
 }
 
+// Side view: a blow ahead (key "attack"; SideRules::attackDamage of the player's character). It hits every enemy in
+// front of the figure within reach whose body overlaps its own in height - not while it crouches. The others see the
+// blow by the counter of blows (chops)
+void Server::handleSideSwing(Client& client, double now) {
+    const SideRules* side = sideOf(client);
+    if (!side || side->attackDamage <= 0 || !client.life.alive() || (client.state.sideFlags & kSideCrouched)) return;
+    if (match_.phase == PhaseKind::Won || match_.phase == PhaseKind::Lost) return;
+    if (now < client.sideSwingReady) return;
+    client.sideSwingReady = now + side->attackSeconds - 0.05; // (a little slack: the client's clock runs a bit apart)
+    ++client.chops; // animation for the others
+    const int   id = (int)(&client - clients_.data());
+    const Vec3& feet = client.state.feet;
+    const float facing = client.state.yaw >= 0 ? 1.0f : -1.0f, tall = sideBodyHeight(client.state, *side);
+    for (Monster& m : monsters_) {
+        if (!m.life.alive()) continue;
+        const MonsterDef& def = defOf(m);
+        const Vec3& mf = m.state.feet;
+        const float ahead = (mf.x - feet.x) * facing; // m in front of the figure (a little behind it counts too)
+        if (ahead < -def.radius * 0.5f || ahead > side->attackReach + def.radius) continue;
+        if (mf.y > feet.y + tall || mf.y + def.height < feet.y) continue;
+        if (damageMonster(m, (int)std::lround(side->attackDamage), id, now))
+            serverLog("{} defeated a {}", client.name, def.name);
+    }
+    runLogic(now);
+}
+
 bool Server::nearBox(const Vec3& p, float distance) const {
     for (const BoxCollider& box : boxes_) {
         const float cx = std::clamp(p.x, box.minX, box.maxX), cz = std::clamp(p.z, box.minZ, box.maxZ);

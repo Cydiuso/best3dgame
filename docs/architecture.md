@@ -455,7 +455,11 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                kButtonDown from the binding "back"; flag kSideCrouched): the body crouch_height high, crawl_speed at
                most, up again only where the whole body has room - under a low ceiling it stays down, and it cannot
                jump there (sideBodyHeight: the server's touch of enemies and pickups too; the 3D figure bends its
-               knees, PlayerAnimation::crouch); boxes (BoxCollider = blocks of the map)
+               knees, PlayerAnimation::crouch); a blow ahead (key "attack", F or the left mouse button; rules attack_damage,
+               attack_reach, attack_seconds; 0 damage = none): PlayerAction::Kind::Swing, the server hits every enemy
+               in front within reach (Server::handleSideSwing, not while crouching) and counts it in the blows
+               (chops) - every client shows it as the state "attack" (2D) or the swing of the 3D figure; boxes
+               (BoxCollider = blocks of the map)
                carry you from above, other figures do not push. Counters and flags for it are in PlayerState
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
                deviate). Server (ServerMatch.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
@@ -541,7 +545,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
                "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y" of a picture
                (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say
-               its states; FlatView picks one - a figure stand, walk, run, rise, top, fall, land, crouch, crawl, hurt, defeat
+               its states; FlatView picks one - a figure stand, walk, run, rise, top, fall, land, crouch, crawl, attack, hurt,
+               defeat
                (FlatView::figure, which returns the hand that holds the torch), an enemy idle, move, hurt, defeat
                (FlatView::enemy), anything else idle by the clock (FlatView::idleCell: tiles in step, other things at
                a phase from their place). What a state needs over time - the way walked, the landing, since when it is

@@ -1,6 +1,6 @@
 ---
 name: pixel-animation
-description: How to animate pixel pictures in best3dgame and how to review an animation without seeing it move - the states of a figure (stand, walk, run, rise, fall, land, crouch, crawl, hurt, defeat), of an enemy (idle, move, hurt, defeat), of a flame and of anything else of a map, and sprite sheets a screen rune plays (idle, attack, effects). Use it before drawing, changing or judging any frames (assets/pixel/looks.txt, a .pix or PNG strip of a project, a sheet for "Draw image"), whenever the user asks for a walk, run, jump, idle, attack, hit or death animation or wants a character, enemy or effect to move, and when they say a motion looks stiff, choppy, jittery, floaty or flickering, that feet slide, a jump has no weight or a loop pops - the first question is always which states the engine picks.
+description: How to animate pixel pictures in best3dgame and how to review an animation without seeing it move - the states of a figure (stand, walk, run, rise, fall, land, crouch, crawl, attack, hurt, defeat), of an enemy (idle, move, hurt, defeat), of a flame and of anything else of a map, and sprite sheets a screen rune plays (idle, attack, effects). Use it before drawing, changing or judging any frames (assets/pixel/looks.txt, a .pix or PNG strip of a project, a sheet for "Draw image"), whenever the user asks for a walk, run, jump, idle, attack, hit or death animation or wants a character, enemy or effect to move, and when they say a motion looks stiff, choppy, jittery, floaty or flickering, that feet slide, a jump has no weight or a loop pops - the first question is always which states the engine picks.
 ---
 
 # Pixel animation
@@ -30,7 +30,7 @@ gameplay" (Jonathan Kim, sprite animator, in Caoili's 5 tips).
 
 | What | States the engine picks | What picks the cell in a state | A picture without states |
 |---|---|---|---|
-| Figure of a player on a map in 2D (the own one and the others alike) | stand, walk, run, rise, top, fall (or air), land, crouch, crawl, hurt, defeat | the time since the state began; a step by the way walked (`m`) | 4 cells: standing, two steps of 0.6 m, in the air |
+| Figure of a player on a map in 2D (the own one and the others alike) | stand, walk, run, rise, top, fall (or air), land, crouch, crawl, attack, hurt, defeat | the time since the state began; a step by the way walked (`m`) | 4 cells: standing, two steps of 0.6 m, in the air |
 | Enemy on a map in 2D | idle, move, hurt, defeat | the same; idle and move at a phase of its own per enemy | all its cells a quarter of a second each, as long as it lives |
 | Anything else of a map: the tile of a block, a decoration, a torch (carried or `light.torch`), a pickup | idle | the clock: tiles of blocks in step, everything else at a phase of its own (by its place - the same on every client) | a `.pix` of several cells: 8 a second; a PNG: one picture |
 | Image of a screen rune | the rune's: "Frame of a state of an image" plays a state of the `.pix` with its times | the rune | "Frame of an animation": every cell the same time |
@@ -60,15 +60,19 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 - **The state, in this order** - each one the picture lacks falls back to the next:
   1. **defeat** - no health left, from the moment of defeat. Without it the figure is not drawn at all.
   2. **hurt** - after a hit, as long as its cells last once; the engine's red blink comes on top.
-  3. In the air: faster up than 1.5 m/s (FlatView::kTopSpeed) **rise**, faster down **fall**, between them **top**
+  3. **attack** - a blow ahead (key "attack", when its character has `attack_damage`), as long as its cells last
+     once, on the ground and in the air; never while crouching. Other players see it from the counter of blows. Make
+     it short (the built-in: 70, 90, 160 ms - the pause between blows is 0.4 s): raised, struck through with a smear
+     along the way of the weapon, followed through.
+  4. In the air: faster up than 1.5 m/s (FlatView::kTopSpeed) **rise**, faster down **fall**, between them **top**
      (else rise or fall); each of them falls back to **air**.
-  4. Crouching (the key down on the ground; PlayerState::sideFlags kSideCrouched, every client knows it): faster
+  5. Crouching (the key down on the ground; PlayerState::sideFlags kSideCrouched, every client knows it): faster
      than 0.2 m/s **crawl** (else **crouch**), each falling back to crouch, then to **land**. The body is then
      `crouch_height` high (rule of the character, 1.25 m = 10 pixels): draw the crouch no higher, it fits under
      what that is high.
-  5. **land** - after coming down from more than 0.12 s in the air, as long as its cells last once.
-  6. Faster than 0.4 m/s: **walk** below its `below`, **run** above it; a picture with only one of them shows that.
-  7. **stand**.
+  6. **land** - after coming down from more than 0.12 s in the air, as long as its cells last once.
+  7. Faster than 0.4 m/s: **walk** below its `below`, **run** above it; a picture with only one of them shows that.
+  8. **stand**.
 - **A state with `m` follows the way walked on the ground**, counted per figure: the legs go as fast as the figure,
   and a figure that stops and goes on continues its step. A move of more than 4 m at once (a start, a revival) is
   not counted as way.
@@ -92,9 +96,10 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 - **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
   up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch.held`, 7 x 9 pixels, leaning forward; without it the upright `torch`).
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
-  cell, 14 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact,
+  cell, 17 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact,
   pass, contact with the other leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11, crouch 12,
-  crawl 13 14 (0.35 m each: the feet shuffle) - and a hand in every cell but 11 (x 11 standing: an arm of three
+  crawl 13 14 (0.35 m each: the feet shuffle), attack 15-17 (70, 90, 160 ms; the smear of flame in 16 has no
+  outline and colours of its own, f and F) - and a hand in every cell but 11 (x 11 standing: an arm of three
   pixels in front of the body - a longer one, held far ahead, looks stiff). Its details at 16 pixels: a lit streak
   in the hair, the lit side of the shirt, a belt with a buckle and a scarf whose loose end flutters behind it in the
   run, the rise and the fall (secondary motion that costs no pixel of the body). A recoloured look names its own

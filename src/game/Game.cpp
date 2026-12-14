@@ -2118,6 +2118,7 @@ void Game::updatePlaying(float dt, double now) {
     character_.update(dt);
     if (options_.bot) updateBotInventory();
     updateChopping(dt);
+    updateSideAttack(dt);
     updateBillets();
     if (mode_ == Mode::Local) forest_.update(now); // regrowth
     if (forest_.revision() != forestShown_) {
@@ -2293,6 +2294,22 @@ void Game::updateChopping(float dt) {
     const bool wantsSwing = chopHeld_ || (options_.autoChop && hasAxe) ||
                             (options_.autoAttack && (findEnemy() >= 0 || findMonster() >= 0));
     if (swing_ < 0 && wantsSwing) startSwing();
+}
+
+// Side view: the key "attack" strikes ahead when the character may (SideRules::attackDamage) - the server finds what
+// the blow hits and tells the others (the counter of blows); the own picture shows it at once. Not while crouching,
+// not faster than the character's pause between blows
+void Game::updateSideAttack(float dt) {
+    sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
+    const SideRules* side = sideView() ? &ownCharacter().side : nullptr;
+    if (!side || side->attackDamage <= 0 || ownDead() || screen_ != Screen::Playing || character_.isOpen() ||
+        chatOpen_ || (player_.state().sideFlags & kSideCrouched))
+        return;
+    if (!bindings_.pressed(Command::Attack) && !options_.autoAttack) return; // (--attack: strikes again and again)
+    if (sideSwing_ < side->attackSeconds) return; // (the server would not count it)
+    if (!actions_.swing()) return;
+    sideSwing_ = 0;
+    audio_.swing(player_.state().feet, true, kSideSwingShown);
 }
 
 int Game::findEnemy() const {

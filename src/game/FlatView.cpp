@@ -592,7 +592,8 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
     if (!s || s->width <= 0) return std::nullopt;
     const int frames = s->frames > 1 ? s->frames : 4; // (a PNG says nothing of its cells: four)
     const PictureCells& cells = s->cells.states.empty() ? classicFigure() : s->cells;
-    // The state: defeated, hit, in the air, just landed, walking or running, standing - each falls back to the next
+    // The state: defeated, hit, a blow, in the air, crouching, just landed, walking or running, standing - each falls
+    // back to the next
     // the picture has
     const PictureState* state = nullptr;
     float elapsed = 0;    // s in it: since what began it (defeat, hurt, land)
@@ -604,6 +605,9 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
         elapsed = motion.defeatedFor, byClock = false;
     } else if (const PictureState* hurt = cells.find("hurt"); hurt && motion.hurt >= 0 && motion.hurt < hurt->length()) {
         state = hurt, elapsed = motion.hurt, byClock = false;
+    } else if (const PictureState* attack = cells.find("attack");
+               attack && motion.swing >= 0 && motion.swing < attack->length()) { // (a blow: on the ground and in the air)
+        state = attack, elapsed = motion.swing, byClock = false;
     } else if (!motion.onGround) {
         state = vy > kTopSpeed    ? firstOf(cells, {"rise", "air"})
                 : vy < -kTopSpeed ? firstOf(cells, {"fall", "air"})

@@ -45,6 +45,9 @@ struct SideRules {
     float abyss = 1.5f;           // m: whoever falls deeper has fallen off (logic event)
     float crouchHeight = 1.25f;   // m: the body while crouching (key down, on the ground); 0 = it cannot crouch
     float crawlSpeed = 2.0f;      // m/s: top speed while crouching
+    float attackDamage = 0;       // health points a blow ahead takes from an enemy (key "attack"); 0 = no blow
+    float attackReach = 1.4f;     // m ahead of the middle of the body that a blow reaches (plus the enemy's radius)
+    float attackSeconds = 0.4f;   // s at least between two blows
 
     float gravity() const { return 2.0f * jumpHeight / (jumpSeconds * jumpSeconds); } // m/s² while rising
     float jumpSpeed() const { return 2.0f * jumpHeight / jumpSeconds; }               // m/s at take-off

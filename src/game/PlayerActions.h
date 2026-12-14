@@ -32,6 +32,7 @@ public:
     int  pendingChops(int tree) const;
     bool attack(uint8_t playerId);     // blow against the player with this ID (the server decides the damage)
     bool hitMonster(uint16_t id);      // blow against an enemy
+    bool swing();                      // side view: a blow ahead (the server finds what it hits)
     bool pickBillet(int tree, int index);          // pick up a billet
     bool pendingBillet(int tree, int index) const; // already picked up, the server has not confirmed it yet
     bool gather(uint16_t node, bool mine);         // pick up a gathering spot (hand) or mine it with the pickaxe

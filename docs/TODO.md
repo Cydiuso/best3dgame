@@ -265,12 +265,14 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
 - **Animation of the pictures of a map in 2D** (game/FlatView; lines `anim` and `hand` of a pixel picture,
   renderer/image/ImageFile.h; how to draw and review it: the skill .claude/skills/pixel-animation). The engine picks
-  the states stand, walk, run, rise, top, fall, land, crouch, crawl, hurt, defeat of a figure, idle, move, hurt, defeat of an enemy
+  the states stand, walk, run, rise, top, fall, land, crouch, crawl, attack, hurt, defeat of a figure, idle, move, hurt, defeat of an enemy
   and idle of anything else of a map; a picture says its cells, their times or the way per cell, and where the hand
   is. Left open:
-  - no state for what a figure does (an action, an attack - an axe blow, "Bereit") and none for a wind-up of an
-    enemy: on a map in 2D enemies only patrol (ServerMatch), and an action of a character is not known to the other
-    clients as a moment. A state "act" needs that moment in the snapshot (or a message), the same for all players;
+  - a blow ahead is the only thing a figure does that others see as a moment (the state attack, from the counter of
+    blows); no state for an action of a character ("Bereit") and none for a wind-up of an enemy: on a map in 2D
+    enemies only patrol (ServerMatch). A state "act" needs that moment in the snapshot (or a message);
+  - a blow ahead hits enemies only, not other players, and pushes nothing back; the torch is the character's light,
+    not an item - the damage is a rule of the character, not of a weapon;
   - things of a map play only their idle by the clock: no state for being touched, opened or taken (a chest, a door,
     a lever), no wind for grass or flags;
   - the built-in figure has no walk (its run shows at any speed) - a picture may bring one;

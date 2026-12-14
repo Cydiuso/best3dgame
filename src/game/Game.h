@@ -262,6 +262,7 @@ private:
     // Left click (held: again and again) swings the weapon: against an opponent within reach, otherwise against a tree
     // (only with the lumberjack axe)
     void updateChopping(float dt);
+    void updateSideAttack(float dt); // side view: a blow ahead with the key "attack" (SideRules::attackDamage)
     void startSwing();
     void onChopImpact();
     int  findEnemy() const; // player ID of the opponent in front of you within reach, -1 if none
@@ -735,6 +736,8 @@ private:
     int                 postView_ = 0;            // debug panel "Bild": normal / occlusion / bloom (setPostView)
     uint32_t            forestShown_ = 0; // forest_.revision() treeFx_ was last synchronized with
     float               swing_ = -1;  // s since the start of the own axe blow, < 0: none
+    float               sideSwing_ = 1000; // s since the own last blow ahead in the side view began
+    static constexpr float kSideSwingShown = 0.45f; // s the 3D figure swings its torch or axe for a blow ahead
     int                 swingTarget_ = -1;
     int                 swingLog_ = -1;
     bool                billetTaken_ = false; // picked up a billet in this frame (E not also for gathering)      // lying trunk the blow hits (index of the tree)

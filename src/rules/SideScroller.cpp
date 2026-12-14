@@ -33,6 +33,12 @@ std::span<const SideField> sideFields() {
                "it cannot crouch.")},
         {"crawl_speed", trKey("Crawl speed"), &SideRules::crawlSpeed, 0.0f, 16.0f, "m/s",
          trKey("Top speed while crouching (0 = it stays in place).")},
+        {"attack_damage", trKey("Blow damage"), &SideRules::attackDamage, 0.0f, 1000.0f, "",
+         trKey("Health points a blow ahead (key \"attack\") takes from an enemy. 0 = the figure does not strike.")},
+        {"attack_reach", trKey("Blow reach"), &SideRules::attackReach, 0.3f, 6.0f, "m",
+         trKey("How far ahead of the figure a blow reaches.")},
+        {"attack_seconds", trKey("Blow pause"), &SideRules::attackSeconds, 0.1f, 3.0f, "s",
+         trKey("Time at least between two blows.")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;

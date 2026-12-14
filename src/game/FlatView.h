@@ -63,6 +63,7 @@ struct FlatMotion {
     float defeatedFor = 0;    // s since then
     float phase = 0;          // s ahead on its clock in the states that loop by the time: enemies not all in step
     bool  crouched = false;   // a figure crouches: the states "crouch" and "crawl"
+    float swing = -1;         // s since a figure began a blow (-1 = none): the state "attack"
     // Kept by update and FlatView
     bool        onGround = true;
     float       speedX = 0, speedY = 0; // m/s

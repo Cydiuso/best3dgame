@@ -1,5 +1,6 @@
 # best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
-# Jump and run as in old 2D games: running and jumping in the plane z = lane_z, always as the same figure (no choice)
+# Jump and run as in old 2D games: running and jumping in the plane z = lane_z, always as the same figure (no choice);
+# it crouches (key down) and strikes ahead with its torch (key "attack": a slime falls to one blow)
 rune 1 character
 movement side
 figure human
@@ -17,4 +18,9 @@ rule jump_cut 0.45
 rule max_fall 24
 rule coyote_time 0.1
 rule jump_buffer 0.12
+rule crouch_height 1.25
+rule crawl_speed 2
+rule attack_damage 10
+rule attack_reach 1.4
+rule attack_seconds 0.4
 rule abyss 1.5

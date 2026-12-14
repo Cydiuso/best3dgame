@@ -102,6 +102,7 @@ private:
         uint32_t    inventoryGrants = 0; // changes by the server (wood)
         bool        inventoryDirty = false; // send the inventory message in the next tick
         float       swingCredit = 2;    // blows (tree or enemy) in stock, against striking too fast
+        double      sideSwingReady = 0; // s: side view - the next blow ahead counts from then on
         uint8_t     chops = 0;          // counts the blows, goes out with the snapshot (animation)
         // Combat (see Combat.h)
         Vitality    life;
@@ -500,6 +501,7 @@ private:
     // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleHitMonster(Client& client, int id, double now);
+    void        handleSideSwing(Client& client, double now); // side view: a blow ahead
     void        handleDebugMatch(Client& client, int what, double now);
     void        sendMatch();
     void        sendMonsters();

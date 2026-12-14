@@ -44,7 +44,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 74; // 74: crouching in the side view (kButtonDown, kSideCrouched)
+constexpr uint16_t kProtocolVersion = 75; // 75: a blow ahead in the side view (PlayerAction::Kind::Swing)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -135,6 +135,7 @@ struct ConnectMsg {
 //   UseObject: "use" (E) at the live object index of the map (scene/LiveObjects.h; the logic decides what happens)
 //   Button: a click on a button of the screen rune - target = the number of its name (screenButtonNames), posX = the
 //           number of the button; the rules get the event "Player pressed a button"
+//   Swing: side view - a blow ahead (SideRules::attackDamage); the server hits the enemies within reach
 struct PlayerAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
@@ -142,9 +143,9 @@ struct PlayerAction {
         /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
-        Button = 24
+        Button = 24, Swing = 25
     };
-    static constexpr uint8_t kLastKind = 24;
+    static constexpr uint8_t kLastKind = 25;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;

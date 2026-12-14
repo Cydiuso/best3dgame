@@ -1595,7 +1595,9 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     ownAnimation_.update(player_.state(), frameTime);
     // The blow comes from the game logic (updateChopping), converted to the base pace of the animation (kChopInterval)
     // – so the axe hits in the picture exactly when onChopImpact fires
-    ownAnimation_.chop = swing_ < 0 ? -1.0f : swing_ * kChopInterval / swingDuration_;
+    ownAnimation_.chop = swing_ >= 0                     ? swing_ * kChopInterval / swingDuration_
+                         : sideSwing_ < kSideSwingShown ? sideSwing_ * kChopInterval / kSideSwingShown // (a blow ahead)
+                                                        : -1.0f;
     ownAnimation_.chopConnected = swingConnected_;
     shadowIndices_ = SIZE_MAX;
 
@@ -1827,6 +1829,7 @@ void Game::drawFlatMap(float dt) {
         motion.defeated = p.health <= 0;
         motion.hurt = p.hurt;
         motion.crouched = p.crouched;
+        motion.swing = p.swing;
         motion.update(p.feet, p.onGround, p.velocity.x, p.velocity.y, time);
         const std::optional<Vec3> hand =
             view.figure(p.feet, figureOf(p.figure, p.race), side, motion, time, FlatView::hurtTint(p.hurt),
@@ -1839,6 +1842,7 @@ void Game::drawFlatMap(float dt) {
         else if (flatOwnMotion_.defeated) flatOwnMotion_.defeatedFor += dt;
         flatOwnMotion_.defeated = ownDead();
         flatOwnMotion_.hurt = time_ - hurtAt_ < 60 ? (float)(time_ - hurtAt_) : -1.0f;
+        flatOwnMotion_.swing = sideSwing_ < 60 ? sideSwing_ : -1.0f;
         flatOwnMotion_.crouched = (own.sideFlags & kSideCrouched) != 0;
         flatOwnMotion_.update(ownFeet, own.onGround, own.velForward * facing, own.velY, time);
         const std::optional<Vec3> hand =

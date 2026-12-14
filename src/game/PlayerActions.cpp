@@ -33,6 +33,7 @@ bool PlayerActions::moveItem(int from, int to) { return send({.kind = Kind::Move
 bool PlayerActions::chop(int tree) { return send({.kind = Kind::Chop, .index = (uint16_t)tree}); }
 bool PlayerActions::attack(uint8_t playerId) { return send({.kind = Kind::Attack, .target = playerId}); }
 bool PlayerActions::hitMonster(uint16_t id) { return send({.kind = Kind::HitMonster, .index = id}); }
+bool PlayerActions::swing() { return send({.kind = Kind::Swing}); }
 bool PlayerActions::lieDown(uint16_t structure) { return send({.kind = Kind::LieDown, .index = structure}); }
 bool PlayerActions::useObject(uint16_t object) { return send({.kind = Kind::UseObject, .index = object}); }
 bool PlayerActions::chooseFigure(uint8_t figure) { return send({.kind = Kind::ChooseFigure, .to = figure}); }
