@@ -43,6 +43,7 @@ public:
         float       hurt = -1;         // s since the last hit (-1 = none yet): a map in 2D shows it as for the own figure
         bool        onGround = true;   // stands on something (from the snapshot)
         bool        crouched = false;  // crouches in the side view (from the snapshot)
+        bool        burst = false;     // defeated by falling apart (kSideBurst)
         float       swing = -1;        // s since its last blow began (from the counter of blows), -1 = none
     };
 

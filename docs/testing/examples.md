@@ -43,7 +43,11 @@ x 45-47 stays where it is (the slime at 51 turns at it); after the goal the bot 
 jump kept). Look at the screenshot: tiles, figure in its pose (standing, two steps, in the air), slimes, crates,
 the sky with clouds and hills, below y = 0 the dark depth. Online with two players (`best3dgame_server --world DIR
 --mode 1 --project Pixelsprung`, two clients with `--connect`, one with `--hold d`): the other figure runs with its
-name over it. Editor: `--project Pixelsprung --scene Pixelsprung --script "place block.grass -56 8; place enemy -55
+name over it. A fall into a shaft (its rune GameMode: "Defeat player" with "Falls apart", back after 1.6 s; its Hud
+darkens the picture from 0.5 s after the defeat and fades it in 0.35 s after it came back): on a server `defeat 0 1`
+bursts the figure where it stands, `player 0` says respawn_in_s 2; locally a copy of the project whose spawn line says
+`-54 8` (over the first shaft) falls in at once - save every frame (`--screenshot-from 20`) and raise its `back_after`
+(a hosted server runs in real time, a run that saves every frame only at about 3 frames a second). Editor: `--project Pixelsprung --scene Pixelsprung --script "place block.grass -56 8; place enemy -55
 10.3 Schleimling; place loose.crate -60 4.5; place pickup.spring -50 4.2; save"` (on a map in 2D `place` takes X and the
 height: a block goes into the cell there, others onto the block below; the log lists them at -55/8, -55/10, -60/4,
 -50/4), the screenshot shows the 2D view of the editor with the selection framed; `--new flat` makes a new map in 2D;

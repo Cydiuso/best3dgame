@@ -444,6 +444,10 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     s.pitch = 0;
     s.velRight = 0;
     s.feet.z = r.laneZ;
+    if (s.sideFlags & kSideBurst) { // (fell apart: what is left lies where it burst - the same place for every client)
+        s.velForward = s.velY = 0;
+        return;
+    }
     auto inLane = [&](const BoxCollider& box) {
         return !(box.door && obstacles.throughDoors) && r.laneZ >= box.minZ && r.laneZ <= box.maxZ;
     };

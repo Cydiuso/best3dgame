@@ -364,6 +364,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenDefeat:
         out[0] = f.defeated ? 1 : 0;
         out[1] = f.reviveSeconds;
+        out[2] = f.defeatedFor;
+        out[3] = std::min(f.backFor, 1e6f);
         break;
     case LogicFn::ScreenLines:
         out[0] = (double)f.roster.size();

@@ -751,10 +751,37 @@ def main():
     ], title=title_pages("Pixelsprung", dict(title_color=lime), lambda _: board, "#A8A0D8", 0, 3.0),
        colors=dict(text=cream, accent=lime, field="#110E24", border="#5A4E9A"), button="#3A3270", anchor=5,
          ground="#0E0C1E", dim=0.55, size=(240, 36), gap=8, frame_color=4)
+    # Its HUD: the built-in parts but the death screen (5), and a picture that goes dark after a defeat - the figure
+    # falls apart first (0.5 s), then black until it is back at the start, where the picture fades in again
+    frame("Jedes Bild: das eingebaute HUD ohne Todesbildschirm, und nach einer Niederlage wird es dunkel", 20, 0,
+          10 * COL + 40, 420, 2)
+    last = node("screen.frame", 40, 40)
+    for i, part in enumerate([1, 2, 3, 4, 6, 7, 8, 9, 11]):
+        last = flow(last, node("screen.show_part", 40 + (i + 1) * COL, 40, part=part))
+    dark = flow(last, node("screen.box", 40 + 10 * COL, 40, x=0, y=0, width=4000, height=4000, anchor=5,
+                           color="#05040A", opacity=0))
+    defeat = node("screen.defeat", 40, 200)
+    # (dark = clamp((defeated for - 0.5) / 0.6); fading in = clamp(1 - back for / 0.35); the larger of the two)
+    late = node("math.sub", 40 + COL, 200, b=0.5)
+    data(defeat, "since", late, "a")
+    slow = node("math.div", 40 + 2 * COL, 200, b=0.6)
+    data(late, "result", slow, "a")
+    falls = node("math.clamp", 40 + 3 * COL, 200, **{"from": 0, "to": 1})
+    data(slow, "result", falls, "number")
+    since = node("math.div", 40 + COL, 300, b=0.35)
+    data(defeat, "back", since, "a")
+    left = node("math.sub", 40 + 2 * COL, 300, a=1)
+    data(since, "result", left, "b")
+    rises = node("math.clamp", 40 + 3 * COL, 300, **{"from": 0, "to": 1})
+    data(left, "result", rises, "number")
+    both = node("math.max", 40 + 4 * COL, 250)
+    data(falls, "result", both, "a")
+    data(rises, "result", both, "b")
+    data(both, "result", dark, "opacity")
     write("pixelsprung", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
-          "# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune \"Menu\", which\n"
-          "# this one uses\n"
-          "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
+          "# Written by tools/menu_rules.py. The built-in HUD without its death screen, and the picture darkens after a\n"
+          "# defeat until the figure is back; the menu (Esc) is the rune \"Menu\", which this one uses\n"
+          "rune 2 screen\nuse \"Menu\"\n")
 
     # --- The package "Standard": the look of the engine (dark panel, gold), English with a German language file.
     # "Menu" = what a project gets that draws no menu

@@ -614,6 +614,14 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
     float elapsed = 0;    // s in it: since what began it (defeat, hurt, land)
     bool  byClock = true; // (or since it is shown)
     const float vx = std::abs(motion.speedX), vy = motion.speedY;
+    if (!motion.defeated || !motion.burst) motion.burstSet = false;
+    if (motion.defeated && motion.burst) { // (falls apart: pieces of the cell it had in the air or standing)
+        if (!motion.burstSet) motion.burstAt = feet, motion.burstSet = true;
+        const PictureState* pose = firstOf(cells, {"fall", "air", "stand"});
+        const int cell = pose && !pose->cells.empty() ? std::clamp(pose->cells.front(), 0, frames - 1) : 0;
+        burst(name, frames, cell, motion.burstAt, facing < 0, motion.defeatedFor);
+        return std::nullopt;
+    }
     if (motion.defeated) {
         state = cells.find("defeat");
         if (!state) return std::nullopt; // (a figure without health is not drawn)
@@ -658,6 +666,109 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
                     feet.y + (float)(s->height - hand->y - 2) / kPixelsPerMeter, 0};
     }
     return Vec3{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
+}
+
+bool FlatView::solidPixel(float x, float y) const {
+    const float pp = camera_.pixels;
+    return layer_->solidAt((int)std::floor((screenX(x) - originX_) / pp), (int)std::floor((screenY(y) - originY_) / pp));
+}
+
+void FlatView::burst(const std::string& picture, int frames, int cell, const Vec3& at, bool mirror, float age) const {
+    const ScreenSprites::Sprite* sprite = sprites_.find(picture);
+    if (!layer_ || !sprite || age < 0) return;
+    const ScreenSprites::Sprite& s = *sprite;
+    constexpr float kGravity = 22.0f;  // m/s² (about that of a jump)
+    constexpr float kStep = 1.0f / 60.0f;
+    constexpr float kTumble = 0.08f;   // s per quarter turn of a piece in the air (90 degrees: its pixels stay square)
+    constexpr float kDrip = 0.07f;     // s between two drops of blood a flying piece loses
+    constexpr int   kSpray = 18;       // drops that spray out at once
+    // Blood: dark, not bright - three reds of old blood (art design: rich, not garish)
+    static constexpr uint32_t kBlood[] = {0x5C0A10FF, 0x841218FF, 0xA21C1CFF};
+    const float pp = camera_.pixels;
+    const float until = std::min(age, 3.0f); // (after 3 s everything lies)
+    const int cw = s.width / frames, ch = s.height;
+    // (a number 0..1 per thing and purpose from the place: the same burst on every client)
+    const uint32_t seed = (uint32_t)std::lround(at.x * 8.0f) * 73856093u ^ (uint32_t)std::lround(at.y * 8.0f) * 19349663u;
+    auto random = [&](uint32_t i, uint32_t salt) {
+        uint32_t h = seed ^ (i * 2654435761u) ^ (salt * 40503u);
+        h ^= h >> 15, h *= 2246822519u, h ^= h >> 13, h *= 3266489917u, h ^= h >> 16;
+        return (float)(h & 0xFFFFFF) / (float)0x1000000;
+    };
+    // Something thrown at t0 from p with vx, vy (m/s): where it is now. It bounces off a wall at its side and stops on
+    // the first solid pixel below its bottom (m below p). drip: every kDrip s in the air it calls drip(place, vx, vy, t)
+    struct Flight { Vec3 p; float landed = -1; float vx = 0, vy = 0; };
+    auto fly = [&](Vec3 p, float vx, float vy, float t0, float bottom, const auto& drip) {
+        Flight f{p};
+        float nextDrip = t0 + kDrip;
+        for (float t = t0; t < until; t += kStep) {
+            const float nx = f.p.x + vx * kStep;
+            if (solidPixel(nx, f.p.y)) vx = -vx * 0.35f; // (a wall of the shaft)
+            else f.p.x = nx;
+            vy -= kGravity * kStep;
+            const float ny = f.p.y + vy * kStep;
+            if (vy < 0 && solidPixel(f.p.x, ny - bottom)) { // (lies on the top of that pixel)
+                f.p.y = (std::floor((ny - bottom) * kPixelsPerMeter) + 1.0f) / kPixelsPerMeter + bottom;
+                f.landed = t;
+                break;
+            }
+            f.p.y = ny;
+            if (t >= nextDrip) drip(f.p, vx, vy, t), nextDrip += kDrip;
+        }
+        f.vx = vx, f.vy = vy;
+        return f;
+    };
+    auto noDrip = [](const Vec3&, float, float, float) {};
+    // A drop of blood: a picture pixel in the air (two high when it falls fast), a stain of two where it lies
+    auto drop = [&](Vec3 p, float vx, float vy, float t0, uint32_t shade) {
+        const Flight f = fly(p, vx, vy, t0, 0, noDrip);
+        const float x = std::floor((screenX(f.p.x) - originX_) / pp) * pp + originX_;
+        const float y = std::floor((screenY(f.p.y) - originY_) / pp) * pp + originY_;
+        if (f.landed >= 0) rect(x - (shade % 2 ? pp : 0), y - pp, 2 * pp, pp, kBlood[shade % 3]);
+        else rect(x, y, pp, f.vy < -6.0f ? 2 * pp : pp, kBlood[shade % 3]);
+    };
+    const Vec3 middle{at.x, at.y + (float)ch * 0.5f / kPixelsPerMeter, 0};
+    // --- The burst: a clot of blood for a moment, then the spray ---
+    if (age < 0.12f) {
+        const float r = (age < 0.06f ? 3.0f : 2.0f) * pp, x = screenX(middle.x), y = screenY(middle.y);
+        rect(std::floor((x - originX_) / pp) * pp + originX_ - r, std::floor((y - originY_) / pp) * pp + originY_ - r,
+             2 * r, 2 * r, kBlood[age < 0.06f ? 2 : 1]);
+    }
+    for (uint32_t i = 0; i < kSpray; ++i) {
+        const float angle = 0.35f + 2.45f * random(i, 10); // (radians from the right: up and to both sides)
+        const float speed = 3.0f + 5.0f * random(i, 11);
+        drop(middle, std::cos(angle) * speed, std::sin(angle) * speed, 0, i);
+    }
+    // --- Five pieces of the cell: the head, the two halves of the body, the two legs ---
+    struct Piece { float x, y, w, h; };
+    static constexpr Piece kPieces[] = {{0, 0, 1, 0.35f}, {0, 0.35f, 0.5f, 0.3f}, {0.5f, 0.35f, 0.5f, 0.3f},
+                                        {0, 0.65f, 0.5f, 0.35f}, {0.5f, 0.65f, 0.5f, 0.35f}};
+    const float du = (s.u1 - s.u0) / (float)frames, cellU = s.u0 + du * (float)cell;
+    for (uint32_t i = 0; i < std::size(kPieces); ++i) {
+        const Piece& k = kPieces[i];
+        const int px = (int)std::lround(k.x * (float)cw), py = (int)std::lround(k.y * (float)ch);
+        const int pw = std::max(1, (int)std::lround((k.x + k.w) * (float)cw) - px);
+        const int ph = std::max(1, (int)std::lround((k.y + k.h) * (float)ch) - py);
+        const float side = ((float)px + (float)pw * 0.5f - (float)cw * 0.5f) * (mirror ? -1.0f : 1.0f); // picture px
+        const Vec3 from{at.x + side / kPixelsPerMeter, at.y + ((float)ch - (float)py - (float)ph * 0.5f) / kPixelsPerMeter, 0};
+        const float out = side > 0.5f ? 1.0f : side < -0.5f ? -1.0f : (random(i, 1) < 0.5f ? -1.0f : 1.0f);
+        const float vx = out * (1.0f + 2.2f * random(i, 2)), vy = (i == 0 ? 6.0f : 3.5f) + 3.0f * random(i, 3);
+        // (it loses blood while it flies: drops that fall from where it was)
+        uint32_t drops = 0;
+        const Flight f = fly(from, vx, vy, 0, (float)ph * 0.5f / kPixelsPerMeter,
+                             [&](const Vec3& p, float pvx, float pvy, float t) {
+                                 drop(p, pvx * 0.2f, std::min(pvy, 0.0f) * 0.2f, t, i * 7 + drops++);
+                             });
+        // (tumbles a quarter turn at a time while it flies, then lies as it landed)
+        const float flown = f.landed >= 0 ? f.landed : until;
+        const float angle = (random(i, 4) < 0.5f ? -1.0f : 1.0f) * 1.5707964f * std::floor(flown / kTumble);
+        float u0 = cellU + du * (float)(mirror ? cw - px - pw : px) / (float)cw, u1 = u0 + du * (float)pw / (float)cw;
+        if (mirror) std::swap(u0, u1);
+        const float v0 = s.v0 + (s.v1 - s.v0) * (float)py / (float)ch, v1 = v0 + (s.v1 - s.v0) * (float)ph / (float)ch;
+        const float left = std::floor((screenX(f.p.x) - originX_) / pp - (float)pw * 0.5f + 0.5f) * pp + originX_;
+        const float top = std::floor((screenY(f.p.y) - originY_) / pp - (float)ph * 0.5f + 0.5f) * pp + originY_;
+        layer_->picture(left, top, (float)pw * pp, (float)ph * pp, u0, v0, u1, v1, 0xFFFFFFFF, angle, s.normals,
+                        s.normalDu, s.normalDv, false);
+    }
 }
 
 void FlatView::groundShadow(const Vec3& feet, float width) const {

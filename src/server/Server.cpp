@@ -1147,7 +1147,9 @@ void Server::sendSnapshots(double now) {
                                         .chops = c.chops,
                                         .health = (uint16_t)c.life.health,
                                         .lives = c.life.lives,
-                                        .attacker = c.life.lastAttacker});
+                                        .attacker = c.life.lastAttacker,
+                                        .back = c.life.alive() ? (uint8_t)0
+                                                : (uint8_t)std::clamp(std::lround((c.life.respawnAt - now) * 10.0), 1L, 255L)});
     if (snapshot.players.empty()) return;
 
     for (const Client& c : clients_) {

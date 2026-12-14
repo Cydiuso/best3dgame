@@ -44,7 +44,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 75; // 75: a blow ahead in the side view (PlayerAction::Kind::Swing)
+constexpr uint16_t kProtocolVersion = 76; // 76: SnapshotPlayer::back (when a defeated player comes back)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -202,6 +202,7 @@ struct SnapshotPlayer {
     uint16_t    health = 0;   // health points, 0 = dead
     uint8_t     lives = 0;    // counts the revivals (jump to the camp)
     uint8_t     attacker = kNoAttacker; // ID of the player who hit last
+    uint8_t     back = 0;     // defeated: tenths of a second until it comes back (at most 255), 0 = alive
 };
 
 struct SnapshotMsg {

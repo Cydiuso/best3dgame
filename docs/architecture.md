@@ -588,7 +588,13 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                and a flickering point light). A hit on an enemy (MatchView events Hurt/Died) stops its picture
                FlatView::kHitStop (0.08 s) shaking a pixel, blinks red (also when it is defeated) and shows a spark
                (look "hit.spark", FlatView::hitSpark) on the side of the figure; the own blow holds as long
-               (Game::sideHitStop_) - only pictures stop, the server goes on. Objects of the map give
+               (Game::sideHitStop_) - only pictures stop, the server goes on. A player defeated with "Falls apart"
+               (node "Defeat player", API `defeat ID 1`: PlayerState::sideFlags kSideBurst, sent with the state;
+               sideStep keeps the remains where it burst) is drawn as five pieces of its cell that tumble a quarter
+               turn at a time, a spray of blood and drops the pieces lose, stains where they land (FlatView::burst,
+               from the place and the age only: the same on every client). SnapshotPlayer::back says when a defeated
+               player comes back (node "Bring the player back after", API `backafter`); "Own defeat" of a
+               screen rune gives the seconds since the defeat and since it came back. Objects of the map give
                light too (SceneEntity::glow and glowColor, scene line "glow ID REACH RRGGBB", inspector "Light" and
                "Light color"; a torch of the scene AssetKind::Light gives its glow too - the editor places one with
                kTorchGlow, 0 puts it out; the inspector offers the rows only for what the map draws where it stands): FlatView::level keeps them and

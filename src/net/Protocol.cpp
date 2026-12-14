@@ -10,8 +10,8 @@ static_assert(std::endian::native == std::endian::little, "the protocol writes l
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
-// revivals, attacker
-static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1) <= kMaxPacketSize);
+// revivals, attacker, time until back
+static_assert(5 + 12 + 6 + 1 + kMaxPlayers * (1 + 8 * 4 + 1 + 2 + 1 + 2 + 1 + 1 + 1) <= kMaxPacketSize);
 static_assert(5 + 4 + 3 + kStructureBytesPerMsg + 20 <= kMaxPacketSize); // StructuresMsg: its limit and one more
 static_assert(kMaxStructures * 20 / kStructureBytesPerMsg < 31);         // (the parts are a bit mask at the client)
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
@@ -452,6 +452,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u16(m.players[i].health);
                     w.u8(m.players[i].lives);
                     w.u8(m.players[i].attacker);
+                    w.u8(m.players[i].back);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, PlayerListMsg>) {
@@ -777,6 +778,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             p.health = r.u16();
             p.lives = r.u8();
             p.attacker = r.u8();
+            p.back = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

@@ -790,6 +790,10 @@ private:
     uint8_t             ownLives_ = 0;
     bool                hasCombatState_ = false; // a snapshot with the own figure has arrived already
     float               deadSince_ = 0;          // time_ at death
+    float               backSince_ = -1e6f;      // time_ it last came back after a defeat
+    float               backIn_ = 0, backInAt_ = 0; // s until it comes back (the server says it), time_ it said so
+    bool                ownBurst_ = false;       // defeated by falling apart (kSideBurst: a map in 2D draws pieces)
+    float ownReviveSeconds() const { return ownDead() ? std::max(0.0f, backIn_ - (time_ - backInAt_)) : 0.0f; }
     std::string         killedBy_;
     float               hurtAt_ = -100;          // time_ of the last hit (red border)
     float               hitAt_ = -100;           // time_ of the last own hit (hit marker)

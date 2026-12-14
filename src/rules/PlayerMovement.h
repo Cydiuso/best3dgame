@@ -265,6 +265,8 @@ enum SideFlag : uint8_t {
     kSideRising    = 1 << 1, // rising from a jump: releasing the key cuts the rise
     kSideAirJumped = 1 << 2, // the second jump in the air is used up (kPowerDoubleJump)
     kSideCrouched  = 1 << 3, // crouches: the body is SideRules::crouchHeight high (it stays down under a low ceiling)
+    kSideBurst     = 1 << 4, // defeated by falling apart (node "Defeat player", Burst): a map in 2D draws the figure
+                             // bursting into pieces and blood instead of its state "defeat" (until it comes back)
 };
 
 constexpr float kFigureHeight = 1.8f; // m: a standing figure (collisions in the side view, enemies, pickups)

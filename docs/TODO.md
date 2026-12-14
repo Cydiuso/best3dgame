@@ -277,6 +277,9 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   - things of a map play only their idle by the clock: no state for being touched, opened or taken (a chest, a door,
     a lever), no wind for grass or flags;
   - the built-in figure has no walk (its run shows at any speed) - a picture may bring one;
+  - falling apart ("Defeat player" with "Falls apart", FlatView::burst) is only for players on a map in 2D: enemies
+    cannot burst, a world in 3D shows nothing of it, the blood has fixed colours and the pieces a fixed cut (a
+    picture cannot say its own pieces); the remains do not stay after the figure came back;
   - the editor has no page that shows or edits the states of a picture (they are lines of its file);
   - the screen rune's "Draw figure" shows the first cell of "stand" only.
 - **Crates of a map in 2D are not drawn pixel for pixel:** their picture is fitted into a square of 0.8 m (6.4 picture

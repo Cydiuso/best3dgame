@@ -63,6 +63,7 @@ struct FlatMotion {
     float defeatedFor = 0;    // s since then
     float phase = 0;          // s ahead on its clock in the states that loop by the time: enemies not all in step
     bool  crouched = false;   // a figure crouches: the states "crouch" and "crawl"
+    bool  burst = false;      // defeated by falling apart (kSideBurst): pieces and blood instead of "defeat"
     float swing = -1;         // s since a figure began a blow (-1 = none): the state "attack"
     // Kept by update and FlatView
     bool        onGround = true;
@@ -73,6 +74,8 @@ struct FlatMotion {
     std::string state;           // the state it shows
     float       handTurn = 0;    // degrees its cell turns what the hand holds (line "hand ... turn"; set by figure)
     std::string handHold;        // the state of the held picture in its cell (line "hand ... hold"; set by figure)
+    Vec3        burstAt{};       // where it burst (its feet then; the figure stays there: sideStep)
+    bool        burstSet = false;
     // Every picture: where its feet are, whether it stands, its motion (m/s), the clock (s)
     void update(const Vec3& feet, bool onGround, float speedX, float speedY, float time);
 
@@ -194,6 +197,11 @@ public:
     // the higher it is above the ground - it says where a figure in the air will land. width: of the thing (m). Only
     // after level (it looks the ground up in what was drawn solid)
     void groundShadow(const Vec3& feet, float width) const;
+    // A figure that falls apart (FlatMotion::burst): five pieces of its cell fly up, tumble and fall, blood sprays and
+    // stains the ground where it lands; age: s since. The same for every client: only the place and the age count
+    void burst(const std::string& picture, int frames, int cell, const Vec3& at, bool mirror, float age) const;
+    // (whether the picture pixel at x, y of the map is solid ground - the mask of what is drawn so far)
+    bool solidPixel(float x, float y) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
     // A frame around a box of the plane (editor: selection, volumes, the start), thickness in screen pixels

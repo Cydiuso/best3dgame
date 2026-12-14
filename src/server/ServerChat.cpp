@@ -576,6 +576,28 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.logicCall(LogicFn::SendPlayerToStart, in, nullptr, {});
              return ok();
          }},
+        {"defeat", "PLAYER_ID [BURST]",
+         "A match: defeat the player (like the node); BURST 1 = a figure on a map in 2D falls apart into pieces",
+         [](Server& s, std::string& args, double now) {
+             int player = -1, burst = 0;
+             if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
+             number(args, burst);
+             const double in[2] = {(double)player, (double)burst};
+             s.logicNow_ = now;
+             s.logicCall(LogicFn::DefeatPlayer, in, nullptr, {});
+             return ok();
+         }},
+        {"backafter", "PLAYER_ID SECONDS", "A match: a defeated player comes back after these seconds (like the node)",
+         [](Server& s, std::string& args, double now) {
+             int player = -1;
+             float seconds = 0;
+             if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
+             number(args, seconds);
+             const double in[2] = {(double)player, (double)seconds};
+             s.logicNow_ = now;
+             s.logicCall(LogicFn::PlayerBackAfter, in, nullptr, {});
+             return ok();
+         }},
         {"power", "PLAYER_ID POWER SECONDS",
          "Side view: give a power (1 = double jump; seconds 0 = permanent) or take all with POWER 0",
          [](Server& s, std::string& args, double now) {

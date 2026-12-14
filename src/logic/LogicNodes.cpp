@@ -463,8 +463,16 @@ std::vector<NodeDef> buildCatalog() {
         action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
                {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
                "Takes health from the player (armor does not count); at 0 they are defeated."),
-        action("player.defeat", "Defeat player", "Players", LogicFn::DefeatPlayer, {{"player", "Player", T::Player}}, {},
-               "The player loses all health at once and is defeated (then \"Player was defeated\" runs)."),
+        action("player.defeat", "Defeat player", "Players", LogicFn::DefeatPlayer,
+               {{"player", "Player", T::Player}, {"burst", "Falls apart", T::Bool}}, {},
+               "The player loses all health at once and is defeated (then \"Player was defeated\" runs). Falls apart: on "
+               "a map in 2D the figure bursts into pieces and blood instead of showing its state \"defeat\" - all "
+               "players see it, until it comes back."),
+        action("player.back_after", "Bring the player back after", "Players", LogicFn::PlayerBackAfter,
+               {{"player", "Player", T::Player}, {"seconds", "Seconds", T::Number, 3}}, {},
+               "A defeated player comes back by itself after these seconds - where it starts: the camp of its side, its "
+               "own place or the start - instead of after the usual 10 s. Nothing for a player who is not defeated. "
+               "Hang it at \"Player was defeated\"; \"Own defeat\" of a screen rune counts the seconds."),
         value("player.in_volume", "Player is in the volume", "Players", LogicFn::PlayerInVolume,
               {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}}, {{"result", "Result", T::Bool}},
               "Whether the player stands in a volume of the map with this name right now (e.g. asked by a timer)."),
@@ -1053,10 +1061,12 @@ std::vector<NodeDef> buildCatalog() {
                "from there; anchor 0 = where the game puts it. Size 1 = as in the game. The game then does not draw that "
                "part itself."),
         value("screen.defeat", "Own defeat", "Screen", LogicFn::ScreenDefeat, {},
-              {{"defeated", "Defeated", T::Bool}, {"seconds", "Seconds", T::Number}},
-              "Whether the own figure is defeated, and the seconds until it comes back. {killer} in a text names who "
-              "defeated it. For a death screen of your own: draw it behind a branch on \"Defeated\" and do not show "
-              "part 5 of the built-in HUD."),
+              {{"defeated", "Defeated", T::Bool}, {"seconds", "Seconds", T::Number},
+               {"since", "Defeated for", T::Number}, {"back", "Back for", T::Number}},
+              "Whether the own figure is defeated, the seconds until it comes back, how long it has been defeated (0 "
+              "while it is not) and how long ago it came back (very large: never) - to darken the picture and fade "
+              "it in again. {killer} in a text names who defeated it. For a death screen of your own: draw it behind "
+              "a branch on \"Defeated\" and do not show part 5 of the built-in HUD."),
         value("screen.lines", "Lines of the game", "Screen", LogicFn::ScreenLines, {},
               {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number}},
               "How many players are in the list of the match (computer players too), messages of the game are shown "

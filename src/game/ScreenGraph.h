@@ -150,6 +150,8 @@ public:
         // node "Own defeat")
         bool    defeated = false;
         float   reviveSeconds = 0;
+        float   defeatedFor = 0;  // s since it was defeated (0 while it is not)
+        float   backFor = 1e6f;   // s since it last came back from a defeat (large: never)
         std::string_view killer;
         // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
         float   hour = 12, clouds = 0, wind = 0;

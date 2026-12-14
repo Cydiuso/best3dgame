@@ -2642,7 +2642,8 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             if (p.attacker == kMonsterAttacker) logInfo("Combat: {} was defeated by an enemy", playerName(p.id));
             else logInfo("Combat: {} defeated {}", killer, playerName(p.id));
             if (me)
-                notify(trf("You were defeated by {}.", killer), UiColor::kError);
+                notify(p.attacker == kNoAttacker ? tr("You were defeated.") : trf("You were defeated by {}.", killer),
+                       UiColor::kError);
             else if (p.attacker == ownId())
                 notify(trf("You defeated {}!", playerName(p.id)), UiColor::kAccent);
             else
@@ -2650,6 +2651,10 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
         }
         if (!me) continue;
 
+        backIn_ = (float)p.back * 0.1f;
+        backInAt_ = time_;
+        ownBurst_ = p.health == 0 && (p.state.sideFlags & kSideBurst) != 0;
+        if (hasCombatState_ && p.health > 0 && ownHealth_ <= 0) backSince_ = time_;
         if (hasCombatState_ && p.health < ownHealth_ && p.health > 0) hurtAt_ = time_;
         if (hasCombatState_ && p.health == 0 && ownHealth_ > 0) {
             deadSince_ = time_;

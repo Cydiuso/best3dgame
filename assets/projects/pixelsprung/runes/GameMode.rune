@@ -9,17 +9,18 @@ value 3 "phase" "Lauf"
 flow 1 "out" 2
 flow 2 "out" 3
 
-# --- Fallen off or defeated: back to the start, the power is gone ---
+# --- Fallen into a shaft: the figure falls apart (all see it) - that defeats it ---
 node 4 event.player_fell 40 200
-node 5 player.to_start 300 200
-node 6 player.take_powers 560 200
+node 5 player.defeat 300 200
+value 5 "burst" 1
 data 4 "player" 5 "player"
-data 4 "player" 6 "player"
 flow 4 "out" 5
-flow 5 "out" 6
+# --- Defeated (fallen or by an enemy): the power is gone, back at the start after a moment - the screen rune
+# darkens the picture meanwhile ---
 node 7 event.player_defeated 40 340
-node 8 player.to_start 300 340
-node 9 player.take_powers 560 340
+node 8 player.take_powers 300 340
+node 9 player.back_after 560 340
+value 9 "seconds" 1.6
 data 7 "player" 8 "player"
 data 7 "player" 9 "player"
 flow 7 "out" 8

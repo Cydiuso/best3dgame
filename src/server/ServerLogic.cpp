@@ -670,9 +670,15 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (Client* c = player(in[0]); c && c->life.alive()) {
             if (applyHit(c->life, 100000, kNoAttacker, now)) {
                 c->life.respawnAt = now + kMatchRespawnSeconds;
+                if (in[1] != 0) c->state.sideFlags |= kSideBurst; // (every client sees it: the state goes to all; a
+                                                                  // new life starts from a fresh state without it)
                 fireLogic(LogicEvent::PlayerDefeated, {in[0]});
             }
         }
+        break;
+    case LogicFn::PlayerBackAfter:
+        if (Client* c = player(in[0]); c && !c->life.alive())
+            c->life.respawnAt = now + std::clamp(std::isfinite(in[1]) ? in[1] : 0.0, 0.0, 3600.0);
         break;
     default: logicCallMore(fn, in, out, texts); break; // objects, behavior, abilities, world (ServerRunes.cpp)
     }

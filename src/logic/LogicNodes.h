@@ -200,6 +200,7 @@ enum class LogicFn : uint16_t {
     StartPlace, SetStartPlace, // where players start who have no other place
     Random,
     PlayerInVolume, DefeatPlayer,
+    PlayerBackAfter,  // player, seconds: a defeated player comes back after these seconds
     SetCharacter, SetCamera,
     SendCameraSignal, // player, name, number -> event CameraSignal in the camera graph of that player
     // Graph of a camera rune (game/CameraGraph.cpp):

@@ -1328,8 +1328,9 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .internet = screenInternet_,
             .network = screenNetwork_,
             .defeated = ownDead(),
-            // (as the death screen counts: 5 s after a fight between factions, 10 s otherwise - the server decides)
-            .reviveSeconds = ownDead() ? std::max(0.0f, (worldSettings_.factions ? kRespawnSeconds : kMatchRespawnSeconds) - (time_ - deadSince_)) : 0.0f,
+            .reviveSeconds = ownReviveSeconds(), // (the server says it: the rules may bring a player back sooner)
+            .defeatedFor = ownDead() ? time_ - deadSince_ : 0.0f,
+            .backFor = time_ - backSince_,
             .killer = killedBy_,
             .hour = clock_.hours(),
             .clouds = cloudCover(clock_, skyTime, worldSeed_),
@@ -1841,6 +1842,7 @@ void Game::drawFlatMap(float dt) {
         if (p.health > 0) motion.defeatedFor = 0;
         else if (motion.defeated) motion.defeatedFor += dt;
         motion.defeated = p.health <= 0;
+        motion.burst = p.burst;
         motion.hurt = p.hurt;
         motion.crouched = p.crouched;
         motion.swing = p.swing;
@@ -1856,6 +1858,7 @@ void Game::drawFlatMap(float dt) {
         if (!ownDead()) flatOwnMotion_.defeatedFor = 0;
         else if (flatOwnMotion_.defeated) flatOwnMotion_.defeatedFor += dt;
         flatOwnMotion_.defeated = ownDead();
+        flatOwnMotion_.burst = ownBurst_;
         flatOwnMotion_.hurt = time_ - hurtAt_ < 60 ? (float)(time_ - hurtAt_) : -1.0f;
         flatOwnMotion_.swing = sideSwing_ < 60 ? sideSwing_ : -1.0f;
         flatOwnMotion_.crouched = (own.sideFlags & kSideCrouched) != 0;
@@ -2132,8 +2135,8 @@ void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
     o.rect(0, 0, W, H, 0x24060490);
-    const bool inMatch = !worldSettings_.factions; // (no factions: back at the own place or the start, after longer)
-    const float left = std::max(0.0f, (inMatch ? kMatchRespawnSeconds : kRespawnSeconds) - (time_ - deadSince_));
+    const bool inMatch = !worldSettings_.factions; // (no factions: back at the own place or the start)
+    const float left = ownReviveSeconds();
     float y = H * 0.36f;
     o.textCentered(W * 0.5f, y, tr("You have fallen"), 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
     y += Overlay::lineHeight(3 * s) + 10 * s;
