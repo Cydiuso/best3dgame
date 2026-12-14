@@ -1,8 +1,8 @@
 # best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
-# Jump and run as in old 2D games: running and jumping in the plane z = lane_z, every figure plays a bit differently
+# Jump and run as in old 2D games: running and jumping in the plane z = lane_z, always as the same figure (no choice)
 rune 1 character
 movement side
-figure choice
+figure human
 speed 1
 jump 1
 light 7
