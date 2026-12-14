@@ -261,6 +261,13 @@ enum class LogicFn : uint16_t {
     ScreenColors,             // text, highlight, ground, border: the colors of buttons and settings
     ScreenSetting,            // setting (key), text, x, y, width, height, anchor -> there: a setting of the program
     ScreenSky,                // -> hour, clouds, wind
+    SetPlayerFigure,          // player, place
+    PlayerFigure,             // player -> place
+    ScreenFigures,            // -> open, count, shown, own, vehicles: the figure choice of the own character
+    ScreenFigure,             // place -> exists, in the picture, x, y: a figure to choose
+    ScreenChooseFigure,       // place: choose it (closes the choice)
+    ScreenShowFigure,         // place: show it (the one the keys move from)
+    ScreenDrawFigure,         // place, x, y, size, anchor: its picture in 2D
     ScreenShowPart,           // part: a part of the built-in HUD is drawn in this picture (ScreenGraph::part)
     ScreenDrawPart,           // part, x, y, anchor, size: that part of the built-in HUD, placed by the graph
     ScreenDefeat,             // -> the own figure is defeated, seconds until it comes back

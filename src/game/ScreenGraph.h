@@ -14,6 +14,7 @@
 #include "net/Protocol.h"
 #include "rules/PlayStyle.h"
 
+class Bindings;
 class Overlay;
 class Ui;
 struct ContentPack;
@@ -126,6 +127,8 @@ public:
         uint8_t actionsHeld = 0;
         // What the player presses for each of them, as a hint names it (Bindings::actionLabel); for "{key NAME}"
         std::span<const std::string> actionKeys;
+        // ... and for the commands of the game ("{key jump}", "{key left}": the keys of the settings, Bindings::labelOf)
+        const Bindings* bindings = nullptr;
         // The own figure: how fast it moves (m/s: on the ground plane, and along its heading) and its powers
         float   speed = 0, forward = 0;
         bool    onGround = true;
@@ -155,6 +158,17 @@ public:
             bool        me = false, computer = false;
         };
         std::span<const Line> roster, messages, chat;
+        // The choice of a figure of the own character (nodes "Figure choice", "Figure to choose"; {figure} and
+        // {figure_text} of a text): the figures offered, in order. x, y: where the feet of its model stand in the
+        // picture (units of the interface from the top left; -1 = not in the picture: a map in 2D). picture: the image
+        // "Draw a figure to choose" draws (its own, or the built-in look of a map in 2D; empty in a world in 3D)
+        struct Figure {
+            std::string_view name, description, picture;
+            float            x = -1, y = -1;
+        };
+        std::span<const Figure> figures;
+        bool choosing = false, choosingVehicles = false;
+        int  figureShown = 0, figureOwn = 0; // places from 1 (0 = none)
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
@@ -198,7 +212,7 @@ public:
         Notices = 7,   // the messages of the game at the bottom left
         Chat = 8,      // the chat
         Build = 9,     // the build mode and the list of recipes in the bag
-        Choice = 10,   // the choice of a figure or vehicle at the start
+        Choice = 10,   // (once the choice of a figure; a screen rune draws it now - nodes "Figure choice", ...)
         Aim = 11,      // crosshair with what it aims at, names above figures, damage numbers, the red flash of a hit
         kPartCount = 12,
     };
@@ -248,6 +262,9 @@ public:
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
     std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
+    // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
+    std::optional<int> takeChosenFigure() { return std::exchange(chosenFigure_, std::nullopt); }
+    std::optional<int> takeShownFigure() { return std::exchange(shownFigure_, std::nullopt); }
 
     void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
 
@@ -256,6 +273,8 @@ private:
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)
+    const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
+    std::optional<int>         chosenFigure_, shownFigure_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
     std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
     // The texts as the player reads them: those the project says in the language of the player (ScreenStyle::

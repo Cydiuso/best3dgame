@@ -570,6 +570,16 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::SetPlayerFaction:
         if (Client* c = player(in[0])) setFaction(*c, (int)std::lround(in[1]) - 1);
         break;
+    case LogicFn::SetPlayerFigure:
+        if (Client* c = player(in[0])) {
+            const std::span<const uint8_t> offered = figureChoices(styles_.character(c->character));
+            const long place = std::isfinite(in[1]) ? std::lround(in[1]) : 0;
+            if (place >= 1 && place <= (long)offered.size()) setFigure(*c, offered[(size_t)place - 1]);
+        }
+        break;
+    case LogicFn::PlayerFigure:
+        if (const Client* c = player(in[0])) out[0] = figurePlace(*c);
+        break;
     case LogicFn::PlayerFaction:
         if (const Client* c = player(in[0])) out[0] = project_.hasFactions() ? (double)c->faction + 1 : 0;
         break;

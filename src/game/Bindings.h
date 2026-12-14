@@ -52,6 +52,7 @@ public:
     // What to press for it, to name in a hint: the key – or the button, while the gamepad is what the player uses
     std::string label(Command command) const;
     std::string actionLabel(size_t index) const; // the same for an action of the character played
+    std::string labelOf(std::string_view key) const; // ... of the row with this key ("jump"; "" = no such row)
     // Call once per frame before asking (edges of what the touch controls hold)
     void newFrame();
     // Touch controls (phone): hold a command as if its key was down

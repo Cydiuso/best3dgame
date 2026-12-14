@@ -66,6 +66,8 @@ const char* figureLook(uint8_t figure) {
 }
 } // namespace
 
+std::string flatFigureLook(uint8_t figure) { return std::string("look:") + figureLook(figure); }
+
 std::vector<std::pair<std::string, ImageFile>> flatLooks() {
     // The file holds several pictures: "picture NAME" begins one, "picture NAME like OTHER" begins with the lines of
     // OTHER (its own color lines come after them and win)

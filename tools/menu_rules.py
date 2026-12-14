@@ -298,6 +298,125 @@ PART = ("# best3dgame rune (screen; edit it in the editor: asset browser, tab Ru
         "# it with the node \"Run a rune\" - its variables marked \"in\" are the pins there.\n")
 
 
+def figure_choice():
+    """FigureChoice: while the choice of a figure is open (a character with "figure choice", the templates "Figure"
+    of the project), a title, a card per figure - its number, name and description - with the one shown framed, and
+    the keys at the bottom. In a world in 3D the cards stand below the models of the row in front of the camera, on a
+    map in 2D they stand in a row in the middle with the picture of the figure above them."""
+    gold, light, soft = "#E8BE6A", "#F2EBDD", "#B5AA96"
+    card_w, card_h, gap = 170, 62, 8
+    start = node("screen.frame", 40, 60)
+    figures = node("screen.figures", 40, 260)
+    size = node("screen.size", 40, 420)
+    is_open = node("flow.branch", 40 + COL, 60)
+    data(figures, "open", is_open, "condition")
+    flow(start, is_open)
+    vehicles = node("flow.branch", 40 + 2 * COL, 60)
+    data(figures, "vehicles", vehicles, "condition")
+    flow(is_open, vehicles, "true")
+    title = dict(x=0, y=24, anchor=8, size=1.6, color=gold)
+    of_figure = node("screen.text", 40 + 3 * COL, 140, text="Choose your figure", **title)
+    of_vehicle = node("screen.text", 40 + 3 * COL, -20, text="Choose your vehicle", **title)
+    flow(vehicles, of_vehicle, "true")
+    flow(vehicles, of_figure, "false")
+    # The keys at the bottom, on a strip over the whole width
+    strip = node("screen.box", 40 + 4 * COL, 60, x=0, y=12, width=4000, height=26, anchor=2, color="#14100C", opacity=0.85)
+    flow(of_vehicle, strip)
+    flow(of_figure, strip)
+    keys = node("screen.text", 40 + 5 * COL, 60, x=0, y=16, anchor=2, size=0.85, color=light,
+                text="{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later")
+    flow(strip, keys)
+    # A card per figure: below its model (x, y: where its feet stand), or in a row in the middle
+    each = node("flow.repeat", 40 + 6 * COL, 60)
+    data(figures, "count", each, "count")
+    flow(keys, each)
+    place = (each, "index")
+    who = node("screen.figure", 40 + 6 * COL, 300)
+    data(place[0], place[1], who, "place")
+    middle = node("math.mul", 40 + 6 * COL, 460, b=0.5)
+    data(size, "width", middle, "a")
+    # (in the row: the place minus the middle of the row, times the width of a card)
+    half_count = node("math.mul", 40 + 7 * COL, 620, b=0.5)
+    data(figures, "count", half_count, "a")
+    from_middle = node("math.sub", 40 + 8 * COL, 620, b=0.5)
+    data(place[0], place[1], from_middle, "a")
+    centered = node("math.sub", 40 + 9 * COL, 620)
+    data(from_middle, "result", centered, "a")
+    data(half_count, "result", centered, "b")
+    row_x = node("math.mul", 40 + 10 * COL, 620, b=card_w + gap)
+    data(centered, "result", row_x, "a")
+    model_x = node("math.sub", 40 + 7 * COL, 460)
+    data(who, "x", model_x, "a")
+    data(middle, "result", model_x, "b")
+    x = node("math.select", 40 + 11 * COL, 460)
+    data(who, "seen", x, "condition")
+    data(model_x, "result", x, "if_true")
+    data(row_x, "result", x, "otherwise")
+    model_y = node("math.add", 40 + 7 * COL, 780, b=6)
+    data(who, "y", model_y, "a")
+    row_y = node("math.mul", 40 + 8 * COL, 780, b=0.62)
+    data(size, "height", row_y, "a")
+    y = node("math.select", 40 + 11 * COL, 780)
+    data(who, "seen", y, "condition")
+    data(model_y, "result", y, "if_true")
+    data(row_y, "result", y, "otherwise")
+    # The one shown has a gold frame (a larger box behind its card)
+    shown = node("compare.equal", 40 + 7 * COL, 160)
+    data(place[0], place[1], shown, "a")
+    data(figures, "shown", shown, "b")
+    framed = node("flow.branch", 40 + 7 * COL, 60)
+    data(shown, "result", framed, "condition")
+    flow(each, framed, "loop")
+    border = node("screen.box", 40 + 8 * COL, -60, width=card_w + 4, height=card_h + 4, anchor=8, color=gold, opacity=1)
+    data(x, "result", border, "x")
+    up = node("math.sub", 40 + 8 * COL, -180, b=2)
+    data(y, "result", up, "a")
+    data(up, "result", border, "y")
+    flow(framed, border, "true")
+    card = node("screen.box", 40 + 9 * COL, 60, width=card_w, height=card_h, anchor=8, color="#14100C", opacity=0.92)
+    data(x, "result", card, "x")
+    data(y, "result", card, "y")
+    flow(framed, card, "false")
+    flow(border, card)
+    name_y = node("math.add", 40 + 9 * COL, 300, b=6)
+    data(y, "result", name_y, "a")
+    name = node("screen.text", 40 + 10 * COL, 60, text="{}  {figure}", anchor=8, size=1, color=light)
+    for pin_name in ("number", "number2"):
+        data(place[0], place[1], name, pin_name)
+    data(x, "result", name, "x")
+    data(name_y, "result", name, "y")
+    flow(card, name)
+    text_y = node("math.add", 40 + 10 * COL, 300, b=6 + LINE + 6)
+    data(y, "result", text_y, "a")
+    about = node("screen.text", 40 + 11 * COL, 60, text="{figure_text}", anchor=8, size=0.7, color=soft)
+    data(place[0], place[1], about, "number")
+    data(x, "result", about, "x")
+    data(text_y, "result", about, "y")
+    flow(name, about)
+    # On a map in 2D the picture of the figure stands on its card (its feet 4 units above it; anchor 2 = from below)
+    flat = node("flow.branch", 40 + 12 * COL, 60)
+    data(who, "seen", flat, "condition")
+    flow(about, flat)
+    above = node("math.sub", 40 + 12 * COL, 300, b=-4)
+    data(size, "height", above, "a")
+    feet = node("math.sub", 40 + 13 * COL, 300)
+    data(above, "result", feet, "a")
+    data(y, "result", feet, "b")
+    picture = node("screen.draw_figure", 40 + 13 * COL, 60, size=4, anchor=2)
+    data(place[0], place[1], picture, "place")
+    data(x, "result", picture, "x")
+    data(feet, "result", picture, "y")
+    flow(flat, picture, "false")
+    frame("While the choice of a figure is open: the title and the keys, then a card per figure (number, name, "
+          "description) below its model - on a map in 2D in a row with its picture. The one shown has a gold frame",
+          20, -220, 14 * COL, 1100, 2)
+    write("standard", "FigureChoice", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": a screen rune uses it (line \"use\").\n"
+          "# Draws the choice of a figure (a character with \"figure choice\", the templates \"Figure\" of the project)\n"
+          "# while it is open: the keys choose, jump starts; a project may draw its own instead\n"
+          "rune 2 screen\n")
+
+
 def standard_parts():
     """The building blocks of a menu: runes that are run with values instead of being copied."""
     # --- Entry: a button of the menu. What a click does is said by whoever runs it: the flow at its pin "Clicked"
@@ -323,11 +442,11 @@ def standard_parts():
     # all (what a project without a screen rune gets), "Basics" all but the HUD of a figure (parts 1 to 4)
     about = {1: "health, stamina, quick bar", 2: "map", 3: "resources, action bar", 4: "marks of a match",
              5: "death screen", 6: "list of the players", 7: "messages", 8: "chat", 9: "build mode, recipes",
-             10: "choice of a figure", 11: "crosshair, names, damage numbers"}
+             11: "crosshair, names, damage numbers"}
     for name, parts, words, uses in [
-            ("Basics", range(5, 12), "Shows what the game itself draws apart from the HUD of a figure: the death screen, the "
-             "list of the players,\n# the messages, the chat, the build mode and the recipes, the choice of a figure, "
-             "crosshair and names (parts 5 to 11)", ""),
+            ("Basics", [5, 6, 7, 8, 9, 11], "Shows what the game itself draws apart from the HUD of a figure: the death "
+             "screen, the list of the\n# players, the messages, the chat, the build mode and the recipes, crosshair and "
+             "names (parts 5 to 9 and 11) - and,\n# by the rune \"FigureChoice\", the choice of a figure", "use \"FigureChoice\"\n"),
             ("Hud", range(1, 5), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
              "map, resources, the marks\n# of a match (parts 1 to 4) - and, by the rune \"Basics\", the rest. What a "
              "project without a screen rune gets", "use \"Basics\"\n")]:
@@ -341,6 +460,8 @@ def standard_parts():
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": a screen rune uses it (line \"use\").\n"
               f"# {words}\nrune 2 screen\n" + uses)
+
+    figure_choice()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -656,6 +777,10 @@ def main():
               "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",
               # (titles in capitals, as the race writes them)
               "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG", "JOIN A GAME": "SPIEL BEITRETEN",
+              # (the choice of a figure)
+              "Choose your figure": "Wähle deine Figur", "Choose your vehicle": "Wähle dein Fahrzeug",
+              "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later":
+                  "{key left} / {key right}: wählen   ·   {key jump}: los   ·   {key character}: später wechseln",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}
     write_language(os.path.join(PACKAGES, "standard", "lang", "de.txt"), german, "the package \"Standard\"")
     # Words only one project draws belong to its own language file, not to the package (the project's come first)

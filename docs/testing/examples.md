@@ -62,11 +62,15 @@ the editor's step `glow ID REACH [RRGGBB]` gives an object light.
 Hit and defeat in 2D: on a server, `teleport 0 5 0 7` next to the second slime, then `killall` - a screenshot within
 0.8 s shows it squashed flat (FlatView::enemy, from the health every client gets); a hit makes enemies and figures
 blink red for 0.3 s.
-Figure choice (when entering, C changes it): test runs skip it and take `--figure human|elf|orc|mossling|sprout`
-(or --race; a driving character: `--figure car|kart-human|kart-elf|kart-orc|kart-mossling|kart-sprout`); with `--ui`
-it stays open (`--ui "wait 4; key left"` shows the sprout chosen, `key up` confirms; W/Space confirm too, so `--hold w`
-closes it at once).
-The output names "Figure chosen: ...", the server "... now plays as ...".
+Figure choice (when entering, C changes it): the figures are templates "Figure" of the project (name, description,
+look, a picture for 2D; no values of their own - every figure plays with the values of the character), the screen rune
+draws the choice (the rune "FigureChoice" of the package "Standard", which "Basics" uses: cards below the models, on a
+map in 2D in a row with the pictures). Test runs skip it and take `--figure NAME` - the name of a template ("Elfe") or a
+look (`human|elf|orc|mossling|sprout`, a driving character `car|kart-human|...|kart-sprout`; or --race); with `--ui` it
+stays open (`--ui "wait 60; key right"` shows the second one, `key space` confirms; W/Space confirm too, so `--hold w`
+closes it at once). The output names "Figure chosen: NAME (DESCRIPTION)", the server "... now plays as NAME"; the
+server API `figure ID [NUMBER]` names or sets it (1 = the first one the character offers), the match node "Set the
+figure of a player" sets it too.
 Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE` (or a character rune
 with `movement side` and a camera rune with `view side`).

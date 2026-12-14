@@ -1092,7 +1092,7 @@ void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
     }
     const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
     const Rune* rune = standard.findRune(kStandardHud.substr(kStandardHud.find('/') + 1));
-    if (rune) screenGraph_.load(standard.screenStyle(*rune));
+    if (rune) screenGraph_.load(standard.screenStyle(*rune), sprites); // (the pictures of figures to choose)
     else screenGraph_.clear();
 }
 
@@ -1313,6 +1313,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .actions = ownCharacter().actions,
             .actionsHeld = ownActionsHeld(),
             .actionKeys = actionKeys,
+            .bindings = &bindings_,
             .speed = player_.state().horizontalSpeed(),
             .forward = player_.state().velForward,
             .onGround = player_.state().onGround,
@@ -1657,36 +1658,47 @@ void Game::addTestTorches() {
 // ---------------------------------------------------------------------------
 // HUD in the game
 // ---------------------------------------------------------------------------
-// Figure choice: heading, name and strength under every figure (or vehicle), the chosen one highlighted; the keys at
-// the bottom
-void Game::drawCharacterChoice(float s, const Camera& camera) {
-    Overlay& o = overlay_;
+// The figure choice for the screen rune, which draws it (nodes "Figure choice", "Figure to choose"): the figures the
+// character offers, and in a world in 3D where the feet of each model of the row stand in the picture
+void Game::fillChoiceFrame(ScreenGraph::Frame& frame, const Camera& camera) {
+    const std::span<const uint8_t> figures = choiceFigures();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
-    const std::span<const uint8_t> figures = choiceFigures();
-    const bool vehicles = choosingVehicle();
-    o.textCentered(W * 0.5f, 24 * s, vehicles ? tr("Choose your vehicle") : tr("Choose your figure"), UiColor::kAccent,
-                   1.6f * s, true, FontStyle::Title);
-    for (int i = 0; i < (int)figures.size(); ++i) {
-        float sx, sy;
-        if (!project(viewProj, choiceSpot(i) - Vec3{0, 0.25f, 0}, W, H, sx, sy)) continue;
-        const bool chosen = i == choice_;
-        const FigureDef& who = figureDef(figures[(size_t)i]);
-        const std::string name = who.name, strength = who.description; // (data of the project)
-        // Width at most such that all cards fit next to each other
-        const float w = std::min(150 * s, W / ((float)figures.size() + 0.8f)), h = 64 * s;
-        const float x = std::round(sx - w * 0.5f), y = std::round(sy + 6 * s);
-        o.rect(x, y, w, h, chosen ? 0x2A1E10F0 : 0x14100CC8);
-        o.outline(x, y, w, h, std::max(1.0f, (chosen ? 2.0f : 1.0f) * s), chosen ? UiColor::kAccent : UiColor::kPanelBorder);
-        o.textCentered(sx, y + 5 * s, fitText(std::format("{}  {}", i + 1, name), w - 8 * s, s),
-                       chosen ? UiColor::kAccent : UiColor::kText, s, true, FontStyle::Bold);
-        o.textCentered(sx, y + 5 * s + Overlay::lineHeight(s), fitText(strength, w - 8 * s, 0.75f * s), UiColor::kTextDim, 0.75f * s);
+    const bool flat = flatMap();
+    screenFigures_.clear();
+    screenFigurePictures_.clear();
+    for (uint8_t pick : figures) { // (first all pictures: the figures look at their strings)
+        const FigureDef& def = figureDef(pick);
+        screenFigurePictures_.push_back(!flat ? std::string() : def.picture.empty() ? flatFigureLook(def.look) : def.picture);
     }
-    const std::string keys = trf("{} / {}: choose   ·   {}: go   ·   {}: change later", bindings_.label(Command::Left), bindings_.label(Command::Right),
-                                 bindings_.label(Command::Jump), bindings_.label(Command::Character));
-    const float kw = Overlay::textWidth(keys, 0.85f * s) + 24 * s, kh = Overlay::lineHeight(0.85f * s) + 10 * s;
-    o.rect((W - kw) * 0.5f, H - 18 * s - kh, kw, kh, 0x14100CD8);
-    o.textCentered(W * 0.5f, H - 18 * s - kh + 5 * s, keys, UiColor::kText, 0.85f * s);
+    for (size_t i = 0; i < figures.size(); ++i) {
+        const FigureDef& def = figureDef(figures[i]);
+        ScreenGraph::Frame::Figure who{.name = def.name, .description = def.description, .picture = screenFigurePictures_[i]};
+        float sx, sy;
+        if (choosing_ && !flat && project(viewProj, choiceSpot((int)i) - Vec3{0, 0.25f, 0}, W, H, sx, sy))
+            who.x = sx / frame.scale, who.y = sy / frame.scale;
+        screenFigures_.push_back(who);
+    }
+    frame.figures = screenFigures_;
+    frame.choosing = choosing_;
+    frame.choosingVehicles = choosingVehicle();
+    frame.figureShown = figures.empty() ? 0 : choice_ + 1;
+    const auto own = std::ranges::find(figures, player_.state().pick);
+    frame.figureOwn = own == figures.end() ? 0 : (int)(own - figures.begin()) + 1;
+}
+
+// What the screen rune asked of the choice: show a figure (the mouse over its card), choose one (a click)
+void Game::applyChoiceWishes(ScreenGraph& graph) {
+    const int count = (int)choiceFigures().size();
+    if (const std::optional<int> shown = graph.takeShownFigure(); shown && choosing_ && *shown <= count && *shown - 1 != choice_) {
+        choice_ = *shown - 1;
+        choiceSince_ = time_;
+    }
+    if (const std::optional<int> chosen = graph.takeChosenFigure(); chosen && *chosen <= count) {
+        choice_ = *chosen - 1;
+        choosing_ = false;
+        choicePending_ = true;
+    }
 }
 
 // HUD of the side view: only what a jump-and-run needs – the power you currently have, and the goal
@@ -1873,9 +1885,9 @@ void Game::drawHud(const Camera& camera) {
     // built-in HUD it shows. Also while the mouse is free (the menu lies on top of it; a game in 2D is nothing but
     // this picture): only the pointer and its clicks belong to the game alone
     if (screenGraph_.active()) {
-        // (behind the bag and the choice of a figure it is not seen - it runs all the same, into nothing: the parts
-        // it shows must be known in every picture)
-        const bool seen = !character_.isOpen() && character_.blend() < 0.5f && !choosing_;
+        // (behind the bag it is not seen - it runs all the same, into nothing: the parts it shows must be known in
+        // every picture. The choice of a figure is the rune's to draw: nodes "Figure choice", "Figure to choose")
+        const bool seen = !character_.isOpen() && character_.blend() < 0.5f;
         // The mouse pointer for the buttons of the HUD (only while it is one: pointer mode, the game active)
         const Input& input = window_.input();
         const bool pointer = seen && input.isPointer() && input.isMouseCaptured();
@@ -1886,6 +1898,7 @@ void Game::drawHud(const Camera& camera) {
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
+        fillChoiceFrame(frame, camera);
         if (seen) {
             screenGraph_.draw(frame, o);
         } else {
@@ -1895,6 +1908,7 @@ void Game::drawHud(const Camera& camera) {
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)
+        applyChoiceWishes(screenGraph_);
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
@@ -1904,8 +1918,7 @@ void Game::drawHud(const Camera& camera) {
     }
     if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
-    if (choosing_ && screenGraph_.part(Part::Choice)) drawCharacterChoice(uiScale(), camera); // like a menu: scale of the menus
-    else if (choosing_ || !screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
+    if (choosing_ || !screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
     else if (sideView()) drawSideHud(s);
     else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
     if (screenGraph_.part(Part::Map) && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);

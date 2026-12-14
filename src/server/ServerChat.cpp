@@ -440,6 +440,23 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  return fail(std::format("The project has {} factions.", factionCount()));
              return ok(std::format("\"faction\":{}", jsonString(factionDef(s.clients_[(size_t)player].faction).name)));
          }},
+        {"figure", "PLAYER_ID [NUMBER]", "The figure a player plays with: one of those its character offers (1 = the "
+                                          "first figure template it offers); without NUMBER: which one and how many",
+         [](Server& s, std::string& args, double) {
+             int player = -1, place = 0;
+             if (!number(args, player)) return fail("Specify PLAYER_ID.");
+             if (player < 0 || (size_t)player >= s.clients_.size() || !s.clients_[(size_t)player].active)
+                 return fail("No such player.");
+             Server::Client& c = s.clients_[(size_t)player];
+             const std::span<const uint8_t> offered = figureChoices(s.styles_.character(c.character));
+             if (number(args, place)) {
+                 if (place < 1 || place > (int)offered.size() || !s.setFigure(c, offered[(size_t)place - 1]))
+                     return fail(std::format("The character of this player offers {} figures.", offered.size()));
+             }
+             const int now = s.figurePlace(c);
+             return ok(std::format("\"figure\":{},\"name\":{},\"offered\":{}", now,
+                                   jsonString(now > 0 ? figureDef(c.state.pick).name : std::string()), offered.size()));
+         }},
         {"give", "PLAYER_ID|-1 ITEM_ID COUNT",
          "Give items (IDs see items; resources without a limit, otherwise as much as fits into the bag)",
          [](Server& s, std::string& args, double) {

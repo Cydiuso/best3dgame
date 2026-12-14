@@ -408,6 +408,15 @@ std::vector<NodeDef> buildCatalog() {
                {{"player", "Player", T::Player}, {"faction", "Faction", T::Number}}, {},
                "Makes the player a member of this faction of the project (1 = its first faction template) and puts it "
                "at its camp. Nothing happens if the project has no such faction."),
+        action("player.set_figure", "Set the figure of a player", "Players", LogicFn::SetPlayerFigure,
+               {{"player", "Player", T::Player}, {"place", "Place", T::Number, 1}}, {},
+               "The player plays with this figure of those its character offers (a character with \"figure choice\": "
+               "the templates \"Figure\" of the project in their order, 1 = the first). Nothing happens if there is "
+               "no such figure."),
+        value("player.figure", "Figure of the player", "Players", LogicFn::PlayerFigure,
+              {{"player", "Player", T::Player}}, {{"place", "Place", T::Number}},
+              "Which of the figures its character offers the player plays with (1 = the first; 0 = none chosen or "
+              "its character offers no choice)."),
         value("player.faction", "Faction of the player", "Players", LogicFn::PlayerFaction,
               {{"player", "Player", T::Player}}, {{"faction", "Faction", T::Number}},
               "1 = the first faction template of the project; 0 = the project has no factions"),
@@ -1026,7 +1035,8 @@ std::vector<NodeDef> buildCatalog() {
                "power and goal), 5 = the death screen, 6 = the list of the players, 7 = the messages, 8 = the chat, "
                "9 = the build mode and the recipes, 10 = the choice of a figure, 11 = crosshair, names and damage "
                "numbers. The runes \"Hud\" and \"Basics\" of the package \"Standard\" show them all, or 5 to 11 - "
-               "a screen that draws a part itself leaves that one out."),
+               "a screen that draws a part itself leaves that one out. (10 shows nothing any more: the choice of a "
+               "figure is drawn by a screen rune - nodes \"Figure choice\", \"Figure to choose\".)"),
         action("screen.draw_part", "Draw a part of the built-in HUD", "Screen", LogicFn::ScreenDrawPart,
                {{"part", "Part", T::Number, 2}, {"x", "x", T::Number, 14}, {"y", "y", T::Number, 14},
                 {"anchor", "Anchor", T::Number, 0}, {"size", "Size", T::Number, 1}},
@@ -1056,6 +1066,35 @@ std::vector<NodeDef> buildCatalog() {
               {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},
               "The time of day as hours (0..24; {m:ss} of hour x 60 writes it as a clock) and how cloudy and windy it "
               "is (0..1)."),
+        value("screen.figures", "Figure choice", "Screen", LogicFn::ScreenFigures, {},
+              {{"open", "Open", T::Bool}, {"count", "Count", T::Number}, {"shown", "Shown", T::Number},
+               {"own", "Own", T::Number}, {"vehicles", "Vehicles", T::Bool}},
+              "The choice of a figure of the own character (\"figure choice\": the templates \"Figure\" of the project): "
+              "whether it is open now (at the start, and while the player changes the figure), how many figures there "
+              "are to choose, which one is shown (from 1: the arrow keys move it, 1 to 9 pick one, jump chooses it) and "
+              "which one the player plays with (0 = none yet); \"Vehicles\": the character drives. Draw the choice "
+              "while it is open: the names with {figure} and {figure_text} in a text (the number is the place)."),
+        value("screen.figure", "Figure to choose", "Screen", LogicFn::ScreenFigure, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"seen", "In the picture", T::Bool}, {"x", "x", T::Number},
+               {"y", "y", T::Number}},
+              "A figure of the choice (place from 1). While the choice is open in a world in 3D the figures stand in a "
+              "row in front of the camera: x and y say where the feet of this one are in the picture (units of the "
+              "interface from the top left, for anchor 7), so a card can stand below it. On a map in 2D they are not in "
+              "the picture - \"Draw a figure to choose\" draws its picture."),
+        action("screen.choose_figure", "Choose a figure", "Screen", LogicFn::ScreenChooseFigure,
+               {{"place", "Place", T::Number, 1}}, {},
+               "The player plays with the figure at this place of the choice (e.g. a click on its card); closes the "
+               "choice. The server checks that the character offers it."),
+        action("screen.show_figure", "Show a figure", "Screen", LogicFn::ScreenShowFigure,
+               {{"place", "Place", T::Number, 1}}, {},
+               "Shows the figure at this place of the choice (e.g. the mouse over its card): the one jump chooses."),
+        action("screen.draw_figure", "Draw a figure to choose", "Screen", LogicFn::ScreenDrawFigure,
+               {{"place", "Place", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number},
+                {"size", "Size", T::Number, 4}, {"anchor", "Anchor", T::Number, 5}},
+               {},
+               "Draws the picture of a figure of the choice as it stands (its own picture in 2D or the built-in one of "
+               "its look; size: screen pixels per pixel of the picture, times the scale of the interface). Only on a "
+               "map in 2D - in a world in 3D the figures stand in the world. Anchor like the number pad."),
     };
 }
 

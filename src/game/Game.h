@@ -609,7 +609,8 @@ private:
     Vec3                   choiceSpot(int index) const; // foot point of figure index in the row
     Camera                 choiceCamera() const;
     void                   appendChoiceModels();
-    void                   drawCharacterChoice(float s, const Camera& camera);
+    void                   fillChoiceFrame(ScreenGraph::Frame& frame, const Camera& camera);
+    void                   applyChoiceWishes(ScreenGraph& graph);
     float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
     bool                   wasSideView_ = false; // the own character played jump and run in the last frame
@@ -680,6 +681,8 @@ private:
     std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_;
     // The lists a screen rune can draw itself (ScreenGraph::Frame players, messages, chat), filled per picture
     std::vector<ScreenGraph::Frame::Line> screenPlayers_, screenMessages_, screenChat_;
+    std::vector<ScreenGraph::Frame::Figure> screenFigures_; // the figure choice (pictures: screenFigurePictures_)
+    std::vector<std::string>              screenFigurePictures_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs
     // the time in the local game (like the server online)

@@ -1,0 +1,155 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": a screen rune uses it (line "use").
+# Draws the choice of a figure (a character with "figure choice", the templates "Figure" of the project)
+# while it is open: the keys choose, jump starts; a project may draw its own instead
+rune 2 screen
+comment 1 20 -220 3780 1100 2 "While the choice of a figure is open: the title and the keys, then a card per figure (number, name, description) below its model - on a map in 2D in a row with its picture. The one shown has a gold frame"
+node 1 screen.frame 40 60
+node 2 screen.figures 40 260
+node 3 screen.size 40 420
+node 4 flow.branch 310 60
+data 2 "open" 4 "condition"
+flow 1 "out" 4
+node 5 flow.branch 580 60
+data 2 "vehicles" 5 "condition"
+flow 4 "true" 5
+node 6 screen.text 850 140
+value 6 "text" "Choose your figure"
+value 6 "x" 0
+value 6 "y" 24
+value 6 "anchor" 8
+value 6 "size" 1.6
+value 6 "color" "#E8BE6A"
+node 7 screen.text 850 -20
+value 7 "text" "Choose your vehicle"
+value 7 "x" 0
+value 7 "y" 24
+value 7 "anchor" 8
+value 7 "size" 1.6
+value 7 "color" "#E8BE6A"
+flow 5 "true" 7
+flow 5 "false" 6
+node 8 screen.box 1120 60
+value 8 "x" 0
+value 8 "y" 12
+value 8 "width" 4000
+value 8 "height" 26
+value 8 "anchor" 2
+value 8 "color" "#14100C"
+value 8 "opacity" 0.85
+flow 7 "out" 8
+flow 6 "out" 8
+node 9 screen.text 1390 60
+value 9 "x" 0
+value 9 "y" 16
+value 9 "anchor" 2
+value 9 "size" 0.85
+value 9 "color" "#F2EBDD"
+value 9 "text" "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later"
+flow 8 "out" 9
+node 10 flow.repeat 1660 60
+data 2 "count" 10 "count"
+flow 9 "out" 10
+node 11 screen.figure 1660 300
+data 10 "index" 11 "place"
+node 12 math.mul 1660 460
+value 12 "b" 0.5
+data 3 "width" 12 "a"
+node 13 math.mul 1930 620
+value 13 "b" 0.5
+data 2 "count" 13 "a"
+node 14 math.sub 2200 620
+value 14 "b" 0.5
+data 10 "index" 14 "a"
+node 15 math.sub 2470 620
+data 14 "result" 15 "a"
+data 13 "result" 15 "b"
+node 16 math.mul 2740 620
+value 16 "b" 178
+data 15 "result" 16 "a"
+node 17 math.sub 1930 460
+data 11 "x" 17 "a"
+data 12 "result" 17 "b"
+node 18 math.select 3010 460
+data 11 "seen" 18 "condition"
+data 17 "result" 18 "if_true"
+data 16 "result" 18 "otherwise"
+node 19 math.add 1930 780
+value 19 "b" 6
+data 11 "y" 19 "a"
+node 20 math.mul 2200 780
+value 20 "b" 0.62
+data 3 "height" 20 "a"
+node 21 math.select 3010 780
+data 11 "seen" 21 "condition"
+data 19 "result" 21 "if_true"
+data 20 "result" 21 "otherwise"
+node 22 compare.equal 1930 160
+data 10 "index" 22 "a"
+data 2 "shown" 22 "b"
+node 23 flow.branch 1930 60
+data 22 "result" 23 "condition"
+flow 10 "loop" 23
+node 24 screen.box 2200 -60
+value 24 "width" 174
+value 24 "height" 66
+value 24 "anchor" 8
+value 24 "color" "#E8BE6A"
+value 24 "opacity" 1
+data 18 "result" 24 "x"
+node 25 math.sub 2200 -180
+value 25 "b" 2
+data 21 "result" 25 "a"
+data 25 "result" 24 "y"
+flow 23 "true" 24
+node 26 screen.box 2470 60
+value 26 "width" 170
+value 26 "height" 62
+value 26 "anchor" 8
+value 26 "color" "#14100C"
+value 26 "opacity" 0.92
+data 18 "result" 26 "x"
+data 21 "result" 26 "y"
+flow 23 "false" 26
+flow 24 "out" 26
+node 27 math.add 2470 300
+value 27 "b" 6
+data 21 "result" 27 "a"
+node 28 screen.text 2740 60
+value 28 "text" "{}  {figure}"
+value 28 "anchor" 8
+value 28 "size" 1
+value 28 "color" "#F2EBDD"
+data 10 "index" 28 "number"
+data 10 "index" 28 "number2"
+data 18 "result" 28 "x"
+data 27 "result" 28 "y"
+flow 26 "out" 28
+node 29 math.add 2740 300
+value 29 "b" 28
+data 21 "result" 29 "a"
+node 30 screen.text 3010 60
+value 30 "text" "{figure_text}"
+value 30 "anchor" 8
+value 30 "size" 0.7
+value 30 "color" "#B5AA96"
+data 10 "index" 30 "number"
+data 18 "result" 30 "x"
+data 29 "result" 30 "y"
+flow 28 "out" 30
+node 31 flow.branch 3280 60
+data 11 "seen" 31 "condition"
+flow 30 "out" 31
+node 32 math.sub 3280 300
+value 32 "b" -4
+data 3 "height" 32 "a"
+node 33 math.sub 3550 300
+data 32 "result" 33 "a"
+data 21 "result" 33 "b"
+node 34 screen.draw_figure 3550 60
+value 34 "size" 4
+value 34 "anchor" 2
+data 10 "index" 34 "place"
+data 18 "result" 34 "x"
+data 33 "result" 34 "y"
+flow 31 "false" 34

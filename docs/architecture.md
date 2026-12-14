@@ -466,12 +466,15 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                jump and run) – keys A/D or arrows and Space/W (Player::setStyle), camera from the side with look-ahead
                and calm height (Game::sideCamera, values of the camera rune), own figure in the picture, HUD only
                health/power/goal (drawSideHud).
-               Figures: sideCharacter (factors on speed, jump height, fall gravity, control), 0..3 like the races,
+               Figures: templates "Figure" of the project (FigureDef: name, description, look, picture in 2D;
+               FigureCatalog per thread, useFigures - no values of their own), looks 0..3 like the races,
                4 = sprout (models/SproutModel: cel shading in FrameData::toonObjects, built anew per frame in the pose
-               from PlayerAnimation – sproutPoseFrom, joints at shoulder/elbow/hip/knee). Chosen in
-               Game::updateCharacterChoice (figure choice at the start if the character says "figure choice", C), action
-               ChooseFigure -> PlayerState::figure
-               (goes with the snapshot; Player::setFigure predicts it until confirmed); the race stays untouched),
+               from PlayerAnimation – sproutPoseFrom, joints at shoulder/elbow/hip/knee), car and karts. Chosen in
+               Game::updateCharacterChoice (figure choice at the start if the character says "figure choice", C; the
+               keys move the one shown, the screen rune draws the choice - Game::fillChoiceFrame, nodes "Figure
+               choice", "Figure to choose", the rune "FigureChoice" of the package "Standard"), action ChooseFigure
+               (the place of the template) -> PlayerState::pick and ::figure (its look; both go with the snapshot;
+               Player::setFigure predicts them until confirmed; Server::setFigure, API "figure"); the race stays),
                Structure (structures: StructureDef, StructureView, the grid, their collision, structureSpotProblem,
                structureInFront, restingState – see src/logic),
                Match (building blocks of a match, rules/Match.h; the example: docs/CONCEPT.md – the flow itself (phases, rounds,
@@ -688,7 +691,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                changes). What the game itself draws into the picture are parts a rune asks for per picture
                ("Show a part of the built-in HUD": ScreenGraph::Part – vitals and quick bar, map, resources and
                actions, marks of the match, and also the death screen, the list of the players, the messages,
-               the chat, build mode and recipes, the choice of a figure, crosshair with names and damage
+               the chat, build mode and recipes, crosshair with names and damage
                numbers; Game::drawHud draws nothing it was not asked for - there is no switch "built-in HUD":
                the runes "Hud" and "Basics" of the package "Standard" show all parts or all but the HUD of a
                figure, a rune uses one of them or shows single parts; Game::loadScreen gives a project without

@@ -68,6 +68,8 @@ enum class FlatCast : uint8_t {
 
 // The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
 std::vector<std::pair<std::string, ImageFile>> flatLooks();
+// The built-in picture of a figure look (rules/SideScroller.h) among them: "look:figure.elf"
+std::string flatFigureLook(uint8_t figure);
 // Pixels of the screen per pixel of a picture: the camera's value, or (0) as many as show about 22 m of height
 float flatPixels(float cameraPixels, float viewHeight);
 

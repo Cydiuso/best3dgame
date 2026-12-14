@@ -325,6 +325,21 @@ bool Server::setFaction(Client& c, int index) {
     return true;
 }
 
+bool Server::setFigure(Client& c, uint8_t pick) {
+    const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character));
+    if (std::ranges::find(offered, pick) == offered.end()) return false;
+    if (c.state.pick != pick) serverLog("{} now plays as {}", c.name, figureDef(pick).name);
+    c.state.pick = pick;
+    c.state.figure = figureDef(pick).look;
+    return true;
+}
+
+int Server::figurePlace(const Client& c) const {
+    const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character));
+    const auto at = std::ranges::find(offered, c.state.pick);
+    return at == offered.end() ? 0 : (int)(at - offered.begin()) + 1;
+}
+
 Faction Server::smallestFaction() const {
     int counts[kMaxFactions] = {};
     for (const Client& c : clients_)
@@ -408,7 +423,7 @@ void Server::buildContent() {
         for (const std::string& backdrop : scene_->backdrops) add(backdrop);
         for (const SceneEntity& e : scene_->entities) add(e.picture);
         for (const AssetTemplate& t : project_.templates)
-            if (t.base == "enemy") add(t.text("picture"));
+            if (t.base == "enemy" || t.base == "figure") add(t.text("picture")); // (in 2D)
         for (const CharacterStyle& c : styles_.characters) add(c.picture);
         // (and the normal maps of those that have one: the client lights the pictures with them)
         for (size_t i = drawnByScreen, n = imageNames.size(); i < n; ++i)
@@ -531,11 +546,7 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
         if (a.kind == PlayerAction::Kind::ChooseFigure) {
             // Only one the character offers (rules/PlayStyle.h figureChoices: a figure of the project, a vehicle when
             // it drives); place and look go to everyone with the state (snapshot), the race stays
-            const std::span<const uint8_t> offered = figureChoices(styles_.character(client.character));
-            if (std::ranges::find(offered, a.to) != offered.end()) {
-                if (client.state.pick != a.to) serverLog("{} now plays as {}", client.name, figureDef(a.to).name);
-                client.state.pick = a.to;
-                client.state.figure = figureDef(a.to).look;
+            if (setFigure(client, a.to)) {
                 client.chosen = true; // (the same figure again counts too: it is confirmed)
                 fireLogic(LogicEvent::FigureChosen, {(double)(&client - clients_.data())});
             }

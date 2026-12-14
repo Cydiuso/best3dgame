@@ -8,6 +8,7 @@
 #include <iterator>
 
 #include "core/Log.h"
+#include "game/Bindings.h"
 #include "core/Text.h"
 #include "logic/Project.h"
 #include "net/Content.h"
@@ -56,7 +57,8 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 
 // The text of "Draw text" with its placeholders filled in: "{}" and "{m:ss}" take the numbers in order (the first,
 // then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
-// or line stands there; "{key NAME}" the key of the action NAME of the own character
+// or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose; "{key NAME}" the
+// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}")
 std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f) {
     std::string out;
     int used = 0;
@@ -82,11 +84,18 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
         } else if (what == "player" || what == "message" || what == "chat") {
             const double place = numbers[std::min(used++, 1)];
             out += lineAt(what == "player" ? f.roster : what == "message" ? f.messages : f.chat, place);
+        } else if (what == "figure" || what == "figure_text") {
+            const double place = numbers[std::min(used++, 1)];
+            if (std::isfinite(place) && place >= 1 && place < (double)f.figures.size() + 1) {
+                const ScreenGraph::Frame::Figure& who = f.figures[(size_t)place - 1];
+                out += what == "figure" ? who.name : who.description;
+            }
         } else if (what.starts_with("key ")) {
-            std::string key = "-";
+            std::string key;
             for (size_t a = 0; a < f.actions.size() && a < f.actionKeys.size(); ++a)
                 if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
-            out += key;
+            if (key.empty() && f.bindings) key = f.bindings->labelOf(what.substr(4));
+            out += key.empty() ? "-" : key;
         } else if (what == "world") {
             out += f.world;
         } else if (what == "port") {
@@ -117,6 +126,8 @@ void ScreenGraph::clear() {
     buttonOfText_.clear();
     imageOfText_.clear();
     disc_ = {};
+    sprites_ = nullptr;
+    chosenFigure_ = shownFigure_ = std::nullopt;
     presses_.clear();
     commands_.clear();
     settingSteps_.clear();
@@ -151,6 +162,7 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     }
     // Which text names which image file
     if (sprites) disc_ = sprites->disc();
+    sprites_ = sprites;
     for (const std::string& text : program.texts) {
         const ScreenSprites::Sprite* sprite = sprites ? sprites->find(text) : nullptr;
         imageOfText_.push_back(sprite ? *sprite : ScreenSprites::Sprite{});
@@ -358,6 +370,43 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = p && p->me ? 1 : 0;
         out[2] = p && p->computer ? 1 : 0;
         out[3] = p ? p->color % kPlayerColorCount + 1 : 0;
+        break;
+    }
+    case LogicFn::ScreenFigures:
+        out[0] = f.choosing ? 1 : 0;
+        out[1] = (double)f.figures.size();
+        out[2] = f.figureShown;
+        out[3] = f.figureOwn;
+        out[4] = f.choosingVehicles ? 1 : 0;
+        break;
+    case LogicFn::ScreenFigure: {
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1;
+        const Frame::Figure* who = there ? &f.figures[(size_t)in[0] - 1] : nullptr;
+        out[0] = who ? 1 : 0;
+        out[1] = who && who->x >= 0 ? 1 : 0;
+        out[2] = who ? who->x : -1;
+        out[3] = who ? who->y : -1;
+        break;
+    }
+    case LogicFn::ScreenChooseFigure:
+    case LogicFn::ScreenShowFigure:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1)
+            (fn == LogicFn::ScreenChooseFigure ? chosenFigure_ : shownFigure_) = (int)in[0];
+        break;
+    case LogicFn::ScreenDrawFigure: { // place, x, y, size, anchor: the first picture (standing) of its frames
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1;
+        const ScreenSprites::Sprite* s = there && sprites_ ? sprites_->find(f.figures[(size_t)in[0] - 1].picture) : nullptr;
+        if (!s || s->width <= 0 || ++drawn_ > kMaxDraws) break;
+        // (a picture of the project says nothing of its frames: a figure has its four poses side by side, FlatView)
+        const int frames = s->frames > 1 ? s->frames : 4;
+        const float size = number(in[3], 0.25, 64.0) * f.scale;
+        const float w = (float)(s->width / frames) * size, h = (float)s->height * size;
+        float left, top;
+        place(f, in[4], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
+        left = std::round(left), top = std::round(top); // (whole pixels: a pixel picture stays sharp)
+        const float u0 = s->u0, u1 = s->u0 + (s->u1 - s->u0) / (float)frames;
+        overlay_->sprite(left, top, w, h, u0, s->v0, u1, s->v1, 0xFFFFFFFF);
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenSky:

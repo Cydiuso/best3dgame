@@ -93,6 +93,12 @@ bool Bindings::actionHeld(size_t index) const {
 std::string Bindings::label(Command command) const { return rowLabel((size_t)command); }
 std::string Bindings::actionLabel(size_t index) const { return rowLabel((size_t)Command::Count + index); }
 
+std::string Bindings::labelOf(std::string_view key) const {
+    for (size_t i = 0; i < rows_.size(); ++i)
+        if (rows_[i].key == key) return rowLabel(i);
+    return {};
+}
+
 std::string Bindings::rowLabel(size_t index) const {
     if (index >= rows_.size()) return "-";
     const Row& row = rows_[index];

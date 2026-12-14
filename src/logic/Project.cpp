@@ -85,6 +85,9 @@ const unsigned char kStandardHudRune[] = { // the parts of the built-in HUD: all
 const unsigned char kStandardBasicsRune[] = {
 #include "standard-basics.rune.inc"
 };
+const unsigned char kStandardFigureChoice[] = { // the choice of a figure (Basics uses it)
+#include "standard-figurechoice.rune.inc"
+};
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
 };
@@ -981,6 +984,7 @@ Project Project::builtinStandard() {
     for (const auto& [path, text] : {std::pair<std::string_view, std::string_view>{"Menu", embedded(kStandardMenu, sizeof(kStandardMenu))},
                                      {"Hud", embedded(kStandardHudRune, sizeof(kStandardHudRune))},
                                      {"Basics", embedded(kStandardBasicsRune, sizeof(kStandardBasicsRune))},
+                                     {"FigureChoice", embedded(kStandardFigureChoice, sizeof(kStandardFigureChoice))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},

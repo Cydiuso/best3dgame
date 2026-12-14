@@ -131,7 +131,7 @@ Left:
      of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
    screen rune shows (1 to 11: vitals, map, resources, marks, death screen, list of the players, messages, chat,
-   build mode and recipes, choice of a figure, crosshair and names); there is no switch "built-in HUD" - the runes
+   build mode and recipes, crosshair and names); there is no switch "built-in HUD" - the runes
    "Hud" and "Basics" of the package "Standard" show the parts, a project without a screen rune gets "Hud"; parts 1
    to 3 can be placed ("Draw a part ..."). Missing: a part is one block - its look (colors, how many slots, the
    shape of the map) is the engine's; parts 4 to 11 cannot be placed; of the parts only the death screen has the
@@ -145,8 +145,11 @@ Left:
    a list variable marked as a pin hands over its first entry only). Done (2026-12-11): an exit gives its flow the
    outputs of the block as they are then (the block sets the row that was clicked, then runs the exit).
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
-   leaves out now (see 2), and a project without items has no bag. Still the engine's look: drawDeathScreen,
-   drawCharacterChoice ("Choose your vehicle"/figure), drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
+   leaves out now (see 2), and a project without items has no bag. Done (2026-12-14): the choice of a figure - its
+   figures are templates "Figure" of the project, a screen rune draws it (nodes "Figure choice", "Figure to choose",
+   "Choose a figure", "Draw a figure to choose"; the rune "FigureChoice" of the package "Standard"); the engine keeps
+   the keys that move it and the row of models in a world in 3D (Game::appendChoiceModels; a project cannot place
+   them). Still the engine's look: drawDeathScreen, drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
    drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which

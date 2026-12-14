@@ -1192,7 +1192,7 @@ void Game::appendChoiceModels() {
     // Facing the camera (side view: +z; vehicles: along the own heading – the camera stands in front of them)
     const float facing = choosingVehicle() ? choiceYaw_ : kPi;
     for (int i = 0; i < (int)figures.size(); ++i) {
-        const uint8_t figure = figures[(size_t)i];
+        const uint8_t figure = figureDef(figures[(size_t)i]).look; // (the places are those of the templates)
         const bool chosen = i == choice_;
         PlayerAnimation animation;
         animation.time = time_ + (float)i * 0.7f;

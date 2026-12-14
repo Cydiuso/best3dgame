@@ -255,7 +255,8 @@ example Verteidigung has one for its debug page: `new-project Probe defense; sav
 with those four lines). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
 What the game itself draws into the picture are parts a screen rune shows: nodes `screen.show_part` (`value N
 "part" 1` .. 11: 1 health and quick bar, 2 map, 3 resources, 4 marks of a match, 5 death screen, 6 list of the
-players, 7 messages, 8 chat, 9 build mode and recipes, 10 choice of a figure, 11 crosshair and names), or a line
+players, 7 messages, 8 chat, 9 build mode and recipes, 10 nothing any more - the choice of a figure is the rune "FigureChoice" -, 11 crosshair and
+names), or a line
 `use "@Standard/Hud"` (all of them) / `use "@Standard/Basics"` (5 to 11) in the rune file - the choice "Built-in HUD"
 in the inspector of a screen rune, `style PATH builtin 1|0|none` in a script. A screen rune of an older file (`rune
 1 screen`, with `builtin 0|1`) gets that line when it is loaded; one saved now says `rune 2 screen`. A project
