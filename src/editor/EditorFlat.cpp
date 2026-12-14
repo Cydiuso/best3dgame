@@ -332,10 +332,12 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
         }
         y += rowH + gap;
     }
-    // The light it gives (a lantern, a glowing crystal; a torch of the scene gives one anyway): its reach and colour
-    if (kind != AssetKind::Volume && kind != AssetKind::Spawn && kind != AssetKind::Group && kind != AssetKind::RoadPoint) {
-        const bool torch = kind == AssetKind::Light;
-        float reach = e.glow > 0 ? e.glow : torch ? kTorchGlow : 0.0f;
+    // The light it gives (a lantern, a glowing crystal, a torch): its reach and colour - for what the map draws where
+    // it stands (FlatView::level), not what moves or goes (pickups, enemies, crates of the physics)
+    const bool moves = kind == AssetKind::Pickup || kind == AssetKind::Enemy || (kind == AssetKind::Loose && e.solid && !e.fixed);
+    if (!moves && kind != AssetKind::Volume && kind != AssetKind::Spawn && kind != AssetKind::Group &&
+        kind != AssetKind::RoadPoint) {
+        float reach = e.glow;
         if (ui_->slider(tr("Light##2d"), reach, 0.0f, kMaxGlow, reach > 0 ? std::format("{:g} m", reach) : tr("off"), x, y, w,
                         40 * S, 0.5f)) {
             e.glow = reach;
@@ -347,18 +349,17 @@ bool Editor::flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float&
                 const char* name;
                 uint32_t    rgb;
             };
-            static const Shade kShades[] = {{trKey("Fire"), 0xFFA850},    {trKey("Lamplight"), 0xFFD890},
-                                            {trKey("Cold light"), 0x90C8FF}, {trKey("Crystal"), 0x70F0E0},
+            static const Shade kShades[] = {{trKey("Fire"), 0xFFA850},    {trKey("Lamp"), 0xFFD890},
+                                            {trKey("Cold"), 0x90C8FF}, {trKey("Crystal"), 0x70F0E0},
                                             {trKey("Magic"), 0xC090FF}};
             constexpr int kCount = (int)std::size(kShades);
             int at = -1;
             for (int i = 0; i < kCount; ++i)
                 if (kShades[i].rgb == (e.glowColor & 0xFFFFFF)) at = i;
             const std::string value = at >= 0 ? tr(kShades[at].name) : std::format("#{:06X}", e.glowColor & 0xFFFFFF);
-            if (const int step = ui_->choice(tr("Color of the light"), value, x, y, w, rowH, std::max(at, 0), kCount)) {
+            if (const int step = ui_->choice(tr("Light color"), value, x, y, w, rowH, std::max(at, 0), kCount)) {
                 at = std::clamp(at + step, 0, kCount - 1);
                 e.glowColor = kShades[at].rgb;
-                if (e.glow <= 0) e.glow = reach; // (a torch keeps its reach with the colour)
                 changed = true;
             }
             y += rowH + gap;

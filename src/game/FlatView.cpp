@@ -366,6 +366,7 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
             const float middle = box.minX + kBlockSize * 0.5f;
             picture(own ? e.picture : std::string("look:") + blockLook(def->sub), {middle, box.bottom, 0}, 0, false,
                     0xFFFFFFFF, 0, 1, 1, true);
+            glow(e, {middle, box.bottom, 0}, kBlockSize * 2.0f / 3.0f); // (from its middle)
             // (stone, or its own picture, as it is: the haze in front darkens it smoothly - a tint per tile would
             // show a step at every tile)
             if (std::abs(box.bottom) < 0.01f)
@@ -389,18 +390,18 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         default: break;
         }
         const WorldPlacement p = scene.placement(e, terrain);
-        if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
-        else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
-        else if (def->kind == AssetKind::Light) { // a torch of the scene: its flame glows (not lit), and gives light
+        if (def->kind == AssetKind::Light) { // a torch of the scene: its flame glows (not lit), and gives light
             const int lit = overlay_.lit();
             overlay_.setLit(0);
-            picture("look:torch", p.position, (int)(time * 8.0f + e.variant * 3.0f) % 3, false);
+            if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
+            else picture("look:torch", p.position, (int)(time * 8.0f + e.variant * 3.0f) % 3, false);
             overlay_.setLit(lit);
-            const float reach = e.glow > 0 ? e.glow : kTorchGlow;
             const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f + e.variant * 5.0f) + 0.03f * std::sin(time * 27.1f);
-            addMapLight(p.position + Vec3{0, 1.0f, 0}, reach * (0.97f + 0.03f * flicker), e.glowColor, flicker);
+            if (e.glow > 0) addMapLight(p.position + Vec3{0, 1.0f, 0}, e.glow * (0.97f + 0.03f * flicker), e.glowColor, flicker);
             continue;
         }
+        if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
+        else if (def->kind == AssetKind::Nexus) picture("look:crystal", p.position, 0, false);
         const ScreenSprites::Sprite* s = own ? sprites_.find(e.picture) : nullptr;
         glow(e, p.position, s ? (float)s->height / kPixelsPerMeter : 1.0f);
     }

@@ -13,7 +13,7 @@ Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts w
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
 color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
-tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it was copied); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; focus (key F: the view to the selection); group; duplicate; delete;
+tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it was copied); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; focus (key F: the view to the selection); hours H (time of day of the scene); group; duplicate; delete;
 picture ID FILE|- and backdrop FILE|- (a map in 2D: an image of the project an object is drawn as; one more image
 behind the level, up to three far to near, - removes them); glow ID REACH [RRGGBB] (a map in 2D: the light an object
 gives, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touches this box of the plane, as a frame drawn

@@ -678,6 +678,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
     }
     if (placed && placed->kind == AssetKind::ModelFile) e->model = placingData_; // its file in the project
+    if (placed && placed->kind == AssetKind::Light && scene_->flat) e->glow = kTorchGlow; // (a torch shines; 0 = out)
     select(id);
     const AssetDef* def = findAsset(key);
     if (const std::string_view base = def ? baseOf(def->kind) : std::string_view(); !base.empty()) {
@@ -1450,6 +1451,12 @@ void Editor::runScript(int frame) {
         }
     } else if (cmd == "focus") { // focus: the view moves to the selected object (key F)
         focusSelected();
+    } else if (cmd == "hours") { // hours H: the time of day of the scene (0..24, the inspector's "Time of day")
+        float hours = 0;
+        if (in >> hours && std::isfinite(hours)) {
+            scene_->hours = std::fmod(std::fmod(hours, 24.0f) + 24.0f, 24.0f);
+            markChanged(false);
+        }
     } else if (cmd == "flat-frame") { // flat-frame X0 Y0 X1 Y1 [add]: a map in 2D, like a frame drawn over the plane
         float v[4] = {};
         std::string add;

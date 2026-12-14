@@ -54,7 +54,7 @@ Own pictures: copy the project into a test folder, put .pix files into its folde
 lines `backdrop FILE` (far to near); the editor's steps `picture ID FILE|-` and `backdrop FILE|-` (one more layer; `-`
 removes all) do the same. The server log says "Content for the clients: ... N
 images" (they travel with the content), the screenshot shows them instead of the built-in looks; in the editor the
-inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light" and "Color of the light" (no Z, no
+inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light" and "Light color" (no Z, no
 "On the ground", no size). Light and shadows: `time 8` over the API at x -60 (the hill casts a shadow on the meadow
 to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the scene, light the stones and crates);
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
