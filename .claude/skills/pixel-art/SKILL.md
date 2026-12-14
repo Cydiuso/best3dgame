@@ -1,6 +1,6 @@
 ---
 name: pixel-art
-description: How to make and review pixel pictures for maps in 2D of best3dgame - tiles, props (trees, rocks, crates, lanterns), figures, enemies, pickups, backdrops, their frames and normal maps - and how to judge whether a level in 2D reads well. Use it before drawing, generating (tools/pixel_art.py, assets/pixel/looks.txt, .pix or PNG files of a project) or judging any pixel art or screenshot of a map in 2D, and whenever the user wants 2D graphics that look better, clearer or more consistent - also when they only say a level looks noisy, flat, muddy or hard to read.
+description: How to make and review pixel pictures for maps in 2D of best3dgame - tiles, props (trees, rocks, crates, lanterns), figures, enemies, pickups, backdrops and their normal maps - and how to judge whether a level in 2D reads well. Use it before drawing, generating (tools/pixel_art.py, assets/pixel/looks.txt, .pix or PNG files of a project) or judging any pixel art or screenshot of a map in 2D, and whenever the user wants 2D graphics that look better, clearer or more consistent - also when they only say a level looks noisy, flat, muddy or hard to read. For frames and motion (a run, a jump, a flame, a sprite sheet) use the skill pixel-animation.
 ---
 
 # Pixel art for maps in 2D
@@ -54,13 +54,11 @@ Know these before drawing - most of them decide what a picture may and may not c
   empty rows below them, or they float. Hanging things (ivy, roots) are placed by their height below a ledge.
 - **Alpha is 0 or 255.** A half-transparent pixel would mix with whatever lies behind it - and that changes with the
   hour, the backdrop and the haze -, and only pixels with an alpha of 128 or more cast a shadow.
-- **Frames:** a figure's own picture has four frames side by side, each a quarter of its width: standing, two
-  steps, in the air (the built-in figures: 16 x 16 per frame, the body about 7 wide and 15 high). The two steps
-  alternate, a new one every 0.6 m of way. An enemy's picture has two frames if a `.pix` file says so (a PNG: one);
-  they alternate, a quarter of a second each, while it moves. The torch has three. An object of the map shows one
-  picture.
-- **Motion the engine adds - do not paint it:** pickups bob by one pixel; a figure or enemy that is hit blinks red
-  (0.3 s); a defeated enemy is squashed flat and fades (0.8 s).
+- **Frames and motion:** a figure's picture is a strip of four cells (standing, two steps, in the air; the
+  built-in figures: 16 x 16 a cell, the body about 7 wide and 15 high), an enemy's `.pix` may hold two, the torch has
+  three; everything else shows one picture, and the engine adds motion of its own - do not paint it (pickups bob, a
+  hit blinks red, a defeated enemy is squashed flat and fades). What may change from cell to cell, how the engine
+  picks a cell and how to review frames: the skill pixel-animation - read it before touching a strip.
 - **Order:** sky and backdrops, then what stands still (tiles, decorations, fixed crates), then what moves (pickups,
   loose crates, enemies, figures), then the haze of the depth. Nothing of the map lies in front of the figures:
   there is no foreground layer, a decoration is always behind the play plane.
@@ -224,18 +222,12 @@ per picture pixel in 20 dithered steps: soft gradients are the engine's job, not
   overlap is the strongest cue of depth. A band of haze along the foot of a far layer joins it to the next.
 - **Check:** blur a screenshot slightly - near and far must still separate, and both from the play plane.
 
-## Figures, enemies and their frames
+## Figures and enemies
 
 - **Pose and silhouette carry a small figure, not detail.** Exaggerate: a much enlarged head with simple features
   (almost the size of the body) reads as likeable, an oversized gesture gives character.
-- **Two run frames are the contact pose** (limbs at their extremes, body lowest, leaning forward) **and the pass
-  pose** (legs crossing, body a pixel higher): the bob sells the run. The engine shows each for 0.6 m of way (about
-  5 pixels) and that cannot be set per picture - look at the run in motion for feet that slide.
-- **In the air:** one frame with the limbs tucked. No wind-up frames for a player's figure - they delay the answer
-  to a key; anticipation belongs to enemies, whose next move the player should read.
-- **Squash and stretch keep the area:** a pixel lower means a pixel wider. That is all a two-frame slime needs.
-- **Between frames** keep clusters, outline and the row of the feet where they are: one misplaced pixel in a loop
-  is an eyesore. Follow-through stays small: hair or a scarf that lags a pixel behind in the run and the jump.
+- **Their frames** - the two steps, the cell in the air, the two cells of a slime, the flame - and the review of an
+  animation are the skill pixel-animation.
 
 ## Workflow
 
@@ -268,7 +260,7 @@ For each picture ask:
 - [ ] Outline right for its role (to use / threat: dark; scenery: tinted rim; none at the ground)?
 - [ ] Tiles: 3 x 3 seamless in both directions, even weight, variants, top edge the lightest band?
 - [ ] Normal map says the large form (facets, not domes, no normal per detail); right at 8, 13 and 23 o'clock?
-- [ ] Frames: feet, outline and clusters steady; contact and pass pose; nothing painted that the engine animates?
+- [ ] A strip of frames: reviewed as the skill pixel-animation says (its tool lays the cells out as stills)?
 
 For each screenshot ask:
 
@@ -319,8 +311,6 @@ Light and normal maps:
   https://www.gamedeveloper.com/art/adding-depth-to-2d-with-hand-drawn-normal-maps-in-i-the-siege-and-the-sandfox-i-
 - GDQuest, Lighting with 2D normal maps: https://www.gdquest.com/library/lighting_with_normal_maps
 
-Animation:
-- SLYNYRD, Pixelblog 8 - Intro to Animation: https://slynyrd.com/blog/2018/8/19/pixelblog-8-intro-to-animation
-- SLYNYRD, Pixelblog 50 - Human Walk Cycle: https://slynyrd.com/blog/2024/5/24/pixelblog-50-human-walk-cycle
-- SLYNYRD, Pixelblog 60 - Side View Run 'N Gun: https://www.slynyrd.com/blog/2026/1/26/side-view-run-n-gun
+Figures:
 - cxong, 12 principles of animation in a platformer: https://cxong.github.io/2023/03/12-principles-of-animation
+  (the pages on animation are listed in the skill pixel-animation)

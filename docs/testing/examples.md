@@ -59,6 +59,14 @@ inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light"
 "On the ground", no size). Light and shadows: `time 8` over the API at x -60 (the hill casts a shadow on the meadow
 to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the scene, light the stones and crates);
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
+Stills of a motion (the cells of a figure as the game shows them): one run per number of pictures - `--world W
+--match --project Pixelsprung --hold d --frames N --hidden --screenshot F.bmp` for N = 300, 301 ..., a new world each
+and without `--realtime`; the figure starts to run after about 220 pictures, and the log of each run names its place
+("position (x, y, z)": 0.125 m after the run before, now and then the same place - a run is a sample, not the next
+picture of a film). `python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots F1.bmp F2.bmp ... --crop
+548 336 96 104 --out strip.png` lays them side by side, enlarged; with `--look figure` (or `enemy`, `torch`, a .pix or
+PNG strip) it lays the cells of a picture out as stills with what changes between them - the skill pixel-animation
+says how to read both.
 Hit and defeat in 2D: on a server, `teleport 0 5 0 7` next to the second slime, then `killall` - a screenshot within
 0.8 s shows it squashed flat (FlatView::enemy, from the health every client gets); a hit makes enemies and figures
 blink red for 0.3 s.
