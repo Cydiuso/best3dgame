@@ -19,6 +19,7 @@ the size - are rules of thumb of this tool, from no source).
     python frame_sheet.py projects/X/images/hero.png --frames 4 --out h.png  a PNG strip (it does not say its frames)
     python frame_sheet.py projects/X/images/bat.pix --out bat.png            a text picture says its frames itself
     python frame_sheet.py ui.png --grid 4 2 --cells 1,2,3,4 --once --out a.png   a sheet of a screen rune
+    python frame_sheet.py --look figure --state run --out run.png           the cells of a state ("anim" line)
 
 Cells count from 1, row by row, as the node "Draw image" counts them. With --grid the picture is taken as a sheet of
 a screen rune: the bottom edge of its cells is no ground, so nothing is said about cells that end above it.
@@ -80,6 +81,32 @@ def decode_text_picture(text):
         for x in range(min(width * frames, len(rows[y]))):
             image[y][x] = colors.get(rows[y][x], CLEAR)
     return image, frames
+
+
+def states_of(text):
+    """The lines "anim NAME CELLS... [ms T...] [m WAY] [below SPEED] [once]" of a text picture (PictureState,
+    src/renderer/image/ImageFile.h): name -> (cells from 1, milliseconds per cell, way per cell or 0, once)."""
+    states = {}
+    for line in text.splitlines():
+        words = line.split()
+        if len(words) < 3 or words[0] != "anim":
+            continue
+        cells, times, way, once, key = [], [], 0.0, False, None
+        for word in words[2:]:
+            if word in ("ms", "m", "below"):
+                key = word
+            elif word == "once":
+                once = True
+            elif key == "ms":
+                times.append(int(float(word)))
+            elif key == "m":
+                way = float(word)
+            elif key is None:
+                first, _, last = word.partition("-")
+                cells += list(range(int(first), int(last or first) + 1))
+        times = times if len(times) == len(cells) else [times[0] if times else 100] * len(cells)
+        states[words[1]] = (cells, times, way, once)
+    return states
 
 
 def look_text(path, name):
@@ -362,6 +389,7 @@ def main():
                         help="a sheet of a screen rune (its cells stand on no ground)")
     parser.add_argument("--cells", help="which cells in which order, from 1, e.g. 2,3 (default: all)")
     parser.add_argument("--once", action="store_true", help="the cells are no loop: no step from the last to the first")
+    parser.add_argument("--state", help="the cells of a state of a text picture (its line \"anim NAME ...\")")
     parser.add_argument("--mirror", action="store_true", help="as the engine shows it facing left")
     parser.add_argument("--scale", type=int, default=0,
                         help="size of a pixel in rows 1 and 2 (default: fits the sheet)")
@@ -379,15 +407,18 @@ def main():
     if args.look:
         here = os.path.dirname(os.path.abspath(__file__))
         looks = args.looks or os.path.join(here, "..", "..", "..", "..", "assets", "pixel", "looks.txt")
-        image, frames = decode_text_picture(look_text(looks, args.look))
+        text = look_text(looks, args.look)
+        image, frames = decode_text_picture(text)
         name = "look:" + args.look
     elif args.file:
         name = args.file
+        text = ""
         if args.file.lower().endswith(".png"):
             image, frames = read_png(args.file), 1
         else:
             with open(args.file, encoding="utf-8") as f:
-                image, frames = decode_text_picture(f.read())
+                text = f.read()
+            image, frames = decode_text_picture(text)
     else:
         parser.error("give a file or --look NAME")
 
@@ -405,6 +436,16 @@ def main():
             cell = [line[c * width:(c + 1) * width] for line in image[r * height:(r + 1) * height]]
             cells.append([line[::-1] for line in cell] if args.mirror else cell)
     order = [int(word) for word in args.cells.split(",")] if args.cells else list(range(1, len(cells) + 1))
+    states = states_of(text) if args.look or args.file else {}
+    if states:
+        print("states: " + "; ".join("%s %s" % (key, ",".join(map(str, value[0]))) for key, value in states.items()))
+    if args.state:
+        if args.state not in states:
+            raise SystemExit("no state '%s' - the picture has: %s" % (args.state, ", ".join(states) or "none"))
+        order, times, way, once = states[args.state]
+        args.once = args.once or once or len(order) < 2
+        print("state %s: cells %s, %s ms%s%s" % (args.state, ",".join(map(str, order)), ",".join(map(str, times)),
+              ", %.2f m per cell" % way if way > 0 else "", ", once" if once else ", a loop"))
     for number in order:
         if not 1 <= number <= len(cells):
             raise SystemExit("cell %d: the picture has cells 1 to %d" % (number, len(cells)))

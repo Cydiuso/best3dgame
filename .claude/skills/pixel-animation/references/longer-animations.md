@@ -1,8 +1,9 @@
 # Longer animations: recipes with the numbers of the pages
 
-For animations of more cells than a map in 2D plays (SKILL.md, "What the engine plays today"). They can play today
-as the sheet of a screen rune ("Draw image" with "Frame of an animation": every cell equally long - a hold is a cell
-drawn twice); on a map they need engine work first. The rules of SKILL.md hold for all of them; this file adds how
+For animations of more cells or other states than a map in 2D plays (SKILL.md, "What the engine plays today").
+They can play today as the sheet of a screen rune ("Draw image" with "Frame of a state of an image": the cells and
+times of a line `anim` of its `.pix`; or "Frame of an animation": every cell equally long, a hold is a cell drawn
+twice); a state a map does not pick (an attack, a wind-up) needs engine work first. The rules of SKILL.md hold for all of them; this file adds how
 many frames, how long and in which order - as the pages say it, each with its page (the list is at the end of
 SKILL.md). Numbers are those of one artist for one figure: a start, not a law.
 

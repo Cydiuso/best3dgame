@@ -31,7 +31,8 @@ realism.
   `pic.outline()` tints the rim of a prop.
 - **Built-in looks of the engine** (figures, slime, crate, crystal, pickups, torch, cloud, the two blocks): text
   pictures in assets/pixel/looks.txt (format in its header: `pixels W H [FRAMES]`, `color C #RRGGBB`, `row ...`; `.`
-  is transparent; `picture NAME like OTHER` recolours one). A project's `.pix` file uses the same format. The looks
+  is transparent; `picture NAME like OTHER` recolours one; `anim` and `hand` say states and hands of the cells - the
+  skill pixel-animation). A project's `.pix` file uses the same format. The looks
   have no normal maps: they are lit as flat cut-outs.
 - After any change to an example: rebuild, then `python tools/example_projects.py` (it takes the editor of
   build/Release; `--build build/Debug` if only that one is current) - it rewrites the user's projects
@@ -54,11 +55,12 @@ Know these before drawing - most of them decide what a picture may and may not c
   empty rows below them, or they float. Hanging things (ivy, roots) are placed by their height below a ledge.
 - **Alpha is 0 or 255.** A half-transparent pixel would mix with whatever lies behind it - and that changes with the
   hour, the backdrop and the haze -, and only pixels with an alpha of 128 or more cast a shadow.
-- **Frames and motion:** a figure's picture is a strip of four cells (standing, two steps, in the air; the
-  built-in figures: 16 x 16 a cell, the body about 7 wide and 15 high), an enemy's `.pix` may hold two, the torch has
-  three; everything else shows one picture, and the engine adds motion of its own - do not paint it (pickups bob, a
-  hit blinks red, a defeated enemy is squashed flat and fades). What may change from cell to cell, how the engine
-  picks a cell and how to review frames: the skill pixel-animation - read it before touching a strip.
+- **Frames and motion:** a picture is a strip of cells, and its lines `anim` say its states - a figure stands,
+  walks, runs, rises, falls, lands, is hit and defeated (the built-in figures: 16 x 16 a cell, 11 cells, the body
+  about 7 wide and 15 high), an enemy rests, moves, is hit and defeated, anything else of a map (a tile, a torch, a
+  decoration) plays an idle. The engine adds motion of its own - do not paint it (pickups bob, a hit blinks red, a
+  defeated enemy fades). What may change from cell to cell, how the engine picks a state and how to review frames:
+  the skill pixel-animation - read it before touching a strip.
 - **Order:** sky and backdrops, then what stands still (tiles, decorations, fixed crates), then what moves (pickups,
   loose crates, enemies, figures), then the haze of the depth. Nothing of the map lies in front of the figures:
   there is no foreground layer, a decoration is always behind the play plane.
@@ -226,8 +228,8 @@ per picture pixel in 20 dithered steps: soft gradients are the engine's job, not
 
 - **Pose and silhouette carry a small figure, not detail.** Exaggerate: a much enlarged head with simple features
   (almost the size of the body) reads as likeable, an oversized gesture gives character.
-- **Their frames** - the two steps, the cell in the air, the two cells of a slime, the flame - and the review of an
-  animation are the skill pixel-animation.
+- **Their frames** - standing, the run, the jump and the landing, a hit, the crawl of a slime, the flame - and the
+  review of an animation are the skill pixel-animation.
 
 ## Workflow
 

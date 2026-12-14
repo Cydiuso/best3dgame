@@ -1,6 +1,6 @@
 ---
 name: pixel-animation
-description: How to animate pixel pictures in best3dgame and how to review an animation without seeing it move - the cells of a figure (standing, two steps, in the air), of an enemy, of a flame, and sprite sheets a screen rune plays (idle, attack, effects). Use it before drawing, changing or judging any frames (assets/pixel/looks.txt, a .pix or PNG strip of a project, a sheet for "Draw image"), whenever the user asks for a walk, run, jump, idle, attack, hit or death animation or wants a character, enemy or effect to move, and when they say a motion looks stiff, choppy, jittery, floaty or flickering, that feet slide, a jump has no weight or a loop pops - the first question is always what the engine can play at all.
+description: How to animate pixel pictures in best3dgame and how to review an animation without seeing it move - the states of a figure (stand, walk, run, rise, fall, land, hurt, defeat), of an enemy (idle, move, hurt, defeat), of a flame and of anything else of a map, and sprite sheets a screen rune plays (idle, attack, effects). Use it before drawing, changing or judging any frames (assets/pixel/looks.txt, a .pix or PNG strip of a project, a sheet for "Draw image"), whenever the user asks for a walk, run, jump, idle, attack, hit or death animation or wants a character, enemy or effect to move, and when they say a motion looks stiff, choppy, jittery, floaty or flickering, that feet slide, a jump has no weight or a loop pops - the first question is always which states the engine picks.
 ---
 
 # Pixel animation
@@ -13,9 +13,11 @@ a conclusion drawn from both, it says so. Add new ones the same way, not from me
 
 Two things decide everything here:
 
-- **The engine plays very little.** A figure has four cells and no clock of its own, an enemy two, a flame three;
-  everything else on a map is one picture. Most wishes ("an idle", "a landing", "an attack") are engine work first,
-  and a strip with more cells than the engine plays shows the wrong ones. Know the table below before drawing.
+- **The engine picks the state, the picture says it.** A picture names its states in lines `anim` - which cells, how
+  long each, by the time or by the way walked - and the engine picks one from what happens: a figure stands, walks,
+  runs, rises, falls, lands, is hit, is defeated; an enemy rests, moves, is hit, is defeated; anything else of a map
+  plays its idle. What the engine never picks (an attack, a wind-up) never shows on a map. Know the table below
+  before drawing.
 - **A session cannot watch.** It sees stills and numbers, never motion. Review what stills can prove - poses,
   anchors, volume, what changes per step - and leave the feel (pace, flicker, weight) to the user, with a precise
   question.
@@ -26,90 +28,116 @@ gameplay" (Jonathan Kim, sprite animator, in Caoili's 5 tips).
 
 ## What the engine plays today
 
-| What | Cells | What picks the cell | How long a cell shows |
+| What | States the engine picks | What picks the cell in a state | A picture without states |
 |---|---|---|---|
-| Figure of a player on a map in 2D | 4 side by side: standing, step 1, step 2, in the air | how it moves | a step: 0.6 m of way |
-| Enemy on a map in 2D | 2 if a `.pix` says so (a PNG: 1) | the clock | 0.25 s, as long as it lives |
-| Torch: carried, or `light.torch` of a map | 3 - only the built-in look `torch` | the clock | 0.125 s |
-| Anything else on a map (block, crate, pickup, decoration, a torch with a picture of its own) | 1 | - | - |
-| Image of a screen rune | a grid, columns x rows | the rune | what the rune says, every cell the same |
+| Figure of a player on a map in 2D (the own one and the others alike) | stand, walk, run, rise, top, fall (or air), land, hurt, defeat | the time since the state began; a step by the way walked (`m`) | 4 cells: standing, two steps of 0.6 m, in the air |
+| Enemy on a map in 2D | idle, move, hurt, defeat | the same; idle and move at a phase of its own per enemy | all its cells a quarter of a second each, as long as it lives |
+| Anything else of a map: the tile of a block, a decoration, a torch (carried or `light.torch`), a pickup | idle | the clock: tiles of blocks in step, everything else at a phase of its own (by its place - the same on every client) | a `.pix` of several cells: 8 a second; a PNG: one picture |
+| Image of a screen rune | the rune's: "Frame of a state of an image" plays a state of the `.pix` with its times | the rune | "Frame of an animation": every cell the same time |
 
-### A figure (FlatView::figure, FlatView::pose)
+### The lines of a picture (src/renderer/image/ImageFile.h)
 
-- **The strip:** four cells of the same width side by side. A PNG says nothing of its cells and is cut into
-  quarters; a `.pix` says their number (`pixels W H 4`; with two or three the last cell stands in for the missing
-  ones, cells after the fourth are never shown, and one that names a single frame is cut into quarters like a PNG).
-  The built-in figures are 16 x 16 a cell, the body about 7 wide and 15 high (assets/pixel/looks.txt: `figure`,
-  recoloured as `figure.human`, `figure.elf` ...). A project names its own with `picture FILE` in the character
-  rune or as the picture of a figure template (docs/testing/examples.md). A normal map `NAME_n.png` has the same
-  cells.
+```
+pixels 16 16 11              a cell is 16 x 16; 11 cells lie side by side
+anim stand 1 2 ms 700 500    a state: its cells from 1 (also ranges "3-6" and repeats "1 2 3 2"), how long each
+anim run 3-6 m 0.6           a step: the next cell after 0.6 m of way instead of after a time
+anim walk 12-15 m 0.4 below 3    a walk shows below 3 m/s (without "below": 3, FlatView::kWalkBelow), the run above
+anim land 9 ms 110 once      once: it plays one time and stays on its last cell
+hand 3 13 8                  the hand in cell 3: x 13, y 8 - a pixel of the cell, counted from 0 at its top left
+hand 13 9                    without a cell: every cell that has no line of its own
+image hero.png               the pixels are this PNG strip beside it (no rows): a picture drawn elsewhere
+```
+
+- `ms` takes one value for every cell or one per cell (default 100 ms). A cell beyond the strip is dropped; a state
+  left without cells does not exist.
+- A PNG says nothing of its cells. To give a PNG strip states, put a `.pix` beside it with `pixels W H N`,
+  `image NAME.png` and its lines `anim` and `hand`, and name the `.pix` where the PNG was named (its normal map
+  stays `NAME_n.png`).
+- A state the engine does not pick (an attack, say) is kept, but no map plays it - only a screen rune can.
+
+### A figure (FlatView::figure)
+
+- **The state, in this order** - each one the picture lacks falls back to the next:
+  1. **defeat** - no health left, from the moment of defeat. Without it the figure is not drawn at all.
+  2. **hurt** - after a hit, as long as its cells last once; the engine's red blink comes on top.
+  3. In the air: faster up than 1.5 m/s (FlatView::kTopSpeed) **rise**, faster down **fall**, between them **top**
+     (else rise or fall); each of them falls back to **air**.
+  4. **land** - after coming down from more than 0.12 s in the air, as long as its cells last once.
+  5. Faster than 0.4 m/s: **walk** below its `below`, **run** above it; a picture with only one of them shows that.
+  6. **stand**.
+- **A state with `m` follows the way walked on the ground**, counted per figure: the legs go as fast as the figure,
+  and a figure that stops and goes on continues its step. A move of more than 4 m at once (a start, a revival) is
+  not counted as way.
+- **A state with times begins when it is first shown** and loops (stand, rise, top, fall); land, hurt and defeat
+  count from what began them.
+- **So the pace of a step is the speed:** a cell shows for `m` / speed. Pixelsprung's character runs 7.5 m/s (`rule
+  run_speed` in its character rune): with 0.6 m a cell shows 80 ms, about 5 pictures of the game, and the four cells
+  of the built-in run take 2.4 m. For comparison: pages give a pose 160 ms in a run of four frames and 80 ms in one
+  of eight (Slynyrd 8).
 - **Where a cell stands:** its bottom edge on the ground, its middle on the place of the figure. Facing left mirrors
-  the cell about its middle. So every cell stands on its bottom row (only the cell in the air and the flight of a run
+  the cell about its middle. So every cell stands on its bottom row (only cells in the air and the flight of a run
   may leave it), and head and torso sit on the middle of the cell: a body 1.5 pixels beside it jumps 3 pixels when
   the figure turns round.
-- **Which cell:** in the air (not on the ground, or moving up or down faster than 1 m/s) cell 4 - for rising, the
-  top and falling alike. Slower than 0.4 m/s: cell 1. Otherwise cell 2 or 3 by the place: every 0.6 m of the level
-  the other one. The place, not the time: a figure that stops and goes on continues its step, and the legs go as
-  fast as the figure.
-- **So the pace is the speed:** a step cell shows for 0.6 m / speed. Pixelsprung's character runs 7.5 m/s (`rule
-  run_speed` in its character rune): 80 ms a cell, 4 or 5 pictures of the game (4.8 on average - a conclusion from
-  the numbers; stills of the game showed five in a row). For comparison: pages give a pose 160 ms in a run of four
-  frames and 80 ms in one of eight (Slynyrd 8). No picture can change the 0.6 m.
-- **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump, up
-  to 3 m); the red blink of a hit; and for a character that carries a light (`light N`) the torch: the look `torch`,
-  a strip 3 pixels wide and 9 high in front of the figure, at a fixed point in every cell - about 2 to 5 pixels in
-  front of the middle of the cell, from 4 pixels above the ground upwards.
-- **No cell for:** an idle that moves, a walk beside the run, rising apart from falling, a landing, a wind-up, an
-  attack, being hit, being defeated (a figure without health is not drawn).
+- **The hand:** a character that carries a light (`light N`) holds the torch with its handle through the hand pixel
+  of the cell shown, the foot of the torch a pixel below it, mirrored with the figure. Without a line `hand` it hangs
+  0.4 m ahead and 0.55 m up - beside the pixel grid, the same in every cell.
+- **Other players** are drawn the same way, from what every client knows (place, speed, on the ground or not, the
+  hit, defeat): what one player sees of a figure, all see.
+- **What the engine draws with it - do not paint it:** a shadow on the ground below the figure (also below a jump,
+  up to 3 m; none when defeated), the red blink of a hit (0.3 s), the torch (the look `torch`, 3 x 9 pixels).
+- **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
+  cell, 11 cells - stand 1 2 (700 and 500 ms: a breath), run 3-6 (0.6 m each: contact, pass, contact with the other
+  leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11 - and a hand in every cell. It has no
+  walk: the run shows at any speed. A project names its own with `picture FILE` in the character rune or as the
+  picture of a figure template (docs/testing/examples.md).
+- **No state for:** an attack or an action, a wind-up, climbing, swimming - nothing on a map tells the engine of them.
 
 ### An enemy (FlatView::enemy)
 
-- **Two cells only from a `.pix`** (`pixels W H 2`); a PNG is one picture. They alternate, a quarter of a second
-  each, as long as the enemy lives - also while it stands, and all enemies in step (one clock). Cell 1 is the pose of
-  rest: the editor shows it, and a defeated enemy is cell 1.
-- **What the engine adds - do not paint it:** the red blink of a hit (0.3 s); defeat (cell 1 squashed to 0.35 of its
-  height at once - its rows are resampled -, shown for 0.4 s, then faded out over 0.4 s); a shadow on the ground as
-  wide as the box of its template; mirroring by its direction.
-- **The box of the template decides what a jump hits**, not the picture (Pixelsprung's slime: 14 x 10 pixels, a box
-  of 1.75 x 1.25 m). Keep both cells inside it.
-- The built-in slime is two pictures with the same cells: `enemy` (greys, tinted with the colour of the template) and
-  `enemy.eyes` (not tinted).
+- **The state:** **defeat** from the defeat (0.8 s later it is gone, fading over the last 0.4 s; without the state
+  the engine squashes its cell of rest to 0.35 of the height), **hurt** after a hit as long as its cells last once,
+  **move** while it walks (else idle), **idle**.
+- **Idle and move loop at a phase of their own per enemy** (by its number), so a group does not pulse in step. A
+  `move` with `m` follows the way it went - its body keeps pace with its speed.
+- The first cell of idle is the pose of rest: the editor shows it.
+- **What the engine adds - do not paint it:** the red blink of a hit (0.3 s), the fade of defeat, a shadow on the
+  ground as wide as the box of its template, mirroring by its direction.
+- **The box of the template decides what a jump hits**, not the picture (Pixelsprung's slime: a box of 1.75 x
+  1.25 m). Keep every cell inside it.
+- **The built-in slime** is two pictures with the same cells: `enemy` (greys, tinted with the colour of the
+  template) and `enemy.eyes` (not tinted) - 16 x 16, 7 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
+  stretch, squash, rest), hurt 5 (300 ms), defeat 6 7 (150 and 650 ms: a splat, a puddle).
+- On a map in 2D enemies only patrol (the server, ServerMatch): they never wind up or attack there.
 
-### A flame
+### A flame and everything else on a map
 
-- **Only the built-in look `torch` is played** (3 x 9 pixels, 3 cells): 8 cells a second, a loop of 0.375 s. The
-  torches of a map start at different cells; a torch with a picture of its own shows its first cell only.
-- **It is drawn unlit** (it keeps its colours at night), and the light it gives flickers by itself: paint no glow,
-  and do not try to flicker the light with the cells.
-
-### Everything else on a map
-
-One picture. A pickup bobs one pixel up and down around its place (a round takes about two seconds, the rounding
-lets it rest at the top and at the bottom); a loose crate turns with the physics. Water, grass in the wind, a flag,
-a crystal that pulses: engine work.
+- **Idle, by the clock:** a torch (the built-in look `torch`: 3 x 9 pixels, 4 cells of 120, 90, 140 and 90 ms; or a
+  picture of its own), a decoration, a pickup, the tile of a block. The tiles of blocks go in step (water tiles flow
+  as one surface); every other thing has a phase of its own from its place, the same on every client.
+- The flame is drawn unlit (it keeps its colours at night) and the light it gives flickers by itself: paint no glow.
+- A pickup also bobs a pixel up and down, a loose crate turns with the physics - neither is a cell.
 
 ### A sheet of a screen rune (game/ScreenGraph)
 
 - The node "Draw image" cuts an image of the project into columns x rows and draws the cell `frame` (1 = top left,
-  row by row). The math node "Frame of an animation" gives that frame for a time: how many frames, how many a
-  second, again and again or staying on the last one.
-- **Every cell shows equally long.** A pose that holds takes two cells with the same picture (or the rune picks the
-  cells itself).
+  row by row). Two nodes give that frame for a time: "Frame of an animation" (how many frames, how many a second,
+  every cell the same time, again and again or staying on the last) and "Frame of a state of an image" - a state of
+  the image's `.pix` with its own cells and times (1 if it has no such state). With the second a pose holds longer
+  without being drawn twice.
 - A rune draws images with a soft filter, in units of the interface: leave a transparent pixel around every cell
   (the neighbours bleed in), and expect even pixels only at whole multiples of the picture's size.
-- Here an idle of four cells, an attack with a wind-up or an effect that loops can play today: on a title, in a
-  menu, in a game its rune draws. The recipes with the numbers of the pages:
-  [references/longer-animations.md](references/longer-animations.md).
+- Here an attack with a wind-up or an effect that loops can play today: on a title, in a menu, in a game its rune
+  draws. The recipes with the numbers of the pages: [references/longer-animations.md](references/longer-animations.md).
 
 ## Sort the wish first
 
-1. **The cells exist** - a stride that reads, a jump that reads, a slime that crawls, a livelier flame: draw them
-   (the sections below).
-2. **The engine has no cell for it** - an idle, a landing, an attack, a hit or defeat of a figure, a second state of
-   an enemy, anything on a map that should move besides the flame: say so before drawing a frame, name the engine
-   work (docs/TODO.md, "Animation of the pictures of a map in 2D") and what the existing cells can do meanwhile.
-   Engine work follows CLAUDE.md: a building block every project can use (the picture or the project says which
-   states it has, how many cells, their pace), the same for all players, never a case for one example.
+1. **The engine picks a state for it** - a stride that reads, a jump, a landing, a hit, a slime that crawls, a
+   livelier flame, a tile of water that flows: draw the cells and name them in lines `anim` (the sections below).
+2. **The engine picks no state for it** - an attack or a wind-up of a figure or an enemy, a climb, a thing of a map
+   that answers a touch or the wind: say so before drawing a frame, name the engine work (docs/TODO.md, "Animation
+   of the pictures of a map in 2D") and what the existing states can do meanwhile. Engine work follows CLAUDE.md: a
+   building block every project can use (the picture or the project says which states it has, how many cells, their
+   pace), the same for all players, never a case for one example.
 3. **It plays in a screen rune** - any sheet: references/longer-animations.md.
 
 Much of what a user calls animation is not in the pictures at all: how heavy a figure feels is how fast it gains and
@@ -144,7 +172,8 @@ its top fast, holds and falls fast has a feel of its own). Here that is the char
 - **Uneven time, where there is a choice.** The same time on every frame looks robotic; hold the poses at the ends
   of a motion longer than those in between - twice as long in the breathing of Breathing Life Into Your Sprites,
   longer at the top of a jump (eishiya). "more drawings creates a slower action, while fewer drawings create a
-  faster action" (Totten). On a map the engine sets the time; in a rune a hold is a cell drawn twice.
+  faster action" (Totten). A line `anim ... ms` gives every cell its own time, on a map and ("Frame of a state of an
+  image") in a rune.
 - **One thing that follows.** Hair, a scarf, a tail, a blink - one of them, a pixel behind the body: "Five details
   can make it hard to read" (WigglyPaint), and it must "support and not muddy" the main action (Cooper).
 - **Not stiff, not cut out.** When a limb moves, the body answers (a lean, a bob): "If just the pant leg moved it
@@ -156,69 +185,81 @@ its top fast, holds and falls fast has a feel of its own). Here that is the char
 
 ## The cells of a map in 2D, one by one
 
-### Standing (cell 1)
+### Standing (stand)
 
-The pose everything returns to, and what the editor and the choice of a figure show. One cell cannot breathe, so the
-pose itself has to live: weight on one leg, arms that are not mirror images, the head turned the way it looks. (A
-conclusion from the rule on twinning; an idle that moves needs cells the engine does not have.)
+The pose everything returns to; the editor and the choice of a figure show its first cell. Two cells can breathe:
+the pose of rest and the same with the chest a pixel up or down, the rest held longer - the built-in holds 700 and
+500 ms ("make the breathing 1px big", Hapiel; the ends of a motion held longer, Breathing Life Into Your Sprites).
+The pose itself has to live too: weight on one leg, arms that are not mirror images, the head turned the way it
+looks (a conclusion from the rule on twinning).
 
-### The two steps (cells 2 and 3)
+### The run and the walk (run, walk)
 
-- **Two cells are two key poses:** the stride (limbs at their extremes, the body leaning forward) and the pass (limbs
-  close to the body). Slynyrd 8 calls contact and pass the crucial key frames and builds its run of three frames from
-  stride poses and one neutral pass, with a bounce up and down.
-- **Decide: a walk or a run - and draw that one.**
+- **Four cells are two steps:** contact, pass, contact with the other leg in front, pass. Slynyrd 8 calls contact
+  and pass the crucial key frames and builds its run from stride poses and a neutral pass, with a bounce up and down.
+  The second contact is the first with the legs swapped, not mirrored - the far leg a darker colour, so the eye can
+  follow the legs (eishiya). With two cells only the same leg leads in every step - "just 2 or 4 frames (in the
+  4-frame cycles, only 3 distinct frames are often used)" (eishiya).
+- **Decide: a walk or a run - and draw that one.** A picture may have both (`walk` with `below`).
   - A walk always has a foot on the ground (the reverse of eishiya's sentence below - no page says it in these
     words). Its body is lowest when the legs are wide apart and highest when they pass (Slynyrd 50; Hapiel: a tiny
     walker "will feel more natural if he goes down when his legs are wide apart immediately!").
-  - "Without both feet in the air for a bit, a motion is not a run" (eishiya). With only two cells the stride is that
-    moment: both feet a pixel or more above the bottom row, the body at its highest; the pass stands on one foot, the
-    body a pixel lower. (No page says which of two cells is the high one - this follows from eishiya's key frames,
-    where the contact is the lowest point and the top has both legs off the ground.)
+  - "Without both feet in the air for a bit, a motion is not a run" (eishiya): his key frames have the contact as
+    the lowest point and the top with both legs off the ground.
 - **A bob of one pixel**, the right way round for the choice above. The tool shows it as the line over the cells.
-- **Legs are shapes, not lines:** "block in the entire leg", thicker than one pixel, and give the two legs different
-  colours so the eye can follow them (eishiya). Arms swing with the legs, opposite sides together (Slynyrd 50) -
-  except a hand that holds the torch.
-- **The same leg leads in every step** with two cells. That is how old games did it - "just 2 or 4 frames (in the
-  4-frame cycles, only 3 distinct frames are often used)" (eishiya). Accept it.
-- **Feet that slide** (a conclusion from the engine's numbers): one step is 1.2 m of way, about 10 pixels. In a walk
-  a planted foot seems to keep its place when the feet of the stride cell are about that far apart.
-- **The torch hand stays.** The engine holds the torch at one point over all four cells: a hand that swings leaves it
-  hanging in the air, and whatever lies under the strip (in the built-in figure the front of the face) is covered.
+- **Legs are shapes, not lines:** "block in the entire leg", thicker than one pixel (eishiya). Arms swing with the
+  legs, opposite sides together (Slynyrd 50) - also a hand that holds the torch: the torch follows the hand pixel.
+- **The way per cell (`m`) and the feet** (a conclusion from the engine's numbers): a planted foot seems to keep its
+  place when it moves back by `m` x 8 pixels from one cell to the next (8 picture pixels are 1 m). A larger `m`
+  slows the legs at the same speed, a smaller one quickens them.
+- **The hand of every cell** (`hand CELL X Y`) is the pixel of the fist that holds the torch. The torch is 3 pixels
+  wide and 9 high and stands from a pixel below that point upwards: keep the face clear of it in every cell.
 
-### In the air (cell 4)
+### In the air (rise, top, fall, land)
 
-- **One cell for the way up, the top and the way down:** a pose that fits all three - the limbs tucked, as in the
-  jump of one frame of Slynyrd 60 (poses of their own for up and down would add life and show the top: engine work).
-  Legs together read as a stronger jump than legs apart (eishiya).
-- **It must differ from standing at a glance** - it is the only sign that the figure has left the ground.
-- **It may end a pixel above the bottom row**, the others not. More than that and the figure seems to land early.
-  (A conclusion: the bottom edge of the cell is where the ground is.)
+- **No wind-up before rise:** the jump answers the key at once (Slynyrd 9, Totten - "Rules for every animation").
+- **Rise and fall differ:** going up the limbs gather or reach up, coming down the arms go up and the legs reach for
+  the ground; a figure with one cell for all of it gives `air` (the jump of one frame of Slynyrd 60: limbs tucked;
+  legs together read as a stronger jump than legs apart, eishiya). `top` is a held pose at the turn, optional.
+- **Every cell in the air must differ from standing at a glance** - it is the sign that the figure left the ground.
+- **The landing is short:** one crouched cell, the knees bent and the body a pixel or two lower and as much wider,
+  for about a tenth of a second (the built-in: 110 ms). It is shown while the player may already run, so a longer
+  one looks like the figure sticks to the ground. (A conclusion from the rules on volume and on the answer to a key;
+  no page gives its length.)
 - **Head and torso on the middle of the cell** like every cell: turning in the air is common.
-- No wind-up and no landing can be drawn; neither is missed as long as the answer to the key is instant.
 
-### An enemy of two cells
+### Hit and defeat (hurt, defeat)
 
-- **Say its motion in one sentence** before drawing ("The slime is breathing", WigglyPaint). Two cells are a pulse:
-  rest and squash, or rest and stretch.
+- **hurt** is one pose thrown back from the blow, played once for about a quarter of a second (the built-in: 250
+  ms); the engine blinks red over it. Longer and it hides what the player does next (a conclusion).
+- **defeat** plays once and stays on its last cell: a figure falls and lies; an enemy splats and leaves a puddle.
+  An enemy is gone 0.8 s after its defeat and fades from 0.4 s on: a longer defeat is cut off.
+- Both keep to the ground and the middle of the cell like every cell.
+
+### An enemy (idle, move)
+
+- **Say its motion in one sentence** before drawing ("The slime is breathing", WigglyPaint): the idle a breath,
+  the move a crawl - stretch, squash, rest.
 - **The area stays:** "when slimes stretch outward, their slime distribution has to squash inward to compensate for
-  the stretch" (imonk). The built-in slime has 107 and 108 pixels in its two cells.
+  the stretch" (imonk). The built-in slime has 92 to 102 pixels in its cells of idle and move.
 - **The base keeps to the ground and drags:** a slime that crawls has "drag and friction involved at the base"
   (imonk). The page says no more; a conclusion from the drag: what touches the ground lags behind the mass above it,
   and eyes travel with the mass they sit in.
-- **It pulses while it stands too** and at one pace whatever its speed (the engine): draw cell 2 so that it reads as
-  breathing as well. For an enemy with legs the two cells are stride and pass as for a figure - but its feet slide
-  when it is faster or slower than its legs. (A conclusion.)
-- What a player needs most from an enemy - a wind-up before it does something - cannot be drawn today: engine work.
+- **A move by way (`m`)** keeps the crawl in step with the speed: the body does not slide over the ground when the
+  template is faster or slower. For an enemy with legs the cells are those of a figure's run or walk.
+- What a player needs most from an enemy that attacks - a wind-up before it acts - has no state on a map: enemies
+  there only patrol (engine work if they ever act).
 
-### The flame (three cells)
+### The flame (idle of the torch)
 
 - **The foot of the flame stays, the tip moves.** A fire's core "doesn't really move"; shapes rise from it, break
   off, "shrink and dissipate and pop away" (Flash FX). Another animator names the order "Ascent - Swelling - Division
-  - Reduction" (Clip Studio tip). In 3 x 4 pixels that is: the lowest pixel and the handle the same in all cells, the
-  tip elsewhere in each.
+  - Reduction" (Clip Studio tip). In 3 x 4 pixels that is: the lowest pixels and the handle the same in all cells,
+  the tip elsewhere in each.
 - **The tips change sides:** "the tips point the opposite direction from the previous frame" (Flash FX) - the
-  built-in flame goes middle, right, left.
+  built-in flame goes middle, right, low, left.
+- **Uneven times:** a flame that flickers by the same beat looks mechanical; the built-in holds its cells 120, 90,
+  140 and 90 ms (a conclusion from the rule on uneven time).
 - **A strong base that thins towards the top** (VFX Apprentice) - never a blob of one width.
 - **The loop:** the step from the last cell to the first must be a step like the others, and no cell larger than the
   first ("don't go bigger than your original drawing", Flash FX). First and last are the hard ones.
@@ -232,7 +273,8 @@ Take the "before" pictures first, with the same commands.
 ```sh
 T=.claude/skills/pixel-animation/scripts/frame_sheet.py      # only the standard library; writes one PNG
 python $T --look figure --out /tmp/figure.png                 # a built-in look: figure, enemy, enemy.eyes, torch
-python $T --look figure --cells 2,3 --out /tmp/steps.png      # only the two steps, as the loop they are
+python $T --look figure --state run --out /tmp/run.png       # the cells of a state, as its line anim plays them
+python $T --look figure --cells 7,8,9 --once --out /tmp/j.png # any cells in any order
 python $T projects/X/images/hero.png --frames 4 --out /tmp/hero.png   # a PNG strip (it does not say its cells)
 python $T projects/X/images/bat.pix --mirror --out /tmp/bat.png       # a .pix says them itself; as it faces left
 python $T sheet.png --grid 4 2 --cells 1,2,3,4 --once --out /tmp/s.png   # a sheet of a rune, played once
@@ -258,37 +300,34 @@ Look at the PNG (not into the repository), then read the numbers:
 
 ### 2. Stills of the game
 
-The cells alone do not show the torch, the shadow, the light or the level behind. A test run saves only its last
-picture, so every still is a run of its own:
+The cells alone do not show the torch, the shadow, the light or the level behind. `--screenshot-from N` saves every
+picture from N to the last (`--frames`) as `NAME_NNNN.bmp` beside the name of `--screenshot`, at a fixed 1/60 s per
+picture - a film of the game in stills, reproducible:
 
 ```sh
 B=build/Release                 # Linux: build/linux-Release
 D=/tmp/anim; mkdir -p $D        # a test folder outside the repository
-bash -c 'for n in 300 301 302 303 304 305 306 307; do
-  XDG_DATA_HOME="$1" LOCALAPPDATA="$1" "$0"/best3dgame --world W$n --match --project Pixelsprung --hold d \
-    --frames $n --hidden --screenshot "$1/s$n.bmp" > /dev/null 2> "$1/s$n.log"
-  echo "$n: $(grep -o "position ([^)]*)" "$1/s$n.log") $(grep -o "standing\|in the air" "$1/s$n.log")"
-done' $B $D
-python .claude/skills/pixel-animation/scripts/frame_sheet.py --shots $D/s30?.bmp --crop 548 336 96 104 --out $D/run.png
+XDG_DATA_HOME=$D LOCALAPPDATA=$D $B/best3dgame --world $D/w --match --project Pixelsprung --hold d \
+  --frames 60 --screenshot-from 20 --screenshot $D/s.bmp --hidden
+python $T --shots $D/s_0020.bmp $D/s_0025.bmp $D/s_0030.bmp $D/s_0035.bmp --out $D/whole.png
+python $T --shots $D/s_00[2-5]?.bmp --crop 540 316 112 124 --out $D/run.png
 ```
 
-- `--hold d` runs to the right from the first picture on. In Pixelsprung the figure starts at x -67, runs about 90
-  pictures over flat ground, falls into the first pit and starts again at the start: pictures 225 to 310 are its
-  third run (the numbers above).
-- **The cell in the air:** the same run, pictures 312 to 327 - they print "in the air" while it falls. It leaves
-  the cut above: `--crop 500 300 200 200` holds it.
-- **The mirrored cells:** `--hold a` runs to the left, but only for pictures 5 to 39; then the figure stands at the
-  wall that closes the level. The camera is still on its way there, so the cut is wider: pictures 10, 16, 22, 28
-  and 34 with `--crop 600 300 200 104`.
-- **Every run is a sample, not the next frame of a film.** Without `--realtime` the figure itself is reproducible,
-  but a run can be a picture behind: of eight such runs one repeated the place of the run before. The line each run
-  prints says where the figure was - order the stills by it. At 7.5 m/s the places lie 0.125 m apart, and the step
-  cell that is due follows from the place (`fmod(|x|, 1.2) < 0.6`: cell 2).
+- `--hold d` runs to the right from the first picture on (Pixelsprung starts at x -67 and reaches its first pit after
+  about 90 pictures); `--hold d,space` jumps once at once - rise, fall, landing and the run again lie between pictures
+  20 and 90 (the cut of the air: `--crop 500 300 200 200`). `--hold a` runs only 39 pictures to the wall at the left.
+- **An enemy:** over a server (docs/testing/examples.md, `--mode 1 --project Pixelsprung`), the client with
+  `--realtime --frames 520 --screenshot-from 400`, and the figure put beside a slime over the API (`teleport 0 -44 0
+  6`): the slime on the hill to its right crawls back and forth. With `--realtime` the pictures follow the clock,
+  not 1/60 s each - a sample, so order them by what they show.
+- **Other players:** two clients over a server, one with `--hold d,space`, the other saving pictures: its figure
+  must run, jump and land as the own one does.
+- Each run of the debug build takes long (about 0.4 s a picture): test motion with the release build.
 - `--crop X Y W H` cuts the same field out of every screenshot (1280 x 720); a picture pixel is 4 screen pixels
-  there. The camera follows softly and looks ahead, so the figure is not at one place of the screen: look at one
-  whole screenshot (`--crop 0 0 1280 720 --zoom 1`) before choosing the cut of another run.
-- Look at day and night as pixel-art says (hour over the server API, docs/testing/examples.md): the flame and its
-  light matter at night.
+  there. The camera follows softly and looks ahead, so the figure is not at one place of the screen: look at whole
+  screenshots first, then choose the cut.
+- Look at day and night as pixel-art says (hour with `--time H`, or over the server API): the flame and its light
+  matter at night.
 
 ### 3. What only the user can see
 
@@ -301,33 +340,36 @@ are unanswered.
 
 | They say | Look at | In the pictures | In the engine |
 |---|---|---|---|
-| the legs flicker, the run is hectic | 0.6 m / `run_speed`: the time of a cell | two poses of large, simple shapes; nothing changes but legs, arms and one pixel of bob | the step is 0.6 m for every figure |
-| the feet slide | the feet of the stride cell | about 10 pixels apart in a walk | the same |
-| it stands there stiffly | cell 1 | weight on one leg, no mirror symmetry | no cells for an idle |
+| the legs flicker, the run is hectic | `m` / `run_speed`: the time of a cell | four poses of large, simple shapes; nothing changes but legs, arms and one pixel of bob; a larger `m` | - |
+| the feet slide | the planted foot against `m` x 8 pixels a cell | `m` that fits how far the foot moves back | - |
+| it stands there stiffly | the cells of stand | a breath of one pixel, held longer at rest; weight on one leg | - |
 | it jumps sideways when it turns | "right of middle" per cell | head and torso on the middle of every cell | - |
-| the jump floats, has no weight | the rules of the character first | one tucked pose that differs from standing | one cell for up and down, no landing |
+| the jump floats, has no weight | the rules of the character first | rise and fall that differ; a short landing | - |
+| it sticks to the ground after a jump | the `ms` of land | one cell, about 0.1 s | - |
 | it feels sluggish or slippery | `rule acceleration`, `braking` | - | - |
-| the torch floats or hides the face | the fixed point of the torch | the hand there in all four cells, the face clear of the strip | no hand point per cell |
-| the enemy pulses while it stands, all at once | - | a cell 2 that also reads as breathing | the clock picks the cell |
-| the defeated enemy looks crushed | - | - | the squash is the engine's |
+| the torch floats or hides the face | the lines `hand` | the hand pixel on the fist in every cell, the face clear of the torch | - |
+| the slime slides while it crawls | `m` of its move against its speed | a crawl whose base drags | - |
+| the defeated enemy looks crushed | does it have `defeat`? | a splat and a puddle of its own | without it the engine squashes |
+| a hit or a defeat is not seen | the `ms` of hurt and defeat | hurt about 0.25 s; defeat within 0.8 s for an enemy | the blink and fade are the engine's |
 | a loop pops | the step from the last cell to the first | a step like the others | - |
 | pixels shimmer while it moves | row 2 of the sheet, colours per cell | clusters, outline and colours steady | - |
 | cells of a rune look blurred or bleed | - | a transparent pixel around every cell | the soft filter of the interface |
 
 ## Checklist
 
-- [ ] Does the engine play these cells at all (table)? If not: the engine work named, nothing drawn that cannot show?
-- [ ] Every cell reads alone at the size of the game, also as a black shape; the two steps can be told apart at once?
-- [ ] Standing and pass stand on the bottom row; only the cell in the air and the flight of a run leave it?
+- [ ] Does the engine pick these states at all (table)? If not: the engine work named, nothing drawn that cannot show?
+- [ ] Every state the picture has is named in a line `anim`, with its times or its way; land and hurt `once`?
+- [ ] Every cell reads alone at the size of the game, also as a black shape; contact and pass can be told apart?
+- [ ] Every cell on the ground stands on the bottom row; only cells in the air and the flight of a run leave it?
 - [ ] Head and torso on the middle of every cell?
 - [ ] A bob of one pixel, the right way round for a walk or for a run?
 - [ ] Volume kept: the numbers of pixels close, a squash as much wider as it is lower?
 - [ ] Clusters, outline and colours steady where nothing moves; no colour that only one cell has?
 - [ ] One thing that follows at most, a pixel behind?
-- [ ] Nothing painted that the engine adds: shadow, red blink, the bob of a pickup, defeat, the light of a flame?
-- [ ] A torch bearer: the hand at the fixed point in all four cells, the face clear of the flame?
+- [ ] Nothing painted that the engine adds: shadow, red blink, the bob of a pickup, the fade of defeat, the light of a flame?
+- [ ] A torch bearer: a hand in every cell, on the fist, the face clear of the torch?
 - [ ] A loop: the step from the last cell to the first like the others?
-- [ ] Stills of the game looked at - and the user asked what only motion shows?
+- [ ] Stills of the game looked at (`--screenshot-from`) - and the user asked what only motion shows?
 
 ## Sources
 
