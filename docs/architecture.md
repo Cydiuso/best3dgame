@@ -541,7 +541,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                a phase from their place). What a state needs over time - the way walked, the landing, since when it is
                shown - is a FlatMotion the caller keeps per figure and enemy (Game: flatOwnMotion_, flatPlayerMotions_,
                flatEnemyMotions_), fed with what every client knows (place, speed, onGround of the snapshot, hit,
-               defeat), so all players see the same. A picture without states plays as before (four cells of a
+               defeat), so all players see the same; the map is drawn by the estimated server time (Game::drawFlatMap),
+               so a flame or a slime at rest shows the same cell on every client. A picture without states plays as before (four cells of a
                figure, the cells of an enemy a quarter of a second each). A screen rune reads a state with the node
                "Frame of a state of an image" (LogicFn::ScreenImageFrame). The map is not part of
                the HUD: FlatView::begin opens a FlatLayer in the overlay (Overlay::beginFlat; renderer/overlay/
