@@ -38,7 +38,7 @@ Three things decide everything here:
 | Shake of the view | The camera runes of 3D have a shake of their own; a setting `screen_shake` of the options | A shake of the camera of a map in 2D (FlatFollow) |
 | A screen rune | Any sheet: an attack with a wind-up, a spell, an impact, played by "Frame of a state of an image" | - |
 
-The table is the state of the working copy on 2026-12-14 (the blow ahead was being built then): read
+The table is the state of 2026-12-14 (the blow ahead had just come, commit d529323): read
 FlatView::figure, Server::handleSideSwing and SideRules before relying on it.
 
 **The central fact of timing here** (a conclusion from the code): the damage comes when the server gets the action,
