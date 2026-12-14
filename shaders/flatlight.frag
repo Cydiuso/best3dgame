@@ -115,9 +115,9 @@ void main() {
         vec3 toLight = normalize(vec3(-d.x, d.y, r * 0.4)); // (screen y points down, the plane's up)
         float strength = layer.lamps[i].place.w * (1.0 - q) * (1.0 - q);
         // What is solid between uses the light up (seeps); the last cell before the light is left out (a lantern
-        // stands on a block). Not looked for where hardly any light arrives (on a flat surface)
+        // stands on a block). Also where hardly any light arrives: weak light must not pass through rock
         float cells = length(d) / pp;
-        if (masked && strength * toLight.z > 0.004 && cells > 2.0)
+        if (masked && cells > 2.0)
             strength *= seeps(at, -d / (pp * cells), int(cells - 2.0));
         vec3 light = layer.lamps[i].color.rgb * strength;
         float w = dot(light, vec3(0.2126, 0.7152, 0.0722));

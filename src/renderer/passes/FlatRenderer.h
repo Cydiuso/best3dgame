@@ -59,8 +59,10 @@ public:
     };
     static_assert(sizeof(LayerData) == 624, "LayerData must match the block Layer of flat.glsl");
 
-    // A side of the light image at most (picture pixels of the view; a view of more is lit by its edge)
-    static constexpr int kMaxLightCells = 2048;
+    // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
+    // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on
+    // most devices). From the limits of the device (init)
+    int maxLightCols_ = 2048, maxLightRows_ = 2048;
 
 private:
     struct Shown { // a layer of this frame

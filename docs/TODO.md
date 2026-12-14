@@ -270,7 +270,12 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   the haze fill the screen layer over layer, and the haze works out its mist per pixel of the screen. Drawing the
   whole map at the size of its picture pixels and enlarging it would end that, but the view then moves in whole
   picture pixels (today in pixels of the screen); cheaper first steps: the haze from the light image, the sky and
-  the far backdrops in one quad. Decorations taller than 2 m (trees, pillars) shade
+  the far backdrops in one quad. The light image of a view grows with it and is never made smaller (RGBA16F, two
+  fields of picture pixels: 0.9 MB for a window of 720p, tens of MB only for a view of thousands of picture pixels -
+  the editor zoomed all the way out on a large screen). **"This view as the picture of the project" does nothing on
+  a map in 2D** (the editor says "open the scene"): the renderer grabs a picture without the interface only on the
+  way of a world in 3D (RendererFrame recordPostAndHud); the way of a screen alone would have to grab after the
+  layer of the map (Renderer::recordOverlay). Decorations taller than 2 m (trees, pillars) shade
   the sun on the ground (FlatCast::Tall), lower ones do not - a value of the object could say it instead of the
   height of its picture; figures and enemies are not darker under a tree (kept readable on purpose).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client

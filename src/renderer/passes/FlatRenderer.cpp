@@ -7,6 +7,7 @@
 #include <iterator>
 #include <span>
 
+#include "core/Log.h"
 #include "renderer/overlay/Overlay.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
@@ -72,6 +73,12 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 
 void FlatRenderer::init(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
+    VkPhysicalDeviceProperties gpu;
+    vkGetPhysicalDeviceProperties(ctx.physicalDevice(), &gpu);
+    const int side = (int)std::min(gpu.limits.maxImageDimension2D, 32768u) / 128 * 128; // (ensureLight rounds up to 128)
+    maxLightCols_ = std::max(side / 2, 128);
+    maxLightRows_ = std::max(side, 128);
+
     // Binding 0: the sprite atlas, binding 1: the data of the layer, binding 2: its light image (see flat.frag)
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
@@ -220,6 +227,7 @@ void FlatRenderer::ensureLight(const VulkanContext& ctx, LightImage& light, uint
         .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &light.view));
+    logInfo("Light image of a map in 2D: {} x {} (two fields of picture pixels side by side)", light.width, light.height);
 }
 
 bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
@@ -275,8 +283,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.mask[3] = masked ? layer.rows : 0;
         // The light image covers the picture pixels of the view (one more: the view rarely begins on a whole one)
         const float pp = std::max(l.pixelsPerMeter / 8.0f, 0.01f); // screen pixels per picture pixel
-        const int lightCols = std::clamp((int)std::ceil(layer.viewW / pp) + 1, 1, kMaxLightCells);
-        const int lightRows = std::clamp((int)std::ceil(layer.viewH / pp) + 1, 1, kMaxLightCells);
+        const int lightCols = std::clamp((int)std::ceil(layer.viewW / pp) + 1, 1, maxLightCols_);
+        const int lightRows = std::clamp((int)std::ceil(layer.viewH / pp) + 1, 1, maxLightRows_);
         head.lightMap[0] = (int)std::floor((layer.viewX - l.originX) / pp);
         head.lightMap[1] = (int)std::floor((layer.viewY - l.originY) / pp);
         head.lightMap[2] = lightCols;
