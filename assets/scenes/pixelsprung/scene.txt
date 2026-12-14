@@ -411,30 +411,34 @@ object 401 357 shape.box -73 7 0 0 1 0.5 Deko
 object 402 357 shape.box -75.2 8.5 0 0 1 0.5 Deko
 object 403 357 shape.box 73 7 0 0 1 0.5 Deko
 object 404 357 shape.box 75.2 8.5 0 0 1 0.5 Deko
+object 405 357 shape.box -9 4.25 0 0 1 0.5 Deko
+object 406 357 shape.box -7 4.625 0 0 1 0.5 Deko
+object 407 357 shape.box -1 4.25 0 0 1 0.5 Deko
+object 408 357 shape.box 1 4.625 0 0 1 0.5 Deko
 box 3 4 6 4
 box 358 3.75 7 1
 box 359 2.25 1.25 1
 box 360 2.25 3 1
 box 361 4.25 1.875 1
-box 362 1.75 1.125 1
+box 362 2 1.5 1
 box 363 2.25 1.25 1
 box 364 3.75 7 1
-box 365 1.75 1.125 1
+box 365 2 1.5 1
 box 366 3.25 1.875 1
 box 367 4.25 7.75 1
-box 368 2.25 1.5 1
+box 368 2.75 2 1
 box 369 6.25 6.75 1
 box 370 1.75 1.25 1
 box 371 4.25 7.75 1
 box 372 4.25 7.75 1
 box 373 6.25 6.75 1
 box 374 1.75 1.25 1
-box 375 2.25 1.5 1
+box 375 2.75 2 1
 box 376 2.75 1.625 1
 box 377 2.25 5.75 1
 box 378 1.5 3.5 1
 box 379 2.25 5.75 1
-box 380 1.75 1.125 1
+box 380 2 1.5 1
 box 381 1.5 3.5 1
 box 382 2.75 1.625 1
 box 383 3 2.75 1
@@ -445,12 +449,12 @@ box 387 3.75 7 1
 box 388 4.25 7.75 1
 box 389 6.25 6.75 1
 box 390 4.25 7.75 1
-box 391 2.25 1.5 1
+box 391 2.75 2 1
 box 392 3.25 1.875 1
-box 393 1.75 1.125 1
-box 394 1.75 1.125 1
+box 393 2 1.5 1
+box 394 2 1.5 1
 box 395 3.25 1.875 1
-box 396 2.25 1.5 1
+box 396 2.75 2 1
 box 397 4.25 7.75 1
 box 398 6.25 6.75 1
 box 399 4.25 7.75 1
@@ -459,6 +463,10 @@ box 401 2 5 1
 box 402 2 3.5 1
 box 403 2 5 1
 box 404 2 3.5 1
+box 405 2 1.75 1
+box 406 2 1.375 1
+box 407 2 1.75 1
+box 408 2 1.375 1
 fixed 16
 fixed 17
 fixed 18
@@ -512,6 +520,10 @@ ghost 401
 ghost 402
 ghost 403
 ghost 404
+ghost 405
+ghost 406
+ghost 407
+ghost 408
 picture 23 fels_2.png
 picture 24 erde_2.png
 picture 25 erde_2.png
@@ -897,6 +909,10 @@ picture 401 ranken.png
 picture 402 ranken_kurz.png
 picture 403 ranken.png
 picture 404 ranken_kurz.png
+picture 405 wurzeln.png
+picture 406 wurzeln_2.png
+picture 407 wurzeln.png
+picture 408 wurzeln_2.png
 template 4 Schleimling
 template 5 Schleimling
 template 6 Schleimling

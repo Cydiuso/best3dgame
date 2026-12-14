@@ -282,6 +282,12 @@ def dress(level):
         file = "ranken.png" if length == 40 else "ranken_kurz.png"
         top = level.top(int(x // BLOCK))
         level.add("shape.box", x, top - length / 8, name="Deko", picture=file, box=(2, length / 8, 1), ghost=True)
+    # Roots under the floating stones (hanging from their bottom edge): what holds them up
+    for k, (asset, x, y, z, yaw, scale, seed, name, floating, extra) in enumerate(list(level.entities)):
+        if name == "Plattform":
+            file = "wurzeln.png" if k % 2 == 0 else "wurzeln_2.png"
+            length = picture_size(file)[1]  # (m)
+            level.add("shape.box", x, y - length, name="Deko", picture=file, box=(2, length, 1), ghost=True)
     level.backdrops = ["berge.png", "wald_fern.png", "huegel.png"]
 
 

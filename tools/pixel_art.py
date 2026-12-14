@@ -71,10 +71,48 @@ class Picture:
     def __init__(self, width, height):
         self.w, self.h = width, height
         self.px = [[None] * width for _ in range(height)]  # None = transparent, else (r, g, b)
+        # What a drawing knows of its form (normal_map uses it instead of guessing from brightness): a height 0..1 per
+        # pixel, or a whole normal (x right, y up, z out) for flat facets
+        self.height = {}
+        self.normal = {}
 
     def set(self, x, y, color):
         if 0 <= x < self.w and 0 <= y < self.h and color is not None:
             self.px[y][x] = tuple(color)
+
+    def rise(self, x, y, height):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.height[(x, y)] = height
+
+    def face(self, x, y, normal):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            length = math.sqrt(sum(v * v for v in normal))
+            self.normal[(x, y)] = tuple(v / length for v in normal)
+
+    def tidy(self, wrap=False):
+        """Removes orphan pixels: one with no neighbour (left, right, up, down) of its colour takes the colour most of
+        its neighbours have - single specks read as noise (with wrap the picture is a tile: it continues itself)."""
+        changes = []
+        for y in range(self.h):
+            for x in range(self.w):
+                c = self.px[y][x]
+                if c is None:
+                    continue
+                around = []
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if wrap:
+                        nx, ny = nx % self.w, ny % self.h
+                    elif not (0 <= nx < self.w and 0 <= ny < self.h):
+                        continue
+                    around.append(self.px[ny][nx])
+                if len(around) < 4 or None in around or c in around:
+                    continue
+                best = max(set(around), key=around.count)
+                if around.count(best) >= 2:
+                    changes.append((x, y, best))
+        for x, y, c in changes:
+            self.px[y][x] = c
 
     def get(self, x, y):
         return self.px[y][x] if 0 <= x < self.w and 0 <= y < self.h else None
@@ -133,11 +171,17 @@ def normal_map(pic, strength=2.2):
         inside[(x, y)] = d
     height = {}
     for p, l in lum.items():
+        if p in pic.height:  # (the drawing knows its form)
+            height[p] = pic.height[p]
+            continue
         body = math.sqrt(inside[p] / 3.0)  # (round: steep at the rim, flat inside)
         height[p] = 0.55 * body + 0.45 * ((l - low) / max(high - low, 1e-6))
     at = lambda x, y: height.get(clamp(x, y), 0.0)
     out = Picture(w, h)
     for (x, y) in lum:
+        if (x, y) in pic.normal:  # (a flat facet)
+            out.set(x, y, tuple(int(round((v * 0.5 + 0.5) * 255)) for v in pic.normal[(x, y)]))
+            continue
         dx = (at(x + 1, y) - at(x - 1, y)) * 0.5
         dy = (at(x, y - 1) - at(x, y + 1)) * 0.5  # (rows go down, y of the normal up)
         n = (-dx * strength, -dy * strength, 1.0)
@@ -146,15 +190,23 @@ def normal_map(pic, strength=2.2):
     return out
 
 
-def shade(colors, value, x, y):
-    """The colour of a ramp at the shade value 0..len-1 (dithered between two)."""
-    return colors[max(0, min(len(colors) - 1, dither(value, x, y)))]
+def shade(colors, value, x, y, soft=False):
+    """The colour of a ramp at the shade value 0..len-1: rounded to the nearest shade, or with soft dithered between
+    two (only for large calm gradients such as far mountains - as texture dithering reads as grain)."""
+    step = dither(value, x, y) if soft else int(round(value))
+    return colors[max(0, min(len(colors) - 1, step))]
+
+
+def tone(colors, step):
+    """One shade of a ramp by its number (clamped)."""
+    return colors[max(0, min(len(colors) - 1, int(step)))]
 
 
 # ------------------------------------------------------------------------------------------------------- materials
-DIRT = ramp("#3A2418", "#4E3020", "#653F28", "#7C5232", "#93683E")
-ROCK = ramp("#262A38", "#363C4E", "#4A5266", "#606A80", "#7A869C", "#98A4B6")
-STONE = ramp("#2E3140", "#40465A", "#565E74", "#6E788E", "#8A94A8", "#A8B2C2")
+# (Hue-shifted: the dark shades lean to violet / blue-green, the light ones to warm yellow - pixel-art skill)
+DIRT = ramp("#2B1C27", "#45282B", "#5F3A2E", "#7B5034", "#966B40")
+ROCK = ramp("#22233A", "#32374C", "#464F60", "#5E6A70", "#7C8784", "#A0A898")
+STONE = ramp("#2A2B3E", "#3C4254", "#545D6C", "#6E7A80", "#8C9894", "#B0B6A8")
 GRASS = ramp("#1E4A2E", "#2C6634", "#3E8438", "#5AA23E", "#7CBE48", "#A6D45C")
 FOREST = ramp("#16362C", "#1F4A34", "#2A5E3A", "#3A7440", "#4E8C48", "#6AA454")
 MOSS = ramp("#1E3A2C", "#2A5034", "#3C6A3A", "#548444", "#70A050")
@@ -163,6 +215,8 @@ LEAVES = ramp("#163A2E", "#215034", "#2E683A", "#428242", "#5C9C4A", "#80B858")
 PINE = ramp("#10302C", "#173E32", "#215238", "#2E6840", "#428048")
 BIRCH = ramp("#5E6268", "#A8A49A", "#D4CEC0", "#ECE6D8")
 CRYSTAL = ramp("#1E3C6E", "#2E5C9C", "#4686C8", "#6EB4E6", "#A8DCF6", "#E2F6FF")
+FERN = ramp("#1C4434", "#2A6040", "#407E46", "#609C4E", "#88B85A")
+ROOT = ramp("#2A1C22", "#432C28", "#5E4030", "#7A583C")
 SHADOW = hex_rgb("#1A2A30")  # blue-green: what shadows lean to
 
 
@@ -175,87 +229,172 @@ def lit(x, y, w, h):
 TILE = 16
 
 
-def fill_texture(pic, colors, seed, top=0, scale=4.0, pebbles=None, cracks=False, base=0.0):
-    """Fills rows top.. with a material that tiles (noise repeats every tile): shades by noise, some pebbles."""
-    rng = random.Random(seed)
-    period = (round(TILE / scale), round(TILE / scale))
-    for y in range(top, pic.h):
-        for x in range(pic.w):
-            n = noise(x / scale, y / scale, seed, period) * 0.7 + hash2(x, y, seed) * 0.3
-            pic.set(x, y, shade(colors, base + n * (len(colors) - 1.6), x, y))
-    if pebbles:
-        for _ in range(pebbles):
-            px, py = rng.randrange(pic.w), rng.randrange(top + 1, pic.h)
-            size = rng.choice((1, 1, 2))
-            color = rng.choice((ROCK[3], ROCK[2], DIRT[4]))
-            for dx in range(size):
-                pic.set((px + dx) % pic.w, py, color)
-                pic.set((px + dx) % pic.w, py + 1, mix(color, SHADOW, 0.45))
-            pic.set(px % pic.w, py - 1, mix(color, (255, 236, 200), 0.3))
-    if cracks:
-        for _ in range(2):
-            x, y = rng.randrange(pic.w), rng.randrange(top, pic.h)
-            for _ in range(rng.randrange(3, 7)):
-                pic.set(x % pic.w, y, colors[0])
-                x += rng.choice((-1, 0, 1))
-                y += 1
+def wrapped(a, b, period):
+    """The signed shortest distance from b to a on a circle of period (tiles continue themselves)."""
+    d = (a - b) % period
+    return d - period if d > period / 2 else d
 
 
-def bricks(pic, colors, seed, top=0, rows=(5, 5, 6), moss=0.0):
-    """Stone bricks: rows of blocks with mortar, each brick shaded by itself (lit upper left edge, dark lower right)."""
+def stones(pic, colors, seed, top=0, count=6, light=2.0):
+    """Rock of chiseled stones that tiles (in x and y): each stone a flat shade, its upper left rim one lighter, its
+    lower right rim one darker, dark cracks between the stones; a facet normal per rim."""
     rng = random.Random(seed)
+    w, h = pic.w, pic.h - top
+    points = [(rng.uniform(0, w), rng.uniform(0, h), light + rng.choice((-0.6, 0, 0, 0.5))) for _ in range(count)]
+    for y in range(h):
+        for x in range(w):
+            near = sorted((math.hypot(wrapped(x + 0.5, px, w), wrapped(y + 0.5, py, h)), i)
+                          for i, (px, py, _) in enumerate(points))
+            (d1, i), (d2, _) = near[0], near[1]
+            px, py, base = points[i]
+            ox, oy = wrapped(x + 0.5, px, w), wrapped(y + 0.5, py, h)
+            gap = d2 - d1
+            if gap < 0.9:  # a crack between two stones
+                pic.set(x, top + y, tone(colors, 0 if base < light + 0.4 else 1))
+                pic.rise(x, top + y, 0.1)
+                continue
+            if gap < 2.3:  # the rim of the stone: lit up left, dark down right
+                facing = -(ox * 0.6 + oy * 0.8) / max(d1, 0.01)
+                step = base + (1 if facing > 0.2 else -1 if facing < -0.3 else 0)
+                pic.set(x, top + y, tone(colors, round(step)))
+                pic.face(x, top + y, (ox / max(d1, 0.01) * 0.7, -oy / max(d1, 0.01) * 0.7, 1.0))
+                continue
+            pic.set(x, top + y, tone(colors, round(base)))
+            pic.face(x, top + y, (0.0, 0.0, 1.0))
+
+
+def pebble(pic, x, y, width, height, colors, top=0):
+    """A small stone in soil: one cluster with a lit top left and a dark bottom right, a shadow under it."""
+    for dy in range(height):
+        for dx in range(width):
+            corner = (dx in (0, width - 1)) and (dy in (0, height - 1)) and width > 2
+            if corner:
+                continue
+            step = 3 if dx + dy == (1 if width > 2 else 0) else 1 if dx == width - 1 or dy == height - 1 else 2
+            px, py = (x + dx) % pic.w, y + dy
+            if py >= top:
+                pic.set(px, py, tone(colors, step))
+                pic.rise(px, py, 0.75 if step != 1 else 0.6)
+    for dx in range(1, width):
+        px, py = (x + dx) % pic.w, y + height
+        if top <= py < pic.h:
+            pic.set(px, py, tone(DIRT, 0))
+            pic.rise(px, py, 0.2)
+
+
+def soil(pic, colors, seed, top=0, pebbles=3):
+    """Soil that tiles (in x and y): two shades lying in soft patches (no noise), a few pebbles and dark specks."""
+    rng = random.Random(seed)
+    w, h = pic.w, pic.h - top
+    for y in range(h):
+        for x in range(w):
+            n = noise(x / 4.0, y / 4.0, seed, (w // 4, h // 4)) * 0.75 + noise(x / 2.0, y / 2.0, seed + 1, (w // 2, h // 2)) * 0.25
+            step = 2 if n > 0.58 else 1 if n > 0.2 else 0  # (light patches, the soil, dark hollows)
+            pic.set(x, top + y, tone(colors, step))
+            pic.rise(x, top + y, 0.3 + 0.1 * step)
+    pic.tidy(wrap=True)
+    for _ in range(pebbles):
+        size = rng.choice(((2, 2), (3, 2), (3, 2), (4, 3)))
+        pebble(pic, rng.randrange(w), top + rng.randrange(1, h - size[1] - 1), *size, ROCK, top)
+
+
+def bricks(pic, colors, seed, top=0, rows=(5, 5, 6), moss=0.0, light=2.0):
+    """Stone bricks that tile: rows of blocks whose widths add up to the tile, each brick one flat shade with a lit
+    upper left rim and a darker lower edge, mortar between, now and then a chipped corner or a crack."""
+    rng = random.Random(seed)
+    w = pic.w
     y = top
     row = 0
+    splits = ((8, 8), (7, 9), (9, 7), (5, 6, 5), (6, 5, 5))
     while y < pic.h:
         height = rows[row % len(rows)]
-        offset = 0 if row % 2 == 0 else 5
-        x = -offset
-        while x < pic.w:
-            width = rng.choice((7, 8, 9))
-            tone = rng.uniform(1.4, 3.2)
+        widths = rng.choice(splits)
+        x = rng.randrange(w)  # (where the row begins: rows are offset against each other)
+        for width in widths:
+            base = light + rng.choice((-1, 0, 0, 0, 0, 0))  # (a few darker bricks: calm, not a checkerboard)
+            chip = rng.random() < 0.2
+            crack = rng.random() < 0.2
             for by in range(height):
                 for bx in range(width):
-                    px, py = x + bx, y + by
-                    if not (0 <= px < pic.w and top <= py < pic.h):
+                    px, py = (x + bx) % w, y + by
+                    if py >= pic.h:
                         continue
                     if bx == width - 1 or by == height - 1:
-                        pic.set(px, py, colors[0])  # mortar
+                        pic.set(px, py, tone(colors, 0))  # mortar
+                        pic.rise(px, py, 0.1)
                         continue
-                    value = tone + (0.9 if by == 0 or bx == 0 else 0) - (0.6 if by == height - 2 else 0)
-                    value += (hash2(px, py, seed) - 0.5) * 0.8
-                    pic.set(px, py, shade(colors, value, px, py))
+                    if chip and bx == 0 and by == 0:
+                        pic.set(px, py, tone(colors, 1))
+                        pic.rise(px, py, 0.4)
+                        continue
+                    step = base + (1 if by == 0 or bx == 0 else 0) - (1 if by == height - 2 or bx == width - 2 else 0)
+                    if crack and bx == by + 1 and 1 < bx < width - 2:
+                        step = 1
+                    pic.set(px, py, tone(colors, step))
+                    pic.rise(px, py, 0.85 if by == 0 or bx == 0 or by == height - 2 or bx == width - 2 else 1.0)
             x += width
         y += height
         row += 1
     if moss:
-        for x in range(pic.w):
-            reach = int(noise(x / 3.0, 0, seed + 7) * 6 * moss)
+        for x in range(w):
+            reach = int(noise(x / 4.0, 0, seed + 7, (w // 4, 1)) * 6 * moss)
             for y in range(top, min(pic.h, top + reach)):
-                pic.set(x, y, shade(MOSS, 3.4 - (y - top) * 0.6 + hash2(x, y, seed) * 0.8, x, y))
+                pic.set(x, y, tone(MOSS, 4 if y == top else 3 if y < top + reach - 2 else 2))
+                pic.rise(x, y, 1.0)
 
 
 def grass_cap(pic, colors, seed, rise, depth=5, flowers=0, left_edge=False, right_edge=False):
-    """The top of a tile: a band of grass (or moss) over its first rows, blades reaching rise pixels above the block,
-    a dark lip below it. With an edge the grass wraps down that side (the neighbour there is lower)."""
+    """The top of a tile: a band of grass (or moss) over its first rows - lightest at the walkable edge, hanging down
+    unevenly with a few drips into the soil -, blades in clumps reaching rise pixels above the block, a dark lip under
+    the grass. With an edge the grass wraps down that side (the neighbour there is lower)."""
     rng = random.Random(seed)
+    w = pic.w
     top = rise  # the row where the block begins
-    for x in range(pic.w):
-        band = depth + int(noise(x / 2.5, 0, seed) * 3)  # how far the grass hangs down at this column
+    n = len(colors)
+    bands = []
+    for x in range(w):
+        band = depth - 1 + int(noise(x / 4.0, 0.5, seed, (w // 4, 1)) * 2.4 + noise(x / 2.0, 0.5, seed + 3, (w // 2, 1)))
+        bands.append(band)
+    drips = [0] * w
+    for x in range(w):
+        if hash2(x, 1, seed) < 0.16:
+            drips[x] = 2 + int(hash2(x, 2, seed) * 3)
+    for x in range(w):  # (a drip tapers: its neighbours hang one less)
+        drips[x] = max(drips[x], drips[(x - 1) % w] - 3, drips[(x + 1) % w] - 3, 0)
+    for x in range(w):
+        band = bands[x] + drips[x]
+        wobble = int(noise(x / 2.0, 9.5, seed + 5, (w // 2, 1)) * 2.99)  # (shifts the shades per column: no stripes)
         for y in range(top, top + band):
-            value = (len(colors) - 1.2) - (y - top) * 0.75 + (hash2(x, y, seed) - 0.5) * 0.9
-            pic.set(x, y, shade(colors, value, x, y))
-        pic.set(x, top + band, mix(colors[0], SHADOW, 0.35))  # the shadow it casts on the soil
-        # blades above the edge of the block
-        if hash2(x, 3, seed) < 0.55:
-            height = 1 + int(hash2(x, 9, seed) * rise)
-            for y in range(top - height, top):
-                pic.set(x, y, colors[-2] if y > top - height else colors[-1])
+            r = y - top - wobble
+            step = n - 1 if r <= -1 else n - 2 if r < 2 else n - 3 if y < top + bands[x] - 1 else n - 4
+            if y >= top + bands[x]:
+                step = n - 4 if y < top + bands[x] + drips[x] - 1 else n - 5
+            pic.set(x, y, tone(colors, step))
+            pic.rise(x, y, 1.0 - 0.06 * (y - top))
+        below = top + band
+        if below < pic.h:
+            c = pic.get(x, below)
+            pic.set(x, below, mix(c, SHADOW, 0.45) if c else SHADOW)  # the shadow it casts on the soil
+    # blades above the edge of the block, in clumps
+    x = 0
+    while x < w:
+        if hash2(x, 3, seed) < 0.7:
+            clump = rng.choice((2, 3, 3, 4))
+            for k in range(clump):
+                # (the middle of a clump is tallest, its sides lower: a tuft, not teeth)
+                height = max(1, round(rise * (1 - abs(k - (clump - 1) / 2) / clump) - rng.random() * 1.2))
+                for y in range(top - height, top):
+                    pic.set((x + k) % w, y, colors[-1] if y == top - height else colors[-2] if k % 2 else colors[-3])
+                    pic.rise((x + k) % w, y, 1.0)
+            x += clump + rng.randrange(1, 3)
+        else:
+            x += 2
     for _ in range(flowers):
-        x = rng.randrange(1, pic.w - 1)
+        x = rng.randrange(1, w - 1)
         color = rng.choice((hex_rgb("#E8C858"), hex_rgb("#D86A5A"), hex_rgb("#C8A0E0"), hex_rgb("#F2EEDC")))
         pic.set(x, top - 2, color)
         pic.set(x, top - 1, colors[2])
-    for edge, side in ((left_edge, 0), (right_edge, pic.w - 1)):
+    for edge, side in ((left_edge, 0), (right_edge, w - 1)):
         if not edge:
             continue
         step = 1 if side == 0 else -1
@@ -266,69 +405,174 @@ def grass_cap(pic, colors, seed, rise, depth=5, flowers=0, left_edge=False, righ
                 if y < top:  # no blades over the edge: round it off
                     pic.px[y][x] = None
                 elif y < top + depth + 2:
-                    pic.set(x, y, shade(colors, 2.2 - k * 0.6 + hash2(x, y, seed), x, y))
+                    pic.set(x, y, tone(colors, n - 3 - k if k else n - 4))
                 elif k == 0:
                     pic.set(x, y, mix(pic.get(x, y) or DIRT[1], SHADOW, 0.5))
         pic.px[top][side] = None  # (a rounded corner)
 
 
-def top_tile(colors, soil, seed, rise=3, depth=5, flowers=0, edges=(False, False), ruin=False):
+def top_tile(colors, soil_colors, seed, rise=3, depth=5, flowers=0, edges=(False, False), ruin=False):
     pic = Picture(TILE, TILE + rise)
     if ruin:
-        bricks(pic, soil, seed, top=rise)
+        bricks(pic, soil_colors, seed, top=rise)
     else:
-        fill_texture(pic, soil, seed, top=rise, pebbles=4)
+        soil(pic, soil_colors, seed, top=rise, pebbles=1)
     grass_cap(pic, colors, seed + 1, rise, depth, flowers, *edges)
-    return pic
-
-
-def fill_tile(colors, seed, **kw):
-    pic = Picture(TILE, TILE)
-    fill_texture(pic, colors, seed, **kw)
     return pic
 
 
 # ------------------------------------------------------------------------------------------------------ decorations
 def blob(pic, cx, cy, rx, ry, colors, seed, rough=0.25, light=(-0.6, -0.8)):
-    """A rounded mass (a bush, a crown of leaves): lit from the upper left, edge broken up by noise."""
-    for y in range(int(cy - ry - 2), int(cy + ry + 3)):
-        for x in range(int(cx - rx - 2), int(cx + rx + 3)):
-            dx, dy = (x - cx) / rx, (y - cy) / ry
-            d = math.hypot(dx, dy) + (noise(x / 2.0, y / 2.0, seed) - 0.5) * rough * 2
-            if d > 1:
-                continue
-            value = (len(colors) - 1) * (0.55 - (dx * light[0] + dy * light[1]) * 0.35 - d * 0.25)
-            value += (hash2(x, y, seed) - 0.5) * 0.9
-            pic.set(x, y, shade(colors, value + 0.6, x, y))
+    """A crown of leaves (or a bush): many leaf clumps of three shades each - lit on their own upper left, the whole
+    crown lighter at its upper left -, drawn from the lower right forwards so the lit clumps lie on top. The clumps
+    give the edge its lumpy outline; no noise."""
+    rng = random.Random(seed)
+    n = len(colors)
+    clumps = []
+    count = int(rx * ry / 6) + 4
+    while len(clumps) < count:
+        u, v = rng.uniform(-1, 1), rng.uniform(-1, 1)
+        if u * u + v * v <= 1:
+            clumps.append((cx + u * max(rx - 2.5, 1), cy + v * max(ry - 2.5, 1), rng.uniform(2.4, 3.6 + rough * 2)))
+    where = lambda c: ((c[0] - cx) / rx * -light[0] + (c[1] - cy) / ry * -light[1])  # -1 lit .. 1 in shadow
+    clumps.sort(key=where, reverse=True)
+    for c in clumps:
+        px, py, r = c
+        base = (n - 1) * (0.5 - where(c) * 0.32)  # (the clump's shade by where it sits in the crown)
+        for y in range(int(py - r - 1), int(py + r + 2)):
+            for x in range(int(px - r - 1), int(px + r + 2)):
+                dx, dy = x + 0.5 - px, (y + 0.5 - py) * 1.15
+                d = math.hypot(dx, dy)
+                if d > r:
+                    continue
+                facing = (dx * light[0] + dy * light[1]) / r  # 1 = the clump's upper left
+                step = base + (1 if facing > 0.3 else -1 if facing < -0.35 else 0)
+                pic.set(x, y, tone(colors, round(step)))
+                pic.rise(x, y, 0.55 + 0.45 * math.sqrt(max(0.0, 1 - (d / r) ** 2)))
 
 
 def trunk(pic, cx, bottom, top, width, colors, seed):
-    for y in range(top, bottom):
-        for k in range(width):
-            x = cx - width // 2 + k
-            value = (len(colors) - 1) * (0.75 - k / max(width - 1, 1) * 0.6) + (hash2(x, y, seed) - 0.5)
-            pic.set(x, y, shade(colors, value, x, y))
+    """A trunk: flat shades in strips (lit left, dark right) and short dark marks of bark, a normal per strip."""
+    for k in range(width):
+        x = cx - width // 2 + k
+        u = (k + 0.5) / width * 2 - 1  # -1 left .. 1 right
+        step = round((len(colors) - 1) * (0.8 - (k / max(width - 1, 1)) * 0.65))
+        for y in range(top, bottom):
+            mark = hash2(x, y // 3, seed) < 0.12 and 0 < k < width - 1
+            pic.set(x, y, tone(colors, step - 1 if mark else step))
+            pic.face(x, y, (u * 0.8, 0.0, 1.0))
 
 
 def bush():
     pic = Picture(26, 15)
     blob(pic, 8, 9, 7, 5.5, LEAVES, 11)
     blob(pic, 17, 8, 8, 6.5, LEAVES, 12)
-    for x, y in ((6, 6), (15, 5), (19, 9)):
-        pic.set(x, y, hex_rgb("#D86A5A"))  # berries
+    for x, y in ((6, 7), (15, 5), (19, 9), (11, 10)):  # berries: two pixels each (a lit and a dark one)
+        pic.set(x, y, hex_rgb("#E07060"))
+        pic.set(x + 1, y + 1, hex_rgb("#9A3440"))
     pic.outline(0.35)
     return pic
 
 
+def blade(pic, x, height, lean, colors, back=False):
+    """A blade of grass from the ground (bottom row) up: two pixels wide at its foot, curving towards lean at its tip."""
+    bottom = pic.h - 1
+    for k in range(height):
+        t = k / max(height - 1, 1)
+        bx = x + round(lean * t * t)
+        y = bottom - k
+        step = (1 if back else 2) + (1 if t > 0.5 else 0) + (1 if t > 0.85 and not back else 0)
+        pic.set(bx, y, tone(colors, step))
+        if t < 0.4:
+            pic.set(bx + 1, y, tone(colors, step - 1))
+
+
 def tuft():
-    pic = Picture(14, 9)
+    pic = Picture(16, 12)
     rng = random.Random(21)
-    for x in range(1, 13):
-        height = rng.randrange(3, 9)
-        bend = rng.choice((-1, 0, 1))
-        for k in range(height):
-            y = 8 - k
-            pic.set(x + (bend if k > height * 0.6 else 0), y, shade(GRASS, 1.5 + k / height * 3.2, x, y))
+    for back in (True, False):  # (the darker blades behind first)
+        for x in range(1, 14, 2 if back else 3):
+            blade(pic, x + (0 if back else 1), rng.randrange(5, 9 if back else 12), rng.choice((-3, -2, 2, 3)), GRASS, back)
+    return pic
+
+
+def frond(pic, root, tip, bend, colors, seed):
+    """A fern frond: a curved stem from root to tip with leaflets hanging from it, shorter towards the tip."""
+    (x0, y0), (x1, y1) = root, tip
+    steps = int(max(abs(x1 - x0), abs(y1 - y0)) * 1.5) + 1
+    side = 1 if x1 > x0 else -1
+    for i in range(steps + 1):
+        t = i / steps
+        x = x0 + (x1 - x0) * t
+        y = y0 + (y1 - y0) * t - bend * 4 * t * (1 - t)
+        pic.set(round(x), round(y), tone(colors, 1))
+        if i % 2 == 0 and 0.1 < t < 0.95:
+            length = 1 + round((1 - t) * 3)
+            for k in range(1, length + 1):  # a leaflet hanging down and out
+                pic.set(round(x) + side * (k // 2), round(y) + k, tone(colors, 3 if k == 1 else 2))
+
+
+def fern():
+    pic = Picture(22, 16)
+    for root, tip, bend in (((11, 15), (2, 6), 3), ((11, 15), (20, 7), 3), ((11, 15), (6, 1), 2),
+                            ((11, 15), (16, 2), 2)):
+        frond(pic, root, tip, bend, FERN, 0)
+    pic.outline(0.3)
+    return pic
+
+
+def facets(pic, inside, points, colors, light=(-0.55, 0.7, 0.45), crease=0.8):
+    """A body of flat facets (a rock, a cut stone): inside(x, y) says what belongs to it, points are (x, y, normal) -
+    each pixel takes the facet of its nearest point; a facet is one shade by how much it faces the light (from the
+    upper left and the front), a dark crease where two facets meet. The normal map gets the facet normals."""
+    for y in range(pic.h):
+        for x in range(pic.w):
+            if not inside(x, y):
+                continue
+            near = sorted((math.hypot(x + 0.5 - px, y + 0.5 - py), i) for i, (px, py, _) in enumerate(points))
+            (d1, i), (d2, _) = near[0], near[1]
+            normal = points[i][2]
+            length = math.sqrt(sum(v * v for v in normal))
+            normal = tuple(v / length for v in normal)
+            lit_by = sum(a * b for a, b in zip(normal, light))
+            step = 1 + lit_by * (len(colors) - 1.5)
+            if d2 - d1 < crease:
+                step -= 1
+            pic.set(x, y, tone(colors, round(step)))
+            pic.face(x, y, normal)
+
+
+def boulder():
+    pic = Picture(22, 13)
+    inside = lambda x, y: ((x + 0.5 - 11) / 10.5) ** 2 + ((y + 0.5 - 13) / 12.5) ** 2 <= 1
+    facets(pic, inside, [(6, 5, (-0.7, 0.6, 0.8)), (13, 3, (0.1, 1.0, 0.7)), (18, 8, (0.8, 0.2, 0.7)),
+                         (5, 11, (-0.8, -0.1, 0.7)), (12, 10, (0.1, -0.1, 1.0))], ROCK)
+    for x in range(3, 12):  # moss on top
+        top = next((y for y in range(13) if pic.get(x, y)), None)
+        if top is not None and hash2(x, 0, 72) < 0.75:
+            pic.set(x, top, MOSS[3])
+            if hash2(x, 1, 72) < 0.5:
+                pic.set(x, top + 1, MOSS[2])
+    pic.outline(0.35)
+    return pic
+
+
+def roots(length=14, seed=91):
+    """Roots hanging under a floating stone (the picture hangs from its top edge): a few strands, thick at the top and
+    thin at the end, swinging a little, with some moss - what holds the stone up reads as alive."""
+    pic = Picture(16, length)
+    rng = random.Random(seed)
+    for x in (2, 6, 9, 13):
+        x += rng.choice((-1, 0, 1))
+        end = rng.randrange(length // 2, length)
+        for y in range(end):
+            sway = round(math.sin(y * 0.45 + x * 1.7) * 0.9)
+            pic.set(x + sway, y, tone(ROOT, 2 if y < end * 0.6 else 1))
+            if y < end * 0.35:
+                pic.set(x + sway + 1, y, tone(ROOT, 1))
+        if rng.random() < 0.6:
+            pic.set(x + 1, rng.randrange(1, max(2, end // 2)), MOSS[3])
+    pic.outline(0.3)
     return pic
 
 
@@ -377,8 +621,14 @@ def pine():
                 jag = hash2(x, y, 43 + layer) < 0.2 and abs(x - 17) > half - 1.5
                 if jag:
                     continue
-                value = (len(PINE) - 1) * (0.85 - (x - 17 + half) / (2 * half) * 0.7 - t * 0.2) + hash2(x, y, 44) - 0.5
-                pic.set(x, y, shade(PINE, value + 0.3, x, y))
+                u = (x + 0.5 - 17) / half  # -1 left .. 1 right
+                step = 3 if u < -0.25 else 2 if u < 0.45 else 1
+                if t > 0.82:  # (the lower edge of the layer: in its own shadow)
+                    step -= 1
+                if t < 0.25 and u < 0.2:
+                    step = 4
+                pic.set(x, y, tone(PINE, step))
+                pic.face(x, y, (u * 0.6, 0.5 - t * 0.6, 1.0))
     pic.set(17, 1, PINE[3])
     pic.outline(0.4)
     return pic
@@ -406,22 +656,6 @@ def birch():
             pic.set(x, y, color)
     blob(pic, 15, 18, 11, 14, ramp("#24503A", "#346A40", "#4C8648", "#6CA452", "#94C062"), 62, rough=0.35)
     pic.outline(0.4)
-    return pic
-
-
-def boulder():
-    pic = Picture(22, 13)
-    for y in range(13):
-        for x in range(22):
-            dx, dy = (x - 11) / 10.5, (y - 12) / 11
-            if dx * dx + dy * dy > 1 or y > 12:
-                continue
-            value = 4.2 - (x / 21) * 2.0 - (1 - (12 - y) / 12) * 1.2 + (hash2(x, y, 71) - 0.5)
-            pic.set(x, y, shade(ROCK, value, x, y))
-    for x in range(3, 12):  # moss on top
-        if hash2(x, 0, 72) < 0.7:
-            pic.set(x, 13 - int(math.sqrt(max(0, 1 - ((x - 11) / 10.5) ** 2)) * 11) - 1, MOSS[3])
-    pic.outline(0.35)
     return pic
 
 
@@ -478,11 +712,18 @@ def column():
         for x in range(3, 15):
             if y < 9 and hash2(x, 0, 101) * 6 > y - 3:  # broken off at the top
                 continue
-            value = 4.4 - (x - 3) * 0.28 + (0.6 if (x - 3) % 4 == 0 else 0) + (hash2(x, y, 102) - 0.5) * 0.7
-            pic.set(x, y, shade(STONE, value, x, y))
-    for x in range(1, 17):  # base
+            flute = (x - 3) // 3  # four flutes, each a flat facet turned a little further from the light
+            u = (flute - 1.5) / 2.0
+            step = (4, 3, 2, 1)[flute] + (1 if (x - 3) % 3 == 0 and flute < 3 else 0)
+            if hash2(x, y // 4, 102) < 0.06 and 0 < y - 9:  # (a chip)
+                step -= 1
+            pic.set(x, y, tone(STONE, step))
+            pic.face(x, y, (u, 0.0, 1.0))
+    for x in range(1, 17):  # base: a top lit, a front in two facets
         for y in range(41, 46):
-            pic.set(x, y, shade(STONE, 3.6 - (x - 1) * 0.15 - (y - 41) * 0.3, x, y))
+            step = 4 if y == 41 else 3 if x < 9 else 2
+            pic.set(x, y, tone(STONE, step))
+            pic.face(x, y, (0.0, 0.8, 0.6) if y == 41 else (-0.3 if x < 9 else 0.4, 0.0, 1.0))
     for y in range(14, 40):  # ivy
         x = 4 + int(noise(0, y / 4.0, 103) * 9)
         pic.set(x, y, MOSS[3 if y % 3 else 4])
@@ -504,18 +745,6 @@ def crystals():
     pic.set(12, 4, CRYSTAL[5])
     pic.set(6, 10, CRYSTAL[5])
     pic.outline(0.3, shadow=hex_rgb("#101C3A"))
-    return pic
-
-
-def fern():
-    pic = Picture(18, 12)
-    for side in (-1, 1):
-        for k in range(8):
-            x, y = 9 + side * k, 11 - int(k * 1.1) + (k * k) // 10
-            pic.set(x, y, FOREST[3 + (k % 2)])
-            pic.set(x, y + 1, FOREST[2])
-    for y in range(4, 12):
-        pic.set(9, y, FOREST[2])
     return pic
 
 
@@ -546,7 +775,7 @@ def strip(width, height, profile, colors, seed, detail=None, texture=0.45):
         for y in range(max(0, int(top)), height):
             depth = (y - top) / max(height - top, 1)
             value = (len(colors) - 1) * (0.9 - depth * 0.75) + (noise(x / 6.0, y / 6.0, seed, (width // 6, 1000)) - 0.5) * texture
-            pic.set(x, y, shade(colors, value, x, y))
+            pic.set(x, y, shade(colors, value, x, y, soft=True))
     if detail:
         detail(pic)
     return pic
@@ -625,8 +854,17 @@ def all_pictures():
     for name, edges in (("wiese", (False, False)), ("wiese_links", (True, False)), ("wiese_rechts", (False, True))):
         variants(name, 2 if not any(edges) else 1,
                  lambda k: top_tile(GRASS, DIRT, 301 + 17 * k, flowers=2 + k, edges=edges))
-    variants("erde", 3, lambda k: fill_tile(DIRT, 302 + 17 * k, pebbles=3 + k))
-    variants("fels", 3, lambda k: fill_tile(ROCK, 303 + 17 * k, scale=5.0, cracks=k == 1, pebbles=1 + k, base=0.4))
+    def dirt(k):
+        pic = Picture(TILE, TILE)
+        soil(pic, DIRT, 302 + 17 * k, pebbles=k)  # (one tile without: calm areas between busy ones)
+        return pic
+
+    def rock(k):
+        pic = Picture(TILE, TILE)
+        stones(pic, ROCK, 303 + 17 * k, count=(5, 7, 6)[k], light=2.2)
+        return pic
+    variants("erde", 3, dirt)
+    variants("fels", 3, rock)
     # Forest: darker moss on dark soil
     for name, edges in (("wald", (False, False)), ("wald_links", (True, False)), ("wald_rechts", (False, True))):
         variants(name, 2 if not any(edges) else 1,
@@ -651,7 +889,8 @@ def all_pictures():
     for name, draw in (("busch", bush), ("grasbuschel", tuft), ("blumen", flowers), ("pilze", mushrooms),
                        ("kiefer", pine), ("eiche", oak), ("birke", birch), ("felsbrocken", boulder), ("zaun", fence),
                        ("wegweiser", signpost), ("laterne", lantern), ("saeule", column), ("kristalle", crystals),
-                       ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43))):
+                       ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43)),
+                       ("wurzeln", roots), ("wurzeln_2", lambda: roots(11, 97))):
         out[name + ".png"] = draw()
     # Backdrops, far to near (BACKDROPS)
     out["berge.png"] = mountains()

@@ -17,6 +17,11 @@ what experienced pixel artists agree on (sources at the end).
   picture, the scene up to three `backdrop FILE` lines (far to near).
 - **Pixelsprung's pictures** are drawn by `python tools/pixel_art.py` (from fixed seeds: the same every run), then
   `python tools/jump_level.py pixelsprung` if the level uses new ones. Change the generator, never the PNGs by hand.
+- **Building blocks of pixel_art.py:** `stones()` (chiseled rock that tiles), `soil()` + `pebble()`, `bricks()` (rows
+  that add up to the tile), `grass_cap()`, `blob()` (a crown of leaf clumps), `facets()` (a body of flat facets with
+  their normals), `trunk()`, `blade()`, `frond()`; `tone(ramp, step)` picks one shade, `shade(..., soft=True)` dithers
+  (backdrops only). A drawing says its form with `pic.rise(x, y, height)` or `pic.face(x, y, normal)` - normal_map()
+  takes those instead of guessing from brightness; `pic.tidy()` removes orphan pixels.
 - **Built-in looks of the engine** (figures, slime, crate, crystal, pickups, torch, the two blocks): text pictures
   in assets/pixel/looks.txt (format in its header: `pixels W H [FRAMES]`, `color C #RRGGBB`, `row ...`; `.` is
   transparent; `picture NAME like OTHER` recolours one). A project's `.pix` file uses the same format.
