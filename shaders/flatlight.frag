@@ -5,9 +5,10 @@
 // The image is two fields side by side, each lightMap.z x lightMap.w picture pixels:
 //   left:  rgb = the light of all lamps that arrives here (fall-off, used up by what is solid on the way), without
 //          the angle of the surface; a = how much of the sun arrives past what is solid in the play plane
-//   right: xyz = the direction the lamp light comes from (the mean of the directions, weighted by their light - the
-//          direction itself where one lamp shines, which is nearly everywhere); a = how much of the sun arrives when
-//          what stands behind the play plane (trees) shades as well
+//   right: xy = the direction the lamp light comes from (the mean of the directions, weighted by their light - the
+//          direction itself where one lamp shines, which is nearly everywhere; its z towards the viewer follows, as it
+//          has length 1); z = how much of the sky reaches here (skyReaches: 0 deep in a cave or the ground); a = how
+//          much of the sun arrives when what stands behind the play plane (trees) shades as well
 // flat.frag multiplies with the angle of the surface (its normal), which differs per picture, and with the sky.
 #define FLAT_LAYER_BINDING 0
 #include "flat.glsl"
@@ -87,6 +88,26 @@ float seeps(ivec2 cell, vec2 dir, int cells) {
     return left * left;
 }
 
+// How much of the light of the sky reaches this picture pixel: rays towards the sky (straight up and 30 and 60 degrees to
+// either side), each the less the more solid cells it passes before it is out of reach (gone after kSkyFade of them):
+// a cave below a roof of rock and the ground deep below its surface lie in the dark, a pit between walls a little
+// darker below, a thin platform overhead takes hardly anything. Up to kSkyReach cells (the mask's margin round the view)
+const int kSkyReach = 48;   // cells (6 m)
+const float kSkyFade = 24.0; // cells (3 m)
+float skyReaches(ivec2 cell) {
+    const vec2 kWays[5] = vec2[5](vec2(0.0, -1.0), vec2(0.5, -0.866), vec2(-0.5, -0.866), vec2(0.866, -0.5),
+                                  vec2(-0.866, -0.5));
+    vec2 p = vec2(cell) + 0.5;
+    float sum = 0.0;
+    for (int k = 0; k < 5; ++k) {
+        float solid = solidAt(cell) ? 1.0 : 0.0;
+        for (int i = kStride; i <= kSkyReach && solid < kSkyFade; i += kStride)
+            if (solidAt(ivec2(floor(p + kWays[k] * float(i))))) solid += float(kStride);
+        sum += 1.0 - min(solid / kSkyFade, 1.0);
+    }
+    return sum / 5.0;
+}
+
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy);
     bool right = texel.x >= layer.lightMap.z;
@@ -125,5 +146,10 @@ void main() {
         way += toLight * w;
         weight += w;
     }
-    outLight = right ? vec4(weight > 0.0 ? way / weight : vec3(0.0, 0.0, 1.0), reach) : vec4(sum, reach);
+    if (!right) {
+        outLight = vec4(sum, reach);
+        return;
+    }
+    vec3 dir = weight > 0.0 ? normalize(way / weight) : vec3(0.0, 0.0, 1.0);
+    outLight = vec4(dir.xy, masked ? skyReaches(at) : 1.0, reach);
 }

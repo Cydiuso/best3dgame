@@ -79,13 +79,16 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     maxLightCols_ = std::max(side / 2, 128);
     maxLightRows_ = std::max(side, 128);
 
-    // Binding 0: the sprite atlas, binding 1: the data of the layer, binding 2: its light image (see flat.frag)
+    // Binding 0: the sprite atlas, binding 1: the data of the layer, binding 2: its light image, binding 3: the image
+    // of its ground of pixels (see flat.frag)
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 3, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
     // The pass of the light image: binding 0, the data of the layer (flatlight.frag)
@@ -106,7 +109,7 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots * kMaxLayers;
     const VkDescriptorPoolSize poolSizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSets},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * kSets},
         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * kSets},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
@@ -138,6 +141,7 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     });
     quadBuffers_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT});
     dataBuffers_.assign(kMaxTargets * kMaxLayers, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
+    groundStaging_.assign(kMaxTargets * kMaxLayers + 1, DynamicBuffer{VK_BUFFER_USAGE_TRANSFER_SRC_BIT});
 }
 
 void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) {
@@ -160,8 +164,19 @@ void FlatRenderer::destroyPipelines(VkDevice device) {
 void FlatRenderer::destroy(VkDevice device) {
     for (DynamicBuffer& b : quadBuffers_) b.destroy(device);
     for (DynamicBuffer& b : dataBuffers_) b.destroy(device);
+    for (DynamicBuffer& b : groundStaging_) b.destroy(device);
     quadBuffers_.clear();
     dataBuffers_.clear();
+    groundStaging_.clear();
+    auto drop = [&](GroundImage& g) {
+        vkDestroyImageView(device, g.view, nullptr);
+        vkDestroyImage(device, g.image, nullptr);
+        vkFreeMemory(device, g.memory, nullptr);
+        g = {};
+    };
+    for (auto& ofTarget : grounds_)
+        for (GroundImage& g : ofTarget) drop(g);
+    drop(noGround_);
     destroyPipelines(device);
     for (auto& ofTarget : lights_)
         for (LightImage& light : ofTarget) {
@@ -228,6 +243,77 @@ void FlatRenderer::ensureLight(const VulkanContext& ctx, LightImage& light, uint
     };
     VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &light.view));
     logInfo("Light image of a map in 2D: {} x {} (two fields of picture pixels side by side)", light.width, light.height);
+}
+
+void FlatRenderer::updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, GroundImage& ground,
+                                const FlatGroundImage& from, DynamicBuffer& staging, int frameSlot) {
+    const uint32_t width = (uint32_t)std::max(from.width, 1), height = (uint32_t)std::max(from.height, 1);
+    if (ground.image && ground.version == from.version && ground.width == width && ground.height == height) return;
+    VkDevice device = ctx.device();
+    if (ground.image && (ground.width != width || ground.height != height)) { // (another map: rare)
+        VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read it
+        vkDestroyImageView(device, ground.view, nullptr);
+        vkDestroyImage(device, ground.image, nullptr);
+        vkFreeMemory(device, ground.memory, nullptr);
+        ground = {};
+    }
+    if (!ground.image) {
+        const VkImageCreateInfo imageInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .imageType = VK_IMAGE_TYPE_2D,
+            .format = VK_FORMAT_R8G8B8A8_UNORM, // (sRGB values as the sprite atlas: flat.frag linearizes)
+            .extent = {width, height, 1},
+            .mipLevels = 1,
+            .arrayLayers = 1,
+            .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL,
+            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+        VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &ground.image));
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(device, ground.image, &req);
+        const VkMemoryAllocateInfo allocInfo{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = req.size,
+            .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+        };
+        VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &ground.memory));
+        VK_CHECK(vkBindImageMemory(device, ground.image, ground.memory, 0));
+        const VkImageViewCreateInfo viewInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = ground.image,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = VK_FORMAT_R8G8B8A8_UNORM,
+            .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+        };
+        VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &ground.view));
+        ground.width = width;
+        ground.height = height;
+    }
+    // The colours into this frame's staging buffer, then into the image (frames before this one in the queue have
+    // read it: the barrier waits for their fragment shaders)
+    const size_t bytes = (size_t)width * height * 4;
+    const std::vector<std::byte> clear(from.rgba ? 0 : bytes, std::byte{0});
+    const std::span<const std::byte> data = from.rgba && from.rgba->size() >= bytes
+                                                ? std::as_bytes(std::span(from.rgba->data(), bytes))
+                                                : std::span<const std::byte>(clear);
+    if (data.size() < bytes) return; // (a ground whose colours are not there yet)
+    const VkBuffer buffer = staging.upload(ctx, frameSlot, data);
+    barrier(cmd, ground.image, ground.ready ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    const VkBufferImageCopy region{
+        .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
+        .imageExtent = {width, height, 1},
+    };
+    vkCmdCopyBufferToImage(cmd, buffer, ground.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    barrier(cmd, ground.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    ground.version = from.version;
+    ground.ready = true;
 }
 
 bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
@@ -317,6 +403,13 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         const VkDescriptorImageInfo lightInfo{.sampler = sampler, .imageView = light.view,
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo bufferInfo{.buffer = data, .offset = 0, .range = VK_WHOLE_SIZE};
+        // Its ground of pixels (or the see-through one: the binding is never empty)
+        GroundImage& ground = layer.ground.rgba ? grounds_[t][i] : noGround_;
+        updateGround(ctx, cmd, ground, layer.ground.rgba ? layer.ground : FlatGroundImage{.width = 1, .height = 1},
+                     groundStaging_[layer.ground.rgba ? (size_t)(t * kMaxLayers + i) : groundStaging_.size() - 1],
+                     frameSlot);
+        const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = ground.view,
+                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkWriteDescriptorSet writes[] = {
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &imageInfo},
@@ -324,6 +417,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 2, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &lightInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 3, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &groundInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = lightSet, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
         };

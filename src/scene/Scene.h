@@ -15,6 +15,7 @@
 #include "rules/Resources.h"
 #include "world/Grass.h"
 #include "world/HeightGrid.h"
+#include "world/PixelGround.h"
 #include "world/PropPhysics.h" // LooseSpot
 #include "world/Trees.h"
 #include "world/WorldSettings.h"
@@ -259,6 +260,9 @@ public:
     // camera (depth) and takes more of the colour of the sky. Empty = the hills
     static constexpr size_t  kMaxBackdrops = 3;
     std::vector<std::string> backdrops;
+    // A map in 2D: a ground of pixels instead of (or beside) blocks - terrain of one material per pixel that figures
+    // walk on and blows carve into (world/PixelGround.h; file lines "ground", "material", "groundrow"). Empty = none
+    PixelGround ground;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

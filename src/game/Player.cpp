@@ -10,6 +10,7 @@
 #include "game/Bindings.h"
 #include "platform/Input.h"
 #include "rules/SideScroller.h"
+#include "world/PixelGround.h"
 
 namespace {
 constexpr float  kMouseSens = 0.002f;    // rad per mouse count
@@ -68,6 +69,10 @@ uint8_t Player::sideBotButtons() const {
             if (x < box.minX || x > box.maxX || side_->laneZ < box.minZ || side_->laneZ > box.maxZ) continue;
             wall |= box.top > feet.y + 0.35f && box.bottom < feet.y + 1.8f;
             if (box.top <= feet.y + 0.35f) below = std::max(below, box.top);
+        }
+        if (const PixelGround* g = obstacleGround_) { // a ground of pixels: a slope steeper than a step, or a chasm
+            wall |= g->overlaps(x - 0.05f, feet.y + 0.35f, x + 0.05f, feet.y + 1.8f);
+            below = std::max(below, g->surfaceBelow(x - 0.05f, x + 0.05f, feet.y + 0.35f, 1e4f));
         }
         return wall || below < feet.y - drop;
     };

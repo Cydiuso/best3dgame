@@ -492,6 +492,30 @@ def blade(pic, x, height, lean, colors, back=False):
             pic.set(bx + 1, y, tone(colors, step - 1))
 
 
+def blades():
+    """What grows over the turf of a ground of pixels (Scene ground, its "materialtop"): blades in clumps standing on
+    the bottom row, see-through between them; it tiles in x (the ground repeats it along every surface)."""
+    pic = Picture(16, 5)
+    rng = random.Random(23)
+    x = 0
+    while x < pic.w:
+        clump = rng.choice((2, 3, 3, 4))
+        for k in range(clump):
+            height = max(1, round(5 * (1 - abs(k - (clump - 1) / 2) / clump) - rng.random() * 1.5))
+            for y in range(pic.h - height, pic.h):
+                pic.set((x + k) % pic.w, y, GRASS[-1] if y == pic.h - height else GRASS[-2] if k % 2 else GRASS[-3])
+        x += clump + rng.randrange(1, 3)
+    return pic
+
+
+def turf():
+    """The turf of a ground of pixels: soil of greens in soft patches that tiles in x and y (its top edge is lit by
+    the ground itself, FlatGroundLook)."""
+    pic = Picture(TILE, TILE)
+    soil(pic, GRASS[:3], 331, pebbles=0)
+    return pic
+
+
 def tuft():
     pic = Picture(16, 12)
     rng = random.Random(21)
@@ -953,7 +977,9 @@ def all_pictures():
                        ("wegweiser", signpost), ("laterne", lantern), ("saeule", column), ("kristalle", crystals),
                        ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43)),
                        ("wurzeln", roots), ("wurzeln_2", lambda: roots(11, 97)),
-                       ("kiste_fest", lambda: crate("fest")), ("kiste_deko", lambda: crate("deko"))):
+                       ("kiste_fest", lambda: crate("fest")), ("kiste_deko", lambda: crate("deko")),
+                       # the materials of the ground of pixels of the second level (besides erde and fels)
+                       ("rasen", turf), ("halme", blades)):
         out[name + ".png"] = draw()
     # Backdrops, far to near (BACKDROPS)
     out["berge.png"] = mountains()

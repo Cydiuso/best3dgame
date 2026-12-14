@@ -413,6 +413,7 @@ void Editor::drawFlatScene() {
             if (view.screenY(y) <= y1) view.plain(x0, view.screenY(y), x1 - x0, 1, std::abs(y) < 0.01f ? 0xFFFFFF40 : 0xFFFFFF14);
     }
     view.level(shown, terrain, t);
+    if (!shown.ground.empty()) view.ground(shown.ground, groundLook_.update(shown.ground, screenSprites_));
     const std::vector<MonsterDef> enemies = sceneEnemyDefs();
     auto enemyDef = [&](const std::string& templateName) -> const MonsterDef& {
         int index = 0; // (the defs are the templates of the base type "enemy" in their order)

@@ -928,6 +928,8 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneMatch_ = false;
     sceneStatic_ = {};
     sceneBlocks_.clear();
+    ground_ = {};
+    player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
     props_.clear();
@@ -966,6 +968,8 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     if (sceneMatch_) live_.load(*scene_, world_->terrain());
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
+    ground_ = scene_->ground;
+    player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
     allShapes_ = sceneShapes_;

@@ -563,6 +563,7 @@ private:
     std::vector<PlacedEnemy> mapGuards_;         // enemies the map places (at most kMaxGuards)
     std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in match.txt
     std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
+    PixelGround              ground_;            // the ground of pixels of a map in 2D, with what was carved away
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map
     std::vector<SceneVolume> volumes_;           // volumes of the map (invisible boxes the logic asks about)

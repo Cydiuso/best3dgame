@@ -10,6 +10,7 @@
 
 class World;
 struct SideRules;
+class PixelGround;
 
 // Movement of the player figure as a deterministic function of state + input.
 // Client (prediction) and server (authority) run exactly the same code with a fixed time step, so both results match
@@ -197,6 +198,8 @@ struct MoveObstacles {
     // Side view only: tops you land on from above and stand on, but run through from the side (the crates of a map in
     // 2D: running into one shoves it, world/PropPhysics standTops). They move, so landing forgives kPlatformSnap
     std::span<const BoxCollider> platforms;
+    // Side view only: the ground of pixels of a map in 2D (Scene::ground, with what was carved; nullptr = none)
+    const PixelGround* ground = nullptr;
     bool throughDoors = true;             // doors let through (players yes, enemies no)
     bool roamFree = false;                // may leave the player area (enemies in a match)
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)

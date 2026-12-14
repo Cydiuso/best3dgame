@@ -40,8 +40,16 @@ struct FlatLight {
     float color[3];
 };
 
+// The colours of a ground of pixels (game/FlatView FlatGroundLook): an image of its own on the GPU, one texel per
+// picture pixel of the ground, uploaded again whenever version changes (only then: it is as large as the level)
+struct FlatGroundImage {
+    const std::vector<uint8_t>* rgba = nullptr; // width x height, row by row from the top, R G B A (sRGB); null: none
+    int      width = 0, height = 0;
+    uint64_t version = 0;                       // another one for every change, also of another ground
+};
+
 struct FlatLayer {
-    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3 };
+    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8 };
@@ -57,11 +65,13 @@ struct FlatLayer {
     int col0 = 0, row0 = 0, cols = 0, rows = 0;
     std::vector<uint32_t>  solid, shade;
     std::vector<FlatQuad>  quads;
+    FlatGroundImage        ground; // the ground of pixels its quads of kind Ground show (at most one per layer)
     bool lit = true; // what is drawn from now on is lit
 
     void reset() {
         lights.clear();
         quads.clear();
+        ground = {};
         col0 = row0 = cols = rows = 0;
         lit = true;
     }
@@ -104,6 +114,11 @@ struct FlatLayer {
     void haze(float x, float y, float w, float h, float planeX, float planeY, float pixelsPerMeter, float time, bool front) {
         quads.push_back({x, y, w, h, 0, 0, 0, 0, 0xFFFFFFFF, 0, (float)(front ? HazeFront : HazeBehind),
                          lit ? (float)Lit : 0.0f, {planeX, planeY, pixelsPerMeter, time}});
+    }
+    // The ground of pixels over x, y, w, h of the screen: its image (set `ground` first), lit; its edges take the
+    // light from the side they face (flat.frag works out the normal from the solid pixels around)
+    void groundQuad(float x, float y, float w, float h) {
+        quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, lit ? (float)(Lit | Normals) : 0.0f});
     }
     void addLight(float x, float y, float radius, const float color[3], float strength) {
         if ((int)lights.size() >= kMaxLights || radius <= 0) return;

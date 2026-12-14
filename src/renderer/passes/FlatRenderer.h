@@ -21,6 +21,8 @@ class VulkanContext;
 // light that solid ground uses up) once per picture pixel of the view into a small light image (flatlight.frag,
 // before the pass of the screen: prepare) - the same work at every resolution of the screen; and per pixel of the
 // screen only the angle of the surface and the steps of the light (flat.frag).
+// The ground of pixels of a layer (FlatLayer::ground) is an image of its own per target and layer, copied up inside
+// the frame (prepare) when its version changes - never with the device waiting.
 class FlatRenderer {
 public:
     // target: as for the HudRenderer (0 = the main window, 1.. = further windows); an overlay shows at most
@@ -84,6 +86,19 @@ private:
         uint32_t       width = 0, height = 0;
     };
     void ensureLight(const VulkanContext& ctx, LightImage& light, uint32_t width, uint32_t height);
+    // The image of a ground of pixels (RGBA8, sRGB-encoded as the pictures) on the GPU, and the version it holds
+    struct GroundImage {
+        VkImage        image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView    view = VK_NULL_HANDLE;
+        uint32_t       width = 0, height = 0;
+        uint64_t       version = 0;
+        bool           ready = false; // (it has been written once: its layout is that of reading)
+    };
+    // Makes it as large as the ground (anew when another size) and copies the colours up in cmd if their version
+    // changed; staging: the buffer for this frame slot
+    void updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, GroundImage& ground, const FlatGroundImage& from,
+                      DynamicBuffer& staging, int frameSlot);
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
@@ -98,6 +113,9 @@ private:
     VkPipelineLayout      lightLayout_ = VK_NULL_HANDLE;
     VkPipeline            lightPipeline_ = VK_NULL_HANDLE;
     LightImage            lights_[kMaxTargets][kMaxLayers];
+    GroundImage           grounds_[kMaxTargets][kMaxLayers];
+    GroundImage           noGround_; // 1 x 1, see-through: for a layer without a ground (binding 3 is never empty)
+    std::vector<DynamicBuffer> groundStaging_; // one per target and layer, and one for noGround_
     bool                  srgbTarget_ = false;
     Target                targets_[kMaxTargets];
     std::vector<DynamicBuffer> quadBuffers_; // one per target

@@ -69,6 +69,8 @@ public:
     void setVehicles(std::vector<VehicleBody> vehicles) { obstacleVehicles_ = std::move(vehicles); }
     // Tops of the crates of a map in 2D (MoveObstacles::platforms) – anew every frame
     void setPlatforms(std::vector<BoxCollider> platforms) { obstaclePlatforms_ = std::move(platforms); }
+    // The ground of pixels of a map in 2D (nullptr = none); it must stay valid while it is set (Game::ground_)
+    void setGround(const PixelGround* ground) { obstacleGround_ = ground; }
     // Developer option --attack: turn the view to a target (instead of by mouse)
     void setYaw(float yaw) { yaw_ = yaw; }
 
@@ -120,6 +122,7 @@ private:
     std::vector<Vec3>         obstaclePlayers_;
     std::vector<VehicleBody>  obstacleVehicles_;
     std::vector<BoxCollider>  obstaclePlatforms_;
+    const PixelGround*        obstacleGround_ = nullptr;
     std::vector<LogCollider>  obstacleLogs_;
     std::vector<BoxCollider>  obstacleBoxes_;
     std::span<const uint8_t>  obstacleFelled_;
@@ -138,7 +141,7 @@ private:
 public:
     MoveObstacles             obstacles() const { // collision for the prediction (also debug view)
         return {.players = obstaclePlayers_, .vehicles = obstacleVehicles_, .logs = obstacleLogs_, .boxes = obstacleBoxes_, .felled = obstacleFelled_,
-                .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .platforms = obstaclePlatforms_, .speedFactor = speedFactor_,
+                .furniture = obstacleFurniture_, .shapes = obstacleShapes_, .platforms = obstaclePlatforms_, .ground = obstacleGround_, .speedFactor = speedFactor_,
                 .jumpFactor = jumpFactor_, .staminaFactor = staminaFactor_, .side = side_, .drive = drive_, .roads = obstacleRoads_,
                 .script = script_};
     }

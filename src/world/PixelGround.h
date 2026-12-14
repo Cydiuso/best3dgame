@@ -1,0 +1,113 @@
+#pragma once
+
+// The ground of pixels of a map in 2D (Scene::ground): terrain that is no tiles but a picture of pixels, 8 per m, one
+// material each (or air) - figures walk on it up and down its slopes, blows and the rules carve holes into it (as in
+// Worms or Terraria, without blocks). What a pixel is made of is the map (the editor paints it, file lines "ground",
+// "material", "groundrow" of the scene); what was carved away is the state of a match, kept in chunks of 64 x 64
+// pixels that the server sends to the clients (GroundMsg) and saves (WorldStore). How it looks is the client's
+// (game/FlatView FlatGroundLook: the pictures of its materials, an edge where it meets the air).
+// Shared by server and client (b3d_common): the same collision in the prediction and on the server.
+
+#include <cstdint>
+#include <iosfwd>
+#include <limits>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class PixelGround {
+public:
+    static constexpr int   kPixelsPerMeter = 8;   // as the pictures of a map in 2D (FlatView::kPixelsPerMeter)
+    static constexpr float kPixel = 1.0f / kPixelsPerMeter; // m
+    static constexpr int   kChunk = 64;           // pixels per side of a chunk (its carved bits: 64 x 64 = 512 B)
+    static constexpr int   kMaxWidth = 4096, kMaxHeight = 1024; // pixels (512 x 128 m)
+    static constexpr int   kMaxMaterials = 15;
+    static constexpr float kNone = -std::numeric_limits<float>::max(); // surfaceBelow: nothing there
+
+    // --- What the map says ---
+    float left = 0, bottom = 0;          // m: where its bottom left corner lies in the play plane (whole pixels)
+    // Material i + 1: a picture of the project that fills it (folder "images"; repeated over the plane), and one that
+    // grows out of its surface where air is above it (grass, moss, snow: its columns stand on the top pixels; empty =
+    // none). Only the look - what is solid is the material itself
+    struct Material {
+        std::string fill, top;
+    };
+    std::vector<Material> materials;
+
+    bool  empty() const { return width_ == 0 || height_ == 0; }
+    int   width() const { return width_; }   // pixels
+    int   height() const { return height_; }
+    float right() const { return left + (float)width_ * kPixel; }
+    float top() const { return bottom + (float)height_ * kPixel; }
+    // A new size (pixels; clamped to the limits), all of it air - and nothing carved
+    void resize(int width, int height);
+    // Material of a pixel as the map has it (0 = air; row 0 at the top), carved or not
+    int  material(int col, int row) const;
+    void setMaterial(int col, int row, int material);
+    // The editor's brush: material (0 = air) in a circle (m) - the map itself, not the state of a match
+    void paint(float x, float y, float radius, int material);
+
+    // --- What is solid (the map minus what was carved away) ---
+    int  colOf(float x) const;             // the column of the pixel x lies in (m; may be outside)
+    int  rowOf(float y) const;             // the row of the pixel y lies in (counted from the top)
+    bool solid(int col, int row) const;    // false outside
+    bool solidAt(float x, float y) const;
+    // Whether a solid pixel overlaps the box x0..x1, y0..y1 (m; its edges do not count)
+    bool overlaps(float x0, float y0, float x1, float y1) const;
+    // The highest top of a solid pixel between x0 and x1 no higher than y and at most depth below it (m); kNone if
+    // there is none
+    float surfaceBelow(float x0, float x1, float y, float depth) const;
+    // The lowest bottom of a solid pixel between x0 and x1 no lower than y and at most up above it; +max if none
+    float ceilingAbove(float x0, float x1, float y, float up) const;
+
+    // --- Carving (a match) ---
+    // Removes every solid pixel whose middle lies within radius of x, y (m); the chunks where something went are
+    // added to changed (once each). Returns how many pixels went
+    int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr);
+    void uncarveAll(); // the map as it was (a new match); every chunk that had a hole gets a new revision
+    bool carved() const; // whether anything was carved
+
+    // Chunks: kChunk x kChunk pixels from the top left, chunkCols() per row of them. Their carved pixels as 64 rows of
+    // 64 bits (bit c: column c of the chunk); a revision that grows with every change of it
+    int  chunkCols() const { return (width_ + kChunk - 1) / kChunk; }
+    int  chunkRows() const { return (height_ + kChunk - 1) / kChunk; }
+    int  chunkCount() const { return chunkCols() * chunkRows(); }
+    std::span<const uint64_t> chunkBits(int chunk) const;
+    uint32_t revision(int chunk) const;
+    // A chunk as the server has it (client: GroundMsg; loading a saved match)
+    void setChunk(int chunk, std::span<const uint64_t> bits, uint32_t revision);
+
+    // Another number after every change of what is solid or of a material (the look composes anew; a number no other
+    // state of any ground has had: a copy has its original's), and the pixels that changed since the state of such a
+    // number (x0, y0 .. x1, y1 exclusive; empty if x0 >= x1; all of it when that is long ago or not one of its own)
+    uint64_t changes() const { return changes_; }
+    struct Area {
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
+    Area changedSince(uint64_t changes) const;
+
+    // --- File (lines of the scene) ---
+    void write(std::ostream& out) const;
+    // A line of the scene with this key (ground, material, materialtop, groundrow): true if it was one of them
+    bool readLine(std::string_view key, std::istream& rest);
+
+private:
+    void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
+    uint64_t& carvedRow(int col, int row);      // the word of the carved bits that holds this pixel
+    bool      isCarved(int col, int row) const;
+
+    int                   width_ = 0, height_ = 0;
+    std::vector<uint8_t>  cells_;    // material per pixel, row by row from the top
+    std::vector<uint64_t> carved_;   // per chunk 64 words (rows), bit per column
+    std::vector<uint32_t> revisions_;
+    uint64_t              changes_ = 0;
+    // The last changes: their count and pixels (for changedSince; older ones: all of it)
+    static constexpr size_t kHistory = 32;
+    struct Change {
+        uint64_t before = 0; // the number of the state it changed
+        Area     area;
+    };
+    std::vector<Change>   history_;
+    int                   readRow_ = 0; // readLine: the next row of "groundrow"
+};

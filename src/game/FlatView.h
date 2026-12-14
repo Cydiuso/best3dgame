@@ -8,8 +8,10 @@
 
 #include "math/Math.h"
 #include "renderer/image/ImageFile.h"
+#include "renderer/overlay/FlatLayer.h"
 
 class Overlay;
+class PixelGround;
 class ScreenSprites;
 struct FlatLayer;
 struct FlatLighting;
@@ -99,6 +101,28 @@ enum class FlatCast : uint8_t {
 // the ground and on low decorations, softer than a block does, and leave lamps alone (a torch carried past a trunk
 // would swing a wedge of shadow about)
 
+// The colours of a ground of pixels (world/PixelGround.h) for the FlatRenderer, a picture pixel each: a solid pixel the
+// picture of its material, repeated over the plane (a hole carved into it shows what lay there all along - the earth
+// does not move with the hole); where it meets the air an edge as in hand-painted ground lit from above - a lighter
+// pixel at its top, a darker one below an overhang and at the sides, a softer second one inside -; and over the air
+// above a surface the picture that grows out of its material (grass, moss: Material::top). The caller keeps one per
+// ground it shows; it composes anew only what changed (the area of the ground's changes, and around it)
+class FlatGroundLook {
+public:
+    // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
+    const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites);
+
+private:
+    void compose(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1);
+
+    std::vector<uint8_t> rgba_;
+    FlatGroundImage      image_;
+    const PixelGround*   of_ = nullptr;    // the ground it was composed of, as it was then
+    uint64_t             changes_ = 0;
+    const void*          atlas_ = nullptr; // the atlas then (another project, new pictures: all anew)
+    int                  atlasRows_ = 0;
+};
+
 // The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
 std::vector<std::pair<std::string, ImageFile>> flatLooks();
 // The built-in picture of a figure look (rules/SideScroller.h) among them: "look:figure.elf"
@@ -143,12 +167,15 @@ public:
     // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
     // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
     // they are now). Hidden ones are left out
-    // The width of the level: from the left edge of its leftmost block to the right edge of its rightmost (m); false
-    // without blocks. The camera of the game stays inside it, so the world never ends in empty space at the sides
+    // The width of the level: from the left edge of its leftmost block (or its ground of pixels) to the right edge of
+    // its rightmost (m); false without either. The camera of the game stays inside it, so the world never ends in empty space at the sides
     static bool levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX);
     // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same).
     // Objects that give light (SceneEntity::glow; a torch of the scene) are kept for finish
     void level(const Scene& scene, const Terrain& terrain, float time) const;
+    // The ground of pixels (after level: it lies in front of the decorations, which stand on it), its colours composed
+    // by a FlatGroundLook; its solid pixels go into the shadow mask
+    void ground(const PixelGround& ground, const FlatGroundImage& image) const;
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
     // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
     void depthHaze(float time) const;

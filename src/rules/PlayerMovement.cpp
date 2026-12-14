@@ -6,6 +6,7 @@
 #include "rules/Match.h"
 #include "rules/PlayStyle.h"
 #include "rules/SideScroller.h"
+#include "world/PixelGround.h"
 #include "world/World.h"
 
 namespace {
@@ -432,6 +433,32 @@ static void flyStep(PlayerState& s, const PlayerCommand& cmd, Race race, float d
 // figure is a rectangle (2 x kRadius wide, kBodyHeight high), the world consists of axis-aligned boxes (blocks) above
 // the terrain. First move horizontally and push out, then vertically – so you do not get stuck at any seam between two
 // blocks. View direction (yaw) is +x or -x, velForward the speed in the view direction
+// Side view, the ground of pixels sideways (after the step of x): a slope up to `step` m high is walked up - the feet
+// are lifted onto it if the body has room there -, anything steeper stops the figure like a wall: it goes back towards
+// where it came from until the body fits
+static void groundSideways(PlayerState& s, const PixelGround& g, float beforeX, float& velX, float height, float step) {
+    constexpr float kSkin = 0.01f;
+    auto blocked = [&](float x, float y) { return g.overlaps(x - kRadius, y + kSkin, x + kRadius, y + height); };
+    if (!blocked(s.feet.x, s.feet.y)) return;
+    const float up = g.surfaceBelow(s.feet.x - kRadius, s.feet.x + kRadius, s.feet.y + step, step);
+    if (up != PixelGround::kNone && up > s.feet.y - kSkin && !blocked(s.feet.x, up)) {
+        s.feet.y = up;
+        s.velY = std::max(s.velY, 0.0f);
+        return;
+    }
+    const float back = s.feet.x > beforeX ? -1.0f : 1.0f, half = PixelGround::kPixel * 0.5f;
+    float x = s.feet.x;
+    for (int i = 0; i < 64 && blocked(x, s.feet.y); ++i) {
+        x += back * half;
+        if ((x - beforeX) * back >= 0) { // (back where it was: the body was in it before - leave it there)
+            x = beforeX;
+            break;
+        }
+    }
+    s.feet.x = x;
+    velX = 0;
+}
+
 static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& world, Race race,
                      const MoveObstacles& obstacles, const StepTuning& tune, float dt) {
     constexpr float kSkin = 0.01f;        // m of slack, so "exactly on top" does not count as "inside"
@@ -451,6 +478,8 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     auto inLane = [&](const BoxCollider& box) {
         return !(box.door && obstacles.throughDoors) && r.laneZ >= box.minZ && r.laneZ <= box.maxZ;
     };
+    // The ground of pixels of a map in 2D (nullptr: none)
+    const PixelGround* pixels = obstacles.ground && !obstacles.ground->empty() ? obstacles.ground : nullptr;
 
     // --- Crouching: the key down on the ground. It gets up again only where the whole body has room: under a low
     // ceiling it stays down (and crawls on) until it is out ---
@@ -460,7 +489,8 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
             if (inLane(box) && s.feet.x + kRadius > box.minX + kSkin && s.feet.x - kRadius < box.maxX - kSkin &&
                 box.bottom < s.feet.y + kBodyHeight - kSkin && box.top > s.feet.y + crouchHeight + kSkin)
                 return false;
-        return true;
+        return !(pixels && pixels->overlaps(s.feet.x - kRadius, s.feet.y + crouchHeight + kSkin, s.feet.x + kRadius,
+                                            s.feet.y + kBodyHeight - kSkin));
     };
     const bool wasCrouched = (s.sideFlags & kSideCrouched) != 0;
     bool crouched = r.crouchHeight > 0 &&
@@ -495,6 +525,7 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
         s.feet.x = beforeX < (box.minX + box.maxX) * 0.5f ? box.minX - kRadius : box.maxX + kRadius;
         velX = 0;
     }
+    if (pixels) groundSideways(s, *pixels, beforeX, velX, height, kLedgeLift);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     if (!obstacles.roamFree) {
         float z = r.laneZ;
@@ -581,6 +612,26 @@ static void sideStep(PlayerState& s, const PlayerCommand& cmd, const World& worl
     for (const BoxCollider& top : obstacles.platforms) {
         if (!inLane(top) || s.feet.x + kRadius <= top.minX + kSkin || s.feet.x - kRadius >= top.maxX - kSkin) continue;
         if (s.velY <= 0 && beforeY >= top.top - kPlatformSnap && s.feet.y <= top.top) ground = std::max(ground, top.top);
+    }
+    if (pixels) { // the ground of pixels: land on it (and follow it down a slope), bump the head
+        const float x0 = s.feet.x - kRadius, x1 = s.feet.x + kRadius;
+        if (s.velY <= 0) {
+            // On the ground and not jumping: down a slope the feet stay on it (up to a step below), else the figure
+            // would leave the ground at every pixel of the way down - and fall, and land, a frame each
+            const float snap = s.onGround ? kLedgeLift : 0.0f;
+            const float top = pixels->surfaceBelow(x0, x1, beforeY + kSkin, beforeY - s.feet.y + kSkin + snap);
+            if (top != PixelGround::kNone && top >= ground) {
+                ground = top;
+                s.feet.y = std::min(s.feet.y, top); // (snapped down: there at once)
+            }
+        } else {
+            const float ceiling = pixels->ceilingAbove(x0, x1, beforeY + height - kSkin, s.feet.y - beforeY + 2 * kSkin);
+            if (ceiling < s.feet.y + height) {
+                s.feet.y = std::max(ceiling - height, beforeY);
+                s.velY = 0;
+                s.sideFlags &= (uint8_t)~kSideRising;
+            }
+        }
     }
     if (s.velY <= 0 && s.feet.y <= ground) {
         s.feet.y = ground;

@@ -8,6 +8,7 @@
 
 #include "core/Text.h"
 #include "rules/PlayerMovement.h"
+#include "world/PixelGround.h"
 #include "world/Terrain.h"
 
 std::span<const SideField> sideFields() {
@@ -78,8 +79,10 @@ bool parsePlayRulesLine(const std::vector<std::string>& w, PlayRules& rules) {
     return false;
 }
 
-float standHeight(std::span<const BoxCollider> boxes, const Terrain& terrain, float x, float z, float maxY) {
+float standHeight(std::span<const BoxCollider> boxes, const Terrain& terrain, float x, float z, float maxY,
+                  const PixelGround* ground) {
     float height = terrain.heightAt(x, z);
+    if (ground) height = std::max(height, ground->surfaceBelow(x - 0.01f, x + 0.01f, maxY, std::max(maxY - ground->bottom, 0.0f) + 1.0f));
     for (const BoxCollider& box : boxes)
         if (!box.door && x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ && box.top <= maxY)
             height = std::max(height, box.top);

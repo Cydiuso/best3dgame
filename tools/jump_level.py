@@ -10,6 +10,7 @@ Play happens in the plane z = 0. Dimensions fit the play style of the projects (
 double jump (jump spring) 4 m high and across four blocks. Everything here can be placed by hand in the editor too
 (asset browser, folders "Jump and run" and "Physics objects").
 """
+import math
 import os
 import struct
 import sys
@@ -29,6 +30,7 @@ class Level:
         self.boxes = {}     # name of a volume -> (width, height, depth) in m
         self.templates = {} # name of an enemy object -> its template
         self.contact = {}   # name of a loose object -> "fixed" (stands like a block) or "ghost" (decoration)
+        self.lines = []     # further lines of the scene (a ground of pixels: Ground.lines)
 
     def column(self, n):
         return self.first + n
@@ -70,6 +72,7 @@ class Level:
         if flat:
             lines.append("view 2d")
         lines += [f"backdrop {file}" for file in self.backdrops]
+        lines += self.lines
         templates, floating_lines, box_lines, contact_lines, picture_lines = [], [], [], [], []
         for number, ((asset, x, y, z, yaw, scale, variant, label, floating, extra), parent) in enumerate(ordered, 1):
             lines.append(f"object {number} {parent} {asset} {x:g} {y:g} {z:g} {yaw:g} {scale:g} {variant:g} {label}")
@@ -91,8 +94,11 @@ class Level:
                 picture_lines.append("glow {} {:g} {}".format(number, *extra["glow"]))
         with open(target, "w", encoding="utf-8", newline="\n") as out:
             out.write("\n".join(lines + floating_lines + box_lines + contact_lines + picture_lines + templates) + "\n")
-        print(f"written: {target}, {len(self.entities)} objects, {len(self.ground)} columns "
-              f"(x {self.first * BLOCK:g} to {(self.first + len(self.ground)) * BLOCK:g} m)")
+        if self.ground:
+            print(f"written: {target}, {len(self.entities)} objects, {len(self.ground)} columns "
+                  f"(x {self.first * BLOCK:g} to {(self.first + len(self.ground)) * BLOCK:g} m)")
+        else:
+            print(f"written: {target}, {len(self.entities)} objects")
 
 
 def sprunglauf(target):
@@ -291,7 +297,178 @@ def dress(level):
     level.backdrops = ["berge.png", "wald_fern.png", "huegel.png"]
 
 
-LEVELS = {"sprunglauf": sprunglauf, "pixelsprung": pixelsprung}
+# --- The second level of "Pixelsprung": no blocks, a ground of pixels (world/PixelGround.h, lines "ground",
+# "material", "groundrow" of the scene) - hills with slopes, caves inside them, chasms down to the abyss. 8 pixels are
+# 1 m like the pictures. Figures walk up and down its slopes, and the ground can be dug away (it is one mask of
+# materials, not a grid of blocks). Everything of it can be painted by hand in the editor too.
+PX = 8  # pixels per m
+
+
+class Ground:
+    """A mask of materials, row 0 at the top (0 = air). left / bottom in m."""
+    def __init__(self, left, bottom, width_m, height_m):
+        self.left, self.bottom = left, bottom
+        self.w, self.h = int(width_m * PX), int(height_m * PX)
+        self.cells = [bytearray(self.w) for _ in range(self.h)]
+        self.materials = []  # (fill picture, top picture or None)
+
+    def col(self, x):
+        return int((x - self.left) * PX)
+
+    def row(self, y):  # the row whose pixels lie at height y (m)
+        return self.h - 1 - int((y - self.bottom) * PX)
+
+    def x_of(self, c):
+        return self.left + (c + 0.5) / PX
+
+    def y_of(self, r):
+        return self.bottom + (self.h - r - 0.5) / PX
+
+    def solid(self, c, r):
+        return 0 <= c < self.w and 0 <= r < self.h and self.cells[r][c] != 0
+
+    def surface(self, x, below=1e9):
+        """The height (m) of the top of the first solid pixel under the height below at x (None: nothing)."""
+        c = self.col(x)
+        for r in range(max(0, self.row(below) if below < 1e8 else 0), self.h):
+            if self.solid(c, r):
+                return self.bottom + (self.h - r) / PX
+        return None
+
+    def stand(self, x, below=1e9, half=0.3):
+        """Where something of a width stands: the lowest surface under its foot (no part of it hangs in the air)."""
+        tops = [self.surface(x + d, below) for d in (-half, 0, half)]
+        return min(t for t in tops if t is not None)
+
+    def carve(self, x, y, r):
+        for row in range(max(0, self.row(y + r)), min(self.h, self.row(y - r) + 1)):
+            for c in range(max(0, self.col(x - r)), min(self.w, self.col(x + r) + 1)):
+                if (self.x_of(c) - x) ** 2 + (self.y_of(row) - y) ** 2 <= r * r:
+                    self.cells[row][c] = 0
+
+    def tunnel(self, points, r):
+        """A passage along a line of points (m), r its half height: carved as circles a pixel apart."""
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            steps = max(1, int(math.hypot(x1 - x0, y1 - y0) * PX))
+            for k in range(steps + 1):
+                t = k / steps
+                self.carve(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r)
+
+    def lines(self):
+        out = [f"ground {self.left:g} {self.bottom:g} {self.w} {self.h}"]
+        for fill, top in self.materials:
+            out.append(f"material {fill}")
+            if top:
+                out.append(f"materialtop {top}")
+        for row in self.cells:
+            end = len(row)
+            while end > 0 and row[end - 1] == 0:
+                end -= 1
+            parts, c = [], 0
+            while c < end:
+                n = 1
+                while c + n < end and row[c + n] == row[c]:
+                    n += 1
+                parts.append(f"{n} {row[c]}")
+                c += n
+            out.append("groundrow" + ("" if not parts else " " + " ".join(parts)))
+        return out
+
+
+def smooth(points, x):
+    """The height of a profile of points (x, height) at x: cosine between neighbours (round hills, no corners)."""
+    for (x0, h0), (x1, h1) in zip(points, points[1:]):
+        if x0 <= x <= x1:
+            if x1 - x0 < 1e-6:
+                return h1
+            t = (1 - math.cos(math.pi * (x - x0) / (x1 - x0))) / 2
+            return h0 + (h1 - h0) * t
+    return points[-1][1]
+
+
+def wobble(x, seed):
+    """A little unevenness of a surface (m): two soft waves, so slopes are not perfectly smooth."""
+    return 0.25 * math.sin(x * 0.9 + seed) + 0.15 * math.sin(x * 2.3 + seed * 1.7)
+
+
+def pixelsprung_caves(target):
+    # The surface from left to right (x m, height m). Steep cliffs close the world at both ends (higher than the
+    # double jump: the camera stops at the ends of the ground, there is no empty space beside it); chasms are where
+    # the ground is missing down to the abyss (Character.rune: whoever falls below 1.5 m is defeated)
+    profile = [(-104, 44), (-96, 44), (-93, 14), (-78, 14), (-70, 19.5), (-61, 15), (-48, 15), (-40, 23),
+               (-31, 16), (-15, 16), (-9, 11), (-2, 16), (6, 16), (6, 19.9),  # (a straight step of 3.9 m: only the double jump of the spring)
+               (30, 18), (35, 21), (41, 17.5),
+               (47, 19), (60, 15), (80, 15), (83, 44), (104, 44)]
+    chasms = [(-60.5, -57), (13.5, 17), (52.5, 56)]  # (from, to) in m: 3.5 m, a jump goes a good 5 m
+    ground = Ground(-104, 2, 208, 46)
+    ground.materials = [("rasen.png", "halme.png"), ("erde.png", None), ("fels.png", None)]
+    GRASS, EARTH, STONE = 1, 2, 3
+    for c in range(ground.w):
+        x = ground.x_of(c)
+        if any(a <= x < b for a, b in chasms):
+            continue
+        top = smooth(profile, x) + (wobble(x, 3) if abs(x) < 90 else 0)  # (the cliffs at the ends stay straight)
+        earth = 3.0 + 1.2 * math.sin(x * 0.31) + 0.6 * math.sin(x * 0.77 + 1)  # (m of earth over the rock)
+        for r in range(max(0, ground.row(top)), ground.h):
+            depth = top - ground.y_of(r)
+            ground.cells[r][c] = EARTH if depth < earth else STONE
+    # Caves: a passage through the hill at x -40 (both its mouths at the foot of the hill), a large cave under the
+    # middle with a slanting way down and one up again, small hollows deep in the rock
+    ground.tunnel([(-49.5, 16.4), (-44, 17.2), (-40, 17.6), (-35, 17.0), (-31.5, 17.3)], 1.3)
+    ground.tunnel([(21, 19.5), (23.5, 15.5), (26, 12.5), (30, 11.0)], 1.3)
+    cave = lambda x: 10.4 + 0.8 * math.sin(x * 0.7)  # (the middle of the large cave at x, m)
+    for x in range(26, 45):
+        ground.carve(x, cave(x), 1.9 + 0.5 * math.sin(x * 0.45))
+    ground.tunnel([(44, 11.0), (46.5, 14.0), (48.5, 17.5), (50, 19.5)], 1.3)
+    for x, y, r in ((-80, 6, 1.2), (-66, 8, 0.9), (-20, 6.5, 1.4), (-8, 4.5, 1.0), (66, 7, 1.3), (73, 9.5, 0.8)):
+        ground.carve(x, y, r)
+    # Grass: the first three pixels of a column from the sky down (a cave's floor stays bare soil and rock)
+    for c in range(ground.w):
+        for r in range(ground.h):
+            if ground.cells[r][c]:
+                for k in range(3):
+                    if r + k < ground.h and ground.cells[r + k][c]:
+                        ground.cells[r + k][c] = GRASS
+                break
+
+    level = Level([], first=0)
+    add = level.add
+    stand = ground.stand
+    level.lines = ground.lines()
+    add("spawn", -86, stand(-86), yaw=90, name="Start")
+    for x in (-22, 25, 66):
+        add("enemy", x, stand(x), yaw=-90, name="Schleimling")
+    level.templates["Schleimling"] = "Schleimling"
+    add("enemy", 36, stand(36, below=cave(36)), yaw=-90, name="Schleimling")  # (in the large cave)
+    add("pickup.spring", 3, stand(3), name="Sprungfeder")  # right in front of the step
+    add("model.nexus", 74, stand(74), name="Zielkristall")
+    add("volume", 74, stand(74), name="Ziel")
+    level.boxes["Ziel"] = (4, 6, 4)
+
+    GLOW = {"laterne.png": (8, "FFD890"), "kristalle.png": (3.5, "70F0E0")}
+
+    def decor(file, x, below=1e9):
+        width, height = picture_size(file)
+        extra = {"glow": GLOW[file]} if file in GLOW else {}
+        add("shape.box", x, stand(x, below, min(width / 2, 0.5)), name="Deko", picture=file, box=(width, height, 1),
+            ghost=True, **extra)
+    for file, x in (("birke.png", -89), ("grasbuschel.png", -83), ("busch.png", -80), ("kiefer.png", -74),
+                    ("eiche.png", -66), ("blumen.png", -63), ("farn.png", -52), ("kiefer.png", -44),
+                    ("eiche.png", -37), ("grasbuschel.png", -27), ("busch.png", -18), ("felsbrocken.png", -9),
+                    ("farn.png", -5), ("birke.png", 9), ("blumen.png", 11.5), ("kiefer.png", 28), ("eiche.png", 39),
+                    ("busch.png", 44), ("grasbuschel.png", 58.5), ("birke.png", 62), ("kristalle.png", 71.5),
+                    ("blumen.png", 77), ("kristalle.png", 78.5), ("kiefer.png", 87), ("eiche.png", 95)):
+        decor(file, x)
+    # In the caves: lanterns, mushrooms, crystals (on the floor of the cave: below its roof)
+    for file, x in (("laterne.png", -40), ("pilze.png", -45)):
+        decor(file, x, below=17.5)
+    for file, x in (("laterne.png", 31), ("pilze.png", 34), ("kristalle.png", 39), ("laterne.png", 42)):
+        decor(file, x, below=cave(x))
+    level.backdrops = ["berge.png", "wald_fern.png", "huegel.png"]
+    level.write("Pixelsprung Höhlen", target, 15.0, 2024, flat=True)
+
+
+LEVELS = {"sprunglauf": sprunglauf, "pixelsprung": pixelsprung, "pixelsprung_hoehlen": pixelsprung_caves}
 which = sys.argv[1] if len(sys.argv) > 1 else "all"
 for key, build in LEVELS.items():
     if which in ("all", key):

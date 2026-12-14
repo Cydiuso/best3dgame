@@ -113,6 +113,7 @@ private:
     // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
     bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
     FlatCamera flatCamera_{.x = 0, .y = 6, .pixels = 4};
+    FlatGroundLook groundLook_;      // the colours of the ground of pixels of the map (game/FlatView.h)
     bool       flatPanning_ = false, flatDragging_ = false, flatMoved_ = false;
     float      flatMouseX_ = 0, flatMouseY_ = 0;
     Vec3       flatGrabAt_;          // the point of the plane where the drag began

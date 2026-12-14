@@ -10,6 +10,7 @@
 #include "rules/Race.h"
 
 class Terrain;
+class PixelGround;
 struct BoxCollider;
 
 // Play style "side view" (jump-and-run as in old 2D games): the figures only move in a vertical plane (x to the right,
@@ -131,5 +132,6 @@ enum SidePower : uint8_t {
 constexpr int kPowerCount = 5;
 
 // Height a figure stands on at x: top edge of the highest box under (x, z) that is not higher than maxY, otherwise the
-// terrain. For start points, enemies and goal of a map made of blocks
-float standHeight(std::span<const BoxCollider> boxes, const Terrain& terrain, float x, float z, float maxY);
+// terrain (and the ground of pixels, if the map has one). For start points, enemies and goal of a map in 2D
+float standHeight(std::span<const BoxCollider> boxes, const Terrain& terrain, float x, float z, float maxY,
+                  const PixelGround* ground = nullptr);

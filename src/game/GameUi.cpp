@@ -1790,6 +1790,7 @@ void Game::drawFlatMap(float dt) {
     view.begin(clock_.hours());
     view.sky(clock_.hours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
     view.level(*scene_, world_->terrain(), time);
+    if (!ground_.empty()) view.ground(ground_, groundLook_.update(ground_, screenSprites_)); // (with what was carved)
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
             const SceneEntity* e = scene_->find(scenePickups_[i].entity);

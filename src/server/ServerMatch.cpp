@@ -119,6 +119,10 @@ void Server::loadMatch() {
     loadProject();
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
     blockBoxes_ = scene_ ? scene_->solidBoxes(world_.terrain()) : std::vector<BoxCollider>{}; // (and fixed crates)
+    ground_ = scene_ ? scene_->ground : PixelGround{};
+    if (!ground_.empty())
+        serverLog("Map: a ground of pixels, {} x {} ({} x {} m)", ground_.width(), ground_.height(),
+                  (float)ground_.width() * PixelGround::kPixel, (float)ground_.height() * PixelGround::kPixel);
     loadObjects(); // shapes that stand and the live objects the logic moves (ServerRunes.cpp)
     if (!shapes_.empty()) serverLog("Map: {} shape parts with collision", shapes_.size());
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
@@ -492,7 +496,7 @@ void Server::restGuard(Monster& m) {
 
 float Server::sideStandHeight(float x, float maxY, const SideRules* side) const {
     if (!side) side = sideRules();
-    return standHeight(boxes_, world_.terrain(), x, side ? side->laneZ : 0.0f, maxY);
+    return standHeight(boxes_, world_.terrain(), x, side ? side->laneZ : 0.0f, maxY, &ground_);
 }
 
 // Side view: patrol. The enemy walks in its direction, turns around when the ground in front of it ends or something is
@@ -504,7 +508,8 @@ void Server::updateSideMonster(Monster& m, double now) {
         PlayerCommand command;
         command.sequence = ++m.brain.sequence;
         simulatePlayer(m.state, command, world_, Race::Human,
-                       {.boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed, .side = &side});
+                       {.boxes = boxes_, .ground = &ground_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed,
+                        .side = &side});
         return;
     }
     if (m.state.feet.y < side.abyss) {
@@ -536,7 +541,8 @@ void Server::updateSideMonster(Monster& m, double now) {
     command.sequence = ++m.brain.sequence;
     command.buttons = pushed ? 0 : m.patrolDir > 0 ? kButtonRight : kButtonLeft;
     simulatePlayer(m.state, command, world_, Race::Human,
-                   {.boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed, .side = &side});
+                   {.boxes = boxes_, .ground = &ground_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed,
+                    .side = &side});
     if (!pushed && m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: the movement stopped it
     m.moving = std::abs(m.state.velForward) > 0.2f;
 }

@@ -13,6 +13,8 @@ layout(push_constant) uniform PC {
 layout(set = 0, binding = 0) uniform sampler2D sprites;
 // The light image of the layer (flatlight.frag: what was looked for along rays, per picture pixel of the view)
 layout(set = 0, binding = 2) uniform sampler2D lightMap;
+// The ground of pixels of the layer (FlatLayer::ground: a texel per picture pixel, sRGB-encoded; alpha 0 = air)
+layout(set = 0, binding = 3) uniform sampler2D ground;
 
 #define FLAT_LAYER_BINDING 1
 #include "flat.glsl"
@@ -26,7 +28,7 @@ layout(location = 5) flat in float vAngle;
 
 layout(location = 0) out vec4 outColor;
 
-const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3;         // FlatLayer::Kind
+const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4; // FlatLayer::Kind
 const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
@@ -70,12 +72,15 @@ vec3 lightAt(vec3 n, bool shadows, bool shaded) {
     // Its picture pixel in the light image: lamps (left field) and the way their light comes (right field)
     ivec2 at = clamp(ivec2(cell) - layer.lightMap.xy, ivec2(0), layer.lightMap.zw - 1);
     vec4 lamps = texelFetch(lightMap, at, 0), way = texelFetch(lightMap, at + ivec2(layer.lightMap.z, 0), 0);
+    // (the right field: xy the way of the lamp light - its z follows -, z how much of the sky reaches here)
+    vec3 toLamps = vec3(way.xy, sqrt(max(1.0 - dot(way.xy, way.xy), 0.0)));
+    open *= way.z;
     // The sun: where it hardly shines - the weak moon, deep below the ground - its shadows fade out smoothly (no edge
     // where they end). A shadow keeps a little of it (light comes round from the sides as well)
     vec3 sunLight = layer.sun.rgb * max(dot(n, layer.sunDirection.xyz), 0.0);
     float shadowing = smoothstep(0.08, 0.3, dot(sunLight, vec3(1.0)) * open);
     if (shadows) sunLight *= mix(1.0, mix(0.1, 1.0, shaded ? way.a : lamps.a), shadowing);
-    vec3 light = (layer.ambient.rgb + sunLight) * open + lamps.rgb * max(dot(n, way.xyz), 0.0);
+    vec3 light = (layer.ambient.rgb + sunLight) * open + lamps.rgb * max(dot(n, toLamps), 0.0);
     // (the steps are even for the eye - on the square root -, so the dark is not coarser than the bright)
     const float kSteps = 20.0;
     vec3 eye = floor(sqrt(max(light, vec3(0.0))) * kSteps + bayer4(cell)) / kSteps;
@@ -133,7 +138,7 @@ vec3 shaded(vec3 srgb, vec3 n, bool lit, bool shadows, bool behind) {
 void main() {
     int kind = int(vKind.x + 0.5), flags = int(vKind.y + 0.5);
     bool lit = (flags & kLit) != 0;
-    if (kind >= kHazeBehind) {
+    if (kind == kHazeBehind || kind == kHazeFront) {
         vec4 h = haze(kind == kHazeFront ? 1.0 : 0.0, lit);
         if (h.a <= 0.0) discard;
         outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0), lit, false, false), h.a);
@@ -154,6 +159,24 @@ void main() {
             if ((flags & kMirrored) != 0) n.x = -n.x;
             float c = cos(vAngle), s = sin(vAngle);
             normal = normalize(vec3(n.x * c + n.y * s, -n.x * s + n.y * c, n.z));
+        }
+    }
+    if (kind == kGround) { // the ground of pixels: its image over the quad, a texel per picture pixel
+        ivec2 size = textureSize(ground, 0);
+        ivec2 at = clamp(ivec2(floor(vUv * vec2(size))), ivec2(0), size - 1);
+        vec4 tex = texelFetch(ground, at, 0);
+        col.rgb *= tex.rgb;
+        // (the alpha says what a texel is, FlatGroundLook: 1 the ground, less what grows over it or the wall behind
+        // a cave - drawn whole all the same; 0 air)
+        coverage = tex.a > 0.0 ? 1.0 : 0.0;
+        // Its edges face the air: the normal leans towards the side where the air is (the air above a surface turns
+        // it up to the sky, an overhang down) - inside the ground it faces the viewer
+        if ((flags & kNormals) != 0 && lit && tex.a > 0.99) {
+            float l = step(0.99, texelFetch(ground, clamp(at - ivec2(1, 0), ivec2(0), size - 1), 0).a);
+            float r = step(0.99, texelFetch(ground, clamp(at + ivec2(1, 0), ivec2(0), size - 1), 0).a);
+            float u = step(0.99, texelFetch(ground, clamp(at - ivec2(0, 1), ivec2(0), size - 1), 0).a);
+            float d = step(0.99, texelFetch(ground, clamp(at + ivec2(0, 1), ivec2(0), size - 1), 0).a);
+            normal = normalize(vec3((l - r) * 0.7, (d - u) * 0.7, 1.0)); // (row + 1 is lower: y up is d - u)
         }
     }
     if (coverage <= 0.0) discard;

@@ -211,6 +211,8 @@ set(COMMON_SOURCES
   src/world/Forest.cpp
   src/world/Forest.h
   src/world/Grass.cpp
+  src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
+  src/world/PixelGround.h
   src/world/Grass.h
   src/world/OcclusionMap.cpp
   src/world/OcclusionMap.h
@@ -309,6 +311,7 @@ set(EMBED_FILES
   "projects/pixelsprung/runes/Hud.rune|pixelsprung-hud.rune"
   "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
   "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
+  "scenes/pixelsprung_hoehlen/scene.txt|pixelsprung-hoehlen-scene.txt"
   "pixel/looks.txt|pixel-looks.txt"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
   "packages/standard/runes/Hud.rune|standard-hud.rune"

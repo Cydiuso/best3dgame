@@ -422,6 +422,10 @@ void Server::buildContent() {
     if (scene_ && scene_->flat) {
         for (const std::string& backdrop : scene_->backdrops) add(backdrop);
         for (const SceneEntity& e : scene_->entities) add(e.picture);
+        for (const PixelGround::Material& m : scene_->ground.materials) { // (a ground of pixels: its materials)
+            add(m.fill);
+            add(m.top);
+        }
         for (const AssetTemplate& t : project_.templates)
             if (t.base == "enemy" || t.base == "figure") add(t.text("picture")); // (in 2D)
         for (const CharacterStyle& c : styles_.characters) add(c.picture);
@@ -769,7 +773,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
-            .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
+            .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .ground = &ground_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(), .roads = roads_,
             .script = self.npc ? nullptr : &characterGraphs_};
 }

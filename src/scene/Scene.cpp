@@ -40,6 +40,11 @@ const unsigned char kBuiltinPixelMap[] = {
 #include "pixelsprung-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinPixelMapName = "Pixelsprung";
+// Its second map: a ground of pixels instead of blocks - slopes, caves, a ground that can be dug away
+const unsigned char kBuiltinCaveMap[] = {
+#include "pixelsprung-hoehlen-scene.txt.inc"
+};
+constexpr std::string_view kBuiltinCaveMapName = "Pixelsprung Höhlen";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
@@ -807,6 +812,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   view 2d                           (a map in 2D, Scene::flat)
 //   backdrop FILE                     (a map in 2D: an image behind the level, up to three lines far to near,
 //                                      Scene::backdrops)
+//   ground, material, materialtop, groundrow (a map in 2D: its ground of pixels, Scene::ground - world/PixelGround.cpp)
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
@@ -840,6 +846,7 @@ std::string Scene::text() const {
     if (flat) out << "view 2d\n";
     for (const std::string& backdrop : backdrops)
         if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
+    ground.write(out);
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
                            e.position.y, e.position.z, e.yaw, e.scale, e.variant, e.name);
@@ -1049,6 +1056,8 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             std::string file;
             std::getline(ls >> std::ws, file);
             if (!file.empty() && s.backdrops.size() < kMaxBackdrops) s.backdrops.push_back(file);
+        } else if (s.ground.readLine(key, ls)) {
+            // (the ground of pixels: ground, material, groundrow)
         } else if (key == "prefab") { // prefab ID STAMP PATH: the object is an instance of this prefab of the project
             uint32_t id = 0, stamp = 0;
             ls >> id >> stamp;
@@ -1138,7 +1147,8 @@ std::vector<std::string> listScenes(std::string_view project) {
     std::vector<std::string> names;
     if (!project.empty()) addScenesIn(scenesDirOf(project), names);
     addScenesIn(scenesDir(), names);
-    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName, kBuiltinPixelMapName})
+    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName, kBuiltinPixelMapName,
+                                     kBuiltinCaveMapName})
         if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
     std::sort(names.begin(), names.end());
     return names;
@@ -1171,6 +1181,7 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
     if (name == kBuiltinRunesMapName) return Scene::parse({(const char*)kBuiltinRunesMap, sizeof(kBuiltinRunesMap) - 1}, {}, error);
     if (name == kBuiltinRaceMapName) return Scene::parse({(const char*)kBuiltinRaceMap, sizeof(kBuiltinRaceMap) - 1}, {}, error);
     if (name == kBuiltinPixelMapName) return Scene::parse({(const char*)kBuiltinPixelMap, sizeof(kBuiltinPixelMap) - 1}, {}, error);
+    if (name == kBuiltinCaveMapName) return Scene::parse({(const char*)kBuiltinCaveMap, sizeof(kBuiltinCaveMap) - 1}, {}, error);
     // Named without its project: the first project folder that has a scene of this name (also one whose project
     // itself was never saved – the editor saves the scene of a built-in example there)
     std::vector<fs::path> folders;

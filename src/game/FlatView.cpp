@@ -2,11 +2,13 @@
 #include "game/FlatView.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <sstream>
 #include <string_view>
 
 #include "game/ScreenGraph.h" // ScreenSprites
+#include "world/PixelGround.h"
 #include "renderer/overlay/Overlay.h"
 #include "rules/Match.h"      // MonsterDef
 #include "scene/Scene.h"
@@ -466,6 +468,10 @@ bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& mi
         minX = std::min(minX, box.minX);
         maxX = std::max(maxX, box.maxX);
     }
+    if (!scene.ground.empty()) { // (and the ground of pixels)
+        minX = std::min(minX, scene.ground.left);
+        maxX = std::max(maxX, scene.ground.right());
+    }
     return minX < maxX;
 }
 
@@ -897,4 +903,149 @@ void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) c
 void FlatView::outline(float minX, float minY, float maxX, float maxY, uint32_t color, float thickness) const {
     const float left = screenX(minX), right = screenX(maxX), top = screenY(maxY), bottom = screenY(minY);
     overlay_.outline(left, top, right - left, bottom - top, thickness, color); // (interface: over the map, never lit)
+}
+
+// ---------------------------------------------------------------------------
+// The ground of pixels: its look and its picture
+// ---------------------------------------------------------------------------
+namespace {
+// The colour of a material without a picture of its own (sRGB 0xRRGGBB; material 1, 2, ...): earth, stone, clay
+constexpr uint32_t kMaterialColors[] = {0x7A5236, 0x6E6A72, 0x9A6A3E, 0x56663A, 0x8C7A5C};
+// How far round a change the look is composed anew (pixels): the edges and the picture over the surface reach so far
+constexpr int kLookReach = 12;
+// The alpha of a texel of the image says what it is (flat.frag): 255 the ground itself, kGrownAlpha what grows over
+// it, kWallAlpha the wall behind a cave - all three are drawn whole, only the ground has edges that face the light
+constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96;
+std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
+} // namespace
+
+const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites) {
+    const int w = ground.width(), h = ground.height();
+    const bool all = of_ != &ground || image_.width != w || image_.height != h ||
+                     atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
+    PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
+    if (all) rgba_.assign((size_t)w * (size_t)h * 4, 0);
+    if (area.x0 < area.x1 && area.y0 < area.y1) {
+        compose(ground, sprites, std::max(area.x0 - kLookReach, 0), std::max(area.y0 - kLookReach, 0),
+                std::min(area.x1 + kLookReach, w), std::min(area.y1 + kLookReach, h));
+        image_.version = ++gGroundVersions;
+    }
+    of_ = &ground;
+    changes_ = ground.changes();
+    atlas_ = sprites.pixels().data();
+    atlasRows_ = sprites.height();
+    image_.rgba = &rgba_;
+    image_.width = w;
+    image_.height = h;
+    return image_;
+}
+
+void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {
+    // A picture of the atlas as the pixels of one of its cells (the first): where it lies and how large
+    struct Tile {
+        const uint32_t* atlas = nullptr;
+        int stride = 0, x = 0, y = 0, w = 0, h = 0;
+        uint32_t at(int col, int row) const { // (repeated: col and row may be anything)
+            const int c = ((col % w) + w) % w, r = ((row % h) + h) % h;
+            return atlas[(size_t)(y + r) * (size_t)stride + (size_t)(x + c)];
+        }
+    };
+    const std::vector<uint32_t>& atlas = sprites.pixels();
+    const int atlasWidth = sprites.height() > 0 ? (int)(atlas.size() / (size_t)sprites.height()) : 0;
+    auto tileOf = [&](const std::string& name) {
+        Tile t;
+        const ScreenSprites::Sprite* s = name.empty() || atlas.empty() ? nullptr : sprites.find(name);
+        if (!s) return t;
+        if (atlasWidth <= 0) return t;
+        const float aw = (float)atlasWidth, ah = (float)sprites.height();
+        t.atlas = atlas.data();
+        t.stride = atlasWidth;
+        t.x = (int)std::lround(s->u0 * aw);
+        t.y = (int)std::lround(s->v0 * ah);
+        t.w = std::max(1, (int)std::lround((s->u1 - s->u0) * aw) / std::max(s->frames, 1));
+        t.h = std::max(1, (int)std::lround((s->v1 - s->v0) * ah));
+        return t;
+    };
+    std::vector<Tile> fills(PixelGround::kMaxMaterials + 1), tops(PixelGround::kMaxMaterials + 1);
+    for (size_t m = 0; m < g.materials.size(); ++m) {
+        fills[m + 1] = tileOf(g.materials[m].fill);
+        tops[m + 1] = tileOf(g.materials[m].top);
+    }
+    // (plane-fixed: the pictures repeat from the origin of the plane, so neighbouring grounds and holes meet)
+    const int originCol = (int)std::lround(g.left * (float)PixelGround::kPixelsPerMeter);
+    const int originRow = (int)std::lround(-g.top() * (float)PixelGround::kPixelsPerMeter);
+    auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
+        uint8_t* p = rgba_.data() + ((size_t)r * (size_t)g.width() + (size_t)c) * 4;
+        p[0] = (uint8_t)std::clamp((float)(rgb & 0xFF) * shade.x, 0.0f, 255.0f);
+        p[1] = (uint8_t)std::clamp((float)(rgb >> 8 & 0xFF) * shade.y, 0.0f, 255.0f);
+        p[2] = (uint8_t)std::clamp((float)(rgb >> 16 & 0xFF) * shade.z, 0.0f, 255.0f);
+        p[3] = (uint8_t)a;
+    };
+    auto fillOf = [&](int m, int pc, int pr) -> uint32_t { // (the colour of material m at a pixel of the plane)
+        const Tile& fill = fills[(size_t)m];
+        if (fill.atlas) return fill.at(pc, pr);
+        const uint32_t c0 = kMaterialColors[(size_t)(m - 1) % std::size(kMaterialColors)];
+        return (c0 >> 16 & 0xFF) | (c0 & 0xFF00) | (c0 & 0xFF) << 16; // (0xRRGGBB -> bytes R, G, B)
+    };
+    // The first solid row of every column (from the sky down): air below it is inside the ground - a cave or a hole
+    // dug - and shows the wall behind it, not the sky (as the caves of the games of this kind do)
+    std::vector<int> firstSolid((size_t)(x1 - x0), g.height());
+    for (int c = x0; c < x1; ++c)
+        for (int r = 0; r < g.height(); ++r)
+            if (g.solid(c, r)) {
+                firstSolid[(size_t)(c - x0)] = r;
+                break;
+            }
+    const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
+    for (int r = y0; r < y1; ++r)
+        for (int c = x0; c < x1; ++c) {
+            const int pc = c + originCol, pr = r + originRow; // (the pixel of the plane)
+            if (!g.solid(c, r)) {
+                // Air: what grows out of a surface below it (the picture's bottom row stands on the surface)
+                uint32_t grown = 0;
+                int floor = 0; // (the material of the first solid pixel below, within the reach)
+                for (int k = 1; k <= kLookReach; ++k) {
+                    if (!g.solid(c, r + k)) continue;
+                    floor = g.material(c, r + k);
+                    const Tile& top = tops[(size_t)floor];
+                    if (top.atlas && k <= top.h) grown = top.at(pc, top.h - k);
+                    break;
+                }
+                if (grown >> 24 >= 128) put(c, r, grown, kGrownAlpha, kSame);
+                else if (r > firstSolid[(size_t)(c - x0)]) {
+                    // The wall behind a cave: of the material around it (below, else above), darker, no edges
+                    int m = floor;
+                    for (int k = 1; m == 0 && k <= r; ++k) m = g.material(c, r - k);
+                    put(c, r, fillOf(std::max(m, 1), pc, pr), kWallAlpha, kWall);
+                } else {
+                    put(c, r, 0, 0, kSame);
+                }
+                continue;
+            }
+            const int m = g.material(c, r);
+            const uint32_t rgb = fillOf(m, pc, pr);
+            // Its edge: lit from above, an overhang and the sides darker - the next pixel in softer
+            float shade = 1.0f;
+            if (!g.solid(c, r - 1)) shade = 1.18f;
+            else if (!g.solid(c, r + 1)) shade = 0.6f;
+            else if (!g.solid(c - 1, r) || !g.solid(c + 1, r)) shade = 0.74f;
+            else if (!g.solid(c, r - 2)) shade = 1.06f;
+            else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
+            put(c, r, rgb, 255, {shade, shade, shade});
+        }
+}
+
+void FlatView::ground(const PixelGround& g, const FlatGroundImage& image) const {
+    if (!layer_ || g.empty()) return;
+    layer_->lit = true;
+    layer_->ground = image;
+    const float pp = camera_.pixels;
+    layer_->groundQuad(screenX(g.left), screenY(g.top()), (float)g.width() * pp, (float)g.height() * pp);
+    // Its solid pixels into the shadow mask (the mask counts from the plane's origin, rows downwards)
+    const int col0 = (int)std::lround(g.left * kPixelsPerMeter), row0 = (int)std::lround(-g.top() * kPixelsPerMeter);
+    const int r0 = std::max(layer_->row0, row0), r1 = std::min(layer_->row0 + layer_->rows, row0 + g.height());
+    const int c0 = std::max(layer_->col0, col0), c1 = std::min(layer_->col0 + layer_->cols, col0 + g.width());
+    for (int r = r0; r < r1; ++r)
+        for (int c = c0; c < c1; ++c)
+            if (g.solid(c - col0, r - row0)) layer_->mask(c, r, false);
 }
