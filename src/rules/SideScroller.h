@@ -50,7 +50,13 @@ struct SideRules {
     float attackReach = 1.4f;     // m ahead of the middle of the body that a blow reaches (plus the enemy's radius)
     float attackSeconds = 0.4f;   // s at least between two blows
     float attackPush = 0.5f;      // m an enemy a blow hits slides back (it stops patrolling meanwhile); 0 = none
+    float attackDig = 0;          // m: radius of the hole a blow digs into a ground of pixels (ahead; crouching: below
+                                  // the feet); 0 = it digs nothing
 
+    // Whether the key "attack" strikes: a blow that hurts or digs - crouching only one that digs into a ground
+    bool canStrike(bool crouched, bool ground) const {
+        return crouched ? attackDig > 0 && ground : attackDamage > 0 || (attackDig > 0 && ground);
+    }
     float gravity() const { return 2.0f * jumpHeight / (jumpSeconds * jumpSeconds); } // m/s² while rising
     float jumpSpeed() const { return 2.0f * jumpHeight / jumpSeconds; }               // m/s at take-off
 };

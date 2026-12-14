@@ -400,7 +400,7 @@ def pixelsprung_caves(target):
                (30, 18), (35, 21), (41, 17.5),
                (47, 19), (60, 15), (80, 15), (83, 44), (104, 44)]
     chasms = [(-60.5, -57), (13.5, 17), (52.5, 56)]  # (from, to) in m: 3.5 m, a jump goes a good 5 m
-    ground = Ground(-104, 2, 208, 46)
+    ground = Ground(-104, 0, 208, 48)  # (from y = 0 like the blocks of the first level: below it the abyss)
     ground.materials = [("rasen.png", "halme.png"), ("erde.png", None), ("fels.png", None)]
     GRASS, EARTH, STONE = 1, 2, 3
     for c in range(ground.w):

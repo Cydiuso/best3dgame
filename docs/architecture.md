@@ -141,6 +141,23 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                water.vert/water.frag (waterwaves.glsl), Ambience, GameAudio and clouds use the same wind)
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
                from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
+               PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H`,
+               `material FILE`, `materialtop FILE`, `groundrow COUNT MAT ...`; 8 pixels per m). What is dug away is a
+               bit per pixel in chunks of 64 x 64 pixels with a revision each (PixelGround::carve: a circle;
+               uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
+               (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
+               the head bumps). Only the server digs: a blow of a figure with the rule `attack_dig` (ahead at the
+               height of the body, crouching below the feet; SideRules::canStrike, Server::handleSideSwing), the node
+               "Dig into the ground" (LogicFn::CarveGround), the API command `carve X Y [RADIUS]`. Sync by state,
+               not by events: the chunks dug in a tick go to all at once, every 2 s the table of revisions (GroundMsg,
+               300 a message); a client asks for every chunk whose revision differs from its own (GroundRequestMsg, 32
+               a message), so a late joiner and a lost packet heal the same way (about 0.3 KB/s per player for the
+               table). The world folder keeps what was dug (ground.txt, WorldStore::saveGround/loadGround); a new
+               match brings the ground back. The client composes the look (game/FlatView FlatGroundLook): the fill
+               picture of a material repeated, its top picture on surfaces, an edge shaded by how open it is, a dark
+               back wall behind caves and behind every dug pixel (texel alpha: 255 ground, 160 what grows over it, 96
+               wall, 0 air); one ground texture of the size of the ground (FlatRenderer binding 3; 1664 x 384 RGBA =
+               2.5 MB for the level "Pixelsprung Höhlen"), recomposed per chunk that changed (changedSince).
 src/logic/     Visual logic and projects – what is developed in the editor without C++ (shared, b3d_common). Project:
                templates (AssetTemplate: assets with properties; base type "enemy" with health, damage, speed, ... in
                baseTypes(), plus custom properties only the logic reads; look as properties with PropertyDef::look:

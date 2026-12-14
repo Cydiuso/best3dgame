@@ -987,8 +987,8 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
         const uint32_t c0 = kMaterialColors[(size_t)(m - 1) % std::size(kMaterialColors)];
         return (c0 >> 16 & 0xFF) | (c0 & 0xFF00) | (c0 & 0xFF) << 16; // (0xRRGGBB -> bytes R, G, B)
     };
-    // The first solid row of every column (from the sky down): air below it is inside the ground - a cave or a hole
-    // dug - and shows the wall behind it, not the sky (as the caves of the games of this kind do)
+    // The first solid row of every column (from the sky down): air below it is inside the ground - a cave - and shows
+    // the wall behind it, not the sky (as the caves of the games of this kind do); so does every pixel dug away
     std::vector<int> firstSolid((size_t)(x1 - x0), g.height());
     for (int c = x0; c < x1; ++c)
         for (int r = 0; r < g.height(); ++r)
@@ -1012,9 +1012,10 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                     break;
                 }
                 if (grown >> 24 >= 128) put(c, r, grown, kGrownAlpha, kSame);
-                else if (r > firstSolid[(size_t)(c - x0)]) {
-                    // The wall behind a cave: of the material around it (below, else above), darker, no edges
-                    int m = floor;
+                else if (g.material(c, r) != 0 || r > firstSolid[(size_t)(c - x0)]) {
+                    // The wall behind a cave or a hole dug: of the material that was there, else of the material
+                    // around it (below, else above) - darker, no edges
+                    int m = g.material(c, r) != 0 ? g.material(c, r) : floor;
                     for (int k = 1; m == 0 && k <= r; ++k) m = g.material(c, r - k);
                     put(c, r, fillOf(std::max(m, 1), pc, pr), kWallAlpha, kWall);
                 } else {

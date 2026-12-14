@@ -111,24 +111,26 @@ int PixelGround::carve(float x, float y, float radius, std::vector<int>* changed
             if (px * px + py * py > radius * radius) continue;
             carvedRow(c, r) |= uint64_t{1} << (c % kChunk);
             ++gone;
-            const int chunk = r / kChunk * chunkCols() + c / kChunk;
-            if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end())
-                changed->push_back(chunk);
         }
     if (gone == 0) return 0;
     // (every chunk the circle touches gets a new revision, also where nothing went: cheap, and simple to follow)
     for (int cy = r0 / kChunk; cy <= r1 / kChunk; ++cy)
-        for (int cx = c0 / kChunk; cx <= c1 / kChunk; ++cx) ++revisions_[(size_t)(cy * chunkCols() + cx)];
+        for (int cx = c0 / kChunk; cx <= c1 / kChunk; ++cx) {
+            const int chunk = cy * chunkCols() + cx;
+            ++revisions_[(size_t)chunk];
+            if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
+        }
     touch(c0, r0, c1 + 1, r1 + 1);
     return gone;
 }
 
-void PixelGround::uncarveAll() {
+void PixelGround::uncarveAll(std::vector<int>* changed) {
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
         uint64_t* rows = carved_.data() + (size_t)chunk * kChunk;
         if (std::all_of(rows, rows + kChunk, [](uint64_t w) { return w == 0; })) continue;
         std::fill(rows, rows + kChunk, 0);
         ++revisions_[(size_t)chunk];
+        if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
     }
     touch(0, 0, width_, height_);
 }

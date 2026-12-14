@@ -523,6 +523,49 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
+// ground.txt: "size WIDTH HEIGHT" (pixels, the check), then per chunk with a hole "chunk INDEX REVISION ROW ..." - its
+// 64 rows of carved pixels as hexadecimal numbers (bit c: column c of the chunk)
+int WorldStore::loadGround(PixelGround& ground) const {
+    std::ifstream in(info_.dir / "ground.txt");
+    if (!in) return 0;
+    int set = 0;
+    bool fits = false;
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream ls(line);
+        std::string key;
+        ls >> key;
+        if (key == "size") {
+            int w = 0, h = 0;
+            ls >> w >> h;
+            fits = w == ground.width() && h == ground.height();
+        } else if (key == "chunk" && fits) {
+            int index = -1;
+            uint32_t revision = 0;
+            ls >> index >> revision;
+            std::vector<uint64_t> rows(PixelGround::kChunk, 0);
+            for (uint64_t& row : rows) ls >> std::hex >> row;
+            if (!ls.fail() && index >= 0 && index < ground.chunkCount()) {
+                ground.setChunk(index, rows, revision);
+                ++set;
+            }
+        }
+    }
+    return set;
+}
+
+bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const {
+    std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
+                                  "of bits in hex)\nsize {} {}\n", ground.width(), ground.height());
+    for (int c = 0; c < ground.chunkCount(); ++c) {
+        const std::span<const uint64_t> rows = ground.chunkBits(c);
+        if (std::all_of(rows.begin(), rows.end(), [](uint64_t r) { return r == 0; })) continue;
+        out += std::format("chunk {} {}", c, ground.revision(c));
+        for (uint64_t row : rows) out += std::format(" {:x}", row);
+        out += "\n";
+    }
+    return writeFileAtomic(info_.dir / "ground.txt", out, error);
+}
+
 std::vector<WorldStore::OldPiece> WorldStore::loadOldBuildings() const {
     std::vector<OldPiece> pieces;
     KeyValues v;

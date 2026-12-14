@@ -325,6 +325,10 @@ std::vector<NodeDef> buildCatalog() {
         action("match.end_phase", "End the phase now", "Match", LogicFn::EndPhase, {}, {},
                "As if the time of the phase were up: the rules get \"Time of the phase is up\" and do what they do then "
                "(e.g. a button of a debug page that skips the waiting). Nothing after the match is won or lost."),
+        action("match.carve_ground", "Dig into the ground", "Match", LogicFn::CarveGround,
+               {{"position", "Position", T::Vector}, {"radius", "Radius", T::Number, 1}}, {{"pixels", "Pixels", T::Number}},
+               "Digs a round hole into the ground of pixels of the map (radius in m): an explosion, a trap that opens. "
+               "Pixels: how many went (0: there was nothing). A new match brings the ground back."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "

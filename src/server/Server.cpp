@@ -195,6 +195,9 @@ void Server::receivePackets(double now) {
             handleChat(*client, *chat, now);
         } else if (auto* request = std::get_if<ContentRequestMsg>(&*message)) {
             sendContent(*client, *request);
+        } else if (auto* ground = std::get_if<GroundRequestMsg>(&*message)) {
+            const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
+            sendGroundChunks(chunks, client);
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
             dropClient(*client, "left the game", false);
         }
@@ -1027,6 +1030,7 @@ void Server::tick(double now) {
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
     if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
+    sendGround();
     // Trunks: moving ones 20/s, all lying ones 2/s (packets can get lost; a sleeping one does not change)
     if (!logPhysics_.empty()) {
         if (tick_ % 30 == 7) sendLogs(true, now);

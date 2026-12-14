@@ -22,6 +22,11 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
               kMaxPacketSize);
 
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
+// GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 8 + 512 B)
+// always fits into kGroundChunkBytes
+static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 <= kMaxPacketSize);
+static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 8 + 64 * 8 <= kGroundChunkBytes);
+static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
@@ -282,6 +287,12 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u32(m.first);
                 w.u8(m.count);
                 return w.take();
+            } else if constexpr (std::is_same_v<T, GroundRequestMsg>) {
+                Writer w(MessageType::GroundRequest);
+                const size_t count = std::min<size_t>(m.chunks.size(), kGroundRequestChunks);
+                w.u8((uint8_t)count);
+                for (size_t i = 0; i < count; ++i) w.u16(m.chunks[i]);
+                return w.take();
             } else {
                 Writer w(MessageType::ClientDisconnect);
                 return w.take();
@@ -381,6 +392,14 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.count = r.u8();
         if (m.count == 0 || m.count > kContentChunksPerRequest) return std::nullopt;
         return finish<ClientMessage>(r, m);
+    }
+    case MessageType::GroundRequest: {
+        GroundRequestMsg m;
+        const int count = r.u8();
+        if (count > kGroundRequestChunks) return std::nullopt;
+        m.chunks.resize((size_t)count);
+        for (uint16_t& c : m.chunks) c = r.u16();
+        return finish<ClientMessage>(r, std::move(m));
     }
     default:
         return std::nullopt;
@@ -622,6 +641,30 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     const ProjectilesMsg::Projectile& p = m.projectiles[i];
                     w.u16(p.id);
                     for (const Vec3& v : {p.position, p.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
+                }
+                return w.take();
+            } else if constexpr (std::is_same_v<T, GroundMsg>) {
+                Writer w(MessageType::Ground);
+                w.u16(m.count);
+                w.u16(m.first);
+                const size_t revisions = std::min<size_t>(m.revisions.size(), kGroundRevisionsPerMsg);
+                w.u16((uint16_t)revisions);
+                for (size_t i = 0; i < revisions; ++i) w.u32(m.revisions[i]);
+                // (the chunks as long as they fit - the server fills a message only so far, this is the guard)
+                size_t chunks = 0, bytes = 0;
+                while (chunks < m.chunks.size() && chunks < 255 && bytes + groundChunkBytes(m.chunks[chunks]) <= kGroundChunkBytes)
+                    bytes += groundChunkBytes(m.chunks[chunks++]);
+                w.u8((uint8_t)chunks);
+                for (size_t i = 0; i < chunks; ++i) {
+                    const GroundMsg::Chunk& c = m.chunks[i];
+                    w.u16(c.index);
+                    w.u32(c.revision);
+                    uint64_t used = 0; // (bit r: row r is not 0 and follows)
+                    for (int row = 0; row < 64; ++row)
+                        if (c.rows[(size_t)row] != 0) used |= uint64_t{1} << row;
+                    w.u32((uint32_t)used), w.u32((uint32_t)(used >> 32));
+                    for (uint64_t row : c.rows)
+                        if (row != 0) w.u32((uint32_t)row), w.u32((uint32_t)(row >> 32));
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, PropsMsg>) {
@@ -948,6 +991,28 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         }
         return finish<ServerMessage>(r, std::move(m));
     }
+    case MessageType::Ground: {
+        GroundMsg m;
+        m.count = r.u16();
+        m.first = r.u16();
+        const int revisions = r.u16();
+        if (revisions > kGroundRevisionsPerMsg) return std::nullopt;
+        m.revisions.resize((size_t)revisions);
+        for (uint32_t& v : m.revisions) v = r.u32();
+        const int chunks = r.u8();
+        m.chunks.resize((size_t)chunks);
+        for (GroundMsg::Chunk& c : m.chunks) {
+            c.index = r.u16();
+            c.revision = r.u32();
+            const uint64_t low = r.u32(), used = low | (uint64_t)r.u32() << 32;
+            for (int row = 0; row < 64; ++row)
+                if (used >> row & 1u) {
+                    const uint64_t a = r.u32();
+                    c.rows[(size_t)row] = a | (uint64_t)r.u32() << 32;
+                }
+        }
+        return finish<ServerMessage>(r, std::move(m));
+    }
     case MessageType::Props: {
         PropsMsg m;
         const int count = r.u8();
@@ -1047,6 +1112,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     default:
         return std::nullopt;
     }
+}
+
+size_t groundChunkBytes(const GroundMsg::Chunk& chunk) {
+    return 2 + 4 + 8 + 8 * (size_t)std::count_if(chunk.rows.begin(), chunk.rows.end(), [](uint64_t r) { return r != 0; });
 }
 
 std::string sanitizeName(std::string_view name, size_t maxBytes) {

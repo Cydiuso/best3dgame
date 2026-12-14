@@ -1351,6 +1351,20 @@ void Game::updateLiveObjects(float dt) {
 // Poses of the loose objects from the server. They describe the server half a ping ago: moved on by that. What the own
 // figure touched a moment ago is left alone – the prediction is ahead of the server there (the server's pose would
 // still show the object before the shove); afterwards the server's pose applies again
+// The ground of pixels as the server has it: the chunks it sends take their place (the look composes them anew,
+// FlatGroundLook); of its revisions, the chunks that differ are asked for - a lost packet, a client that joined later
+void Game::onGround(const GroundMsg& msg) {
+    if (ground_.empty() || msg.count != ground_.chunkCount()) return; // (another map)
+    for (const GroundMsg::Chunk& c : msg.chunks) ground_.setChunk(c.index, c.rows, c.revision);
+    GroundRequestMsg want;
+    for (size_t i = 0; i < msg.revisions.size() && want.chunks.size() < (size_t)kGroundRequestChunks; ++i) {
+        const int index = msg.first + (int)i;
+        if (index < ground_.chunkCount() && ground_.revision(index) != msg.revisions[i])
+            want.chunks.push_back((uint16_t)index);
+    }
+    if (!want.chunks.empty()) net_.requestGround(want);
+}
+
 void Game::onProps(const PropsMsg& msg) {
     const float half = (mode_ == Mode::Online ? (float)net_.pingMs() / 1000.0f : 0.0f) * 0.5f;
     const float lead = 0.25f + 2.0f * half; // s the own shove leads
@@ -2047,6 +2061,8 @@ void Game::updateNetwork(double now) {
             if (screen_ == Screen::Playing) onObjects(*objects);
         } else if (auto* props = std::get_if<PropsMsg>(&message)) {
             if (screen_ == Screen::Playing) onProps(*props);
+        } else if (auto* ground = std::get_if<GroundMsg>(&message)) {
+            if (screen_ == Screen::Playing) onGround(*ground);
         } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
             if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
         } else if (auto* hud = std::get_if<ScreenMsg>(&message)) {
@@ -2307,8 +2323,8 @@ void Game::updateSideAttack(float dt) {
     if (sideHitStop_ > 0) sideHitStop_ -= dt; // (the hit stop: its picture holds a moment)
     else sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
     const SideRules* side = sideView() ? &ownCharacter().side : nullptr;
-    if (!side || side->attackDamage <= 0 || ownDead() || screen_ != Screen::Playing || character_.isOpen() ||
-        chatOpen_ || (player_.state().sideFlags & kSideCrouched))
+    if (!side || !side->canStrike(player_.state().sideFlags & kSideCrouched, !ground_.empty()) || ownDead() ||
+        screen_ != Screen::Playing || character_.isOpen() || chatOpen_)
         return;
     if (!bindings_.pressed(Command::Attack) && !options_.autoAttack) return; // (--attack: strikes again and again)
     if (sideSwing_ < side->attackSeconds) return; // (the server would not count it)

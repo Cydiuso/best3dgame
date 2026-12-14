@@ -62,10 +62,11 @@ public:
     float ceilingAbove(float x0, float x1, float y, float up) const;
 
     // --- Carving (a match) ---
-    // Removes every solid pixel whose middle lies within radius of x, y (m); the chunks where something went are
-    // added to changed (once each). Returns how many pixels went
+    // Removes every solid pixel whose middle lies within radius of x, y (m); the chunks that got a new revision (all
+    // the circle touches, if anything went) are added to changed (once each). Returns how many pixels went
     int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr);
-    void uncarveAll(); // the map as it was (a new match); every chunk that had a hole gets a new revision
+    // The map as it was (a new match); every chunk that had a hole gets a new revision (and is added to changed)
+    void uncarveAll(std::vector<int>* changed = nullptr);
     bool carved() const; // whether anything was carved
 
     // Chunks: kChunk x kChunk pixels from the top left, chunkCols() per row of them. Their carved pixels as 64 rows of

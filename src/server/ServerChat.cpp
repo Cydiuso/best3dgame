@@ -495,6 +495,17 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  list += std::format("{}{{\"id\":{},\"name\":{}}}", list.empty() ? "" : ",", id, jsonString(def->name));
              return ok(std::format("\"items\":[{}]", list));
          }},
+        {"carve", "X Y [RADIUS]",
+         "A map with a ground of pixels: dig a round hole into it (m; radius 1 if not given) - as a blow that digs or "
+         "the rules do (\"Dig into the ground\"); a new match brings it back",
+         [](Server& s, std::string& args, double) {
+             float x = 0, y = 0, radius = 1;
+             if (!number(args, x) || !number(args, y)) return fail("Specify X Y.");
+             number(args, radius);
+             if (s.ground_.empty()) return fail("The map has no ground of pixels.");
+             const int gone = s.carveGround(x, y, radius);
+             return ok(std::format("\"pixels\":{}", gone));
+         }},
         {"teleport", "PLAYER_ID X Z [Y [YAW]]",
          "Move a player to a spot (m; onto the ground, or to the height Y: onto a platform; YAW = facing in degrees, "
          "for vehicles the heading)",

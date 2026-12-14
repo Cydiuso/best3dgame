@@ -64,6 +64,13 @@ inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light"
 "On the ground", no size). Light and shadows: `time 8` over the API at x -60 (the hill casts a shadow on the meadow
 to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the scene, light the stones and crates);
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
+The second level "Pixelsprung Höhlen" (the map of the project; `python tools/jump_level.py pixelsprung_hoehlen`; the
+first level stays as the scene "Pixelsprung") has no blocks but a ground of pixels (scene line `ground`, world/PixelGround):
+meadow, soil and rock, a hill with a passage under it, a large cave with lanterns, three chasms down to the depth. Digging:
+`--attack --hold d` digs into the slope ahead, `--attack --hold s` (crouching) a shaft down - the screenshot shows the
+dark wall behind the hole. Online: `B3DAI 1 carve X Y [RADIUS]` answers `"pixels":N` (0 in air, an error on a map
+without ground); a client that connects later sees the holes; `save` writes ground.txt into the world folder, after a
+restart the server log says "..., 2 chunks dug into" and the holes are back. Prediction corrections stay 0.
 Stills of a motion (the states of a figure as the game shows them): `--world W --match --project Pixelsprung
 --hold d --frames 60 --screenshot-from 20 --screenshot F.bmp --hidden` saves every picture from 20 on (F_0020.bmp ...,
 fixed 1/60 s each): the run from the first picture on; `--hold d,space` jumps once at once - rise, fall, the landing

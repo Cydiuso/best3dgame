@@ -13,6 +13,7 @@
 #include "rules/Resources.h"
 #include "world/DayCycle.h"
 #include "world/Forest.h"
+#include "world/PixelGround.h"
 #include "world/WorldSettings.h"
 #include "rules/Race.h"
 #include "math/Math.h"
@@ -136,6 +137,11 @@ public:
     // A match: taken gathering spots with the remaining time (nodeCount as a check like for the forest)
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
+
+    // A match on a map with a ground of pixels: what was dug away (ground.txt; its size as a check - another map: none).
+    // loadGround returns the chunks it set
+    int  loadGround(PixelGround& ground) const;
+    bool saveGround(const PixelGround& ground, std::string& error) const;
 
     // A save state from before building pieces were structures (buildings.txt): what stood there. The server makes
     // them structures of the templates of the project with that look; saving the match puts the file aside

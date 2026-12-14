@@ -120,9 +120,14 @@ void Server::loadMatch() {
     // Blocks and pickups of the map (fixed; the clients read the same from the scene)
     blockBoxes_ = scene_ ? scene_->solidBoxes(world_.terrain()) : std::vector<BoxCollider>{}; // (and fixed crates)
     ground_ = scene_ ? scene_->ground : PixelGround{};
-    if (!ground_.empty())
-        serverLog("Map: a ground of pixels, {} x {} ({} x {} m)", ground_.width(), ground_.height(),
-                  (float)ground_.width() * PixelGround::kPixel, (float)ground_.height() * PixelGround::kPixel);
+    groundChanged_.clear();
+    groundSave_ = false;
+    if (!ground_.empty()) {
+        const int dug = store_.loadGround(ground_); // (what was dug away in this match)
+        serverLog("Map: a ground of pixels, {} x {} ({} x {} m){}", ground_.width(), ground_.height(),
+                  (float)ground_.width() * PixelGround::kPixel, (float)ground_.height() * PixelGround::kPixel,
+                  dug > 0 ? std::format(", {} chunks dug into", dug) : "");
+    }
     loadObjects(); // shapes that stand and the live objects the logic moves (ServerRunes.cpp)
     if (!shapes_.empty()) serverLog("Map: {} shape parts with collision", shapes_.size());
     pickups_ = scene_ ? scene_->pickups(world_.terrain()) : std::vector<ScenePickup>{};
@@ -296,6 +301,10 @@ void Server::saveMatch() {
     if (!store_.saveMatch(record, error)) serverLog("ERROR saving the match: {}", error);
     if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
         serverLog("ERROR saving the gathering spots: {}", error);
+    if (groundSave_) {
+        groundSave_ = false;
+        if (!store_.saveGround(ground_, error)) serverLog("ERROR saving the ground: {}", error);
+    }
 }
 
 void Server::resetMatch(double now) {
@@ -303,6 +312,10 @@ void Server::resetMatch(double now) {
     monsters_.clear();
     guardsDefeated_.clear(); // all guards of the map stand again
     placeGuards();
+    if (!ground_.empty() && ground_.carved()) { // the ground of pixels as the map has it
+        ground_.uncarveAll(&groundChanged_);
+        groundSave_ = true;
+    }
     pickupBackAt_.assign(pickups_.size(), 0.0); // all pickups lie there again
     match_.pickupsTaken = 0;
     monstersToSpawn_ = 0;
@@ -737,7 +750,8 @@ void Server::handleHitMonster(Client& client, int id, double now) {
 // blow by the counter of blows (chops)
 void Server::handleSideSwing(Client& client, double now) {
     const SideRules* side = sideOf(client);
-    if (!side || side->attackDamage <= 0 || !client.life.alive() || (client.state.sideFlags & kSideCrouched)) return;
+    const bool crouched = (client.state.sideFlags & kSideCrouched) != 0;
+    if (!side || !side->canStrike(crouched, !ground_.empty()) || !client.life.alive()) return;
     if (match_.phase == PhaseKind::Won || match_.phase == PhaseKind::Lost) return;
     if (now < client.sideSwingReady) return;
     client.sideSwingReady = now + side->attackSeconds - 0.05; // (a little slack: the client's clock runs a bit apart)
@@ -745,6 +759,14 @@ void Server::handleSideSwing(Client& client, double now) {
     const int   id = (int)(&client - clients_.data());
     const Vec3& feet = client.state.feet;
     const float facing = client.state.yaw >= 0 ? 1.0f : -1.0f, tall = sideBodyHeight(client.state, *side);
+    // Digging into a ground of pixels: crouching a hole below the feet (deeper than the circle reaches up: the figure
+    // sinks in), standing one ahead as high as the body (a passage a step at a time)
+    if (side->attackDig > 0 && !ground_.empty()) {
+        const float r = side->attackDig;
+        if (crouched) carveGround(feet.x, feet.y - r * 0.5f, r);
+        else carveGround(feet.x + facing * std::max(side->attackReach - r * 0.5f, r * 0.5f), feet.y + tall * 0.5f, r);
+    }
+    if (crouched || side->attackDamage <= 0) return; // (a blow that only digs, or one below the feet: no enemy)
     for (Monster& m : monsters_) {
         if (!m.life.alive()) continue;
         const MonsterDef& def = defOf(m);
@@ -765,6 +787,57 @@ void Server::handleSideSwing(Client& client, double now) {
         }
     }
     runLogic(now);
+}
+
+int Server::carveGround(float x, float y, float radius) {
+    const int gone = ground_.carve(x, y, std::clamp(radius, 0.0f, 8.0f), &groundChanged_);
+    if (gone > 0) groundSave_ = true;
+    return gone;
+}
+
+// What was dug goes to all players at the end of the tick it happened in (only the chunks that changed: 64 x 64
+// pixels, the rows of each that have a hole); every 2 s the revisions of all chunks, so a client that missed a packet
+// or joined later asks for what it lacks (GroundRequestMsg) - about 0.3 KB per s and player for a map of 125 chunks
+void Server::sendGround() {
+    if (ground_.empty()) return;
+    if (!groundChanged_.empty()) {
+        sendGroundChunks(groundChanged_, nullptr);
+        groundChanged_.clear();
+    }
+    if (tick_ % (2 * kTickRate) != 41) return;
+    GroundMsg msg;
+    msg.count = (uint16_t)ground_.chunkCount();
+    for (int first = 0; first < ground_.chunkCount(); first += kGroundRevisionsPerMsg) {
+        msg.first = (uint16_t)first;
+        msg.revisions.clear();
+        for (int c = first; c < std::min(ground_.chunkCount(), first + kGroundRevisionsPerMsg); ++c)
+            msg.revisions.push_back(ground_.revision(c));
+        sendToAll(msg);
+    }
+}
+
+void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
+    GroundMsg msg;
+    msg.count = (uint16_t)ground_.chunkCount();
+    size_t bytes = 0;
+    auto flush = [&] {
+        if (msg.chunks.empty()) return;
+        if (to) send(*to, msg);
+        else sendToAll(msg);
+        msg.chunks.clear();
+        bytes = 0;
+    };
+    for (int index : chunks) {
+        if (index < 0 || index >= ground_.chunkCount()) continue;
+        GroundMsg::Chunk c{.index = (uint16_t)index, .revision = ground_.revision(index)};
+        const std::span<const uint64_t> bits = ground_.chunkBits(index);
+        std::copy(bits.begin(), bits.end(), c.rows.begin());
+        const size_t size = groundChunkBytes(c);
+        if (bytes + size > (size_t)kGroundChunkBytes) flush();
+        msg.chunks.push_back(c);
+        bytes += size;
+    }
+    flush();
 }
 
 bool Server::nearBox(const Vec3& p, float distance) const {

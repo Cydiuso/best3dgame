@@ -590,6 +590,7 @@ private:
     std::vector<ShapeCollider> allShapes_;        // sceneShapes_ + those of the live objects
     void                   onObjects(const ObjectsMsg& msg);
     void                   onProps(const PropsMsg& msg);
+    void                   onGround(const GroundMsg& msg);
     void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none

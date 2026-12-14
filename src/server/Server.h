@@ -503,6 +503,11 @@ private:
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleHitMonster(Client& client, int id, double now);
     void        handleSideSwing(Client& client, double now); // side view: a blow ahead
+    // The ground of pixels (ServerMatch.cpp): dig a circle away (m; the chunks go to all at the end of the tick and
+    // are saved); returns how many pixels went
+    int         carveGround(float x, float y, float radius);
+    void        sendGround();                                     // changed chunks, every 2 s all revisions
+    void        sendGroundChunks(std::span<const int> chunks, const Client* to); // to: one client, else all
     void        handleDebugMatch(Client& client, int what, double now);
     void        sendMatch();
     void        sendMonsters();
@@ -564,6 +569,8 @@ private:
     std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in match.txt
     std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
     PixelGround              ground_;            // the ground of pixels of a map in 2D, with what was carved away
+    std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
+    bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map
     std::vector<SceneVolume> volumes_;           // volumes of the map (invisible boxes the logic asks about)

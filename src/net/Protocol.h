@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -44,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 76; // 76: SnapshotPlayer::back (when a defeated player comes back)
+constexpr uint16_t kProtocolVersion = 77; // 77: GroundMsg, GroundRequestMsg (a ground of pixels dug away)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -64,6 +65,9 @@ constexpr int      kMaxChatBytes = 120;         // UTF-8 per chat line
 constexpr int      kChatLinesPerMsg = 6;        // the newest lines per ChatMsg
 constexpr int      kContentChunk = 1200;        // bytes per ContentMsg (content chunk)
 constexpr int      kContentChunksPerRequest = 16; // a ContentRequestMsg requests at most this many chunks
+constexpr int      kGroundRevisionsPerMsg = 300; // revisions of the chunks of a ground of pixels per GroundMsg
+constexpr int      kGroundChunkBytes = 1000;     // the chunks of a GroundMsg take at most this (one always fits)
+constexpr int      kGroundRequestChunks = 32;    // chunks a GroundRequestMsg asks for at most
 
 enum class MessageType : uint8_t {
     // Client -> Server
@@ -72,6 +76,7 @@ enum class MessageType : uint8_t {
     ClientDisconnect = 3,
     ChatSend = 4,
     ContentRequest = 5,
+    GroundRequest = 6,
     // Server -> Client
     Welcome = 10,
     Reject = 11,
@@ -83,7 +88,7 @@ enum class MessageType : uint8_t {
     Match = 17,
     Monsters = 18,
     Resources = 19,
-    // 20: free (once the building pieces)
+    Ground = 20, // (once the building pieces)
     Chat = 21,
     Logs = 22,
     Content = 23,
@@ -397,16 +402,40 @@ struct PropsMsg {
     std::vector<Prop> props;
 };
 
+// A ground of pixels of a map in 2D (world/PixelGround.h): what was dug away, in chunks of 64 x 64 pixels. A chunk that
+// changed goes to all at once; every 2 s the revisions of all chunks (in parts of kGroundRevisionsPerMsg), and a client
+// asks for those whose revision differs from its own (GroundRequestMsg) - so a lost packet or a client that joins later
+// gets the same ground. count: the chunks of the ground (a check: another map, the client ignores it)
+struct GroundMsg {
+    struct Chunk {
+        uint16_t index = 0;
+        uint32_t revision = 0;
+        std::array<uint64_t, 64> rows{}; // carved pixels: bit c of row r (only the rows that are not 0 travel)
+    };
+    uint16_t              count = 0;
+    uint16_t              first = 0;     // the revisions are those of the chunks first, first + 1 ...
+    std::vector<uint32_t> revisions;
+    std::vector<Chunk>    chunks;
+};
+// Bytes a chunk takes in a GroundMsg (the server fills a message up to kGroundChunkBytes)
+size_t groundChunkBytes(const GroundMsg::Chunk& chunk);
+
+struct GroundRequestMsg {
+    std::vector<uint16_t> chunks; // at most kGroundRequestChunks
+};
+
 // Chunk index of the content (kContentChunk bytes, the last one shorter)
 struct ContentMsg {
     uint32_t             index = 0;
     std::vector<uint8_t> bytes;
 };
 
-using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg>;
+using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg,
+                                   GroundRequestMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
                                    ForestMsg, MatchMsg, MonstersMsg, ResourcesMsg, ChatMsg, LogsMsg,
-                                   ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, ScreenMsg, PropsMsg, StructuresMsg>;
+                                   ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, ScreenMsg, PropsMsg, StructuresMsg,
+                                   GroundMsg>;
 
 std::vector<uint8_t> encode(const ClientMessage& message);
 std::vector<uint8_t> encode(const ServerMessage& message);

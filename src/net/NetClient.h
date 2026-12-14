@@ -45,6 +45,10 @@ public:
     void sendChat(const ChatSendMsg& msg) const {
         if (status_ == Status::Connected) send(msg);
     }
+    // Ask for chunks of a ground of pixels whose revision differs from the server's (GroundMsg)
+    void requestGround(const GroundRequestMsg& msg) const {
+        if (status_ == Status::Connected) send(msg);
+    }
 
     Status             status() const { return status_; }
     const std::string& error() const { return error_; }

@@ -321,6 +321,17 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   (`flat-frame`) and screenshot only - dragging with a real mouse is untested. The asset browser shows its 3D pictures
   also for a map in 2D.
 
+- **The ground of pixels of a map in 2D** (world/PixelGround, the level "Pixelsprung Höhlen"):
+  - The editor cannot make one yet (rule 11): the ground comes from the scene file (tools/jump_level.py); a brush that
+    paints and erases a material (PixelGround::paint is there) and inspector lines for the ground and its materials are
+    missing.
+  - Digging is not predicted: the hole appears when the server's message arrives (half a ping later); until then the
+    figure may stand on what is gone - a small correction.
+  - Crates of the physics (Jolt, world/PropPhysics) do not collide with the ground: loose objects belong on blocks.
+  - What is cut off does not fall: a floating piece stays (Noita hands such pieces to its physics).
+  - All materials are equally hard; no shot or explosion of the side view digs yet (a rune can, with "Dig into the
+    ground").
+
 ## Smaller things left open
 
 - The menu of a project cannot be checked with a real gamepad or mouse in the test mode – ask the user to try Esc,
