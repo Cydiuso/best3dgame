@@ -7,8 +7,9 @@ description: How to make and review pixel pictures for maps in 2D of best3dgame 
 
 Rules for the pictures of a map in 2D (game/FlatView): what the engine fixes, how pictures must look, how to check
 them. They join CLAUDE.md (art design: stylized, painted, a Valheim-like palette, no neon, no kitsch) with what
-experienced pixel artists agree on. Every rule comes from a page that was read (sources at the end) or from the
-engine's code - add new ones the same way, not from memory.
+experienced pixel artists agree on. The rules come from pages that were read (sources at the end) and from the
+engine's code; a few are conclusions drawn from both (the ceiling for light values, one polarity per level). Add
+new ones the same way, not from memory.
 
 When rules collide: first the play space must read at a glance (where can I stand, what hurts, what can I take),
 then the picture must hold under the engine's light at every hour, then it should be pretty. Readability beats
@@ -23,9 +24,10 @@ realism.
   `python tools/jump_level.py pixelsprung` if the level uses new ones. Change the generator, never the PNGs by hand.
 - **Building blocks of pixel_art.py:** `stones()` (chiseled rock that tiles), `soil()` + `pebble()`, `bricks()` (rows
   that add up to the tile), `grass_cap()`, `blob()` (a crown of leaf clumps), `facets()` (a body of flat facets with
-  their normals), `trunk()`, `blade()`, `frond()`; `tone(ramp, step)` picks one shade, `shade(..., soft=True)` dithers
-  (backdrops only). A drawing says its form with `pic.rise(x, y, height)` or `pic.face(x, y, normal)`; `pic.tidy()`
-  removes orphan pixels; `pic.outline()` tints the rim of a prop.
+  their normals), `trunk()`, `blade()`, `frond()`; `tone(ramp, step)` picks one shade. `shade(..., soft=True)`
+  dithers: only the three backdrops still use it, against the rule below - nothing new does. A drawing says its
+  form with `pic.rise(x, y, height)` or `pic.face(x, y, normal)`; `pic.tidy()` removes orphan pixels;
+  `pic.outline()` tints the rim of a prop.
 - **Built-in looks of the engine** (figures, slime, crate, crystal, pickups, torch, cloud, the two blocks): text
   pictures in assets/pixel/looks.txt (format in its header: `pixels W H [FRAMES]`, `color C #RRGGBB`, `row ...`; `.`
   is transparent; `picture NAME like OTHER` recolours one). A project's `.pix` file uses the same format. The looks
@@ -210,7 +212,11 @@ per picture pixel in 20 dithered steps: soft gradients are the engine's job, not
   several tones and small highlights; in the middle, chunky shapes with simple flat shading; far, silhouettes of
   two tones with nothing inside (far mountains: 2-3 cool colours). Single blades or leaves only on the nearest plane.
 - **Reuse the sky's colours** in the far layers (a mountain's shadow is a band of the sky); do not paint every layer
-  from the same palette - that flattens the depth.
+  from the same palette - that flattens the depth. The sky meant is the engine's by day (`kSky` in
+  game/FlatView.cpp: 5A8CCA at the top, B8D8EA at the horizon); it draws the sky anew every hour.
+- **The engine's tint comes on top** (see "What the engine fixes"): it already moves the far layer almost half the
+  way to the horizon colour. Paint the steps between the layers gentler than a picture standing alone would need,
+  and judge them only in a screenshot.
 - **Several simple layers beat one detailed one.** Let near shapes overlap far ones and break the horizon line:
   overlap is the strongest cue of depth. A band of haze along the foot of a far layer joins it to the next.
 - **Check:** blur a screenshot slightly - near and far must still separate, and both from the play plane.

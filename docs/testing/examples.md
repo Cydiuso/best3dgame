@@ -27,7 +27,8 @@ the level with game/FlatView into the overlay (the renderer draws no world: GPU 
 project (assets/projects/pixelsprung/images, `python tools/pixel_art.py`, then `jump_level.py pixelsprung`: tiles of
 four stretches - meadow, forest, ruins, a meadow with crystals - in variants and with edges where the ground falls
 away, decorations as shapes without collision, three backdrops; every picture but the backdrops has a normal map
-NAME_n.png from its brightness, pixel_art.py normal_map; at both ends a wooded hill with ivy closes the world,
+NAME_n.png from the form its drawing names (facets or heights; else guessed from its brightness), pixel_art.py
+normal_map; at both ends a wooded hill with ivy closes the world,
 its first step too high for the double jump, and the camera stops at the outermost blocks - FlatView::levelBounds); the
 server log says "Content for the clients: 1 templates, 81 images and the map". Where nothing names a picture the built-in looks (assets/pixel/looks.txt) apply.
 `new-project Probe pixel; save` in the editor writes the images into projects/Probe/images. `--world W --match --project Pixelsprung --bot --realtime --frames 3600 --figure elf`: the log says
