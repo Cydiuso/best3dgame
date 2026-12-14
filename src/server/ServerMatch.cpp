@@ -642,7 +642,10 @@ void Server::updateSideGame(double now) {
         Client& c = clients_[id];
         if (!c.active || c.npc) continue;
         const SideRules* own = sideOf(c);
-        if (!c.life.alive() || !own) continue;
+        if (!c.life.alive() || !own) { // (a new life may fall again: back below the abyss, it is told once more)
+            c.fell = false;
+            continue;
+        }
         const SideRules& side = *own;
         const Vec3& feet = c.state.feet;
         // Fall: report once, only again after leaving (the goal of a level is a volume of its map)

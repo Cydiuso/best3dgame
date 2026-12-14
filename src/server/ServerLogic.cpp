@@ -668,6 +668,9 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         break;
     case LogicFn::DefeatPlayer:
         if (Client* c = player(in[0]); c && c->life.alive()) {
+            // (the rules decide it - a fall into a shaft -, no attack: the protection after a revival or a hit, which
+            // guards against attacks, does not hold it off)
+            c->life.protectedUntil = 0;
             if (applyHit(c->life, 100000, kNoAttacker, now)) {
                 c->life.respawnAt = now + kMatchRespawnSeconds;
                 if (in[1] != 0) c->state.sideFlags |= kSideBurst; // (every client sees it: the state goes to all; a
