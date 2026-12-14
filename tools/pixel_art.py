@@ -23,9 +23,21 @@ BACKDROPS = ("berge.png", "wald_fern.png", "huegel.png")  # pictures behind the 
 
 
 # ----------------------------------------------------------------------------------------------------------- basics
-def hex_rgb(text):
+PALETTE = []  # every colour the pictures of the level are painted with (not the backdrops: they have their own)
+
+
+def hex_rgb(text, keep=True):
     text = text.lstrip("#")
-    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    color = tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    if keep and color not in PALETTE:
+        PALETTE.append(color)
+    return color
+
+
+def near(color):
+    """The colour of the palette nearest to this one: what is mixed (a rim, a shadow) must not add a near-twin of a
+    colour that is there already - few distinct colours tie the pictures together."""
+    return min(PALETTE, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, color)))
 
 
 def mix(a, b, t):
@@ -35,15 +47,6 @@ def mix(a, b, t):
 def ramp(*colors):
     """A list of colours from dark to light (the shades a material is painted with)."""
     return [hex_rgb(c) for c in colors]
-
-
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]  # ordered dithering, 4 x 4
-
-
-def dither(value, x, y):
-    """Rounds a shade value (float) to a whole one, the fraction by the 4 x 4 pattern: soft gradients in pixel art."""
-    base = math.floor(value)
-    return base + (1 if (value - base) * 16 > BAYER[y % 4][x % 4] + 0.5 else 0)
 
 
 def hash2(x, y, seed):
@@ -127,7 +130,7 @@ class Picture:
                                                      for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                     rim.append((x, y))
         for x, y in rim:
-            self.px[y][x] = mix(self.px[y][x], shadow, darker)
+            self.px[y][x] = near(mix(self.px[y][x], shadow, darker))
 
     def save(self, name):
         rows = b""
@@ -190,11 +193,10 @@ def normal_map(pic, strength=2.2):
     return out
 
 
-def shade(colors, value, x, y, soft=False):
-    """The colour of a ramp at the shade value 0..len-1: rounded to the nearest shade, or with soft dithered between
-    two (only for large calm gradients such as far mountains - as texture dithering reads as grain)."""
-    step = dither(value, x, y) if soft else int(round(value))
-    return colors[max(0, min(len(colors) - 1, step))]
+def shade(colors, value, x, y):
+    """The colour of a ramp at the shade value 0..len-1, rounded to the nearest shade (never dithered: at the size a
+    picture pixel has on the screen a pattern reads as grain)."""
+    return colors[max(0, min(len(colors) - 1, int(round(value))))]
 
 
 def tone(colors, step):
@@ -204,28 +206,29 @@ def tone(colors, step):
 
 # ------------------------------------------------------------------------------------------------------- materials
 # (Hue-shifted: the dark shades lean to violet / blue-green, the light ones to warm yellow - pixel-art skill)
+# One ramp of greens and one of greys for all of the level: a material is a stretch of it, so neighbours share colours
+GREEN = ramp("#12302C", "#1B4432", "#275C38", "#38763C", "#4E9040", "#6CAA46", "#90C452", "#B4D866")
+GREY = ramp("#22233A", "#32374C", "#464F60", "#5E6A70", "#7C8784", "#A0A898", "#BCC0AC")
 DIRT = ramp("#2B1C27", "#45282B", "#5F3A2E", "#7B5034", "#966B40")
-ROCK = ramp("#22233A", "#32374C", "#464F60", "#5E6A70", "#7C8784", "#A0A898")
-STONE = ramp("#2A2B3E", "#3C4254", "#545D6C", "#6E7A80", "#8C9894", "#B0B6A8")
-GRASS = ramp("#1E4A2E", "#2C6634", "#3E8438", "#5AA23E", "#7CBE48", "#A6D45C")
-FOREST = ramp("#16362C", "#1F4A34", "#2A5E3A", "#3A7440", "#4E8C48", "#6AA454")
-MOSS = ramp("#1E3A2C", "#2A5034", "#3C6A3A", "#548444", "#70A050")
 WOOD = ramp("#3A2214", "#52321C", "#6C4426", "#885A32", "#A87642")
-LEAVES = ramp("#163A2E", "#215034", "#2E683A", "#428242", "#5C9C4A", "#80B858")
-PINE = ramp("#10302C", "#173E32", "#215238", "#2E6840", "#428048")
-BIRCH = ramp("#5E6268", "#A8A49A", "#D4CEC0", "#ECE6D8")
+ROCK = GREY[:6]
+STONE = GREY[1:]
+IRON = GREY[:4]
+GRASS = GREEN[2:]
+FOREST = GREEN[1:7]
+MOSS = GREEN[1:6]
+LEAVES = GREEN[1:7]
+PINE = GREEN[:5]
+FERN = GREEN[2:7]
+ROOT = WOOD[:4]
+BIRCH = [GREY[3], GREY[5]] + ramp("#D4CEC0", "#E2DCCC")
 CRYSTAL = ramp("#1E3C6E", "#2E5C9C", "#4686C8", "#6EB4E6", "#A8DCF6", "#E2F6FF")
-FERN = ramp("#1C4434", "#2A6040", "#407E46", "#609C4E", "#88B85A")
-ROOT = ramp("#2A1C22", "#432C28", "#5E4030", "#7A583C")
-SHADOW = hex_rgb("#1A2A30")  # blue-green: what shadows lean to
+CAP = ramp("#6A1E22", "#94302C", "#C04838", "#DC6A50")                 # a mushroom's cap, berries
+FLOWER = [hex_rgb("#E8C858"), CAP[3], hex_rgb("#B890E0"), BIRCH[3], hex_rgb("#F8C870")]  # four blossoms, their centre
+LAMP = [hex_rgb("#F0A040"), FLOWER[4], hex_rgb("#FFE6A0")]                           # a lantern's glass (it glows: Level glow)
+SHADOW = GREEN[0]  # blue-green: what shadows lean to
 
 
-def lit(x, y, w, h):
-    """0..1: how much light a spot of a body gets (from the upper left)."""
-    return max(0.0, min(1.0, 1.0 - (x / max(w - 1, 1)) * 0.45 - (y / max(h - 1, 1)) * 0.55))
-
-
-# ----------------------------------------------------------------------------------------------------------- tiles
 TILE = 16
 
 
@@ -374,7 +377,7 @@ def grass_cap(pic, colors, seed, rise, depth=5, flowers=0, left_edge=False, righ
         below = top + band
         if below < pic.h:
             c = pic.get(x, below)
-            pic.set(x, below, mix(c, SHADOW, 0.45) if c else SHADOW)  # the shadow it casts on the soil
+            pic.set(x, below, near(mix(c, SHADOW, 0.45)) if c else SHADOW)  # the shadow it casts on the soil
     # blades above the edge of the block, in clumps
     x = 0
     while x < w:
@@ -391,7 +394,7 @@ def grass_cap(pic, colors, seed, rise, depth=5, flowers=0, left_edge=False, righ
             x += 2
     for _ in range(flowers):
         x = rng.randrange(1, w - 1)
-        color = rng.choice((hex_rgb("#E8C858"), hex_rgb("#D86A5A"), hex_rgb("#C8A0E0"), hex_rgb("#F2EEDC")))
+        color = rng.choice(FLOWER[:4])
         pic.set(x, top - 2, color)
         pic.set(x, top - 1, colors[2])
     for edge, side in ((left_edge, 0), (right_edge, w - 1)):
@@ -407,7 +410,7 @@ def grass_cap(pic, colors, seed, rise, depth=5, flowers=0, left_edge=False, righ
                 elif y < top + depth + 2:
                     pic.set(x, y, tone(colors, n - 3 - k if k else n - 4))
                 elif k == 0:
-                    pic.set(x, y, mix(pic.get(x, y) or DIRT[1], SHADOW, 0.5))
+                    pic.set(x, y, near(mix(pic.get(x, y) or DIRT[1], SHADOW, 0.5)))
         pic.px[top][side] = None  # (a rounded corner)
 
 
@@ -468,8 +471,10 @@ def bush():
     blob(pic, 8, 9, 7, 5.5, LEAVES, 11)
     blob(pic, 17, 8, 8, 6.5, LEAVES, 12)
     for x, y in ((6, 7), (15, 5), (19, 9), (11, 10)):  # berries: two pixels each (a lit and a dark one)
-        pic.set(x, y, hex_rgb("#E07060"))
-        pic.set(x + 1, y + 1, hex_rgb("#9A3440"))
+        pic.set(x, y, CAP[3])
+        pic.set(x + 1, y, CAP[2])
+        pic.set(x, y + 1, CAP[2])
+        pic.set(x + 1, y + 1, CAP[1])
     pic.outline(0.35)
     return pic
 
@@ -483,7 +488,7 @@ def blade(pic, x, height, lean, colors, back=False):
         y = bottom - k
         step = (1 if back else 2) + (1 if t > 0.5 else 0) + (1 if t > 0.85 and not back else 0)
         pic.set(bx, y, tone(colors, step))
-        if t < 0.4:
+        if t < 0.7:
             pic.set(bx + 1, y, tone(colors, step - 1))
 
 
@@ -493,31 +498,6 @@ def tuft():
     for back in (True, False):  # (the darker blades behind first)
         for x in range(1, 14, 2 if back else 3):
             blade(pic, x + (0 if back else 1), rng.randrange(5, 9 if back else 12), rng.choice((-3, -2, 2, 3)), GRASS, back)
-    return pic
-
-
-def frond(pic, root, tip, bend, colors, seed):
-    """A fern frond: a curved stem from root to tip with leaflets hanging from it, shorter towards the tip."""
-    (x0, y0), (x1, y1) = root, tip
-    steps = int(max(abs(x1 - x0), abs(y1 - y0)) * 1.5) + 1
-    side = 1 if x1 > x0 else -1
-    for i in range(steps + 1):
-        t = i / steps
-        x = x0 + (x1 - x0) * t
-        y = y0 + (y1 - y0) * t - bend * 4 * t * (1 - t)
-        pic.set(round(x), round(y), tone(colors, 1))
-        if i % 2 == 0 and 0.1 < t < 0.95:
-            length = 1 + round((1 - t) * 3)
-            for k in range(1, length + 1):  # a leaflet hanging down and out
-                pic.set(round(x) + side * (k // 2), round(y) + k, tone(colors, 3 if k == 1 else 2))
-
-
-def fern():
-    pic = Picture(22, 16)
-    for root, tip, bend in (((11, 15), (2, 6), 3), ((11, 15), (20, 7), 3), ((11, 15), (6, 1), 2),
-                            ((11, 15), (16, 2), 2)):
-        frond(pic, root, tip, bend, FERN, 0)
-    pic.outline(0.3)
     return pic
 
 
@@ -557,53 +537,20 @@ def boulder():
     return pic
 
 
-def roots(length=14, seed=91):
-    """Roots hanging under a floating stone (the picture hangs from its top edge): a few strands, thick at the top and
-    thin at the end, swinging a little, with some moss - what holds the stone up reads as alive."""
-    pic = Picture(16, length)
-    rng = random.Random(seed)
-    for x in (2, 6, 9, 13):
-        x += rng.choice((-1, 0, 1))
-        end = rng.randrange(length // 2, length)
-        for y in range(end):
-            sway = round(math.sin(y * 0.45 + x * 1.7) * 0.9)
-            pic.set(x + sway, y, tone(ROOT, 2 if y < end * 0.6 else 1))
-            if y < end * 0.35:
-                pic.set(x + sway + 1, y, tone(ROOT, 1))
-        if rng.random() < 0.6:
-            pic.set(x + 1, rng.randrange(1, max(2, end // 2)), MOSS[3])
-    pic.outline(0.3)
-    return pic
-
-
-def flowers():
-    pic = Picture(18, 10)
-    rng = random.Random(31)
-    for x in range(1, 17, 2):
-        height = rng.randrange(3, 8)
-        for y in range(10 - height, 10):
-            pic.set(x, y, GRASS[2 + (y % 2)])
-        color = rng.choice((hex_rgb("#E8C858"), hex_rgb("#D86A5A"), hex_rgb("#B890E0"), hex_rgb("#F2EEDC")))
-        top = 10 - height
-        for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 0)):
-            pic.set(x + dx, top + dy, color if (dx, dy) != (0, 0) else hex_rgb("#F0D070"))
-    return pic
-
-
 def mushrooms():
     pic = Picture(14, 10)
     for cx, height, r in ((4, 7, 3), (10, 5, 2)):
         for y in range(10 - height, 10):
-            pic.set(cx, y, hex_rgb("#E6DCC8"))
-            pic.set(cx + 1, y, hex_rgb("#BFB4A0"))
+            pic.set(cx, y, BIRCH[3])
+            pic.set(cx + 1, y, BIRCH[1])
         top = 10 - height
         for y in range(top - r, top + 1):
             for x in range(cx - r - 1, cx + r + 3):
                 if ((x - cx - 0.5) / (r + 1.5)) ** 2 + ((y - top) / (r + 0.5)) ** 2 <= 1 and y <= top:
                     value = 3.2 - (x - cx + r) * 0.35 - (y - top + r) * 0.2
-                    pic.set(x, y, shade(ramp("#6A1E22", "#94302C", "#C04838", "#DC6A50"), value, x, y))
-        pic.set(cx - 1, top - r + 1, hex_rgb("#F2E8D8"))
-        pic.set(cx + 2, top - 1, hex_rgb("#F2E8D8"))
+                    pic.set(x, y, shade(CAP, value, x, y))
+        for dx, dy in ((-1, 1 - r), (0, 1 - r), (2, -1), (3, -1)):  # two light spots, two pixels each
+            pic.set(cx + dx, top + dy, BIRCH[3])
     pic.outline(0.3)
     return pic
 
@@ -634,19 +581,6 @@ def pine():
     return pic
 
 
-def oak():
-    pic = Picture(50, 54)
-    trunk(pic, 25, 54, 30, 6, WOOD, 51)
-    for k, (x, y) in enumerate(((22, 36), (29, 34))):  # roots and branches
-        for i in range(6):
-            pic.set(x + (i if k else -i), y - i, WOOD[2])
-    blob(pic, 16, 24, 12, 10, LEAVES, 52)
-    blob(pic, 33, 22, 13, 11, LEAVES, 53)
-    blob(pic, 25, 13, 13, 11, LEAVES, 54)
-    pic.outline(0.4)
-    return pic
-
-
 def birch():
     pic = Picture(30, 56)
     for y in range(26, 56):
@@ -654,7 +588,7 @@ def birch():
             x = 15 + k
             color = BIRCH[3 - k] if hash2(x, y, 61) > 0.12 else BIRCH[0]
             pic.set(x, y, color)
-    blob(pic, 15, 18, 11, 14, ramp("#24503A", "#346A40", "#4C8648", "#6CA452", "#94C062"), 62, rough=0.35)
+    blob(pic, 15, 18, 11, 14, GREEN[3:], 62, rough=0.35)
     pic.outline(0.4)
     return pic
 
@@ -692,20 +626,6 @@ def signpost():
     return pic
 
 
-def lantern():
-    pic = Picture(12, 28)
-    for y in range(8, 28):
-        pic.set(5, y, ramp("#2A2C34")[0])
-        pic.set(6, y, hex_rgb("#4A4E5A"))
-    for y in range(1, 9):
-        for x in range(2, 10):
-            edge = x in (2, 9) or y in (1, 8)
-            pic.set(x, y, hex_rgb("#3A3C46") if edge else mix(hex_rgb("#FFE6A0"), hex_rgb("#F0A040"), (y - 2) / 6))
-    pic.set(5, 0, hex_rgb("#3A3C46"))
-    pic.set(6, 0, hex_rgb("#3A3C46"))
-    return pic
-
-
 def column():
     pic = Picture(18, 46)
     for y in range(4, 46):
@@ -726,9 +646,11 @@ def column():
             pic.face(x, y, (0.0, 0.8, 0.6) if y == 41 else (-0.3 if x < 9 else 0.4, 0.0, 1.0))
     for y in range(14, 40):  # ivy
         x = 4 + int(noise(0, y / 4.0, 103) * 9)
-        pic.set(x, y, MOSS[3 if y % 3 else 4])
+        pic.set(x, y, MOSS[4])
+        pic.set(x + 1, y, MOSS[2])
         if y % 4 == 0:
-            pic.set(x + 1, y, LEAVES[4])
+            pic.set(x + 2, y, LEAVES[4])
+            pic.set(x + 2, y + 1, LEAVES[3])
     pic.outline(0.35)
     return pic
 
@@ -744,69 +666,194 @@ def crystals():
                 pic.set(x, y, shade(CRYSTAL, value, x, y))
     pic.set(12, 4, CRYSTAL[5])
     pic.set(6, 10, CRYSTAL[5])
-    pic.outline(0.3, shadow=hex_rgb("#101C3A"))
+    pic.outline(0.3, shadow=CRYSTAL[0])
     return pic
 
 
 def vines(length=40, seed=41):
-    """Ivy hanging down from a ledge: strands of leaves of several lengths (the picture hangs from its top edge)."""
+    """Ivy hanging down from a ledge: strands of several lengths, each a stem two pixels wide with leaves in clusters
+    of four beside it (the picture hangs from its top edge) - nothing of it is one pixel thin."""
     pic = Picture(16, length)
     rng = random.Random(seed)
-    for x in range(1, 16, 3):
-        x += rng.choice((-1, 0, 0, 1))
+    for x in (1, 5, 9, 13):
+        x += rng.choice((0, 0, 1))
         end = rng.randrange(length // 3, length)
         for y in range(end):
-            sway = int(round(math.sin(y * 0.35 + x) * 0.8))
-            pic.set(x + sway, y, LEAVES[1 + (y // 3) % 2])
-            if y % 3 == rng.randrange(3):  # a leaf beside the stem
-                side = rng.choice((-1, 1))
-                pic.set(x + sway + side, y, shade(LEAVES, 2.5 + rng.random() * 2.0 * (1 - y / length), x + side, y))
-    pic.outline(0.3)
+            sway = int(round(math.sin(y * 0.3 + x) * 0.8))
+            pic.set(x + sway, y, LEAVES[3])
+            pic.set(x + sway + 1, y, LEAVES[1])
+        for y in range(1, end - 1, 4):  # a leaf every few rows, left and right in turn
+            sway = int(round(math.sin(y * 0.3 + x) * 0.8))
+            side = -1 if (y // 4 + x) % 2 else 2
+            bright = 5 if y < end * 0.5 else 4
+            for dx, dy, step in ((0, 0, bright), (0, 1, bright - 1), (side // abs(side), 0, bright - 1),
+                                 (side // abs(side), 1, bright - 2)):
+                pic.set(x + sway + side + dx, y + dy, tone(LEAVES, step))
+    return pic
+
+
+def roots(length=14, seed=91):
+    """Roots hanging under a floating stone (the picture hangs from its top edge): a few strands two pixels wide that
+    end in a short tip, swinging a little, with some moss - what holds the stone up reads as alive."""
+    pic = Picture(16, length)
+    rng = random.Random(seed)
+    for x in (2, 6, 10, 13):
+        x += rng.choice((-1, 0, 0))
+        end = rng.randrange(length // 2, length)
+        for y in range(end):
+            sway = round(math.sin(y * 0.45 + x * 1.7) * 0.9)
+            pic.set(x + sway, y, tone(ROOT, 3 if y < end * 0.5 else 2))
+            if y < end - 2:  # (only the last two rows are the tip)
+                pic.set(x + sway + 1, y, tone(ROOT, 1))
+        if rng.random() < 0.6:
+            y = rng.randrange(1, max(2, end // 2))
+            pic.set(x, y, MOSS[3])
+            pic.set(x + 1, y, MOSS[2])
+    return pic
+
+
+def frond(pic, root, tip, bend, colors, seed):
+    """A fern frond: a leaf that curves from root to tip, thick at the root and tapering, its lower edge toothed -
+    one solid shape, lit along its upper edge."""
+    (x0, y0), (x1, y1) = root, tip
+    steps = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+    for i in range(steps + 1):
+        t = i / steps
+        x = round(x0 + (x1 - x0) * t)
+        y = round(y0 + (y1 - y0) * t - bend * 4 * t * (1 - t))
+        thick = 1 + round(3 * (1 - t)) + (1 if x % 2 == 0 and t < 0.85 else 0)
+        for k in range(thick):
+            pic.set(x, y + k, tone(colors, 4 if k == 0 else 3 if k == 1 else 2))
+            pic.rise(x, y + k, 1.0 - 0.2 * k)
+
+
+def fern():
+    pic = Picture(22, 16)
+    for root, tip, bend in (((10, 13), (6, 2), 2), ((11, 13), (16, 3), 2), ((10, 13), (1, 8), 3),
+                            ((11, 13), (20, 9), 3)):
+        frond(pic, root, tip, bend, FERN, 0)
+    for y in range(16):  # (nothing below the ground)
+        for x in range(22):
+            if y > 15:
+                pic.px[y][x] = None
+    return pic
+
+
+def flowers():
+    """A few flowers: stems two pixels wide, heads of three by three with a centre - no single specks."""
+    pic = Picture(18, 10)
+    rng = random.Random(31)
+    for x, color in ((2, FLOWER[0]), (6, FLOWER[1]), (10, FLOWER[3]), (14, FLOWER[2])):
+        height = rng.randrange(4, 8)
+        top = 10 - height
+        for y in range(top + 1, 10):
+            pic.set(x, y, GRASS[3])
+            pic.set(x + 1, y, GRASS[1])
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if abs(dx) + abs(dy) < 2:
+                    pic.set(x + dx, top + dy, color)
+        pic.set(x, top, FLOWER[4])
+        if height > 5:  # a leaf at the stem
+            pic.set(x + 2, top + 3, GRASS[4])
+            pic.set(x + 2, top + 4, GRASS[2])
+    return pic
+
+
+def oak():
+    pic = Picture(50, 54)
+    trunk(pic, 25, 54, 30, 6, WOOD, 51)
+    for k, (x, y) in enumerate(((22, 36), (29, 34))):  # branches, two pixels thick
+        for i in range(6):
+            pic.set(x + (i if k else -i), y - i, WOOD[3])
+            pic.set(x + (i if k else -i), y - i + 1, WOOD[1])
+    blob(pic, 16, 24, 12, 10, LEAVES, 52)
+    blob(pic, 33, 22, 13, 11, LEAVES, 53)
+    blob(pic, 25, 13, 13, 11, LEAVES, 54)
+    pic.outline(0.4)
+    return pic
+
+
+def lantern():
+    pic = Picture(12, 28)
+    for y in range(8, 28):
+        pic.set(5, y, IRON[0])
+        pic.set(6, y, IRON[2])
+    for y in range(1, 9):
+        for x in range(2, 10):
+            edge = x in (2, 9) or y in (1, 8)
+            pic.set(x, y, IRON[1] if edge else tone(LAMP, 2 - (y - 2) // 2))  # the glass: three bands of light
+    pic.set(5, 0, IRON[1])
+    pic.set(6, 0, IRON[1])
+    return pic
+
+
+def crate(kind):
+    """The two other kinds of crates of the level (the pushable one is the engine's look, braced crosswise): what
+    behaves differently looks different, by its shape and not by its colour alone. "fest": framed in iron with a band
+    across - it stands like a block; "deko": loose slats with gaps and a broken corner - nobody can touch it."""
+    pic = Picture(8, 8)
+    for y in range(8):
+        for x in range(8):
+            if kind == "fest":
+                frame = x in (0, 7) or y in (0, 7)
+                corner = (x in (0, 7)) and (y in (0, 7))
+                band = y in (3, 4)
+                pic.set(x, y, IRON[3] if corner else IRON[1] if frame else IRON[2] if band else WOOD[3 if y < 3 else 2])
+            else:
+                if (x, y) in ((6, 0), (7, 0), (7, 1)) or y in (2, 5):  # the broken corner, the gaps between the slats
+                    continue
+                pic.set(x, y, WOOD[1] if x in (0, 7) else WOOD[4 if y in (0, 3, 6) else 3])
     return pic
 
 
 # -------------------------------------------------------------------------------------------------------- backdrops
-def strip(width, height, profile, colors, seed, detail=None, texture=0.45):
-    """A layer behind the level: a silhouette whose top is profile(x) (pixels from the bottom), painted in colors
-    lit from above; it tiles to the sides (profile must too)."""
-    pic = Picture(width, height)
-    for x in range(width):
-        top = height - profile(x)
-        for y in range(max(0, int(top)), height):
-            depth = (y - top) / max(height - top, 1)
-            value = (len(colors) - 1) * (0.9 - depth * 0.75) + (noise(x / 6.0, y / 6.0, seed, (width // 6, 1000)) - 0.5) * texture
-            pic.set(x, y, shade(colors, value, x, y, soft=True))
-    if detail:
-        detail(pic)
-    return pic
-
-
+# (Not lit and never dithered: a picture pixel is four screen pixels wide, a checkerboard reads as grain. Flat bands of
+# a few tones; the farther a layer, the lighter, the paler and the nearer to the sky's colour by day - 5A8CCA above,
+# B8D8EA at the horizon -, and the less there is inside it. The engine tints them towards the horizon on top of that)
 def wave(x, width, parts):
     """A sum of sines that repeats every width pixels: parts = (periods per width, amplitude, phase)."""
     return sum(a * math.sin(2 * math.pi * (k * x / width) + p) for k, a, p in parts)
 
 
+def rising(profile, x, reach=4):
+    """Whether a silhouette rises to the right at x (its face there looks to the upper left: lit)."""
+    return profile(x + reach) > profile(x - reach)
+
+
 def mountains():
+    """Far mountains: two tones - faces towards the light and away from it -, small caps of snow hardly lighter than
+    the sky's horizon, a band of haze along their foot."""
     width, height = 320, 120
-    colors = ramp("#4A5A84", "#5A6C98", "#6E82AC", "#8698BE", "#A4B4D2")
-    calm = 0.2  # (far away: hardly any texture, the shades lie in bands)
+    lit, dark, haze, snow, snow_dark = (hex_rgb(c, False) for c in ("#93A9CE", "#7F97C2", "#A4B9D8", "#C2D2E6",
+                                                                   "#A9BDDB"))
 
     def profile(x):
+        x %= width
         return 62 + wave(x, width, ((1, 18, 0.3), (2, 12, 1.7), (5, 7, 0.2), (11, 3, 2.1))) + \
             max(0, 26 - abs(((x * 3) % width) - width / 2) * 0.35) * 0.6
-
-    def snow(pic):
-        for x in range(width):
-            top = height - int(profile(x))
-            if profile(x) > 74:
-                for y in range(top, top + int((profile(x) - 74) * 0.5) + 2):
-                    pic.set(x, y, mix(hex_rgb("#E8EEF8"), hex_rgb("#B8C6DE"), (x % 7) / 10))
-    return strip(width, height, profile, colors, 201, snow, texture=calm)
+    pic = Picture(width, height)
+    for x in range(width):
+        top = height - int(profile(x))
+        cap = int((profile(x) - 80) * 0.45) + 1 if profile(x) > 80 else 0
+        foot = height - 18 - int(wave(x, width, ((3, 2, 0.9),)))
+        for y in range(top, height):
+            # (the edge between a lit and a dark face runs down to the right from a peak, not straight down)
+            face = rising(profile, x - (y - top) * 0.6)
+            if y >= foot:
+                color = haze
+            elif y < top + cap:
+                color = snow if face else snow_dark
+            else:
+                color = lit if face else dark
+            pic.set(x, y, color)
+    return pic
 
 
 def far_forest():
+    """A wood in the distance: the tips of pines in one tone with their lit sides a shade lighter, haze at its foot."""
     width, height = 320, 84
-    colors = ramp("#2A4A56", "#30565E", "#3A6466", "#4A7470")
+    lit, dark, haze = (hex_rgb(c, False) for c in ("#6A979A", "#5A888E", "#7BA6A8"))
     tops = {}
     rng = random.Random(211)
     x = 0
@@ -818,28 +865,43 @@ def far_forest():
         x += rng.randrange(5, 10)
 
     def profile(x):
-        return 18 + max(tops.get(x, 0) - 18, 0) * 0.9 + wave(x, width, ((2, 4, 0.4),))
-    return strip(width, height, profile, colors, 212)
+        x %= width
+        return 20 + max(tops.get(x, 0) - 18, 0) * 0.9 + wave(x, width, ((2, 4, 0.4),))
+    pic = Picture(width, height)
+    for x in range(width):
+        top = height - int(profile(x))
+        face = rising(profile, x, 2)
+        for y in range(top, height):
+            pic.set(x, y, haze if y >= height - 14 else lit if face and y < top + 9 else dark)
+    return pic
 
 
 def near_hills():
+    """The hills right behind the level: three tones in bands that follow the ridge, a few firs in two tones. Lighter
+    than the solid ground in front, so that stands out."""
     width, height = 320, 64
-    colors = ramp("#1E3C34", "#264A38", "#30583C", "#3E6A42")
+    colors = [hex_rgb(c, False) for c in ("#3C6E52", "#487E58", "#58905E")]  # dark, middle, the lit ridge
 
     def profile(x):
-        return 26 + wave(x, width, ((1, 7, 1.1), (3, 5, 0.6), (7, 2, 2.4)))
-
-    def trees(pic):
-        rng = random.Random(221)
-        for _ in range(9):
-            cx = rng.randrange(width)
-            base = height - int(profile(cx))
-            size = rng.randrange(6, 11)
-            for y in range(base - size * 2, base + 1):
-                half = (y - (base - size * 2)) / (size * 2) * size * 0.7 + 1
-                for x in range(int(cx - half), int(cx + half) + 1):
-                    pic.set(x % width, y, shade(colors, 1.2 + (cx - x) / max(half, 1) * 0.8, x, y))
-    return strip(width, height, profile, colors, 222, trees)
+        x %= width
+        return 28 + wave(x, width, ((1, 7, 1.1), (3, 5, 0.6), (7, 2, 2.4)))
+    pic = Picture(width, height)
+    for x in range(width):
+        top = height - int(profile(x))
+        middle = 9 + int(wave(x, width, ((4, 3, 0.5), (9, 1.5, 1.9))))
+        for y in range(top, height):
+            d = y - top
+            pic.set(x, y, colors[2] if d < 3 else colors[1] if d < middle and y < height - 15 else colors[0])
+    rng = random.Random(221)
+    for _ in range(9):
+        cx = rng.randrange(width)
+        base = height - int(profile(cx)) + 1
+        size = rng.randrange(7, 12)
+        for y in range(base - size * 2, base):
+            half = (y - (base - size * 2)) / (size * 2) * size * 0.6 + 1
+            for x in range(int(cx - half), int(cx + half) + 1):
+                pic.set(x % width, y, colors[1] if x < cx else colors[0])
+    return pic
 
 
 # ------------------------------------------------------------------------------------------------------------- all
@@ -890,7 +952,8 @@ def all_pictures():
                        ("kiefer", pine), ("eiche", oak), ("birke", birch), ("felsbrocken", boulder), ("zaun", fence),
                        ("wegweiser", signpost), ("laterne", lantern), ("saeule", column), ("kristalle", crystals),
                        ("farn", fern), ("ranken", vines), ("ranken_kurz", lambda: vines(28, 43)),
-                       ("wurzeln", roots), ("wurzeln_2", lambda: roots(11, 97))):
+                       ("wurzeln", roots), ("wurzeln_2", lambda: roots(11, 97)),
+                       ("kiste_fest", lambda: crate("fest")), ("kiste_deko", lambda: crate("deko"))):
         out[name + ".png"] = draw()
     # Backdrops, far to near (BACKDROPS)
     out["berge.png"] = mountains()

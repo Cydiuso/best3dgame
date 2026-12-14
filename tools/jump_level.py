@@ -193,9 +193,9 @@ def pixelsprung(target):
     # stops a figure, in front of the loose crates (no pit right behind it: one jumps off it onto level ground) -,
     # decoration has no contact at all: crates the figures walk past at the goal
     for i, height in ((-25, 0), (-24, 0), (-24, 0.8)):
-        add("loose.crate", i * BLOCK + 1, top(i) + height, name="Feste Kiste")
+        add("loose.crate", i * BLOCK + 1, top(i) + height, name="Feste Kiste", picture="kiste_fest.png")
     for i, height in ((33, 0), (34, 0), (33.5, 0.8)):
-        add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name="Deko-Kiste")
+        add("loose.crate", i * BLOCK + 1, top(int(i)) + height, name="Deko-Kiste", picture="kiste_deko.png")
     level.contact.update({"Feste Kiste": "fixed", "Deko-Kiste": "ghost"})
 
     level.write("Pixelsprung", target, 17.6, 1987, flat=True)

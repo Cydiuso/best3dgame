@@ -30,7 +30,7 @@ away, decorations as shapes without collision, three backdrops; every picture bu
 NAME_n.png from the form its drawing names (facets or heights; else guessed from its brightness), pixel_art.py
 normal_map; at both ends a wooded hill with ivy closes the world,
 its first step too high for the double jump, and the camera stops at the outermost blocks - FlatView::levelBounds); the
-server log says "Content for the clients: 1 templates, 81 images and the map". Where nothing names a picture the built-in looks (assets/pixel/looks.txt) apply.
+server log says "Content for the clients: 1 templates, 85 images and the map". Where nothing names a picture the built-in looks (assets/pixel/looks.txt) apply.
 `new-project Probe pixel; save` in the editor writes the images into projects/Probe/images. `--world W --match --project Pixelsprung --bot --realtime --frames 3600 --figure elf`: the log says
 "Map: 8 loose objects (physics)" (crates in the plane, Jolt Plane2D), "jumped on a Schleimling", "Geschafft! Gleich geht
 es von vorn los." and a prediction correction below a metre (a map in 2D sends every input: only a game without a map

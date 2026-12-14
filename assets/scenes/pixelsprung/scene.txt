@@ -524,6 +524,12 @@ ghost 405
 ghost 406
 ghost 407
 ghost 408
+picture 16 kiste_fest.png
+picture 17 kiste_fest.png
+picture 18 kiste_fest.png
+picture 19 kiste_deko.png
+picture 20 kiste_deko.png
+picture 21 kiste_deko.png
 picture 23 fels_2.png
 picture 24 erde_2.png
 picture 25 erde_2.png

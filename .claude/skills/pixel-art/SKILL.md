@@ -24,8 +24,9 @@ realism.
   `python tools/jump_level.py pixelsprung` if the level uses new ones. Change the generator, never the PNGs by hand.
 - **Building blocks of pixel_art.py:** `stones()` (chiseled rock that tiles), `soil()` + `pebble()`, `bricks()` (rows
   that add up to the tile), `grass_cap()`, `blob()` (a crown of leaf clumps), `facets()` (a body of flat facets with
-  their normals), `trunk()`, `blade()`, `frond()`; `tone(ramp, step)` picks one shade. `shade(..., soft=True)`
-  dithers: only the three backdrops still use it, against the rule below - nothing new does. A drawing says its
+  their normals), `trunk()`, `blade()`, `frond()`; `tone(ramp, step)` picks one shade; `near(colour)`
+  gives the nearest colour of the palette (for a rim or a shadow: mixing would add a near-twin). All greens are
+  stretches of `GREEN`, all greys of `GREY`. A drawing says its
   form with `pic.rise(x, y, height)` or `pic.face(x, y, normal)`; `pic.tidy()` removes orphan pixels;
   `pic.outline()` tints the rim of a prop.
 - **Built-in looks of the engine** (figures, slime, crate, crystal, pickups, torch, cloud, the two blocks): text

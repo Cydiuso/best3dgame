@@ -257,6 +257,9 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   editor shows the built-in figure, not the picture of the character. What has no picture of its own (a tree, a model,
   a shape ...) is still left out of the game (the editor frames it). A PNG has one frame (a figure's is cut into four);
   an image larger than 1024 pixels is halved and blurred (fine for a photo on a screen rune, not for pixel art).
+- **Crates of a map in 2D are not drawn pixel for pixel:** their picture is fitted into a square of 0.8 m (6.4 picture
+  pixels - FlatView::crate), so an 8 x 8 crate comes out with pixels of uneven size, and loose ones turn freely. A
+  crate of 1 m, a picture of its own size drawn as it is, or turning in steps would keep the grid.
 - **The haze of the depth of a map in 2D is fixed in the engine** (hud.frag haze: where it begins, how deep, its
   colours and thickness): a scene should be able to set it (or turn it off) - values of the scene, shown in the
   inspector. **Light in 2D**: the light of the hour is the engine's (FlatView::lighting); a scene could set its

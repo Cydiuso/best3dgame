@@ -16,6 +16,6 @@ property "height" 1.25
 property "size" 1
 property "width" 1.7
 property "antlers" 0
-property "body_color" #3E8A4A
-property "growth_color" #9ED46A
+property "body_color" #A8508C
+property "growth_color" #D88AB8
 property "eye_color" #F4E86A
