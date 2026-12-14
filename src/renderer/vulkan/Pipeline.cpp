@@ -29,7 +29,7 @@ VkPipelineLayout createPipelineLayout(VkDevice device, uint32_t pushConstantByte
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = (uint32_t)setLayouts.size(),
         .pSetLayouts = setLayouts.data(),
-        .pushConstantRangeCount = 1,
+        .pushConstantRangeCount = pushConstantBytes > 0 ? 1u : 0u, // (a range of no bytes is not allowed)
         .pPushConstantRanges = &range,
     };
     VkPipelineLayout layout;

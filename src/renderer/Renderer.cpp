@@ -724,9 +724,10 @@ void Renderer::removeOverlayWindow(int index) {
     if (screenshotWindow_ == index) screenshotWindow_ = -1;
 }
 
-void Renderer::prepareOverlay(const Overlay& overlay, int target) {
+void Renderer::prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int target) {
     hud_.upload(ctx_, frameIndex_, overlay, target);
-    flat_.prepare(ctx_, frameIndex_, overlay, target, hud_.spritesView(), hud_.sampler());
+    const bool maps = flat_.prepare(ctx_, cmd, frameIndex_, overlay, target, hud_.spritesView(), hud_.sampler());
+    if (maps && target == 0) gpuMark(cmd, "Light 2D"); // (the light images; the main window's are timed)
 }
 
 void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {
@@ -736,6 +737,7 @@ void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overl
         const size_t to = std::clamp(layer.at, from, overlay.quads().size());
         hud_.draw(cmd, extent, target, from, to - from);
         flat_.draw(cmd, extent, target, index++);
+        if (target == 0) gpuMark(cmd, "Map 2D");
         from = to;
     }
     hud_.draw(cmd, extent, target, from, overlay.quads().size() - from);
@@ -769,7 +771,7 @@ void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
             .colorAttachmentCount = 1,
             .pColorAttachments = &color,
         };
-        prepareOverlay(*shown.overlay, shown.index + 1);
+        prepareOverlay(cmd, *shown.overlay, shown.index + 1);
         vkCmdBeginRendering(cmd, &info);
         const VkViewport viewport{0, 0, (float)extent.width, (float)extent.height, 0, 1};
         const VkRect2D scissor{{0, 0}, extent};

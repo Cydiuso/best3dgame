@@ -53,7 +53,7 @@ set(SHADERS
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
-  flat.vert    flat.frag
+  flat.vert    flat.frag    flatlight.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
@@ -71,6 +71,7 @@ set(CASTER_SHADERS tree.vert props.vert)
 # Files pulled in via #include (change -> rebuild all shaders)
 set(SHADER_INCLUDES
   ${CMAKE_SOURCE_DIR}/shaders/common.glsl
+  ${CMAKE_SOURCE_DIR}/shaders/flat.glsl
   ${CMAKE_SOURCE_DIR}/shaders/tree.glsl
   ${CMAKE_SOURCE_DIR}/shaders/leafpattern.glsl
   ${CMAKE_SOURCE_DIR}/shaders/grasspattern.glsl

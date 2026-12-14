@@ -260,13 +260,17 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
 - **Crates of a map in 2D are not drawn pixel for pixel:** their picture is fitted into a square of 0.8 m (6.4 picture
   pixels - FlatView::crate), so an 8 x 8 crate comes out with pixels of uneven size, and loose ones turn freely. A
   crate of 1 m, a picture of its own size drawn as it is, or turning in steps would keep the grid.
-- **The haze of the depth of a map in 2D is fixed in the engine** (hud.frag haze: where it begins, how deep, its
+- **The haze of the depth of a map in 2D is fixed in the engine** (flat.frag haze: where it begins, how deep, its
   colours and thickness): a scene should be able to set it (or turn it off) - values of the scene, shown in the
   inspector. **Light in 2D**: the light of the hour is the engine's (FlatView::lighting); a scene could set its
-  colours. At most 16 lights in a view (Overlay::kMaxLights; the farthest lanterns are left out). The shadows are
-  traced per screen pixel (hud.frag reaches): at 1440p or 4K four to nine times the work of 720p, as every screen pixel
-  of a picture pixel traces the same ray - a small pass that lights each picture pixel once into an image (a light
-  map of 320 x 180) would make it independent of the resolution. Decorations taller than 2 m (trees, pillars) shade
+  colours. At most 16 lights in a view (FlatLayer::kMaxLights; the farthest lanterns are left out). Where
+  several lamps overlap, a surface is lit by their mean direction (the light image holds one direction per picture
+  pixel, FlatRenderer) - exact for one lamp. **Drawing the map costs with the screen**: 3.4 ms of the GPU at 3840 x
+  2160 on an integrated 890M (0.4 ms with the light at 720p; the light itself 0.1 ms at 3840 x 2160) - sky, three backdrops, tiles and
+  the haze fill the screen layer over layer, and the haze works out its mist per pixel of the screen. Drawing the
+  whole map at the size of its picture pixels and enlarging it would end that, but the view then moves in whole
+  picture pixels (today in pixels of the screen); cheaper first steps: the haze from the light image, the sky and
+  the far backdrops in one quad. Decorations taller than 2 m (trees, pillars) shade
   the sun on the ground (FlatCast::Tall), lower ones do not - a value of the object could say it instead of the
   height of its picture; figures and enemies are not darker under a tree (kept readable on purpose).
 - **Jumping on an enemy is not predicted**: the server decides the stomp and its bounce (ServerMatch), the client

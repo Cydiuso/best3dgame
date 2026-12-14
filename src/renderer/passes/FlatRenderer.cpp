@@ -2,6 +2,7 @@
 #include "renderer/passes/FlatRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <span>
@@ -18,6 +19,34 @@ const uint32_t kVertSpv[] = {
 const uint32_t kFragSpv[] = {
 #include "flat.frag.inc"
 };
+const uint32_t kLightVertSpv[] = {
+#include "post.vert.inc"
+};
+const uint32_t kLightFragSpv[] = {
+#include "flatlight.frag.inc"
+};
+
+const VkFormat kLightFormat = VK_FORMAT_R16G16B16A16_SFLOAT; // (lamp light goes beyond 1)
+
+void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 srcStage,
+             VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess) {
+    const VkImageMemoryBarrier2 b{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .srcStageMask = srcStage,
+        .srcAccessMask = srcAccess,
+        .dstStageMask = dstStage,
+        .dstAccessMask = dstAccess,
+        .oldLayout = from,
+        .newLayout = to,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = image,
+        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+    };
+    const VkDependencyInfo dep{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                               .pImageMemoryBarriers = &b};
+    vkCmdPipelineBarrier2(cmd, &dep);
+}
 
 // must match the push_constant block in flat.vert/.frag
 struct PushConstants {
@@ -43,13 +72,25 @@ const VkVertexInputAttributeDescription kAttributes[] = {
 
 void FlatRenderer::init(const VulkanContext& ctx) {
     VkDevice device = ctx.device();
-    // Binding 0: the sprite atlas, binding 1: the data of the layer (see flat.frag)
+    // Binding 0: the sprite atlas, binding 1: the data of the layer, binding 2: its light image (see flat.frag)
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
         {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
          .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
+        {.binding = 2, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1,
+         .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT},
     };
+    // The pass of the light image: binding 0, the data of the layer (flatlight.frag)
+    const VkDescriptorSetLayoutBinding lightBinding{
+        .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
+    const VkDescriptorSetLayoutCreateInfo lightLayoutInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1,
+        .pBindings = &lightBinding,
+    };
+    VK_CHECK(vkCreateDescriptorSetLayout(device, &lightLayoutInfo, nullptr, &lightSetLayout_));
     const VkDescriptorSetLayoutCreateInfo layoutInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .bindingCount = (uint32_t)std::size(bindings),
@@ -58,12 +99,12 @@ void FlatRenderer::init(const VulkanContext& ctx) {
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
     constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots * kMaxLayers;
     const VkDescriptorPoolSize poolSizes[] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kSets},
-        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kSets},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kSets},
+        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * kSets},
     };
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = kSets,
+        .maxSets = 2 * kSets,
         .poolSizeCount = (uint32_t)std::size(poolSizes),
         .pPoolSizes = poolSizes,
     };
@@ -77,7 +118,17 @@ void FlatRenderer::init(const VulkanContext& ctx) {
         .pSetLayouts = layouts,
     };
     VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &sets_[0][0][0]));
+    std::fill(std::begin(layouts), std::end(layouts), lightSetLayout_);
+    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &lightSets_[0][0][0]));
     layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
+    lightLayout_ = createPipelineLayout(device, 0, lightSetLayout_);
+    // (the light image has its own format: its pipeline does not depend on the target of the screen)
+    lightPipeline_ = createGraphicsPipeline(device, {
+        .vertexSpirv = kLightVertSpv,
+        .fragmentSpirv = kLightFragSpv,
+        .layout = lightLayout_,
+        .target = {.color = kLightFormat},
+    });
     quadBuffers_.assign(kMaxTargets, DynamicBuffer{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT});
     dataBuffers_.assign(kMaxTargets * kMaxLayers, DynamicBuffer{VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
 }
@@ -105,6 +156,19 @@ void FlatRenderer::destroy(VkDevice device) {
     quadBuffers_.clear();
     dataBuffers_.clear();
     destroyPipelines(device);
+    for (auto& ofTarget : lights_)
+        for (LightImage& light : ofTarget) {
+            vkDestroyImageView(device, light.view, nullptr);
+            vkDestroyImage(device, light.image, nullptr);
+            vkFreeMemory(device, light.memory, nullptr);
+            light = {};
+        }
+    vkDestroyPipeline(device, lightPipeline_, nullptr);
+    vkDestroyPipelineLayout(device, lightLayout_, nullptr);
+    vkDestroyDescriptorSetLayout(device, lightSetLayout_, nullptr);
+    lightPipeline_ = VK_NULL_HANDLE;
+    lightLayout_ = VK_NULL_HANDLE;
+    lightSetLayout_ = VK_NULL_HANDLE;
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
@@ -113,14 +177,59 @@ void FlatRenderer::destroy(VkDevice device) {
     setLayout_ = VK_NULL_HANDLE;
 }
 
-void FlatRenderer::prepare(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, int target,
-                           VkImageView sprites, VkSampler sampler) {
+void FlatRenderer::ensureLight(const VulkanContext& ctx, LightImage& light, uint32_t width, uint32_t height) {
+    if (light.image && light.width >= width && light.height >= height) return;
+    VkDevice device = ctx.device();
+    if (light.image) { // (it grows: rare - another size of the window, another zoom of the editor)
+        VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read it
+        vkDestroyImageView(device, light.view, nullptr);
+        vkDestroyImage(device, light.image, nullptr);
+        vkFreeMemory(device, light.memory, nullptr);
+    }
+    // (in steps, so a window that is dragged larger does not make it anew with every pixel)
+    light.width = std::max(light.width, (width + 127u) / 128u * 128u);
+    light.height = std::max(light.height, (height + 63u) / 64u * 64u);
+    const VkImageCreateInfo imageInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = kLightFormat,
+        .extent = {light.width, light.height, 1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+    VK_CHECK(vkCreateImage(device, &imageInfo, nullptr, &light.image));
+    VkMemoryRequirements req;
+    vkGetImageMemoryRequirements(device, light.image, &req);
+    const VkMemoryAllocateInfo allocInfo{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = req.size,
+        .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
+    };
+    VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &light.memory));
+    VK_CHECK(vkBindImageMemory(device, light.image, light.memory, 0));
+    const VkImageViewCreateInfo viewInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = light.image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = kLightFormat,
+        .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+    };
+    VK_CHECK(vkCreateImageView(device, &viewInfo, nullptr, &light.view));
+}
+
+bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay,
+                           int target, VkImageView sprites, VkSampler sampler) {
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     Target& shown = targets_[t];
     const std::span<const FlatLayer> layers = overlay.flats();
     shown.count = (int)std::min(layers.size(), (size_t)kMaxLayers);
     shown.quads = VK_NULL_HANDLE;
-    if (shown.count == 0) return;
+    if (shown.count == 0) return false;
 
     // The quads of all layers in one buffer, each layer a run of it
     quads_.clear();
@@ -164,6 +273,14 @@ void FlatRenderer::prepare(const VulkanContext& ctx, int frameSlot, const Overla
         head.mask[1] = layer.row0;
         head.mask[2] = masked ? layer.cols : 0;
         head.mask[3] = masked ? layer.rows : 0;
+        // The light image covers the picture pixels of the view (one more: the view rarely begins on a whole one)
+        const float pp = std::max(l.pixelsPerMeter / 8.0f, 0.01f); // screen pixels per picture pixel
+        const int lightCols = std::clamp((int)std::ceil(layer.viewW / pp) + 1, 1, kMaxLightCells);
+        const int lightRows = std::clamp((int)std::ceil(layer.viewH / pp) + 1, 1, kMaxLightCells);
+        head.lightMap[0] = (int)std::floor((layer.viewX - l.originX) / pp);
+        head.lightMap[1] = (int)std::floor((layer.viewY - l.originY) / pp);
+        head.lightMap[2] = lightCols;
+        head.lightMap[3] = lightRows;
         for (size_t k = 0; k < lamps; ++k) {
             const FlatLight& from = layer.lights[k];
             LayerData::Lamp& lamp = head.lamps[k];
@@ -182,9 +299,14 @@ void FlatRenderer::prepare(const VulkanContext& ctx, int frameSlot, const Overla
         }
         VkBuffer data = dataBuffers_[(size_t)(t * kMaxLayers + i)].upload(ctx, frameSlot, data_);
 
-        // (the slot's last frame is done - the renderer waited for its fence - so its set may be written again)
-        const VkDescriptorSet set = sets_[t][frameSlot][i];
+        // (the slot's last frame is done - the renderer waited for its fence - so its sets may be written again)
+        LightImage& light = lights_[t][i];
+        const VkExtent2D lightExtent{2u * (uint32_t)lightCols, (uint32_t)lightRows}; // (two fields side by side)
+        ensureLight(ctx, light, lightExtent.width, lightExtent.height);
+        const VkDescriptorSet set = sets_[t][frameSlot][i], lightSet = lightSets_[t][frameSlot][i];
         const VkDescriptorImageInfo imageInfo{.sampler = sampler, .imageView = sprites,
+                                              .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo lightInfo{.sampler = sampler, .imageView = light.view,
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo bufferInfo{.buffer = data, .offset = 0, .range = VK_WHOLE_SIZE};
         const VkWriteDescriptorSet writes[] = {
@@ -192,10 +314,46 @@ void FlatRenderer::prepare(const VulkanContext& ctx, int frameSlot, const Overla
              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &imageInfo},
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 1, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 2, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &lightInfo},
+            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = lightSet, .dstBinding = 0, .descriptorCount = 1,
+             .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
         };
         vkUpdateDescriptorSets(ctx.device(), (uint32_t)std::size(writes), writes, 0, nullptr);
         shown.layers[i].set = set;
+
+        // The light image of this frame: what it held is of no use (the map has moved)
+        barrier(cmd, light.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        const VkRenderingAttachmentInfo color{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = light.view,
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, // (every pixel of the part in use is written)
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        };
+        const VkRenderingInfo info{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+            .renderArea = {.extent = lightExtent},
+            .layerCount = 1,
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &color,
+        };
+        vkCmdBeginRendering(cmd, &info);
+        const VkViewport viewport{0, 0, (float)lightExtent.width, (float)lightExtent.height, 0, 1};
+        const VkRect2D scissor{{0, 0}, lightExtent};
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, lightPipeline_);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, lightLayout_, 0, 1, &lightSet, 0, nullptr);
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+        vkCmdEndRendering(cmd);
+        barrier(cmd, light.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
+    return true;
 }
 
 void FlatRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t index) {

@@ -524,43 +524,57 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
 --- game only ---
 src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after the time of day with clouds and two rows
                of hills (or up to three backdrops of the scene, Scene::backdrops, far to near: depth 0.15..0.55 of the
-               camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0 with its haze (Overlay::haze, hud.frag u from 8: drifting mist in picture pixels, dithered in a few steps, from 2.5 m above y = 0 (inside a pit) to thick and nearly black 7 m below, without any hard edge - once behind the level (it turns the backdrop seen through a pit into the colour of the void by y = 0), and once over all of the map after the figures, FlatView::depthHaze; one quad each, the plane point of its corner in OverlayQuad::fx so it sticks to the map also when the editor moves the game's overlay), pickups, crates (pose from PropPhysics, turned about
+               camera's motion, the farther ones tinted toward the colour of the sky), the blocks as tiles, the depth below y = 0 with its haze (FlatLayer::haze, flat.frag: drifting mist in picture pixels, dithered in a few steps, from 2.5 m above y = 0 (inside a pit) to thick and nearly black 7 m below, without any hard edge - once behind the level (it turns the backdrop seen through a pit into the colour of the void by y = 0), and once over all of the map after the figures, FlatView::depthHaze; one quad each; it sticks to the map by the origin of the layer, also when the editor moves the game's overlay: FlatLayer::move), pickups, crates (pose from PropPhysics, turned about
                z), enemies (the slime of the engine in the body color of the template or its "picture"), figures in four
                poses (standing, two steps, in the air: FlatView::pose from the motion) with names; all of it pixel
                pictures (renderer/image decodePixelPicture: text "pixels W H FRAMES", "color C #RRGGBB", "row ..."; the
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
-               true)) drawn with Overlay::pixelSprite (hud.frag: u from 6, texelFetch - sharp squares). 8 pixels of a
+               true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). The map is not part of
+               the HUD: FlatView::begin opens a FlatLayer in the overlay (Overlay::beginFlat; renderer/overlay/
+               FlatLayer.h: its quads, its light, its lamps and its shadow mask, the view it is cut to) and the
+               FlatRenderer draws it with shaders of its own (flat.vert/.frag) between the quads of the interface
+               before and after it (Renderer::recordOverlay) - HudRenderer and hud.frag only know text, rectangles
+               and images. 8 pixels of a
                picture are 1 m, FlatCamera::pixels screen pixels one of them (flatPixels: the camera value "pixels" or
-               ~22 m of height); positions rounded to whole pixels of the pictures. Light: Overlay::lighting puts a light
-               block into the overlay (data quads of no area: the light of the hour - ambient, sun or moon from
-               FlatView::lighting -, the depth, up to 16 point lights), Overlay::setLit marks the quads drawn after it;
-               hud.frag reads the block from the instances (a storage buffer, set 1; HudRenderer::Instance 64 bytes)
-               and lights each picture pixel in linear light, in dithered steps (sky and backdrops are only tinted by
-               FlatView::daylight). A picture NAME.png may have a normal map NAME_n.png beside it (logic/Project
+               ~22 m of height); positions rounded to whole pixels of the pictures. Light: the layer holds the light of the
+               hour (FlatLighting: ambient, sun or moon from FlatView::lighting, the depth) and up to 16 point lights
+               (FlatLayer::addLight); the FlatRenderer hands them and the shadow mask to the shaders in one storage
+               buffer per layer (LayerData, block Layer of shaders/flat.glsl). The light is worked out in two
+               steps. First a small pass (flatlight.frag, FlatRenderer::prepare, before the pass of the screen)
+               fills the light image of the layer, one texel per picture pixel of the view (RGBA16F, two fields side
+               by side: the summed light of the lamps after fall-off and what the ground used up, and the reach of
+               the sun past what is solid; the mean direction to the lamps, and the reach of the sun with trees as
+               well) - all that needs a ray through the mask, once per picture pixel, the same work at every
+               resolution of the screen. Then flat.frag reads its texel (texelFetch by the cell, never stretched)
+               and adds per pixel of the screen only the angle of the surface, the light of the sky and the 20
+               dithered steps, in linear light (sky and backdrops are unlit quads, only tinted by
+               FlatView::daylight). Where several lamps overlap, the angle of the surface is taken to their mean
+               direction (exact for one lamp). A picture NAME.png may have a normal map NAME_n.png beside it (logic/Project
                normalMapOf; RGB = the normal, x right, y up, z out of the picture): ScreenSprites packs it as its own
-               sprite and pairs it (Sprite::normals, normalDu/Dv), pixelSprite passes its offset in fx and hud.frag
+               sprite and pairs it (Sprite::normals, normalDu/Dv), FlatLayer::picture passes its offset in fx and flat.frag
                turns it with the picture (mirrored, angle) - the sun and torches then light the relief of a texture;
                the server sends the companions of the map's pictures with the content. A figure whose character has "light" (CharacterStyle::light, m) holds a torch
                (look "torch", FlatView::torch: an unlit flame and a flickering point light). Objects of the map give
                light too (SceneEntity::glow and glowColor, scene line "glow ID REACH RRGGBB", inspector "Light" and
                "Light color"; a torch of the scene AssetKind::Light gives its glow too - the editor places one with
                kTorchGlow, 0 puts it out; the inspector offers the rows only for what the map draws where it stands): FlatView::level keeps them and
-               finishLight adds them after the torches of figures, nearest to the middle of the view first.
-               Shadows: FlatView::beginShadows - while drawing, what stands still and is solid (blocks, fixed crates;
-               not decorations, not what is see-through) puts its opaque pixels into FlatShadows, a bit per picture pixel
-               over the view and 6 m around it; finishLight hands it to Overlay::shadowMask (data quads of 208 bits,
-               u0 13, never drawn). What moves (figures, enemies, loose crates) is not in it: in one plane a shadow
+               FlatView::finish adds them after the torches of figures, nearest to the middle of the view first.
+               Shadows: while drawing, what stands still and is solid (blocks, fixed crates; not decorations, not
+               what is see-through) puts its opaque pixels into the mask of the layer (FlatLayer::mask), a bit per
+               picture pixel over the view and 6 m around it (maskArea); it follows the data of the layer in its
+               buffer. What moves (figures, enemies, loose crates) is not in it: in one plane a shadow
                thrown sideways jumps about with every step - they get FlatView::groundShadow, two rows of pixels on the
-               ground below them, narrower and paler the higher they are. hud.frag reaches(): a ray per picture pixel
+               ground below them, narrower and paler the higher they are. flatlight.frag reaches(): a ray per picture pixel
                towards the sun (6 m), two cells a step; it ignores thin things and the first metre of air (blades of
                grass) and lets a shadow fade 2 m into the ground. Decorations stand behind the play plane: one taller
-               than 2 m (a tree, a pillar; FlatCast::Tall) goes into a second plane of the mask (FlatShadows::shade,
-               its data quads behind those of the first) that only the sun's ray reads and only for the ground, fixed
-               crates and low decorations (Overlay::pixelSprite shaded) - a softer shadow under trees that moves
-               with the sun; lamps, figures and the trees themselves ignore it (+0.08 ms of the GPU, +0.15 ms of the
-               frame for packing the second plane, 720p, 890M). seeps(): the light of a torch or lantern is used up
-               by what is solid on its way (gone after 2.25 m of it) - the ground glows near its surface, no hard wedges. Costs (integrated AMD 890M): ~0.4 ms of the GPU in a window of 720p,
-               ~0.8 ms in fullscreen 2256 x 1504 - every screen pixel of a picture pixel traces the same ray. The editor's view of a map is
+               than 2 m (a tree, a pillar; FlatCast::Tall) goes into a second plane of the mask (FlatLayer::shade)
+               that only the sun's ray reads and only for the ground, fixed crates and low decorations (the flag
+               "shaded" of FlatLayer::picture; the second field of the light image) - a softer shadow under trees
+               that moves with the sun; lamps, figures and the trees themselves ignore it. seeps(): the light of a torch or lantern is used up
+               by what is solid on its way (gone after 2.25 m of it) - the ground glows near its surface, no hard wedges. Costs (integrated AMD 890M, the sections "Light 2D" and "Map 2D" of the GPU times): 0.4 ms of
+               the GPU in a window of 720p; in fullscreen 3840 x 2160 the light image 0.1 ms and drawing the map
+               3.4 ms (before the light image: 4.6 ms in all) - what is left is filling the screen layer over layer.
+               The editor's view of a map is
                lit at the hour of the scene like the game. Game::drawFlatMap fills it before
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
                no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
@@ -619,7 +633,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                message up to kMaxScreenBytes and tells the players if the rules show more); "Draw image" draws an
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
                names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,
-               turned in hud.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the
+               turned in hud.vert; on a map in 2D flat.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the
                math node "Frame of an animation" picks it by the time), "Draw circle" a filled
                circle; both are sprites from ScreenSprites (same file): the images packed into one atlas next to
                a white disc, uploaded once per project to a second image atlas of the HudRenderer
@@ -1156,7 +1170,8 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                Depth is reversed (reversed Z: 1 = near, 0 = far, depth test "greater"; perspectiveVk, viewDepth() in
                the shaders), view distance 20 km; shadow maps keep the normal depth
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: shadow variant), Buffer, DynamicBuffer, Mesh, ...
-  passes/      *Renderer per object kind (sky, world/water/figures, trees, grass, particles, HUD); ModelRenderer: models
+  passes/      *Renderer per object kind (sky, world/water/figures, trees, grass, particles, HUD, FlatRenderer: maps
+               in 2D with their light image); ModelRenderer: models
                from files (ModelData.h) fixed in GPU memory with textures (set 2: base color, normal map, ORM), per
                placement an instance with position, rotation, color and size (ModelInstance::scale, also in the
                ray-tracing scene)
@@ -1250,7 +1265,7 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                shaders, scene.sunDir.w = -2, FrameLight.mirror; one plane per frame – with several waters the most
                important one). SSR from SceneCopy + ReflectionProbe (cube texture with depth at the pond, the ray is
                traced through it) stay as fallback or level "simple"; levels Reflections::High/Simple/Off (options)
-  overlay/     Overlay (2D text/rectangles), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
+  overlay/     Overlay (2D text/rectangles), FlatLayer (the picture of a map in 2D inside an overlay), Font (system font rasterized into an atlas: FreeType/fontconfig or GDI)
 src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerMatch.cpp: building blocks of a match – enemy AI
                with thinkNpc and simulatePlayer, combat against players and structures, gathering spots and recipes;
                ServerStructures.cpp: the structures – placing by rules, map and players, owners, lying in one,

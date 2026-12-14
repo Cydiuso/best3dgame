@@ -391,8 +391,8 @@ private:
     void recordOverlayWindows(VkCommandBuffer cmd); // at the end of the frame's commands
     // An overlay into the pass that is open: the interface (HudRenderer) and, where they lie between its quads, the
     // maps in 2D (FlatRenderer). target: 0 = the main window, 1.. = a further window. prepareOverlay before that
-    // pass begins (it uploads; nothing may be uploaded or drawn elsewhere inside a pass)
-    void prepareOverlay(const Overlay& overlay, int target);
+    // pass begins, outside of any pass (it uploads and draws the light images of the maps)
+    void prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int target);
     void recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target);
     std::array<std::unique_ptr<OverlayWindow>, kMaxOverlayWindows> overlayWindows_;
     std::vector<OverlayShown> overlaysShown_;

@@ -47,8 +47,8 @@ name over it. Editor: `--project Pixelsprung --scene Pixelsprung --script "place
 10.3 Schleimling; place loose.crate -60 4.5; place pickup.spring -50 4.2; save"` (on a map in 2D `place` takes X and the
 height: a block goes into the cell there, others onto the block below; the log lists them at -55/8, -55/10, -60/4,
 -50/4), the screenshot shows the 2D view of the editor with the selection framed; `--new flat` makes a new map in 2D;
-`play-mode editor; wait 20; play; wait 300` plays it in the editor. Check changes of hud.frag (pixelSprite: u from 6,
-texelFetch) with the Debug build.
+`play-mode editor; wait 20; play; wait 300` plays it in the editor. Check changes of flat.frag and flatlight.frag (the map's
+shaders: pictures by texelFetch, the light image) with the Debug build; the GPU times list them as "Light 2D" and "Map 2D".
 Own pictures: copy the project into a test folder, put .pix files into its folder "images" and name them - the line
 `picture FILE` in the rune "Character" (four frames of 8 x 16: standing, two steps, in the air), in the scene
 `picture ID FILE` for any object (block, crate, pickup, a shape without collision as a decoration) and up to three

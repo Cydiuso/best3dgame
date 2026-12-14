@@ -16,7 +16,11 @@ class VulkanContext;
 // Draws the picture of a map in 2D (FlatLayer; game/FlatView fills it): pixel pictures from the sprite atlas, plain
 // rectangles and the haze of the depth, lit by the light of the layer (flat.vert/.frag). A layer lies between the
 // quads of an Overlay; Renderer::recordOverlay draws the interface up to it (HudRenderer), then the layer, then the
-// rest. The light, the lamps and the shadow mask of a layer go to the shader in a buffer of their own.
+// rest. The light, the lamps and the shadow mask of a layer go to the shaders in a buffer of their own.
+// The light is worked out in two steps: what needs a ray through the shadow mask (the shadows of the sun, the lamp
+// light that solid ground uses up) once per picture pixel of the view into a small light image (flatlight.frag,
+// before the pass of the screen: prepare) - the same work at every resolution of the screen; and per pixel of the
+// screen only the angle of the surface and the steps of the light (flat.frag).
 class FlatRenderer {
 public:
     // target: as for the HudRenderer (0 = the main window, 1.. = further windows); an overlay shows at most
@@ -30,10 +34,11 @@ public:
     void createPipelines(VkDevice device, const TargetFormat& target);
     void destroyPipelines(VkDevice device);
 
-    // The layers of the overlay into the buffers of the target: once per frame and target, before the pass that draws
-    // them. sprites: the sprite atlas as it is now (HudRenderer::spritesView)
-    void prepare(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, int target, VkImageView sprites,
-                 VkSampler sampler);
+    // The layers of the overlay into the buffers of the target and their light images: once per frame and target,
+    // outside of any pass, before the pass that draws them. sprites: the sprite atlas as it is now
+    // (HudRenderer::spritesView). Returns whether there was a layer
+    bool prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Overlay& overlay, int target,
+                 VkImageView sprites, VkSampler sampler);
     // Draws layer `index` of what prepare took, clipped to its rectangle; the scissor is the whole screen afterwards
     void draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t index);
 
@@ -46,12 +51,16 @@ public:
         float   sunDirection[4];
         float   sun[4];
         int32_t mask[4];         // first column and row, columns and rows
+        int32_t lightMap[4];     // first column and row, columns and rows of the light image
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 608, "LayerData must match the block Layer of flat.frag");
+    static_assert(sizeof(LayerData) == 624, "LayerData must match the block Layer of flat.glsl");
+
+    // A side of the light image at most (picture pixels of the view; a view of more is lit by its edge)
+    static constexpr int kMaxLightCells = 2048;
 
 private:
     struct Shown { // a layer of this frame
@@ -64,6 +73,15 @@ private:
         Shown    layers[kMaxLayers];
         int      count = 0;
     };
+    // The light image of a layer of a target (RGBA16F, two fields side by side: flatlight.frag); it grows with the
+    // view and is kept over the frames - commands run in order, so the next frame may write it again
+    struct LightImage {
+        VkImage        image = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkImageView    view = VK_NULL_HANDLE;
+        uint32_t       width = 0, height = 0;
+    };
+    void ensureLight(const VulkanContext& ctx, LightImage& light, uint32_t width, uint32_t height);
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
@@ -72,6 +90,12 @@ private:
     VkDescriptorSet       sets_[kMaxTargets][DynamicBuffer::kMaxSlots][kMaxLayers] = {};
     VkPipelineLayout      layout_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
+    // The pass of the light image: its set holds the data of the layer only (the image itself is its target)
+    VkDescriptorSetLayout lightSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSet       lightSets_[kMaxTargets][DynamicBuffer::kMaxSlots][kMaxLayers] = {};
+    VkPipelineLayout      lightLayout_ = VK_NULL_HANDLE;
+    VkPipeline            lightPipeline_ = VK_NULL_HANDLE;
+    LightImage            lights_[kMaxTargets][kMaxLayers];
     bool                  srgbTarget_ = false;
     Target                targets_[kMaxTargets];
     std::vector<DynamicBuffer> quadBuffers_; // one per target

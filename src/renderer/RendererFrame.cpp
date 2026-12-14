@@ -441,7 +441,7 @@ void Renderer::recordScreenOnly(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
     };
-    if (frame.overlay) prepareOverlay(*frame.overlay, 0);
+    if (frame.overlay) prepareOverlay(cmd, *frame.overlay, 0);
     vkCmdBeginRendering(cmd, &info);
     const VkViewport viewport{.width = (float)extent.width, .height = (float)extent.height, .maxDepth = 1.0f};
     const VkRect2D scissor{.extent = extent};
@@ -498,7 +498,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
         .colorAttachmentCount = 1,
         .pColorAttachments = &color,
     };
-    if (frame.overlay) prepareOverlay(*frame.overlay, 0);
+    if (frame.overlay) prepareOverlay(cmd, *frame.overlay, 0);
     vkCmdBeginRendering(cmd, &info);
     const VkViewport sceneViewport{.x = (float)area.offset.x, .y = (float)area.offset.y,
                                    .width = (float)area.extent.width, .height = (float)area.extent.height,

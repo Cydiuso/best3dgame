@@ -1,0 +1,27 @@
+// Shared by the shaders of a map in 2D (flat.frag, flatlight.frag): the data of a layer. Define FLAT_LAYER_BINDING
+// (its binding in set 0) before including
+
+const float kPicturePixels = 8.0; // a picture has 8 pixels per m (FlatView::kPixelsPerMeter)
+
+// The layer (FlatRenderer LayerData, std430): its light and, behind it, the two planes of its shadow mask
+struct Lamp {
+    vec4 place; // xy: screen pixels, z: radius (pixels), w: strength
+    vec4 color; // rgb, linear light
+};
+layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
+    vec4  origin;       // xy: screen pixels of the plane's origin, z: screen pixels per m, w: number of lamps
+    vec4  depth;        // x: from here down (m) the light of the sky fades out, y: gone here
+    vec4  ambient;      // rgb, linear light
+    vec4  sunDirection; // xyz towards the sun in the plane (x right, y up, z towards the viewer)
+    vec4  sun;          // rgb
+    ivec4 mask;         // first column and row, columns and rows of the shadow mask (0 columns: none)
+    ivec4 lightMap;     // first column and row, columns and rows of the light image (picture pixels of the view)
+    Lamp  lamps[16];
+    uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
+} layer;
+
+// Share of the light of the sky that reaches a point y m high: it fades out with the depth below the ground
+float skyOpen(float y) {
+    float deep = clamp((layer.depth.x - y) / (layer.depth.x - layer.depth.y), 0.0, 1.0);
+    return 1.0 - deep * (2.0 - deep) * 0.97;
+}

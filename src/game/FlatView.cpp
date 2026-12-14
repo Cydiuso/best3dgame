@@ -490,7 +490,7 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
             const int sxInFrame = col * frameWidth / cols;
             const int sx = x0 + (mirror ? frameWidth - 1 - sxInFrame : sxInFrame);
             if (sx < 0 || sx >= atlasWidth || (atlas[(size_t)sy * (size_t)atlasWidth + (size_t)sx] >> 24) < 128) continue;
-            // (the middle of the pixel on the screen, turned as hud.vert turns the picture)
+            // (the middle of the pixel on the screen, turned as flat.vert turns the picture)
             float px = left + ((float)col + 0.5f) * pp, py = top + ((float)r + 0.5f) * pp;
             if (angle != 0) {
                 const float dx = px - cx, dy = py - cy;
