@@ -45,6 +45,7 @@ anim walk 12-15 m 0.4 below 3    a walk shows below 3 m/s (without "below": 3, F
 anim land 9 ms 110 once      once: it plays one time and stays on its last cell
 hand 3 13 8                  the hand in cell 3: x 13, y 8 - a pixel of the cell, counted from 0 at its top left
 hand 13 9                    without a cell: every cell that has no line of its own
+hand 16 13 8 turn 45         the torch of cell 16 turned 45 degrees clockwise about the hand (90: level ahead)
 image hero.png               the pixels are this PNG strip beside it (no rows): a picture drawn elsewhere
 ```
 
@@ -98,8 +99,9 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 - **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
   cell, 17 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact,
   pass, contact with the other leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11, crouch 12,
-  crawl 13 14 (0.35 m each: the feet shuffle), attack 15-17 (70, 90, 160 ms; the smear of flame in 16 has no
-  outline and colours of its own, f and F) - and a hand in every cell but 11 (x 11 standing: an arm of three
+  crawl 13 14 (0.35 m each: the feet shuffle), attack 16 15 17 (80, 170, 70 ms: the strike with the torch turned
+  45 degrees and a smear of flame - no outline, colours of its own, f and F -, the thrust level ahead, back; skill
+  pixel-attacks) - and a hand in every cell but 11 (x 11 standing: an arm of three
   pixels in front of the body - a longer one, held far ahead, looks stiff). Its details at 16 pixels: a lit streak
   in the hair, the lit side of the shirt, a belt with a buckle and a scarf whose loose end flutters behind it in the
   run, the rise and the fall (secondary motion that costs no pixel of the body). A recoloured look names its own
@@ -237,7 +239,10 @@ looks (a conclusion from the rule on twinning).
   place when it moves back by `m` x 8 pixels from one cell to the next (8 picture pixels are 1 m). A larger `m`
   slows the legs at the same speed, a smaller one quickens them.
 - **The hand of every cell** (`hand CELL X Y`) is the pixel of the fist that holds the torch. The torch is 3 pixels
-  wide and 9 high and stands from a pixel below that point upwards: keep the face clear of it in every cell.
+  wide and 9 high and stands from a pixel below that point upwards: keep the face clear of it in every cell. `turn
+  DEGREES` turns it about the hand (clockwise facing right, mirrored facing left): a swing or a thrust without a
+  picture of the torch for each direction. 90 and 0 keep its pixels square; other angles stair its edges - use them
+  only in a short cell (the strike).
 
 ### In the air (rise, top, fall, land)
 

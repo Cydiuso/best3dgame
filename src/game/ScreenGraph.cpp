@@ -626,7 +626,7 @@ ImageFile shrunk(ImageFile image) {
                 }
         half.frames = image.frames; // (the cells stay where they were, at half the size)
         half.cells = std::move(image.cells);
-        for (auto& [cell, x, y] : half.cells.hands) x /= 2, y /= 2;
+        for (PictureHand& h : half.cells.hands) h.x /= 2, h.y /= 2;
         image = std::move(half);
     }
     return image;

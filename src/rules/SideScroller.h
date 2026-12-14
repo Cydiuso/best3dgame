@@ -48,6 +48,7 @@ struct SideRules {
     float attackDamage = 0;       // health points a blow ahead takes from an enemy (key "attack"); 0 = no blow
     float attackReach = 1.4f;     // m ahead of the middle of the body that a blow reaches (plus the enemy's radius)
     float attackSeconds = 0.4f;   // s at least between two blows
+    float attackPush = 0.5f;      // m an enemy a blow hits slides back (it stops patrolling meanwhile); 0 = none
 
     float gravity() const { return 2.0f * jumpHeight / (jumpSeconds * jumpSeconds); } // m/s² while rising
     float jumpSpeed() const { return 2.0f * jumpHeight / jumpSeconds; }               // m/s at take-off

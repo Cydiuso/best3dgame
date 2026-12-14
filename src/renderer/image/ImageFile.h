@@ -23,12 +23,19 @@ struct PictureState {
     int   cellAt(float seconds) const;   // the cell this long after it began (looped, or held at the end)
     int   cellAtWay(float meters) const; // the cell after this way (m, looped)
 };
+// Where a figure holds a torch in a cell (line "hand"): a pixel of the cell from its top left, and how far what it
+// holds is turned there (a blow swings the torch forward)
+struct PictureHand {
+    int   cell = -1; // 0-based, -1 = every cell
+    int   x = 0, y = 0;
+    float turn = 0;  // degrees, clockwise for a picture facing right (90: the torch points ahead)
+};
 // What a picture says of its cells: its states and the hand of a figure (where it holds a torch)
 struct PictureCells {
-    std::vector<PictureState>      states;
-    std::vector<std::array<int, 3>> hands; // cell (0-based, -1 = every cell), x, y: a pixel of the cell from its top left
+    std::vector<PictureState> states;
+    std::vector<PictureHand>  hands;
     const PictureState* find(std::string_view name) const; // nullptr = it has no such state
-    bool hand(int cell, int& x, int& y) const;              // false = none said for this cell
+    const PictureHand*  hand(int cell) const;              // nullptr = none said for this cell
 };
 
 // Read an image file (PNG, JPG, BMP) – via stb_image (third_party/stb, public domain). For textures next to the
@@ -60,8 +67,10 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels);
 //                         a state (PictureState): its cells from 1, also ranges ("3-6"); ms: how long each shows (one
 //                         value for all or one per cell, default 100); m: way per cell instead (a step); below: m/s
 //                         under which a walk shows; once: it stays on its last cell
-//   hand [CELL] X Y       where the hand of a figure is in a cell (from 1; without: every cell) - the pixel X, Y counted
-//                         from 0 at the top left of the cell; a carried torch is held there
+//   hand [CELL] X Y [turn DEGREES]
+//                         where the hand of a figure is in a cell (from 1; without: every cell) - the pixel X, Y counted
+//                         from 0 at the top left of the cell; a carried torch is held there, turned clockwise by DEGREES
+//                         about the hand (90: pointing ahead; mirrored with the figure)
 // Other lines are left out (# comments). RGBA; empty if "pixels" is missing or the size is out of 1..1024 (with "image":
 // no pixels, only the size, the cells and the name of the image - the caller takes the pixels from it).
 ImageFile decodePixelPicture(std::string_view text);

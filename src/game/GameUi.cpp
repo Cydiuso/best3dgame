@@ -1834,7 +1834,8 @@ void Game::drawFlatMap(float dt) {
         const std::optional<Vec3> hand =
             view.figure(p.feet, figureOf(p.figure, p.race), side, motion, time, FlatView::hurtTint(p.hurt),
                         chosen.picture.empty() ? character.picture : chosen.picture);
-        if (hand && !motion.defeated && character.light > 0) view.torch(*hand, side, character.light, time);
+        if (hand && !motion.defeated && character.light > 0)
+            view.torch(*hand, side, character.light, time, motion.handTurn);
     }
     {
         const FigureDef& chosen = figureDef(own.pick);
@@ -1849,7 +1850,8 @@ void Game::drawFlatMap(float dt) {
             view.figure(ownFeet, figureOf(own.figure, player_.race()), facing, flatOwnMotion_, time,
                         FlatView::hurtTint((float)(time_ - hurtAt_)),
                         chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
-        if (hand && !ownDead() && ownCharacter().light > 0) view.torch(*hand, facing, ownCharacter().light, time);
+        if (hand && !ownDead() && ownCharacter().light > 0)
+            view.torch(*hand, facing, ownCharacter().light, time, flatOwnMotion_.handTurn);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
     view.finish(); // (the lanterns of the map after the torches of the figures)

@@ -77,14 +77,12 @@ const PictureState* PictureCells::find(std::string_view name) const {
     return nullptr;
 }
 
-bool PictureCells::hand(int cell, int& x, int& y) const {
-    bool found = false;
-    for (const auto& [c, hx, hy] : hands) // (a line for this cell wins over one for every cell)
-        if (c == cell || (c < 0 && !found)) {
-            x = hx, y = hy;
-            found = true;
-            if (c == cell) return true;
-        }
+const PictureHand* PictureCells::hand(int cell) const {
+    const PictureHand* found = nullptr;
+    for (const PictureHand& h : hands) { // (a line for this cell wins over one for every cell)
+        if (h.cell == cell) return &h;
+        if (h.cell < 0 && !found) found = &h;
+    }
     return found;
 }
 
@@ -147,11 +145,24 @@ ImageFile decodePixelPicture(std::string_view text) {
             std::istringstream words(line.substr(5));
             if (PictureState state; readState(words, state) && cells.states.size() < 32) cells.states.push_back(state);
         } else if (line.starts_with("hand ")) {
+            // ("hand [CELL] X Y [turn DEGREES]": two or three numbers, then the word)
             std::istringstream words(line.substr(5));
-            int a = 0, b = 0, c = 0;
-            if (words >> a >> b) {
-                if (words >> c) cells.hands.push_back({a - 1, b, c});
-                else cells.hands.push_back({-1, a, b});
+            std::vector<int> numbers;
+            PictureHand       hand;
+            for (std::string word; words >> word;) {
+                if (word == "turn") {
+                    words >> hand.turn;
+                    break;
+                }
+                int n = 0;
+                if (std::from_chars(word.data(), word.data() + word.size(), n).ec != std::errc{}) break;
+                numbers.push_back(n);
+            }
+            if (numbers.size() == 2 || numbers.size() == 3) {
+                const size_t at = numbers.size() - 2;
+                hand.cell = at ? numbers[0] - 1 : -1;
+                hand.x = numbers[at], hand.y = numbers[at + 1];
+                cells.hands.push_back(hand);
             }
         } else if (line.starts_with("image ")) {
             source = line.substr(6);

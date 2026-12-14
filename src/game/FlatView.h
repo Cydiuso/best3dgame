@@ -71,6 +71,7 @@ struct FlatMotion {
     float       landed = -1e9f;  // the clock (s) when it came down on the ground after being in the air
     float       since = 0;       // the clock (s) when the state it shows began
     std::string state;           // the state it shows
+    float       handTurn = 0;    // degrees its cell turns what the hand holds (line "hand ... turn"; set by figure)
     // Every picture: where its feet are, whether it stands, its motion (m/s), the clock (s)
     void update(const Vec3& feet, bool onGround, float speedX, float speedY, float time);
 
@@ -152,8 +153,9 @@ public:
     // blue at night to bright by day, violet at dusk; the light of the sky fades out below the ground (the depth)
     FlatLighting lighting(float hours) const;
     // A torch held by a figure (CharacterStyle::light): its picture with its foot at hand (what figure returns) - its
-    // flame glows, so it is not lit - and a flickering warm light of radius m; time: s
-    void torch(const Vec3& hand, float facing, float radius, float time) const;
+    // flame glows, so it is not lit - and a flickering warm light of radius m; time: s. turn: degrees the cell turns
+    // it about the hand (FlatMotion::handTurn: clockwise facing right, mirrored facing left), the light goes along
+    void torch(const Vec3& hand, float facing, float radius, float time, float turn = 0) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image

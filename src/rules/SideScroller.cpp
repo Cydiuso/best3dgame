@@ -39,6 +39,8 @@ std::span<const SideField> sideFields() {
          trKey("How far ahead of the figure a blow reaches.")},
         {"attack_seconds", trKey("Blow pause"), &SideRules::attackSeconds, 0.1f, 3.0f, "s",
          trKey("Time at least between two blows.")},
+        {"attack_push", trKey("Blow push"), &SideRules::attackPush, 0.0f, 4.0f, "m",
+         trKey("How far an enemy that is hit slides back. 0 = it stays where it is.")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;

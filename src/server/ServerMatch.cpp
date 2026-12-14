@@ -500,6 +500,13 @@ float Server::sideStandHeight(float x, float maxY, const SideRules* side) const 
 void Server::updateSideMonster(Monster& m, double now) {
     const SideRules& side = *sideRules();
     const MonsterDef& def = defOf(m);
+    if (!m.life.alive()) { // defeated by a blow: it still slides back from it while it runs out flat
+        PlayerCommand command;
+        command.sequence = ++m.brain.sequence;
+        simulatePlayer(m.state, command, world_, Race::Human,
+                       {.boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed, .side = &side});
+        return;
+    }
     if (m.state.feet.y < side.abyss) {
         defeatMonster(m, now);
         m.removeAt = now;
@@ -522,12 +529,15 @@ void Server::updateSideMonster(Monster& m, double now) {
                 crate.top - 0.8f < m.state.feet.y + def.height)
                 turn();
     }
+    // (pushed back by a blow: no keys, the movement brakes the push; it does not turn at an edge meanwhile - a blow
+    // may push it into a pit)
+    const bool pushed = now < m.pushedUntil;
     PlayerCommand command;
     command.sequence = ++m.brain.sequence;
-    command.buttons = m.patrolDir > 0 ? kButtonRight : kButtonLeft;
+    command.buttons = pushed ? 0 : m.patrolDir > 0 ? kButtonRight : kButtonLeft;
     simulatePlayer(m.state, command, world_, Race::Human,
                    {.boxes = boxes_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed, .side = &side});
-    if (m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: the movement stopped it
+    if (!pushed && m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: the movement stopped it
     m.moving = std::abs(m.state.velForward) > 0.2f;
 }
 
@@ -735,6 +745,15 @@ void Server::handleSideSwing(Client& client, double now) {
         if (mf.y > feet.y + tall || mf.y + def.height < feet.y) continue;
         if (damageMonster(m, (int)std::lround(side->attackDamage), id, now))
             serverLog("{} defeated a {}", client.name, def.name);
+        if (side->attackPush > 0) { // (also the one it defeated: the hit reads as one)
+            // Pushed away from the figure: the speed the braking of the movement (groundBrake, the enemies' rules)
+            // stops after attackPush m - fast at first, then slower (pixel-attacks: a push strong at first, fading).
+            // velForward counts in its own view direction
+            const float brake = sideRules() ? sideRules()->groundBrake : side->groundBrake;
+            const float speed = std::sqrt(2.0f * brake * side->attackPush);
+            m.state.velForward = speed * facing * (m.state.yaw >= 0 ? 1.0f : -1.0f);
+            m.pushedUntil = now + 0.3; // (as long as its state "hurt" of the built-in slime)
+        }
     }
     runLogic(now);
 }
@@ -788,7 +807,7 @@ void Server::updateMonsters(double now) {
     std::vector<Vec3> others, crowd;
     int busy = 0; // enemies that do something in this tick (all except resting guards)
     for (Monster& m : monsters_) {
-        if (!m.life.alive()) continue;
+        if (!m.life.alive() && !(sideRules() && now < m.pushedUntil)) continue; // (side view: the blow's push ends)
         if (sideRules()) { // side view: all patrol
             updateSideMonster(m, now);
             ++busy;

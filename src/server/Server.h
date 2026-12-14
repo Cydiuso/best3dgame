@@ -167,6 +167,7 @@ private:
         // Side view: patrols
         float       patrolDir = -1; // -1 to the left, +1 to the right
         int         turnWait = 0;   // ticks in which it does not turn around again
+        double      pushedUntil = 0; // s (server clock): a blow pushed it back, it does not patrol until then
         // Behavior from the logic (ServerRunes.cpp): an order applies until the next one; None = as usual (it guards
         // its spot). Attack: march to a structure (around the others in the grid or through them) and strike it. The
         // movement itself stays here in C++

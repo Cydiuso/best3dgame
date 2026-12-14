@@ -455,10 +455,12 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                kButtonDown from the binding "back"; flag kSideCrouched): the body crouch_height high, crawl_speed at
                most, up again only where the whole body has room - under a low ceiling it stays down, and it cannot
                jump there (sideBodyHeight: the server's touch of enemies and pickups too; the 3D figure bends its
-               knees, PlayerAnimation::crouch); a blow ahead (key "attack", F or the left mouse button; rules attack_damage,
-               attack_reach, attack_seconds; 0 damage = none): PlayerAction::Kind::Swing, the server hits every enemy
-               in front within reach (Server::handleSideSwing, not while crouching) and counts it in the blows
-               (chops) - every client shows it as the state "attack" (2D) or the swing of the 3D figure; boxes
+               knees, PlayerAnimation::crouch); a blow ahead (key "attack", J or the left mouse button; rules attack_damage,
+               attack_reach, attack_seconds, attack_push; 0 damage = none): PlayerAction::Kind::Swing, the server hits
+               every enemy in front within reach (Server::handleSideSwing, not while crouching), pushes it back
+               attack_push m (a speed its braking stops there; no patrol for 0.3 s, Monster::pushedUntil - also one it
+               defeated slides) and counts it in the blows (chops) - every client shows it as the state "attack" (2D)
+               or the swing of the 3D figure; boxes
                (BoxCollider = blocks of the map)
                carry you from above, other figures do not push. Counters and flags for it are in PlayerState
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
@@ -543,7 +545,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                #RRGGBB", "row ...", "image FILE" for the pixels of a PNG strip; the
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
                true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
-               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y" of a picture
+               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y [turn DEGREES]" of a
+               picture (the turn: the held torch turned about the hand, FlatMotion::handTurn, FlatView::torch)
                (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say
                its states; FlatView picks one - a figure stand, walk, run, rise, top, fall, land, crouch, crawl, attack, hurt,
                defeat

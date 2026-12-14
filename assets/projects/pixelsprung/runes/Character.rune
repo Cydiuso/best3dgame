@@ -23,4 +23,5 @@ rule crawl_speed 2
 rule attack_damage 10
 rule attack_reach 1.4
 rule attack_seconds 0.4
+rule attack_push 0.5
 rule abyss 1.5

@@ -24,7 +24,7 @@ constexpr CommandDef kCommands[(size_t)Command::Count] = {
     {"right", trKey("Walk right"), BindSection::Movement, {'D', kArrowRight, kPadLeftStickRight}},
     {"jump", trKey("Jump##command"), BindSection::Movement, {kSpace, 0, kPadA}},
     {"sprint", trKey("Sprint"), BindSection::Movement, {kShift, 0, kPadLeftStick}},
-    {"attack", trKey("Attack, fell a tree, build"), BindSection::Actions, {kMouseLeft, 'F', kPadRT}},
+    {"attack", trKey("Attack, fell a tree, build"), BindSection::Actions, {kMouseLeft, 'J', kPadRT}},
     {"use", trKey("Pick up, use, lie down"), BindSection::Actions, {'E', 0, kPadX}},
     {"character", trKey("Character and bag"), BindSection::Actions, {'C', 0, kPadY}},
     {"players", trKey("Player list (online)"), BindSection::Actions, {kTab, 0, kPadBack}},

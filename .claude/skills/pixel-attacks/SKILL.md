@@ -29,22 +29,22 @@ Three things decide everything here:
 
 | What | There today | Not there (engine work, CLAUDE.md: a building block for every project) |
 |---|---|---|
-| A blow of the player's figure | The key "attack" (mouse left, F, RT) strikes ahead when the character rune has `rule attack_damage` > 0; `attack_reach` (m ahead, plus the enemy's radius), `attack_seconds` (the least pause between blows, default 0.4 s). Never while crouching. The picture plays its state `attack` once, on the ground and in the air; others see it from the counter of blows. A sound of a swing at the start. | A wind-up the key waits for, a second blow (combo), a blow up or down, a blow in the air of its own |
+| A blow of the player's figure | The key "attack" (mouse left, J, RT) strikes ahead when the character rune has `rule attack_damage` > 0; `attack_reach` (m ahead, plus the enemy's radius), `attack_seconds` (the least pause between blows, default 0.4 s). Never while crouching. The picture plays its state `attack` once, on the ground and in the air; others see it from the counter of blows. A sound of a swing at the start. | A wind-up the key waits for, a second blow (combo), a blow up or down, a blow in the air of its own |
 | Where the blow hits | The server (Server::handleSideSwing): every enemy in front within reach whose body overlaps the figure's height, **at the moment the action arrives** - not on a cell of the picture | A moment of the hit later than the key (an active cell), a hit box drawn from the picture |
-| An enemy that is hit | Its state `hurt` once, and the engine's red blink (0.3 s, red every other 0.075 s: FlatView::hurtTint); `defeat`, then gone after 0.8 s | Knockback of an enemy in 2D, hit-stop, a shake, a spark at the hit point, a sound of the hit of its own |
+| An enemy that is hit | Its state `hurt` once, and the engine's red blink (0.3 s, red every other 0.075 s: FlatView::hurtTint); `defeat`, then gone after 0.8 s. A push back: `attack_push` m (default 0.5), fast at first, then braked; it does not patrol for 0.3 s; one the blow defeats slides too (the server: all see it) | Hit-stop, a shake, a spark at the hit point, a sound of the hit of its own |
 | A player that is hit | Only by touching an enemy: damage of its template, knockback, 1.2 s invulnerable (rules/Match.h); `hurt` and the red blink | Hits by an enemy's attack |
 | An enemy's attack | None: on a map in 2D enemies only patrol, they hurt by touch | Any attack of an enemy, its wind-up (no state for it) |
 | Shots, arrows, spells | The logic has "Shoot projectile" and "Enemy shoots" (server, ProjectilesMsg, at most 32 in flight); in 3D a ball of fire is drawn for each | **On a map in 2D FlatView draws no projectile** (a conclusion from the code: nothing of it there) - a picture of a shot, a muzzle flash, an impact |
 | Shake of the view | The camera runes of 3D have a shake of their own; a setting `screen_shake` of the options | A shake of the camera of a map in 2D (FlatFollow) |
 | A screen rune | Any sheet: an attack with a wind-up, a spell, an impact, played by "Frame of a state of an image" | - |
 
-The table is the state of 2026-12-14 (the blow ahead had just come, commit d529323): read
+The table is the state of 2026-12-14 (the blow ahead, then its push and the turned torch): read
 FlatView::figure, Server::handleSideSwing and SideRules before relying on it.
 
 **The central fact of timing here** (a conclusion from the code): the damage comes when the server gets the action,
 so on a hosted game at once, over a network half a ping later. The picture shows its first cell meanwhile. So the
 first cell of `attack` is the moment of the hit for the player who is hosting - draw it as the strike or a very short
-start of it (the built-in raises the torch for 70 ms, a little early), not a long wind-up: a wind-up drawn before a hit
+start of it (the built-in begins with its strike), not a long wind-up: a wind-up drawn before a hit
 that has already landed looks like lag the other way round (the enemy blinks before the blow comes). A real wind-up of
 the player needs engine work (an active moment of the attack the server waits for).
 
@@ -52,8 +52,8 @@ the player needs engine work (an active moment of the attack the server waits fo
 
 1. **Timing and weight of the own blow** - the cells `attack` and their `ms`, `attack_seconds`, `attack_reach`: this
    skill and pixel-animation; nothing to build.
-2. **The hit should land harder** - the enemy's `hurt` cells (thrown back, a pose of its own), a sound; everything else
-   (knockback in 2D, hit-stop, shake, a spark) is engine work: say so and name it.
+2. **The hit should land harder** - the enemy's `hurt` cells (thrown back, a pose of its own), a sound, the push
+   (`attack_push`); everything else (hit-stop, shake, a spark) is engine work: say so and name it.
 3. **Shots, arrows, spells on a map in 2D, an enemy that attacks** - engine work first (the table). Design it with the
    rules below so the work has a target; until then a screen rune can show it (a game its rune draws, a title).
 4. **The fight is hard to read** - "Readable in a fight" below; often it is the colours, not the motion.
@@ -76,8 +76,11 @@ punished") (DashFight). A game frame at 60 Hz is 16.7 ms: think in it when the n
   "subtle, and not held for too long" (Slynyrd 9); one frame past the target and back (overshoot, Slynyrd 9 and 53).
   The numbers of Slynyrd 56 (sword 400 ms in all, spear 550, hammer 800, the smear frames 50 ms each whatever the
   weapon) are in longer-animations.md.
-- **The built-in blow** (looks.txt, `figure` cells 15-17): raised 70 ms, struck through with a smear of flame 90 ms,
-  followed through 160 ms - 320 ms, inside the pause of 0.4 s so the state never loops. Keep a new blow shorter than
+- **The built-in blow** (looks.txt, `figure`, `anim attack 16 15 17`): struck through with a smear of flame, the
+  torch turned 45 degrees, 80 ms; thrust level ahead at chest height, the farthest reach (its flame about 1.5 m ahead,
+  with `attack_reach` 1.4 m), held 170 ms; back with the hand low 70 ms - 320 ms, inside the pause of 0.4 s so the
+  state never loops. The torch turns with `hand CELL X Y turn DEGREES` (clockwise, about the hand; pixel-animation):
+  a picture of a held weapon needs no cells of its own for each direction. Keep a new blow shorter than
   `attack_seconds` too: a picture still in its follow-through when the next blow starts begins again from cell 1 (a
   conclusion from FlatView::figure: the state counts from the last blow).
 - **When control returns** - the figure here runs and jumps during its blow (the engine never locks it): so the blow
@@ -172,8 +175,8 @@ search, so: a rule of thumb).
 2. **A flash.** The engine blinks red 0.3 s. A white flash is the other common one (GDQuest); "The whole thing doesn't
    need to flash white" (Molinari). Do not paint a blink into `hurt`: the engine's comes on top (pixel-animation).
 3. **A push.** Strong at first, then fading (GDQuest); "proportional to damage" (seen only in a search: a rule of
-   thumb). In 3D the engine has it (rules/Combat.h: 4.5 m/s, fading 9 per s, about 0.5 m); on a map in 2D enemies have
-   none (engine work).
+   thumb). In 3D the engine has it (rules/Combat.h: 4.5 m/s, fading 9 per s, about 0.5 m); on a map in 2D the rule
+   `attack_push` of the character (m, default 0.5; braked by the movement, so fast at first and then slower).
 4. **A short stop (hit-stop).** "When you strike the opponent, both parties momentarily freeze, emphasizing the power
    of impact"; "the more damage an attack inflicts, the longer"; projectiles get "comparatively less hitstop"; the hit
    one shakes (side to side on the ground, up and down in the air, strong at first and less at the end) while its
@@ -238,7 +241,7 @@ A session cannot feel a hit. What it can check:
 | They say | Look at | In the pictures | In the rules / engine |
 |---|---|---|---|
 | the blow is laggy, sluggish | the first cell and the `ms` before the strike | strike in the first or second cell; wind-up one short cell or none | the hit comes with the action - a long wind-up is drawn after it |
-| it has no punch, feels weak | the hit, not the blow | `hurt` thrown back, its own pose; the hit cell held a little longer; overshoot | knockback, hit-stop, spark, sound: engine work |
+| it has no punch, feels weak | the hit, not the blow | `hurt` thrown back, its own pose; the hit cell held a little longer; overshoot | `attack_push`; hit-stop, spark, sound: engine work |
 | it feels sticky, slow to strike again | follow-through and recovery | short recovery | `attack_seconds` |
 | it hits what it never touched (or the other way) | smear against reach | the smear as long as the reach | `attack_reach` |
 | the blow loops or restarts | the sum of the `ms` | shorter than the pause | `attack_seconds` |

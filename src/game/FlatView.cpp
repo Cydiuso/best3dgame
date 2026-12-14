@@ -247,19 +247,32 @@ uint32_t FlatView::daylight(float hours) const {
     return out;
 }
 
-void FlatView::torch(const Vec3& hand, float facing, float radius, float time) const {
+void FlatView::torch(const Vec3& hand, float facing, float radius, float time, float turn) const {
     if (!layer_) return;
     layer_->lit = false; // (the flame glows)
     // (held in a hand it leans forward - the look "torch.held"; the upright torch of a map otherwise)
     const char* look = sprites_.find("look:torch.held") ? "look:torch.held" : "look:torch";
-    picture(look, hand, idleCell(look, time), facing < 0);
+    const ScreenSprites::Sprite* s = sprites_.find(look);
+    // Turned about the grip - the pixel above its foot - while the picture turns about its middle: the middle moves by
+    // R*d - d, d = from the grip to the middle (half a pixel right, height/2 - 1 up; in picture pixels, y down)
+    const float angle = turn * (kPi / 180.0f) * (facing < 0 ? -1.0f : 1.0f); // radians clockwise on the screen
+    const float c = std::cos(angle), sn = std::sin(angle);
+    Vec3 foot = hand;
+    if (s && angle != 0) {
+        const float dx = 0.5f, dy = 1.0f - (float)s->height * 0.5f;
+        foot.x += (dx * c - dy * sn - dx) / kPixelsPerMeter;
+        foot.y -= (dx * sn + dy * c - dy) / kPixelsPerMeter;
+    }
+    picture(look, foot, idleCell(look, time), facing < 0, 0xFFFFFFFF, angle);
     layer_->lit = true;
     // (it flickers: two waves of the strength, a little of the reach)
     const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
     const float color[3] = {1.0f, 0.6f, 0.28f};
     const float scale = camera_.pixels * kPixelsPerMeter;
-    // (from the flame: 2 picture pixels ahead of the hand, 7 above it)
-    layer_->addLight(screenX(hand.x + 0.25f * facing), screenY(hand.y + 0.9f),
+    // (from the flame: 2 picture pixels ahead of the hand, 7 above it - turned with the torch; y up, so clockwise on
+    // the screen is x c + y s, -x s + y c)
+    const float lx = 0.25f * facing, ly = 0.9f;
+    layer_->addLight(screenX(hand.x + lx * c + ly * sn), screenY(hand.y - lx * sn + ly * c),
                      radius * scale * (0.97f + 0.03f * flicker), color, 1.5f * flicker);
 }
 
@@ -633,10 +646,12 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
     // Where it holds a torch: the hand of its cell - the handle through the hand pixel, its foot a pixel below it -,
     // or (said for none) 0.4 m ahead and 0.55 m up
     const int cellWidth = s->width / frames;
-    if (int hx = 0, hy = 0; s->cells.hand(cell, hx, hy)) {
-        const int col = mirror ? cellWidth - 1 - hx : hx;
+    motion.handTurn = 0;
+    if (const PictureHand* hand = s->cells.hand(cell)) {
+        const int col = mirror ? cellWidth - 1 - hand->x : hand->x;
+        motion.handTurn = hand->turn;
         return Vec3{feet.x + (float)(col - cellWidth / 2) / kPixelsPerMeter,
-                    feet.y + (float)(s->height - hy - 2) / kPixelsPerMeter, 0};
+                    feet.y + (float)(s->height - hand->y - 2) / kPixelsPerMeter, 0};
     }
     return Vec3{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
 }

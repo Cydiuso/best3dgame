@@ -271,7 +271,8 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
   - a blow ahead is the only thing a figure does that others see as a moment (the state attack, from the counter of
     blows); no state for an action of a character ("Bereit") and none for a wind-up of an enemy: on a map in 2D
     enemies only patrol (ServerMatch). A state "act" needs that moment in the snapshot (or a message);
-  - a blow ahead hits enemies only, not other players, and pushes nothing back; the torch is the character's light,
+  - a blow ahead hits enemies only, not other players (it pushes an enemy back: attack_push); the torch is the
+    character's light,
     not an item - the damage is a rule of the character, not of a weapon;
   - things of a map play only their idle by the clock: no state for being touched, opened or taken (a chest, a door,
     a lever), no wind for grass or flags;
