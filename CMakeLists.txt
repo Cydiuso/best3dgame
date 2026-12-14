@@ -53,6 +53,7 @@ set(SHADERS
   tree.vert    bark.frag      leaves.frag   treefar.vert   treefar.frag
   grass.vert   grass.frag
   hud.vert     hud.frag
+  flat.vert    flat.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
   particle.vert  particle.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
@@ -463,6 +464,7 @@ set(SOURCES
   src/renderer/passes/GrassRenderer.h
   src/renderer/overlay/Font.cpp
   src/renderer/passes/HudRenderer.cpp
+  src/renderer/passes/FlatRenderer.cpp
   src/renderer/passes/PostProcess.cpp
   src/renderer/passes/PostProcess.h
   src/renderer/passes/AmbientOcclusion.cpp
@@ -474,10 +476,12 @@ set(SOURCES
   src/renderer/ColorGrading.cpp
   src/renderer/ColorGrading.h
   src/renderer/passes/HudRenderer.h
+  src/renderer/passes/FlatRenderer.h
   src/renderer/vulkan/Mesh.cpp
   src/renderer/vulkan/Mesh.h
   src/renderer/overlay/Overlay.cpp
   src/renderer/overlay/Overlay.h
+  src/renderer/overlay/FlatLayer.h
   src/renderer/vulkan/Pipeline.cpp
   src/renderer/vulkan/Pipeline.h
   src/renderer/Renderer.cpp

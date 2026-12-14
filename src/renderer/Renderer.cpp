@@ -96,6 +96,8 @@ void Renderer::init(const Window& window, const RendererSettings& settings) {
     swapchainDirty_ = !swapchain_.init(ctx_, window, settings.vsync);
     hud_.init(ctx_);
     hud_.createPipelines(device, {.color = swapchain_.format()}); // into the swapchain image: no MSAA, no depth
+    flat_.init(ctx_);
+    flat_.createPipelines(device, {.color = swapchain_.format()});
     createFrameResources();
 }
 
@@ -430,6 +432,7 @@ void Renderer::destroy() {
         destroyFrameResources();
         hud_.destroyPipelines(device);
         hud_.destroy(device);
+        flat_.destroy(device);
         if (sceneReady_) destroyScene();
         swapchain_.destroy();
     }
@@ -721,6 +724,23 @@ void Renderer::removeOverlayWindow(int index) {
     if (screenshotWindow_ == index) screenshotWindow_ = -1;
 }
 
+void Renderer::prepareOverlay(const Overlay& overlay, int target) {
+    hud_.upload(ctx_, frameIndex_, overlay, target);
+    flat_.prepare(ctx_, frameIndex_, overlay, target, hud_.spritesView(), hud_.sampler());
+}
+
+void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {
+    // In the order of the overlay: its quads up to a map, the map, and so on
+    size_t from = 0, index = 0;
+    for (const FlatLayer& layer : overlay.flats()) {
+        const size_t to = std::clamp(layer.at, from, overlay.quads().size());
+        hud_.draw(cmd, extent, target, from, to - from);
+        flat_.draw(cmd, extent, target, index++);
+        from = to;
+    }
+    hud_.draw(cmd, extent, target, from, overlay.quads().size() - from);
+}
+
 // The picture of every further window that gets one in this frame: cleared, its interface, ready to present
 void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
     for (const OverlayShown& shown : overlaysShown_) {
@@ -749,12 +769,13 @@ void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
             .colorAttachmentCount = 1,
             .pColorAttachments = &color,
         };
+        prepareOverlay(*shown.overlay, shown.index + 1);
         vkCmdBeginRendering(cmd, &info);
         const VkViewport viewport{0, 0, (float)extent.width, (float)extent.height, 0, 1};
         const VkRect2D scissor{{0, 0}, extent};
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
-        hud_.record(ctx_, cmd, frameIndex_, extent, *shown.overlay, shown.index + 1);
+        recordOverlay(cmd, extent, *shown.overlay, shown.index + 1);
         vkCmdEndRendering(cmd);
         if (!screenshotPath_.empty() && screenshotWindow_ == shown.index && !screenshotBuffer_.buffer) {
             screenshotExtent_ = extent;

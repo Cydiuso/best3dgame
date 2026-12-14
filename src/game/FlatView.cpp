@@ -153,8 +153,8 @@ uint32_t mulRgb(uint32_t a, uint32_t b) {
 }
 } // namespace
 
-OverlayLighting FlatView::lighting(float hours) const {
-    OverlayLighting l;
+FlatLighting FlatView::lighting(float hours) const {
+    FlatLighting l;
     l.originX = originX_;
     l.originY = originY_;
     l.pixelsPerMeter = camera_.pixels * kPixelsPerMeter;
@@ -185,7 +185,7 @@ OverlayLighting FlatView::lighting(float hours) const {
 
 // What the sky and the backdrops are multiplied with at this hour (0xRRGGBB): the light on a flat picture
 uint32_t FlatView::daylight(float hours) const {
-    const OverlayLighting l = lighting(hours);
+    const FlatLighting l = lighting(hours);
     uint32_t out = 0;
     for (int c = 0; c < 3; ++c) {
         const float linear = std::min(1.0f, (l.ambient[c] + l.sun[c] * std::max(l.sunDirection[2], 0.0f)) * 1.15f);
@@ -194,27 +194,65 @@ uint32_t FlatView::daylight(float hours) const {
     return out;
 }
 
-void FlatView::torch(int block, const Vec3& feet, float facing, float radius, float time) const {
+void FlatView::torch(const Vec3& feet, float facing, float radius, float time) const {
+    if (!layer_) return;
     const Vec3 hand{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
-    overlay_.setLit(0); // (the flame glows)
+    layer_->lit = false; // (the flame glows)
     picture("look:torch", hand, (int)(time * 8.0f) % 3, facing < 0);
-    overlay_.setLit(block);
+    layer_->lit = true;
     // (it flickers: two waves of the strength, a little of the reach)
     const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f) + 0.03f * std::sin(time * 27.1f);
     const float color[3] = {1.0f, 0.6f, 0.28f};
     const float scale = camera_.pixels * kPixelsPerMeter;
-    overlay_.addLight(block, screenX(hand.x), screenY(hand.y + 1.0f), radius * scale * (0.97f + 0.03f * flicker), color,
-                      1.5f * flicker);
+    layer_->addLight(screenX(hand.x), screenY(hand.y + 1.0f), radius * scale * (0.97f + 0.03f * flicker), color,
+                     1.5f * flicker);
+}
+
+void FlatView::begin(float hours) const {
+    layer_ = &overlay_.beginFlat(x_, y_, w_, h_);
+    layer_->light = lighting(hours);
+    // The shadow mask: the view and as far around it as the sun's shadows reach into it (flat.frag kSunReach), in
+    // picture pixels. What is drawn solid from now on goes into it - also what stands just outside the view
+    constexpr int kMargin = 48;
+    const float pp = camera_.pixels;
+    layer_->maskArea((int)std::floor((x_ - originX_) / pp) - kMargin, (int)std::floor((y_ - originY_) / pp) - kMargin,
+                     (int)std::ceil(w_ / pp) + 2 * kMargin + 1, (int)std::ceil(h_ / pp) + 2 * kMargin + 1);
+}
+
+void FlatView::finish() const {
+    if (!layer_) return;
+    // The lights of objects nearest to the middle of the view first: those the layer has no room for are the farthest
+    const float mx = x_ + w_ * 0.5f, my = y_ + h_ * 0.5f;
+    std::sort(mapLights_.begin(), mapLights_.end(), [&](const MapLight& a, const MapLight& b) {
+        return (a.x - mx) * (a.x - mx) + (a.y - my) * (a.y - my) < (b.x - mx) * (b.x - mx) + (b.y - my) * (b.y - my);
+    });
+    for (const MapLight& l : mapLights_) layer_->addLight(l.x, l.y, l.radius, l.color, 1.0f);
+    mapLights_.clear();
+    layer_ = nullptr;
+}
+
+void FlatView::rect(float x, float y, float w, float h, uint32_t rgba) const {
+    if (layer_) layer_->rect(x, y, w, h, rgba);
+}
+
+void FlatView::plain(float x, float y, float w, float h, uint32_t rgba) const {
+    if (!layer_) return;
+    const bool lit = layer_->lit;
+    layer_->lit = false;
+    layer_->rect(x, y, w, h, rgba);
+    layer_->lit = lit;
 }
 
 void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const {
+    if (!layer_) return;
+    layer_->lit = false; // (the sky and backdrops take the colour of the hour themselves)
     const SkyKey sky = skyAt(hours);
     const uint32_t light = daylight(hours); // (backdrops and hills darken at night like the level)
     // The gradient in bands of four pixels of a picture (it is pixel art too)
     const float band = 4.0f * camera_.pixels;
     for (float top = y_; top < y_ + h_; top += band) {
         const float t = (top - y_) / std::max(h_ - band, 1.0f);
-        overlay_.rect(x_, top, w_, std::min(band, y_ + h_ - top), rgba(mixRgb(sky.top, sky.bottom, t)));
+        rect(x_, top, w_, std::min(band, y_ + h_ - top), rgba(mixRgb(sky.top, sky.bottom, t)));
     }
     // Clouds far back (they move with a tenth of the camera), white in the light of the hour
     const uint32_t cloudTint = rgba(mixRgb(sky.top, 0xFFFFFF, 0.6f), 0xE0);
@@ -261,7 +299,7 @@ void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const
             const float height = row.base + hillHeight(std::floor(x * 4.0f) / 4.0f, row.seed);
             float top = centerY - (height - camera_.y * row.depth) * scale;
             top = y_ + std::round((top - y_) / camera_.pixels) * camera_.pixels;
-            if (top < y_ + h_) overlay_.rect(sx, std::max(top, y_), column, y_ + h_ - std::max(top, y_), rgba(row.color));
+            if (top < y_ + h_) rect(sx, std::max(top, y_), column, y_ + h_ - std::max(top, y_), rgba(row.color));
         }
     }
 }
@@ -280,7 +318,7 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     left -= std::ceil((left - x_) / w) * w; // (the first copy that reaches into the view from the left)
     const float du = (s->u1 - s->u0) / (float)frames;
     for (float sx = left; sx < x_ + w_; sx += w)
-        overlay_.pixelSprite(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, tint, 0);
+        layer_->picture(sx, bottom - h, w, h, s->u0, s->v0, s->u0 + du, s->v1, tint, 0, false, 0, 0, false);
     // Below it one plain colour down to the edge of the view (no sky under the backdrop): the average of its bottom
     // row - stretching that row down would show its pixels as long vertical streaks. Its lowest kFade rows of pixels
     // fade into that colour, so its pattern does not end in an edge
@@ -291,9 +329,9 @@ void FlatView::backdrop(const std::string& name, float depth, uint32_t tint) con
     for (int i = 0; i < kFade; ++i) {
         const float top = bottom - (float)(kFade - i) * row;
         if (top + row <= y_ || top >= y_ + h_) continue;
-        overlay_.rect(x_, top, w_, row, (fill & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * (float)(i + 1) / (kFade + 1)));
+        rect(x_, top, w_, row, (fill & 0xFFFFFF00u) | (uint32_t)std::lround(255.0f * (float)(i + 1) / (kFade + 1)));
     }
-    if (bottom < y_ + h_) overlay_.rect(x_, bottom, w_, y_ + h_ - bottom, fill);
+    if (bottom < y_ + h_) rect(x_, bottom, w_, y_ + h_ - bottom, fill);
 }
 
 uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) const {
@@ -323,7 +361,7 @@ uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) co
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
                        float angle, float heightScale, int sheet, FlatCast cast) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
-    if (!s || s->width <= 0) return;
+    if (!layer_ || !s || s->width <= 0) return;
     const int frames = s->frames > 1 ? s->frames : std::max(1, sheet);
     const float frameWidth = (float)(s->width / frames);
     const float w = frameWidth * camera_.pixels;
@@ -335,8 +373,8 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
         castShadow(sprites_, u0, s->v0, (int)frameWidth, s->height, left, top, w, h, mirror, angle, cast == FlatCast::Tall);
     if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
     if (mirror) std::swap(u0, u1);
-    overlay_.pixelSprite(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv,
-                         cast == FlatCast::Solid || cast == FlatCast::Low);
+    layer_->picture(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv,
+                    cast == FlatCast::Solid || cast == FlatCast::Low);
 }
 
 bool FlatView::levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX) {
@@ -356,9 +394,11 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
     // Below y = 0 lies the depth (the bottom of the abyss): dark, a pit shows as a hole into it, with drifting mist in it
     // (the haze behind the level); blocks that stand on y = 0 go on down into it as stone, so the ground looks solid to
     // the bottom of the view. The caller lays depthHaze over all of it at the end: darkness and mist in front
+    if (!layer_) return;
+    layer_->lit = true; // (from here on all is lit by the light of the hour and the lamps)
     const float depthTop = std::max(screenY(0.0f), y_);
-    if (depthTop < y_ + h_) overlay_.rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x283048));
-    haze(time, 0);
+    if (depthTop < y_ + h_) rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x283048));
+    haze(time, false);
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.hidden) continue;
@@ -393,11 +433,10 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
         }
         const WorldPlacement p = scene.placement(e, terrain);
         if (def->kind == AssetKind::Light) { // a torch of the scene: its flame glows (not lit), and gives light
-            const int lit = overlay_.lit();
-            overlay_.setLit(0);
+            layer_->lit = false;
             if (own) picture(e.picture, p.position, 0, std::sin(p.yaw) < 0);
             else picture("look:torch", p.position, (int)(time * 8.0f + e.variant * 3.0f) % 3, false);
-            overlay_.setLit(lit);
+            layer_->lit = true;
             const float flicker = 0.9f + 0.07f * std::sin(time * 11.3f + e.variant * 5.0f) + 0.03f * std::sin(time * 27.1f);
             if (e.glow > 0) addMapLight(p.position + Vec3{0, 1.0f, 0}, e.glow * (0.97f + 0.03f * flicker), e.glowColor, flicker);
             continue;
@@ -427,29 +466,16 @@ void FlatView::addMapLight(const Vec3& at, float reach, uint32_t rgb, float stre
     mapLights_.push_back(light);
 }
 
-void FlatView::beginShadows(FlatShadows& shadows) const {
-    // The view and as far around it as the sun's shadows reach into it (hud.frag kSunReach), in picture pixels
-    constexpr int kMargin = 48;
-    const float pp = camera_.pixels;
-    shadows.col0 = (int)std::floor((x_ - originX_) / pp) - kMargin;
-    shadows.row0 = (int)std::floor((y_ - originY_) / pp) - kMargin;
-    shadows.cols = (int)std::ceil(w_ / pp) + 2 * kMargin + 1;
-    shadows.rows = (int)std::ceil(h_ / pp) + 2 * kMargin + 1;
-    shadows.bits.assign(((size_t)shadows.cols * (size_t)shadows.rows + 31) / 32, 0u);
-    shadows.shade.assign(shadows.bits.size(), 0u);
-    shadows_ = &shadows;
-}
-
 void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int frameWidth, int height, float left,
                           float top, float w, float h, bool mirror, float angle, bool behind) const {
-    if (!shadows_ || frameWidth <= 0 || height <= 0) return;
+    if (!layer_ || frameWidth <= 0 || height <= 0) return;
     const float pp = camera_.pixels;
     const int cols = std::max(1, (int)std::lround(w / pp)), rows = std::max(1, (int)std::lround(h / pp));
     // (far outside the mask: nothing to do)
-    const float firstX = originX_ + (float)shadows_->col0 * pp, firstY = originY_ + (float)shadows_->row0 * pp;
+    const float firstX = originX_ + (float)layer_->col0 * pp, firstY = originY_ + (float)layer_->row0 * pp;
     const float reach = std::max(w, h); // (turned, it may reach this far from its corner)
-    if (left + reach < firstX || left - reach > firstX + (float)shadows_->cols * pp || top + reach < firstY ||
-        top - reach > firstY + (float)shadows_->rows * pp)
+    if (left + reach < firstX || left - reach > firstX + (float)layer_->cols * pp || top + reach < firstY ||
+        top - reach > firstY + (float)layer_->rows * pp)
         return;
     const std::vector<uint32_t>& atlas = sprites.pixels();
     const int atlasRows = sprites.height();
@@ -471,34 +497,20 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
                 px = cx + dx * c - dy * s;
                 py = cy + dx * s + dy * c;
             }
-            shadows_->set((int)std::floor((px - originX_) / pp), (int)std::floor((py - originY_) / pp), behind);
+            layer_->mask((int)std::floor((px - originX_) / pp), (int)std::floor((py - originY_) / pp), behind);
         }
     }
 }
 
-void FlatView::finishLight(int block) const {
-    // The lights of objects nearest to the middle of the view first: those the block has no room for are the farthest
-    const float mx = x_ + w_ * 0.5f, my = y_ + h_ * 0.5f;
-    std::sort(mapLights_.begin(), mapLights_.end(), [&](const MapLight& a, const MapLight& b) {
-        return (a.x - mx) * (a.x - mx) + (a.y - my) * (a.y - my) < (b.x - mx) * (b.x - mx) + (b.y - my) * (b.y - my);
-    });
-    for (const MapLight& l : mapLights_) overlay_.addLight(block, l.x, l.y, l.radius, l.color, 1.0f);
-    mapLights_.clear();
-    if (shadows_)
-        overlay_.shadowMask(block, shadows_->col0, shadows_->row0, shadows_->cols, shadows_->rows, shadows_->bits,
-                            shadows_->shade);
-    shadows_ = nullptr;
-}
-
-void FlatView::haze(float time, int front) const {
-    // From where the haze begins (2.5 m above y = 0, hud.frag kHazeTop) to the bottom of the view; above it the
+void FlatView::haze(float time, bool front) const {
+    // From where the haze begins (2.5 m above y = 0, flat.frag kHazeTop) to the bottom of the view; above it the
     // shader would draw nothing, so the quad starts there
     const float top = std::max(screenY(2.5f), y_), bottom = y_ + h_;
-    if (top >= bottom) return;
-    overlay_.haze(x_, top, w_, bottom - top, planeX(x_), planeY(top), camera_.pixels * kPixelsPerMeter, time, front);
+    if (!layer_ || top >= bottom) return;
+    layer_->haze(x_, top, w_, bottom - top, planeX(x_), planeY(top), camera_.pixels * kPixelsPerMeter, time, front);
 }
 
-void FlatView::depthHaze(float time) const { haze(time, 1); }
+void FlatView::depthHaze(float time) const { haze(time, true); }
 
 void FlatView::pickup(const Vec3& feet, uint8_t kind, float time, const std::string& own) const {
     const float bob = std::round(std::sin(time * 3.0f)) / kPixelsPerMeter; // one pixel up and down
@@ -513,14 +525,14 @@ void FlatView::figure(const Vec3& feet, uint8_t figure, float facing, Pose pose,
 }
 
 void FlatView::groundShadow(const Vec3& feet, float width) const {
-    if (!shadows_) return;
+    if (!layer_) return;
     constexpr int kReach = 24; // picture pixels (3 m): higher up it has no shadow
     const float pp = camera_.pixels;
     const int col = (int)std::floor((screenX(feet.x) - originX_) / pp);
     const int row = (int)std::floor((screenY(feet.y) - originY_) / pp + 0.5f); // the first row below its feet
     int ground = -1;
     for (int d = 0; d <= kReach && ground < 0; ++d)
-        if (shadows_->get(col, row + d)) ground = d;
+        if (layer_->solidAt(col, row + d)) ground = d;
     if (ground < 0) return;
     const float near = 1.0f - (float)ground / (float)(kReach + 1); // 1 standing, towards 0 high above
     const int half = std::max(1, (int)std::lround(width * kPixelsPerMeter * 0.5f * (0.55f + 0.45f * near)));
@@ -531,10 +543,10 @@ void FlatView::groundShadow(const Vec3& feet, float width) const {
         int from = 0;
         bool open = false;
         for (int c = col - reach; c <= col + reach + 1; ++c) {
-            const bool on = c <= col + reach && shadows_->get(c, r);
+            const bool on = c <= col + reach && layer_->solidAt(c, r);
             if (on && !open) from = c;
             if (!on && open)
-                overlay_.rect(originX_ + (float)from * pp, originY_ + (float)r * pp, (float)(c - from) * pp, pp, color);
+                rect(originX_ + (float)from * pp, originY_ + (float)r * pp, (float)(c - from) * pp, pp, color);
             open = on;
         }
     }
@@ -577,7 +589,7 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint
     // The crate turns about its middle, 0.4 m above its foot point when upright
     const Vec3 middle{feet.x - 0.4f * std::sin(angle), feet.y + 0.4f * std::cos(angle), 0};
     const ScreenSprites::Sprite* s = sprites_.find(has(own) ? own : std::string("look:crate"));
-    if (!s) return;
+    if (!layer_ || !s) return;
     const float side = 0.8f * kPixelsPerMeter * camera_.pixels;
     const float cx = screenX(middle.x), cy = screenY(middle.y);
     const float u1 = s->u0 + (s->u1 - s->u0) / (float)std::max(1, s->frames); // (the first frame of a sheet)
@@ -588,8 +600,8 @@ void FlatView::crate(const Vec3& feet, float angle, const std::string& own, uint
         groundShadow(feet, 0.8f);
     if (cx + side < x_ || cx - side > x_ + w_ || cy + side < y_ || cy - side > y_ + h_) return;
     // (one that stands still lies in the shade of trees: all but the loose one)
-    overlay_.pixelSprite(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle, s->normals,
-                         s->normalDu, s->normalDv, casts || tint != 0xFFFFFFFF);
+    layer_->picture(cx - side * 0.5f, cy - side * 0.5f, side, side, s->u0, s->v0, u1, s->v1, tint, -angle, s->normals,
+                    s->normalDu, s->normalDv, casts || tint != 0xFFFFFFFF);
 }
 
 void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) const {
@@ -601,8 +613,5 @@ void FlatView::name(const Vec3& feet, const std::string& text, uint32_t color) c
 
 void FlatView::outline(float minX, float minY, float maxX, float maxY, uint32_t color, float thickness) const {
     const float left = screenX(minX), right = screenX(maxX), top = screenY(maxY), bottom = screenY(minY);
-    const int lit = overlay_.lit(); // (a frame is not part of the map: never lit)
-    overlay_.setLit(0);
-    overlay_.outline(left, top, right - left, bottom - top, thickness, color);
-    overlay_.setLit(lit);
+    overlay_.outline(left, top, right - left, bottom - top, thickness, color); // (interface: over the map, never lit)
 }

@@ -1,0 +1,127 @@
+#pragma once
+
+// The picture of a map in 2D for one frame (game/FlatView fills it, renderer/passes/FlatRenderer draws it): its quads
+// in their order, the light of the hour, its lamps and what holds light back. It lies in an Overlay between the quads
+// of the interface (Overlay::beginFlat) but is no interface: pictures of pixels, lit per picture pixel.
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+// One rectangle of the picture. Colors are sRGB as 0xRRGGBBAA
+struct FlatQuad {
+    float    x, y, w, h;     // screen pixels (top left = 0, 0)
+    float    u0, v0, u1, v1; // a picture: its section of the sprite atlas (0..1; u0 > u1: drawn mirrored)
+    uint32_t color;          // multiplies the picture; the colour of a rectangle
+    float    angle = 0;      // turned about its center, radians, clockwise on the screen
+    float    kind = 0;       // FlatLayer::Kind
+    float    flags = 0;      // FlatLayer::Flag, added up
+    // A picture: where its normal map lies in the atlas (shift of u, v). A haze: the point of the plane at its top
+    // left corner (m), screen pixels per m, time (s) - the shader works out where on the map each of its pixels lies
+    float    fx[4] = {0, 0, 0, 0};
+};
+static_assert(sizeof(FlatQuad) == 64, "FlatQuad is uploaded as it is (FlatRenderer, flat.vert)");
+
+// The light of the hour. Colours are linear light (1 = as the picture is painted), directions in the plane (x right,
+// y up, z towards the viewer)
+struct FlatLighting {
+    float originX = 0, originY = 0;    // screen pixels of the point 0, 0 of the plane
+    float pixelsPerMeter = 32;         // of the screen
+    float ambient[3] = {0.4f, 0.45f, 0.55f};
+    float sun[3] = {0.6f, 0.58f, 0.52f};
+    float sunDirection[3] = {0, 0.7f, 0.7f}; // towards the sun, unit length
+    float depthTop = 2.5f, depthBottom = -7.0f; // m: from here down the light of the sky fades out, gone at the bottom
+};
+
+// A lamp (a torch, a lantern): screen position and radius in pixels, colour in linear light
+struct FlatLight {
+    float x, y, radius, strength;
+    float color[3];
+};
+
+struct FlatLayer {
+    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3 };
+    // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
+    // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
+    enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8 };
+    static constexpr int kMaxLights = 16;
+
+    size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
+    float  viewX = 0, viewY = 0, viewW = 0, viewH = 0; // the rectangle of the screen it is clipped to (pixels)
+    FlatLighting           light;
+    std::vector<FlatLight> lights; // at most kMaxLights
+    // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
+    // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands
+    // still and is solid in the play plane; shade: what stands behind it and shades the sun only (trees)
+    int col0 = 0, row0 = 0, cols = 0, rows = 0;
+    std::vector<uint32_t>  solid, shade;
+    std::vector<FlatQuad>  quads;
+    bool lit = true; // what is drawn from now on is lit
+
+    void reset() {
+        lights.clear();
+        quads.clear();
+        col0 = row0 = cols = rows = 0;
+        lit = true;
+    }
+    // The mask anew, empty: cols x rows picture pixels from col0, row0
+    void maskArea(int firstCol, int firstRow, int columns, int rowCount) {
+        col0 = firstCol;
+        row0 = firstRow;
+        cols = std::max(columns, 0);
+        rows = std::max(rowCount, 0);
+        solid.assign(((size_t)cols * (size_t)rows + 31) / 32, 0u);
+        shade.assign(solid.size(), 0u);
+    }
+    void mask(int col, int row, bool behind) {
+        const int c = col - col0, r = row - row0;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
+        (behind ? shade : solid)[i / 32] |= 1u << (i % 32);
+    }
+    bool solidAt(int col, int row) const {
+        const int c = col - col0, r = row - row0;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
+        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
+        return (solid[i / 32] >> (i % 32) & 1u) != 0;
+    }
+
+    void rect(float x, float y, float w, float h, uint32_t rgba) {
+        quads.push_back({x, y, w, h, 0, 0, 0, 0, rgba, 0, (float)Rect, lit ? (float)Lit : 0.0f});
+    }
+    // A picture of the sprite atlas, every pixel of it a sharp square. normals: its normal map lies in the atlas
+    // shifted by normalDu, normalDv; shaded: see Flag
+    void picture(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint, float angle,
+                 bool normals, float normalDu, float normalDv, bool shaded) {
+        const int flags = (lit ? Lit : 0) | (u0 > u1 ? Mirrored : 0) | (normals ? Normals : 0) | (shaded ? Shaded : 0);
+        quads.push_back({x, y, w, h, u0, v0, u1, v1, tint, angle, (float)Picture, (float)flags, {normalDu, normalDv, 0, 0}});
+    }
+    // The haze of the depth (flat.frag: drifting mist in picture pixels that grows thick and dark the deeper it lies)
+    // over x, y, w, h; planeX, planeY: the point of the plane (m) at x, y; pixelsPerMeter: of the screen; time: s (it
+    // drifts with it); front: false = the mist behind the level (only the void of a pit shows it), true = in front of
+    // everything of the map (darkness and a thinner mist over walls and figures)
+    void haze(float x, float y, float w, float h, float planeX, float planeY, float pixelsPerMeter, float time, bool front) {
+        quads.push_back({x, y, w, h, 0, 0, 0, 0, 0xFFFFFFFF, 0, (float)(front ? HazeFront : HazeBehind),
+                         lit ? (float)Lit : 0.0f, {planeX, planeY, pixelsPerMeter, time}});
+    }
+    void addLight(float x, float y, float radius, const float color[3], float strength) {
+        if ((int)lights.size() >= kMaxLights || radius <= 0) return;
+        lights.push_back({x, y, radius, strength, {color[0], color[1], color[2]}});
+    }
+    // Moved by dx, dy pixels of the screen (Overlay::append: the game shown inside the editor)
+    void move(float dx, float dy) {
+        viewX += dx;
+        viewY += dy;
+        light.originX += dx;
+        light.originY += dy;
+        for (FlatLight& l : lights) {
+            l.x += dx;
+            l.y += dy;
+        }
+        for (FlatQuad& q : quads) {
+            q.x += dx;
+            q.y += dy;
+        }
+    }
+};

@@ -10,7 +10,8 @@
 
 class Overlay;
 class ScreenSprites;
-struct OverlayLighting;
+struct FlatLayer;
+struct FlatLighting;
 class Scene;
 struct SceneEntity;
 class Terrain;
@@ -18,7 +19,7 @@ struct MonsterDef;
 
 // The picture of a map in 2D (scene/Scene.h Scene::flat): a level drawn flat from the side, of pixel pictures instead of
 // a world in 3D - the renderer draws no world for it (FrameData::screenOnly), all of it goes into the overlay before the
-// HUD, every pixel of a picture a sharp square (Overlay::pixelSprite). The game draws the match with it (players,
+// HUD, every pixel of a picture a sharp square (FlatLayer::picture, drawn by the FlatRenderer). The game draws the match with it (players,
 // enemies, crates where the server has them), the editor the scene it edits.
 //
 // Scale: a picture has kPixelsPerMeter pixels per m (a block of 2 m is 16 x 16); FlatCamera::pixels says how many pixels
@@ -57,30 +58,13 @@ enum class FlatCast : uint8_t {
     Tall,  // a decoration behind the play plane, taller than 2 m (a tree, a pillar): it shades the sun, nothing else
     Low,   // a lower decoration (a bush, grass): it holds no light back and lies in the shade of the tall ones
 };
-
-// What holds light back on a map in 2D in one frame (Overlay::shadowMask): a bit per picture pixel of the map, around
-// the view. FlatView fills it while it draws. bits: what stands still and is solid (blocks, fixed crates) - not what
-// moves (figures, enemies, loose crates: all of it lies in one plane, a shadow thrown sideways from a figure onto the
-// ground beside it is no shadow anybody knows, and it jumps about with every step; they get a shadow on the ground
-// below them instead, FlatView::groundShadow). shade: tall decorations behind the play plane (trees) - they shade the
-// sun on the ground and on low decorations, softer than a block does, and leave lamps alone (a torch carried past a
-// trunk would swing a wedge of shadow about). Kept by the caller so its memory is reused
-struct FlatShadows {
-    int col0 = 0, row0 = 0, cols = 0, rows = 0; // picture pixels from the plane's origin, x right, y down
-    std::vector<uint32_t> bits, shade;
-    void set(int col, int row, bool behind = false) {
-        const int c = col - col0, r = row - row0;
-        if (c < 0 || r < 0 || c >= cols || r >= rows) return;
-        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
-        (behind ? shade : bits)[i / 32] |= 1u << (i % 32);
-    }
-    bool get(int col, int row) const {
-        const int c = col - col0, r = row - row0;
-        if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
-        const size_t i = (size_t)r * (size_t)cols + (size_t)c;
-        return (bits[i / 32] >> (i % 32) & 1u) != 0;
-    }
-};
+// What holds light back is kept as a bit per picture pixel of the map, around the view (FlatLayer::solid and ::shade;
+// FlatView fills them while it draws). solid: what stands still and is solid (blocks, fixed crates) - not what moves
+// (figures, enemies, loose crates: all of it lies in one plane, a shadow thrown sideways from a figure onto the ground
+// beside it is no shadow anybody knows, and it jumps about with every step; they get a shadow on the ground below
+// them instead, FlatView::groundShadow). shade: tall decorations behind the play plane (trees) - they shade the sun on
+// the ground and on low decorations, softer than a block does, and leave lamps alone (a torch carried past a trunk
+// would swing a wedge of shadow about)
 
 // The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
 std::vector<std::pair<std::string, ImageFile>> flatLooks();
@@ -97,8 +81,20 @@ public:
     // `walked` m), standing
     static Pose pose(bool onGround, float speedX, float speedY, float walked);
 
-    // A picture into the rectangle x, y, w, h of the screen (pixels)
+    // A picture into the rectangle x, y, w, h of the screen (pixels). Nothing is drawn before begin: such a view only
+    // converts between the screen and the plane
     FlatView(Overlay& overlay, const ScreenSprites& sprites, const FlatCamera& camera, float x, float y, float w, float h);
+
+    // Drawing: begin opens the picture of the map in the overlay (Overlay::beginFlat - it lies over all the overlay
+    // holds so far and under what follows; clipped to the view) with the light of the hour (0..24); then the sky, the
+    // level, what moves, the haze; finish closes it. Names and frames (name, outline) are interface: they go into
+    // the overlay itself and so lie over the whole picture
+    void begin(float hours) const;
+    // After everything of the map: its lamps (the nearest to the middle of the view first, after the torches of
+    // figures - a layer takes FlatLayer::kMaxLights)
+    void finish() const;
+    // A rectangle of the screen in the picture, not lit (the editor's grid, under the level)
+    void plain(float x, float y, float w, float h, uint32_t rgba) const;
 
     // The sky by the time of day (hours 0..24) with clouds and two rows of hills behind the level (they move slower:
     // depth) - or, where backdrops name images of the atlas (far to near), those images repeated to the sides
@@ -110,24 +106,18 @@ public:
     // without blocks. The camera of the game stays inside it, so the world never ends in empty space at the sides
     static bool levelBounds(const Scene& scene, const Terrain& terrain, float& minX, float& maxX);
     // time: s (the mist of the depth drifts with it; the game's clock, so test runs with screenshots stay the same).
-    // Objects that give light (SceneEntity::glow; a torch of the scene) are kept for finishLight
+    // Objects that give light (SceneEntity::glow; a torch of the scene) are kept for finish
     void level(const Scene& scene, const Terrain& terrain, float time) const;
-    // Shadows: from now on what is drawn and solid is put into shadows (and so are those just outside the view whose
-    // shadow may fall into it); finishLight hands it to the light block
-    void beginShadows(FlatShadows& shadows) const;
-    // After everything lit of the map: the lights of its objects (as many as the block still takes, the nearest to
-    // the middle of the view first - the torches of figures were added before) and the shadow mask into the block
-    void finishLight(int block) const;
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
     // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
     void depthHaze(float time) const;
-    // The light of the hour (0..24) on this view, for Overlay::lighting: the sun rises at 6 on the left and sets at 18
+    // The light of the hour (0..24) on this view: the sun rises at 6 on the left and sets at 18
     // on the right (golden low, white high), the moon the other way at night (weak, blue), an ambient light from deep
     // blue at night to bright by day, violet at dusk; the light of the sky fades out below the ground (the depth)
-    OverlayLighting lighting(float hours) const;
+    FlatLighting lighting(float hours) const;
     // A torch held by a figure (CharacterStyle::light): its picture at the hand - its flame glows, so it is not lit -
-    // and a flickering warm light of radius m into the light block (Overlay::lighting); time: s
-    void torch(int block, const Vec3& feet, float facing, float radius, float time) const;
+    // and a flickering warm light of radius m; time: s
+    void torch(const Vec3& feet, float facing, float radius, float time) const;
     // Whether the atlas has an image of this name (a picture to draw instead of a built-in look)
     bool has(const std::string& picture) const;
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
@@ -153,7 +143,7 @@ public:
                bool casts = true) const;
     // The shadow of something that moves on the ground below it (within 3 m): two rows of pixels, narrower and paler
     // the higher it is above the ground - it says where a figure in the air will land. width: of the thing (m). Only
-    // between beginShadows and finishLight (it looks the ground up in what was drawn solid: call it after level)
+    // after level (it looks the ground up in what was drawn solid)
     void groundShadow(const Vec3& feet, float width) const;
     // A name over a figure (other players)
     void name(const Vec3& feet, const std::string& text, uint32_t rgba) const;
@@ -167,19 +157,21 @@ public:
     float planeY(float sy) const;
 
 private:
-    // (the haze of the depth, Overlay::haze: front 0 behind the level, 1 in front of it)
-    void haze(float time, int front) const;
+    // (the haze of the depth, FlatLayer::haze: behind the level or in front of it)
+    void haze(float time, bool front) const;
+    // (a rectangle of the picture, lit as the layer says now)
+    void rect(float x, float y, float w, float h, uint32_t rgba) const;
     // (sky: an image of the scene behind the level; depth = share of the camera's motion it follows, tint its colour)
     void backdrop(const std::string& name, float depth, uint32_t tint) const;
     // (sky: what the backdrops and hills are multiplied with at this hour - darker and bluer at night, 0xRRGGBB)
     uint32_t daylight(float hours) const;
     // (level: the light an object gives - SceneEntity::glow - from three quarters of its height m above its feet)
     void glow(const SceneEntity& e, const Vec3& feet, float height) const;
-    // (a light of the map for finishLight: at a point of the plane, reach m, colour 0xRRGGBB times strength)
+    // (a light of the map for finish: at a point of the plane, reach m, colour 0xRRGGBB times strength)
     void addMapLight(const Vec3& at, float reach, uint32_t rgb, float strength) const;
     // (picture, crate: puts the solid pixels of a picture drawn at left, top, w x h into the shadow mask - frame
     // frameWidth pixels wide from u0 of the atlas, mirrored, turned by angle about its middle)
-    // (behind: into the mask of what only shades the sun - FlatShadows::shade)
+    // (behind: into the mask of what only shades the sun - FlatLayer::shade)
     void castShadow(const ScreenSprites& sprites, float u0, float v0, int frameWidth, int height, float left, float top,
                     float w, float h, bool mirror, float angle, bool behind = false) const;
     // (backdrop: the colour below a layer - the average of the bottom row of its picture, pixels wide from u0 at the
@@ -197,11 +189,11 @@ private:
     FlatCamera           camera_;
     float                x_, y_, w_, h_;
     float                originX_, originY_; // screen position of the point 0, 0 of the plane (whole pixels)
-    // A light of an object of the map (level), added by finishLight: screen position, radius (pixels), colour
+    // A light of an object of the map (level), added by finish: screen position, radius (pixels), colour
     struct MapLight {
         float x, y, radius;
         float color[3];
     };
     mutable std::vector<MapLight> mapLights_;
-    mutable FlatShadows*          shadows_ = nullptr;
+    mutable FlatLayer*            layer_ = nullptr; // the picture being drawn (between begin and finish)
 };

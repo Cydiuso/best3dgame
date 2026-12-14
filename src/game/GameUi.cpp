@@ -1795,12 +1795,11 @@ void Game::drawFlatMap(float dt) {
     }
     const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
     const float time = (float)time_;
+    // The picture of the map lies under the HUD (renderer/passes/FlatRenderer draws it): everything of the level is
+    // lit by the light of the hour and the torches of the figures; the names and the collision frames over it are
+    // interface and not lit
+    view.begin(clock_.hours());
     view.sky(clock_.hours(), scene_->backdrops); // (not lit: the sky and backdrops take the colour of the hour)
-    // Everything of the level is lit by the light of the hour and the torches of the figures (hud.frag); the names and
-    // the collision frames over it are not
-    const int light = overlay_.lighting(view.lighting(clock_.hours()));
-    overlay_.setLit(light);
-    view.beginShadows(flatShadows_); // (the level, crates, enemies and figures cast shadows in that light)
     view.level(*scene_, world_->terrain(), time);
     for (size_t i = 0; i < scenePickups_.size(); ++i) // (what currently lies there: the server keeps track)
         if (!sceneMatch_ || !(match_.state().pickupsTaken >> i & 1u)) {
@@ -1826,17 +1825,16 @@ void Game::drawFlatMap(float dt) {
         const CharacterStyle& character = playStyles_.character(p.character);
         view.figure(p.feet, figureOf(p.figure, p.race), side, FlatView::pose(std::abs(v.y) < 0.5f, v.x, v.y, p.feet.x),
                     p.flash > 0 ? 0xFF6050FFu : 0xFFFFFFFFu, character.picture);
-        if (character.light > 0) view.torch(light, p.feet, side, character.light, time);
+        if (character.light > 0) view.torch(p.feet, side, character.light, time);
     }
     if (!ownDead()) {
         view.figure(ownFeet, figureOf(own.figure, player_.race()), facing,
                     FlatView::pose(own.onGround, own.velForward * facing, own.velY, own.feet.x),
                     FlatView::hurtTint((float)(time_ - hurtAt_)), ownCharacter().picture);
-        if (ownCharacter().light > 0) view.torch(light, ownFeet, facing, ownCharacter().light, time);
+        if (ownCharacter().light > 0) view.torch(ownFeet, facing, ownCharacter().light, time);
     }
     view.depthHaze(time); // (over all of the map: a figure in a pit sinks into it; the collision frames stay clear)
-    view.finishLight(light); // (the lanterns of the map after the torches of the figures, and the shadows)
-    overlay_.setLit(0);
+    view.finish(); // (the lanterns of the map after the torches of the figures)
     for (const RemotePlayers::Shown& p : remotes_.shown()) // (names over all, not lit)
         if (!p.vehicle && p.health > 0) view.name(p.feet, p.name, p.color << 8 | 0xFFu);
     if (showCollision_) drawFlatCollision(view);

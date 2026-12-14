@@ -1,39 +1,25 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "renderer/overlay/FlatLayer.h"
 #include "renderer/overlay/Font.h"
 
 // 2D UI over the 3D scene: rectangles and text in screen pixels (top left = 0, 0).
 // The game fills it per frame, the HudRenderer draws it in order.
 // Colors are sRGB as 0xRRGGBBAA. Every rectangle reads from the font atlas (see Font.h): characters their coverage,
 // plain rectangles a white block.
+// The picture of a map in 2D is no interface but lies in the same order: Overlay::beginFlat opens a FlatLayer that is
+// drawn (by the FlatRenderer) before every quad that follows.
 struct OverlayQuad {
     float    x, y, w, h;
     float    u0, v0, u1, v1; // section in the font atlas (0..1)
     uint32_t color;
     float    angle = 0;      // turned about its center, radians, clockwise on the screen (an image of a screen rune)
-    // Only a haze (Overlay::haze): the point of the plane of a map in 2D at its top left corner (m), screen pixels per
-    // m, time (s) - the shader works out where on the map each of its pixels lies, so the haze sticks to the map
-    float    fx[4] = {0, 0, 0, 0};
-    // Lit by the light block that starts at quad light - 1 of the same overlay (Overlay::lighting; 0 = not lit: the
-    // HUD, menus, text); flags 1: mirrored (a picture drawn mirrored: its normals turn with it)
-    float    light = 0;
-    float    flags = 0;
-};
-
-// The light of a map in 2D (game/FlatView): what Overlay::lighting puts into the overlay for hud.frag. Colours are
-// linear light (1 = as the picture is painted), directions in the plane (x right, y up, z towards the viewer)
-struct OverlayLighting {
-    float originX = 0, originY = 0;    // screen pixels of the point 0, 0 of the plane
-    float pixelsPerMeter = 32;         // of the screen
-    float ambient[3] = {0.4f, 0.45f, 0.55f};
-    float sun[3] = {0.6f, 0.58f, 0.52f};
-    float sunDirection[3] = {0, 0.7f, 0.7f}; // towards the sun, unit length
-    float depthTop = 2.5f, depthBottom = -7.0f; // m: from here down the light of the sky fades out, gone at the bottom
 };
 
 class Overlay {
@@ -43,7 +29,7 @@ public:
     // At the start of every frame: clears the list (and the font atlas if it has run full)
     void clear() {
         quads_.clear();
-        lit_ = mirrored_ = 0;
+        flatCount_ = 0;
         uiFont().resetIfFull();
     }
 
@@ -60,23 +46,7 @@ public:
                 float angle = 0) {
         push({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
     }
-    // As sprite(), but without filtering: every pixel of the picture stays a sharp square (pixel art, a map in 2D).
-    // normals: its normal map lies in the sprite atlas shifted by normalDu, normalDv (lit quads use it; u0 > u1
-    // mirrors the normals with the picture); shaded: it lies in the shade of what the second plane of the shadow mask
-    // holds (the ground and low things under trees; fx[3]: 1 mirrored, + 2 shaded)
-    void pixelSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
-                     float angle = 0, bool normals = false, float normalDu = 0, float normalDv = 0, bool shaded = false) {
-        push({x, y, w, h, u0 + 6.0f, v0, u1 + 6.0f, v1, tint, angle,
-              {normalDu, normalDv, normals ? 1.0f : 0.0f, (u0 > u1 ? 1.0f : 0.0f) + (shaded ? 2.0f : 0.0f)}}); // u from 6
-    }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
-    // The haze of the depth of a map in 2D (hud.frag: drifting mist in picture pixels that grows thick and dark the
-    // deeper it lies) over x, y, w, h; planeX, planeY: the point of the plane (m) at x, y; pixelsPerMeter: of the
-    // screen; time: s (it drifts with it); front: 0 = the mist behind the level (only the void of a pit shows it),
-    // 1 = in front of everything of the map (darkness and a thinner mist over walls and figures)
-    void haze(float x, float y, float w, float h, float planeX, float planeY, float pixelsPerMeter, float time, int front) {
-        push({x, y, w, h, 8.0f, (float)front, 8.0f, (float)front, 0xFFFFFFFF, 0, {planeX, planeY, pixelsPerMeter, time}});
-    }
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.
     // Returns the width in pixels.
@@ -92,39 +62,37 @@ public:
     static void  setTextScale(float factor) { textScale_ = factor; }
     static float textScale() { return textScale_; }
 
-    // The light of a map in 2D: puts a light block into the overlay and returns its number for OverlayQuad::light;
-    // setLit(that number) lights every quad drawn from then on, until setLit(0). Up to kMaxLights point lights may be
-    // added to the block (a torch, a lantern): screen position (pixels), radius (pixels), colour (linear) and strength.
-    // The block is data only (quads of no area: nothing is drawn of it)
-    static constexpr int kMaxLights = 16;
-    int  lighting(const OverlayLighting& light);
-    void addLight(int block, float x, float y, float radius, const float color[3], float strength);
-    // What casts a shadow in the light of a block: one bit per picture pixel of the map (1 = solid), cols x rows of
-    // them row by row (bit i of word i / 32), the first at column col0, row row0 of the picture pixels counted from
-    // the plane's origin of the block (x right, y down - as hud.frag counts them). Without it nothing casts shadows.
-    // Data quads again (kMaskBitsPerQuad bits each: in 13 of their numbers 16 bits each)
-    static constexpr int kMaskBitsPerQuad = 13 * 16;
-    // shade: a second plane of the same size, written behind the first - what shades the sun only (trees)
-    void shadowMask(int block, int col0, int row0, int cols, int rows, const std::vector<uint32_t>& bits,
-                    const std::vector<uint32_t>& shade);
-    int  lit() const { return (int)lit_; } // (the block that lights what is drawn now)
-    void setLit(int block, bool mirrored = false) {
-        lit_ = (float)block;
-        mirrored_ = mirrored ? 1.0f : 0.0f;
+    // The picture of a map in 2D clipped to x, y, w, h of the screen, drawn here: over every quad so far, under all
+    // that follow. The caller fills what is returned (game/FlatView) - valid until the next beginFlat or append
+    FlatLayer& beginFlat(float x, float y, float w, float h) {
+        if (flatCount_ == flats_.size()) flats_.emplace_back(); // (kept over the frames: their lists keep their memory)
+        FlatLayer& layer = flats_[flatCount_++];
+        layer.reset();
+        layer.at = quads_.size();
+        layer.viewX = x;
+        layer.viewY = y;
+        layer.viewW = w;
+        layer.viewH = h;
+        return layer;
     }
+    std::span<const FlatLayer> flats() const { return {flats_.data(), flatCount_}; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }
     // Everything another overlay holds, moved by dx, dy pixels (the editor puts the HUD of the game it shows into its
     // section; whole pixels keep the text sharp)
     void append(const Overlay& other, float dx, float dy) {
-        const float base = (float)quads_.size(); // (the light blocks of the other overlay move up by as many quads)
+        const size_t base = quads_.size();
         for (OverlayQuad q : other.quads_) {
-            if (q.u0 < 12.5f) { // (the bits of a shadow mask stay as they are)
-                q.x += dx;
-                q.y += dy;
-            }
-            if (q.light > 0) q.light += base;
+            q.x += dx;
+            q.y += dy;
             quads_.push_back(q);
+        }
+        for (const FlatLayer& from : other.flats()) {
+            if (flatCount_ == flats_.size()) flats_.emplace_back();
+            FlatLayer& layer = flats_[flatCount_++];
+            layer = from;
+            layer.at += base;
+            layer.move(dx, dy);
         }
     }
 
@@ -133,16 +101,13 @@ public:
     void setShadows(bool on) { shadows_ = on; }
 
 private:
-    void push(const OverlayQuad& q) { // (every quad gets the light that is on)
-        quads_.push_back(q);
-        quads_.back().light = lit_;
-        quads_.back().flags = mirrored_;
-    }
+    void push(const OverlayQuad& q) { quads_.push_back(q); }
 
     inline static float textScale_ = 1;
     bool shadows_ = true;
-    float lit_ = 0, mirrored_ = 0;
     std::vector<OverlayQuad> quads_;
+    std::vector<FlatLayer>   flats_; // (the first flatCount_ are of this frame)
+    size_t                   flatCount_ = 0;
 };
 
 // Helpers for UTF-8 texts

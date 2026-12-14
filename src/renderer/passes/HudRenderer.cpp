@@ -38,8 +38,6 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, uv)},
     {.location = 2, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = (uint32_t)offsetof(HudRenderer::Instance, color)},
     {.location = 3, .binding = 0, .format = VK_FORMAT_R32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, angle)},
-    {.location = 4, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, fx)},
-    {.location = 5, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, light)},
 };
 
 // Image in GPU memory with a view (for font and image atlas)
@@ -206,37 +204,7 @@ void HudRenderer::init(const VulkanContext& ctx) {
         };
     vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
 
-    // Set 1: the instances as a storage buffer, one set per target and frame slot
-    const VkDescriptorSetLayoutBinding instanceBinding{
-        .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT};
-    const VkDescriptorSetLayoutCreateInfo instanceLayoutInfo{
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .bindingCount = 1,
-        .pBindings = &instanceBinding,
-    };
-    VK_CHECK(vkCreateDescriptorSetLayout(device, &instanceLayoutInfo, nullptr, &instanceLayout_));
-    constexpr uint32_t kSets = kMaxTargets * DynamicBuffer::kMaxSlots;
-    const VkDescriptorPoolSize instancePoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kSets};
-    const VkDescriptorPoolCreateInfo instancePoolInfo{
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = kSets,
-        .poolSizeCount = 1,
-        .pPoolSizes = &instancePoolSize,
-    };
-    VK_CHECK(vkCreateDescriptorPool(device, &instancePoolInfo, nullptr, &instancePool_));
-    VkDescriptorSetLayout layouts[kSets];
-    std::fill(std::begin(layouts), std::end(layouts), instanceLayout_);
-    const VkDescriptorSetAllocateInfo instanceAlloc{
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .descriptorPool = instancePool_,
-        .descriptorSetCount = kSets,
-        .pSetLayouts = layouts,
-    };
-    VK_CHECK(vkAllocateDescriptorSets(device, &instanceAlloc, &instanceSets_[0][0]));
-
-    const VkDescriptorSetLayout setLayouts[] = {setLayout_, instanceLayout_};
-    layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayouts);
+    layout_ = createPipelineLayout(device, sizeof(PushConstants), setLayout_);
     uploadFont(ctx); // white block for rectangles, so the atlas is never read undefined
 }
 
@@ -382,8 +350,6 @@ void HudRenderer::destroy(VkDevice device) {
     vkDestroyPipelineLayout(device, layout_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
     vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
-    vkDestroyDescriptorPool(device, instancePool_, nullptr);
-    vkDestroyDescriptorSetLayout(device, instanceLayout_, nullptr);
     vkDestroySampler(device, sampler_, nullptr);
     vkDestroyImageView(device, imagesView_, nullptr);
     vkDestroyImage(device, images_, nullptr);
@@ -414,41 +380,29 @@ void HudRenderer::destroyPipelines(VkDevice device) {
     pipeline_ = VK_NULL_HANDLE;
 }
 
-void HudRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, VkExtent2D screen,
-                         const Overlay& overlay, int target) {
+void HudRenderer::upload(const VulkanContext& ctx, int frameSlot, const Overlay& overlay, int target) {
     instances_.clear();
     for (const OverlayQuad& q : overlay.quads()) {
         // 0xRRGGBBAA -> bytes R, G, B, A in memory
         const uint32_t color = ((q.color >> 24) & 0xFF) | ((q.color >> 8) & 0xFF00) | ((q.color << 8) & 0xFF0000) |
                                ((q.color & 0xFF) << 24);
-        instances_.push_back({.rect = {q.x, q.y, q.w, q.h}, .uv = {q.u0, q.v0, q.u1, q.v1}, .color = color, .angle = q.angle,
-                              .light = q.light, .flags = q.flags, .fx = {q.fx[0], q.fx[1], q.fx[2], q.fx[3]}});
+        instances_.push_back({.rect = {q.x, q.y, q.w, q.h}, .uv = {q.u0, q.v0, q.u1, q.v1}, .color = color, .angle = q.angle});
     }
-    if (instances_.empty()) return;
-
     const int t = std::clamp(target, 0, kMaxTargets - 1);
-    VkBuffer buffer = buffers_[t].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
-    // (the slot's last frame is done - the renderer waited for its fence - so its set may be written again)
-    const VkDescriptorSet instanceSet = instanceSets_[t][frameSlot];
-    const VkDescriptorBufferInfo bufferInfo{.buffer = buffer, .offset = 0, .range = VK_WHOLE_SIZE};
-    const VkWriteDescriptorSet write{
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = instanceSet,
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-        .pBufferInfo = &bufferInfo,
-    };
-    vkUpdateDescriptorSets(ctx.device(), 1, &write, 0, nullptr);
+    uploaded_[t] = buffers_[t].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));
+}
+
+void HudRenderer::draw(VkCommandBuffer cmd, VkExtent2D screen, int target, size_t first, size_t count) {
+    const int t = std::clamp(target, 0, kMaxTargets - 1);
+    if (count == 0 || uploaded_[t] == VK_NULL_HANDLE) return;
     const PushConstants pc{
         .screen = {(float)screen.width, (float)screen.height},
         .srgbTarget = srgbTarget_ ? 1.0f : 0.0f,
     };
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    const VkDescriptorSet sets[] = {set_, instanceSet};
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 2, sets, 0, nullptr);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
     const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset);
-    vkCmdDraw(cmd, 6, (uint32_t)instances_.size(), 0, 0);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &uploaded_[t], &offset);
+    vkCmdDraw(cmd, 6, (uint32_t)count, 0, (uint32_t)first);
 }

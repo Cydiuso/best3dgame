@@ -18,6 +18,7 @@
 #include "renderer/passes/TerrainRenderer.h"
 #include "renderer/passes/CloudRenderer.h"
 #include "renderer/passes/LightShaftRenderer.h"
+#include "renderer/passes/FlatRenderer.h"
 #include "renderer/passes/HudRenderer.h"
 #include "renderer/passes/AmbientOcclusion.h"
 #include "renderer/passes/PostProcess.h"
@@ -388,6 +389,11 @@ private:
         int            index = 0;
     };
     void recordOverlayWindows(VkCommandBuffer cmd); // at the end of the frame's commands
+    // An overlay into the pass that is open: the interface (HudRenderer) and, where they lie between its quads, the
+    // maps in 2D (FlatRenderer). target: 0 = the main window, 1.. = a further window. prepareOverlay before that
+    // pass begins (it uploads; nothing may be uploaded or drawn elsewhere inside a pass)
+    void prepareOverlay(const Overlay& overlay, int target);
+    void recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target);
     std::array<std::unique_ptr<OverlayWindow>, kMaxOverlayWindows> overlayWindows_;
     std::vector<OverlayShown> overlaysShown_;
     VkExtent2D       screenshotExtent_{}; // size of the image being captured
@@ -480,6 +486,7 @@ private:
     size_t           emptyModelSlots_ = 0; // places of models asked for before that (uploadModels)
     LightShaftRenderer lightShafts_;
     HudRenderer      hud_;
+    FlatRenderer     flat_; // the picture of a map in 2D, between the quads of the interface
     AmbientOcclusion ao_;
     PostProcess      post_;
     OutlineRenderer  outline_;
