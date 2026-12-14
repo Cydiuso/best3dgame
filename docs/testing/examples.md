@@ -66,9 +66,10 @@ to its right), `time 23` at x 30 (the lanterns of the ruins, `glow` lines of the
 the editor's step `glow ID REACH [RRGGBB]` gives an object light.
 The second level "Pixelsprung Höhlen" (the map of the project; `python tools/jump_level.py pixelsprung_hoehlen`; the
 first level stays as the scene "Pixelsprung") has no blocks but a ground of pixels (scene line `ground`, world/PixelGround):
-meadow, soil and rock, a hill with a passage under it, a large cave with lanterns, three chasms down to the depth. Digging:
-`--attack --hold d` digs into the slope ahead, `--attack --hold s` (crouching) a shaft down - the screenshot shows the
-dark wall behind the hole. Online: `B3DAI 1 carve X Y [RADIUS]` answers `"pixels":N` (0 in air, an error on a map
+meadow, soil and rock, a hill with a passage under it, a large cave with lanterns, three chasms down to the depth; the
+bottom 2 m are bedrock that cannot be dug (above the abyss line of 1.5 m). Digging: `--attack --hold d` digs into the
+slope ahead, `--attack --hold s` (crouching) a shaft down - with `--screenshot` and `--frames 1500` the figure ends standing
+at a height of 2.2 on the bedrock and is never defeated; the screenshot shows the dark wall behind the hole. Online: `B3DAI 1 carve X Y [RADIUS]` answers `"pixels":N` (0 in air, an error on a map
 without ground); a client that connects later sees the holes; `save` writes ground.txt into the world folder, after a
 restart the server log says "..., 2 chunks dug into" and the holes are back. Prediction corrections stay 0.
 Stills of a motion (the states of a figure as the game shows them): `--world W --match --project Pixelsprung

@@ -134,6 +134,7 @@ int PixelGround::carve(float x, float y, float radius, std::vector<int>* changed
             if (!solid(c, r)) continue;
             const float px = left + ((float)c + 0.5f) * kPixel - x, py = top() - ((float)r + 0.5f) * kPixel - y;
             if (px * px + py * py > radius * radius) continue;
+            if (const int m = material(c, r); m <= (int)materials.size() && materials[(size_t)m - 1].hard) continue;
             carvedRow(c, r) |= uint64_t{1} << (c % kChunk);
             ++gone;
         }
@@ -203,6 +204,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 //   ground LEFT BOTTOM WIDTH HEIGHT   (m of its bottom left corner, pixels; 8 pixels per m)
 //   material FILE                     (material 1, 2, ...: a picture of the project that fills it)
 //   materialtop FILE                  (of the material before: a picture that grows out of its surface)
+//   materialhard                      (the material before cannot be dug)
 //   groundrow COUNT MATERIAL ...      (one per row from the top: runs of pixels of one material, 0 = air;
 //                                      a row may end early - the rest is air)
 // ---------------------------------------------------------------------------
@@ -212,6 +214,7 @@ void PixelGround::write(std::ostream& out) const {
     for (const Material& m : materials) {
         out << "material " << m.fill << "\n";
         if (!m.top.empty()) out << "materialtop " << m.top << "\n";
+        if (m.hard) out << "materialhard\n";
     }
     for (int r = 0; r < height_; ++r) {
         out << "groundrow";
@@ -243,6 +246,10 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         std::string file;
         std::getline(rest >> std::ws, file);
         if ((int)materials.size() < kMaxMaterials) materials.push_back({file, {}}); // (no picture: a plain colour)
+        return true;
+    }
+    if (key == "materialhard") { // (the material before it cannot be dug)
+        if (!materials.empty()) materials.back().hard = true;
         return true;
     }
     if (key == "materialtop") { // (of the material before it)

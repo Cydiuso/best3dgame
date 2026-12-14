@@ -310,7 +310,7 @@ class Ground:
         self.left, self.bottom = left, bottom
         self.w, self.h = int(width_m * PX), int(height_m * PX)
         self.cells = [bytearray(self.w) for _ in range(self.h)]
-        self.materials = []  # (fill picture, top picture or None)
+        self.materials = []  # (fill picture, top picture or None, hard: cannot be dug)
 
     def col(self, x):
         return int((x - self.left) * PX)
@@ -356,10 +356,12 @@ class Ground:
 
     def lines(self):
         out = [f"ground {self.left:g} {self.bottom:g} {self.w} {self.h}"]
-        for fill, top in self.materials:
+        for fill, top, hard in self.materials:
             out.append(f"material {fill}")
             if top:
                 out.append(f"materialtop {top}")
+            if hard:
+                out.append("materialhard")
         for row in self.cells:
             end = len(row)
             while end > 0 and row[end - 1] == 0:
@@ -401,8 +403,12 @@ def pixelsprung_caves(target):
                (47, 19), (60, 15), (80, 15), (83, 44), (104, 44)]
     chasms = [(-60.5, -57), (13.5, 17), (52.5, 56)]  # (from, to) in m: 3.5 m, a jump goes a good 5 m
     ground = Ground(-104, 0, 208, 48)  # (from y = 0 like the blocks of the first level: below it the abyss)
-    ground.materials = [("rasen.png", "halme.png"), ("erde.png", None), ("fels.png", None)]
-    GRASS, EARTH, STONE = 1, 2, 3
+    # (the bottom 2 m are bedrock that cannot be dug - above the abyss line of 1.5 m: a shaft dug down stops above
+    # the depth, a figure that comes
+    # back at the start does not fall through its own hole again and again)
+    ground.materials = [("rasen.png", "halme.png", False), ("erde.png", None, False), ("fels.png", None, False),
+                        ("grundfels.png", None, True)]
+    GRASS, EARTH, STONE, BEDROCK = 1, 2, 3, 4
     for c in range(ground.w):
         x = ground.x_of(c)
         if any(a <= x < b for a, b in chasms):
@@ -411,7 +417,7 @@ def pixelsprung_caves(target):
         earth = 3.0 + 1.2 * math.sin(x * 0.31) + 0.6 * math.sin(x * 0.77 + 1)  # (m of earth over the rock)
         for r in range(max(0, ground.row(top)), ground.h):
             depth = top - ground.y_of(r)
-            ground.cells[r][c] = EARTH if depth < earth else STONE
+            ground.cells[r][c] = EARTH if depth < earth else STONE if ground.y_of(r) > 2.0 + 0.25 * math.sin(x * 1.3) else BEDROCK
     # Caves: a passage through the hill at x -40 (both its mouths at the foot of the hill), a large cave under the
     # middle with a slanting way down and one up again, small hollows deep in the rock
     ground.tunnel([(-49.5, 16.4), (-44, 17.2), (-40, 17.6), (-35, 17.0), (-31.5, 17.3)], 1.3)

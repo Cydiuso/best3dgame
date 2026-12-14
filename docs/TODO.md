@@ -330,8 +330,10 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
     figure may stand on what is gone - a small correction.
   - Crates of the physics (Jolt, world/PropPhysics) do not collide with the ground: loose objects belong on blocks.
   - What is cut off does not fall: a floating piece stays (Noita hands such pieces to its physics).
-  - All materials are equally hard; no shot or explosion of the side view digs yet (a rune can, with "Dig into the
-    ground").
+  - A material is diggable or hard (`materialhard`: never dug); there is no hardness in between (more blows, a
+    stronger tool). No shot or explosion of the side view digs yet (a rune can, with "Dig into the ground").
+  - A figure that digs a deep shaft cannot climb out (it digs only ahead and down); it stays there until the next
+    match or a rune takes it out.
 
 ## Smaller things left open
 

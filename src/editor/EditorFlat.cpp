@@ -407,6 +407,11 @@ void Editor::flatGroundRows(float x, float& y, float w) {
                                 std::format("ground fill {}", i), "images " + project_.name);
         changed |= pickName(tr("Grows on top"), m.top, images, tr("(nothing)").c_str(), x, y, w,
                             std::format("ground top {}", i), "images " + project_.name);
+        if (ui_->checkbox(tr("Cannot be dug"), m.hard, x, y, w, rowH, m.hard ? tr("hard") : tr("diggable"))) {
+            m.hard = !m.hard;
+            changed = true;
+        }
+        y += rowH + gap;
         if (changed) {
             g.materialsChanged();
             markChanged(false);

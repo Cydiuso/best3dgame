@@ -142,7 +142,8 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
                from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
                PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H`,
-               `material FILE`, `materialtop FILE`, `groundrow COUNT MAT ...`; 8 pixels per m). What is dug away is a
+               `material FILE`, `materialtop FILE`, `materialhard`, `groundrow COUNT MAT ...`; 8 pixels per m; a hard
+               material is never dug: bedrock). What is dug away is a
                bit per pixel in chunks of 64 x 64 pixels with a revision each (PixelGround::carve: a circle;
                uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,

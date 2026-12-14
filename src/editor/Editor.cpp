@@ -1480,8 +1480,16 @@ void Editor::runScript(int frame) {
         auto& materials = scene_->ground.materials;
         if (n == materials.size() + 1 && (int)n <= PixelGround::kMaxMaterials) materials.push_back({});
         if (n >= 1 && n <= materials.size()) {
-            materials[n - 1] = {fill == "-" ? std::string() : fill, top};
+            materials[n - 1] = {fill == "-" ? std::string() : fill, top == "-" ? std::string() : top, materials[n - 1].hard};
             scene_->ground.materialsChanged();
+            markChanged(false);
+        }
+    } else if (cmd == "ground-hard") { // ground-hard N 0|1: material N cannot be dug
+        size_t n = 0;
+        int hard = 1;
+        in >> n >> hard;
+        if (n >= 1 && n <= scene_->ground.materials.size()) {
+            scene_->ground.materials[n - 1].hard = hard != 0;
             markChanged(false);
         }
     } else if (cmd == "ground-paint") { // ground-paint X Y RADIUS MATERIAL (m; 0 = air): one dab of the brush

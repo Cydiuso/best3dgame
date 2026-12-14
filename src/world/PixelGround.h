@@ -30,9 +30,11 @@ public:
     float left = 0, bottom = 0;          // m: where its bottom left corner lies in the play plane (whole pixels)
     // Material i + 1: a picture of the project that fills it (folder "images"; repeated over the plane), and one that
     // grows out of its surface where air is above it (grass, moss, snow: its columns stand on the top pixels; empty =
-    // none). Only the look - what is solid is the material itself
+    // none). Only the look - what is solid is the material itself. A hard one cannot be dug (bedrock under a level: a
+    // shaft dug at the start does not open into the depth below, file line "materialhard")
     struct Material {
         std::string fill, top;
+        bool        hard = false;
     };
     std::vector<Material> materials;
 
@@ -68,7 +70,7 @@ public:
     float ceilingAbove(float x0, float x1, float y, float up) const;
 
     // --- Carving (a match) ---
-    // Removes every solid pixel whose middle lies within radius of x, y (m); the chunks that got a new revision (all
+    // Removes every solid pixel of a material that is not hard whose middle lies within radius of x, y (m); the chunks that got a new revision (all
     // the circle touches, if anything went) are added to changed (once each). Returns how many pixels went
     int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr);
     // The map as it was (a new match); every chunk that had a hole gets a new revision (and is added to changed)

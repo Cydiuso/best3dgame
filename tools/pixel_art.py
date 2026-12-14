@@ -508,6 +508,14 @@ def blades():
     return pic
 
 
+def bedrock():
+    """The bedrock at the bottom of a ground of pixels (a material that cannot be dug): few large dark stones, darker
+    and calmer than the rock above it, so a player sees where digging stops."""
+    pic = Picture(TILE, TILE)
+    stones(pic, GREY[:4], 341, count=3, light=1.6)
+    return pic
+
+
 def turf():
     """The turf of a ground of pixels: soil of greens in soft patches that tiles in x and y (its top edge is lit by
     the ground itself, FlatGroundLook)."""
@@ -979,7 +987,7 @@ def all_pictures():
                        ("wurzeln", roots), ("wurzeln_2", lambda: roots(11, 97)),
                        ("kiste_fest", lambda: crate("fest")), ("kiste_deko", lambda: crate("deko")),
                        # the materials of the ground of pixels of the second level (besides erde and fels)
-                       ("rasen", turf), ("halme", blades)):
+                       ("rasen", turf), ("halme", blades), ("grundfels", bedrock)):
         out[name + ".png"] = draw()
     # Backdrops, far to near (BACKDROPS)
     out["berge.png"] = mountains()
