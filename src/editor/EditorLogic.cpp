@@ -927,8 +927,10 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
         if (watchShown_ && watchLive())
             for (const auto& [name, now] : watch_.variables)
                 if (name == v.name) value = now, watched = true;
-        overlay_->text(x + kPad * S + 14 * S, vy + 1 * S, std::format("{} = {}", v.name, numberText(value)),
-                      watched ? th().ok : th().text, S);
+        // (a player, a place or a vector: its kind, the numbers inside it say nothing)
+        const std::string row = pinNeedsLink(v.type) ? std::format("{}: {}", v.name, tr(pinTypeName(v.type)))
+                                                     : std::format("{} = {}", v.name, numberText(value));
+        overlay_->text(x + kPad * S + 14 * S, vy + 1 * S, row, watched ? th().ok : th().text, S);
         if (hot && in.wasMouseClicked()) {
             variableSelected_ = (int)i;
             logicSelected_ = 0;
@@ -1100,15 +1102,24 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        // Number, truth or text (a text, a color, the name of an image: what a text pin takes)
-        static constexpr PinType kKinds[] = {PinType::Number, PinType::Bool, PinType::Text};
-        const int kindAt = v.type == PinType::Bool ? 1 : v.type == PinType::Text ? 2 : 0;
-        if (const int step = ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, kindAt, 3); step != 0) {
-            v.type = kKinds[std::clamp(kindAt + step, 0, 2)];
+        // Number, truth or text (a text, a color, the name of an image: what a text pin takes); a player, a place or a
+        // vector to hand to a rune that runs this one and back (they start empty and are neither saved nor shown)
+        static constexpr PinType kKinds[] = {PinType::Number, PinType::Bool,  PinType::Text,
+                                             PinType::Player, PinType::Place, PinType::Vector};
+        constexpr int kKindCount = (int)std::size(kKinds);
+        const int kindAt = (int)(std::ranges::find(kKinds, v.type) - std::begin(kKinds)) % kKindCount;
+        if (const int step = ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, kindAt, kKindCount);
+            step != 0) {
+            v.type = kKinds[std::clamp(kindAt + step, 0, kKindCount - 1)];
+            if (pinNeedsLink(v.type)) v.value = 0, v.saved = false, v.show = LogicVariable::Show::None;
+            if (pinSlots(v.type) > 1) v.size = 1;
             projectChanged();
         }
         y += rowH + gap;
-        if (v.type == PinType::Text) {
+        const bool plain = v.type == PinType::Number || v.type == PinType::Bool;
+        if (pinNeedsLink(v.type)) {
+            overlay_->text(x, y + rowH * 0.2f, tr("Starts empty"), th().textDim, S * 0.9f);
+        } else if (v.type == PinType::Text) {
             const std::string before = v.text;
             ui_->textField(tr("Start value"), v.text, 80, x, y, w, rowH, labelW);
             if (v.text != before) projectChanged();
@@ -1127,11 +1138,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         y += rowH + gap;
         // More than one entry: a list (the fields of a board); its nodes are "Entry of a list" and "Set entry of a list"
         float entries = (float)v.size;
-        if (numberField(tr("Entries"), entries, x, y, w, rowH)) {
+        if (pinSlots(v.type) == 1 && numberField(tr("Entries"), entries, x, y, w, rowH)) { // (no list of places)
             v.size = std::clamp((int)std::lround(entries), 1, kMaxListEntries);
             projectChanged();
         }
-        y += rowH + gap;
+        if (pinSlots(v.type) == 1) y += rowH + gap;
         // A pin of this rune for a rune that runs it (node "Run a rune")
         static constexpr const char* kPins[] = {trKey("no"), trKey("Input##pin"), trKey("Output##pin")};
         if (const int step = ui_->choice(tr("Pin of the rune"), tr(kPins[(int)v.pin]), x, y, w, rowH, (int)v.pin, 3); step != 0) {
@@ -1139,16 +1150,19 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         y += rowH + gap;
-        if (ui_->checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
-            v.saved = !v.saved;
-            projectChanged();
+        if (plain) { // (a text, a player, a place: their numbers mean nothing outside the run)
+            if (ui_->checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
+                v.saved = !v.saved;
+                projectChanged();
+            }
+            y += rowH + gap;
+            if (ui_->checkbox(tr("For a screen rune"), v.show == LogicVariable::Show::Screen, x, y, w, rowH)) {
+                v.show = v.show == LogicVariable::Show::Screen ? LogicVariable::Show::None : LogicVariable::Show::Screen;
+                projectChanged();
+            }
+            y += rowH + gap;
         }
-        y += rowH + gap;
-        if (ui_->checkbox(tr("For a screen rune"), v.show == LogicVariable::Show::Screen, x, y, w, rowH)) {
-            v.show = v.show == LogicVariable::Show::Screen ? LogicVariable::Show::None : LogicVariable::Show::Screen;
-            projectChanged();
-        }
-        y += rowH + 2 * gap;
+        y += gap;
         const float third = (w - 2 * gap) / 3;
         const bool list = v.size > 1;
         const char* kNodes[] = {list ? "list.get" : "variable.get", list ? "list.set" : "variable.set",

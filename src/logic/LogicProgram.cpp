@@ -27,6 +27,8 @@ std::pair<const LogicProgram::Variable*, int> LogicProgram::value(std::string_vi
 }
 
 std::string entryName(const LogicProgram::Variable& v, int index) {
+    if (v.type == PinType::Place) return std::format("{}.{}", v.name, index == 0 ? "x" : "z");
+    if (v.type == PinType::Vector) return std::format("{}.{}", v.name, "xyz"[std::clamp(index, 0, 2)]);
     return v.size > 1 ? std::format("{}[{}]", v.name, index + 1) : v.name;
 }
 
@@ -106,16 +108,24 @@ private:
         for (const LogicVariable& v : g_.variables) {
             if (v.name.empty()) errors_.push_back({0, trKey("A variable has no name")});
             if (p_.variable(v.name)) errors_.push_back({0, packText("The variable \"{}\" exists twice", v.name)});
-            const int size = std::clamp(v.size, 1, kMaxListEntries);
+            const int slots = pinSlots(v.type);
+            int size = std::clamp(v.size, 1, kMaxListEntries);
+            if (size > 1 && slots > 1) {
+                errors_.push_back({0, packText("\"{}\": a place or a vector cannot be a list", v.name)});
+                size = 1;
+            }
             if (size > 1 && side_ == NodeDomain::Character)
                 errors_.push_back({0, packText("\"{}\": a character rune has no lists (its variables travel with "
                                                "every step of the player)", v.name)});
             // (a text is the number of its text in the program, as a text pin has it)
             const double start = v.type == PinType::Text ? textIndex(v.text) : v.value;
-            const bool text = v.type == PinType::Text; // (its number means nothing outside this program: not saved, not shown)
-            p_.variables.push_back({v.name, v.type, newRegister(start), (uint16_t)size, v.saved && !text,
-                                    text ? LogicVariable::Show::None : v.show});
-            for (int e = 1; e < size; ++e) newRegister(start); // the further entries of a list follow the first
+            // (a text is the number of its text in the program, a player the number of a player now: they mean
+            // nothing outside this run, so they are not saved and not shown; nor are places and vectors)
+            const bool plain = v.type == PinType::Number || v.type == PinType::Bool;
+            p_.variables.push_back({v.name, v.type, newRegister(start), (uint16_t)size, v.saved && plain,
+                                    plain ? v.show : LogicVariable::Show::None});
+            // the further entries of a list follow the first, the further parts of a place or a vector too
+            for (int e = 1; e < size * slots; ++e) newRegister(slots > 1 ? 0 : start);
         }
     }
 
@@ -328,6 +338,11 @@ private:
         else emitExec(target);
     }
 
+    // A value of a pin from one register to another: a place or a vector is several, side by side
+    void movePin(uint16_t to, uint16_t from, PinType type) {
+        for (int s = 0; s < pinSlots(type); ++s) emit(LogicOp::Move, (uint16_t)(to + s), {(uint32_t)(from + s)});
+    }
+
     void emitExec(int index) {
         Info& info = infos_[(size_t)index];
         if (info.label != kNoLabel) return;
@@ -347,7 +362,7 @@ private:
             // (in the graph a rune runs with the pins of a rune are its variables "RUNE:NAME")
             auto pinVariable = [&](const PinDef& pin) { return p_.variable(path + ":" + pin.key); };
             for (size_t i = 0; i < info.in.size(); ++i)
-                if (const LogicProgram::Variable* var = pinVariable(info.in[i])) emit(LogicOp::Move, var->reg, {info.inReg[i]});
+                if (const LogicProgram::Variable* var = pinVariable(info.in[i])) movePin(var->reg, info.inReg[i], info.in[i].type);
             // Its exits lead to what is connected here while it runs. What they led to before is kept and put back:
             // the flow at an exit may run the same rune again (a button whose click draws another button)
             const std::vector<std::string> exits = runeExits(g_, path);
@@ -365,7 +380,7 @@ private:
                     const size_t over = p_.code.size() - 1; // (operand of that jump: filled in below)
                     const uint32_t copy = (uint32_t)p_.code.size();
                     for (size_t i = 0; i < info.out.size(); ++i)
-                        if (const LogicProgram::Variable* var = pinVariable(info.out[i])) emit(LogicOp::Move, info.outReg[i], {var->reg});
+                        if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
                     emitTo(LogicOp::Jump, {}, target);
                     p_.code[over] = (uint32_t)p_.code.size();
                     emit(LogicOp::Address, reg, {copy});
@@ -379,7 +394,7 @@ private:
             }
             for (size_t e = 0; e < exits.size(); ++e) emit(LogicOp::Move, exitRegister(path, exits[e]), {kept[e]});
             for (size_t i = 0; i < info.out.size(); ++i)
-                if (const LogicProgram::Variable* var = pinVariable(info.out[i])) emit(LogicOp::Move, info.outReg[i], {var->reg});
+                if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
             proceed(next[0]);
             break;
         }
@@ -392,8 +407,9 @@ private:
         case NodeKind::ChangeVariable: {
             emitPureInputs(info);
             const LogicProgram::Variable* var = p_.variable(info.node->param);
-            if (info.def->kind == NodeKind::SetVariable) // (a list: every entry)
-                for (int e = 0; e < var->size; ++e) emit(LogicOp::Move, (uint16_t)(var->reg + e), {info.inReg[0]});
+            if (info.def->kind == NodeKind::SetVariable) // (a list: every entry; a place or a vector: every part)
+                for (int e = 0; e < var->registers(); ++e)
+                    emit(LogicOp::Move, (uint16_t)(var->reg + e), {(uint32_t)(info.inReg[0] + (var->size > 1 ? 0 : e))});
             else emit(LogicOp::Add, var->reg, {var->reg, info.inReg[0]});
             proceed(next[0]);
             break;
@@ -526,7 +542,7 @@ void LogicVm::load(LogicProgram program) {
     program_ = std::move(program);
     registers_ = program_.registers;
     endVariable_ = 0; // variables occupy the first registers (a list several)
-    for (const LogicProgram::Variable& v : program_.variables) endVariable_ = (uint16_t)(v.reg + v.size);
+    for (const LogicProgram::Variable& v : program_.variables) endVariable_ = (uint16_t)(v.reg + v.registers());
     variablesChanged_ = true;
 }
 

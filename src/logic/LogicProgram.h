@@ -54,6 +54,8 @@ struct LogicProgram {
         PinType             type = PinType::Number;
         uint16_t            reg = 0;   // the first entry
         uint16_t            size = 1;  // entries (more than 1: a list in the registers reg .. reg + size - 1)
+        // Registers it takes: one per entry; a place 2 (x, z) and a vector 3 (x, y, z), those are never lists
+        int registers() const { return size * pinSlots(type); }
         bool                saved = false;
         LogicVariable::Show show = LogicVariable::Show::None;
     };
@@ -106,13 +108,13 @@ public:
     void run(LogicEvent event, std::span<const double> args, LogicHost& host);
 
     const LogicProgram& program() const { return program_; }
-    // A value of a variable: entry 0 .. size - 1 of a list
+    // A value of a variable: entry 0 .. size - 1 of a list (of a place or a vector: its parts x, (y,) z)
     double value(const LogicProgram::Variable& v, int entry = 0) const { return registers_[v.reg + (size_t)entry]; }
     void   setValue(const LogicProgram::Variable& v, double value, int entry = 0) { registers_[v.reg + (size_t)entry] = value; }
     // Every value of every variable by its name outside the rules (entryName): fn(variable, entry, name, value)
     template <typename Fn> void forEachValue(Fn&& fn) const {
         for (const LogicProgram::Variable& v : program_.variables)
-            for (int e = 0; e < v.size; ++e) fn(v, e, entryName(v, e), value(v, e));
+            for (int e = 0; e < v.registers(); ++e) fn(v, e, entryName(v, e), value(v, e));
     }
     // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }

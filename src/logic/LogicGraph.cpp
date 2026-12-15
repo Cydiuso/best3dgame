@@ -336,13 +336,22 @@ int pinIndex(const std::vector<PinDef>& pins, std::string_view key) {
         if (key == pins[i].key) return (int)i;
     return -1;
 }
+// The kinds a variable may have and their words in a rune file (a player, a place and a vector start empty: 0)
+constexpr std::pair<PinType, std::string_view> kVariableKinds[] = {
+    {PinType::Number, "number"}, {PinType::Bool, "bool"},   {PinType::Text, "text"},
+    {PinType::Player, "player"}, {PinType::Place, "place"}, {PinType::Vector, "vector"}};
+
+std::string_view variableKindWord(PinType type) {
+    for (const auto& [kind, word] : kVariableKinds)
+        if (kind == type) return word;
+    return "number";
+}
 } // namespace
 
 void LogicGraph::appendText(std::string& out, bool withComments) const {
     for (const LogicVariable& v : variables) {
-        out += std::format("variable {} {} {}", quoteText(v.name),
-                           v.type == PinType::Bool ? "bool" : v.type == PinType::Text ? "text" : "number",
-                           v.type == PinType::Text ? quoteText(v.text) : numberText(v.value));
+        out += std::format("variable {} {} {}", quoteText(v.name), variableKindWord(v.type),
+                           v.type == PinType::Text ? quoteText(v.text) : numberText(pinNeedsLink(v.type) ? 0 : v.value));
         if (v.pin != LogicVariable::Pin::None) out += v.pin == LogicVariable::Pin::Input ? " in" : " out";
         if (!v.owner.empty()) out += " of " + quoteText(v.owner);
         if (v.size > 1) out += std::format(" list={}", v.size);
@@ -390,9 +399,11 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
     if (w[0] == "variable") {
         LogicVariable v;
         if (w.size() < 4 || (w[2] != "text" && !number(3, v.value)))
-            return error = "variable NAME number|bool|text START_VALUE", false;
+            return error = "variable NAME number|bool|text|player|place|vector START_VALUE", false;
         v.name = w[1];
-        v.type = w[2] == "bool" ? PinType::Bool : w[2] == "text" ? PinType::Text : PinType::Number;
+        for (const auto& [kind, word] : kVariableKinds)
+            if (w[2] == word) v.type = kind;
+        if (pinNeedsLink(v.type)) v.value = 0;
         if (v.type == PinType::Text) v.text = w[3];
         for (size_t i = 4; i < w.size(); ++i) {
             double entries = 0;

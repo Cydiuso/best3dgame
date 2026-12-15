@@ -191,6 +191,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                "Set variable" fills all. Outside the rules every entry is a value of its own named NAME[INDEX]
                (entryName, LogicVm::forEachValue, LogicProgram::value): saving, the values for a HUD (ScreenMsg), the
                API `logic`/`variable`, watching from the editor. A character rune has no lists (PlayerState::memory).
+               Kinds of a variable: number, bool, text, player, place, vector (file word after the name). A place takes
+               2 registers side by side (x, z), a vector 3 (pinSlots; LogicProgram::Variable::registers): "Set
+               variable" and the pins of "Run a rune" move all of them (movePin); outside the rules they are the values
+               NAME.x / NAME.z (entryName). A player, a place and a vector start empty (0), are no list, not saved and
+               not shown; in a character rune a place counts as 2 of the kCharacterMemory numbers, a vector as 3.
                Performance: the rules of a match only run on an event and only on the server (ServerLogic.cpp) – never
                per frame; what runs per tick over many things (AI, pathfinding, combat) stays C++ and is triggered by
                the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/LogicEvent +
