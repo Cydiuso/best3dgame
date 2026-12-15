@@ -872,7 +872,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"bots", "[COUNT [CHARACTER]]",
          "Computer players of the match (they drive along the roads of the map; with a character that is no vehicle "
-         "they stand): without arguments the list, with COUNT that many join or leave (0 = none), playing CHARACTER "
+         "they go for the players of another side, else stand): without arguments the list, with COUNT that many join or leave (0 = none), playing CHARACTER "
          "(rune of the kind Character; none = the one of the project)",
          [](Server& s, std::string& args, double now) {
              int count = 0;

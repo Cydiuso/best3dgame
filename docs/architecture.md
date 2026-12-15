@@ -309,7 +309,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                kMaxBots slots beyond the humans allowed, so a game alone has them too –, have no connection and no
                save state (Client::connected() = a human), but are players for the rules: "Player joined", values,
                volumes, pickups, powers, the actions of their character (pressed now and then, sooner with a vehicle
-               right in front). So far they drive (rules/DriveAi.h) and stand with any other character; they leave
+               right in front). They drive (rules/DriveAi.h) or, on foot, go for the players they may hurt (on another side) and else stand; they leave
                with the last human. More nodes for such matches: "Rank of the player" (by a value among all players),
                "Way along the road" (share of the road of the map: a lap), "Speed of the player", "Player has the
                power" / "Take power", "Player is a computer player", "Message about a player" ({name}), the figure
