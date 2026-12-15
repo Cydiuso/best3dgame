@@ -932,8 +932,10 @@ std::vector<NodeDef> buildCatalog() {
                {}, "A bar filled to this share (0..1), on a dark ground. Anchor like the number pad (7 = top left)."),
         action("screen.box", "Draw box", "Screen", LogicFn::ScreenBox,
                {{"x", "x", T::Number, 8}, {"y", "y", T::Number, 8}, {"width", "Width", T::Number, 200}, {"height", "Height", T::Number, 60},
-                {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6}},
-               {}, "A filled rectangle as the ground for texts and bars. Draw it first."),
+                {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6},
+                {"border", "Border", T::Number}, {"border_color", "Border color", T::Text, 0, "5a4632"}},
+               {}, "A filled rectangle as the ground for texts and bars. Draw it first. Border: a line of this width "
+               "(units; at least one pixel) along its edge, inside it, in the border color (0 = none)."),
         value("screen.entry", "Entry of a list of the match", "Screen", LogicFn::ScreenEntry,
               {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
               "An entry of a list of the rules (a variable with several entries) that is shown \"for a screen rune\", "
@@ -1184,6 +1186,35 @@ std::vector<NodeDef> buildCatalog() {
               "it is on (the build mode), 4 = not now (the match is over). Pouch at: the left edge of the pouch of "
               "resources (part 3 of the built-in HUD; units from the left). A rune that reads this node draws the bar "
               "itself: the game leaves its own out. {key use}, {key character} and {key build} name the keys."),
+        value("screen.vitals", "Health and quick bar", "Screen", LogicFn::ScreenVitals, {},
+              {{"shown", "Shown", T::Bool}, {"quick_bar", "Quick bar", T::Bool}, {"x", "x", T::Number},
+               {"y", "y", T::Number}, {"width", "Width", T::Number}, {"stamina_y", "Stamina y", T::Number}},
+              "Where health, stamina and the quick bar of the own figure stand, as the game lays them out: the health "
+              "bar at x, y (units from the top left) and this wide, the stamina at Stamina y below it. Shown: they "
+              "belong in the picture now (not while a figure is chosen). Quick bar: there are slots (none in a side "
+              "view, where only the health is shown). \"Own health\" and \"Own stamina\" say how full they are, \"Slot of "
+              "the quick bar\" what lies in a slot. A rune that reads this node draws them itself: the game leaves out "
+              "part 1 of its HUD and puts the messages of the game above them."),
+        value("screen.quick_slot", "Slot of the quick bar", "Screen", LogicFn::ScreenQuickSlot,
+              {{"place", "Place", T::Number}},
+              {{"item", "Item", T::Item}, {"count", "Count", T::Number}, {"x", "x", T::Number}, {"y", "y", T::Number},
+               {"size", "Size", T::Number}},
+              "A slot of the quick bar: place 0 is the hand (what the figure holds), 1 to 6 the slots the keys 1 to 6 "
+              "choose ({key hotbar1} names the key). Its item (none: no item) and how many, its top left corner "
+              "(units from the top left) and its edge. An item icon of the size 3 fills it but for a margin of 5."),
+        value("screen.pouch", "Pouch of resources", "Screen", LogicFn::ScreenPouch, {},
+              {{"count", "Count", T::Number}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
+               {"height", "Height", T::Number}},
+              "The resources of the match the player carries (wood, stone ...; during a match all of them, else those "
+              "there are of): how many rows and the box around them (units from the top left), at the bottom right. A "
+              "rune that reads this node draws the pouch itself: the game leaves out its own (part 3), its action bar "
+              "stays left of it."),
+        value("screen.pouch_slot", "Resource of the pouch", "Screen", LogicFn::ScreenPouchSlot,
+              {{"place", "Place", T::Number, 1}},
+              {{"item", "Item", T::Item}, {"amount", "Amount", T::Number}, {"x", "x", T::Number}, {"y", "y", T::Number},
+               {"text_x", "Text x", T::Number}, {"text_y", "Text y", T::Number}},
+              "A row of the pouch (from 1): the resource, how much of it the player has, where its icon stands (size "
+              "2, units from the top left) and where its amount is written."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
               "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "

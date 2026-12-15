@@ -755,6 +755,198 @@ def actions_rune():
           "rune 2 screen\n")
 
 
+def vitals_rune():
+    """Vitals: health (red, with its numbers), stamina (golden) and the quick bar - the hand framed in gold, then the
+    slots 1 to 6 with their key, item and count - at the bottom center, where and as the game drew them (part 1 draws
+    them for older runes). In a side view only the health. A building block: the rune "Hud" runs it."""
+    accent, border, text_color, dim = "#E8BE6A", "#5A4632", "#F2EBDD", "#B5AA96"
+    start = node("event.run", 40, 60)
+    of = node("screen.vitals", 40, 300)
+    health = node("screen.health", 40, 700)
+    stamina = node("screen.stamina", 40, 900)
+    size = node("screen.size", 40, 1100)
+    shown = flow(start, node("flow.branch", 40 + COL, 60))
+    data(of, "shown", shown, "condition")
+
+    def at(value_node, pin, by, at_x, at_y):
+        """A number of a node plus `by` (a math node)."""
+        added = node("math.add", at_x, at_y, b=by)
+        data(value_node, pin, added, "a")
+        return added
+
+    # The dark ground behind health and stamina (in a side view behind the health alone), a unit wider all round
+    bar_x = at(of, "x", -1, 40 + COL, 300)
+    bar_y = at(of, "y", -1, 40 + COL, 460)
+    bar_w = at(of, "width", 2, 40 + COL, 620)
+    items = flow(shown, node("flow.branch", 40 + 2 * COL, 60), "true")
+    data(of, "quick_bar", items, "condition")
+    grounds = []
+    for i, (pin, high) in enumerate([("true", 16 + 6 + 3 + 2), ("false", 16 + 2)]):
+        ground = flow(items, node("screen.box", 40 + 3 * COL, 60 + i * 2 * ROW, height=high, anchor=7,
+                                  color="#000000", opacity=round(0xA8 / 255, 3)), pin)
+        data(bar_x, "result", ground, "x")
+        data(bar_y, "result", ground, "y")
+        data(bar_w, "result", ground, "width")
+        grounds.append(ground)
+
+    def fill(source, pin, share, y_node, y_pin, height, colors, low, at_x, at_y, gloss=False):
+        """A bar filled to `share` of the width (nothing when empty), in colors[1] below `low`, else colors[0]."""
+        width = node("math.mul", at_x, at_y + 3 * ROW)
+        data(of, "width", width, "a")
+        data(share, "share", width, "b")
+        some = node("compare.greater", at_x, at_y + 4 * ROW, b=0)
+        data(share, "share", some, "a")
+        has = node("flow.branch", at_x, at_y)
+        for s in source:
+            flow(s, has, pin)
+        data(some, "result", has, "condition")
+        is_low = node("compare.less", at_x + COL, at_y + 4 * ROW, b=low)
+        data(share, "share", is_low, "a")
+        which = flow(has, node("flow.branch", at_x + COL, at_y), "true")
+        data(is_low, "result", which, "condition")
+        drawn = []
+        for i, (branch_pin, color) in enumerate([("false", colors[0]), ("true", colors[1])]):
+            box = flow(which, node("screen.box", at_x + 2 * COL, at_y + i * 2 * ROW, height=height, anchor=7,
+                                   color=color, opacity=1), branch_pin)
+            data(of, "x", box, "x")
+            data(y_node, y_pin, box, "y")
+            data(width, "result", box, "width")
+            drawn.append(box)
+        if gloss:  # a light edge at the top (half see-through)
+            shine = node("screen.box", at_x + 3 * COL, at_y, height=2, anchor=7, color="#E06050", opacity=0.5)
+            for d in drawn:
+                flow(d, shine)
+            data(of, "x", shine, "x")
+            data(y_node, y_pin, shine, "y")
+            data(width, "result", shine, "width")
+            drawn = [shine]
+        return has, drawn
+
+    has_health, health_drawn = fill(grounds, "out", health, of, "y", 16, ("#A8302A", "#D0382E"), 0.3,
+                                    40 + 4 * COL, 60, gloss=True)
+    # Its numbers in the middle of it ("{} / {}": the health and its maximum)
+    numbers = node("screen.text", 40 + 8 * COL, 60, text="{} / {}", size=0.85, anchor=8, color=text_color)
+    data(health, "health", numbers, "number")
+    data(health, "max", numbers, "number2")
+    middle = node("math.mul", 40 + 8 * COL, 60 + 2 * ROW, b=0.5)
+    data(of, "width", middle, "a")
+    centre = node("math.add", 40 + 8 * COL, 60 + 3 * ROW)
+    data(of, "x", centre, "a")
+    data(middle, "result", centre, "b")
+    half_screen = node("math.mul", 40 + 8 * COL, 60 + 4 * ROW, b=0.5)
+    data(size, "width", half_screen, "a")
+    from_middle = node("math.sub", 40 + 9 * COL, 60 + 3 * ROW)
+    data(centre, "result", from_middle, "a")
+    data(half_screen, "result", from_middle, "b")
+    data(from_middle, "result", numbers, "x")
+    # (centered in the 16 of the bar: a line of the size 0.85 is 13.6 high)
+    data(at(of, "y", 1.2, 40 + 9 * COL, 60 + 4 * ROW), "result", numbers, "y")
+    for d in health_drawn:
+        flow(d, numbers)
+    flow(has_health, numbers, "false")
+
+    # Below it the stamina, then the slots - with a quick bar only
+    slots_too = flow(numbers, node("flow.branch", 40 + 10 * COL, 60))
+    data(of, "quick_bar", slots_too, "condition")
+    has_stamina, stamina_drawn = fill([slots_too], "true", stamina, of, "stamina_y", 6, ("#D9A441", "#9A7A3A"), 0.15,
+                                      40 + 11 * COL, 60)
+    previous = stamina_drawn + [has_stamina]
+    pins = ["out"] * len(stamina_drawn) + ["false"]
+    x0, y0 = 40, 60 + 8 * ROW
+    for place in range(7):
+        sx = x0 + place * 3 * COL
+        slot = node("screen.quick_slot", sx, y0 + 2 * ROW, place=place)
+        box = node("screen.box", sx, y0, anchor=7, color="#14100C", opacity=round(0xD0 / 255, 3), border=1,
+                   border_color=accent if place == 0 else border)
+        for p, pin in zip(previous, pins):
+            flow(p, box, pin)
+        data(slot, "x", box, "x")
+        data(slot, "y", box, "y")
+        data(slot, "size", box, "width")
+        data(slot, "size", box, "height")
+        icon = flow(box, node("screen.item_icon", sx + COL, y0, size=3, anchor=7))
+        data(slot, "item", icon, "item")
+        data(at(slot, "x", 5, sx + COL, y0 + 2 * ROW), "result", icon, "x")
+        data(at(slot, "y", 5, sx + COL, y0 + 3 * ROW), "result", icon, "y")
+        last = icon
+        if place > 0:  # the key of the slot at its top left (cut to the slot)
+            key = flow(icon, node("screen.text", sx + 2 * COL, y0, text=f"{{key hotbar{place}}}", size=0.8, anchor=7,
+                                  color=dim, font=1))
+            data(at(slot, "x", 4, sx + 2 * COL, y0 + 2 * ROW), "result", key, "x")
+            data(at(slot, "y", 2, sx + 2 * COL, y0 + 3 * ROW), "result", key, "y")
+            data(at(slot, "size", -8, sx + 2 * COL, y0 + 4 * ROW), "result", key, "width")
+            last = key
+        # Its count at the bottom right when there is more than one
+        many = node("compare.greater", sx + COL, y0 + 5 * ROW, b=1)
+        data(slot, "count", many, "a")
+        more = flow(last, node("flow.branch", sx + COL, y0 + 4 * ROW))
+        data(many, "result", more, "condition")
+        count = flow(more, node("screen.text", sx + 2 * COL, y0 + 5 * ROW, text="{}", size=0.8, anchor=3,
+                                color=text_color, font=1), "true")
+        data(slot, "count", count, "number")
+        right = at(slot, "x", 0, sx + 2 * COL, y0 + 6 * ROW)
+        data(slot, "size", right, "b")
+        from_right = node("math.sub", sx + 2 * COL, y0 + 7 * ROW, b=0)
+        data(size, "width", from_right, "a")
+        data(right, "result", from_right, "b")
+        data(at(from_right, "result", 4, sx + 2 * COL, y0 + 8 * ROW), "result", count, "x")
+        bottom = at(slot, "y", 0, sx + COL, y0 + 6 * ROW)
+        data(slot, "size", bottom, "b")
+        from_bottom = node("math.sub", sx + COL, y0 + 7 * ROW, b=0)
+        data(size, "height", from_bottom, "a")
+        data(bottom, "result", from_bottom, "b")
+        data(at(from_bottom, "result", 2, sx + COL, y0 + 8 * ROW), "result", count, "y")
+        previous, pins = [count, more], ["out", "false"]
+    frame("Bottom center: health and stamina over the quick bar (the hand, then the slots 1 to 6) - in a side view the "
+          "health alone", 20, 20, 21 * COL, 18 * ROW, 2)
+    write("standard", "Vitals", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, a building block of the built-in package \"Standard\": the rune \"Hud\" "
+          "runs it\n# with the node \"Run a rune\". Health, stamina and the quick bar of the own figure, drawn with "
+          "\"Health and quick bar\"\n# and \"Slot of the quick bar\"\nrune 2 screen\n")
+
+
+def pouch_rune():
+    """Pouch: the resources of the match the player carries, at the bottom right - an icon and the amount in each row,
+    pale when there is none - where and as the game drew them (part 3 draws them for older runes). A building block:
+    the rune "Hud" runs it."""
+    text_color, dim = "#F2EBDD", "#B5AA96"
+    start = node("event.run", 40, 60)
+    of = node("screen.pouch", 40, 300)
+    there = node("compare.greater", 40 + COL, 300, b=0)
+    data(of, "count", there, "a")
+    has = flow(start, node("flow.branch", 40 + COL, 60))
+    data(there, "result", has, "condition")
+    box = flow(has, node("screen.box", 40 + 2 * COL, 60, anchor=7, color="#14100C", opacity=round(0xB8 / 255, 3),
+                         border=1, border_color="#5A4632"), "true")
+    for pin in ("x", "y", "width", "height"):
+        data(of, pin, box, pin)
+    rows = flow(box, node("flow.repeat", 40 + 3 * COL, 60))
+    data(of, "count", rows, "count")
+    row = node("screen.pouch_slot", 40 + 3 * COL, 300)
+    data(rows, "index", row, "place")
+    none = node("compare.equal", 40 + 4 * COL, 300, b=0)
+    data(row, "amount", none, "a")
+    icon = flow(rows, node("screen.item_icon", 40 + 4 * COL, 60, size=2, anchor=7), "loop")
+    data(row, "item", icon, "item")
+    data(row, "x", icon, "x")
+    data(row, "y", icon, "y")
+    data(none, "result", icon, "faded")
+    which = flow(icon, node("flow.branch", 40 + 5 * COL, 60))
+    data(none, "result", which, "condition")
+    for i, (pin, color) in enumerate([("false", text_color), ("true", dim)]):
+        amount = flow(which, node("screen.text", 40 + 6 * COL, 60 + i * 2 * ROW, text="{}", size=1, anchor=7,
+                                  color=color, font=0), pin)
+        data(row, "amount", amount, "number")
+        data(row, "text_x", amount, "x")
+        data(row, "text_y", amount, "y")
+    frame("Bottom right: the pouch of resources - a row per resource, pale when there is none", 20, 20, 8 * COL,
+          5 * ROW, 2)
+    write("standard", "Pouch", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, a building block of the built-in package \"Standard\": the rune \"Hud\" "
+          "runs it\n# with the node \"Run a rune\". The pouch of resources, drawn with \"Pouch of resources\" and "
+          "\"Resource of the pouch\"\nrune 2 screen\n")
+
+
 def build_rune():
     """Build: while the player is in the build mode, a panel above the quick bar with the structure, its cost and the
     keys - or what speaks against the place - as the game drew it itself (part 9 draws it for older runes)."""
@@ -1248,25 +1440,29 @@ def standard_parts():
     # all (what a project without a screen rune gets), "Basics" all but the HUD of a figure (parts 1 to 4)
     about = {1: "health, stamina, quick bar", 2: "map", 3: "resources, action bar", 4: "marks of a match",
              5: "death screen", 6: "list of the players", 7: "messages", 8: "chat", 9: "build mode, recipes",
-             11: "crosshair, names, damage numbers", 12: "the line where the chat is typed"}
-    for name, parts, words, uses in [
-            ("Basics", [9, 11, 12], "Shows what the game itself draws apart from the HUD of a figure: the build mode "
+             11: "crosshair, names, damage numbers", 12: "the line where the chat is typed",
+             "Vitals": "health, stamina and quick bar", "Pouch": "resources"}
+    for name, parts, runs, words, uses in [
+            ("Basics", [9, 11, 12], [], "Shows what the game itself draws apart from the HUD of a figure: the build mode "
              "and the recipes,\n# crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by "
              "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
              "the choice of a figure, by the rune \"Defeat\"\n# the death screen, by the rune \"Build\" the panel of "
              "the build mode",
              "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\nuse \"Craft\"\n"),
-            ("Hud", range(1, 4), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
-             "map, resources (parts\n# 1 to 3) -, by the rune \"Actions\" the action bar, by \"Marks\" the marks of a "
-             "match and by the rune\n# \"Basics\" the rest. What a project without a screen rune gets",
+            ("Hud", [2], ["Vitals", "Pouch"], "Shows everything the game itself draws: the HUD of a figure - the map "
+             "(part 2), by the runes\n# \"Vitals\" and \"Pouch\" health, stamina, quick bar and the resources -, by the "
+             "rune \"Actions\" the action bar, by\n# \"Marks\" the marks of a match and by the rune \"Basics\" the "
+             "rest. What a project without a screen rune gets",
              "use \"Actions\"\nuse \"Marks\"\nuse \"Basics\"\n")]:
         last = node("screen.frame", 40, 60)
         for index, part in enumerate(parts):
             col, row = index % 4, index // 4
             shown = node("screen.show_part", 40 + (col + 1) * COL, 60 + row * 2 * ROW, part=part)
             last = flow(last, shown)
-        frame("Every picture: " + ", ".join(about[part] for part in parts), 20, 20, 5 * COL + 20,
-              ((len(parts) + 3) // 4) * 2 * ROW, 2)
+        for index, block in enumerate(runs):  # (building blocks of the package that draw a part themselves)
+            last = flow(last, node("flow.run_rune", 40 + (len(parts) + index + 1) * COL, 60, param=block))
+        frame("Every picture: " + ", ".join([about[part] for part in parts] + [about[block] for block in runs]), 20,
+              20, 5 * COL + 20, ((len(parts) + len(runs) + 3) // 4) * 2 * ROW, 2)
         write("standard", name, "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": a screen rune uses it (line \"use\").\n"
               f"# {words}\nrune 2 screen\n" + uses)
@@ -1276,6 +1472,8 @@ def standard_parts():
     defeat_rune()
     marks_rune()
     actions_rune()
+    vitals_rune()
+    pouch_rune()
     build_rune()
     craft_rune()
 
@@ -1593,8 +1791,10 @@ def main():
     start = node("screen.frame", 40, 40)
     clear = flow(start, node("flow.branch", 40 + COL, 40))
     last = clear
-    for i, part in enumerate([1, 2, 3, 6, 7, 8, 9, 11]):
-        last = flow(last, node("screen.show_part", 40 + (i + 2) * COL, 40, part=part), "true" if i == 0 else "out")
+    for i, part in enumerate(["Vitals", 2, "Pouch", 6, 7, 8, 9, 11]):
+        drawn = node("flow.run_rune", 40 + (i + 2) * COL, 40, param=PACKAGE + part) if isinstance(part, str) else \
+            node("screen.show_part", 40 + (i + 2) * COL, 40, part=part)
+        last = flow(last, drawn, "true" if i == 0 else "out")
     marks = jump_marks(last, "out", 40 + 10 * COL, 560, lime)
     dark = flow(marks, node("screen.box", 40 + 11 * COL, 40, x=0, y=0, width=4000, height=4000, anchor=5,
                             color="#05040A", opacity=0), "then3")

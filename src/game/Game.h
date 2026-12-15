@@ -295,6 +295,12 @@ private:
     float                                       chatSentAt_ = -100;
     bool                                        aiThinking_ = false;
     float drawMaterials(float s);                   // resource pouch at the bottom right; returns its left edge
+    // Where the pouch stands and what it shows (pixels): drawn by the game or by a screen rune ("Pouch of resources")
+    struct PouchLayout {
+        std::vector<int> shown;     // its rows: indices into the resources of the match
+        float x = 0, y = 0, w = 0, h = 0, icon = 0, rowH = 0, pixel = 1;
+    };
+    PouchLayout pouchLayout(float s) const;
     void drawActionBar(float s, float rightEdge);   // a match: actions with icon and key
     void drawCrafting(float s); // a match: recipes left of the character view
     void fillCraftFrame(ScreenGraph::Frame& frame); // the same for a screen rune (event "Draw the character view")
@@ -408,6 +414,14 @@ private:
     void   drawChopTarget(float s);
     // Health, stamina and quick bar at the bottom center; returns the top edge (for messages above it)
     float  drawVitalsAndHotbar(float s);
+    // Where health, stamina and the quick bar stand (pixels; the slot edge holds an icon of whole pixels): the same
+    // for the game's part 1 and a screen rune that draws them ("Health and quick bar"). top: where the messages end
+    struct VitalsLayout {
+        float x0 = 0, totalW = 0, slot = 0, gap = 0, handGap = 0, slotY = 0, pixel = 1;
+        float healthY = 0, healthH = 0, staminaY = 0, staminaH = 0, top = 0;
+    };
+    VitalsLayout vitalsLayout(float s) const;
+    void         fillVitalsFrame(ScreenGraph::Frame& frame, float s); // ... and the pouch
     void   drawDeathScreen(float s);
     void   drawHurtFlash();
     void   drawDamageNumbers(const Camera& camera);
@@ -730,6 +744,8 @@ private:
     std::vector<ScreenGraph::Frame::Recipe> screenRecipes_; // the recipes in the character view (fillCraftFrame)
     std::string            screenBuildName_, screenBuildCost_, screenBuildProblem_; // the build mode (screenFrame)
     float                  pouchLeft_ = 0;                  // units: left edge of the resource pouch (0 = none)
+    std::vector<ScreenGraph::Frame::Slot> screenSlots_, screenPouch_; // (fillVitalsFrame)
+    std::vector<float>                    screenPouchTextY_;
     std::vector<std::string>              screenFigurePictures_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs

@@ -1,0 +1,63 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, a building block of the built-in package "Standard": the rune "Hud" runs it
+# with the node "Run a rune". The pouch of resources, drawn with "Pouch of resources" and "Resource of the pouch"
+rune 2 screen
+comment 1 20 20 2160 600 2 "Bottom right: the pouch of resources - a row per resource, pale when there is none"
+node 1 event.run 40 60
+node 2 screen.pouch 40 300
+node 3 compare.greater 310 300
+value 3 "b" 0
+data 2 "count" 3 "a"
+node 4 flow.branch 310 60
+flow 1 "out" 4
+data 3 "result" 4 "condition"
+node 5 screen.box 580 60
+value 5 "anchor" 7
+value 5 "color" "#14100C"
+value 5 "opacity" 0.722
+value 5 "border" 1
+value 5 "border_color" "#5A4632"
+flow 4 "true" 5
+data 2 "x" 5 "x"
+data 2 "y" 5 "y"
+data 2 "width" 5 "width"
+data 2 "height" 5 "height"
+node 6 flow.repeat 850 60
+flow 5 "out" 6
+data 2 "count" 6 "count"
+node 7 screen.pouch_slot 850 300
+data 6 "index" 7 "place"
+node 8 compare.equal 1120 300
+value 8 "b" 0
+data 7 "amount" 8 "a"
+node 9 screen.item_icon 1120 60
+value 9 "size" 2
+value 9 "anchor" 7
+flow 6 "loop" 9
+data 7 "item" 9 "item"
+data 7 "x" 9 "x"
+data 7 "y" 9 "y"
+data 8 "result" 9 "faded"
+node 10 flow.branch 1390 60
+flow 9 "out" 10
+data 8 "result" 10 "condition"
+node 11 screen.text 1660 60
+value 11 "text" "{}"
+value 11 "size" 1
+value 11 "anchor" 7
+value 11 "color" "#F2EBDD"
+value 11 "font" 0
+flow 10 "false" 11
+data 7 "amount" 11 "number"
+data 7 "text_x" 11 "x"
+data 7 "text_y" 11 "y"
+node 12 screen.text 1660 300
+value 12 "text" "{}"
+value 12 "size" 1
+value 12 "anchor" 7
+value 12 "color" "#B5AA96"
+value 12 "font" 0
+flow 10 "true" 12
+data 7 "amount" 12 "number"
+data 7 "text_x" 12 "x"
+data 7 "text_y" 12 "y"

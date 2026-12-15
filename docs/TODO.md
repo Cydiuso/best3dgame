@@ -183,8 +183,18 @@ Left:
    curve for a color). Done (2026-12-15): the recipes in the character view are the rune "Craft" of the package
    "Standard" (Basics uses it; event "Draw the character view", nodes "Recipes", "Recipe", "Craft", "Draw an item
    icon"; {recipe}, {recipe_needs}, {recipe_missing}; "Draw text" has a width at which it is cut); a rune with the
-   event draws them itself (older runes keep Game::drawCrafting). Still the engine's look: drawActionBar +
-   drawBuildHud + drawCrafting for older runes, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
+   event draws them itself (older runes keep Game::drawCrafting). Done (2026-12-15): health, stamina and the quick
+   bar and the pouch of resources are the runes "Vitals" and "Pouch" of the package "Standard" (building blocks
+   "Hud" and Pixelsprung's HUD run; nodes "Health and quick bar", "Slot of the quick bar", "Pouch of resources",
+   "Resource of the pouch"; "Draw box" has a border). The game lays them out as before (Game::vitalsLayout,
+   pouchLayout: icons of whole pixels) and hands the places to the rune, so they look as the engine's did - checked
+   pixel by pixel at 50, 100 and 130 %; a rune that reads one of the nodes draws that part itself
+   (ScreenGraph::drawsVitals/drawsPouch: parts 1 and 3 leave it out, the messages stay above, the action bar left of
+   the pouch). Still the engine's look: parts 1, 3, 4, 9 and drawCrafting for older runes, drawPlayerList, the
+   notices; the minimap (part 2: a picture of the terrain rendered for it, which a rune cannot draw - a node for
+   it would only place it, as "Draw a part ..." already does); the crosshair with what it aims at (part 11,
+   Game::drawChopTarget: trees, firewood, trunks and gathering spots - see item 2 of the list of a generic engine);
+   the line where the chat is typed. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
    races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player
    choose them (nodes "Races to choose", "Sides to choose").

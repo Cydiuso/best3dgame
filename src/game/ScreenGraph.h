@@ -222,6 +222,23 @@ public:
         // is over) - and the left edge of the pouch of resources (units from the left; the width without one)
         int   gatherLook = 0, craftLook = 0, buildLook = 0;
         float pouchLeft = 0;
+        // Health, stamina and the quick bar of the own figure (nodes "Health and quick bar", "Slot of the quick bar"):
+        // whether they are drawn now (not while a figure is chosen), whether there is a quick bar (none in a side
+        // view: only the health), where the health bar lies (units from the top left; stamina below it) and the slots
+        // - the hand first, then 1 to 6 - with their item and count, their top left corner and their edge (units).
+        // The game lays them out as it drew them itself (Game::vitalsLayout: an icon has whole pixels)
+        struct Slot {
+            int   item = 0, count = 0;
+            float x = 0, y = 0;
+        };
+        bool  vitals = false, quickBar = false;
+        float healthX = 0, healthY = 0, healthWidth = 0, staminaY = 0, slotSize = 0;
+        std::span<const Slot> slots;
+        // The pouch of resources (nodes "Pouch of resources", "Resource of the pouch"): its box (units from the top
+        // left) and its rows - each a resource with its amount (x, y: its icon; the amount stands at textX, textY)
+        float pouchX = 0, pouchY = 0, pouchWidth = 0, pouchHeight = 0, pouchTextX = 0;
+        std::span<const Slot> pouch;
+        std::span<const float> pouchTextY;
         // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template
         // the player places, what it costs and what speaks against the place (empty: it can be built)
         bool  building = false;
@@ -291,6 +308,10 @@ public:
     // out its own action bar (part 3) and the panel of the build mode (part 9)
     bool drawsActions() const { return ownActions_; }
     bool drawsBuild() const { return ownBuild_; }
+    // ... read "Health and quick bar" / "Pouch of resources": it draws them, the game leaves out parts 1 and 3 (the
+    // pouch; its action bar stays where the pouch would be)
+    bool drawsVitals() const { return ownVitals_; }
+    bool drawsPouch() const { return ownPouch_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
     struct Colors {
@@ -399,6 +420,7 @@ private:
     uint32_t                   lastButton_ = 0x2A2118; // the ground of the button of the menu drawn last
     uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
     bool                       ownActions_ = false, ownBuild_ = false; // (drawsActions, drawsBuild)
+    bool                       ownVitals_ = false, ownPouch_ = false;  // (drawsVitals, drawsPouch)
     uint32_t                   placed_ = 0, usual_ = 0; // ... those the graph drew itself there; of them: at the usual place
     std::unique_ptr<Overlay>   partOverlay_;           // what the game drew of a part, before it is moved to its place
     UiTheme themeFor(uint32_t button) const; // the colors as the theme of the interface, for a button of this color

@@ -2100,6 +2100,7 @@ void Game::drawHud(const Camera& camera) {
         frame.clicked = pointer && input.wasMouseClicked();
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);
+        fillVitalsFrame(frame, s);
         if (seen) {
             screenGraph_.draw(frame, o);
         } else {
@@ -2114,14 +2115,20 @@ void Game::drawHud(const Camera& camera) {
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
-    if (!screenGraph_.placedAsUsual(Part::Resources)) pouchLeft_ = 0; // (none: "Actions of the match" says the width)
+    // (a screen rune that reads "Pouch of resources" draws the pouch itself: the action bar still stands left of it)
+    const bool ownPouch = screenGraph_.drawsPouch();
+    if (ownPouch) pouchLeft_ = sideView() ? 0 : pouchLayout(s).x / s;
+    else if (!screenGraph_.placedAsUsual(Part::Resources)) pouchLeft_ = 0; // (none: "Actions of the match" says the width)
     if (screenGraph_.part(Part::Resources) && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
-        const float left = drawMaterials(s);
+        const float left = ownPouch ? pouchLayout(s).x : drawMaterials(s);
         pouchLeft_ = left / s;
         // (a screen rune that reads "Actions of the match" draws the bar itself)
         if (match_.active() && !ownDead() && !screenGraph_.drawsActions()) drawActionBar(s, left);
     }
-    if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
+    // (... and one that reads "Health and quick bar" health, stamina and the quick bar: the messages stay above them)
+    if (screenGraph_.drawsVitals()) {
+        if (!choosing_) noticesBottom = vitalsLayout(s).top;
+    } else if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
     // (a side view has no marks of its own: its double jump and goal are what its screen rune draws)
     if (!choosing_ && screenGraph_.part(Part::Marks) && !sideView() && match_.active() && character_.blend() < 0.5f)
@@ -2227,18 +2234,37 @@ void Game::drawChopTarget(float s) {
     o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
 }
 
+Game::VitalsLayout Game::vitalsLayout(float s) const {
+    const float W = (float)viewWidth(), H = (float)viewHeight();
+    VitalsLayout l;
+    l.pixel = std::max(1.0f, std::round(3 * s));    // pixels of the item icons, whole: sharp
+    l.slot = kItemIconPixels * l.pixel + 10 * s;    // edge length of a slot
+    l.gap = 4 * s;
+    l.handGap = 14 * s;
+    l.totalW = l.slot + l.handGap + kHotbarSlots * l.slot + (kHotbarSlots - 1) * l.gap;
+    l.x0 = std::round((W - l.totalW) * 0.5f);
+    l.slotY = std::round(H - l.slot - 14 * s);
+    l.healthH = 16 * s;
+    if (sideView()) { // side view: only the health, at the bottom center (no items, no stamina)
+        l.healthY = H - 14 * s - l.healthH;
+        l.staminaY = l.healthY + l.healthH;
+    } else { // above the slots health (red, with numbers) and stamina (golden) over the whole width
+        l.staminaH = 6 * s;
+        l.staminaY = l.slotY - 8 * s - l.staminaH;
+        l.healthY = l.staminaY - 3 * s - l.healthH;
+    }
+    l.top = l.healthY - 10 * s;
+    return l;
+}
+
 float Game::drawVitalsAndHotbar(float s) {
     Overlay& o = overlay_;
-    const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
-    const float px = std::max(1.0f, std::round(3 * s)); // pixels of the item icons, whole: sharp
-    const float slot = kItemIconPixels * px + 10 * s;  // edge length of a slot
-    const float gap = 4 * s, handGap = 14 * s;
-    const float totalW = slot + handGap + kHotbarSlots * slot + (kHotbarSlots - 1) * gap;
-    const float x0 = std::round((W - totalW) * 0.5f), y = std::round(H - slot - 14 * s);
+    const VitalsLayout l = vitalsLayout(s);
+    const float px = l.pixel, slot = l.slot, gap = l.gap, handGap = l.handGap, totalW = l.totalW, x0 = l.x0, y = l.slotY;
     const float t = std::max(1.0f, s);
     if (sideView()) { // side view: only the health, at the bottom center (no items, no stamina)
-        const float healthH = 16 * s, healthY = H - 14 * s - healthH;
+        const float healthH = l.healthH, healthY = l.healthY;
         const int maximum = std::max(1, ownMaxHealth());
         const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
         o.rect(x0 - t, healthY - t, totalW + 2 * t, healthH + 2 * t, 0x000000A8);
@@ -2247,7 +2273,7 @@ float Game::drawVitalsAndHotbar(float s) {
         o.textCentered(x0 + totalW * 0.5f, healthY + (healthH - Overlay::lineHeight(0.85f * s)) * 0.5f,
                        std::format("{} / {}", std::max(0, ownHealth_), maximum), UiColor::kText, 0.85f * s, true,
                        FontStyle::Bold);
-        return healthY - 10 * s;
+        return l.top;
     }
 
     auto drawSlot = [&](float x, int invSlot, uint32_t border) {
@@ -2272,8 +2298,7 @@ float Game::drawVitalsAndHotbar(float s) {
     }
 
     // Above it health (red, with numbers) and stamina (golden) over the whole width
-    const float healthH = 16 * s, staminaH = 6 * s;
-    const float staminaY = y - 8 * s - staminaH, healthY = staminaY - 3 * s - healthH;
+    const float healthH = l.healthH, staminaH = l.staminaH, staminaY = l.staminaY, healthY = l.healthY;
     const int maximum = std::max(1, ownMaxHealth());
     const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
     const float stamina = (float)player_.state().stamina / (float)kMaxStamina;
@@ -2284,7 +2309,49 @@ float Game::drawVitalsAndHotbar(float s) {
     o.textCentered(x0 + totalW * 0.5f, healthY + (healthH - Overlay::lineHeight(0.85f * s)) * 0.5f,
                    std::format("{} / {}", std::max(0, ownHealth_), maximum), UiColor::kText, 0.85f * s, true,
                    FontStyle::Bold);
-    return healthY - 10 * s;
+    return l.top;
+}
+
+// What a screen rune needs to draw health, stamina, the quick bar and the pouch itself where the game would
+void Game::fillVitalsFrame(ScreenGraph::Frame& frame, float s) {
+    const VitalsLayout l = vitalsLayout(s);
+    const Inventory& inv = inventory_.view();
+    frame.vitals = !choosing_;
+    frame.quickBar = !sideView();
+    frame.healthX = l.x0 / s;
+    frame.healthY = l.healthY / s;
+    frame.healthWidth = l.totalW / s;
+    frame.staminaY = l.staminaY / s;
+    frame.slotSize = l.slot / s;
+    screenSlots_.clear();
+    if (frame.quickBar)
+        for (int i = 0; i <= kHotbarSlots; ++i) { // the hand, then the slots 1..6 (the top row of the bag)
+            const int invSlot = i == 0 ? kSlotTool : kFirstBagSlot + i - 1;
+            const ItemDef* item = findItem(inv.slots[(size_t)invSlot]);
+            const float x = i == 0 ? l.x0 : l.x0 + l.slot + l.handGap + (float)(i - 1) * (l.slot + l.gap);
+            screenSlots_.push_back({.item = item ? (int)item->id : 0, .count = item ? (int)inv.count(invSlot) : 0,
+                                    .x = x / s, .y = l.slotY / s});
+        }
+    frame.slots = screenSlots_;
+
+    const PouchLayout p = pouchLayout(s);
+    const std::array<ItemId, kPouchSlots>& pouch = items().pouch;
+    screenPouch_.clear();
+    screenPouchTextY_.clear();
+    float cy = p.y + 5 * s;
+    for (int m : p.shown) {
+        screenPouch_.push_back({.item = (int)pouch[(size_t)m], .count = (int)inv.materials[(size_t)m],
+                                .x = std::round(p.x + 6 * s) / s, .y = std::round(cy + 2 * s) / s});
+        screenPouchTextY_.push_back((cy + (p.rowH - Overlay::lineHeight(s)) * 0.5f) / s);
+        cy += p.rowH;
+    }
+    frame.pouch = screenPouch_;
+    frame.pouchTextY = screenPouchTextY_;
+    frame.pouchX = p.x / s;
+    frame.pouchY = p.y / s;
+    frame.pouchWidth = p.w / s;
+    frame.pouchHeight = p.h / s;
+    frame.pouchTextX = (p.x + p.icon + 14 * s) / s;
 }
 
 void Game::drawDeathScreen(float s) {
@@ -2554,29 +2621,44 @@ void Game::drawMinimap(float s) {
 // Resource pouch at the bottom right: icon and amount per resource (without a limit, not in the bag). Only what you
 // have; in a match whose project has gathering spots, recipes or something to build always all of them. Returns the
 // left edge of the box (W without a box)
-float Game::drawMaterials(float s) {
-    Overlay& o = overlay_;
+Game::PouchLayout Game::pouchLayout(float s) const {
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Inventory& inv = inventory_.view();
-    std::vector<int> shown;
+    PouchLayout l;
     const bool always = match_.active() && (!resources_.empty() || !recipes_.empty() || !buildKinds().empty());
     const std::array<ItemId, kPouchSlots>& pouch = items().pouch; // the resources of the match, in their order
     for (int m = 0; m < kPouchSlots; ++m)
-        if (pouch[(size_t)m] != 0 && (always || inv.materials[(size_t)m] > 0)) shown.push_back(m);
-    if (shown.empty()) return W;
-    const float px = std::max(1.0f, std::round(2 * s)), icon = kItemIconPixels * px; // whole pixels: sharp
-    const float lh = Overlay::lineHeight(s), rowH = icon + 4 * s;
+        if (pouch[(size_t)m] != 0 && (always || inv.materials[(size_t)m] > 0)) l.shown.push_back(m);
+    l.x = W;
+    if (l.shown.empty()) return l;
+    l.pixel = std::max(1.0f, std::round(2 * s)); // whole pixels: sharp
+    l.icon = kItemIconPixels * l.pixel;
+    l.rowH = l.icon + 4 * s;
     float textW = Overlay::textWidth("0000", s, FontStyle::Bold);
-    for (int m : shown)
+    for (int m : l.shown)
         textW = std::max(textW, Overlay::textWidth(std::format("{}", inv.materials[(size_t)m]), s, FontStyle::Bold));
-    const float w = std::round(icon + 10 * s + textW + 14 * s), h = std::round((float)shown.size() * rowH + 10 * s);
-    const float x = std::round(W - w - 10 * s), y = std::round(H - h - 14 * s);
+    l.w = std::round(l.icon + 10 * s + textW + 14 * s);
+    l.h = std::round((float)l.shown.size() * l.rowH + 10 * s);
+    l.x = std::round(W - l.w - 10 * s);
+    l.y = std::round(H - l.h - 14 * s);
+    return l;
+}
+
+float Game::drawMaterials(float s) {
+    Overlay& o = overlay_;
+    const Inventory& inv = inventory_.view();
+    const PouchLayout l = pouchLayout(s);
+    if (l.shown.empty()) return l.x;
+    const std::vector<int>& shown = l.shown;
+    const std::array<ItemId, kPouchSlots>& pouch = items().pouch;
+    const float px = l.pixel, icon = l.icon, lh = Overlay::lineHeight(s), rowH = l.rowH;
+    const float w = l.w, h = l.h, x = l.x, y = l.y;
     o.rect(x, y, w, h, 0x14100CB8);
     o.outline(x, y, w, h, std::max(1.0f, std::round(s)), UiColor::kPanelBorder);
     float cy = y + 5 * s;
     for (int m : shown) {
         const uint32_t amount = inv.materials[(size_t)m];
-        drawItemIcon(o, *findItem(pouch[(size_t)m]), std::round(x + 6 * s), std::round(cy + 2 * s), px, amount ? 1.0f : 0.4f);
+        drawItemIcon(o, *findItem(pouch[(size_t)m]), std::round(x + 6 * s), std::round(cy + 2 * s), px, amount ? 1.0f : 0.5f);
         o.text(x + icon + 14 * s, cy + (rowH - lh) * 0.5f, std::format("{}", amount),
                amount ? UiColor::kText : UiColor::kTextDim, s, true, FontStyle::Bold);
         cy += rowH;

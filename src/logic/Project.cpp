@@ -100,6 +100,12 @@ const unsigned char kStandardMarks[] = { // health bars and resting in a match i
 const unsigned char kStandardActions[] = { // the action bar of a match (Hud uses it)
 #include "standard-actions.rune.inc"
 };
+const unsigned char kStandardVitals[] = { // health, stamina and the quick bar (Hud runs it)
+#include "standard-vitals.rune.inc"
+};
+const unsigned char kStandardPouch[] = { // the pouch of resources (Hud runs it)
+#include "standard-pouch.rune.inc"
+};
 const unsigned char kStandardBuild[] = { // the panel of the build mode (Basics uses it)
 #include "standard-build.rune.inc"
 };
@@ -1008,6 +1014,8 @@ Project Project::builtinStandard() {
                                      {"Defeat", embedded(kStandardDefeat, sizeof(kStandardDefeat))},
                                      {"Marks", embedded(kStandardMarks, sizeof(kStandardMarks))},
                                      {"Actions", embedded(kStandardActions, sizeof(kStandardActions))},
+                                     {"Vitals", embedded(kStandardVitals, sizeof(kStandardVitals))},
+                                     {"Pouch", embedded(kStandardPouch, sizeof(kStandardPouch))},
                                      {"Build", embedded(kStandardBuild, sizeof(kStandardBuild))},
                                      {"Craft", embedded(kStandardCraft, sizeof(kStandardCraft))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},

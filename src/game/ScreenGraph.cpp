@@ -20,7 +20,9 @@
 #include "ui/Ui.h"
 
 namespace {
-constexpr int kMaxDraws = 200; // texts, bars and boxes per frame (a loop that draws without end stops here)
+// Texts, bars and boxes per frame: a loop that draws without end stops here (the HUD of the package "Standard"
+// alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines)
+constexpr int kMaxDraws = 400;
 
 // A value from the graph as float: never infinity or NaN into the overlay
 float number(double value, double low, double high) {
@@ -159,7 +161,7 @@ void ScreenGraph::clear() {
     disc_ = {};
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
-    ownActions_ = ownBuild_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = false;
     presses_.clear();
     commands_.clear();
     settingSteps_.clear();
@@ -238,7 +240,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
-    ownActions_ = ownBuild_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = false;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
@@ -465,6 +467,44 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[2] = f.buildLook;
         out[3] = f.pouchLeft > 0 ? f.pouchLeft : f.width;
         break;
+    case LogicFn::ScreenVitals:
+        ownVitals_ = true;
+        out[0] = f.vitals ? 1 : 0;
+        out[1] = f.quickBar ? 1 : 0;
+        out[2] = f.healthX;
+        out[3] = f.healthY;
+        out[4] = f.healthWidth;
+        out[5] = f.staminaY;
+        break;
+    case LogicFn::ScreenQuickSlot: { // place (0 = the hand) -> item, count, x, y, size
+        const bool there = std::isfinite(in[0]) && in[0] >= 0 && in[0] < (double)f.slots.size();
+        const Frame::Slot* s = there ? &f.slots[(size_t)in[0]] : nullptr;
+        out[0] = s ? s->item : 0;
+        out[1] = s ? s->count : 0;
+        out[2] = s ? s->x : 0;
+        out[3] = s ? s->y : 0;
+        out[4] = s ? f.slotSize : 0;
+        break;
+    }
+    case LogicFn::ScreenPouch:
+        ownPouch_ = true;
+        out[0] = (double)f.pouch.size();
+        out[1] = f.pouchX;
+        out[2] = f.pouchY;
+        out[3] = f.pouchWidth;
+        out[4] = f.pouchHeight;
+        break;
+    case LogicFn::ScreenPouchSlot: { // place (from 1) -> item, amount, x, y, text x, text y
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.pouch.size() + 1;
+        const size_t at = there ? (size_t)in[0] - 1 : 0;
+        out[0] = there ? f.pouch[at].item : 0;
+        out[1] = there ? f.pouch[at].count : 0;
+        out[2] = there ? f.pouch[at].x : 0;
+        out[3] = there ? f.pouch[at].y : 0;
+        out[4] = there ? f.pouchTextX : 0;
+        out[5] = there && at < f.pouchTextY.size() ? f.pouchTextY[at] : 0;
+        break;
+    }
     case LogicFn::ScreenBuild:
         ownBuild_ = true;
         out[0] = f.building ? 1 : 0;
@@ -671,12 +711,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity
+    case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity, border, border color
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
         overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
+        if (std::isfinite(in[7]) && in[7] > 0) // (whole pixels, at least one: a thin line stays sharp at every size)
+            overlay_->outline(left, top, w, h, std::max(1.0f, std::round(number(in[7], 0.0, 100.0) * f.scale)),
+                              color(in[8]) << 8 | 0xFF);
         note(left, top, w, h);
         break;
     }

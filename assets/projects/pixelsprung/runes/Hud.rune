@@ -8,14 +8,12 @@ comment 2 2720 500 1350 560 4 "Oben: das Abzeichen, solange die Figur den Doppel
 node 1 screen.frame 40 40
 node 2 flow.branch 310 40
 flow 1 "out" 2
-node 3 screen.show_part 580 40
-value 3 "part" 1
+node 3 flow.run_rune 580 40 "@Standard/Vitals"
 flow 2 "true" 3
 node 4 screen.show_part 850 40
 value 4 "part" 2
 flow 3 "out" 4
-node 5 screen.show_part 1120 40
-value 5 "part" 3
+node 5 flow.run_rune 1120 40 "@Standard/Pouch"
 flow 4 "out" 5
 node 6 screen.show_part 1390 40
 value 6 "part" 6

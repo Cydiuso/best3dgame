@@ -1,20 +1,18 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py, part of the built-in package "Standard": a screen rune uses it (line "use").
-# Shows everything the game itself draws: the HUD of a figure - health and quick bar, map, resources (parts
-# 1 to 3) -, by the rune "Actions" the action bar, by "Marks" the marks of a match and by the rune
-# "Basics" the rest. What a project without a screen rune gets
+# Shows everything the game itself draws: the HUD of a figure - the map (part 2), by the runes
+# "Vitals" and "Pouch" health, stamina, quick bar and the resources -, by the rune "Actions" the action bar, by
+# "Marks" the marks of a match and by the rune "Basics" the rest. What a project without a screen rune gets
 rune 2 screen
 use "Actions"
 use "Marks"
 use "Basics"
-comment 1 20 20 1370 240 2 "Every picture: health, stamina, quick bar, map, resources, action bar"
+comment 1 20 20 1370 240 2 "Every picture: map, health, stamina and quick bar, resources"
 node 1 screen.frame 40 60
 node 2 screen.show_part 310 60
-value 2 "part" 1
+value 2 "part" 2
 flow 1 "out" 2
-node 3 screen.show_part 580 60
-value 3 "part" 2
+node 3 flow.run_rune 580 60 "Vitals"
 flow 2 "out" 3
-node 4 screen.show_part 850 60
-value 4 "part" 3
+node 4 flow.run_rune 850 60 "Pouch"
 flow 3 "out" 4

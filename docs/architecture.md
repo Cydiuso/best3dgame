@@ -797,7 +797,11 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                out); the rune "Craft" the recipes in the character view (event "Draw the character view", run by
                Game::drawCharacterScreen after the view like the menu - ScreenGraph::drawCharacter -, nodes
                "Recipes", "Recipe", "Craft", "Draw an item icon"; Game::fillCraftFrame; a rune with the event
-               draws them itself, older runes keep Game::drawCrafting);
+               draws them itself, older runes keep Game::drawCrafting); the building blocks "Vitals" and "Pouch"
+               (run by "Hud") health, stamina, the quick bar and the pouch of resources ("Health and quick bar",
+               "Slot of the quick bar", "Pouch of resources", "Resource of the pouch": the places the game lays
+               out - Game::vitalsLayout/pouchLayout, fillVitalsFrame -, a rune that reads one draws that itself:
+               ScreenGraph::drawsVitals/drawsPouch, parts 1 and 3 leave it out);
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the

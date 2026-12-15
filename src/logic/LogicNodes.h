@@ -298,6 +298,11 @@ enum class LogicFn : uint16_t {
     ScreenContinueWorld,      // place, others can join: play that saved world on
     ScreenDeleteWorld,        // place: delete that saved world (its folder)
     ScreenTitleCamera,        // x, y, z, yaw, pitch: where the camera behind the title stands (m, degrees)
+    // The HUD of a figure drawn by a rune (the game leaves its own parts out: ScreenGraph::drawsVitals, drawsPouch)
+    ScreenVitals,             // -> shown, quick bar, x, y, width (health bar), stamina y
+    ScreenQuickSlot,          // place (0 = the hand) -> item, count, x, y, size
+    ScreenPouch,              // -> count, x, y, width, height: the pouch of resources
+    ScreenPouchSlot,          // place -> item, amount, x, y, text x, text y
     // Factions of the project (rules/Faction.h)
     SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
     PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)
