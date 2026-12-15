@@ -288,10 +288,9 @@ removes the picked one (EditorScreen.cpp). Missing:
 - **The key bindings are still a page of the engine** (drawn in the colors of the menu). As a building block: "Draw
   a key binding" (a row per command or action). The page also lists commands a project may not have (chop, build):
   show only what its character and templates use.
-- **Missing building blocks for menus**: a list that scrolls by the mouse wheel (today a rune pages with a button
-  and a variable of its first place, like the recipes of "Craft"). The key of "Draw a setting" is typed as text – a
-  drop-down with the keys in the editor. (There now: a box with a border, the serif font of "Draw text", text that
-  wraps with its height as output, a text field, "Value of a setting" and "Change a setting".)
+- **Menus**: the key of "Draw a setting" is typed as text – a drop-down with the keys in the editor. (There now: a
+  box with a border, the serif font of "Draw text", text that wraps with its height as output, a text field, "Value of
+  a setting" and "Change a setting", "Mouse wheel over an area" for a list that scrolls - the recipes of "Craft" do.)
 - **The examples are German in what is theirs** (HUD texts, names of phases, templates and settings, what the rules
   announce in the chat); only their menus follow the language of the player (the words of the package "Standard").
   To translate the rest: language files per example (parseExample has no embedded lang yet) and, for the texts the

@@ -3680,6 +3680,11 @@ void Game::runUiScript(int frame) {
         float x = 0, y = 0;
         std::istringstream(arg) >> x >> y;
         click(x, y);
+    } else if (verb == "wheel-at") { // wheel-at X Y N: the pointer to that pixel, the wheel N notches (+ = up)
+        float x = 0, y = 0, notches = 1;
+        std::istringstream(arg) >> x >> y >> notches;
+        input.onCursor(x, y);
+        input.onWheel(notches);
     } else if (verb == "click" || verb == "next" || verb == "prev") {
         if (const Ui::WidgetInfo* w = find()) {
             const float y = w->y + w->h * 0.5f;

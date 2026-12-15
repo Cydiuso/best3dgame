@@ -126,129 +126,154 @@ data 35 "result" 37 "if_true"
 node 38 variable.set 1930 1620 "RecipesFrom"
 flow 34 "true" 38
 data 37 "result" 38 "value"
-node 39 flow.repeat 1120 60
-flow 28 "then2" 39
-data 27 "result" 39 "count"
-node 40 math.add 850 1260
-data 39 "index" 40 "a"
-data 25 "result" 40 "b"
-node 41 screen.recipe 1120 1140
-data 40 "result" 41 "place"
-node 42 math.sub 1390 1140
-value 42 "b" 1
-data 39 "index" 42 "a"
-node 43 math.mul 1660 1140
-value 43 "b" 50
-data 42 "result" 43 "a"
-node 44 math.add 1930 1140
-data 16 "result" 44 "a"
-data 43 "result" 44 "b"
-node 45 math.add 2200 1020
-value 45 "b" 49
-data 44 "result" 45 "a"
-node 46 math.add 2200 1140
-value 46 "b" 40
-data 44 "result" 46 "a"
-node 47 math.add 2200 1260
-value 47 "b" 61
-data 44 "result" 47 "a"
-node 48 math.add 2200 1380
-value 48 "b" 48
-data 44 "result" 48 "a"
-node 49 math.sub 2470 1380
-value 49 "b" 140
-data 5 "result" 49 "a"
-node 50 compare.not 1390 1260
-data 41 "can" 50 "a"
-node 51 screen.item_icon 1390 60
-value 51 "x" 26
-value 51 "size" 2
-value 51 "anchor" 7
-flow 39 "loop" 51
-data 41 "item" 51 "item"
-data 45 "result" 51 "y"
-data 50 "result" 51 "faded"
-node 52 flow.branch 1660 60
-flow 51 "out" 52
-data 41 "can" 52 "condition"
-node 53 flow.sequence 2470 60
-node 54 screen.text 1930 -120
-value 54 "text" "{recipe}"
-value 54 "x" 58
-value 54 "anchor" 7
-value 54 "font" 1
-value 54 "color" "#F2E6D0"
-flow 52 "true" 54
-data 40 "result" 54 "number"
-data 49 "result" 54 "width"
-data 46 "result" 54 "y"
-flow 54 "out" 53
-node 55 screen.text 1930 120
-value 55 "text" "{recipe}"
-value 55 "x" 58
-value 55 "anchor" 7
-value 55 "font" 1
-value 55 "color" "#B5AA96"
-flow 52 "false" 55
-data 40 "result" 55 "number"
-data 49 "result" 55 "width"
-data 46 "result" 55 "y"
-flow 55 "out" 53
-node 56 compare.and 2470 300
-data 41 "here" 56 "a"
-data 50 "result" 56 "b"
-node 57 flow.branch 2740 60
-flow 53 "then1" 57
-data 56 "result" 57 "condition"
-node 58 screen.text 3010 -120
-value 58 "text" "Missing: {recipe_missing}"
-value 58 "x" 58
-value 58 "anchor" 7
-value 58 "font" 1
-value 58 "size" 0.85
-value 58 "color" "#E0705E"
-flow 57 "true" 58
-data 40 "result" 58 "number"
-data 49 "result" 58 "width"
-data 47 "result" 58 "y"
-node 59 screen.text 3010 120
-value 59 "text" "{recipe_needs}"
-value 59 "x" 58
+node 39 screen.wheel 1660 1860
+value 39 "x" 16
+value 39 "anchor" 7
+data 5 "result" 39 "width"
+data 13 "result" 39 "height"
+data 16 "result" 39 "y"
+node 40 math.round 1930 1860
+data 39 "notches" 40 "number"
+node 41 compare.not_equal 2200 1860
+data 40 "result" 41 "a"
+node 42 flow.branch 1930 1980
+flow 34 "false" 42
+data 41 "result" 42 "condition"
+node 43 math.sub 2200 1980
+data 25 "result" 43 "a"
+data 40 "result" 43 "b"
+node 44 math.sub 2470 1860
+data 2 "count" 44 "a"
+data 22 "result" 44 "b"
+node 45 math.clamp 2470 1980
+data 43 "result" 45 "number"
+data 44 "result" 45 "to"
+node 46 variable.set 2200 2100 "RecipesFrom"
+flow 42 "true" 46
+data 45 "result" 46 "value"
+node 47 flow.repeat 1120 60
+flow 28 "then2" 47
+data 27 "result" 47 "count"
+node 48 math.add 850 1260
+data 47 "index" 48 "a"
+data 25 "result" 48 "b"
+node 49 screen.recipe 1120 1140
+data 48 "result" 49 "place"
+node 50 math.sub 1390 1140
+value 50 "b" 1
+data 47 "index" 50 "a"
+node 51 math.mul 1660 1140
+value 51 "b" 50
+data 50 "result" 51 "a"
+node 52 math.add 1930 1140
+data 16 "result" 52 "a"
+data 51 "result" 52 "b"
+node 53 math.add 2200 1020
+value 53 "b" 49
+data 52 "result" 53 "a"
+node 54 math.add 2200 1140
+value 54 "b" 40
+data 52 "result" 54 "a"
+node 55 math.add 2200 1260
+value 55 "b" 61
+data 52 "result" 55 "a"
+node 56 math.add 2200 1380
+value 56 "b" 48
+data 52 "result" 56 "a"
+node 57 math.sub 2470 1380
+value 57 "b" 140
+data 5 "result" 57 "a"
+node 58 compare.not 1390 1260
+data 49 "can" 58 "a"
+node 59 screen.item_icon 1390 60
+value 59 "x" 26
+value 59 "size" 2
 value 59 "anchor" 7
-value 59 "font" 1
-value 59 "size" 0.85
-value 59 "color" "#B5AA96"
-flow 57 "false" 59
-data 40 "result" 59 "number"
-data 49 "result" 59 "width"
-data 47 "result" 59 "y"
-node 60 math.sub 2740 1260
-value 60 "b" 74
-data 5 "result" 60 "a"
-node 61 flow.branch 2740 420
-flow 53 "then2" 61
-data 41 "can" 61 "condition"
-node 62 screen.button 3010 420
-value 62 "text" "Craft"
-value 62 "width" 80
-value 62 "height" 26
+flow 47 "loop" 59
+data 49 "item" 59 "item"
+data 53 "result" 59 "y"
+data 58 "result" 59 "faded"
+node 60 flow.branch 1660 60
+flow 59 "out" 60
+data 49 "can" 60 "condition"
+node 61 flow.sequence 2470 60
+node 62 screen.text 1930 -120
+value 62 "text" "{recipe}"
+value 62 "x" 58
 value 62 "anchor" 7
-value 62 "color" "#5A4426"
-flow 61 "true" 62
-data 60 "result" 62 "x"
-data 48 "result" 62 "y"
-node 63 flow.branch 3280 420
-flow 62 "out" 63
-data 62 "pressed" 63 "condition"
-node 64 screen.craft 3550 420
-flow 63 "true" 64
-data 40 "result" 64 "place"
-node 65 screen.button 3010 660
-value 65 "text" "-"
-value 65 "width" 80
-value 65 "height" 26
-value 65 "anchor" 7
-value 65 "color" "#2A2622"
-flow 61 "false" 65
-data 60 "result" 65 "x"
-data 48 "result" 65 "y"
+value 62 "font" 1
+value 62 "color" "#F2E6D0"
+flow 60 "true" 62
+data 48 "result" 62 "number"
+data 57 "result" 62 "width"
+data 54 "result" 62 "y"
+flow 62 "out" 61
+node 63 screen.text 1930 120
+value 63 "text" "{recipe}"
+value 63 "x" 58
+value 63 "anchor" 7
+value 63 "font" 1
+value 63 "color" "#B5AA96"
+flow 60 "false" 63
+data 48 "result" 63 "number"
+data 57 "result" 63 "width"
+data 54 "result" 63 "y"
+flow 63 "out" 61
+node 64 compare.and 2470 300
+data 49 "here" 64 "a"
+data 58 "result" 64 "b"
+node 65 flow.branch 2740 60
+flow 61 "then1" 65
+data 64 "result" 65 "condition"
+node 66 screen.text 3010 -120
+value 66 "text" "Missing: {recipe_missing}"
+value 66 "x" 58
+value 66 "anchor" 7
+value 66 "font" 1
+value 66 "size" 0.85
+value 66 "color" "#E0705E"
+flow 65 "true" 66
+data 48 "result" 66 "number"
+data 57 "result" 66 "width"
+data 55 "result" 66 "y"
+node 67 screen.text 3010 120
+value 67 "text" "{recipe_needs}"
+value 67 "x" 58
+value 67 "anchor" 7
+value 67 "font" 1
+value 67 "size" 0.85
+value 67 "color" "#B5AA96"
+flow 65 "false" 67
+data 48 "result" 67 "number"
+data 57 "result" 67 "width"
+data 55 "result" 67 "y"
+node 68 math.sub 2740 1260
+value 68 "b" 74
+data 5 "result" 68 "a"
+node 69 flow.branch 2740 420
+flow 61 "then2" 69
+data 49 "can" 69 "condition"
+node 70 screen.button 3010 420
+value 70 "text" "Craft"
+value 70 "width" 80
+value 70 "height" 26
+value 70 "anchor" 7
+value 70 "color" "#5A4426"
+flow 69 "true" 70
+data 68 "result" 70 "x"
+data 56 "result" 70 "y"
+node 71 flow.branch 3280 420
+flow 70 "out" 71
+data 70 "pressed" 71 "condition"
+node 72 screen.craft 3550 420
+flow 71 "true" 72
+data 48 "result" 72 "place"
+node 73 screen.button 3010 660
+value 73 "text" "-"
+value 73 "width" 80
+value 73 "height" 26
+value 73 "anchor" 7
+value 73 "color" "#2A2622"
+flow 69 "false" 73
+data 68 "result" 73 "x"
+data 56 "result" 73 "y"

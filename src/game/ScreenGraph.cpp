@@ -714,6 +714,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (step != 0) settingSteps_.push_back({key, step});
         break;
     }
+    case LogicFn::ScreenWheel: { // x, y, width, height, anchor -> notches, over
+        const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;
+        float left, top;
+        place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
+        const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
+        out[0] = over ? f.wheel : 0;
+        out[1] = over ? 1 : 0;
+        break;
+    }
     case LogicFn::ScreenSettingValue: { // setting -> exists, switch, on, position, count
         out[0] = out[1] = out[2] = out[3] = out[4] = 0;
         ScreenSettings::Shown shown;

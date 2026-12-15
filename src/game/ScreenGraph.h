@@ -141,6 +141,7 @@ public:
         // light up under it and take the click. Without a pointer (-1) nothing can be clicked
         float   pointerX = -1, pointerY = -1;
         bool    clicked = false;
+        float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
         // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
         // "{port}" its UDP port, "{address}" where a client is connected to, "{internet}" and "{network}" the
         // addresses friends of a host enter ("-" = none)

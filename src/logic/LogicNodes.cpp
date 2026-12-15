@@ -1082,6 +1082,13 @@ std::vector<NodeDef> buildCatalog() {
                "The colors of the buttons and settings drawn after it: their text, the highlight (the chosen one, a "
                "set switch), the ground of a setting and its border. A button brings its own ground. Put it at the "
                "start of \"Draw the menu\" so the menu fits the look of your game."),
+        value("screen.wheel", "Mouse wheel over an area", "Menu", LogicFn::ScreenWheel,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 200},
+               {"height", "Height", T::Number, 200}, {"anchor", "Anchor", T::Number, 5}},
+              {{"notches", "Notches", T::Number}, {"over", "Mouse over it", T::Bool}},
+              "How far the mouse wheel turned in this frame while the pointer is over this area (placed like \"Draw "
+              "box\"): positive = turned away from the player, i.e. up. A list that scrolls: a variable of its first "
+              "place, lowered by the notches, the rows drawn from it."),
         value("screen.setting_value", "Value of a setting", "Menu", LogicFn::ScreenSettingValue,
               {{"setting", "Setting", T::Text, 0, "volume"}},
               {{"there", "Exists", T::Bool}, {"switch", "Switch", T::Bool}, {"on", "On", T::Bool},

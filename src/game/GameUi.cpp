@@ -1090,6 +1090,7 @@ void Game::drawProjectMenu() {
     frame.pointerX = input.mouseX();
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();
+    frame.wheel = input.wheel();
     frame.settings = this;
     ScreenGraph& menu = menuGraph();
     const int page = menu.menuPage();
@@ -1120,6 +1121,7 @@ void Game::drawTitleScreen() {
     frame.pointerX = input.mouseX();
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();
+    frame.wheel = input.wheel();
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
@@ -1591,6 +1593,9 @@ void Game::drawCharacterScreen() {
         std::vector<std::string> keys;
         ScreenGraph::Frame frame = screenFrame(keys);
         fillCraftFrame(frame);
+        frame.pointerX = window_.input().mouseX(); // (for "Mouse wheel over an area": the list scrolls)
+        frame.pointerY = window_.input().mouseY();
+        frame.wheel = window_.input().wheel();
         ui_.begin(overlay_, window_.input(), window_, s, time_);
         screenGraph_.drawCharacter(frame, overlay_, ui_);
         ui_.end();
@@ -2119,6 +2124,7 @@ void Game::drawHud(const Camera& camera) {
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
+        frame.wheel = pointer ? input.wheel() : 0.0f;
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);
         fillVitalsFrame(frame, s);
