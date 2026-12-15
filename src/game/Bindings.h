@@ -70,7 +70,9 @@ public:
     void resetAll();              // everything back to the standard, also for actions not shown now
     bool allStandard() const { return saved_.empty(); }
     // The same code triggers another command that applies at the same time (shown as a warning)
-    bool clashes(size_t row, int slot) const;
+    // Whether the key of this place also triggers another row; only rows of the sections marked in `shown` count
+    // (bit per BindSection: a section the project does not use triggers nothing)
+    bool clashes(size_t row, int slot, uint32_t shown = ~0u) const;
 
     // --- Settings: lines "bind=KEY1 KEY2 PAD ROWKEY" (keys as inputCodes(), "-" = none) ---
     void        loadLine(std::string_view value); // what follows "bind="

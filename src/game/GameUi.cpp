@@ -634,14 +634,13 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     bindShown_ = true;
     const std::span<const Bindings::Row> rows = bindings_.rows();
     // While a world is played only the sections its project uses: building only with structures players place, the
-    // quick bar only with items, walking only where there is a figure on a map (not in a game that is only a screen
-    // rune). In the main menu every section: the keys are for whatever project comes.
+    // quick bar only with items. Walking stays: a character rune reads those keys ("Input") also in a game without a
+    // world. In the main menu every section: the keys are for whatever project comes.
     auto used = [&](BindSection section) {
         if (screen_ != Screen::Playing) return true;
         switch (section) {
         case BindSection::Build: return !buildKinds().empty();
         case BindSection::QuickBar: return items_ && !items_->items.empty();
-        case BindSection::Movement: return !(worldSettings_.empty && !flatMap());
         default: return true;
         }
     };
@@ -651,6 +650,8 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
         if (used((BindSection)i) && std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; }))
             sections.push_back(i);
     if (sections.empty()) sections.push_back((int)BindSection::Actions); // (never empty: the rows below need one)
+    uint32_t shown = 0; // the sections that count for a clash of keys
+    for (const int i : sections) shown |= 1u << (unsigned)i;
     bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
     // One row: the section on the left, "back to the standard" on the right (sized by its label)
     const std::string resetLabel = tr("Standard keys");
@@ -693,7 +694,7 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                 bindRow_ = (int)i;
                 bindSlot_ = slot;
             }
-            if (!waiting && bindings_.clashes(i, slot)) { // the key triggers something else too: a red line below it
+            if (!waiting && bindings_.clashes(i, slot, shown)) { // the key triggers something else too: a red line below it
                 o.rect(bx + 4 * s, cy + rh - 4 * s, keyW - 8 * s, 2 * s, UiColor::kError);
                 clash = true;
             }

@@ -131,11 +131,12 @@ void Bindings::resetAll() {
     rebuild();
 }
 
-bool Bindings::clashes(size_t index, int slot) const {
+bool Bindings::clashes(size_t index, int slot, uint32_t shown) const {
     const InputCode code = rows_[index].code[(size_t)slot];
     if (!code) return false;
     for (size_t i = 0; i < rows_.size(); ++i) {
         if (i == index || !sameContext(rows_[i].section, rows_[index].section)) continue;
+        if (!(shown >> (unsigned)rows_[i].section & 1u)) continue;
         if (std::ranges::find(rows_[i].code, code) != rows_[i].code.end()) return true;
     }
     return false;
