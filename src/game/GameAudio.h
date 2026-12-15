@@ -2,7 +2,10 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <random>
+#include <span>
+#include <string>
 #include <vector>
 
 #include "audio/Mixer.h"
@@ -64,6 +67,9 @@ public:
     // A sound by its file name ("hit", "owl": SoundDef::file) – what the rules of a match play (node "Play sound");
     // at: from this place, otherwise right at the listener. false = no sound of that name
     bool named(std::string_view file, float gain, const Vec3* at = nullptr);
+    // The sounds of the project of the match (WAV files of its content: name with ".wav" and bytes); "Play sound" finds
+    // them first. The ones before stay in memory until the end (a voice may still play one: the mixer keeps pointers)
+    void useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
     void uiClick();
     void uiHover();
 
@@ -98,6 +104,9 @@ private:
         bool           heard = false;      // in the list of this frame
     };
     std::map<uint32_t, VehicleVoices> vehicles_;
+    // name (without ".wav") -> its samples; earlier sets kept (useProjectSounds)
+    std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>> projectSounds_;
+    std::vector<std::shared_ptr<const SoundBuffer>>                      retiredSounds_;
 
     SoundBank            bank_;
     Mixer                mixer_;

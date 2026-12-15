@@ -1924,6 +1924,7 @@ void Game::leaveSession(std::string message, bool isError) {
     useFigures(nullptr);
     factions_.reset();
     useFactions(nullptr);
+    audio_.useProjectSounds({});
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
     if (worldSettings_.empty && !embedded_ && !bareTitle()) loadMenuWorld();
@@ -1997,6 +1998,10 @@ void Game::updateNetwork(double now) {
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
+            std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
+            for (const ContentPack::File& file : pack.files)
+                if (isSoundFileName(file.name)) sounds.emplace_back(file.name, file.bytes);
+            audio_.useProjectSounds(sounds);
             // (before those of the project: they stand behind; a map in 2D shows none of them)
             if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
             loadProjectModels(pack, map ? &*map : nullptr);

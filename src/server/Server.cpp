@@ -464,11 +464,32 @@ void Server::buildContent() {
             ++images;
         }
     }
+    // The sounds of the project (folder "sounds", WAV): every one, the node "Play sound" names them by text (so
+    // the server cannot tell which a rule will play) - limited, every client downloads them when it joins
+    const std::filesystem::path soundDir = projectDirFor(store_.project()) / "sounds";
+    size_t sounds = 0, soundBytes = 0;
+    for (const std::string& name : projectSoundNames(project_)) {
+        std::ifstream in(soundDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (bytes.empty()) continue;
+        if (bytes.size() > kMaxSoundFileBytes || bytes.size() > room || soundBytes + bytes.size() > kMaxSoundBytes) {
+            serverLog("ERROR: sound \"{}\" is too large at {:.1f} MB (at most {} MB, all sounds {} MB) - it is not "
+                      "played", name, (double)bytes.size() / (1024.0 * 1024.0), kMaxSoundFileBytes >> 20,
+                      kMaxSoundBytes >> 20);
+            continue;
+        }
+        room -= bytes.size();
+        soundBytes += bytes.size();
+        pack.files.push_back({name, std::move(bytes)});
+        ++sounds;
+    }
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
-    serverLog("Content for the clients: {} templates{}{}{}, {:.1f} KB", project_.templates.size(),
-              pack.files.size() == images ? std::string() : std::format(", {} models", pack.files.size() - images),
+    serverLog("Content for the clients: {} templates{}{}{}{}, {:.1f} KB", project_.templates.size(),
+              pack.files.size() == images + sounds ? std::string()
+                                                   : std::format(", {} models", pack.files.size() - images - sounds),
               images == 0 ? std::string() : std::format(", {} images", images),
+              sounds == 0 ? std::string() : std::format(", {} sounds ({:.0f} KB)", sounds, (double)soundBytes / 1024.0),
               scene_ ? std::format(" and the map \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
 }
 

@@ -2217,6 +2217,27 @@ bool isImageFileName(std::string_view name) {
            lower.ends_with(".pix"); // (a pixel picture: pixel art as text, renderer/image/ImageFile.h)
 }
 
+bool isSoundFileName(std::string_view name) {
+    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
+    for (char c : name)
+        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
+    std::string lower(name);
+    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+    return lower.ends_with(".wav");
+}
+
+std::vector<std::string> projectSoundNames(const Project& project) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(projectDirFor(project.name) / "sounds", ec)) {
+        const std::u8string file = entry.path().filename().u8string();
+        const std::string name(file.begin(), file.end());
+        if (entry.is_regular_file(ec) && isSoundFileName(name)) names.push_back(name);
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
 int Project::templateIndex(std::string_view templateName) const {
     for (size_t i = 0; i < templates.size(); ++i)
         if (templates[i].name == templateName) return (int)i;

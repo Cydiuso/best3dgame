@@ -471,6 +471,12 @@ constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is n
 // extension .png, .jpg, .jpeg or .bmp
 bool isImageFileName(std::string_view name);
 constexpr size_t kMaxImageFileBytes = 2u << 20; // an image larger than this is not sent to the clients
+// A sound of the project (folder "sounds", a WAV file: PCM 16/24/32 bit or float, mono or stereo): its name is what
+// the node "Play sound" names (without ".wav"; a name of the engine's sounds - "hit", "jump" - replaces that one)
+bool isSoundFileName(std::string_view name);
+constexpr size_t kMaxSoundFileBytes = 2u << 20;  // a sound larger than this is not sent (about 20 s mono at 48 kHz)
+constexpr size_t kMaxSoundBytes = 8u << 20;      // all sounds of a project together (every client downloads them)
+std::vector<std::string> projectSoundNames(const Project& project); // the WAV files of its folder "sounds" (sorted)
 // An image of the project: one the project brings (a built-in example: Project::images) or a file of its folder
 // "images"; empty if there is none. And the names of all of them (sorted)
 std::vector<uint8_t>     projectImage(const Project& project, std::string_view name);

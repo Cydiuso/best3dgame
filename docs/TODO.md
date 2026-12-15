@@ -55,7 +55,11 @@ background. Still there in such a world:
   get) - a game of screens has the two clicks of the interface, a world asks for all of them when it is first
   heard (GameAudio::startAmbience; the game starts that beside its start when it knows a world comes). Left: a
   sound the node "Play sound" names for the first time in a game without a world is missed once (it is made
-  then) - a project should say which sounds it has, and bring its own files.
+  then). Done (2026-12-15): a project brings its own sounds (WAV in its folder "sounds", sent with the content;
+  GameAudio::useProjectSounds). Missing: the editor lists no sounds (no tab, no preview, no choice in the pin
+  "Sound"), a built-in example cannot bring one (they come only from a folder on disk), a screen rune plays no
+  sound (the title screen has none), no OGG/MP3 (a new library: ask first), and the sounds of a match stay in memory
+  until the game ends (the mixer keeps pointers to them; a few MB per project played).
   A game the editor starts as a program of its own shows its first picture after about 0.45 s, of which 0.2 s
   are the start of the GPU and 0.1 s the font and the start of the game. A real resize of the window after the
   change to Renderer::onWindowResized (no new swapchain when the surface kept its size) was not tried by hand.

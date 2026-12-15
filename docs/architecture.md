@@ -33,7 +33,10 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
                AudioDevice.h: sound output 48 kHz stereo; AudioDevice.cpp = WASAPI, AudioDeviceSdl.cpp = SDL3
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
-               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile
+               (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A project's own
+               sounds: WAV files of its folder "sounds" (logic/Project.h isSoundFileName, at most 2 MB each, 8 MB
+               together), sent with the content (Server::buildContent); GameAudio::useProjectSounds decodes them,
+               "Play sound" and the API command "sound" find them first by their name
 src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –
                ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it

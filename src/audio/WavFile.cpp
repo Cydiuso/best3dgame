@@ -25,6 +25,10 @@ bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
     const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return decodeWavMono(file, sampleRate, out);
+}
+
+bool decodeWavMono(std::span<const uint8_t> file, int sampleRate, std::vector<float>& out) {
     if (file.size() < 12 || memcmp(file.data(), "RIFF", 4) != 0 || memcmp(file.data() + 8, "WAVE", 4) != 0)
         return false;
 
@@ -35,7 +39,7 @@ bool loadWavMono(const std::filesystem::path& path, int sampleRate, std::vector<
     size_t dataSize = 0;
     for (size_t at = 12; at + 8 <= file.size();) {
         const uint32_t size = read32(&file[at + 4]);
-        const uint8_t* body = &file[at + 8];
+        const uint8_t* body = file.data() + at + 8; // (not file[at + 8]: that may be the end)
         if (at + 8 + size > file.size()) break;
         if (memcmp(&file[at], "fmt ", 4) == 0 && size >= 16) {
             format = read16(body);

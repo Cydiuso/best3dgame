@@ -381,7 +381,28 @@ void GameAudio::death(const Vec3& position, bool own) {
     play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 30.0f));
 }
 
+void GameAudio::useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files) {
+    for (auto& [name, sound] : projectSounds_) retiredSounds_.push_back(sound);
+    projectSounds_.clear();
+    for (const auto& [file, bytes] : files) {
+        auto sound = std::make_shared<SoundBuffer>();
+        if (!decodeWavMono(bytes, AudioDevice::kSampleRate, sound->samples) || sound->samples.empty()) {
+            logInfo("Sound of the project \"{}\" not readable (PCM/float WAV expected)", file);
+            continue;
+        }
+        projectSounds_[file.substr(0, file.size() - 4)] = std::move(sound); // (without ".wav")
+    }
+    if (!projectSounds_.empty()) logInfo("Sounds of the project: {}", projectSounds_.size());
+}
+
 bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
+    if (const auto own = projectSounds_.find(file); own != projectSounds_.end()) { // the project's own first
+        if (!ready_) return true;
+        const Mixer::Play params = position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain};
+        if (params.positional && length(params.position - listener_) > params.maxDistance) return true;
+        mixer_.play(own->second.get(), params);
+        return true;
+    }
     for (int i = 0; i < (int)Sound::Count; ++i) {
         const Sound sound = (Sound)i;
         if (file != soundDef(sound).file) continue;

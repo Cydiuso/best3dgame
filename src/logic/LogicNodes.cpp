@@ -590,8 +590,9 @@ std::vector<NodeDef> buildCatalog() {
                "0 = calm .. 1 = storm; -1 = with the weather."),
         action("sound.play", "Play sound", "World", LogicFn::PlaySound,
                {{"player", "Player", T::Player}, {"sound", "Sound", T::Text, 0, "hit"}, {"loudness", "Loudness", T::Number, 1}}, {},
-               "Only this player hears it. Sound = its file name without the ending, e.g. hit, death, jump, landing, "
-               "swing, axe_wood, tree_impact, owl, bird, frog, ui_click."),
+               "Only this player hears it. Sound = its file name without the ending: a WAV file of the folder "
+               "\"sounds\" of the project (it comes first), or one of the game, e.g. hit, death, jump, landing, swing, "
+               "axe_wood, tree_impact, owl, bird, frog, ui_click."),
         action("sound.play_at", "Play sound at a place", "World", LogicFn::PlaySoundAt,
                {{"place", "Place", T::Place}, {"sound", "Sound", T::Text, 0, "hit"}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Everyone hears it from this place (quieter with the distance)."),

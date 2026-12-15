@@ -845,7 +845,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"projectiles\":{}", s.projectiles_.size()));
          }},
         {"sound", "PLAYER_ID NAME [LOUDNESS]",
-         "Play a sound for a player (like the node \"Play sound\": hit, death, jump, landing, swing, owl, bird, ...)",
+         "Play a sound for a player (like the node \"Play sound\": a WAV of the folder \"sounds\" of the project by its "
+         "name, or one of the game: hit, death, jump, landing, swing, owl, bird, ...)",
          [](Server& s, std::string& args, double) {
              int player = -1;
              Client* c = number(args, player) ? s.clientById(player) : nullptr;
