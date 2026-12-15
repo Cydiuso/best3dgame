@@ -206,6 +206,15 @@ public:
         };
         std::span<const Mark> marks;
         int  rest = 0;
+        // The actions of a match (node "Actions of the match"): how its buttons look - 0 the match has none, 1 it can
+        // be done, 2 it asks for it (a recipe can be made by hand), 3 it is on (the build mode), 4 not now (the match
+        // is over) - and the left edge of the pouch of resources (units from the left; the width without one)
+        int   gatherLook = 0, craftLook = 0, buildLook = 0;
+        float pouchLeft = 0;
+        // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template
+        // the player places, what it costs and what speaks against the place (empty: it can be built)
+        bool  building = false;
+        std::string_view buildName, buildCost, buildProblem;
         int  figureShown = 0, figureOwn = 0; // places from 1 (0 = none)
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
@@ -259,6 +268,10 @@ public:
     bool part(Part which) const { return ((parts_ >> which) & 1) && !((placed_ >> which) & 1); }
     // ... the graph drew that part itself, and where the game puts it (so what the game arranges around it still fits)
     bool placedAsUsual(Part which) const { return (usual_ >> which) & 1; }
+    // The graph read "Actions of the match" / "Build mode" in its last draw(): it draws them itself, the game leaves
+    // out its own action bar (part 3) and the panel of the build mode (part 9)
+    bool drawsActions() const { return ownActions_; }
+    bool drawsBuild() const { return ownBuild_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
     struct Colors {
@@ -348,6 +361,7 @@ private:
     Colors                     look_;
     uint32_t                   lastButton_ = 0x2A2118; // the ground of the button of the menu drawn last
     uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
+    bool                       ownActions_ = false, ownBuild_ = false; // (drawsActions, drawsBuild)
     uint32_t                   placed_ = 0, usual_ = 0; // ... those the graph drew itself there; of them: at the usual place
     std::unique_ptr<Overlay>   partOverlay_;           // what the game drew of a part, before it is moved to its place
     UiTheme themeFor(uint32_t button) const; // the colors as the theme of the interface, for a button of this color

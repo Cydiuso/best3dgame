@@ -11,6 +11,7 @@
 #include "game/Bindings.h"
 #include "core/Text.h"
 #include "logic/Project.h"
+#include "ui/ItemIcons.h"
 #include "net/Content.h"
 #include "renderer/image/ImageFile.h"
 #include "renderer/overlay/Overlay.h"
@@ -119,6 +120,12 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.killer;
         } else if (what == "camp") {
             out += f.camp;
+        } else if (what == "build_name") {
+            out += f.buildName;
+        } else if (what == "build_cost") {
+            out += f.buildCost;
+        } else if (what == "build_problem") {
+            out += f.buildProblem;
         } else { // not a placeholder: as written
             out += pattern.substr(open, close - open + 1);
         }
@@ -139,6 +146,7 @@ void ScreenGraph::clear() {
     disc_ = {};
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = std::nullopt;
+    ownActions_ = ownBuild_ = false;
     presses_.clear();
     commands_.clear();
     settingSteps_.clear();
@@ -216,6 +224,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
+    ownActions_ = ownBuild_ = false;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
@@ -422,6 +431,33 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = f.figureOwn;
         out[4] = f.choosingVehicles ? 1 : 0;
         break;
+    case LogicFn::ScreenActions:
+        ownActions_ = true;
+        out[0] = f.gatherLook;
+        out[1] = f.craftLook;
+        out[2] = f.buildLook;
+        out[3] = f.pouchLeft > 0 ? f.pouchLeft : f.width;
+        break;
+    case LogicFn::ScreenBuild:
+        ownBuild_ = true;
+        out[0] = f.building ? 1 : 0;
+        out[1] = f.buildProblem.empty() ? 0 : 1;
+        out[2] = f.buildCost.empty() ? 0 : 1;
+        break;
+    case LogicFn::ScreenActionIcon: { // icon, x, y, size, anchor, faded: an icon of the action bar
+        const int which = (int)number(in[0], 1.0, 3.0);
+        if (++drawn_ > kMaxDraws) break;
+        // (whole screen pixels per pixel of the icon: it stays sharp; colors as the game's action bar)
+        const float pixel = std::max(1.0f, std::round(number(in[3], 0.25, 16.0) * f.scale));
+        const float side = (float)kItemIconPixels * pixel;
+        float left, top;
+        place(f, in[4], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), side, side, left, top);
+        static constexpr uint32_t kColor[] = {0xC9A27A, 0x6E7680, 0x8C877E}, kAccent[] = {0x8A6440, 0x9A6A3A, 0x8A6440};
+        drawActionIcon(*overlay_, (ActionIcon)(which - 1), std::round(left), std::round(top), pixel, kColor[which - 1],
+                       kAccent[which - 1], in[5] != 0 ? 0.35f : 1.0f);
+        note(left, top, side, side);
+        break;
+    }
     case LogicFn::ScreenMarks:
         out[0] = (double)f.marks.size();
         out[1] = f.rest;

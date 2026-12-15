@@ -468,6 +468,163 @@ def lines_rune():
           "rune 2 screen\n")
 
 
+def actions_rune():
+    """Actions: the bar of a match at the bottom right, left of the pouch of resources - a button for gathering,
+    crafting and building where the project has them (their key at the top left, their name below), lit while it asks
+    for it or is on, pale when the match is over - as the game drew it itself (part 3 draws it for older runes)."""
+    variables.append('variable "X" number 0')
+    accent, border, text_color = "#E8BE6A", "#5A4632", "#F2EBDD"
+    start = node("screen.frame", 40, 60)
+    of = node("screen.actions", 40, 300)
+    size = node("screen.size", 40, 540)
+    # (the boxes stand 66.8 above the bottom: 14 below, the name 12.8 high, 2 between, the box 38 high)
+    top = node("math.sub", 40 + COL, 540, b=66.8)
+    data(size, "height", top, "a")
+    half = node("math.mul", 40 + COL, 700, b=0.5)
+    data(size, "width", half, "a")
+    begin = node("math.sub", 40 + COL, 300, b=10)
+    data(of, "pouch", begin, "a")
+    last = flow(start, node("variable.set", 40 + COL, 60, param="X"))
+    data(begin, "result", last, "value")
+    out = "out"
+    x0 = 40 + 2 * COL
+    # From the right: build, craft, gather - each 60 wide (its box 38 in the middle), 6 between
+    for index, (look, icon, key, label) in enumerate([("build", 3, "{key build}", "Build"),
+                                                      ("craft", 2, "{key character}", "Craft"),
+                                                      ("gather", 1, "{key use}", "Gather")]):
+        y0 = 60 + index * 900
+        there = node("compare.greater", x0, y0 + 240, b=0)
+        data(of, look, there, "a")
+        has = flow(last, node("flow.branch", x0, y0), out)
+        data(there, "result", has, "condition")
+        room = flow(has, node("variable.change", x0 + COL, y0, param="X", by=-60), "true")
+        left = node("math.add", x0 + COL, y0 + 240, b=11)  # (the left edge of the box)
+        data(get("X", x0 + COL, y0 + 400), "value", left, "a")
+        # Lit (asks for it or is on): an accent edge 2 wide; on: a bronze ground
+        asks = node("compare.greater_equal", x0 + 2 * COL, y0 + 240, b=2)
+        data(of, look, asks, "a")
+        below_off = node("compare.less", x0 + 2 * COL, y0 + 400, b=4)
+        data(of, look, below_off, "a")
+        lit_now = node("compare.and", x0 + 3 * COL, y0 + 320)
+        data(asks, "result", lit_now, "a")
+        data(below_off, "result", lit_now, "b")
+        lit = flow(room, node("flow.branch", x0 + 2 * COL, y0))
+        data(lit_now, "result", lit, "condition")
+
+        def box(source, pin, at_x, at_y, inset, color, opacity, the_size):
+            drawn = node("screen.box", at_x, at_y, width=the_size, height=the_size, anchor=7, color=color,
+                         opacity=opacity)
+            bx = node("math.add", at_x, at_y + 160, b=inset)
+            data(left, "result", bx, "a")
+            by = node("math.add", at_x, at_y + 240, b=inset)
+            data(top, "result", by, "a")
+            data(bx, "result", drawn, "x")
+            data(by, "result", drawn, "y")
+            flow(source, drawn, pin)
+            return drawn
+        edge_lit = box(lit, "true", x0 + 3 * COL, y0 - 300, 0, accent, 1, 38)
+        on = node("compare.equal", x0 + 4 * COL, y0 - 60, b=3)
+        data(of, look, on, "a")
+        is_on = flow(edge_lit, node("flow.branch", x0 + 4 * COL, y0 - 300))
+        data(on, "result", is_on, "condition")
+        ground_on = box(is_on, "true", x0 + 5 * COL, y0 - 400, 2, "#6E4424", 0.88, 34)
+        ground_hint = box(is_on, "false", x0 + 5 * COL, y0 - 120, 2, "#14100C", 0.78, 34)
+        edge = box(lit, "false", x0 + 3 * COL, y0 + 500, 0, border, 1, 38)
+        ground = box(edge, "out", x0 + 4 * COL, y0 + 500, 1, "#14100C", 0.78, 36)
+        # The icon in the middle of the box, pale when it is not possible now
+        picture = node("screen.action_icon", x0 + 6 * COL, y0, icon=icon, size=2, anchor=7)
+        ix = node("math.add", x0 + 6 * COL, y0 + 240, b=7)
+        data(left, "result", ix, "a")
+        iy = node("math.add", x0 + 6 * COL, y0 + 320, b=7)
+        data(top, "result", iy, "a")
+        data(ix, "result", picture, "x")
+        data(iy, "result", picture, "y")
+        off = node("compare.equal", x0 + 6 * COL, y0 + 400, b=4)
+        data(of, look, off, "a")
+        data(off, "result", picture, "faded")
+        for drawn in (ground_on, ground_hint, ground):
+            flow(drawn, picture)
+        # Its key at the top left in the box, its name below it
+        key_text = node("screen.text", x0 + 7 * COL, y0, text=key, size=0.8, anchor=7, color=accent)
+        kx = node("math.add", x0 + 7 * COL, y0 + 240, b=3)
+        data(left, "result", kx, "a")
+        ky = node("math.add", x0 + 7 * COL, y0 + 320, b=1)
+        data(top, "result", ky, "a")
+        data(kx, "result", key_text, "x")
+        data(ky, "result", key_text, "y")
+        flow(picture, key_text)
+        name = node("screen.text", x0 + 8 * COL, y0, text=label, size=0.8, anchor=8, font=1, color=text_color)
+        nx = node("math.add", x0 + 8 * COL, y0 + 240, b=19)  # (the middle of the box, from the middle of the screen)
+        data(left, "result", nx, "a")
+        centered = node("math.sub", x0 + 8 * COL, y0 + 320)
+        data(nx, "result", centered, "a")
+        data(half, "result", centered, "b")
+        ny = node("math.add", x0 + 8 * COL, y0 + 400, b=40)
+        data(top, "result", ny, "a")
+        data(centered, "result", name, "x")
+        data(ny, "result", name, "y")
+        flow(key_text, name)
+        gap = flow(name, node("variable.change", x0 + 9 * COL, y0, param="X", by=-6))
+        # Without it the next one goes on from here; with it after its gap
+        nxt = node("flow.sequence", x0 + 10 * COL, y0 + 120)
+        flow(has, nxt, "false")
+        flow(gap, nxt)
+        last, out = nxt, "then1"
+    frame("Bottom right, left of the pouch of resources: a button per action the match has, from the right - build, "
+          "craft, gather", 20, -460, 13 * COL, 3 * 900 + 200, 2)
+    write("standard", "Actions", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Hud\" uses it.\n"
+          "# The action bar of a match, drawn with \"Actions of the match\" and \"Draw an action icon\"\n"
+          "rune 2 screen\n")
+
+
+def build_rune():
+    """Build: while the player is in the build mode, a panel above the quick bar with the structure, its cost and the
+    keys - or what speaks against the place - as the game drew it itself (part 9 draws it for older runes)."""
+    start = node("screen.frame", 40, 60)
+    of = node("screen.build", 40, 300)
+    size = node("screen.size", 40, 540)
+    open_ = flow(start, node("flow.branch", 40 + COL, 60))
+    data(of, "open", open_, "condition")
+    narrow = node("math.sub", 40 + COL, 540, b=32)
+    data(size, "width", narrow, "a")
+    wide = node("math.min", 40 + 2 * COL, 540, b=640)
+    data(narrow, "result", wide, "a")
+    top = node("math.sub", 40 + COL, 760, b=142)  # (110 above the bottom and two lines of 16)
+    data(size, "height", top, "a")
+    ground = flow(open_, node("screen.box", 40 + 2 * COL, 60, x=0, height=44, anchor=8, color="#000000",
+                              opacity=0.56), "true")
+    data(wide, "result", ground, "width")
+    data(top, "result", ground, "y")
+    first = node("math.add", 40 + 2 * COL, 760, b=4)
+    data(top, "result", first, "a")
+    second = node("math.add", 40 + 3 * COL, 760, b=22)
+    data(top, "result", second, "a")
+    costs = flow(ground, node("flow.branch", 40 + 3 * COL, 60))
+    data(of, "cost", costs, "condition")
+    then = node("flow.sequence", 40 + 5 * COL, 60)
+    for i, (out, words) in enumerate([("true", "Build: {build_name} ({build_cost})"), ("false", "Build: {build_name}")]):
+        line = flow(costs, node("screen.text", 40 + 4 * COL, -100 + i * 2 * ROW, text=words, x=0, anchor=8,
+                                color="#E8BE6A"), out)
+        data(first, "result", line, "y")
+        flow(line, then)
+    problem = flow(then, node("flow.branch", 40 + 6 * COL, 60), "then1")
+    data(of, "problem", problem, "condition")
+    for i, (out, words, color) in enumerate([
+            ("true", "Not possible: {build_problem}", "#E0705E"),
+            ("false", "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: "
+                      "tear down · {key build}: done", "#B5AA96")]):
+        line = flow(problem, node("screen.text", 40 + 7 * COL, -100 + i * 2 * ROW, text=words, x=0, anchor=8, font=1,
+                                  color=color), out)
+        data(second, "result", line, "y")
+    frame("In the build mode: above the quick bar the structure and its cost, below it the keys - or why it cannot "
+          "stand there", 20, -160, 8 * COL, 4 * ROW + 600, 2)
+    write("standard", "Build", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
+          "# The panel of the build mode, drawn with \"Build mode\"\n"
+          "rune 2 screen\n")
+
+
 def marks_rune():
     """Marks: what a match shows in a world in 3D - health bars above the enemies near the camera and above damaged
     structures, and below the middle whether the own figure can rest in a structure to rest in - as the game drew it
@@ -790,11 +947,13 @@ def standard_parts():
             ("Basics", [9, 11, 12], "Shows what the game itself draws apart from the HUD of a figure: the build mode "
              "and the recipes,\n# crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by "
              "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
-             "the choice of a figure, by the rune \"Defeat\"\n# the death screen",
-             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\n"),
+             "the choice of a figure, by the rune \"Defeat\"\n# the death screen, by the rune \"Build\" the panel of "
+             "the build mode",
+             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\n"),
             ("Hud", range(1, 4), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
-             "map, resources (parts\n# 1 to 3) -, by the rune \"Marks\" the marks of a match and by the rune \"Basics\" "
-             "the rest. What a project\n# without a screen rune gets", "use \"Marks\"\nuse \"Basics\"\n")]:
+             "map, resources (parts\n# 1 to 3) -, by the rune \"Actions\" the action bar, by \"Marks\" the marks of a "
+             "match and by the rune\n# \"Basics\" the rest. What a project without a screen rune gets",
+             "use \"Actions\"\nuse \"Marks\"\nuse \"Basics\"\n")]:
         last = node("screen.frame", 40, 60)
         for index, part in enumerate(parts):
             col, row = index % 4, index // 4
@@ -810,6 +969,8 @@ def standard_parts():
     figure_choice()
     defeat_rune()
     marks_rune()
+    actions_rune()
+    build_rune()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -1196,6 +1357,14 @@ def main():
               # (the marks of a match)
               "Resting: you recover faster · move: get up": "Du ruhst: du erholst dich schneller · Bewegen: aufstehen",
               "{key use}: lie down (recover)": "{key use}: hinlegen (erholen)",
+              # (the action bar and the build mode)
+              "Gather": "Sammeln", "Craft": "Herstellen", "Build": "Bauen",
+              "Build: {build_name} ({build_cost})": "Bauen: {build_name} ({build_cost})",
+              "Build: {build_name}": "Bauen: {build_name}",
+              "Not possible: {build_problem}": "Geht nicht: {build_problem}",
+              "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · "
+              "{key build}: done": "{key attack}: bauen · {key build-turn}: drehen · {key build-next}: nächstes · "
+              "{key build-remove}: abreißen · {key build}: fertig",
               # (the death screen)
               "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
               "Revival ...": "Wiederbelebung ...",

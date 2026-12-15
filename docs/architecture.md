@@ -780,7 +780,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                whether someone defeated it; "Draw text" has a font: bold, regular, title), the rune "Marks" the
                health bars and the rest hint of a match in 3D ("Marks of the match", "Mark of the match": the 40
                nearest, Game::fillMarksFrame) - "Basics" uses "Defeat" instead of part 5, "Hud" "Marks" instead
-               of part 4 (older runes still show the parts);
+               of part 4 (older runes still show the parts); the runes "Actions" and "Build" draw the action bar
+               and the build mode ("Actions of the match", "Build mode", "Draw an action icon"; a rune that reads
+               one of the two nodes draws it itself: ScreenGraph::drawsActions/drawsBuild, parts 3 and 9 leave it
+               out);
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the

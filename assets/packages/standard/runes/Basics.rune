@@ -3,11 +3,12 @@
 # Shows what the game itself draws apart from the HUD of a figure: the build mode and the recipes,
 # crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by the rune "Lines", the messages,
 # the chat and the list of the players, by the rune "FigureChoice", the choice of a figure, by the rune "Defeat"
-# the death screen
+# the death screen, by the rune "Build" the panel of the build mode
 rune 2 screen
 use "Lines"
 use "FigureChoice"
 use "Defeat"
+use "Build"
 comment 1 20 20 1370 240 2 "Every picture: build mode, recipes, crosshair, names, damage numbers, the line where the chat is typed"
 node 1 screen.frame 40 60
 node 2 screen.show_part 310 60

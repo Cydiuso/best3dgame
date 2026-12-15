@@ -1,0 +1,510 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Hud" uses it.
+# The action bar of a match, drawn with "Actions of the match" and "Draw an action icon"
+rune 2 screen
+variable "X" number 0
+comment 1 20 -460 3510 2900 2 "Bottom right, left of the pouch of resources: a button per action the match has, from the right - build, craft, gather"
+node 1 screen.frame 40 60
+node 2 screen.actions 40 300
+node 3 screen.size 40 540
+node 4 math.sub 310 540
+value 4 "b" 66.8
+data 3 "height" 4 "a"
+node 5 math.mul 310 700
+value 5 "b" 0.5
+data 3 "width" 5 "a"
+node 6 math.sub 310 300
+value 6 "b" 10
+data 2 "pouch" 6 "a"
+node 7 variable.set 310 60 "X"
+flow 1 "out" 7
+data 6 "result" 7 "value"
+node 8 compare.greater 580 300
+value 8 "b" 0
+data 2 "build" 8 "a"
+node 9 flow.branch 580 60
+flow 7 "out" 9
+data 8 "result" 9 "condition"
+node 10 variable.change 850 60 "X"
+value 10 "by" -60
+flow 9 "true" 10
+node 11 math.add 850 300
+value 11 "b" 11
+node 12 variable.get 850 460 "X"
+data 12 "value" 11 "a"
+node 13 compare.greater_equal 1120 300
+value 13 "b" 2
+data 2 "build" 13 "a"
+node 14 compare.less 1120 460
+value 14 "b" 4
+data 2 "build" 14 "a"
+node 15 compare.and 1390 380
+data 13 "result" 15 "a"
+data 14 "result" 15 "b"
+node 16 flow.branch 1120 60
+flow 10 "out" 16
+data 15 "result" 16 "condition"
+node 17 screen.box 1390 -240
+value 17 "width" 38
+value 17 "height" 38
+value 17 "anchor" 7
+value 17 "color" "#E8BE6A"
+value 17 "opacity" 1
+node 18 math.add 1390 -80
+value 18 "b" 0
+data 11 "result" 18 "a"
+node 19 math.add 1390 0
+value 19 "b" 0
+data 4 "result" 19 "a"
+data 18 "result" 17 "x"
+data 19 "result" 17 "y"
+flow 16 "true" 17
+node 20 compare.equal 1660 0
+value 20 "b" 3
+data 2 "build" 20 "a"
+node 21 flow.branch 1660 -240
+flow 17 "out" 21
+data 20 "result" 21 "condition"
+node 22 screen.box 1930 -340
+value 22 "width" 34
+value 22 "height" 34
+value 22 "anchor" 7
+value 22 "color" "#6E4424"
+value 22 "opacity" 0.88
+node 23 math.add 1930 -180
+value 23 "b" 2
+data 11 "result" 23 "a"
+node 24 math.add 1930 -100
+value 24 "b" 2
+data 4 "result" 24 "a"
+data 23 "result" 22 "x"
+data 24 "result" 22 "y"
+flow 21 "true" 22
+node 25 screen.box 1930 -60
+value 25 "width" 34
+value 25 "height" 34
+value 25 "anchor" 7
+value 25 "color" "#14100C"
+value 25 "opacity" 0.78
+node 26 math.add 1930 100
+value 26 "b" 2
+data 11 "result" 26 "a"
+node 27 math.add 1930 180
+value 27 "b" 2
+data 4 "result" 27 "a"
+data 26 "result" 25 "x"
+data 27 "result" 25 "y"
+flow 21 "false" 25
+node 28 screen.box 1390 560
+value 28 "width" 38
+value 28 "height" 38
+value 28 "anchor" 7
+value 28 "color" "#5A4632"
+value 28 "opacity" 1
+node 29 math.add 1390 720
+value 29 "b" 0
+data 11 "result" 29 "a"
+node 30 math.add 1390 800
+value 30 "b" 0
+data 4 "result" 30 "a"
+data 29 "result" 28 "x"
+data 30 "result" 28 "y"
+flow 16 "false" 28
+node 31 screen.box 1660 560
+value 31 "width" 36
+value 31 "height" 36
+value 31 "anchor" 7
+value 31 "color" "#14100C"
+value 31 "opacity" 0.78
+node 32 math.add 1660 720
+value 32 "b" 1
+data 11 "result" 32 "a"
+node 33 math.add 1660 800
+value 33 "b" 1
+data 4 "result" 33 "a"
+data 32 "result" 31 "x"
+data 33 "result" 31 "y"
+flow 28 "out" 31
+node 34 screen.action_icon 2200 60
+value 34 "icon" 3
+value 34 "size" 2
+value 34 "anchor" 7
+node 35 math.add 2200 300
+value 35 "b" 7
+data 11 "result" 35 "a"
+node 36 math.add 2200 380
+value 36 "b" 7
+data 4 "result" 36 "a"
+data 35 "result" 34 "x"
+data 36 "result" 34 "y"
+node 37 compare.equal 2200 460
+value 37 "b" 4
+data 2 "build" 37 "a"
+data 37 "result" 34 "faded"
+flow 22 "out" 34
+flow 25 "out" 34
+flow 31 "out" 34
+node 38 screen.text 2470 60
+value 38 "text" "{key build}"
+value 38 "size" 0.8
+value 38 "anchor" 7
+value 38 "color" "#E8BE6A"
+node 39 math.add 2470 300
+value 39 "b" 3
+data 11 "result" 39 "a"
+node 40 math.add 2470 380
+value 40 "b" 1
+data 4 "result" 40 "a"
+data 39 "result" 38 "x"
+data 40 "result" 38 "y"
+flow 34 "out" 38
+node 41 screen.text 2740 60
+value 41 "text" "Build"
+value 41 "size" 0.8
+value 41 "anchor" 8
+value 41 "font" 1
+value 41 "color" "#F2EBDD"
+node 42 math.add 2740 300
+value 42 "b" 19
+data 11 "result" 42 "a"
+node 43 math.sub 2740 380
+data 42 "result" 43 "a"
+data 5 "result" 43 "b"
+node 44 math.add 2740 460
+value 44 "b" 40
+data 4 "result" 44 "a"
+data 43 "result" 41 "x"
+data 44 "result" 41 "y"
+flow 38 "out" 41
+node 45 variable.change 3010 60 "X"
+value 45 "by" -6
+flow 41 "out" 45
+node 46 flow.sequence 3280 180
+flow 9 "false" 46
+flow 45 "out" 46
+node 47 compare.greater 580 1200
+value 47 "b" 0
+data 2 "craft" 47 "a"
+node 48 flow.branch 580 960
+flow 46 "then1" 48
+data 47 "result" 48 "condition"
+node 49 variable.change 850 960 "X"
+value 49 "by" -60
+flow 48 "true" 49
+node 50 math.add 850 1200
+value 50 "b" 11
+node 51 variable.get 850 1360 "X"
+data 51 "value" 50 "a"
+node 52 compare.greater_equal 1120 1200
+value 52 "b" 2
+data 2 "craft" 52 "a"
+node 53 compare.less 1120 1360
+value 53 "b" 4
+data 2 "craft" 53 "a"
+node 54 compare.and 1390 1280
+data 52 "result" 54 "a"
+data 53 "result" 54 "b"
+node 55 flow.branch 1120 960
+flow 49 "out" 55
+data 54 "result" 55 "condition"
+node 56 screen.box 1390 660
+value 56 "width" 38
+value 56 "height" 38
+value 56 "anchor" 7
+value 56 "color" "#E8BE6A"
+value 56 "opacity" 1
+node 57 math.add 1390 820
+value 57 "b" 0
+data 50 "result" 57 "a"
+node 58 math.add 1390 900
+value 58 "b" 0
+data 4 "result" 58 "a"
+data 57 "result" 56 "x"
+data 58 "result" 56 "y"
+flow 55 "true" 56
+node 59 compare.equal 1660 900
+value 59 "b" 3
+data 2 "craft" 59 "a"
+node 60 flow.branch 1660 660
+flow 56 "out" 60
+data 59 "result" 60 "condition"
+node 61 screen.box 1930 560
+value 61 "width" 34
+value 61 "height" 34
+value 61 "anchor" 7
+value 61 "color" "#6E4424"
+value 61 "opacity" 0.88
+node 62 math.add 1930 720
+value 62 "b" 2
+data 50 "result" 62 "a"
+node 63 math.add 1930 800
+value 63 "b" 2
+data 4 "result" 63 "a"
+data 62 "result" 61 "x"
+data 63 "result" 61 "y"
+flow 60 "true" 61
+node 64 screen.box 1930 840
+value 64 "width" 34
+value 64 "height" 34
+value 64 "anchor" 7
+value 64 "color" "#14100C"
+value 64 "opacity" 0.78
+node 65 math.add 1930 1000
+value 65 "b" 2
+data 50 "result" 65 "a"
+node 66 math.add 1930 1080
+value 66 "b" 2
+data 4 "result" 66 "a"
+data 65 "result" 64 "x"
+data 66 "result" 64 "y"
+flow 60 "false" 64
+node 67 screen.box 1390 1460
+value 67 "width" 38
+value 67 "height" 38
+value 67 "anchor" 7
+value 67 "color" "#5A4632"
+value 67 "opacity" 1
+node 68 math.add 1390 1620
+value 68 "b" 0
+data 50 "result" 68 "a"
+node 69 math.add 1390 1700
+value 69 "b" 0
+data 4 "result" 69 "a"
+data 68 "result" 67 "x"
+data 69 "result" 67 "y"
+flow 55 "false" 67
+node 70 screen.box 1660 1460
+value 70 "width" 36
+value 70 "height" 36
+value 70 "anchor" 7
+value 70 "color" "#14100C"
+value 70 "opacity" 0.78
+node 71 math.add 1660 1620
+value 71 "b" 1
+data 50 "result" 71 "a"
+node 72 math.add 1660 1700
+value 72 "b" 1
+data 4 "result" 72 "a"
+data 71 "result" 70 "x"
+data 72 "result" 70 "y"
+flow 67 "out" 70
+node 73 screen.action_icon 2200 960
+value 73 "icon" 2
+value 73 "size" 2
+value 73 "anchor" 7
+node 74 math.add 2200 1200
+value 74 "b" 7
+data 50 "result" 74 "a"
+node 75 math.add 2200 1280
+value 75 "b" 7
+data 4 "result" 75 "a"
+data 74 "result" 73 "x"
+data 75 "result" 73 "y"
+node 76 compare.equal 2200 1360
+value 76 "b" 4
+data 2 "craft" 76 "a"
+data 76 "result" 73 "faded"
+flow 61 "out" 73
+flow 64 "out" 73
+flow 70 "out" 73
+node 77 screen.text 2470 960
+value 77 "text" "{key character}"
+value 77 "size" 0.8
+value 77 "anchor" 7
+value 77 "color" "#E8BE6A"
+node 78 math.add 2470 1200
+value 78 "b" 3
+data 50 "result" 78 "a"
+node 79 math.add 2470 1280
+value 79 "b" 1
+data 4 "result" 79 "a"
+data 78 "result" 77 "x"
+data 79 "result" 77 "y"
+flow 73 "out" 77
+node 80 screen.text 2740 960
+value 80 "text" "Craft"
+value 80 "size" 0.8
+value 80 "anchor" 8
+value 80 "font" 1
+value 80 "color" "#F2EBDD"
+node 81 math.add 2740 1200
+value 81 "b" 19
+data 50 "result" 81 "a"
+node 82 math.sub 2740 1280
+data 81 "result" 82 "a"
+data 5 "result" 82 "b"
+node 83 math.add 2740 1360
+value 83 "b" 40
+data 4 "result" 83 "a"
+data 82 "result" 80 "x"
+data 83 "result" 80 "y"
+flow 77 "out" 80
+node 84 variable.change 3010 960 "X"
+value 84 "by" -6
+flow 80 "out" 84
+node 85 flow.sequence 3280 1080
+flow 48 "false" 85
+flow 84 "out" 85
+node 86 compare.greater 580 2100
+value 86 "b" 0
+data 2 "gather" 86 "a"
+node 87 flow.branch 580 1860
+flow 85 "then1" 87
+data 86 "result" 87 "condition"
+node 88 variable.change 850 1860 "X"
+value 88 "by" -60
+flow 87 "true" 88
+node 89 math.add 850 2100
+value 89 "b" 11
+node 90 variable.get 850 2260 "X"
+data 90 "value" 89 "a"
+node 91 compare.greater_equal 1120 2100
+value 91 "b" 2
+data 2 "gather" 91 "a"
+node 92 compare.less 1120 2260
+value 92 "b" 4
+data 2 "gather" 92 "a"
+node 93 compare.and 1390 2180
+data 91 "result" 93 "a"
+data 92 "result" 93 "b"
+node 94 flow.branch 1120 1860
+flow 88 "out" 94
+data 93 "result" 94 "condition"
+node 95 screen.box 1390 1560
+value 95 "width" 38
+value 95 "height" 38
+value 95 "anchor" 7
+value 95 "color" "#E8BE6A"
+value 95 "opacity" 1
+node 96 math.add 1390 1720
+value 96 "b" 0
+data 89 "result" 96 "a"
+node 97 math.add 1390 1800
+value 97 "b" 0
+data 4 "result" 97 "a"
+data 96 "result" 95 "x"
+data 97 "result" 95 "y"
+flow 94 "true" 95
+node 98 compare.equal 1660 1800
+value 98 "b" 3
+data 2 "gather" 98 "a"
+node 99 flow.branch 1660 1560
+flow 95 "out" 99
+data 98 "result" 99 "condition"
+node 100 screen.box 1930 1460
+value 100 "width" 34
+value 100 "height" 34
+value 100 "anchor" 7
+value 100 "color" "#6E4424"
+value 100 "opacity" 0.88
+node 101 math.add 1930 1620
+value 101 "b" 2
+data 89 "result" 101 "a"
+node 102 math.add 1930 1700
+value 102 "b" 2
+data 4 "result" 102 "a"
+data 101 "result" 100 "x"
+data 102 "result" 100 "y"
+flow 99 "true" 100
+node 103 screen.box 1930 1740
+value 103 "width" 34
+value 103 "height" 34
+value 103 "anchor" 7
+value 103 "color" "#14100C"
+value 103 "opacity" 0.78
+node 104 math.add 1930 1900
+value 104 "b" 2
+data 89 "result" 104 "a"
+node 105 math.add 1930 1980
+value 105 "b" 2
+data 4 "result" 105 "a"
+data 104 "result" 103 "x"
+data 105 "result" 103 "y"
+flow 99 "false" 103
+node 106 screen.box 1390 2360
+value 106 "width" 38
+value 106 "height" 38
+value 106 "anchor" 7
+value 106 "color" "#5A4632"
+value 106 "opacity" 1
+node 107 math.add 1390 2520
+value 107 "b" 0
+data 89 "result" 107 "a"
+node 108 math.add 1390 2600
+value 108 "b" 0
+data 4 "result" 108 "a"
+data 107 "result" 106 "x"
+data 108 "result" 106 "y"
+flow 94 "false" 106
+node 109 screen.box 1660 2360
+value 109 "width" 36
+value 109 "height" 36
+value 109 "anchor" 7
+value 109 "color" "#14100C"
+value 109 "opacity" 0.78
+node 110 math.add 1660 2520
+value 110 "b" 1
+data 89 "result" 110 "a"
+node 111 math.add 1660 2600
+value 111 "b" 1
+data 4 "result" 111 "a"
+data 110 "result" 109 "x"
+data 111 "result" 109 "y"
+flow 106 "out" 109
+node 112 screen.action_icon 2200 1860
+value 112 "icon" 1
+value 112 "size" 2
+value 112 "anchor" 7
+node 113 math.add 2200 2100
+value 113 "b" 7
+data 89 "result" 113 "a"
+node 114 math.add 2200 2180
+value 114 "b" 7
+data 4 "result" 114 "a"
+data 113 "result" 112 "x"
+data 114 "result" 112 "y"
+node 115 compare.equal 2200 2260
+value 115 "b" 4
+data 2 "gather" 115 "a"
+data 115 "result" 112 "faded"
+flow 100 "out" 112
+flow 103 "out" 112
+flow 109 "out" 112
+node 116 screen.text 2470 1860
+value 116 "text" "{key use}"
+value 116 "size" 0.8
+value 116 "anchor" 7
+value 116 "color" "#E8BE6A"
+node 117 math.add 2470 2100
+value 117 "b" 3
+data 89 "result" 117 "a"
+node 118 math.add 2470 2180
+value 118 "b" 1
+data 4 "result" 118 "a"
+data 117 "result" 116 "x"
+data 118 "result" 116 "y"
+flow 112 "out" 116
+node 119 screen.text 2740 1860
+value 119 "text" "Gather"
+value 119 "size" 0.8
+value 119 "anchor" 8
+value 119 "font" 1
+value 119 "color" "#F2EBDD"
+node 120 math.add 2740 2100
+value 120 "b" 19
+data 89 "result" 120 "a"
+node 121 math.sub 2740 2180
+data 120 "result" 121 "a"
+data 5 "result" 121 "b"
+node 122 math.add 2740 2260
+value 122 "b" 40
+data 4 "result" 122 "a"
+data 121 "result" 119 "x"
+data 122 "result" 119 "y"
+flow 116 "out" 119
+node 123 variable.change 3010 1860 "X"
+value 123 "by" -6
+flow 119 "out" 123
+node 124 flow.sequence 3280 1980
+flow 87 "false" 124
+flow 123 "out" 124

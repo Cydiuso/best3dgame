@@ -170,7 +170,12 @@ Left:
    (2026-12-15): the marks of a match in 3D (health bars above enemies and damaged structures, the hint to rest in a
    bed) are the rune "Marks" of the package "Standard" (nodes "Marks of the match", "Mark of the match";
    Game::fillMarksFrame); "Hud" uses it instead of part 4 (older runes still show it); the bars no longer fade with the
-   distance (a bar has no opacity). Still the engine's look: drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
+   distance (a bar has no opacity). Done (2026-12-15): the action bar and the panel of the build mode are the runes
+   "Actions" (Hud uses it) and "Build" (Basics uses it) of the package "Standard" (nodes "Actions of the match",
+   "Build mode", "Draw an action icon"; {build_name}, {build_cost}, {build_problem}); a rune that reads one of the
+   two nodes draws that itself (ScreenGraph::drawsActions/drawsBuild: parts 3 and 9 leave it out; older runes keep
+   the engine's); the key in a button has no dark ground any more and a hint does not pulse (a rune has no time
+   curve for a color). Still the engine's look: drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
    notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which

@@ -1322,6 +1322,18 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
         if (n->until >= time_)
             screenMessages_.push_back({.text = n->text, .ink = n->color, .alpha = std::clamp(n->until - time_, 0.0f, 1.0f)});
     fillScreenChat();
+    // The build mode: what would be placed, its cost and what speaks against it ({build_name} ... of a text)
+    screenBuildName_.clear(), screenBuildCost_.clear(), screenBuildProblem_.clear();
+    if (buildMode_ && inGameView()) {
+        const StructureView spot = buildCandidate();
+        const StructureDef& def = structureDef(structureDefs_, spot.kind);
+        screenBuildName_ = def.name; // (content of the project: not translated)
+        for (const Ingredient& in : def.cost)
+            if (in.item != 0)
+                screenBuildCost_ += std::format("{}{} {}", screenBuildCost_.empty() ? "" : ", ", in.count,
+                                                itemName(*findItem(in.item)));
+        screenBuildProblem_ = buildProblem(spot);
+    }
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
     return {.health = ownHealth_,
@@ -1359,6 +1371,14 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .defeatedFor = ownDead() ? time_ - deadSince_ : 0.0f,
             .backFor = time_ - backSince_,
             .killer = killedBy_,
+            .gatherLook = actionLook(0),
+            .craftLook = actionLook(1),
+            .buildLook = actionLook(2),
+            .pouchLeft = pouchLeft_,
+            .building = buildMode_ && inGameView(),
+            .buildName = screenBuildName_,
+            .buildCost = screenBuildCost_,
+            .buildProblem = screenBuildProblem_,
             .reviveWhere = worldSettings_.factions ? 2 : match_.spawnOf(ownId(), structureDefs_) ? 1 : 0,
             .camp = worldSettings_.factions ? std::string_view(factionDef(ownFaction()).name) : std::string_view(),
             .hour = clock_.hours(),
@@ -1383,7 +1403,8 @@ void Game::drawHudPart(int part, Overlay& into, float scale) {
     else if (part == Part::Map && !ownDead() && !sideView()) drawMinimap(scale);
     else if (part == Part::Resources && !sideView()) {
         const float left = drawMaterials(scale);
-        if (match_.active() && !ownDead()) drawActionBar(scale, left);
+        pouchLeft_ = left / scale; // (where a screen rune's own action bar ends: "Actions of the match")
+        if (match_.active() && !ownDead() && !screenGraph_.drawsActions()) drawActionBar(scale, left);
     }
     std::swap(overlay_, into);
 }
@@ -2018,9 +2039,12 @@ void Game::drawHud(const Camera& camera) {
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;
+    if (!screenGraph_.placedAsUsual(Part::Resources)) pouchLeft_ = 0; // (none: "Actions of the match" says the width)
     if (screenGraph_.part(Part::Resources) && character_.blend() < 0.5f && !sideView()) { // side view: neither resources nor building
         const float left = drawMaterials(s);
-        if (match_.active() && !ownDead()) drawActionBar(s, left);
+        pouchLeft_ = left / s;
+        // (a screen rune that reads "Actions of the match" draws the bar itself)
+        if (match_.active() && !ownDead() && !screenGraph_.drawsActions()) drawActionBar(s, left);
     }
     if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
@@ -2036,7 +2060,7 @@ void Game::drawHud(const Camera& camera) {
     if ((screenGraph_.part(Part::Chat) || screenGraph_.part(Part::ChatInput)) && character_.blend() < 0.5f) // above the messages
         drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s,
                  !screenGraph_.part(Part::Chat));
-    if (buildMode_ && inGameView() && screenGraph_.part(Part::Build)) drawBuildHud(s);
+    if (buildMode_ && inGameView() && screenGraph_.part(Part::Build) && !screenGraph_.drawsBuild()) drawBuildHud(s);
     if (screenGraph_.part(Part::Players) && mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
 }
 
@@ -2483,6 +2507,21 @@ float Game::drawMaterials(float s) {
         cy += rowH;
     }
     return x;
+}
+
+// How a button of the action bar looks (0 gather, 1 craft, 2 build): 0 the match has none, 1 it can be done, 2 it asks
+// for it (a recipe can be made by hand), 3 it is on (build mode), 4 not now (the match is over, the figure defeated)
+int Game::actionLook(int which) const {
+    if (!match_.active()) return 0;
+    const bool there = which == 0 ? !resources_.empty() : which == 1 ? !recipes_.empty() : !buildKinds().empty();
+    if (!there) return 0;
+    const PhaseKind phase = match_.state().phase;
+    if (phase == PhaseKind::Won || phase == PhaseKind::Lost || ownDead()) return 4;
+    if (which == 2) return buildMode_ ? 3 : 1;
+    if (which == 1)
+        for (const Recipe& r : recipes_)
+            if (r.station.empty() && canCraft(inventory_.view(), r)) return 2;
+    return 1;
 }
 
 // Action bar, bottom right left of the resource pouch (rightEdge): icon, key, name – one button per thing the match

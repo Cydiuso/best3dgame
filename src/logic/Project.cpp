@@ -97,6 +97,12 @@ const unsigned char kStandardDefeat[] = { // the death screen (Basics uses it)
 const unsigned char kStandardMarks[] = { // health bars and resting in a match in 3D (Hud uses it)
 #include "standard-marks.rune.inc"
 };
+const unsigned char kStandardActions[] = { // the action bar of a match (Hud uses it)
+#include "standard-actions.rune.inc"
+};
+const unsigned char kStandardBuild[] = { // the panel of the build mode (Basics uses it)
+#include "standard-build.rune.inc"
+};
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
 };
@@ -997,6 +1003,8 @@ Project Project::builtinStandard() {
                                      {"Lines", embedded(kStandardLines, sizeof(kStandardLines))},
                                      {"Defeat", embedded(kStandardDefeat, sizeof(kStandardDefeat))},
                                      {"Marks", embedded(kStandardMarks, sizeof(kStandardMarks))},
+                                     {"Actions", embedded(kStandardActions, sizeof(kStandardActions))},
+                                     {"Build", embedded(kStandardBuild, sizeof(kStandardBuild))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},

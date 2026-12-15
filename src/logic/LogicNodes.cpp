@@ -1138,6 +1138,27 @@ std::vector<NodeDef> buildCatalog() {
               "camera that live, damaged structures nearby) and whether the own figure can rest: 1 = it can lie down "
               "in a structure to rest in ({key use} names the key), 2 = it lies there. The rune \"Marks\" of the package "
               "\"Standard\" draws them (\"Hud\" uses it)."),
+        value("screen.actions", "Actions of the match", "Screen", LogicFn::ScreenActions, {},
+              {{"gather", "Gather", T::Number}, {"craft", "Craft", T::Number}, {"build", "Build", T::Number},
+               {"pouch", "Pouch at", T::Number}},
+              "How the buttons of the actions of a match look: 0 = the project has none (no gathering spots, recipes "
+              "or structures players place), 1 = it can be done, 2 = it asks for it (a recipe can be made by hand), 3 = "
+              "it is on (the build mode), 4 = not now (the match is over). Pouch at: the left edge of the pouch of "
+              "resources (part 3 of the built-in HUD; units from the left). A rune that reads this node draws the bar "
+              "itself: the game leaves its own out. {key use}, {key character} and {key build} name the keys."),
+        value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
+              {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
+              "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "
+              "it costs something. {build_name}, {build_cost} and {build_problem} in a text name the structure, its "
+              "cost and why it cannot stand there. A rune that reads this node draws the build mode itself: the game "
+              "leaves its own panel out."),
+        action("screen.action_icon", "Draw an action icon", "Screen", LogicFn::ScreenActionIcon,
+               {{"icon", "Icon", T::Number, 1}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 2},
+                {"anchor", "Anchor", T::Number, 7}, {"faded", "Faded", T::Bool}},
+               {},
+               "An icon of the actions of a match in pixels: 1 = gather, 2 = craft, 3 = build (size: screen pixels per "
+               "pixel of the icon, times the scale of the interface; 12 pixels wide). Faded: pale, as what is not "
+               "possible now. Anchor like the number pad."),
         value("screen.mark", "Mark of the match", "Screen", LogicFn::ScreenMark, {{"place", "Place", T::Number, 1}},
               {{"exists", "There is one", T::Bool}, {"x", "x", T::Number}, {"y", "y", T::Number},
                {"share", "Share", T::Number}, {"kind", "Kind", T::Number}},
