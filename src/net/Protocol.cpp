@@ -484,7 +484,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(m.players[i].color);
                     // Traits: bits 0-1 race, 2-3 faction, 4 NPC (saves two bytes per player)
                     w.u8((uint8_t)((uint8_t)m.players[i].race | (uint8_t)m.players[i].faction << 2 |
-                                   (m.players[i].npc ? 1 << 4 : 0)));
+                                   (m.players[i].npc ? 1 << 4 : 0) | (m.players[i].chosen ? 1 << 5 : 0)));
                     w.str(m.players[i].name, kMaxNameBytes);
                     for (ItemId item : m.players[i].equipment) w.u16(item);
                 }
@@ -840,6 +840,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             p.race = raceFromIndex(traits & 3);
             p.faction = factionFromIndex((traits >> 2) & 3);
             p.npc = (traits & (1 << 4)) != 0;
+            p.chosen = (traits & (1 << 5)) != 0;
             p.name = r.str();
             for (ItemId& item : p.equipment) item = r.u16();
         }

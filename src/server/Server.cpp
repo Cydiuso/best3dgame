@@ -342,6 +342,9 @@ bool Server::setFigure(Client& c, uint8_t pick) {
     if (c.state.pick != pick) serverLog("{} now plays as {}", c.name, figureDef(pick).name);
     c.state.pick = pick;
     c.state.figure = figureDef(pick).look;
+    // (set by the player, the rules or the server API: it counts as chosen - the player's own choice closes)
+    if (!c.chosen) playerListDirty_ = true;
+    c.chosen = true;
     return true;
 }
 
@@ -1217,7 +1220,8 @@ void Server::sendPlayerList() {
         const Client& c = clients_[i];
         if (c.active)
             list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .faction = c.faction,
-                                    .npc = c.npc || c.bot, .name = c.name, .equipment = c.inventory.equipment()});
+                                    .npc = c.npc || c.bot, .chosen = c.chosen, .name = c.name,
+                                    .equipment = c.inventory.equipment()});
     }
     sendToAll(list);
 }

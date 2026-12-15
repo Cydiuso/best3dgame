@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 79; // 79: actions ChooseRace and ChooseSide
+constexpr uint16_t kProtocolVersion = 80; // 80: PlayerInfo::chosen
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -226,6 +226,7 @@ struct PlayerInfo {
     Race         race = Race::Human;
     Faction      faction = Faction::First;
     bool         npc = false; // computer-controlled enemy (see NpcAi.h)
+    bool         chosen = false; // its figure is chosen (by the player, or set by the rules or the server API)
     std::string  name;
     EquipmentIds equipment{}; // worn pieces, for the figure's look (and maximum health)
 };

@@ -2064,6 +2064,7 @@ void Game::updateNetwork(double now) {
             // choose first (the previous one preselected)
             const CharacterStyle& start = playStyles_.character(welcome->spawn.character);
             choosing_ = (start.movement == Movement::Side || start.movement == Movement::Drive) && !figureChoices(start).empty();
+            ownChosen_ = false;
             choice_ = 0;
             for (size_t i = 0; i < figureChoices(start).size(); ++i)
                 if (figureChoices(start)[i] == welcome->spawn.pick) choice_ = (int)i;
@@ -2156,6 +2157,9 @@ void Game::updateNetwork(double now) {
                     events.push_back(trf("You fight for {}.", factionDef(p.faction).name));
                 }
                 if (p.race != player_.race()) player_.setRace(p.race); // (chosen anew: it moves with its values)
+                // The server says the figure is chosen (the rules or the server API set it): the own choice closes
+                if (p.chosen && !ownChosen_ && choosing_ && !choicePending_) choosing_ = false;
+                ownChosen_ = p.chosen;
             }
             remotes_.onPlayerList(*list, events);
             for (std::string& e : events) notify(std::move(e));

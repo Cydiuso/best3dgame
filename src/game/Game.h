@@ -655,6 +655,7 @@ private:
     int                    choice_ = 0;           // index in choiceFigures() of the figure currently shown
     float                  choiceSince_ = 0;      // time_ at the last change (small hop of the chosen one)
     bool                   choicePending_ = false; // chosen, the action is still waiting for the server state
+    bool                   ownChosen_ = false;    // the server said the own figure is chosen (PlayerInfo::chosen)
     void                   updateCharacterChoice();
     // What the own character offers at the start (rules/PlayStyle.h figureChoices): the five figures of the jump and
     // run, or the car and the five karts; the index of a figure in it (0 if it is not there)
