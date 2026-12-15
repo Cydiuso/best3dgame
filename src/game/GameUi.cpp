@@ -563,12 +563,7 @@ void Game::drawOptionsPage(const MenuArea& a) {
         cy += 12 * s + wrappedText(o, x, cy + 12 * s, w, text, UiColor::kTextDim, s);
     };
 
-    if (optionsTab_ == 0 && screenView()) {
-        // A game whose picture is only the screen rune (a map in 2D, a board) draws no world in 3D: none of these
-        // settings would change anything, so they are not offered (the main menu has them for the other projects)
-        note(tr("This game draws no world in 3D: the graphics settings change nothing here. Set them in the main "
-                "menu for games with a world in 3D."));
-    } else if (optionsTab_ == 0) {
+    if (optionsTab_ == 0) {
         const std::string scale = renderScale_ == Renderer::kAutoRenderScale
                                       ? trf("automatic ({} %)", renderer_.effectiveRenderScale())
                                       : std::format("{} %", renderScale_);
