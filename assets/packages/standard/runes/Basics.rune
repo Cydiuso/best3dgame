@@ -9,6 +9,7 @@ use "Lines"
 use "FigureChoice"
 use "Defeat"
 use "Build"
+use "Craft"
 comment 1 20 20 1370 240 2 "Every picture: build mode, recipes, crosshair, names, damage numbers, the line where the chat is typed"
 node 1 screen.frame 40 60
 node 2 screen.show_part 310 60

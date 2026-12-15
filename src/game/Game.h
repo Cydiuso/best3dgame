@@ -297,6 +297,7 @@ private:
     float drawMaterials(float s);                   // resource pouch at the bottom right; returns its left edge
     void drawActionBar(float s, float rightEdge);   // a match: actions with icon and key
     void drawCrafting(float s); // a match: recipes left of the character view
+    void fillCraftFrame(ScreenGraph::Frame& frame); // the same for a screen rune (event "Draw the character view")
     void onStructures(const StructuresMsg& msg); // a new state of the structures: their collision, the fixed mesh
     void updateBuilding();       // build mode: choose a template, rotate, place, tear down
     std::vector<int> buildKinds() const;       // the templates players place (their numbers), in their order
@@ -717,6 +718,7 @@ private:
     void fillScreenChat(); // screenChat_: the chat lines, newest first, as drawChat shows them (GameChat.cpp)
     std::vector<ScreenGraph::Frame::Figure> screenFigures_; // the figure choice (pictures: screenFigurePictures_)
     std::vector<ScreenGraph::Frame::Mark> screenMarks_;     // health bars of a match (fillMarksFrame)
+    std::vector<ScreenGraph::Frame::Recipe> screenRecipes_; // the recipes in the character view (fillCraftFrame)
     std::string            screenBuildName_, screenBuildCost_, screenBuildProblem_; // the build mode (screenFrame)
     float                  pouchLeft_ = 0;                  // units: left edge of the resource pouch (0 = none)
     std::vector<std::string>              screenFigurePictures_;

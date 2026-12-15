@@ -50,10 +50,7 @@ std::string fitPath(std::string_view path, float maxWidth, float scale) {
 }
 
 std::string fitText(std::string_view text, float maxWidth, float scale, FontStyle style) {
-    std::string shown(text);
-    if (Overlay::textWidth(shown, scale, style) <= maxWidth) return shown;
-    while (!shown.empty() && Overlay::textWidth(shown + "...", scale, style) > maxWidth) popLastCodepoint(shown);
-    return shown + "...";
+    return Overlay::fitted(text, maxWidth, scale, style);
 }
 
 // Scale of the interface (pixels per unit). A fixed size as in other tools: the scale of the display times the option

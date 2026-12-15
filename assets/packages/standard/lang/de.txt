@@ -33,6 +33,7 @@
 "Gather" = "Sammeln"
 "Craft" = "Herstellen"
 "Build" = "Bauen"
+"Missing: {recipe_missing}" = "Fehlt: {recipe_missing}"
 "Build: {build_name} ({build_cost})" = "Bauen: {build_name} ({build_cost})"
 "Build: {build_name}" = "Bauen: {build_name}"
 "Not possible: {build_problem}" = "Geht nicht: {build_problem}"

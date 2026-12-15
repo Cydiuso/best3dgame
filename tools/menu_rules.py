@@ -625,6 +625,135 @@ def build_rune():
           "rune 2 screen\n")
 
 
+def craft_rune():
+    """Craft: in the character view of a match, left of the figure, a panel with the recipes - per recipe the icon of
+    what it makes, its name, what it needs (what is missing in red) and a button - as the game drew it itself (it still
+    does for runes without the event "Draw the character view")."""
+    accent, ink, dim, red = "#E8BE6A", "#F2E6D0", "#B5AA96", "#E0705E"
+    start = node("screen.character", 40, 60)
+    rec = node("screen.recipes", 40, 300)
+    size = node("screen.size", 40, 540)
+    # Width: at most 320, up to 32 short of the figure; none below 170 (no room beside the figure)
+    room = node("math.sub", 40 + COL, 300, b=32)
+    data(rec, "room", room, "a")
+    width = node("math.min", 40 + 2 * COL, 300, b=320)
+    data(room, "result", width, "a")
+    some = node("compare.greater", 40 + COL, 420, b=0)
+    data(rec, "count", some, "a")
+    wide = node("compare.greater_equal", 40 + 2 * COL, 420, b=170)
+    data(width, "result", wide, "a")
+    both = node("compare.and", 40 + 3 * COL, 420)
+    data(some, "result", both, "a")
+    data(wide, "result", both, "b")
+    gate = flow(start, node("flow.branch", 40 + COL, 60))
+    data(both, "result", gate, "condition")
+    # Height: a title and 50 per recipe, at most the screen less 32; standing in the middle, at least 16 from the top
+    rows = node("math.mul", 40 + COL, 660, b=50)
+    data(rec, "count", rows, "a")
+    tall = node("math.add", 40 + 2 * COL, 660, b=48)
+    data(rows, "result", tall, "a")
+    limit = node("math.sub", 40 + COL, 780, b=32)
+    data(size, "height", limit, "a")
+    height = node("math.min", 40 + 3 * COL, 660)
+    data(tall, "result", height, "a")
+    data(limit, "result", height, "b")
+    rest = node("math.sub", 40 + 3 * COL, 780)
+    data(size, "height", rest, "a")
+    data(height, "result", rest, "b")
+    half = node("math.mul", 40 + 4 * COL, 780, b=0.5)
+    data(rest, "result", half, "a")
+    top = node("math.max", 40 + 5 * COL, 780, b=16)
+    data(half, "result", top, "a")
+    ground = flow(gate, node("screen.box", 40 + 2 * COL, 60, x=16, anchor=7, color="#16130F", opacity=0.86), "true")
+    data(width, "result", ground, "width")
+    data(height, "result", ground, "height")
+    data(top, "result", ground, "y")
+    title_y = node("math.add", 40 + 6 * COL, 780, b=10)
+    data(top, "result", title_y, "a")
+    title = flow(ground, node("screen.text", 40 + 3 * COL, 60, text="Craft", x=26, anchor=7, color=accent))
+    data(title_y, "result", title, "y")
+    # As many rows as fit: (height - 48) / 50
+    fit = node("math.sub", 40 + 4 * COL, 900, b=48)
+    data(height, "result", fit, "a")
+    per = node("math.div", 40 + 5 * COL, 900, b=50)
+    data(fit, "result", per, "a")
+    whole = node("math.floor", 40 + 6 * COL, 900)
+    data(per, "result", whole, "number")
+    shown = node("math.min", 40 + 7 * COL, 900)
+    data(rec, "count", shown, "a")
+    data(whole, "result", shown, "b")
+    each = flow(title, node("flow.repeat", 40 + 4 * COL, 60))
+    data(shown, "result", each, "count")
+    # One row: from the top + 38 + 50 per recipe before it
+    recipe = node("screen.recipe", 40 + 4 * COL, 1140)
+    data(each, "index", recipe, "place")
+    before = node("math.sub", 40 + 5 * COL, 1140, b=1)
+    data(each, "index", before, "a")
+    step = node("math.mul", 40 + 6 * COL, 1140, b=50)
+    data(before, "result", step, "a")
+    row_top = node("math.add", 40 + 7 * COL, 1140)
+    data(top, "result", row_top, "a")
+    data(step, "result", row_top, "b")
+    at = {}
+    for name, offset in [("icon", 49), ("name", 40), ("needs", 61), ("button", 48)]:
+        at[name] = node("math.add", 40 + 8 * COL, 1020 + len(at) * 120, b=offset)
+        data(row_top, "result", at[name], "a")
+    # Name and ingredients end before the button: from 58 to 16 + width - 10 - 80 - 8
+    fit_text = node("math.sub", 40 + 9 * COL, 1380, b=140)
+    data(width, "result", fit_text, "a")
+    cannot = node("compare.not", 40 + 5 * COL, 1260)
+    data(recipe, "can", cannot, "a")
+    icon = flow(each, node("screen.item_icon", 40 + 5 * COL, 60, x=26, size=2, anchor=7), "loop")
+    data(recipe, "item", icon, "item")
+    data(at["icon"], "result", icon, "y")
+    data(cannot, "result", icon, "faded")
+    can = flow(icon, node("flow.branch", 40 + 6 * COL, 60))
+    data(recipe, "can", can, "condition")
+    then = node("flow.sequence", 40 + 9 * COL, 60)
+    for i, (out, color) in enumerate([("true", ink), ("false", dim)]):
+        line = flow(can, node("screen.text", 40 + 7 * COL, -120 + i * 2 * ROW, text="{recipe}", x=58, anchor=7, font=1,
+                              color=color), out)
+        data(each, "index", line, "number")
+        data(fit_text, "result", line, "width")
+        data(at["name"], "result", line, "y")
+        flow(line, then)
+    # What it needs: what is missing in red where the player is at its station, else all of it pale
+    short = node("compare.and", 40 + 9 * COL, 300)
+    data(recipe, "here", short, "a")
+    data(cannot, "result", short, "b")
+    missing = flow(then, node("flow.branch", 40 + 10 * COL, 60), "then1")
+    data(short, "result", missing, "condition")
+    for i, (out, words, color) in enumerate([("true", "Missing: {recipe_missing}", red), ("false", "{recipe_needs}", dim)]):
+        line = flow(missing, node("screen.text", 40 + 11 * COL, -120 + i * 2 * ROW, text=words, x=58, anchor=7, font=1,
+                                  size=0.85, color=color), out)
+        data(each, "index", line, "number")
+        data(fit_text, "result", line, "width")
+        data(at["needs"], "result", line, "y")
+    # The button at the right edge: "Craft" where it can be made
+    left = node("math.sub", 40 + 10 * COL, 1260, b=74)  # (16 + width - 10 - 80: 10 from the right edge)
+    data(width, "result", left, "a")
+    for i, (out, words, color) in enumerate([("true", "Craft", "#5A4426"), ("false", "-", "#2A2622")]):
+        button = flow(then, node("flow.branch", 40 + 10 * COL, 420 + i * 2 * ROW), "then2") if i == 0 else button_gate
+        if i == 0:
+            data(recipe, "can", button, "condition")
+            button_gate = button
+        press = flow(button_gate, node("screen.button", 40 + 11 * COL, 420 + i * 2 * ROW, text=words, width=80,
+                                       height=26, anchor=7, color=color), out)
+        data(left, "result", press, "x")
+        data(at["button"], "result", press, "y")
+        if out == "true":
+            clicked = flow(press, node("flow.branch", 40 + 12 * COL, 420))
+            data(press, "pressed", clicked, "condition")
+            make = flow(clicked, node("screen.craft", 40 + 13 * COL, 420), "true")
+            data(each, "index", make, "place")
+    frame("In the character view (C) of a match: left of the figure the recipes - icon, name, what is needed or "
+          "missing - and a button to make it (the server checks)", 20, -180, 14 * COL, 12 * ROW + 300, 2)
+    write("standard", "Craft", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
+          "# The recipes in the character view, drawn with \"Recipes\", \"Recipe\" and \"Craft\"\n"
+          "rune 2 screen\n")
+
+
 def marks_rune():
     """Marks: what a match shows in a world in 3D - health bars above the enemies near the camera and above damaged
     structures, and below the middle whether the own figure can rest in a structure to rest in - as the game drew it
@@ -949,7 +1078,7 @@ def standard_parts():
              "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
              "the choice of a figure, by the rune \"Defeat\"\n# the death screen, by the rune \"Build\" the panel of "
              "the build mode",
-             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\n"),
+             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\nuse \"Craft\"\n"),
             ("Hud", range(1, 4), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
              "map, resources (parts\n# 1 to 3) -, by the rune \"Actions\" the action bar, by \"Marks\" the marks of a "
              "match and by the rune\n# \"Basics\" the rest. What a project without a screen rune gets",
@@ -971,6 +1100,7 @@ def standard_parts():
     marks_rune()
     actions_rune()
     build_rune()
+    craft_rune()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -1358,7 +1488,7 @@ def main():
               "Resting: you recover faster · move: get up": "Du ruhst: du erholst dich schneller · Bewegen: aufstehen",
               "{key use}: lie down (recover)": "{key use}: hinlegen (erholen)",
               # (the action bar and the build mode)
-              "Gather": "Sammeln", "Craft": "Herstellen", "Build": "Bauen",
+              "Gather": "Sammeln", "Craft": "Herstellen", "Build": "Bauen", "Missing: {recipe_missing}": "Fehlt: {recipe_missing}",
               "Build: {build_name} ({build_cost})": "Bauen: {build_name} ({build_cost})",
               "Build: {build_name}": "Bauen: {build_name}",
               "Not possible: {build_problem}": "Geht nicht: {build_problem}",

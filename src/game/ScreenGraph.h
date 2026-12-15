@@ -158,6 +158,17 @@ public:
         // camp of its side, named by "{camp}"
         int     reviveWhere = 0;
         std::string_view camp;
+        // The recipes of a match while the character view is open (event "Draw the character view", nodes "Recipes",
+        // "Recipe", "Craft"; {recipe}, {recipe_needs} and {recipe_missing} of a text): what it makes (an item), its
+        // name (with the station it needs), its ingredients, those missing, whether it can be made now and whether
+        // the player is where it is made. craftRoom: units from the left edge to the figure of the view
+        struct Recipe {
+            int         item = 0;
+            std::string name, needs, missing;
+            bool        can = false, here = false;
+        };
+        std::span<const Recipe> recipes;
+        float craftRoom = 0;
         // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
         float   hour = 12, clouds = 0, wind = 0;
         // The list of the players (roster), the messages of the game and the chat lines (newest first) - nodes "Lines of the
@@ -294,6 +305,12 @@ public:
     // like the menu, with the same pages, colors, buttons and settings (drawTitle instead of draw() and drawMenu())
     bool hasTitle() const { return hasTitle_; }
     void drawTitle(const Frame& frame, Overlay& overlay, Ui& ui);
+    // The character view of the project (event "Draw the character view"): drawn over the view the game shows (the
+    // figure, the equipment), like the menu with buttons of the interface. A rune with it draws the recipes there
+    // itself: the game leaves its own out. takeCraft(): the recipe a "Craft" asked for (from 1)
+    bool hasCharacter() const { return hasCharacter_; }
+    void drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui);
+    std::optional<int> takeCraft() { return std::exchange(craft_, std::nullopt); }
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
@@ -327,7 +344,7 @@ private:
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)
     const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
-    std::optional<int>         chosenFigure_, shownFigure_;
+    std::optional<int>         chosenFigure_, shownFigure_, craft_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
     std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
     // The texts as the player reads them: those the project says in the language of the player (ScreenStyle::
@@ -348,7 +365,7 @@ private:
         if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
     }
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
-    bool                       hasMenu_ = false, hasTitle_ = false;
+    bool                       hasMenu_ = false, hasTitle_ = false, hasCharacter_ = false;
     void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<Start>       start_;
     std::optional<std::string> join_;

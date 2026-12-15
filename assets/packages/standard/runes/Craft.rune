@@ -1,0 +1,200 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Basics" uses it.
+# The recipes in the character view, drawn with "Recipes", "Recipe" and "Craft"
+rune 2 screen
+comment 1 20 -180 3780 1740 2 "In the character view (C) of a match: left of the figure the recipes - icon, name, what is needed or missing - and a button to make it (the server checks)"
+node 1 screen.character 40 60
+node 2 screen.recipes 40 300
+node 3 screen.size 40 540
+node 4 math.sub 310 300
+value 4 "b" 32
+data 2 "room" 4 "a"
+node 5 math.min 580 300
+value 5 "b" 320
+data 4 "result" 5 "a"
+node 6 compare.greater 310 420
+value 6 "b" 0
+data 2 "count" 6 "a"
+node 7 compare.greater_equal 580 420
+value 7 "b" 170
+data 5 "result" 7 "a"
+node 8 compare.and 850 420
+data 6 "result" 8 "a"
+data 7 "result" 8 "b"
+node 9 flow.branch 310 60
+flow 1 "out" 9
+data 8 "result" 9 "condition"
+node 10 math.mul 310 660
+value 10 "b" 50
+data 2 "count" 10 "a"
+node 11 math.add 580 660
+value 11 "b" 48
+data 10 "result" 11 "a"
+node 12 math.sub 310 780
+value 12 "b" 32
+data 3 "height" 12 "a"
+node 13 math.min 850 660
+data 11 "result" 13 "a"
+data 12 "result" 13 "b"
+node 14 math.sub 850 780
+data 3 "height" 14 "a"
+data 13 "result" 14 "b"
+node 15 math.mul 1120 780
+value 15 "b" 0.5
+data 14 "result" 15 "a"
+node 16 math.max 1390 780
+value 16 "b" 16
+data 15 "result" 16 "a"
+node 17 screen.box 580 60
+value 17 "x" 16
+value 17 "anchor" 7
+value 17 "color" "#16130F"
+value 17 "opacity" 0.86
+flow 9 "true" 17
+data 5 "result" 17 "width"
+data 13 "result" 17 "height"
+data 16 "result" 17 "y"
+node 18 math.add 1660 780
+value 18 "b" 10
+data 16 "result" 18 "a"
+node 19 screen.text 850 60
+value 19 "text" "Craft"
+value 19 "x" 26
+value 19 "anchor" 7
+value 19 "color" "#E8BE6A"
+flow 17 "out" 19
+data 18 "result" 19 "y"
+node 20 math.sub 1120 900
+value 20 "b" 48
+data 13 "result" 20 "a"
+node 21 math.div 1390 900
+value 21 "b" 50
+data 20 "result" 21 "a"
+node 22 math.floor 1660 900
+data 21 "result" 22 "number"
+node 23 math.min 1930 900
+data 2 "count" 23 "a"
+data 22 "result" 23 "b"
+node 24 flow.repeat 1120 60
+flow 19 "out" 24
+data 23 "result" 24 "count"
+node 25 screen.recipe 1120 1140
+data 24 "index" 25 "place"
+node 26 math.sub 1390 1140
+value 26 "b" 1
+data 24 "index" 26 "a"
+node 27 math.mul 1660 1140
+value 27 "b" 50
+data 26 "result" 27 "a"
+node 28 math.add 1930 1140
+data 16 "result" 28 "a"
+data 27 "result" 28 "b"
+node 29 math.add 2200 1020
+value 29 "b" 49
+data 28 "result" 29 "a"
+node 30 math.add 2200 1140
+value 30 "b" 40
+data 28 "result" 30 "a"
+node 31 math.add 2200 1260
+value 31 "b" 61
+data 28 "result" 31 "a"
+node 32 math.add 2200 1380
+value 32 "b" 48
+data 28 "result" 32 "a"
+node 33 math.sub 2470 1380
+value 33 "b" 140
+data 5 "result" 33 "a"
+node 34 compare.not 1390 1260
+data 25 "can" 34 "a"
+node 35 screen.item_icon 1390 60
+value 35 "x" 26
+value 35 "size" 2
+value 35 "anchor" 7
+flow 24 "loop" 35
+data 25 "item" 35 "item"
+data 29 "result" 35 "y"
+data 34 "result" 35 "faded"
+node 36 flow.branch 1660 60
+flow 35 "out" 36
+data 25 "can" 36 "condition"
+node 37 flow.sequence 2470 60
+node 38 screen.text 1930 -120
+value 38 "text" "{recipe}"
+value 38 "x" 58
+value 38 "anchor" 7
+value 38 "font" 1
+value 38 "color" "#F2E6D0"
+flow 36 "true" 38
+data 24 "index" 38 "number"
+data 33 "result" 38 "width"
+data 30 "result" 38 "y"
+flow 38 "out" 37
+node 39 screen.text 1930 120
+value 39 "text" "{recipe}"
+value 39 "x" 58
+value 39 "anchor" 7
+value 39 "font" 1
+value 39 "color" "#B5AA96"
+flow 36 "false" 39
+data 24 "index" 39 "number"
+data 33 "result" 39 "width"
+data 30 "result" 39 "y"
+flow 39 "out" 37
+node 40 compare.and 2470 300
+data 25 "here" 40 "a"
+data 34 "result" 40 "b"
+node 41 flow.branch 2740 60
+flow 37 "then1" 41
+data 40 "result" 41 "condition"
+node 42 screen.text 3010 -120
+value 42 "text" "Missing: {recipe_missing}"
+value 42 "x" 58
+value 42 "anchor" 7
+value 42 "font" 1
+value 42 "size" 0.85
+value 42 "color" "#E0705E"
+flow 41 "true" 42
+data 24 "index" 42 "number"
+data 33 "result" 42 "width"
+data 31 "result" 42 "y"
+node 43 screen.text 3010 120
+value 43 "text" "{recipe_needs}"
+value 43 "x" 58
+value 43 "anchor" 7
+value 43 "font" 1
+value 43 "size" 0.85
+value 43 "color" "#B5AA96"
+flow 41 "false" 43
+data 24 "index" 43 "number"
+data 33 "result" 43 "width"
+data 31 "result" 43 "y"
+node 44 math.sub 2740 1260
+value 44 "b" 74
+data 5 "result" 44 "a"
+node 45 flow.branch 2740 420
+flow 37 "then2" 45
+data 25 "can" 45 "condition"
+node 46 screen.button 3010 420
+value 46 "text" "Craft"
+value 46 "width" 80
+value 46 "height" 26
+value 46 "anchor" 7
+value 46 "color" "#5A4426"
+flow 45 "true" 46
+data 44 "result" 46 "x"
+data 32 "result" 46 "y"
+node 47 flow.branch 3280 420
+flow 46 "out" 47
+data 46 "pressed" 47 "condition"
+node 48 screen.craft 3550 420
+flow 47 "true" 48
+data 24 "index" 48 "place"
+node 49 screen.button 3010 660
+value 49 "text" "-"
+value 49 "width" 80
+value 49 "height" 26
+value 49 "anchor" 7
+value 49 "color" "#2A2622"
+flow 45 "false" 49
+data 44 "result" 49 "x"
+data 32 "result" 49 "y"

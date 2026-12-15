@@ -789,7 +789,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                of part 4 (older runes still show the parts); the runes "Actions" and "Build" draw the action bar
                and the build mode ("Actions of the match", "Build mode", "Draw an action icon"; a rune that reads
                one of the two nodes draws it itself: ScreenGraph::drawsActions/drawsBuild, parts 3 and 9 leave it
-               out);
+               out); the rune "Craft" the recipes in the character view (event "Draw the character view", run by
+               Game::drawCharacterScreen after the view like the menu - ScreenGraph::drawCharacter -, nodes
+               "Recipes", "Recipe", "Craft", "Draw an item icon"; Game::fillCraftFrame; a rune with the event
+               draws them itself, older runes keep Game::drawCrafting);
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the

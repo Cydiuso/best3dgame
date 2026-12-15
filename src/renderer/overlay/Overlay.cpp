@@ -90,6 +90,13 @@ void Overlay::gradientH(float x, float y, float w, float h, uint32_t leftRgba, u
     }
 }
 
+std::string Overlay::fitted(std::string_view utf8, float maxWidth, float scale, FontStyle style) {
+    std::string shown(utf8);
+    if (textWidth(shown, scale, style) <= maxWidth) return shown;
+    while (!shown.empty() && textWidth(shown + "...", scale, style) > maxWidth) popLastCodepoint(shown);
+    return shown + "...";
+}
+
 float Overlay::textWidth(std::string_view utf8, float scale, FontStyle style) {
     FontAtlas& atlas = uiFont();
     FontSize& font = atlas.get(style, pixelLineHeight(scale));

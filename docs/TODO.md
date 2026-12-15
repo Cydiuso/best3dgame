@@ -179,8 +179,11 @@ Left:
    "Build mode", "Draw an action icon"; {build_name}, {build_cost}, {build_problem}); a rune that reads one of the
    two nodes draws that itself (ScreenGraph::drawsActions/drawsBuild: parts 3 and 9 leave it out; older runes keep
    the engine's); the key in a button has no dark ground any more and a hint does not pulse (a rune has no time
-   curve for a color). Still the engine's look: drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
-   notices. The character screen (ui/CharacterScreen) opens only where the project
+   curve for a color). Done (2026-12-15): the recipes in the character view are the rune "Craft" of the package
+   "Standard" (Basics uses it; event "Draw the character view", nodes "Recipes", "Recipe", "Craft", "Draw an item
+   icon"; {recipe}, {recipe_needs}, {recipe_missing}; "Draw text" has a width at which it is cut); a rune with the
+   event draws them itself (older runes keep Game::drawCrafting). Still the engine's look: drawActionBar +
+   drawBuildHud + drawCrafting for older runes, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which
    races and factions there are a project says (templates "race" and "faction").

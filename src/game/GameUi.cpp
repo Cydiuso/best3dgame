@@ -42,11 +42,7 @@ uint32_t withAlpha(uint32_t rgba, float alpha) {
 uint32_t rgbToRgba(uint32_t rgb, uint32_t alpha = 0xFF) { return (rgb << 8) | alpha; }
 
 // Shorten text to maxWidth pixels and then end it with "..."
-std::string fitText(std::string text, float maxWidth, float scale) {
-    if (Overlay::textWidth(text, scale) <= maxWidth) return text;
-    while (!text.empty() && Overlay::textWidth(text + "...", scale) > maxWidth) popLastCodepoint(text);
-    return text + "...";
-}
+std::string fitText(std::string text, float maxWidth, float scale) { return Overlay::fitted(text, maxWidth, scale); }
 
 // Main menu
 constexpr uint32_t kSidebar = 0x0E0B08E6; // bar on the left, the scene shimmers through slightly
@@ -1588,7 +1584,47 @@ void Game::drawCharacterScreen() {
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
                         (float)viewHeight(), time_))
         closeCharacter();
-    if (!recipes_.empty() && character_.blend() > 0.9f && screenGraph_.part(ScreenGraph::Part::Build)) drawCrafting(s);
+    if (character_.blend() <= 0.9f) return;
+    if (screenGraph_.hasCharacter()) { // the project draws the recipes itself (event "Draw the character view")
+        std::vector<std::string> keys;
+        ScreenGraph::Frame frame = screenFrame(keys);
+        fillCraftFrame(frame);
+        ui_.begin(overlay_, window_.input(), window_, s, time_);
+        screenGraph_.drawCharacter(frame, overlay_, ui_);
+        ui_.end();
+        if (const std::optional<int> recipe = screenGraph_.takeCraft()) actions_.craftRecipe((uint8_t)(*recipe - 1));
+        return;
+    }
+    if (!recipes_.empty() && screenGraph_.part(ScreenGraph::Part::Build)) drawCrafting(s);
+}
+
+// The recipes of a match for a screen rune (node "Recipe"): as drawCrafting shows them
+void Game::fillCraftFrame(ScreenGraph::Frame& frame) {
+    screenRecipes_.clear();
+    const Inventory& inv = inventory_.view();
+    for (const Recipe& r : recipes_) {
+        ScreenGraph::Frame::Recipe shown;
+        if (const ItemDef* result = findItem(r.result)) {
+            shown.item = r.result;
+            // (the name of a station is content of the project: named by a structure template that serves as it)
+            std::string station;
+            for (const StructureDef& def : structureDefs_)
+                if (!r.station.empty() && def.station == r.station && station.empty()) station = def.name;
+            shown.name = r.station.empty() ? itemName(*result)
+                                           : std::format("{} · {}", itemName(*result), station.empty() ? r.station : station);
+            for (const Ingredient& in : r.needs) {
+                if (in.item == 0) continue;
+                const std::string part = std::format("{} {}", in.count, itemName(*findItem(in.item)));
+                shown.needs += (shown.needs.empty() ? "" : ", ") + part;
+                if (craftSupply(inv, in.item) < in.count) shown.missing += (shown.missing.empty() ? "" : ", ") + part;
+            }
+            shown.here = r.station.empty() || nearStation(match_.structures(), structureDefs_, player_.state().feet, r.station);
+            shown.can = shown.here && canCraft(inv, r);
+        }
+        screenRecipes_.push_back(std::move(shown)); // (a recipe of an unknown item stays, empty: places keep counting)
+    }
+    frame.recipes = screenRecipes_;
+    frame.craftRoom = character_.leftEdge() / uiScale();
 }
 
 // A match: recipes left of the equipment slots. Per recipe icon, name, ingredients (missing ones red) and a button;

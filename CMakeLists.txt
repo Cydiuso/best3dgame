@@ -322,6 +322,7 @@ set(EMBED_FILES
   "packages/standard/runes/Marks.rune|standard-marks.rune"
   "packages/standard/runes/Actions.rune|standard-actions.rune"
   "packages/standard/runes/Build.rune|standard-build.rune"
+  "packages/standard/runes/Craft.rune|standard-craft.rune"
   "packages/standard/runes/Entry.rune|standard-entry.rune"
   "packages/standard/runes/DisplayOptions.rune|standard-displayoptions.rune"
   "packages/standard/runes/GraphicsOptions.rune|standard-graphicsoptions.rune"

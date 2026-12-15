@@ -92,6 +92,12 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const ScreenGraph::Frame::Figure& who = f.figures[(size_t)place - 1];
                 out += what == "figure" ? who.name : who.description;
             }
+        } else if (what == "recipe" || what == "recipe_needs" || what == "recipe_missing") {
+            const double place = numbers[std::min(used++, 1)];
+            if (std::isfinite(place) && place >= 1 && place < (double)f.recipes.size() + 1) {
+                const ScreenGraph::Frame::Recipe& r = f.recipes[(size_t)place - 1];
+                out += what == "recipe" ? r.name : what == "recipe_needs" ? r.needs : r.missing;
+            }
         } else if (what == "save" || what == "save_played") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.saves.size() + 1) {
@@ -194,6 +200,7 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     };
     hasMenu_ = has(LogicEvent::ScreenMenu);
     hasTitle_ = has(LogicEvent::ScreenTitle);
+    hasCharacter_ = has(LogicEvent::ScreenCharacter);
     vm_.load(std::move(program));
 }
 
@@ -242,6 +249,10 @@ void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
     things_.clear(); // (the title stands alone: no draw() before it)
     parts_ = placed_ = usual_ = 0;
     runMenu(LogicEvent::ScreenTitle, frame, overlay, ui);
+}
+
+void ScreenGraph::drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui) {
+    if (hasCharacter_) runMenu(LogicEvent::ScreenCharacter, frame, overlay, ui);
 }
 
 std::string& ScreenGraph::field(std::string_view name) {
@@ -481,6 +492,34 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = who ? who->y : -1;
         break;
     }
+    case LogicFn::ScreenRecipes:
+        out[0] = (double)f.recipes.size();
+        out[1] = f.craftRoom;
+        break;
+    case LogicFn::ScreenRecipe: // place -> exists, item, can, here
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.recipes.size() + 1) {
+            const Frame::Recipe& r = f.recipes[(size_t)in[0] - 1];
+            out[0] = 1;
+            out[1] = r.item;
+            out[2] = r.can ? 1 : 0;
+            out[3] = r.here ? 1 : 0;
+        }
+        break;
+    case LogicFn::ScreenCraft:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.recipes.size() + 1) craft_ = (int)in[0];
+        break;
+    case LogicFn::ScreenItemIcon: { // item, x, y, size, anchor, faded: the icon of an item of the project
+        const ItemDef* item = findItem((ItemId)number(in[0], 0.0, 65535.0));
+        if (!item || ++drawn_ > kMaxDraws) break;
+        // (whole screen pixels per pixel of the icon: it stays sharp)
+        const float pixel = std::max(1.0f, std::round(number(in[3], 0.25, 16.0) * f.scale));
+        const float side = (float)kItemIconPixels * pixel;
+        float left, top;
+        place(f, in[4], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), side, side, left, top);
+        drawItemIcon(*overlay_, *item, std::round(left), std::round(top), pixel, in[5] != 0 ? 0.5f : 1.0f);
+        note(left, top, side, side);
+        break;
+    }
     case LogicFn::ScreenChooseFigure:
     case LogicFn::ScreenShowFigure:
         if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1)
@@ -573,14 +612,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
         break;
-    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font
+    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};
-        const std::string text = filled(shown_[(size_t)in[0]], numbers, f);
         const float size = number(in[5], 0.4, 6.0) * f.scale;
         // Font: 0 bold (what every text was before the pin came), 1 regular, 2 the serif of titles
         const int font = (int)number(in[8], 0.0, 2.0);
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
+        // Width: at most so wide (units), longer is cut and ends with "..." (0 = as long as it is)
+        const double most = number(in[9], 0.0, 8000.0);
+        std::string text = filled(shown_[(size_t)in[0]], numbers, f);
+        if (most > 0) text = Overlay::fitted(text, (float)most * f.scale, size, style);
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);

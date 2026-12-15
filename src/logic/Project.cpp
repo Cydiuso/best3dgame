@@ -103,6 +103,9 @@ const unsigned char kStandardActions[] = { // the action bar of a match (Hud use
 const unsigned char kStandardBuild[] = { // the panel of the build mode (Basics uses it)
 #include "standard-build.rune.inc"
 };
+const unsigned char kStandardCraft[] = { // the recipes in the character view (Basics uses it)
+#include "standard-craft.rune.inc"
+};
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
 };
@@ -1005,6 +1008,7 @@ Project Project::builtinStandard() {
                                      {"Marks", embedded(kStandardMarks, sizeof(kStandardMarks))},
                                      {"Actions", embedded(kStandardActions, sizeof(kStandardActions))},
                                      {"Build", embedded(kStandardBuild, sizeof(kStandardBuild))},
+                                     {"Craft", embedded(kStandardCraft, sizeof(kStandardCraft))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},

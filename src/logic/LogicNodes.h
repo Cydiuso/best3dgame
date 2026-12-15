@@ -175,6 +175,7 @@ enum class LogicEvent : uint8_t {
     // Graph of a screen rune, continued (client):
     ScreenMenu,     // seconds since the last frame, time (s): every picture while the menu of the game is open
     ScreenTitle,    // seconds since the last frame, time (s): every picture of the title screen of a game started alone
+    ScreenCharacter, // seconds since the last frame, time (s): every picture while the character view is open
     Count,
 };
 
@@ -270,6 +271,10 @@ enum class LogicFn : uint16_t {
     ScreenActions,            // -> gather, craft, build, pouch: the action bar of a match
     ScreenBuild,              // -> open, problem, cost: the build mode
     ScreenActionIcon,         // icon, x, y, size, anchor, faded: an icon of the action bar
+    ScreenRecipes,            // -> count, room: the recipes of the match (character view)
+    ScreenRecipe,             // place -> exists, item, can, here: a recipe
+    ScreenCraft,              // place: make it (the server checks)
+    ScreenItemIcon,           // item, x, y, size, anchor, faded: the icon of an item
     ScreenMark,               // place -> exists, x, y, share, kind: a health bar above an enemy or a structure
     ScreenChooseFigure,       // place: choose it (closes the choice)
     ScreenShowFigure,         // place: show it (the one the keys move from)

@@ -56,6 +56,8 @@ public:
                        bool shadow = true, FontStyle style = FontStyle::Regular);
 
     static float textWidth(std::string_view utf8, float scale = 1, FontStyle style = FontStyle::Regular);
+    // The text shortened to at most maxWidth pixels, then ended with "..." (as it is if it fits)
+    static std::string fitted(std::string_view utf8, float maxWidth, float scale = 1, FontStyle style = FontStyle::Regular);
     static float lineHeight(float scale = 1) { return kLineHeight * scale * textScale_; }
     // Font size of all text as a factor on its scale (editor option "Font size"; the game leaves it at 1). Dimensions
     // of rows and areas do not follow – only as far as they are computed from lineHeight/textWidth

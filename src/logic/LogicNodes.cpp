@@ -917,14 +917,15 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
-                {"number2", "Second number", T::Number}, {"font", "Font", T::Number}},
+                {"number2", "Second number", T::Number}, {"font", "Font", T::Number}, {"width", "Width", T::Number}},
                {},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
                "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "
                "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
                "line there (node \"Lines of the game\"). x and y count from the anchor into the screen, in units of the "
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
-               "bottom left, 3 = bottom right."),
+               "bottom left, 3 = bottom right. Width: at most so wide (units), a longer text is cut and ends with "
+               "\"...\" (0 = as long as it is)."),
         action("screen.bar", "Draw bar", "Screen", LogicFn::ScreenBar,
                {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
                 {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},
@@ -987,6 +988,31 @@ std::vector<NodeDef> buildCatalog() {
               "buttons - and behind the buttons \"Start a world\", \"Join a server\", \"Quit the game\". Pages work "
               "as in the menu (\"Page of the menu\"). Leaving a match leads back here. A project without this event "
               "starts in the main menu of the engine."),
+        event("screen.character", "Draw the character view", LogicEvent::ScreenCharacter, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
+              "Runs for every picture while the character view (key C) is open, over the figure and the equipment the "
+              "game shows there. Draw the recipes of a match here (\"Recipes\", \"Recipe\", \"Craft\") with "
+              "buttons like those of the menu. A screen rune with this event draws them itself: the game leaves its own "
+              "list out."),
+        value("screen.recipes", "Recipes", "Menu", LogicFn::ScreenRecipes, {},
+              {{"count", "Count", T::Number}, {"room", "Room", T::Number}},
+              "How many recipes the match has (in the character view; 0 elsewhere) and how much room there is left of "
+              "the figure (units from the left edge of the screen)."),
+        value("screen.recipe", "Recipe", "Menu", LogicFn::ScreenRecipe, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"item", "Item", T::Item}, {"can", "Can be made", T::Bool},
+               {"here", "At its station", T::Bool}},
+              "A recipe of the match (place from 1): the item it makes, whether the player has what it needs and is "
+              "where it is made (can be made) and whether the player is at the structure it needs (always for one "
+              "made by hand). {recipe}, {recipe_needs} and {recipe_missing} in a text with the place as number: its "
+              "name (and station), what it needs (\"3 Wood, 2 Stone\") and what is missing."),
+        action("screen.craft", "Craft", "Menu", LogicFn::ScreenCraft, {{"place", "Place", T::Number, 1}}, {},
+               "Makes the recipe at this place (from 1). The server checks that the player can."),
+        action("screen.item_icon", "Draw an item icon", "Screen", LogicFn::ScreenItemIcon,
+               {{"item", "Item", T::Item}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 2},
+                {"anchor", "Anchor", T::Number, 7}, {"faded", "Faded", T::Bool}},
+               {},
+               "The icon of an item in pixels (size: screen pixels per pixel of the icon, times the scale of the "
+               "interface; 12 pixels wide). Faded: pale, as what cannot be made now. Anchor like the number pad."),
         action("screen.start_world", "Start a world", "Menu", LogicFn::ScreenStartWorld,
                {{"name", "Name", T::Text}, {"open", "Others can join", T::Bool, 0}, {"new", "New world", T::Bool, 0}},
                {},
