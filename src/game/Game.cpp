@@ -2095,10 +2095,6 @@ void Game::updateNetwork(double now) {
             } else if (!welcome->returning)
                 notify(trf("New in this world as {} ({}) – the server saves your state.", raceName(welcome->race),
                            raceAdvantage(welcome->race)));
-            else if (welcome->race != race_)
-                notify(trf("Welcome back! In this world your race is {} – the race belongs to the save state.",
-                           raceName(welcome->race)),
-                       UiColor::kAccent);
             else
                 notify(tr("Welcome back! Your save state was loaded."));
             if (welcome->world.factions) notify(trf("You fight for {}.", factionDef(welcome->faction).name));

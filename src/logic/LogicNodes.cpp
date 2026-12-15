@@ -1205,7 +1205,7 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.races", "Races to choose", "Screen", LogicFn::ScreenRaces, {},
               {{"count", "Count", T::Number}, {"own", "Own", T::Number}},
               "The races of the project (templates \"Race\") the player can play with: how many there are (0 = the "
-              "project has none) and which one the own figure is (place from 1). {race} and {race_text} in a text name "
+              "project has none, or the character does not say \"choose race\") and which one the own figure is (place from 1). {race} and {race_text} in a text name "
               "one and what sets it apart (the number is the place)."),
         action("screen.choose_race", "Choose a race", "Screen", LogicFn::ScreenChooseRace,
                {{"place", "Place", T::Number, 1}}, {},
@@ -1214,7 +1214,7 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.sides", "Sides to choose", "Screen", LogicFn::ScreenSides, {},
               {{"count", "Count", T::Number}, {"own", "Own", T::Number}},
               "The sides of the match (templates \"Faction\", when the project names \"sides factions\"): how many "
-              "there are (0 = none) and on which one the player fights (place from 1). {side} and {side_text} in a "
+              "there are (0 = none, or the character does not say \"choose side\") and on which one the player fights (place from 1). {side} and {side_text} in a "
               "text name one and its description (the number is the place)."),
         action("screen.choose_side", "Choose a side", "Screen", LogicFn::ScreenChooseSide,
                {{"place", "Place", T::Number, 1}}, {},

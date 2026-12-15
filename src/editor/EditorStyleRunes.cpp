@@ -217,6 +217,17 @@ void Editor::drawStyleWorkspace() {
                     : c.figure == kNoFigure ? tr("Every player looks like their race.")
                                             : tr("Every player with this character looks like this figure; it plays with the "
                                                  "values of the character."));
+        // Whether a player may choose another race or side in a world (a screen rune offers it)
+        if (ui_->checkbox(tr("Players choose their race in a world"), c.chooseRace, x0, y, colW, rowH)) {
+            c.chooseRace = !c.chooseRace;
+            projectChanged();
+        }
+        y += rowH + rowGap;
+        if (ui_->checkbox(tr("Players choose their side in a world"), c.chooseSide, x0, y, colW, rowH)) {
+            c.chooseSide = !c.chooseSide;
+            projectChanged();
+        }
+        y += rowH + rowGap;
         if (c.movement == Movement::Side) { // (on a map in 2D an image of the project may stand for the figure)
             if (pickName(tr("Picture in 2D"), c.picture, projectImages(), tr("(built-in figure)").c_str(), x0, y, colW,
                          "character picture", "images " + project_.name))

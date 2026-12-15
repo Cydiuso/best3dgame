@@ -134,7 +134,9 @@ The figure a test run plays is `race=KEY` in its settings.txt (or `--race KEY`);
 API `players` its figure ("race":"orc"). Test: a project whose only race is an orc with `speed 1.5`, a client with
 `race=elf` - the server makes it that orc, and `--bot --realtime` reports a prediction correction of 0 m (client and
 server compute with the same speed).
-Choosing a race or a side in a world: the nodes "Races to choose" / "Choose a race" and "Sides to choose" / "Choose a
+Choosing a race or a side in a world (only where the character rune says `choose race`, `choose side` or `choose race
+side` - the editor's checkboxes "Players choose their race / side in a world"; otherwise the nodes offer none and the
+server ignores the action): the nodes "Races to choose" / "Choose a race" and "Sides to choose" / "Choose a
 side" of a screen rune (Verteidigung: page "Race" of its menu - `--connect ... --menu --page pause --ui "click Race;
 click Elf"`, the server logs "NAME plays as Elf now"); the API `race ID human|elf|orc|mossling` and `faction ID N`
 do the same. A test project with sides: a copy of Verteidigung with the line `sides factions` (it gets the three

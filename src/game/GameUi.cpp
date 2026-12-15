@@ -1785,11 +1785,12 @@ void Game::fillMarksFrame(ScreenGraph::Frame& frame, const Camera& camera) {
 }
 
 // What the screen rune asked of the choice: show a figure (the mouse over its card), choose one (a click)
-// The races and sides a screen rune may offer (nodes "Races to choose", "Sides to choose"): those of the project
+// The races and sides a screen rune may offer (nodes "Races to choose", "Sides to choose"): those of the project,
+// where the own character lets the player choose them (line "choose race side")
 void Game::fillRaceSideFrame(ScreenGraph::Frame& frame) {
     screenRaces_.clear();
     frame.ownRace = 0;
-    if (racesOffered())
+    if (racesOffered() && ownCharacter().chooseRace)
         for (int i = 0; i < kRaceCount; ++i) {
             const Race race = raceFromIndex(i);
             if (offeredRace(race) != race) continue;
@@ -1798,7 +1799,7 @@ void Game::fillRaceSideFrame(ScreenGraph::Frame& frame) {
         }
     screenSides_.clear();
     frame.ownSide = 0;
-    if (worldSettings_.factions)
+    if (worldSettings_.factions && ownCharacter().chooseSide)
         for (int i = 0; i < factionCount(); ++i) {
             const FactionDef& def = factionDef((Faction)i);
             if ((Faction)i == ownFaction()) frame.ownSide = i + 1;

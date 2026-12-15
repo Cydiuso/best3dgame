@@ -598,12 +598,14 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             }
             continue;
         }
+        // A race or side the player chooses: only where the character lets them (line "choose race side")
         if (a.kind == PlayerAction::Kind::ChooseRace) {
-            if (client.race != raceFromIndex(a.to)) setRace(client, raceFromIndex(a.to));
+            if (styles_.character(client.character).chooseRace && client.race != raceFromIndex(a.to))
+                setRace(client, raceFromIndex(a.to));
             continue;
         }
         if (a.kind == PlayerAction::Kind::ChooseSide) {
-            if (client.faction != (Faction)a.to) setFaction(client, a.to);
+            if (styles_.character(client.character).chooseSide && client.faction != (Faction)a.to) setFaction(client, a.to);
             continue;
         }
         if (a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine) {

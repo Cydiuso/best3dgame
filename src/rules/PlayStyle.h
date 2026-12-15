@@ -104,6 +104,10 @@ struct CharacterStyle {
     float       jump = 1.0f;         // factor on the jump height (free movement)
     float       stamina = 1.0f;      // factor on what sprinting, jumping and "Use stamina" cost; 0 = endless
     float       light = 0;           // m: a map in 2D - the figure carries a torch that lights this far; 0 = none
+    // Line "choose race side": a player with this character may choose another race / side in a world (screen rune
+    // nodes "Choose a race", "Choose a side"; the server checks it). Off: the race of the save state and the side the
+    // server or the rules give stay
+    bool        chooseRace = false, chooseSide = false;
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)

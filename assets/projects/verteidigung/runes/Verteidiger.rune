@@ -6,6 +6,7 @@
 rune 1 character
 movement free
 figure race
+choose race
 speed 1
 jump 1
 action "Bereit" v - pad-left
