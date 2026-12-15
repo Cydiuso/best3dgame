@@ -18,8 +18,6 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **The key bindings are a page of the engine** (in the colors of the menu; it shows only the sections a project
   uses). As a building block: "Draw a key binding" (a row per command or action). Inside a section all commands stay
   ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there).
-- **Menus of a game in 2D offer the graphics of 3D** (the page "Graphics" of tools/menu_rules.py options_pages):
-  render scale, shadows, water, clouds do nothing where the picture is only the screen rune (FrameData::screenOnly).
 - **Computer players** (Server::fightAsBot): no actions of their character in a fight, they do not attack a wall that
   closes the way, they take the first character of the project.
 - **Factions**: a spawn point named like a faction is its camp - the editor has no choice "camp of", the name is the

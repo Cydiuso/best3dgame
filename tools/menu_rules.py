@@ -1761,9 +1761,16 @@ def menu(project, about, pages, title=None, **look):
           "rune 2 screen\n")
 
 
-def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics", "Controls", "Back"), first=1):
-    """The pages "options" (display and sound, plus `extras` of FIGURE) and "graphics" of a game with a world."""
+def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics", "Controls", "Back"), first=1,
+                  graphics_page=True):
+    """The pages "options" (display and sound, plus `extras` of FIGURE) and "graphics" of a game with a world. A game
+    whose picture is only its screen rune (a map in 2D) has no page "graphics": those settings change nothing there,
+    so its "options" is one page."""
     options, graphics, controls, back_word = texts
+    if not graphics_page:
+        return [dict(title=options, boxes=boxes(0), rows=[
+                    ("display", extras), ("gap", 8),
+                    ("button", controls, CONTROLS), ("button", back_word, page(back))], **title_look)]
     return [dict(title=options, boxes=boxes(0), rows=[
                 ("display", extras), ("gap", 8),
                 ("button", graphics, page(first + 1)), ("button", controls, CONTROLS), ("button", back_word, page(back))],
@@ -1773,7 +1780,8 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics
 
 
 def title_pages(name, look, boxes, faint, extras=0, size=None,
-                texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=(), races=False):
+                texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=(), races=False,
+                graphics_page=True):
     """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
     play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
     ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game, 5 the saved games, 6 asks before one is deleted). settings: names of settings of the
@@ -1792,7 +1800,9 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
                  ("text", "The address your friend sees under \"Connection\"", faint, 1), ("gap", 10),
                  ("field", "address", "Address"), ("gap", 4),
                  ("button", "Connect", join("address")), ("button", back_word, page(0))]),
-             *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2)]
+             *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2,
+                            graphics_page=graphics_page)]
+    assert graphics_page or not settings and not races, "the pages after the options count on the page graphics"
     if settings:
         pages.append(dict(look, title="New game", boxes=boxes(4), rows=[
             *[("setting", "world:" + s) for s in settings], ("gap", 10),
@@ -1951,10 +1961,12 @@ def main():
     menu("pixelsprung", "a night-blue board with a thick lime frame in the middle, like an old console game", [
         dict(title="Pause", title_color=lime, title_size=2.6, boxes=board,
              rows=[("gap", 12), ("button", "Continue", CONTINUE), ("button", "Options", page(1)),
-                   ("button", "Connection", page(3)), ("button", "Leave", LEAVE), ("button", "Quit", QUIT)]),
-        *options_pages(dict(title_color=lime), lambda _: board, 0),
+                   ("button", "Connection", page(2)), ("button", "Leave", LEAVE), ("button", "Quit", QUIT)]),
+        # (a map in 2D: no page "Graphics" - the picture is drawn without the world in 3D those settings are for)
+        *options_pages(dict(title_color=lime), lambda _: board, 0, graphics_page=False),
         dict(title="Connection", title_color=lime, boxes=board, rows=connection_rows(cream, "#A8A0D8")),
-    ], title=title_pages("Pixelsprung", dict(title_color=lime), lambda _: board, "#A8A0D8", 0, 3.0),
+    ], title=title_pages("Pixelsprung", dict(title_color=lime), lambda _: board, "#A8A0D8", 0, 3.0,
+                         graphics_page=False),
        colors=dict(text=cream, accent=lime, field="#110E24", border="#5A4E9A"), button="#3A3270", anchor=5,
          ground="#0E0C1E", dim=0.55, size=(240, 36), gap=8, frame_color=4)
     # Its HUD: the built-in parts but the death screen (5), and a picture that goes dark after a defeat - the figure
