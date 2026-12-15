@@ -331,6 +331,8 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
+    } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as on the project page)
+        setTranslation(w[1], w[2], w[3]);
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;

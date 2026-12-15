@@ -5,6 +5,7 @@
 // templates). Runes and templates open in tabs of their own from here. Longer than the window (rules of the side view
 // open): the mouse wheel scrolls the page.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 
@@ -207,6 +208,97 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         }
     }
     return drawPackages(x, y + rowH + 18 * S, w);
+}
+
+// The project's own word for an English text in a language (its first `own` texts; "" takes it away)
+void Editor::setTranslation(const std::string& code, const std::string& english, const std::string& text) {
+    auto language = std::ranges::find(project_.languages, code, &Project::Language::code);
+    if (language == project_.languages.end()) { // the first text of this language: its file begins
+        if (text.empty()) return;
+        project_.languages.insert(project_.languages.begin(), Project::Language{.code = code});
+        language = project_.languages.begin();
+    }
+    const auto end = language->texts.begin() + (ptrdiff_t)language->own;
+    if (auto at = std::find_if(language->texts.begin(), end, [&](const auto& t) { return t.first == english; }); at != end) {
+        if (text.empty()) {
+            language->texts.erase(at);
+            --language->own;
+        } else {
+            at->second = text;
+        }
+    } else if (!text.empty()) {
+        language->texts.insert(end, {english, text});
+        ++language->own;
+    }
+    projectChanged();
+}
+
+// Project page: what the screen runes of the project draw, in another language (its file lang/CODE.txt; saving writes
+// it). The texts are those of the text pins of nodes "Draw ..." and the text inputs of building blocks ("Run a rune":
+// an entry of the menu) - words of a package it uses are translated by the package already and shown dim below
+float Editor::drawTranslations(float x, float y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S;
+    overlay_->text(x, y, tr("Translations"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::vector<Language>& all = languages();
+    if (all.size() < 2) return y; // (only English: nothing to translate into)
+    translationLanguage_ = std::clamp(translationLanguage_, 1, (int)all.size() - 1);
+    if (const int d = ui_->choice(tr("Language"), all[(size_t)translationLanguage_].name, x, y, w, rowH,
+                                  translationLanguage_ - 1, (int)all.size() - 1))
+        translationLanguage_ = std::clamp(translationLanguage_ + d, 1, (int)all.size() - 1);
+    y += rowH + gap;
+    const std::string& code = all[(size_t)translationLanguage_].code;
+
+    // The texts its screen runes draw, each once, in the order of the runes
+    std::vector<std::string> texts;
+    for (const Rune& rune : project_.runes) {
+        if (rune.side() != NodeDomain::Screen) continue;
+        for (const LogicNode& node : rune.graph.nodes) {
+            const bool draws = node.type.starts_with("screen."), block = node.type == "flow.run_rune";
+            if (!draws && !block) continue;
+            const std::vector<PinDef> pins = rune.graph.inputs(node);
+            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
+                const std::string& text = node.values[i].text;
+                if (pins[i].type != PinType::Text || text.empty() || (draws && std::string_view(pins[i].key) != "text"))
+                    continue;
+                if (std::ranges::none_of(text, [](char c) { return std::isalpha((unsigned char)c); })) continue;
+                if (text[0] == '#' && std::ranges::all_of(text.substr(1), [](char c) { return std::isxdigit((unsigned char)c); }))
+                    continue; // (a color: "#3A3270")
+                if (std::ranges::find(texts, text) == texts.end()) texts.push_back(text);
+            }
+        }
+    }
+    if (texts.empty()) {
+        y += wrappedText(*overlay_, x, y, w, tr("The screen runes of the project draw no texts yet."), th().textDim, S * 0.9f);
+        return y;
+    }
+    auto language = std::ranges::find(project_.languages, code, &Project::Language::code);
+    auto translated = [&](const std::string& english, bool own) -> const std::string* {
+        if (language == project_.languages.end()) return nullptr;
+        const size_t from = own ? 0 : language->own, to = own ? language->own : language->texts.size();
+        for (size_t i = from; i < to && i < language->texts.size(); ++i)
+            if (language->texts[i].first == english) return &language->texts[i].second;
+        return nullptr;
+    };
+    for (const std::string& english : texts) {
+        overlay_->text(x, y, fitText(english, w, S * 0.9f), th().textDim, S * 0.9f);
+        y += 18 * S;
+        const std::string* own = translated(english, true);
+        std::string value = own ? *own : std::string();
+        ui_->textField({}, value, 200, x, y, w, rowH);
+        if (value != (own ? *own : std::string())) {
+            setTranslation(code, english, value);
+            language = std::ranges::find(project_.languages, code, &Project::Language::code);
+        }
+        y += rowH;
+        if (!own || own->empty()) // a package's word for it, if it has one
+            if (const std::string* theirs = translated(english, false)) {
+                overlay_->text(x, y + 2 * S, fitText(trf("From a package: {}", *theirs), w, S * 0.85f), th().textDim, S * 0.85f);
+                y += 16 * S;
+            }
+        y += gap;
+    }
+    return y;
 }
 
 // Project page: the packages - collections of runes for several projects (logic/Project.h; a package is no
@@ -504,5 +596,5 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     y += rowH + gap;
     if (ui_->button(tr("+ Race"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("race"));
     else if (ui_->button(tr("+ Faction"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
-    return y + rowH;
+    return drawTranslations(x, y + rowH + 18 * S, w);
 }

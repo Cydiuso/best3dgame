@@ -49,8 +49,9 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   packages, not a new page of the menu); no snapping, guides, multi-selection or handles; the preview knows only the
   start values of the rules (no countdown, full bar, won match to try); a thing whose place is computed cannot be
   moved; the figure choice shows pictures in 2D only (no models; vehicles without a picture).
-- **Translations of a project** (lang/CODE.txt, read and written by Project::Language::own) have no page: they are
-  edited as files.
+- **Translations of a project** (project page, Editor::drawTranslations): the texts are the text pins of nodes
+  "Draw ..." and the text inputs of building blocks of its own screen runes - a text a rule sends or a variable holds
+  is not listed; no search or filter for a long list; typing was tried by script (`translate`), not with real keys.
 - **Packages**: their runes are not in the asset browser, a package cannot be renamed or deleted there, "New package"
   does not copy its language files, packages of packages are not loaded, no version, Undo does not reach a package.
   A package holds only runes and language files (no templates, images, models). The server UI does not check that a
