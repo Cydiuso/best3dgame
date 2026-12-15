@@ -957,6 +957,9 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
         if (graph.inputLink(node.id, (uint8_t)i)) {
             overlay_->text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
             y += rowH + gap;
+        } else if (pinNeedsLink(pin.type) && def->kind == NodeKind::RunRune) { // (open: the rune gets it empty)
+            overlay_->text(x, y + 4 * S, trf("{}: empty ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().textDim, S);
+            y += rowH + gap;
         } else if (pinNeedsLink(pin.type)) {
             overlay_->text(x, y + 4 * S, trf("{}: connect ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().error, S);
             y += rowH + gap;
@@ -1104,8 +1107,8 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         y += rowH + gap;
         // Number, truth or text (a text, a color, the name of an image: what a text pin takes); a player, a place or a
         // vector to hand to a rune that runs this one and back (they start empty and are neither saved nor shown)
-        static constexpr PinType kKinds[] = {PinType::Number, PinType::Bool,  PinType::Text,
-                                             PinType::Player, PinType::Place, PinType::Vector};
+        static constexpr PinType kKinds[] = {PinType::Number, PinType::Bool,  PinType::Text,  PinType::Player,
+                                             PinType::Enemy,  PinType::Place, PinType::Vector};
         constexpr int kKindCount = (int)std::size(kKinds);
         const int kindAt = (int)(std::ranges::find(kKinds, v.type) - std::begin(kKinds)) % kKindCount;
         if (const int step = ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, kindAt, kKindCount);

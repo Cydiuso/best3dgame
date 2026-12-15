@@ -130,7 +130,7 @@ private:
                 errors_.push_back({0, packText("\"{}\": a character rune has no lists (its variables travel with "
                                                "every step of the player)", v.name)});
             // (a text is the number of its text in the program, as a text pin has it; a player starts as nobody:
-            // player numbers count from 0, so 0 would be the first player)
+            // player numbers count from 0, so 0 would be the first player; enemies count from 1, 0 is none)
             const double start = v.type == PinType::Text     ? textIndex(v.text)
                                  : v.type == PinType::Player ? -1
                                  : pinNeedsLink(v.type)      ? 0
@@ -222,6 +222,12 @@ private:
                 const PinValue value = i < info.node->values.size() ? info.node->values[i] : PinValue{pin.value, pin.text};
                 double number = value.number;
                 if (pinNeedsLink(pin.type)) {
+                    // An input of a rune that is run may stay open: it is empty there (nobody, no enemy, 0)
+                    if (info.def->kind == NodeKind::RunRune) {
+                        info.inReg[i] = (uint16_t)p_.registers.size();
+                        for (int s = 0; s < pinSlots(pin.type); ++s) newRegister(pin.type == PinType::Player ? -1 : 0);
+                        continue;
+                    }
                     error(info, packText("\"{}\" is not connected", TrArg{pin.name}));
                     continue;
                 }
@@ -377,8 +383,26 @@ private:
             const std::string& path = info.node->param;
             // (in the graph a rune runs with the pins of a rune are its variables "RUNE:NAME")
             auto pinVariable = [&](const PinDef& pin) { return p_.variable(path + ":" + pin.key); };
-            for (size_t i = 0; i < info.in.size(); ++i)
-                if (const LogicProgram::Variable* var = pinVariable(info.in[i])) movePin(var->reg, info.inReg[i], info.in[i].type);
+            // A list pin names a list of the caller: copied in before the rune runs (an input), back afterwards (an
+            // output), as many entries as both have
+            auto listOf = [&](size_t i) -> const LogicProgram::Variable* {
+                const std::string name = i < info.node->values.size() ? info.node->values[i].text : std::string();
+                const LogicProgram::Variable* list = p_.variable(name);
+                if (!list || list->size < 2) {
+                    error(info, packText("\"{}\": write the name of a list of this rune", TrArg{info.in[i].name}));
+                    return nullptr;
+                }
+                return list;
+            };
+            for (size_t i = 0; i < info.in.size(); ++i) {
+                const LogicProgram::Variable* var = pinVariable(info.in[i]);
+                if (!var) continue;
+                if (var->size < 2) movePin(var->reg, info.inReg[i], info.in[i].type);
+                else if (const LogicProgram::Variable* list = listOf(i);
+                         list && g_.variable(var->name)->pin == LogicVariable::Pin::Input)
+                    for (int e = 0; e < std::min(var->size, list->size); ++e)
+                        emit(LogicOp::Move, (uint16_t)(var->reg + e), {(uint32_t)(list->reg + e)});
+            }
             // Its exits lead to what is connected here while it runs. What they led to before is kept and put back:
             // the flow at an exit may run the same rune again (a button whose click draws another button)
             const std::vector<std::string> exits = runeExits(g_, path);
@@ -411,6 +435,14 @@ private:
             for (size_t e = 0; e < exits.size(); ++e) emit(LogicOp::Move, exitRegister(path, exits[e]), {kept[e]});
             for (size_t i = 0; i < info.out.size(); ++i)
                 if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
+            for (size_t i = 0; i < info.in.size(); ++i) // (the lists it gives back)
+                if (const LogicProgram::Variable* var = pinVariable(info.in[i]);
+                    var && var->size > 1 && g_.variable(var->name)->pin == LogicVariable::Pin::Output)
+                    if (const LogicProgram::Variable* list =
+                            i < info.node->values.size() ? p_.variable(info.node->values[i].text) : nullptr;
+                        list && list->size > 1)
+                        for (int e = 0; e < std::min(var->size, list->size); ++e)
+                            emit(LogicOp::Move, (uint16_t)(list->reg + e), {(uint32_t)(var->reg + e)});
             proceed(next[0]);
             break;
         }

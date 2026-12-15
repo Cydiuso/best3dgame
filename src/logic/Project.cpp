@@ -1368,9 +1368,13 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
             const std::string before = v.name;
             v.owner = r.path;
             v.name = r.path + ":" + before;
-            for (LogicNode& node : graph.nodes)
+            for (LogicNode& node : graph.nodes) {
                 if (node.param == before && findNodeDef(node.type) && nodeUsesVariable(findNodeDef(node.type)->kind))
                     node.param = v.name;
+                if (node.type == "flow.run_rune" && v.size > 1) // (a list pin of a rune it runs names this list)
+                    for (PinValue& value : node.values)
+                        if (value.text == before) value.text = v.name;
+            }
         }
         bool entry = false;
         for (LogicNode& node : graph.nodes) {

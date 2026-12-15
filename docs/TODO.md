@@ -147,14 +147,15 @@ Left:
    game" says whether the key of the list is held, whether one types and where the messages end); part 12 keeps only
    the line where the chat is typed - it stays the engine's. Older runes that show parts 6 to 8 still work.
 3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
-   hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing: lists (a pin
-   carries one value: a list variable marked as a pin hands over its first entry only) and enemies as pins. Done
+   hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Done
    (2026-12-11): an exit gives its flow the outputs of the block as they are then (the block sets the row that was
    clicked, then runs the exit). Done (2026-12-15): a variable may be a player, a place or a vector (file "variable
    NAME player|place|vector 0", editor "Kind"), so these are pins of a rune too; they start empty, are no lists and
    are neither saved nor shown to a screen rune (their numbers mean nothing outside the run); a character rune has no
-   places and vectors. A block's input of these kinds must be connected by every caller (there is no fixed value for
-   it), else the calling rune does not compile.
+   places and vectors. Done (2026-12-15): enemies too (\"variable NAME enemy 0\"); an input of these kinds that a
+   caller leaves open is empty in the rune (nobody, no enemy, 0) instead of an error; a list marked as a pin is a text
+   input of "Run a rune" that names a list of the caller - copied in before it runs (in) or back afterwards (out), as
+   many entries as both have. Open: a list that is an output is not copied back at an exit, only at the end.
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
    leaves out now (see 2), and a project without items has no bag. Done (2026-12-14): the choice of a figure - its
    figures are templates "Figure" of the project, a screen rune draws it (nodes "Figure choice", "Figure to choose",

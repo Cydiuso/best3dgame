@@ -47,17 +47,29 @@ namespace {
 // The pins of "Run a rune": one per variable the rune marks as input (or as output), named like it, with its start
 // value as the default - from the parts the project told the graph, otherwise from the variables of that rune in this
 // graph itself (LogicVariable::owner). (The names point into the graph: they live as long as it is not changed)
+// A list marked as a pin - either way - is an input of text: the name of a list of the caller that is copied into it
+// before the rune runs (an input) or out of it afterwards (an output)
 std::vector<PinDef> partPins(const LogicGraph& graph, std::string_view path, LogicVariable::Pin which) {
     std::vector<PinDef> pins;
     auto add = [&](const LogicVariable& v) {
         const char* name = v.name.c_str() + (v.name.size() - v.pinName().size());
-        pins.push_back({name, name, v.type, v.value, v.text.c_str()});
+        if (v.size > 1) pins.push_back({name, name, PinType::Text, 0, ""});
+        else pins.push_back({name, name, v.type, v.value, v.text.c_str()});
+    };
+    auto wanted = [&](const LogicVariable& v, LogicVariable::Pin as) {
+        return which == LogicVariable::Pin::Input ? as == LogicVariable::Pin::Input || v.size > 1
+                                                  : as == LogicVariable::Pin::Output && v.size <= 1;
     };
     if (const RunePart* part = graph.part(path)) {
-        for (const LogicVariable& v : which == LogicVariable::Pin::Input ? part->inputs : part->outputs) add(v);
+        for (const LogicVariable& v : part->inputs)
+            if (wanted(v, LogicVariable::Pin::Input)) add(v);
+        for (const LogicVariable& v : part->outputs)
+            if (wanted(v, LogicVariable::Pin::Output)) add(v);
     } else {
         for (const LogicVariable& v : graph.variables)
-            if (v.pin == which && v.owner == path) add(v);
+            if (v.pin == LogicVariable::Pin::Input && v.owner == path && wanted(v, v.pin)) add(v);
+        for (const LogicVariable& v : graph.variables) // (in the same order as from the parts: inputs first)
+            if (v.pin == LogicVariable::Pin::Output && v.owner == path && wanted(v, v.pin)) add(v);
     }
     return pins;
 }
@@ -339,7 +351,8 @@ int pinIndex(const std::vector<PinDef>& pins, std::string_view key) {
 // The kinds a variable may have and their words in a rune file (a player, a place and a vector start empty: 0)
 constexpr std::pair<PinType, std::string_view> kVariableKinds[] = {
     {PinType::Number, "number"}, {PinType::Bool, "bool"},   {PinType::Text, "text"},
-    {PinType::Player, "player"}, {PinType::Place, "place"}, {PinType::Vector, "vector"}};
+    {PinType::Player, "player"}, {PinType::Enemy, "enemy"},   {PinType::Place, "place"},
+    {PinType::Vector, "vector"}};
 
 std::string_view variableKindWord(PinType type) {
     for (const auto& [kind, word] : kVariableKinds)
