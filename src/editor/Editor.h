@@ -314,8 +314,12 @@ private:
     // x and y from its anchor, in units of the interface (so the result fits every window)
     bool                      screenPageOpen_ = false; // shown in a project with a world too (inspector of the rune)
     int                       screenShape_ = 0, screenSize_ = 1; // which shape and size of the picture (drawScreenPage)
-    // -1 = the screen alone, 0..9 the menu on that page, 10..19 the title screen on page 0..9 (it stands alone)
+    // -1 = the screen alone, 0..9 the menu on that page, 10..19 the title screen on page 0..9 (it stands alone),
+    // -2 = the figure choice open over the screen (the figures of the project, with their pictures in 2D)
     int                       screenMenuPage_ = -1;
+    std::shared_ptr<const FigureCatalog>  screenFigureCatalog_;   // (made with the preview: screenKey_)
+    std::vector<std::string>              screenFigurePictures_;
+    std::vector<ScreenGraph::Frame::Figure> screenFigures_;
     std::string               screenPickRune_;         // the picked node: its rune and its number there (0 = none)
     uint32_t                  screenPickNode_ = 0;
     bool                      screenPickMenu_ = false; // it is a thing of the menu (drawn at the scale of the menus)

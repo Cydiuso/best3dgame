@@ -23,6 +23,7 @@
 #include "core/Text.h"
 #include "editor/Editor.h"
 #include "editor/ui/EditorLayout.h"
+#include "game/FlatView.h"
 #include "net/Content.h"
 #include "platform/Keys.h"
 #include "renderer/image/ImageFile.h"
@@ -301,11 +302,12 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                              0, kSizeCount - 1);
     screenMenuPage_ = std::clamp(
         screenMenuPage_ + ui_->choice(tr("Shows"),
-                                      screenMenuPage_ < 0    ? tr("the screen")
+                                      screenMenuPage_ == -2  ? tr("the figure choice")
+                                      : screenMenuPage_ < 0  ? tr("the screen")
                                       : screenMenuPage_ < 10 ? trf("the menu, page {}", screenMenuPage_)
                                                              : trf("the title screen, page {}", screenMenuPage_ - 10),
                                       x0 + 2 * (third + gap), barY, third, rowH),
-        -1, 19);
+        -2, 19);
 
     // Add: a new thing in the middle of the picture (of the page of the menu that is shown)
     const float addY = barY + rowH + gap;
@@ -365,6 +367,26 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                     else start.values.push_back({v.name, (float)v.value});
                 }
         screenPreview_.setValues(start);
+        // The figures of the project for the preview of the figure choice: each with its picture in 2D (the editor
+        // shows no models; the built-in looks are among the sprites: build(pack, true))
+        screenFigureCatalog_ = Project::figureCatalogOf(project_.templates);
+        screenFigurePictures_.clear();
+        screenFigures_.clear();
+        if (screenFigureCatalog_) {
+            const FigureCatalog& catalog = *screenFigureCatalog_;
+            const std::vector<uint8_t>& offered = catalog.walking.empty() ? catalog.driving : catalog.walking;
+            for (uint8_t pick : offered) {
+                const FigureDef& def = catalog.figures[pick];
+                screenFigurePictures_.push_back(!def.picture.empty()      ? def.picture
+                                                : isVehicleFigure(def.look) ? std::string() // (no look in 2D)
+                                                                            : flatFigureLook(def.look));
+            }
+            for (size_t i = 0; i < offered.size(); ++i) {
+                const FigureDef& def = catalog.figures[offered[i]];
+                screenFigures_.push_back({.name = def.name, .description = def.description,
+                                          .picture = screenFigurePictures_[i]});
+            }
+        }
     }
     if (!screenPreview_.active()) {
         const std::string empty = tr("The screen rune draws nothing yet");
@@ -380,6 +402,12 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     ScreenGraph::Frame frame{.width = pw, .height = ph, .scale = scale * kHudScale, .seconds = 1.0f / 60.0f, .time = time_};
     frame.world = "Welt", frame.port = "8172", frame.address = "-", frame.internet = "-", frame.network = "-";
     frame.settings = &settings;
+    if (screenMenuPage_ == -2) { // the figure choice is open, the first figure shown
+        frame.figures = screenFigures_;
+        frame.choosing = !screenFigures_.empty();
+        frame.choosingVehicles = screenFigureCatalog_ && screenFigureCatalog_->walking.empty();
+        frame.figureShown = screenFigures_.empty() ? 0 : 1;
+    }
     const float textScale = Overlay::textScale(); // (the game draws its text in its own size)
     Overlay::setTextScale(1.0f);
     screenOverlay_.clear();
@@ -399,6 +427,9 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     overlay_->append(screenOverlay_, px, py);
     if (title && !screenPreview_.hasTitle())
         overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no title screen (event \"Draw the title screen\")"),
+                       th().textDim, S);
+    else if (screenMenuPage_ == -2 && screenFigures_.empty())
+        overlay_->text(px + 12 * S, py + 12 * S, tr("The project has no figures to choose (templates of the base type \"figure\")"),
                        th().textDim, S);
     else if (!title && screenMenuPage_ >= 0 && !screenPreview_.hasMenu())
         overlay_->text(px + 12 * S, py + 12 * S, tr("This screen rune draws no menu (event \"Draw the menu\")"), th().textDim, S);
@@ -593,6 +624,8 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
         screenShape_ = (int)number(1);
     } else if (w[0] == "screen-size") {
         screenSize_ = (int)number(1);
+    } else if (w[0] == "screen-choice") {
+        screenMenuPage_ = w.size() > 1 && w[1] == "off" ? -1 : -2;
     } else if (w[0] == "screen-menu") {
         screenMenuPage_ = w.size() > 1 && w[1] != "off" ? std::clamp((int)number(1), 0, 9) : -1;
     } else if (w[0] == "screen-title") {

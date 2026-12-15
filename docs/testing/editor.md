@@ -77,7 +77,9 @@ The page "Screen" (EditorScreen.cpp: the screen rune as the player sees it, and 
 shows it in the workspace Scene, a project with a world opens it with `screen-page` (`screen-page off` closes it;
 button "Arrange on the screen" in the inspector of the screen rune). `screen-window N` chooses the shape of the
 picture (0 = 16:9, 1 = 21:9, 2 = 4:3, 3 = a phone upright), `screen-size N` the size of the interface (0 = 50 %, 1 =
-100 %, 2 = 130 %), `screen-menu PAGE` shows the menu on that page (`screen-menu off`: the screen alone), `screen-title PAGE` the title screen on that page (it stands alone: without the screen below),
+100 %, 2 = 130 %), `screen-menu PAGE` shows the menu on that page (`screen-menu off`: the screen alone), `screen-choice` the figure
+choice open over the screen (the figures of the project with their pictures in 2D, a vehicle without one; `screen-choice
+off`), `screen-title PAGE` the title screen on that page (it stands alone: without the screen below),
 `screen-pick X Y` picks the thing at that share of the picture (0..1; the log says "picked on the screen: node N of
 the rune ..." - for a thing a building block of a package drew, the node "Run a rune"), `screen-move DX DY` moves the
 picked node by units of the interface (to the right and down), as dragging or the arrow keys do. `screen-add
