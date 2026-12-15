@@ -863,6 +863,18 @@ void FlatView::groundShadow(const Vec3& feet, float width) const {
     }
 }
 
+Vec3 FlatView::settled(const PixelGround& g, const Vec3& feet) {
+    constexpr float kBody = 0.35f;                        // m: half the width the rules stand it on (PlayerMovement)
+    constexpr float kMiddle = 0.12f;                      // m: half the width under the boots that touches
+    constexpr float kMost = 3 * PixelGround::kPixel;      // m: at most this far down
+    constexpr float kSkin = 0.02f;                        // m: "at the feet" (standing positions are whole pixels)
+    if (g.empty() || g.surfaceBelow(feet.x - kBody, feet.x + kBody, feet.y + kSkin, 2 * kSkin) == PixelGround::kNone)
+        return feet; // (not standing on the ground of pixels: in the air, on a block or a crate)
+    const float top = g.surfaceBelow(feet.x - kMiddle, feet.x + kMiddle, feet.y + kSkin, kMost + kSkin);
+    if (top == PixelGround::kNone || top >= feet.y) return feet; // (over a gap: it stands on the edge)
+    return {feet.x, top, feet.z};
+}
+
 uint32_t FlatView::hurtTint(float hurt) {
     // (blinks: red every other 0.075 s while it lasts)
     if (hurt < 0 || hurt >= kHurtSeconds || (int)(hurt / 0.075f) % 2 == 1) return 0xFFFFFFFF;

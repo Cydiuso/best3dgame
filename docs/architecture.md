@@ -571,7 +571,9 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
                "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]", "hand [CELL] X Y [turn DEGREES] [hold STATE]"
                and "sink N" (its lowest N rows below the foot point: the built-in slime sits 2 pixels deep, so on an
-               uneven ground of pixels - it stands on the highest pixel within 0.35 m of its middle - it still touches it)
+               uneven ground of pixels - it stands on the highest pixel within 0.35 m of its middle - it still touches it;
+               a figure standing on that ground is drawn down onto the ground under its middle instead, at most 3 pixels:
+               FlatView::settled - only its picture, its rules keep the whole width)
                of a picture (the turn: the held torch turned about the hand, FlatMotion::handTurn; hold: the state the
                held picture plays in that cell, e.g. "swing" of "torch.held" - its trail behind the flame; FlatView::torch)
                (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say

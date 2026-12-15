@@ -216,6 +216,11 @@ public:
                float hurt = -1, float death = -1) const;
     // The tint of a figure hit hurt s ago: red blinking for kHurtSeconds, otherwise white (no change)
     static uint32_t hurtTint(float hurt);
+    // Where a figure standing on the ground of pixels is drawn. Its rules stand it on the highest pixel under its whole
+    // body (0.35 m to each side, so the steps up and down a slope stay smooth), which on a slope or beside a step leaves
+    // the boots in the air: the picture goes down onto the ground under its middle, at most 3 pixels. Only the picture
+    // moves, and every client has the same ground and positions, so all see it the same
+    static Vec3 settled(const PixelGround& ground, const Vec3& feet);
     // A crate (0.8 m) turned by angle (radians, counterclockwise in the plane: its turn about z); picture: an image
     // instead of the built-in crate (drawn 0.8 m wide, turned with it)
     // casts: it stands still and is solid - it holds light back (a loose one does not: it gets the shadow on the ground

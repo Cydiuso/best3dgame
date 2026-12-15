@@ -1850,7 +1850,8 @@ void Game::drawFlatMap(float dt) {
         motion.swing = p.swing;
         motion.update(p.feet, p.onGround, p.velocity.x, p.velocity.y, time);
         const std::optional<Vec3> hand =
-            view.figure(p.feet, figureOf(p.figure, p.race), side, motion, time, FlatView::hurtTint(p.hurt),
+            view.figure(FlatView::settled(ground_, p.feet), figureOf(p.figure, p.race), side, motion, time,
+                        FlatView::hurtTint(p.hurt),
                         chosen.picture.empty() ? character.picture : chosen.picture);
         if (hand && !motion.defeated && character.light > 0)
             view.torch(*hand, side, character.light, time, motion.handTurn, motion.handHold);
@@ -1866,7 +1867,8 @@ void Game::drawFlatMap(float dt) {
         flatOwnMotion_.crouched = (own.sideFlags & kSideCrouched) != 0;
         flatOwnMotion_.update(ownFeet, own.onGround, own.velForward * facing, own.velY, time);
         const std::optional<Vec3> hand =
-            view.figure(ownFeet, figureOf(own.figure, player_.race()), facing, flatOwnMotion_, time,
+            view.figure(FlatView::settled(ground_, ownFeet), figureOf(own.figure, player_.race()), facing, flatOwnMotion_,
+                        time,
                         FlatView::hurtTint((float)(time_ - hurtAt_)),
                         chosen.picture.empty() ? ownCharacter().picture : chosen.picture);
         if (hand && !ownDead() && ownCharacter().light > 0)
