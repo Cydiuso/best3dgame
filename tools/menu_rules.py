@@ -1200,7 +1200,7 @@ def main():
               "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
               "Revival ...": "Wiederbelebung ...",
               "Revival in the camp of {camp} in {} s": "Wiederbelebung im Lager von {camp} in {} s",
-              "Revival at your own place in {} s": "Wiederbelebung am eigenen Platz in {} s",
+              "Revival at your own place in {} s": "Wiederbelebung an deinem eigenen Platz in {} s",
               "Revival at the start in {} s": "Wiederbelebung am Start in {} s",
               "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later":
                   "{key left} / {key right}: wählen   ·   {key jump}: los   ·   {key character}: später wechseln",

@@ -503,8 +503,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "Give power"/"Take powers"
                (kPowerDoubleJump), "Hurt player" (player.hurt). Client: Game::sideView() (the own character plays
                jump and run) – keys A/D or arrows and Space/W (Player::setStyle), camera from the side with look-ahead
-               and calm height (Game::sideCamera, values of the camera rune), own figure in the picture, HUD only
-               health/power/goal (drawSideHud).
+               and calm height (Game::sideCamera, values of the camera rune), own figure in the picture; the engine
+               draws no marks of its own there (the runes "Hud" of Sprunglauf and Pixelsprung draw the badge of the
+               double jump and the goal: "Own power", "State of the match" Won/Lost).
                Figures: templates "Figure" of the project (FigureDef: name, description, look, picture in 2D;
                FigureCatalog per thread, useFigures - no values of their own), looks 0..3 like the races,
                4 = sprout (models/SproutModel: cel shading in FrameData::toonObjects, built anew per frame in the pose
@@ -774,7 +775,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                ScreenGraph::Frame roster/messages/chat, filled by Game::screenFrame) for the list of the players,
                the messages and the chat; "Draw a line of the game" draws one of them in the look of the game
                (ScreenGraph::drawLine: colours, fading, lines broken within a width; its height to stack them) - the
-               rune "Lines" of "Standard" draws all three with it, part 12 keeps only the chat's input line;
+               rune "Lines" of "Standard" draws all three with it, part 12 keeps only the chat's input line; the
+               rune "Defeat" draws the death screen ("Own defeat": also where the figure comes back - {camp} - and
+               whether someone defeated it; "Draw text" has a font: bold, regular, title), the rune "Marks" the
+               health bars and the rest hint of a match in 3D ("Marks of the match", "Mark of the match": the 40
+               nearest, Game::fillMarksFrame) - "Basics" uses "Defeat" instead of part 5, "Hud" "Marks" instead
+               of part 4 (older runes still show the parts);
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the
