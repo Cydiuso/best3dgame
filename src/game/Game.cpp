@@ -892,6 +892,7 @@ void Game::loadTitle(const std::string& name) {
     title_ = titleGraph_.hasTitle();
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     titleProject_ = project.name;
+    titleRaces_ = Project::raceCatalogOf(project.templates);
     titleWorld_ = project.hasWorld();
     titleMap_.reset();
     titleFlat_.reset();

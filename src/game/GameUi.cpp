@@ -1123,6 +1123,18 @@ void Game::drawTitleScreen() {
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
+    // The races of the project (nodes "Races to choose", "Choose a race"): before a world the choice is the wish the
+    // game brings to the server (race_, kept in the settings) - the server gives it if its project offers it
+    screenRaces_.clear();
+    frame.ownRace = 0;
+    if (titleRaces_)
+        for (int i = 0; i < kRaceCount; ++i) {
+            if (!titleRaces_->offered[(size_t)i]) continue;
+            const RaceDef& def = titleRaces_->races[(size_t)i];
+            if (raceFromIndex(i) == race_) frame.ownRace = (int)screenRaces_.size() + 1;
+            screenRaces_.push_back({.name = def.name, .text = def.advantage, .index = i});
+        }
+    frame.races = screenRaces_;
     if (titleFlat_) drawTitleFlatMap(); // (its level lies under the title)
     const int page = titleGraph_.menuPage();
     ui_.begin(overlay_, input, window_, uiScale(), time_);
@@ -1134,6 +1146,11 @@ void Game::drawTitleScreen() {
     if (titleGraph_.menuPage() != page) ui_.focus(0); // another page: its first entry
     for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
+    if (const std::optional<int> race = titleGraph_.takeChosenRace(); race && *race >= 1 && *race <= (int)screenRaces_.size()) {
+        race_ = raceFromIndex(screenRaces_[(size_t)*race - 1].index);
+        saveSettings();
+    }
+    titleGraph_.takeChosenSide(); // (sides are chosen in a world: the server puts a new player on one)
     if (const std::optional<std::string> gone = titleGraph_.takeDeleteWorld()) deleteTitleSave(*gone);
     if (const std::optional<ScreenGraph::TitleCamera> at = titleGraph_.takeTitleCamera()) { // (it stays)
         if (titleFlat_) {

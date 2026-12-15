@@ -143,9 +143,10 @@ Left:
      figures are gone); races and factions are the project's (templates "race" and "faction", 2026-12-11) and a
      screen rune lets the player choose them in a world (nodes "Races to choose", "Choose a race", "Sides to choose",
      "Choose a side"; actions ChooseRace and ChooseSide, the server checks; API `race ID LOOK`; Verteidigung: page
-     "Race" of its menu, the row ("choose", ...) of tools/menu_rules.py). Left: a project cannot show its races
-     before a world is entered (its title screen has no list of them - the races are known only with the content
-     of a server), and the model viewer shows figures without equipment (there are no items without a project).
+     "Race" of its menu, the row ("choose", ...) of tools/menu_rules.py). The title screen of a project offers its races too
+     (done 2026-12-15: Game::titleRaces_ from its templates; "Choose a race" there sets the wish race_ the game
+     brings to the server - a player who has a save state in that world keeps the race saved there; Verteidigung:
+     "New game" > "Race", title_pages(races=True)). Left: the model viewer shows figures without equipment (there are no items without a project).
    - Tests in docs/testing that equipped the items of free play alone (--equip 28 for a torch, --chop) need a world
      of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a

@@ -602,6 +602,7 @@ private:
     ScreenGraph               titleGraph_;
     ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
     std::string               titleProject_;
+    std::shared_ptr<const RaceCatalog> titleRaces_; // its races: the title may offer them before a world (wish race_)
     bool                      title_ = false, titleWorld_ = true;
     // The settings of the project for a new world and what the title screen chose for each (index of the option;
     // node "Draw a setting" with the key "world:NAME" shows one, "Start a world" plays what was chosen)
