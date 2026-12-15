@@ -411,7 +411,15 @@ private:
     void   connectSwing(float stopSeconds, float kick);
     Vec3   axeImpactPoint(float depth) const;
     void   chooseSwingTarget();
-    void   drawChopTarget(float s);
+    struct AimTarget { // what the cross aims at (aimTarget; node "Target ahead")
+        enum Kind { Nothing = 0, Thing = 1, Enemy = 2, Tree = 3 };
+        int         kind = Nothing;
+        std::string name, hint; // its name and what the player can do with it (empty: no hint)
+        bool        problem = false; // the hint says what is missing (a tool)
+        float       share = 0;       // a tree: how far it is felled (0..1)
+    };
+    AimTarget aimTarget() const;
+    void      drawChopTarget(float s, const AimTarget& aim);
     // Health, stamina and quick bar at the bottom center; returns the top edge (for messages above it)
     float  drawVitalsAndHotbar(float s);
     // Where health, stamina and the quick bar stand (pixels; the slot edge holds an icon of whole pixels): the same
@@ -746,6 +754,7 @@ private:
     float                  pouchLeft_ = 0;                  // units: left edge of the resource pouch (0 = none)
     std::vector<ScreenGraph::Frame::Slot> screenSlots_, screenPouch_; // (fillVitalsFrame)
     std::vector<float>                    screenPouchTextY_;
+    std::string                           screenAimName_, screenAimHint_; // (drawHud: the target ahead)
     std::vector<std::string>              screenFigurePictures_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs

@@ -1215,6 +1215,15 @@ std::vector<NodeDef> buildCatalog() {
                {"text_x", "Text x", T::Number}, {"text_y", "Text y", T::Number}},
               "A row of the pouch (from 1): the resource, how much of it the player has, where its icon stands (size "
               "2, units from the top left) and where its amount is written."),
+        value("screen.aim", "Target ahead", "Screen", LogicFn::ScreenAim, {},
+              {{"shown", "Shown", T::Bool}, {"kind", "Kind", T::Number}, {"share", "Share", T::Number},
+               {"problem", "Missing", T::Bool}, {"hit", "Hit", T::Bool}},
+              "What the cross in the middle of the picture aims at. Shown: there is a cross now (a world in 3D, the own "
+              "figure lives). Kind: 0 nothing, 1 a thing to gather or pick up, 2 an enemy, 3 a tree to fell (Share: how "
+              "far it is felled). {target} in a text names it, {target_hint} says what the player can do with it; "
+              "Missing: the hint says what is missing (a tool). Hit: the own blow hit just now (a quarter of a second). "
+              "A rune that reads this node draws the cross itself: the game leaves its own out (part 11 keeps the names "
+              "and damage numbers)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
               "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "

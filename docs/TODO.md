@@ -192,9 +192,12 @@ Left:
    (ScreenGraph::drawsVitals/drawsPouch: parts 1 and 3 leave it out, the messages stay above, the action bar left of
    the pouch). Still the engine's look: parts 1, 3, 4, 9 and drawCrafting for older runes, drawPlayerList, the
    notices; the minimap (part 2: a picture of the terrain rendered for it, which a rune cannot draw - a node for
-   it would only place it, as "Draw a part ..." already does); the crosshair with what it aims at (part 11,
-   Game::drawChopTarget: trees, firewood, trunks and gathering spots - see item 2 of the list of a generic engine);
-   the line where the chat is typed. The character screen (ui/CharacterScreen) opens only where the project
+   it would only place it, as "Draw a part ..." already does); the line where the chat is typed. Done (2026-12-15):
+   the cross in the middle is the rune "Aim" of the package "Standard" (Basics uses it; node "Target ahead", {target}
+   and {target_hint}; Game::aimTarget finds and words what it aims at, ScreenGraph::drawsAim: part 11 leaves out the
+   cross and keeps names, damage numbers and the red edge of a hit). Open there: the words of the hints are the
+   engine's and of one game (trees, firewood, trunks and gathering spots - item 2 of the list of a generic engine);
+   only the cross was compared pixel by pixel, the lines below it (a tree, a gathering spot) not seen. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
    races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player
    choose them (nodes "Races to choose", "Sides to choose").

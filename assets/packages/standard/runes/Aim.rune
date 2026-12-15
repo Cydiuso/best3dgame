@@ -1,0 +1,269 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Basics" uses it.
+# The cross in the middle of the picture and what it aims at, drawn with "Target ahead"
+rune 2 screen
+comment 1 20 20 5130 960 2 "Every picture with a world in 3D: the cross in the middle, what it aims at below it"
+node 1 screen.frame 40 60
+node 2 screen.aim 40 300
+node 3 flow.branch 310 60
+flow 1 "out" 3
+data 2 "shown" 3 "condition"
+node 4 compare.equal 310 300
+value 4 "b" 2
+data 2 "kind" 4 "a"
+node 5 compare.equal 310 460
+value 5 "b" 3
+data 2 "kind" 5 "a"
+node 6 flow.branch 580 60
+flow 3 "true" 6
+data 4 "result" 6 "condition"
+node 7 flow.branch 850 240
+flow 6 "false" 7
+data 5 "result" 7 "condition"
+node 8 screen.box 1120 60
+value 8 "x" 0
+value 8 "y" 0
+value 8 "width" 2
+value 8 "height" 10
+value 8 "anchor" 5
+value 8 "color" "#FF6A58"
+value 8 "opacity" 0.94
+flow 6 "true" 8
+node 9 screen.box 1390 60
+value 9 "x" 0
+value 9 "y" 0
+value 9 "width" 10
+value 9 "height" 2
+value 9 "anchor" 5
+value 9 "color" "#FF6A58"
+value 9 "opacity" 0.94
+flow 8 "out" 9
+node 10 screen.box 1120 300
+value 10 "x" 0
+value 10 "y" 0
+value 10 "width" 2
+value 10 "height" 10
+value 10 "anchor" 5
+value 10 "color" "#FFFFFF"
+value 10 "opacity" 0.878
+flow 7 "true" 10
+node 11 screen.box 1390 300
+value 11 "x" 0
+value 11 "y" 0
+value 11 "width" 10
+value 11 "height" 2
+value 11 "anchor" 5
+value 11 "color" "#FFFFFF"
+value 11 "opacity" 0.878
+flow 10 "out" 11
+node 12 screen.box 1120 540
+value 12 "x" 0
+value 12 "y" 0
+value 12 "width" 2
+value 12 "height" 10
+value 12 "anchor" 5
+value 12 "color" "#FFFFFF"
+value 12 "opacity" 0.44
+flow 7 "false" 12
+node 13 screen.box 1390 540
+value 13 "x" 0
+value 13 "y" 0
+value 13 "width" 10
+value 13 "height" 2
+value 13 "anchor" 5
+value 13 "color" "#FFFFFF"
+value 13 "opacity" 0.44
+flow 12 "out" 13
+node 14 flow.branch 1660 60
+flow 9 "out" 14
+flow 11 "out" 14
+flow 13 "out" 14
+data 2 "hit" 14 "condition"
+node 15 screen.box 1930 60
+value 15 "x" -7
+value 15 "y" -9
+value 15 "width" 4
+value 15 "height" 2
+value 15 "anchor" 5
+value 15 "color" "#FFFFFF"
+value 15 "opacity" 0.94
+flow 14 "true" 15
+node 16 screen.box 2200 60
+value 16 "x" -9
+value 16 "y" -7
+value 16 "width" 2
+value 16 "height" 4
+value 16 "anchor" 5
+value 16 "color" "#FFFFFF"
+value 16 "opacity" 0.94
+flow 15 "out" 16
+node 17 screen.box 2470 60
+value 17 "x" 7
+value 17 "y" -9
+value 17 "width" 4
+value 17 "height" 2
+value 17 "anchor" 5
+value 17 "color" "#FFFFFF"
+value 17 "opacity" 0.94
+flow 16 "out" 17
+node 18 screen.box 2740 60
+value 18 "x" 9
+value 18 "y" -7
+value 18 "width" 2
+value 18 "height" 4
+value 18 "anchor" 5
+value 18 "color" "#FFFFFF"
+value 18 "opacity" 0.94
+flow 17 "out" 18
+node 19 screen.box 1930 300
+value 19 "x" -7
+value 19 "y" 9
+value 19 "width" 4
+value 19 "height" 2
+value 19 "anchor" 5
+value 19 "color" "#FFFFFF"
+value 19 "opacity" 0.94
+flow 18 "out" 19
+node 20 screen.box 2200 300
+value 20 "x" -9
+value 20 "y" 7
+value 20 "width" 2
+value 20 "height" 4
+value 20 "anchor" 5
+value 20 "color" "#FFFFFF"
+value 20 "opacity" 0.94
+flow 19 "out" 20
+node 21 screen.box 2470 300
+value 21 "x" 7
+value 21 "y" 9
+value 21 "width" 4
+value 21 "height" 2
+value 21 "anchor" 5
+value 21 "color" "#FFFFFF"
+value 21 "opacity" 0.94
+flow 20 "out" 21
+node 22 screen.box 2740 300
+value 22 "x" 9
+value 22 "y" 7
+value 22 "width" 2
+value 22 "height" 4
+value 22 "anchor" 5
+value 22 "color" "#FFFFFF"
+value 22 "opacity" 0.94
+flow 21 "out" 22
+node 23 flow.sequence 3010 60
+flow 22 "out" 23
+flow 14 "false" 23
+node 24 flow.branch 3280 60
+flow 23 "then1" 24
+data 5 "result" 24 "condition"
+node 25 screen.text 3550 60
+value 25 "text" "{target}"
+value 25 "x" 0
+value 25 "y" 30
+value 25 "anchor" 5
+value 25 "font" 1
+value 25 "color" "#F2EBDD"
+flow 24 "true" 25
+node 26 screen.box 3820 60
+value 26 "x" 0
+value 26 "y" 45
+value 26 "width" 112
+value 26 "height" 8
+value 26 "anchor" 5
+value 26 "color" "#000000"
+value 26 "opacity" 0.627
+flow 25 "out" 26
+node 27 math.mul 4090 300
+value 27 "a" 110
+data 2 "share" 27 "b"
+node 28 compare.greater 4090 460
+value 28 "b" 0
+data 2 "share" 28 "a"
+node 29 flow.branch 4090 60
+flow 26 "out" 29
+data 28 "result" 29 "condition"
+node 30 math.mul 4360 300
+value 30 "b" 0.5
+node 31 math.sub 4360 460
+value 31 "a" 110
+data 27 "result" 31 "b"
+data 31 "result" 30 "a"
+node 32 math.sub 4360 620
+value 32 "a" 0
+data 30 "result" 32 "b"
+node 33 screen.box 4360 60
+value 33 "y" 45
+value 33 "height" 6
+value 33 "anchor" 5
+value 33 "color" "#D9B47E"
+value 33 "opacity" 1
+flow 29 "true" 33
+data 27 "result" 33 "width"
+data 32 "result" 33 "x"
+node 34 screen.text 4630 60
+value 34 "text" "{target_hint}"
+value 34 "x" 0
+value 34 "y" 60
+value 34 "anchor" 5
+value 34 "font" 1
+value 34 "color" "#B5AA96"
+flow 33 "out" 34
+flow 29 "false" 34
+node 35 flow.branch 3550 540
+flow 24 "false" 35
+data 4 "result" 35 "condition"
+node 36 screen.text 3820 540
+value 36 "text" "{target}"
+value 36 "x" 0
+value 36 "y" 30
+value 36 "anchor" 5
+value 36 "font" 0
+value 36 "color" "#FFB4A8"
+flow 35 "true" 36
+node 37 flow.branch 4090 540
+flow 36 "out" 37
+data 2 "problem" 37 "condition"
+node 38 screen.text 4360 540
+value 38 "text" "{target_hint}"
+value 38 "x" 0
+value 38 "y" 48
+value 38 "anchor" 5
+value 38 "font" 1
+value 38 "color" "#B5AA96"
+flow 37 "false" 38
+node 39 screen.text 4360 660
+value 39 "text" "{target_hint}"
+value 39 "x" 0
+value 39 "y" 48
+value 39 "anchor" 5
+value 39 "font" 1
+value 39 "color" "#E0705E"
+flow 37 "true" 39
+node 40 screen.text 3820 780
+value 40 "text" "{target}"
+value 40 "x" 0
+value 40 "y" 30
+value 40 "anchor" 5
+value 40 "font" 0
+value 40 "color" "#F2EBDD"
+flow 35 "false" 40
+node 41 flow.branch 4090 780
+flow 40 "out" 41
+data 2 "problem" 41 "condition"
+node 42 screen.text 4360 780
+value 42 "text" "{target_hint}"
+value 42 "x" 0
+value 42 "y" 48
+value 42 "anchor" 5
+value 42 "font" 1
+value 42 "color" "#B5AA96"
+flow 41 "false" 42
+node 43 screen.text 4360 900
+value 43 "text" "{target_hint}"
+value 43 "x" 0
+value 43 "y" 48
+value 43 "anchor" 5
+value 43 "font" 1
+value 43 "color" "#E0705E"
+flow 41 "true" 43

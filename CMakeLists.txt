@@ -323,6 +323,7 @@ set(EMBED_FILES
   "packages/standard/runes/Actions.rune|standard-actions.rune"
   "packages/standard/runes/Vitals.rune|standard-vitals.rune"
   "packages/standard/runes/Pouch.rune|standard-pouch.rune"
+  "packages/standard/runes/Aim.rune|standard-aim.rune"
   "packages/standard/runes/Build.rune|standard-build.rune"
   "packages/standard/runes/Craft.rune|standard-craft.rune"
   "packages/standard/runes/Entry.rune|standard-entry.rune"

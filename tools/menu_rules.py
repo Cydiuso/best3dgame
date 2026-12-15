@@ -947,6 +947,93 @@ def pouch_rune():
           "\"Resource of the pouch\"\nrune 2 screen\n")
 
 
+def aim_rune():
+    """Aim: the cross in the middle of the picture - red at an enemy, white at a tree, pale otherwise, four corners
+    when the own blow hit -, below it what it aims at and what the player can do with it (a tree: how far it is
+    felled), as the game drew it itself (part 11 draws it for older runes)."""
+    text_color, dim, error = "#F2EBDD", "#B5AA96", "#E0705E"
+    start = node("screen.frame", 40, 60)
+    of = node("screen.aim", 40, 300)
+    shown = flow(start, node("flow.branch", 40 + COL, 60))
+    data(of, "shown", shown, "condition")
+    # The cross: its color by the kind (2 enemy, 3 tree, else pale)
+    enemy = node("compare.equal", 40 + COL, 300, b=2)
+    data(of, "kind", enemy, "a")
+    tree = node("compare.equal", 40 + COL, 460, b=3)
+    data(of, "kind", tree, "a")
+    at_enemy = flow(shown, node("flow.branch", 40 + 2 * COL, 60), "true")
+    data(enemy, "result", at_enemy, "condition")
+    at_tree = flow(at_enemy, node("flow.branch", 40 + 3 * COL, 2 * ROW), "false")
+    data(tree, "result", at_tree, "condition")
+    crosses = []
+    for i, (source, pin, color, opacity) in enumerate([(at_enemy, "true", "#FF6A58", 0.94),
+                                                       (at_tree, "true", "#FFFFFF", 0.878),
+                                                       (at_tree, "false", "#FFFFFF", 0.44)]):
+        upright = flow(source, node("screen.box", 40 + 4 * COL, 60 + i * 2 * ROW, x=0, y=0, width=2, height=10,
+                                    anchor=5, color=color, opacity=opacity), pin)
+        crosses.append(flow(upright, node("screen.box", 40 + 5 * COL, 60 + i * 2 * ROW, x=0, y=0, width=10,
+                                          height=2, anchor=5, color=color, opacity=opacity)))
+    # Four corners around it while the own blow hit
+    hit = node("flow.branch", 40 + 6 * COL, 60)
+    for c in crosses:
+        flow(c, hit)
+    data(of, "hit", hit, "condition")
+    last, pin = hit, "true"
+    for i, (x, y, w, h) in enumerate([(-7, -9, 4, 2), (-9, -7, 2, 4), (7, -9, 4, 2), (9, -7, 2, 4),
+                                      (-7, 9, 4, 2), (-9, 7, 2, 4), (7, 9, 4, 2), (9, 7, 2, 4)]):
+        last = flow(last, node("screen.box", 40 + (7 + i % 4) * COL, 60 + (i // 4) * 2 * ROW, x=x, y=y, width=w,
+                               height=h, anchor=5, color="#FFFFFF", opacity=0.94), pin)
+        pin = "out"
+    # Below it: a tree - its name, a bar how far it is felled, the blows left; else the name (bold; an enemy's
+    # reddish) and the hint (red when something is missing)
+    words = node("flow.sequence", 40 + 11 * COL, 60)
+    flow(last, words)
+    flow(hit, words, "false")
+    is_tree = flow(words, node("flow.branch", 40 + 12 * COL, 60), "then1")
+    data(tree, "result", is_tree, "condition")
+    name = flow(is_tree, node("screen.text", 40 + 13 * COL, 60, text="{target}", x=0, y=30, anchor=5, font=1,
+                              color=text_color), "true")
+    ground = flow(name, node("screen.box", 40 + 14 * COL, 60, x=0, y=45, width=112, height=8, anchor=5,
+                             color="#000000", opacity=0.627))
+    felled = node("math.mul", 40 + 15 * COL, 300, a=110)
+    data(of, "share", felled, "b")
+    some = node("compare.greater", 40 + 15 * COL, 460, b=0)
+    data(of, "share", some, "a")
+    any_felled = flow(ground, node("flow.branch", 40 + 15 * COL, 60))
+    data(some, "result", any_felled, "condition")
+    # (the bar grows from the left edge of the ground: its middle moves right by half of what is missing)
+    shift = node("math.mul", 40 + 16 * COL, 300, b=0.5)
+    missing = node("math.sub", 40 + 16 * COL, 460, a=110)
+    data(felled, "result", missing, "b")
+    data(missing, "result", shift, "a")
+    left_side = node("math.sub", 40 + 16 * COL, 620, a=0)
+    data(shift, "result", left_side, "b")
+    bar = flow(any_felled, node("screen.box", 40 + 16 * COL, 60, y=45, height=6, anchor=5, color="#D9B47E",
+                                opacity=1), "true")
+    data(felled, "result", bar, "width")
+    data(left_side, "result", bar, "x")
+    blows = node("screen.text", 40 + 17 * COL, 60, text="{target_hint}", x=0, y=60, anchor=5, font=1, color=dim)
+    flow(bar, blows)
+    flow(any_felled, blows, "false")
+    for i, (pin, kind, color) in enumerate([("true", "enemy", "#FFB4A8"), ("false", "other", text_color)]):
+        y0 = 60 + (i + 2) * 2 * ROW
+        if i == 0:
+            other = flow(is_tree, node("flow.branch", 40 + 13 * COL, y0), "false")
+            data(enemy, "result", other, "condition")
+        line = flow(other, node("screen.text", 40 + 14 * COL, y0, text="{target}", x=0, y=30, anchor=5, font=0,
+                                color=color), pin)
+        bad = flow(line, node("flow.branch", 40 + 15 * COL, y0))
+        data(of, "problem", bad, "condition")
+        for j, (bad_pin, hint_color) in enumerate([("false", dim), ("true", error)]):
+            flow(bad, node("screen.text", 40 + 16 * COL, y0 + j * ROW, text="{target_hint}", x=0, y=48, anchor=5,
+                           font=1, color=hint_color), bad_pin)
+    frame("Every picture with a world in 3D: the cross in the middle, what it aims at below it", 20, 20, 19 * COL,
+          8 * ROW, 2)
+    write("standard", "Aim", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
+          "# The cross in the middle of the picture and what it aims at, drawn with \"Target ahead\"\nrune 2 screen\n")
+
+
 def build_rune():
     """Build: while the player is in the build mode, a panel above the quick bar with the structure, its cost and the
     keys - or what speaks against the place - as the game drew it itself (part 9 draws it for older runes)."""
@@ -1447,8 +1534,8 @@ def standard_parts():
              "and the recipes,\n# crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by "
              "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
              "the choice of a figure, by the rune \"Defeat\"\n# the death screen, by the rune \"Build\" the panel of "
-             "the build mode",
-             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\nuse \"Craft\"\n"),
+             "the build mode, by the rune \"Aim\" the cross in the middle",
+             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\nuse \"Build\"\nuse \"Craft\"\nuse \"Aim\"\n"),
             ("Hud", [2], ["Vitals", "Pouch"], "Shows everything the game itself draws: the HUD of a figure - the map "
              "(part 2), by the runes\n# \"Vitals\" and \"Pouch\" health, stamina, quick bar and the resources -, by the "
              "rune \"Actions\" the action bar, by\n# \"Marks\" the marks of a match and by the rune \"Basics\" the "
@@ -1474,6 +1561,7 @@ def standard_parts():
     actions_rune()
     vitals_rune()
     pouch_rune()
+    aim_rune()
     build_rune()
     craft_rune()
 

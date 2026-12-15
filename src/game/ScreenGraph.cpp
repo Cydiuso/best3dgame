@@ -141,6 +141,10 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.buildCost;
         } else if (what == "build_problem") {
             out += f.buildProblem;
+        } else if (what == "target") {
+            out += f.aim.name;
+        } else if (what == "target_hint") {
+            out += f.aim.hint;
         } else { // not a placeholder: as written
             out += pattern.substr(open, close - open + 1);
         }
@@ -161,7 +165,7 @@ void ScreenGraph::clear() {
     disc_ = {};
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
     presses_.clear();
     commands_.clear();
     settingSteps_.clear();
@@ -240,7 +244,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
@@ -466,6 +470,14 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = f.craftLook;
         out[2] = f.buildLook;
         out[3] = f.pouchLeft > 0 ? f.pouchLeft : f.width;
+        break;
+    case LogicFn::ScreenAim:
+        ownAim_ = true;
+        out[0] = f.aim.shown ? 1 : 0;
+        out[1] = f.aim.kind;
+        out[2] = f.aim.share;
+        out[3] = f.aim.problem ? 1 : 0;
+        out[4] = f.aim.hit ? 1 : 0;
         break;
     case LogicFn::ScreenVitals:
         ownVitals_ = true;

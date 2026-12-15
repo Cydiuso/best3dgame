@@ -2077,8 +2077,10 @@ void Game::drawHud(const Camera& camera) {
         drawDamageNumbers(camera);
     }
 
-    // The controls are under Optionen in the main menu, the game stays free of hints
-    if (aim && inGameView() && !ownDead() && !sideView() && !screenView()) drawChopTarget(s);
+    // The cross in the middle and what it aims at (a screen rune that reads "Target ahead" draws them itself)
+    const bool aiming = inGameView() && !ownDead() && !sideView() && !screenView();
+    const AimTarget target = aiming ? aimTarget() : AimTarget{};
+    if (aim && aiming && !screenGraph_.drawsAim()) drawChopTarget(s, target);
     if (aim) drawHurtFlash();
 
     // The screen of the project (a screen rune): its graph draws texts, bars and boxes and says which parts of the
@@ -2101,6 +2103,10 @@ void Game::drawHud(const Camera& camera) {
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);
         fillVitalsFrame(frame, s);
+        screenAimName_ = target.name;
+        screenAimHint_ = target.hint;
+        frame.aim = {.shown = aiming, .kind = target.kind, .share = target.share, .problem = target.problem,
+                     .hit = time_ - hitAt_ < 0.25f, .name = screenAimName_, .hint = screenAimHint_};
         if (seen) {
             screenGraph_.draw(frame, o);
         } else {
@@ -2148,42 +2154,32 @@ void Game::drawHud(const Camera& camera) {
 
 // Crosshair; if it aims at an opponent within reach: red with the name, at a tree (with the lumberjack axe): species
 // and how many blows are still missing. After an own hit a hit marker flashes briefly.
-void Game::drawChopTarget(float s) {
-    Overlay& o = overlay_;
-    const float cx = (float)viewWidth() * 0.5f, cy = (float)viewHeight() * 0.5f;
-    const float lh = Overlay::lineHeight(s);
+// What the cross in the middle of the picture aims at, and what a hint below it says (Game::drawChopTarget, node
+// "Target ahead" of a screen rune): the game finds it and words it, the one or the other draws it
+Game::AimTarget Game::aimTarget() const {
+    AimTarget a;
     const int enemy = findEnemy();
     const bool axe = canChop(inventory_.view().slots[kSlotTool]);
     const int target = enemy < 0 && axe ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
-    const uint32_t color = enemy >= 0 ? 0xFF6A58F0 : target >= 0 ? 0xFFFFFFE0 : 0xFFFFFF70;
-    o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
-    o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
-    if (time_ - hitAt_ < 0.25f) { // four small corners around the cross
-        const float d = 9 * s, k = 4 * s, t = 2 * s;
-        for (float sx : {-1.0f, 1.0f})
-            for (float sy : {-1.0f, 1.0f}) {
-                o.rect(cx + sx * d - (sx < 0 ? 0 : k), cy + sy * d - t * 0.5f, k, t, 0xFFFFFFF0);
-                o.rect(cx + sx * d - t * 0.5f, cy + sy * d - (sy < 0 ? 0 : k), t, k, 0xFFFFFFF0);
-            }
-    }
+    a.kind = enemy >= 0 ? AimTarget::Enemy : target >= 0 ? AimTarget::Tree : AimTarget::Nothing;
 
     // Billet in front of you (pick up) or lying trunk (chop up)
     if (enemy < 0) {
         int index = 0;
         const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
         if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
-            o.textCentered(cx, cy + 22 * s, tr("Firewood"), UiColor::kText, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s, trf("{}: pick up (+{} wood)", bindings_.label(Command::Use), kWoodPerBillet),
-                           UiColor::kTextDim, s);
-            return;
+            a.kind = AimTarget::Thing;
+            a.name = tr("Firewood");
+            a.hint = trf("{}: pick up (+{} wood)", bindings_.label(Command::Use), kWoodPerBillet);
+            return a;
         }
         if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
-            o.textCentered(cx, cy + 22 * s, tr("Fallen trunk"), UiColor::kText, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           axe ? trf("{}: chop into firewood ({} blows)", bindings_.label(Command::Attack), kLogChops)
-                               : std::string(tr("Axe needed")),
-                           axe ? UiColor::kTextDim : UiColor::kError, s);
-            return;
+            a.kind = AimTarget::Thing;
+            a.name = tr("Fallen trunk");
+            a.hint = axe ? trf("{}: chop into firewood ({} blows)", bindings_.label(Command::Attack), kLogChops)
+                         : std::string(tr("Axe needed"));
+            a.problem = !axe;
+            return a;
         }
     }
     // A match: gathering spot in front of you (hand or pickaxe)
@@ -2201,21 +2197,22 @@ void Game::drawChopTarget(float s) {
                 : pick  ? trf("{}: mine ({} of {})", bindings_.label(Command::Attack), resourceField_.hits(rock), n.hits)
                         : std::string(tr("A tool for mining needed"));
             // (its name is the name of its template: content of the project)
-            o.textCentered(cx, cy + 22 * s, gatherDef(gatherDefs_, n.kind).name, UiColor::kText, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s, hint, mining && !pick ? UiColor::kError : UiColor::kTextDim, s);
-            return;
+            a.kind = AimTarget::Thing;
+            a.name = gatherDef(gatherDefs_, n.kind).name;
+            a.hint = hint;
+            a.problem = mining && !pick;
+            return a;
         }
     }
     if (enemy >= 0) {
         for (const RemotePlayers::Shown& p : remotes_.shown()) {
             if (p.id != enemy) continue;
-            o.textCentered(cx, cy + 22 * s, p.name, 0xFFB4A8FF, s, true, FontStyle::Bold);
-            o.textCentered(cx, cy + 22 * s + lh + 2 * s,
-                           trf("{} · {}: attack", factionDef(p.faction).name, bindings_.label(Command::Attack)), UiColor::kTextDim, s);
+            a.name = p.name;
+            a.hint = trf("{} · {}: attack", factionDef(p.faction).name, bindings_.label(Command::Attack));
         }
-        return;
+        return a;
     }
-    if (target < 0) return;
+    if (target < 0) return a;
 
     // Compute in chop points (orcs hit harder), but show the player their own blows
     const Tree& t = world_->trees()[(size_t)target];
@@ -2224,14 +2221,41 @@ void Game::drawChopTarget(float s) {
     const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * raceDef(race).chopPower : 0;
     const int damage = std::min(toughness, forest_.damage(target) + pending);
     const int left = hitsLeft(t, damage, race);
-    const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
-    o.textCentered(cx, y, tr(treeSpeciesName(t)), UiColor::kText, s);
-    o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
-    o.rect(cx - w * 0.5f, y + lh + 4 * s, w * (float)damage / (float)toughness, h, 0xD9B47EFF);
-    const std::string hint = damage == 0 ? trf("{}: fell ({} blows)", bindings_.label(Command::Attack), left)
-                             : left == 1 ? std::string(tr("1 more blow"))
-                                         : trf("{} more blows", left);
-    o.textCentered(cx, y + lh + h + 8 * s, hint, UiColor::kTextDim, s);
+    a.name = tr(treeSpeciesName(t));
+    a.share = (float)damage / (float)toughness;
+    a.hint = damage == 0 ? trf("{}: fell ({} blows)", bindings_.label(Command::Attack), left)
+             : left == 1 ? std::string(tr("1 more blow"))
+                         : trf("{} more blows", left);
+    return a;
+}
+
+void Game::drawChopTarget(float s, const AimTarget& a) {
+    Overlay& o = overlay_;
+    const float cx = (float)viewWidth() * 0.5f, cy = (float)viewHeight() * 0.5f;
+    const float lh = Overlay::lineHeight(s);
+    const uint32_t color = a.kind == AimTarget::Enemy ? 0xFF6A58F0 : a.kind == AimTarget::Tree ? 0xFFFFFFE0 : 0xFFFFFF70;
+    o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
+    o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
+    if (time_ - hitAt_ < 0.25f) { // four small corners around the cross
+        const float d = 9 * s, k = 4 * s, t = 2 * s;
+        for (float sx : {-1.0f, 1.0f})
+            for (float sy : {-1.0f, 1.0f}) {
+                o.rect(cx + sx * d - (sx < 0 ? 0 : k), cy + sy * d - t * 0.5f, k, t, 0xFFFFFFF0);
+                o.rect(cx + sx * d - t * 0.5f, cy + sy * d - (sy < 0 ? 0 : k), t, k, 0xFFFFFFF0);
+            }
+    }
+    if (a.name.empty() && a.hint.empty()) return;
+    if (a.kind == AimTarget::Tree) { // its name, how far it is felled, the blows left
+        const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
+        o.textCentered(cx, y, a.name, UiColor::kText, s);
+        o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
+        o.rect(cx - w * 0.5f, y + lh + 4 * s, w * a.share, h, 0xD9B47EFF);
+        o.textCentered(cx, y + lh + h + 8 * s, a.hint, UiColor::kTextDim, s);
+        return;
+    }
+    o.textCentered(cx, cy + 22 * s, a.name, a.kind == AimTarget::Enemy ? 0xFFB4A8FF : UiColor::kText, s, true,
+                   FontStyle::Bold);
+    o.textCentered(cx, cy + 22 * s + lh + 2 * s, a.hint, a.problem ? UiColor::kError : UiColor::kTextDim, s);
 }
 
 Game::VitalsLayout Game::vitalsLayout(float s) const {

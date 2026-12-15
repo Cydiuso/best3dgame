@@ -239,6 +239,16 @@ public:
         float pouchX = 0, pouchY = 0, pouchWidth = 0, pouchHeight = 0, pouchTextX = 0;
         std::span<const Slot> pouch;
         std::span<const float> pouchTextY;
+        // What the cross in the middle aims at (node "Target ahead"; {target} and {target_hint} of a text): whether
+        // there is a cross now (a world in 3D, the figure alive), kind 0 nothing, 1 a thing to gather or pick up, 2 an
+        // enemy, 3 a tree to fell (share: how far), the hint says what is missing, the own blow hit just now
+        struct Aim {
+            bool             shown = false;
+            int              kind = 0;
+            float            share = 0;
+            bool             problem = false, hit = false;
+            std::string_view name, hint;
+        } aim;
         // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template
         // the player places, what it costs and what speaks against the place (empty: it can be built)
         bool  building = false;
@@ -311,6 +321,7 @@ public:
     // ... read "Health and quick bar" / "Pouch of resources": it draws them, the game leaves out parts 1 and 3 (the
     // pouch; its action bar stays where the pouch would be)
     bool drawsVitals() const { return ownVitals_; }
+    bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
     bool drawsPouch() const { return ownPouch_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
@@ -421,6 +432,7 @@ private:
     uint32_t                   parts_ = 0;             // parts of the built-in HUD asked for in the last draw() (bit = Part)
     bool                       ownActions_ = false, ownBuild_ = false; // (drawsActions, drawsBuild)
     bool                       ownVitals_ = false, ownPouch_ = false;  // (drawsVitals, drawsPouch)
+    bool                       ownAim_ = false;                         // (drawsAim)
     uint32_t                   placed_ = 0, usual_ = 0; // ... those the graph drew itself there; of them: at the usual place
     std::unique_ptr<Overlay>   partOverlay_;           // what the game drew of a part, before it is moved to its place
     UiTheme themeFor(uint32_t button) const; // the colors as the theme of the interface, for a button of this color
