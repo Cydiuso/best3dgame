@@ -234,7 +234,8 @@ Every example draws its own menu (Esc; `--menu --page pause` shows it, see [game
 TicTacToe in the middle on the ground of its board, Rennen a strip at the left edge, Verteidigung a wooden board in the
 middle, Runen a strip at the right edge, Sprunglauf a band at the bottom with the entries side by side. Each has pages
 of its own: "Options" (the settings of the program this game needs – TicTacToe only display and sound), in the games
-with a world "Graphics" and "Controls" (the key bindings: a page of the engine), and "Connection" (who hosts, the
+with a world "Graphics", "Controls" (the key bindings: the rune "Keys" of the package "Standard"; `--ui "click Options;
+click Controls; click Space; key w"` rebinds Jump to W, a red line marks the clash) and "Connection" (who hosts, the
 addresses for friends, the host's switch for the AI). The menu is a rune "Menu" of its own in every example, which
 its screen rune uses (line `use "Menu"`). Its buttons, rows of settings and the connection are building blocks of
 the built-in package "Standard" (assets/packages/standard: nodes "Run a rune" on "@Standard/Entry", ".../DisplayOptions",

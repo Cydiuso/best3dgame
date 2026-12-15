@@ -742,7 +742,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                with "Page of the menu" ("Show page of the menu"; ScreenGraph::menuPage_, 0 when the menu opens,
                Esc leads back to it: menuBack in Game::updatePlaying). The other nodes of the category "Menu" say
                what an entry does: "Close the menu", "Open the menu", "Open a page of the game" (1 all options,
-               3 character, 4 debug panel, 5 only the key bindings), "Leave the match", "Quit the game" – they
+               3 character, 4 debug panel, 5 only the key bindings - older runes; the rune "Keys" of the package
+               "Standard" draws them with the nodes "Key bindings", "Row of the key bindings", "Change a key",
+               "Show a section of the keys", "Standard keys": Game::fillKeysFrame / applyKeyRequest), "Leave the
+               match", "Quit the game" – they
                only ask (ScreenGraph::Command, takeCommands), the game carries it out after the graph
                (Game::runScreenCommands). "Draw a setting" shows a setting of the program by its key
                (ScreenSettings, implemented by Game::setting in GameUi.cpp: one place per key says what the row

@@ -139,6 +139,14 @@ public:
         std::span<const std::string> actionKeys;
         // ... and for the commands of the game ("{key jump}", "{key left}": the keys of the settings, Bindings::labelOf)
         const Bindings* bindings = nullptr;
+        // The page of the key bindings a rune draws (node "Key bindings"): the sections shown (BindSection), the place
+        // of the one shown among them, the rows of it (indices into Bindings::rows), the place that waits for a key
+        // (index into Bindings::rows, -1 = none; slot 0 key, 1 alternative, 2 gamepad) and the sections a clash counts in
+        std::span<const int>    keySections;
+        int                     keySection = 0;
+        std::span<const size_t> keyRows;
+        int                     keyWaitRow = -1, keyWaitSlot = 0;
+        uint32_t                keyShown = 0;
         // The own figure: how fast it moves (m/s: on the ground plane, and along its heading) and its powers
         float   speed = 0, forward = 0;
         bool    onGround = true;
@@ -371,6 +379,14 @@ public:
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
+    // What the nodes of the key bindings asked for in the last draw: the page was drawn (keep waiting for a key), a
+    // step to another section, a place to wait at (row index into Bindings::rows, slot 0..2), all back to the standard
+    struct KeyRequest {
+        bool                                 shown = false, standard = false;
+        int                                  step = 0;
+        std::optional<std::pair<size_t, int>> change;
+    };
+    KeyRequest takeKeyRequest() { return std::exchange(keys_, {}); }
     // For the editor's screen page: note for everything drawn where it is (pixels) and which node drew it - behind
     // the nodes that called into that one, the outermost first (LogicVm::nodeChain). things(): those of the last
     // draw() and drawMenu() together, in the order drawn. showMenuPage: the page drawMenu() draws next
@@ -415,6 +431,7 @@ private:
     std::vector<Press>         presses_;
     std::vector<Command>       commands_;
     std::vector<SettingStep>   settingSteps_;
+    KeyRequest                 keys_;
     bool                       recording_ = false;
     std::vector<Thing>         things_;
     // "Draw a line of the game": a player, a message or a chat line in the look of the game (in: list, place, x, y,

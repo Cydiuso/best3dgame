@@ -15,9 +15,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Looks of the engine's parts**: the minimap (part 2: a picture of the terrain rendered for it, a rune can only
   place it), the line where the chat is typed (part 12), Game::drawPlayerList and the notices for older runes. Parts 4
   to 11 cannot be placed (only 1 to 3, "Draw a part ...").
-- **The key bindings are a page of the engine** (in the colors of the menu; it shows only the sections a project
-  uses). As a building block: "Draw a key binding" (a row per command or action). Inside a section all commands stay
-  ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there).
+- **Key bindings** (the rune "Keys" of the package "Standard", nodes "Key bindings" ...): inside a section all commands
+  stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); a
+  section shows at most 8 rows (more need paging); the engine's own page (page 5 of "Open a page of the game") is still
+  there for older runes.
 - **Computer players** (Server::fightAsBot): no actions of their character in a fight, they do not attack a wall that
   closes the way, they take the first character of the project.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming

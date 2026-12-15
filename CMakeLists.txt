@@ -325,6 +325,7 @@ set(EMBED_FILES
   "packages/standard/runes/Pouch.rune|standard-pouch.rune"
   "packages/standard/runes/Aim.rune|standard-aim.rune"
   "packages/standard/runes/Build.rune|standard-build.rune"
+  "packages/standard/runes/Keys.rune|standard-keys.rune"
   "packages/standard/runes/Craft.rune|standard-craft.rune"
   "packages/standard/runes/Entry.rune|standard-entry.rune"
   "packages/standard/runes/DisplayOptions.rune|standard-displayoptions.rune"

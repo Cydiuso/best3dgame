@@ -633,25 +633,8 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     Overlay& o = overlay_;
     bindShown_ = true;
     const std::span<const Bindings::Row> rows = bindings_.rows();
-    // While a world is played only the sections its project uses: building only with structures players place, the
-    // quick bar only with items. Walking stays: a character rune reads those keys ("Input") also in a game without a
-    // world. In the main menu every section: the keys are for whatever project comes.
-    auto used = [&](BindSection section) {
-        if (screen_ != Screen::Playing) return true;
-        switch (section) {
-        case BindSection::Build: return !buildKinds().empty();
-        case BindSection::QuickBar: return items_ && !items_->items.empty();
-        default: return true;
-        }
-    };
-    // The sections that have rows (the character's only while one with actions of its own is played)
-    std::vector<int> sections;
-    for (int i = 0; i < (int)BindSection::Count; ++i)
-        if (used((BindSection)i) && std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; }))
-            sections.push_back(i);
-    if (sections.empty()) sections.push_back((int)BindSection::Actions); // (never empty: the rows below need one)
     uint32_t shown = 0; // the sections that count for a clash of keys
-    for (const int i : sections) shown |= 1u << (unsigned)i;
+    const std::vector<int> sections = keySections(shown);
     bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
     // One row: the section on the left, "back to the standard" on the right (sized by its label)
     const std::string resetLabel = tr("Standard keys");
@@ -707,6 +690,67 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
                              : clash       ? tr("Red line: this key triggers another command too.")
                                            : tr("Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.");
     if (cy + lh <= bottom) o.text(x, cy, fitText(hint, w, s), bindRow_ >= 0 ? pageLook.accent : clash ? UiColor::kError : pageLook.textDim, s);
+}
+
+// While a world is played only the sections its project uses: building only with structures players place, the quick
+// bar only with items. Walking stays: a character rune reads those keys ("Input") also in a game without a world. In
+// the main menu every section: the keys are for whatever project comes. Only sections that have rows (the character's
+// only while one with actions of its own is played)
+std::vector<int> Game::keySections(uint32_t& shown) const {
+    auto used = [&](BindSection section) {
+        if (screen_ != Screen::Playing) return true;
+        switch (section) {
+        case BindSection::Build: return !buildKinds().empty();
+        case BindSection::QuickBar: return items_ && !items_->items.empty();
+        default: return true;
+        }
+    };
+    const std::span<const Bindings::Row> rows = bindings_.rows();
+    std::vector<int> sections;
+    for (int i = 0; i < (int)BindSection::Count; ++i)
+        if (used((BindSection)i) && std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; }))
+            sections.push_back(i);
+    if (sections.empty()) sections.push_back((int)BindSection::Actions); // (never empty: a page needs one)
+    shown = 0;
+    for (const int i : sections) shown |= 1u << (unsigned)i;
+    return sections;
+}
+
+// The keys for a rune that draws their page (nodes "Key bindings" ...): the section shown and its rows
+void Game::fillKeysFrame(ScreenGraph::Frame& frame) {
+    uint32_t shown = 0;
+    screenKeySections_ = keySections(shown);
+    bindSection_ = std::clamp(bindSection_, 0, (int)screenKeySections_.size() - 1);
+    screenKeyRows_.clear();
+    const std::span<const Bindings::Row> rows = bindings_.rows();
+    for (size_t i = 0; i < rows.size(); ++i)
+        if ((int)rows[i].section == screenKeySections_[(size_t)bindSection_]) screenKeyRows_.push_back(i);
+    frame.keySections = screenKeySections_;
+    frame.keySection = bindSection_;
+    frame.keyRows = screenKeyRows_;
+    frame.keyWaitRow = bindRow_;
+    frame.keyWaitSlot = bindSlot_;
+    frame.keyShown = shown;
+}
+
+// ... and what it asked for, after it ran (the next key goes to the place that waits: updateBindCapture)
+void Game::applyKeyRequest(ScreenGraph& graph) {
+    const ScreenGraph::KeyRequest request = graph.takeKeyRequest();
+    if (request.shown) bindShown_ = true;
+    if (request.step) {
+        bindSection_ = std::clamp(bindSection_ + request.step, 0, (int)screenKeySections_.size() - 1);
+        bindRow_ = -1;
+    }
+    if (request.standard && !bindings_.allStandard()) {
+        bindings_.resetAll(); // (all sections, also actions of characters not played right now)
+        bindRow_ = -1;
+        saveSettings();
+    }
+    if (request.change) {
+        bindRow_ = (int)request.change->first;
+        bindSlot_ = request.change->second;
+        bindShown_ = true;
+    }
 }
 
 // The place of the options waiting for a key takes the input of the frame before anything else sees it (first in the
@@ -1107,6 +1151,7 @@ void Game::drawProjectMenu() {
     frame.clicked = input.wasMouseClicked();
     frame.wheel = input.wheel();
     frame.settings = this;
+    fillKeysFrame(frame);
     ScreenGraph& menu = menuGraph();
     const int page = menu.menuPage();
     ui_.begin(overlay_, input, window_, uiScale(), time_);
@@ -1119,6 +1164,7 @@ void Game::drawProjectMenu() {
     if (&menu == &screenGraph_)
         for (const ScreenGraph::Press& press : menu.takePresses()) actions_.pressButton(press.button, press.number);
     applyRaceSideWishes(menu);
+    applyKeyRequest(menu);
     runScreenCommands(menu);
 }
 
@@ -1140,6 +1186,7 @@ void Game::drawTitleScreen() {
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
+    fillKeysFrame(frame);
     // The races of the project (nodes "Races to choose", "Choose a race"): before a world the choice is the wish the
     // game brings to the server (race_, kept in the settings) - the server gives it if its project offers it
     screenRaces_.clear();
@@ -1162,6 +1209,7 @@ void Game::drawTitleScreen() {
     drawMenuMessage({((float)viewWidth() - mw) * 0.5f, (float)viewHeight() - (kMessageHeight + 36) * s, mw, 0});
     if (titleGraph_.menuPage() != page) ui_.focus(0); // another page: its first entry
     for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
+    applyKeyRequest(titleGraph_);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
     if (const std::optional<int> race = titleGraph_.takeChosenRace(); race && *race >= 1 && *race <= (int)screenRaces_.size()) {
         race_ = raceFromIndex(screenRaces_[(size_t)*race - 1].index);

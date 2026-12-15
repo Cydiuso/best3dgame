@@ -1068,6 +1068,30 @@ std::vector<NodeDef> buildCatalog() {
                "A row the player types into (up to 64 characters), with the text in front of it. The screen keeps "
                "what was typed under the name: \"Join a server\" reads it. Only in \"Draw the menu\" and \"Draw the "
                "title screen\"."),
+        value("screen.keys", "Key bindings", "Menu", LogicFn::ScreenKeys, {},
+              {{"sections", "Sections", T::Number}, {"section", "Section", T::Number}, {"rows", "Rows", T::Number},
+               {"waiting", "Waiting", T::Number}, {"clash", "Clash", T::Bool}, {"standard", "All standard", T::Bool}},
+              "The keys the player can change, for a page of them a rune draws: how many sections there are (movement, "
+              "actions, quick bar, build mode, the actions of the character - only those the project uses), which one "
+              "is shown (from 1), how many rows it has, which place waits for a key (0 = none, 1 = key, 2 = "
+              "alternative, 3 = gamepad), whether a key triggers two commands and whether all keys are the standard. "
+              "In a text {key_section} names the section; with the place of a row as the number {key_name} names its "
+              "command and {key_1}, {key_2}, {key_3} its key, alternative and button of the gamepad (\"...\" while it "
+              "waits). While a rune reads this node, the next key pressed goes to the place that waits."),
+        value("screen.key_row", "Row of the key bindings", "Menu", LogicFn::ScreenKeyRow, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"clash1", "Key clashes", T::Bool},
+               {"clash2", "Alternative clashes", T::Bool}, {"clash3", "Gamepad clashes", T::Bool}},
+              "A row of the section shown (place from 1): whether its key, alternative key or button of the gamepad "
+              "also triggers another command."),
+        action("screen.key_change", "Change a key", "Menu", LogicFn::ScreenKeyChange,
+               {{"place", "Place", T::Number, 1}, {"slot", "Slot", T::Number, 1}}, {},
+               "The place of this row waits for the next key (slot 1 = key, 2 = alternative, 3 = gamepad): the player "
+               "presses one, Backspace for none, Esc leaves it as it was. The choice is saved with the settings."),
+        action("screen.key_section", "Show a section of the keys", "Menu", LogicFn::ScreenKeySection,
+               {{"step", "Step", T::Number, 1}}, {}, "Shows the next (1) or the previous (-1) section of the keys; it stops "
+               "at the ends."),
+        action("screen.keys_standard", "Standard keys", "Menu", LogicFn::ScreenKeysStandard, {}, {},
+               "All keys back to the standard (also those of actions of characters not played now)."),
         value("screen.menu_page", "Page of the menu", "Menu", LogicFn::ScreenMenuPage, {}, {{"page", "Page", T::Number}},
               "Which page of its menu the screen shows: 0 when the menu opens. Esc leads from another page back to "
               "page 0, from page 0 into the game."),

@@ -136,6 +136,23 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const ScreenGraph::Frame::Recipe& r = f.recipes[(size_t)place - 1];
                 out += what == "recipe" ? r.name : what == "recipe_needs" ? r.needs : r.missing;
             }
+        } else if (what == "key_section") {
+            if (f.keySection >= 0 && f.keySection < (int)f.keySections.size())
+                out += tr(bindSectionName((BindSection)f.keySections[(size_t)f.keySection]));
+        } else if (what == "key_name" || what == "key_1" || what == "key_2" || what == "key_3") {
+            const double place = numbers[std::min(used++, 1)];
+            if (f.bindings && std::isfinite(place) && place >= 1 && place < (double)f.keyRows.size() + 1) {
+                const size_t index = f.keyRows[(size_t)place - 1];
+                const Bindings::Row& row = f.bindings->rows()[index];
+                if (what == "key_name") {
+                    out += row.action ? row.name : std::string(tr(row.name)); // (an action is named by the project)
+                } else {
+                    const int slot = what[4] - '1';
+                    const InputCode code = row.code[(size_t)slot];
+                    out += (int)index == f.keyWaitRow && slot == f.keyWaitSlot ? std::string("...")
+                           : code ? inputCodeLabel(code) : std::string("-");
+                }
+            }
         } else if (what == "save" || what == "save_played") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.saves.size() + 1) {
@@ -205,6 +222,7 @@ void ScreenGraph::clear() {
     presses_.clear();
     commands_.clear();
     settingSteps_.clear();
+    keys_ = {};
     hasMenu_ = false;
     look_ = {};
     lastButton_ = 0x2A2118;
@@ -487,6 +505,40 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenSaves: out[0] = (double)f.saves.size(); break;
+    case LogicFn::ScreenKeys: {
+        keys_.shown = true; // (the place that waits keeps waiting while a rune draws the page)
+        bool clash = false;
+        for (const size_t row : f.keyRows)
+            for (int slot = 0; slot < kBindSlots && f.bindings; ++slot)
+                if (((int)row != f.keyWaitRow || slot != f.keyWaitSlot) && f.bindings->clashes(row, slot, f.keyShown))
+                    clash = true;
+        out[0] = (double)f.keySections.size();
+        out[1] = f.keySections.empty() ? 0 : f.keySection + 1;
+        out[2] = (double)f.keyRows.size();
+        out[3] = f.keyWaitRow >= 0 ? f.keyWaitSlot + 1 : 0;
+        out[4] = clash ? 1 : 0;
+        out[5] = !f.bindings || f.bindings->allStandard() ? 1 : 0;
+        break;
+    }
+    case LogicFn::ScreenKeyRow: {
+        const bool there = f.bindings && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.keyRows.size() + 1;
+        out[0] = there ? 1 : 0;
+        for (int slot = 0; slot < kBindSlots; ++slot) {
+            const size_t row = there ? f.keyRows[(size_t)in[0] - 1] : 0;
+            out[1 + slot] = there && ((int)row != f.keyWaitRow || slot != f.keyWaitSlot) &&
+                            f.bindings->clashes(row, slot, f.keyShown) ? 1 : 0;
+        }
+        break;
+    }
+    case LogicFn::ScreenKeyChange:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.keyRows.size() + 1 && std::isfinite(in[1]) &&
+            in[1] >= 1 && in[1] < kBindSlots + 1)
+            keys_.change = std::pair{f.keyRows[(size_t)in[0] - 1], (int)in[1] - 1};
+        break;
+    case LogicFn::ScreenKeySection:
+        if (std::isfinite(in[0])) keys_.step = in[0] > 0 ? 1 : in[0] < 0 ? -1 : 0;
+        break;
+    case LogicFn::ScreenKeysStandard: keys_.standard = true; break;
     case LogicFn::ScreenSave: {
         const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.saves.size() + 1;
         out[0] = there ? 1 : 0;

@@ -113,6 +113,9 @@ const unsigned char kStandardAim[] = { // the cross in the middle (Basics uses i
 const unsigned char kStandardBuild[] = { // the panel of the build mode (Basics uses it)
 #include "standard-build.rune.inc"
 };
+const unsigned char kStandardKeys[] = { // the page of the key bindings (a menu runs it)
+#include "standard-keys.rune.inc"
+};
 const unsigned char kStandardCraft[] = { // the recipes in the character view (Basics uses it)
 #include "standard-craft.rune.inc"
 };
@@ -1022,6 +1025,7 @@ Project Project::builtinStandard() {
                                      {"Pouch", embedded(kStandardPouch, sizeof(kStandardPouch))},
                                      {"Aim", embedded(kStandardAim, sizeof(kStandardAim))},
                                      {"Build", embedded(kStandardBuild, sizeof(kStandardBuild))},
+                                     {"Keys", embedded(kStandardKeys, sizeof(kStandardKeys))},
                                      {"Craft", embedded(kStandardCraft, sizeof(kStandardCraft))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},

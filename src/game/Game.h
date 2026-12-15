@@ -729,6 +729,13 @@ private:
     int                    bindRow_ = -1, bindSlot_ = 0;
     bool                   bindShown_ = false; // the page was drawn in the frame before
     void drawControlsOptions(float x, float& cy, float w, float bottom);
+    // The sections of keys the project uses (BindSection; never empty) and the clash mask of them (bit per section)
+    std::vector<int> keySections(uint32_t& shown) const;
+    // The page of the keys a rune draws (nodes "Key bindings" ...): what it reads, and what it asked for after it ran
+    std::vector<int>    screenKeySections_;
+    std::vector<size_t> screenKeyRows_;
+    void fillKeysFrame(ScreenGraph::Frame& frame);
+    void applyKeyRequest(ScreenGraph& graph);
     void updateBindCapture();     // first in the frame: the waiting place takes the key
     ModelViewer            viewer_;
     bool                   viewerGrass_ = true; // grass in the model viewer (off: feet and shoes freely visible)

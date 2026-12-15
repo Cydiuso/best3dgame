@@ -33,7 +33,11 @@ PACKAGE = "@Standard/"  # the building blocks of the menus are runes of the buil
 # standard_parts), and its page
 CONTINUE, LEAVE, QUIT = ("screen.close_menu", None), ("screen.leave", None), ("screen.quit", None)
 # ... a page the engine brings ("Open a page of the game")
-CHARACTER, DEBUG, CONTROLS = ("screen.open_page", 3), ("screen.open_page", 4), ("screen.open_page", 5)
+CHARACTER, DEBUG = ("screen.open_page", 3), ("screen.open_page", 4)
+# ... the page of the key bindings: add_menu adds it to a menu that has this button (the building block "Keys"), as
+# its page KEYS_PAGE, with "Back" to the page of the button
+KEYS_PAGE = 50
+CONTROLS = ("screen.show_menu_page", KEYS_PAGE)
 DROP = 190  # units on the canvas from a node "Run a rune: Entry" down to what its click does
 
 
@@ -84,6 +88,7 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #                                    a button for each of the first `count` races (or sides) the project offers, a click
 #                                    chooses it ("Races to choose", "Choose a race"), and below a line in `color` which
 #                                    one the player has now
+#   ("keys",)                        the key bindings (the building block "Keys"; add_menu puts it on a page itself)
 #   ("gap", units)
 
 # The texts of the building block "Connection" (the package is English; its language file says them in German)
@@ -199,9 +204,20 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
     shown = node("screen.menu_page", x, y + 2 * ROW)
     frame(f"{what_it_is}: Farben und Grund, dann die Seite", x - 20, y - 40, (5 + len(boxes)) * COL, 3 * ROW, frame_color)
 
+    # A button CONTROLS: the page of the keys, in the look of the page of the button, "Back" to it
+    pages = list(pages)
+    for number, spec in enumerate(list(pages)):
+        controls = next((r for r in spec["rows"] if r[0] == "button" and r[2] == CONTROLS), None)
+        if controls:
+            back_word = [r for r in spec["rows"] if r[0] == "button"][-1][1]
+            keys_page = {k: v for k, v in spec.items() if k not in ("rows", "title")}
+            pages.append(dict(keys_page, number=KEYS_PAGE, title=controls[1],
+                              rows=[("keys",), ("gap", 8), ("button", back_word, page(number))]))
+            break
     starts = [(look, y)]
     block_y = y + 3 * ROW + 80
     for number, spec in enumerate(pages):
+        number = spec.get("number", number)
         p_anchor, (ax, ay) = spec.get("anchor", anchor), spec.get("at", at)
         in_row = spec.get("row", False)
         width, height = spec.get("size", size)
@@ -223,6 +239,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 return len(GRAPHICS) * STEP
             if kind == "connection":
                 return CONNECTION_HEIGHT
+            if kind == "keys":
+                return KEYS_HEIGHT
             if kind == "field":
                 return FIELD_HEIGHT + gap
             if kind == "setting":
@@ -286,6 +304,12 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             elif kind == "graphics":
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "GraphicsOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor)
+            elif kind == "keys":  # (Y: the middle of its first row, 28 high; the text dim: a third toward the field)
+                ink, ground = colors["text"], colors["field"]
+                dim_ink = "#" + "".join(f"{round(int(ink[i:i + 2], 16) * 0.68 + int(ground[i:i + 2], 16) * 0.32):02X}"
+                                        for i in (1, 3, 5))
+                drawn = node("flow.run_rune", at_x, block_y, param=package + "Keys", X=ax, Y=down(t, 28), Width=setting_width, Anchor=p_anchor, Color=button,
+                             Text=ink, Dim=dim_ink, Accent=colors["accent"])
             elif kind == "saves":  # a button per saved world: "Entry" with {save} and the place as its number
                 var("SavesFrom")  # (the place before the first button: "More saved games" moves it on)
                 var("SavesOpen")  # (1: the row "open" is on - the world is hosted)
@@ -1290,6 +1314,186 @@ def craft_rune():
           "rune 2 screen\n")
 
 
+KEYS_HEIGHT = 330  # units the building block "Keys" needs: section, heads, KEY_ROWS rows, hint
+KEY_ROWS = 8       # ... rows of keys at most (a section with more shows its first ones)
+
+
+def keys_rune():
+    """Keys: the page of the key bindings - the section (with arrows), "Standard keys", per row of the section its
+    command and three buttons (key, alternative, gamepad; a red line under one that triggers another command too), a
+    hint below. A building block a menu runs on a page of its own (the row "keys" of add_menu)."""
+    for name, kind, start in [("X", "number", 0), ("Y", "number", 0), ("Width", "number", 420),
+                              ("Anchor", "number", 5), ("Color", "text", "#2A2118"), ("Text", "text", "#F2E6D0"),
+                              ("Dim", "text", "#B5AA96"), ("Accent", "text", "#E8BE6A")]:
+        pin(name, kind, start)
+    run = node("event.run", 40, 60)
+    keys = node("screen.keys", 40, 300)
+    size = node("screen.size", 40, 540)
+    x, w, anchor, y = get("X", 40, 780), get("Width", 40, 900), get("Anchor", 40, 1020), get("Y", 40, 1140)
+
+    def calc(what, a, b, at_x, at_y):
+        """A node of math: a and b a number or (node, output)."""
+        values = {k: v for k, v in (("a", a), ("b", b)) if not isinstance(v, tuple)}
+        n = node(what, at_x, at_y, **values)
+        for k, v in (("a", a), ("b", b)):
+            if isinstance(v, tuple):
+                data(v[0], v[1], n, k)
+        return n, "result"
+
+    def paint(n, pin_name, which, at_x, at_y):
+        data(get(which, at_x, at_y), "value", n, pin_name)
+
+    # The left edge of the block, from the anchor of the menu (4 = from the left, 6 = from the right, else around the
+    # middle): everything here is drawn with the anchor 4 (its left edge, at the middle of its height)
+    X, W, Y = (x, "value"), (w, "value"), (y, "value")
+    mid = calc("math.sub", calc("math.add", calc("math.mul", (size, "width"), 0.5, 40 + COL, 540), X, 40 + 2 * COL, 540),
+               calc("math.mul", W, 0.5, 40 + COL, 660), 40 + 3 * COL, 540)
+    from_right = calc("math.sub", calc("math.sub", (size, "width"), X, 40 + 2 * COL, 780), W, 40 + 3 * COL, 780)
+    is_left = node("compare.equal", 40 + 2 * COL, 1020, b=4)
+    data(anchor, "value", is_left, "a")
+    is_right = node("compare.equal", 40 + 3 * COL, 1020, b=6)
+    data(anchor, "value", is_right, "a")
+    not_left = node("math.select", 40 + 4 * COL, 660)
+    data(is_right, "result", not_left, "condition")
+    data(*from_right, not_left, "if_true")
+    data(*mid, not_left, "otherwise")
+    left_node = node("math.select", 40 + 5 * COL, 780)
+    data(is_left, "result", left_node, "condition")
+    data(x, "value", left_node, "if_true")
+    data(not_left, "result", left_node, "otherwise")
+    LEFT = (left_node, "result")
+
+    # Row of the section: "<", its name, ">", and at the right "Standard keys"
+    reset_w = 140
+    prev = flow(run, node("screen.button", 40 + COL, 60, text="<", width=30, height=28, anchor=4))
+    data(*LEFT, prev, "x")
+    data(*Y, prev, "y")
+    paint(prev, "color", "Color", 40 + COL, 300)
+    back = flow(prev, node("flow.branch", 40 + 2 * COL, 60))
+    data(prev, "pressed", back, "condition")
+    step_back = flow(back, node("screen.key_section", 40 + 2 * COL, 200, step=-1), "true")
+    title = node("screen.text", 40 + 3 * COL, 60, text="{key_section}", anchor=4)
+    flow(back, title, "false")
+    flow(step_back, title)
+    data(*calc("math.add", LEFT, 38, 40 + 3 * COL, 300), title, "x")
+    data(*Y, title, "y")
+    data(*calc("math.sub", W, reset_w + 2 * 38 + 8, 40 + 3 * COL, 420), title, "width")
+    paint(title, "color", "Text", 40 + 3 * COL, 540)
+    nxt = flow(title, node("screen.button", 40 + 4 * COL, 60, text=">", width=30, height=28, anchor=4))
+    data(*calc("math.add", LEFT, calc("math.sub", W, reset_w + 8 + 30, 40 + 4 * COL, 300), 40 + 4 * COL, 420), nxt, "x")
+    data(*Y, nxt, "y")
+    paint(nxt, "color", "Color", 40 + 4 * COL, 540)
+    on = flow(nxt, node("flow.branch", 40 + 5 * COL, 60))
+    data(nxt, "pressed", on, "condition")
+    step_on = flow(on, node("screen.key_section", 40 + 5 * COL, 200, step=1), "true")
+    reset = node("screen.button", 40 + 6 * COL, 60, text="Standard keys", width=reset_w, height=28, anchor=4)
+    flow(on, reset, "false")
+    flow(step_on, reset)
+    data(*calc("math.add", LEFT, calc("math.sub", W, reset_w, 40 + 6 * COL, 300), 40 + 6 * COL, 420), reset, "x")
+    data(*Y, reset, "y")
+    paint(reset, "color", "Color", 40 + 6 * COL, 540)
+    do_reset = flow(reset, node("flow.branch", 40 + 7 * COL, 60))
+    data(reset, "pressed", do_reset, "condition")
+    to_standard = flow(do_reset, node("screen.keys_standard", 40 + 7 * COL, 200), "true")
+
+    # The heads of the three columns: the name takes 37 % of the width, the three places share the rest
+    label_w = node("math.floor", 40 + 8 * COL, 660)
+    data(*calc("math.mul", W, 0.37, 40 + 8 * COL, 540), label_w, "number")
+    key_w = node("math.floor", 40 + 9 * COL, 660)
+    data(*calc("math.div", calc("math.sub", calc("math.sub", W, (label_w, "result"), 40 + 9 * COL, 300), 8,
+                                40 + 9 * COL, 420), 3, 40 + 9 * COL, 540), key_w, "number")
+    KEY_W = (key_w, "result")
+    columns = []
+    for slot in range(3):
+        cx = 40 + (10 + slot) * COL
+        spread = calc("math.mul", calc("math.add", KEY_W, 4, cx, 300), slot, cx, 420)
+        columns.append(calc("math.add", LEFT, calc("math.add", (label_w, "result"), spread, cx, 540), cx, 660))
+    heads_y = calc("math.add", Y, 30, 40 + 8 * COL, 780)
+    last, after = None, None
+    for slot, words in enumerate(["Key", "Alternative", "Gamepad"]):
+        head = node("screen.text", 40 + (8 + slot) * COL, 60, text=words, anchor=4, size=0.9)
+        if slot == 0:
+            flow(do_reset, head, "false")
+            flow(to_standard, head)
+        else:
+            flow(last, head)
+        data(*columns[slot], head, "x")
+        data(*heads_y, head, "y")
+        data(*KEY_W, head, "width")
+        paint(head, "color", "Dim", 40 + (8 + slot) * COL, 900)
+        last = head
+
+    # The rows: as many as the section has, at most KEY_ROWS; 30 apart from 56 below Y
+    shown = calc("math.min", (keys, "rows"), KEY_ROWS, 40 + 11 * COL, 1020)
+    repeat = flow(last, node("flow.repeat", 40 + 11 * COL, 60))
+    data(*shown, repeat, "count")
+    INDEX = (repeat, "index")
+    row_y = calc("math.add", calc("math.mul", calc("math.sub", INDEX, 1, 40 + 12 * COL, 900), 30, 40 + 13 * COL, 900),
+                 calc("math.add", Y, 56, 40 + 14 * COL, 900), 40 + 15 * COL, 900)
+    row = node("screen.key_row", 40 + 12 * COL, 1020)
+    data(*INDEX, row, "place")
+    label = flow(repeat, node("screen.text", 40 + 12 * COL, 60, text="{key_name}", anchor=4, font=1), "loop")
+    data(*INDEX, label, "number")
+    data(*LEFT, label, "x")
+    data(*row_y, label, "y")
+    data(*calc("math.sub", (label_w, "result"), 8, 40 + 12 * COL, 300), label, "width")
+    paint(label, "color", "Text", 40 + 12 * COL, 420)
+    last, after = label, "out"
+    for slot in range(3):
+        bx = 40 + (13 + 3 * slot) * COL
+        button = flow(last, node("screen.button", bx, 60, text=f"{{key_{slot + 1}}}", height=26, anchor=4,
+                                                size=0.8), after)
+        data(*INDEX, button, "number")
+        data(*columns[slot], button, "x")
+        data(*row_y, button, "y")
+        data(*KEY_W, button, "width")
+        paint(button, "color", "Color", bx, 300)
+        both = flow(button, node("flow.sequence", bx + COL, 60))
+        click = flow(both, node("flow.branch", bx + COL, 200), "then1")
+        data(button, "pressed", click, "condition")
+        change = flow(click, node("screen.key_change", bx + COL, 340, slot=slot + 1), "true")
+        data(*INDEX, change, "place")
+        clash = flow(both, node("flow.branch", bx + 2 * COL, 200), "then2")
+        data(row, f"clash{slot + 1}", clash, "condition")
+        red = flow(clash, node("screen.box", bx + 2 * COL, 340, height=2, anchor=4, color="#E0705E", opacity=1), "true")
+        data(*calc("math.add", columns[slot], 4, bx + 2 * COL, 480), red, "x")
+        data(*calc("math.add", row_y, 12, bx + 2 * COL, 600), red, "y")
+        data(*calc("math.sub", KEY_W, 8, bx + 2 * COL, 720), red, "width")
+        last, after = both, "then3"
+    frame("A row of keys: its command, then key, alternative and gamepad - a click waits for a key, a red line marks "
+          "one that triggers another command too", 40 + 12 * COL - 20, 20, 10 * COL, 6 * ROW, 4)
+
+    # Below the rows the hint: what to press while a place waits, the red line, or how it works
+    hint_y = calc("math.add", calc("math.mul", shown, 30, 40 + 11 * COL, 1260), calc("math.add", Y, 60, 40 + 12 * COL, 1260),
+                  40 + 13 * COL, 1260)
+    waits = node("compare.greater", 40 + 12 * COL, 1380, b=0)
+    data(keys, "waiting", waits, "a")
+    pad = node("compare.equal", 40 + 13 * COL, 1380, b=3)
+    data(keys, "waiting", pad, "a")
+    waiting = flow(repeat, node("flow.branch", 40 + 12 * COL, 1500), "done")
+    data(waits, "result", waiting, "condition")
+    by_pad = flow(waiting, node("flow.branch", 40 + 13 * COL, 1500), "true")
+    data(pad, "result", by_pad, "condition")
+    red_line = flow(waiting, node("flow.branch", 40 + 13 * COL, 1740), "false")
+    data(keys, "clash", red_line, "condition")
+    for out_of, out, words, which, at_y in [
+            (by_pad, "true", "Press a button of the gamepad · Backspace: none · Esc: leave it", "Accent", 1500),
+            (by_pad, "false", "Press a key or a mouse button · Backspace: none · Esc: leave it", "Accent", 1620),
+            (red_line, "true", "Red line: this key triggers another command too.", None, 1740),
+            (red_line, "false", "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.", "Dim", 1860)]:
+        hint = flow(out_of, node("screen.text", 40 + 14 * COL, at_y, text=words, anchor=4, size=0.85, font=1, wrap=1,
+                                 **({} if which else {"color": "#E0705E"})), out)
+        data(*LEFT, hint, "x")
+        data(*hint_y, hint, "y")
+        data(*W, hint, "width")
+        if which:
+            paint(hint, "color", which, 40 + 15 * COL, at_y)
+    frame("Below the rows: the hint", 40 + 12 * COL - 20, 1460, 5 * COL, 4 * ROW, 2)
+    write("standard", "Keys", PART + "# The page of the key bindings: the section, the keys of its commands (a click on "
+          "one waits for the next key), \"Standard keys\"\n# and a hint. X, Y: where its first row stands (anchor 4, 5 or "
+          "6 as the menu), Width: how wide; it needs 330 units of height\nrune 2 screen\n")
+
+
 def marks_rune():
     """Marks: what a match shows in a world in 3D - health bars above the enemies near the camera and above damaged
     structures, and below the middle whether the own figure can rest in a structure to rest in - as the game drew it
@@ -1644,6 +1848,7 @@ def standard_parts():
     aim_rune()
     build_rune()
     craft_rune()
+    keys_rune()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -2070,6 +2275,16 @@ def main():
               "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · "
               "{key build}: done": "{key attack}: bauen · {key build-turn}: drehen · {key build-next}: nächstes · "
               "{key build-remove}: abreißen · {key build}: fertig",
+              # (the key bindings)
+              "Standard keys": "Standardtasten", "Key": "Taste", "Alternative": "Alternative", "Gamepad": "Gamepad",
+              "Press a button of the gamepad · Backspace: none · Esc: leave it":
+                  "Knopf des Gamepads drücken · Rücktaste: keiner · Esc: so lassen",
+              "Press a key or a mouse button · Backspace: none · Esc: leave it":
+                  "Taste oder Maustaste drücken · Rücktaste: keine · Esc: so lassen",
+              "Red line: this key triggers another command too.":
+                  "Rote Linie: Diese Taste löst auch einen anderen Befehl aus.",
+              "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat.":
+                  "Klick auf eine Taste wählt eine andere. Fest: Esc / Start = Menü, Enter = Chat.",
               # (the death screen)
               "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
               "Revival ...": "Wiederbelebung ...",

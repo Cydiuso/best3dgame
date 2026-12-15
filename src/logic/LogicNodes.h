@@ -316,6 +316,12 @@ enum class LogicFn : uint16_t {
     ScreenImageFrame,
     // A ground of pixels of the map (world/PixelGround.h): a circle dug away -> how many pixels went
     CarveGround,              // place (vector), radius
+    // The key bindings drawn by a rune (game/Bindings.h)
+    ScreenKeys,               // -> sections, section, rows, waiting, clash, standard
+    ScreenKeyRow,             // place -> exists, clash of key / alternative / gamepad
+    ScreenKeyChange,          // place, slot: wait for the key of this place
+    ScreenKeySection,         // step: show another section
+    ScreenKeysStandard,       // all keys back to the standard
     Count,
 };
 

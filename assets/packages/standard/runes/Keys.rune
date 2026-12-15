@@ -1,0 +1,448 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, a building block of the built-in package "Standard": another screen rune runs
+# it with the node "Run a rune" - its variables marked "in" are the pins there.
+# The page of the key bindings: the section, the keys of its commands (a click on one waits for the next key), "Standard keys"
+# and a hint. X, Y: where its first row stands (anchor 4, 5 or 6 as the menu), Width: how wide; it needs 330 units of height
+rune 2 screen
+variable "X" number 0 in
+variable "Y" number 0 in
+variable "Width" number 420 in
+variable "Anchor" number 5 in
+variable "Color" text "#2A2118" in
+variable "Text" text "#F2E6D0" in
+variable "Dim" text "#B5AA96" in
+variable "Accent" text "#E8BE6A" in
+comment 1 3260 20 2700 720 4 "A row of keys: its command, then key, alternative and gamepad - a click waits for a key, a red line marks one that triggers another command too"
+comment 2 3260 1460 1350 480 2 "Below the rows: the hint"
+node 1 event.run 40 60
+node 2 screen.keys 40 300
+node 3 screen.size 40 540
+node 4 variable.get 40 780 "X"
+node 5 variable.get 40 900 "Width"
+node 6 variable.get 40 1020 "Anchor"
+node 7 variable.get 40 1140 "Y"
+node 8 math.mul 310 540
+value 8 "b" 0.5
+data 3 "width" 8 "a"
+node 9 math.add 580 540
+data 8 "result" 9 "a"
+data 4 "value" 9 "b"
+node 10 math.mul 310 660
+value 10 "b" 0.5
+data 5 "value" 10 "a"
+node 11 math.sub 850 540
+data 9 "result" 11 "a"
+data 10 "result" 11 "b"
+node 12 math.sub 580 780
+data 3 "width" 12 "a"
+data 4 "value" 12 "b"
+node 13 math.sub 850 780
+data 12 "result" 13 "a"
+data 5 "value" 13 "b"
+node 14 compare.equal 580 1020
+value 14 "b" 4
+data 6 "value" 14 "a"
+node 15 compare.equal 850 1020
+value 15 "b" 6
+data 6 "value" 15 "a"
+node 16 math.select 1120 660
+data 15 "result" 16 "condition"
+data 13 "result" 16 "if_true"
+data 11 "result" 16 "otherwise"
+node 17 math.select 1390 780
+data 14 "result" 17 "condition"
+data 4 "value" 17 "if_true"
+data 16 "result" 17 "otherwise"
+node 18 screen.button 310 60
+value 18 "text" "<"
+value 18 "width" 30
+value 18 "height" 28
+value 18 "anchor" 4
+flow 1 "out" 18
+data 17 "result" 18 "x"
+data 7 "value" 18 "y"
+node 19 variable.get 310 300 "Color"
+data 19 "value" 18 "color"
+node 20 flow.branch 580 60
+flow 18 "out" 20
+data 18 "pressed" 20 "condition"
+node 21 screen.key_section 580 200
+value 21 "step" -1
+flow 20 "true" 21
+node 22 screen.text 850 60
+value 22 "text" "{key_section}"
+value 22 "anchor" 4
+flow 20 "false" 22
+flow 21 "out" 22
+node 23 math.add 850 300
+value 23 "b" 38
+data 17 "result" 23 "a"
+data 23 "result" 22 "x"
+data 7 "value" 22 "y"
+node 24 math.sub 850 420
+value 24 "b" 224
+data 5 "value" 24 "a"
+data 24 "result" 22 "width"
+node 25 variable.get 850 540 "Text"
+data 25 "value" 22 "color"
+node 26 screen.button 1120 60
+value 26 "text" ">"
+value 26 "width" 30
+value 26 "height" 28
+value 26 "anchor" 4
+flow 22 "out" 26
+node 27 math.sub 1120 300
+value 27 "b" 178
+data 5 "value" 27 "a"
+node 28 math.add 1120 420
+data 17 "result" 28 "a"
+data 27 "result" 28 "b"
+data 28 "result" 26 "x"
+data 7 "value" 26 "y"
+node 29 variable.get 1120 540 "Color"
+data 29 "value" 26 "color"
+node 30 flow.branch 1390 60
+flow 26 "out" 30
+data 26 "pressed" 30 "condition"
+node 31 screen.key_section 1390 200
+value 31 "step" 1
+flow 30 "true" 31
+node 32 screen.button 1660 60
+value 32 "text" "Standard keys"
+value 32 "width" 140
+value 32 "height" 28
+value 32 "anchor" 4
+flow 30 "false" 32
+flow 31 "out" 32
+node 33 math.sub 1660 300
+value 33 "b" 140
+data 5 "value" 33 "a"
+node 34 math.add 1660 420
+data 17 "result" 34 "a"
+data 33 "result" 34 "b"
+data 34 "result" 32 "x"
+data 7 "value" 32 "y"
+node 35 variable.get 1660 540 "Color"
+data 35 "value" 32 "color"
+node 36 flow.branch 1930 60
+flow 32 "out" 36
+data 32 "pressed" 36 "condition"
+node 37 screen.keys_standard 1930 200
+flow 36 "true" 37
+node 38 math.floor 2200 660
+node 39 math.mul 2200 540
+value 39 "b" 0.37
+data 5 "value" 39 "a"
+data 39 "result" 38 "number"
+node 40 math.floor 2470 660
+node 41 math.sub 2470 300
+data 5 "value" 41 "a"
+data 38 "result" 41 "b"
+node 42 math.sub 2470 420
+value 42 "b" 8
+data 41 "result" 42 "a"
+node 43 math.div 2470 540
+value 43 "b" 3
+data 42 "result" 43 "a"
+data 43 "result" 40 "number"
+node 44 math.add 2740 300
+value 44 "b" 4
+data 40 "result" 44 "a"
+node 45 math.mul 2740 420
+value 45 "b" 0
+data 44 "result" 45 "a"
+node 46 math.add 2740 540
+data 38 "result" 46 "a"
+data 45 "result" 46 "b"
+node 47 math.add 2740 660
+data 17 "result" 47 "a"
+data 46 "result" 47 "b"
+node 48 math.add 3010 300
+value 48 "b" 4
+data 40 "result" 48 "a"
+node 49 math.mul 3010 420
+value 49 "b" 1
+data 48 "result" 49 "a"
+node 50 math.add 3010 540
+data 38 "result" 50 "a"
+data 49 "result" 50 "b"
+node 51 math.add 3010 660
+data 17 "result" 51 "a"
+data 50 "result" 51 "b"
+node 52 math.add 3280 300
+value 52 "b" 4
+data 40 "result" 52 "a"
+node 53 math.mul 3280 420
+value 53 "b" 2
+data 52 "result" 53 "a"
+node 54 math.add 3280 540
+data 38 "result" 54 "a"
+data 53 "result" 54 "b"
+node 55 math.add 3280 660
+data 17 "result" 55 "a"
+data 54 "result" 55 "b"
+node 56 math.add 2200 780
+value 56 "b" 30
+data 7 "value" 56 "a"
+node 57 screen.text 2200 60
+value 57 "text" "Key"
+value 57 "anchor" 4
+value 57 "size" 0.9
+flow 36 "false" 57
+flow 37 "out" 57
+data 47 "result" 57 "x"
+data 56 "result" 57 "y"
+data 40 "result" 57 "width"
+node 58 variable.get 2200 900 "Dim"
+data 58 "value" 57 "color"
+node 59 screen.text 2470 60
+value 59 "text" "Alternative"
+value 59 "anchor" 4
+value 59 "size" 0.9
+flow 57 "out" 59
+data 51 "result" 59 "x"
+data 56 "result" 59 "y"
+data 40 "result" 59 "width"
+node 60 variable.get 2470 900 "Dim"
+data 60 "value" 59 "color"
+node 61 screen.text 2740 60
+value 61 "text" "Gamepad"
+value 61 "anchor" 4
+value 61 "size" 0.9
+flow 59 "out" 61
+data 55 "result" 61 "x"
+data 56 "result" 61 "y"
+data 40 "result" 61 "width"
+node 62 variable.get 2740 900 "Dim"
+data 62 "value" 61 "color"
+node 63 math.min 3010 1020
+value 63 "b" 8
+data 2 "rows" 63 "a"
+node 64 flow.repeat 3010 60
+flow 61 "out" 64
+data 63 "result" 64 "count"
+node 65 math.sub 3280 900
+value 65 "b" 1
+data 64 "index" 65 "a"
+node 66 math.mul 3550 900
+value 66 "b" 30
+data 65 "result" 66 "a"
+node 67 math.add 3820 900
+value 67 "b" 56
+data 7 "value" 67 "a"
+node 68 math.add 4090 900
+data 66 "result" 68 "a"
+data 67 "result" 68 "b"
+node 69 screen.key_row 3280 1020
+data 64 "index" 69 "place"
+node 70 screen.text 3280 60
+value 70 "text" "{key_name}"
+value 70 "anchor" 4
+value 70 "font" 1
+flow 64 "loop" 70
+data 64 "index" 70 "number"
+data 17 "result" 70 "x"
+data 68 "result" 70 "y"
+node 71 math.sub 3280 300
+value 71 "b" 8
+data 38 "result" 71 "a"
+data 71 "result" 70 "width"
+node 72 variable.get 3280 420 "Text"
+data 72 "value" 70 "color"
+node 73 screen.button 3550 60
+value 73 "text" "{key_1}"
+value 73 "height" 26
+value 73 "anchor" 4
+value 73 "size" 0.8
+flow 70 "out" 73
+data 64 "index" 73 "number"
+data 47 "result" 73 "x"
+data 68 "result" 73 "y"
+data 40 "result" 73 "width"
+node 74 variable.get 3550 300 "Color"
+data 74 "value" 73 "color"
+node 75 flow.sequence 3820 60
+flow 73 "out" 75
+node 76 flow.branch 3820 200
+flow 75 "then1" 76
+data 73 "pressed" 76 "condition"
+node 77 screen.key_change 3820 340
+value 77 "slot" 1
+flow 76 "true" 77
+data 64 "index" 77 "place"
+node 78 flow.branch 4090 200
+flow 75 "then2" 78
+data 69 "clash1" 78 "condition"
+node 79 screen.box 4090 340
+value 79 "height" 2
+value 79 "anchor" 4
+value 79 "color" "#E0705E"
+value 79 "opacity" 1
+flow 78 "true" 79
+node 80 math.add 4090 480
+value 80 "b" 4
+data 47 "result" 80 "a"
+data 80 "result" 79 "x"
+node 81 math.add 4090 600
+value 81 "b" 12
+data 68 "result" 81 "a"
+data 81 "result" 79 "y"
+node 82 math.sub 4090 720
+value 82 "b" 8
+data 40 "result" 82 "a"
+data 82 "result" 79 "width"
+node 83 screen.button 4360 60
+value 83 "text" "{key_2}"
+value 83 "height" 26
+value 83 "anchor" 4
+value 83 "size" 0.8
+flow 75 "then3" 83
+data 64 "index" 83 "number"
+data 51 "result" 83 "x"
+data 68 "result" 83 "y"
+data 40 "result" 83 "width"
+node 84 variable.get 4360 300 "Color"
+data 84 "value" 83 "color"
+node 85 flow.sequence 4630 60
+flow 83 "out" 85
+node 86 flow.branch 4630 200
+flow 85 "then1" 86
+data 83 "pressed" 86 "condition"
+node 87 screen.key_change 4630 340
+value 87 "slot" 2
+flow 86 "true" 87
+data 64 "index" 87 "place"
+node 88 flow.branch 4900 200
+flow 85 "then2" 88
+data 69 "clash2" 88 "condition"
+node 89 screen.box 4900 340
+value 89 "height" 2
+value 89 "anchor" 4
+value 89 "color" "#E0705E"
+value 89 "opacity" 1
+flow 88 "true" 89
+node 90 math.add 4900 480
+value 90 "b" 4
+data 51 "result" 90 "a"
+data 90 "result" 89 "x"
+node 91 math.add 4900 600
+value 91 "b" 12
+data 68 "result" 91 "a"
+data 91 "result" 89 "y"
+node 92 math.sub 4900 720
+value 92 "b" 8
+data 40 "result" 92 "a"
+data 92 "result" 89 "width"
+node 93 screen.button 5170 60
+value 93 "text" "{key_3}"
+value 93 "height" 26
+value 93 "anchor" 4
+value 93 "size" 0.8
+flow 85 "then3" 93
+data 64 "index" 93 "number"
+data 55 "result" 93 "x"
+data 68 "result" 93 "y"
+data 40 "result" 93 "width"
+node 94 variable.get 5170 300 "Color"
+data 94 "value" 93 "color"
+node 95 flow.sequence 5440 60
+flow 93 "out" 95
+node 96 flow.branch 5440 200
+flow 95 "then1" 96
+data 93 "pressed" 96 "condition"
+node 97 screen.key_change 5440 340
+value 97 "slot" 3
+flow 96 "true" 97
+data 64 "index" 97 "place"
+node 98 flow.branch 5710 200
+flow 95 "then2" 98
+data 69 "clash3" 98 "condition"
+node 99 screen.box 5710 340
+value 99 "height" 2
+value 99 "anchor" 4
+value 99 "color" "#E0705E"
+value 99 "opacity" 1
+flow 98 "true" 99
+node 100 math.add 5710 480
+value 100 "b" 4
+data 55 "result" 100 "a"
+data 100 "result" 99 "x"
+node 101 math.add 5710 600
+value 101 "b" 12
+data 68 "result" 101 "a"
+data 101 "result" 99 "y"
+node 102 math.sub 5710 720
+value 102 "b" 8
+data 40 "result" 102 "a"
+data 102 "result" 99 "width"
+node 103 math.mul 3010 1260
+value 103 "b" 30
+data 63 "result" 103 "a"
+node 104 math.add 3280 1260
+value 104 "b" 60
+data 7 "value" 104 "a"
+node 105 math.add 3550 1260
+data 103 "result" 105 "a"
+data 104 "result" 105 "b"
+node 106 compare.greater 3280 1380
+value 106 "b" 0
+data 2 "waiting" 106 "a"
+node 107 compare.equal 3550 1380
+value 107 "b" 3
+data 2 "waiting" 107 "a"
+node 108 flow.branch 3280 1500
+flow 64 "done" 108
+data 106 "result" 108 "condition"
+node 109 flow.branch 3550 1500
+flow 108 "true" 109
+data 107 "result" 109 "condition"
+node 110 flow.branch 3550 1740
+flow 108 "false" 110
+data 2 "clash" 110 "condition"
+node 111 screen.text 3820 1500
+value 111 "text" "Press a button of the gamepad · Backspace: none · Esc: leave it"
+value 111 "anchor" 4
+value 111 "size" 0.85
+value 111 "font" 1
+value 111 "wrap" 1
+flow 109 "true" 111
+data 17 "result" 111 "x"
+data 105 "result" 111 "y"
+data 5 "value" 111 "width"
+node 112 variable.get 4090 1500 "Accent"
+data 112 "value" 111 "color"
+node 113 screen.text 3820 1620
+value 113 "text" "Press a key or a mouse button · Backspace: none · Esc: leave it"
+value 113 "anchor" 4
+value 113 "size" 0.85
+value 113 "font" 1
+value 113 "wrap" 1
+flow 109 "false" 113
+data 17 "result" 113 "x"
+data 105 "result" 113 "y"
+data 5 "value" 113 "width"
+node 114 variable.get 4090 1620 "Accent"
+data 114 "value" 113 "color"
+node 115 screen.text 3820 1740
+value 115 "text" "Red line: this key triggers another command too."
+value 115 "anchor" 4
+value 115 "size" 0.85
+value 115 "font" 1
+value 115 "wrap" 1
+value 115 "color" "#E0705E"
+flow 110 "true" 115
+data 17 "result" 115 "x"
+data 105 "result" 115 "y"
+data 5 "value" 115 "width"
+node 116 screen.text 3820 1860
+value 116 "text" "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat."
+value 116 "anchor" 4
+value 116 "size" 0.85
+value 116 "font" 1
+value 116 "wrap" 1
+flow 110 "false" 116
+data 17 "result" 116 "x"
+data 105 "result" 116 "y"
+data 5 "value" 116 "width"
+node 117 variable.get 4090 1860 "Dim"
+data 117 "value" 116 "color"
