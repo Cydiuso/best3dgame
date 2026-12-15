@@ -403,6 +403,23 @@ private:
                     for (int e = 0; e < std::min(var->size, list->size); ++e)
                         emit(LogicOp::Move, (uint16_t)(var->reg + e), {(uint32_t)(list->reg + e)});
             }
+            // The lists it gives back: into the caller's lists named at the pins (at its end and at every exit)
+            auto outputList = [&](size_t i) -> std::pair<const LogicProgram::Variable*, const LogicProgram::Variable*> {
+                const LogicProgram::Variable* var = pinVariable(info.in[i]);
+                if (!var || var->size < 2 || g_.variable(var->name)->pin != LogicVariable::Pin::Output) return {};
+                const LogicProgram::Variable* list = i < info.node->values.size() ? p_.variable(info.node->values[i].text) : nullptr;
+                return list && list->size > 1 ? std::pair{var, list} : std::pair<const LogicProgram::Variable*, const LogicProgram::Variable*>{};
+            };
+            bool givesLists = false;
+            for (size_t i = 0; i < info.in.size(); ++i) givesLists = givesLists || outputList(i).first;
+            auto copyBack = [&]() {
+                for (size_t i = 0; i < info.out.size(); ++i)
+                    if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
+                for (size_t i = 0; i < info.in.size(); ++i)
+                    if (const auto [var, list] = outputList(i); var)
+                        for (int e = 0; e < std::min(var->size, list->size); ++e)
+                            emit(LogicOp::Move, (uint16_t)(list->reg + e), {(uint32_t)(var->reg + e)});
+            };
             // Its exits lead to what is connected here while it runs. What they led to before is kept and put back:
             // the flow at an exit may run the same rune again (a button whose click draws another button)
             const std::vector<std::string> exits = runeExits(g_, path);
@@ -413,14 +430,13 @@ private:
                 emit(LogicOp::Move, kept.back(), {reg});
                 const int target = e + 1 < next.size() ? next[e + 1] : -1;
                 if (target < 0) emit(LogicOp::Move, reg, {constant(0)});
-                else if (info.out.empty()) emitTo(LogicOp::Address, {}, target, reg);
-                else { // the exit gives its flow the outputs as they are then (the row that was clicked): a few
-                       // instructions out of the way copy them into the pins, then jump on to what is connected
+                else if (info.out.empty() && !givesLists) emitTo(LogicOp::Address, {}, target, reg);
+                else { // the exit gives its flow the outputs and lists as they are then (the row that was clicked): a
+                       // few instructions out of the way copy them into the pins, then jump on to what is connected
                     emit(LogicOp::Jump, 0, {0});
                     const size_t over = p_.code.size() - 1; // (operand of that jump: filled in below)
                     const uint32_t copy = (uint32_t)p_.code.size();
-                    for (size_t i = 0; i < info.out.size(); ++i)
-                        if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
+                    copyBack();
                     emitTo(LogicOp::Jump, {}, target);
                     p_.code[over] = (uint32_t)p_.code.size();
                     emit(LogicOp::Address, reg, {copy});
@@ -433,16 +449,7 @@ private:
                 p_.originAlso[p_.code.size() - 2] = other.node->id; // (the call: header and its target)
             }
             for (size_t e = 0; e < exits.size(); ++e) emit(LogicOp::Move, exitRegister(path, exits[e]), {kept[e]});
-            for (size_t i = 0; i < info.out.size(); ++i)
-                if (const LogicProgram::Variable* var = pinVariable(info.out[i])) movePin(info.outReg[i], var->reg, info.out[i].type);
-            for (size_t i = 0; i < info.in.size(); ++i) // (the lists it gives back)
-                if (const LogicProgram::Variable* var = pinVariable(info.in[i]);
-                    var && var->size > 1 && g_.variable(var->name)->pin == LogicVariable::Pin::Output)
-                    if (const LogicProgram::Variable* list =
-                            i < info.node->values.size() ? p_.variable(info.node->values[i].text) : nullptr;
-                        list && list->size > 1)
-                        for (int e = 0; e < std::min(var->size, list->size); ++e)
-                            emit(LogicOp::Move, (uint16_t)(list->reg + e), {(uint32_t)(var->reg + e)});
+            copyBack();
             proceed(next[0]);
             break;
         }

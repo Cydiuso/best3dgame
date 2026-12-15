@@ -162,7 +162,7 @@ Left:
    places and vectors. Done (2026-12-15): enemies too (\"variable NAME enemy 0\"); an input of these kinds that a
    caller leaves open is empty in the rune (nobody, no enemy, 0) instead of an error; a list marked as a pin is a text
    input of "Run a rune" that names a list of the caller - copied in before it runs (in) or back afterwards (out), as
-   many entries as both have. Open: a list that is an output is not copied back at an exit, only at the end.
+   many entries as both have; an output list is copied back at its end and at every exit (done 2026-12-15).
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
    leaves out now (see 2), and a project without items has no bag. Done (2026-12-14): the choice of a figure - its
    figures are templates "Figure" of the project, a screen rune draws it (nodes "Figure choice", "Figure to choose",
