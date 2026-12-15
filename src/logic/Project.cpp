@@ -1349,6 +1349,7 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
     const fs::path runesDir = packagesDir() / pathOf(name) / "runes";
     std::error_code ec;
     int written = 0;
+    std::vector<std::string> texts; // the texts of the runes written (which translations go with them)
     for (const Rune& mine : runes) {
         if (!mine.path.starts_with(prefix)) continue;
         Rune rune = mine;
@@ -1366,9 +1367,28 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, runeFileText(rune), error)) return -1;
         ++written;
+        for (const LogicNode& node : rune.graph.nodes)
+            for (const PinValue& value : node.values)
+                if (!value.text.empty()) texts.push_back(value.text);
     }
     if (written == 0) error = "no runes in this folder";
-    return written == 0 ? -1 : written;
+    if (written == 0) return -1;
+    // The project's own words for the texts of these runes go with them (the package's lang/CODE.txt)
+    for (const Language& language : languages) {
+        std::string text = "# best3dgame language file of a package: the texts its screen runes draw\n"
+                           "# (lines \"English\" = \"Translation\", as assets/lang)\n";
+        bool any = false;
+        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
+            if (std::ranges::find(texts, language.texts[i].first) != texts.end()) {
+                text += std::format("{} = {}\n", quoteText(language.texts[i].first), quoteText(language.texts[i].second));
+                any = true;
+            }
+        if (!any) continue;
+        const fs::path dir = packagesDir() / pathOf(name) / "lang";
+        fs::create_directories(dir, ec);
+        if (!writeAtomic(dir / pathOf(language.code + ".txt"), text, error)) return -1;
+    }
+    return written;
 }
 
 // The graph a rune runs with: its own and those of the runes it uses or runs ("Run a rune"), and theirs
