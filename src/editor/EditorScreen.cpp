@@ -117,8 +117,14 @@ struct PreviewSettings final : ScreenSettings {
 // Moves the picked node: dx to the right, dy down, in units of the interface. Its x and y count from its anchor, so
 // to the right is less for an anchor at the right edge. false = it has no place of its own or it is computed
 bool Editor::screenMove(double dx, double dy) {
-    Rune* rune = project_.findRune(screenPickRune_);
-    LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
+    bool moved = screenMoveNode(screenPickRune_, screenPickNode_, dx, dy);
+    for (const auto& [path, id] : screenAlso_) moved = screenMoveNode(path, id, dx, dy) || moved;
+    return moved;
+}
+
+bool Editor::screenMoveNode(const std::string& runePath, uint32_t id, double dx, double dy) {
+    Rune* rune = project_.findRune(runePath);
+    LogicNode* node = rune ? rune->graph.find(id) : nullptr;
     if (!node) return false;
     const std::vector<PinDef> pins = rune->graph.inputs(*node);
     const int x = pinOf(pins, "x"), y = pinOf(pins, "y"), a = pinOf(pins, "anchor");
@@ -220,6 +226,21 @@ uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
 // computed its values and the flows at the exits of a building block (what its button did) go with it.
 // false = nothing picked, or a node that decides where the flow goes (a branch, a loop: change that in the rune)
 bool Editor::screenDelete() {
+    // The others picked with Shift first, each as the picked one, then the one the panel shows
+    const std::string keepRune = screenPickRune_;
+    const uint32_t keepNode = screenPickNode_;
+    std::vector<std::pair<std::string, uint32_t>> others = std::move(screenAlso_);
+    screenAlso_.clear();
+    bool any = false;
+    for (const auto& [path, id] : others) {
+        screenPickRune_ = path, screenPickNode_ = id;
+        any = screenDeleteOne() || any;
+    }
+    screenPickRune_ = keepRune, screenPickNode_ = keepNode;
+    return screenDeleteOne() || any;
+}
+
+bool Editor::screenDeleteOne() {
     Rune* rune = project_.findRune(screenPickRune_);
     const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
     const NodeDef* def = node ? findNodeDef(node->type) : nullptr;
@@ -468,44 +489,124 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             under = sourceOf(*thing);
             underMenu = (size_t)(things.rend() - thing - 1) >= screenThings;
         }
-    if (pickNow) {
-        screenPickRune_ = under.rune;
-        screenPickNode_ = under.node;
-        screenPickMenu_ = underMenu;
-        const Rune* rune = project_.findRune(screenPickRune_);
-        const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
-        if (node) logInfo("Editor: picked on the screen: node {} of the rune \"{}\" ({})", node->id, screenPickRune_, node->type);
-        if (node && !byScript) { // dragging begins: where the mouse and the node are now
+    // What is picked: the node the panel shows and those added with Shift
+    auto isPicked = [&](const Picked& p) {
+        if (p.node == 0) return false;
+        if (p.node == screenPickNode_ && p.rune == screenPickRune_) return true;
+        return std::ranges::any_of(screenAlso_, [&](const auto& also) { return also.first == p.rune && also.second == p.node; });
+    };
+    auto unitNow = [&] { return screenPickMenu_ ? scale : scale * kHudScale; }; // pixels of a unit of the picked thing
+    // A drag begins: x and y of every picked node that has them as fixed values, the frame of what they drew and the
+    // lines to snap to (edges and middles of every other thing and of the picture)
+    auto beginGrab = [&](float mouseX, float mouseY) {
+        screenGrab_.clear();
+        auto grab = [&](const std::string& path, uint32_t id) {
+            Rune* rune = project_.findRune(path);
+            const LogicNode* node = rune ? rune->graph.find(id) : nullptr;
+            if (!node) return;
             const std::vector<PinDef> pins = rune->graph.inputs(*node);
             const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y");
-            screenDragging_ = nx >= 0 && ny >= 0 && (size_t)std::max(nx, ny) < node->values.size();
-            screenDragMoved_ = false;
-            if (screenDragging_) {
-                screenDragMouseX_ = in.mouseX(), screenDragMouseY_ = in.mouseY();
-                screenDragX_ = node->values[(size_t)nx].number, screenDragY_ = node->values[(size_t)ny].number;
+            if (nx < 0 || ny < 0 || (size_t)std::max(nx, ny) >= node->values.size()) return;
+            if (rune->graph.inputLink(id, (uint8_t)nx) || rune->graph.inputLink(id, (uint8_t)ny)) return;
+            screenGrab_.push_back({path, id, node->values[(size_t)nx].number, node->values[(size_t)ny].number});
+        };
+        grab(screenPickRune_, screenPickNode_);
+        for (const auto& [path, id] : screenAlso_) grab(path, id);
+        float* box = screenGrabBox_;
+        box[0] = box[1] = 1e9f, box[2] = box[3] = -1e9f;
+        screenSnapX_ = {0, pw / 2, pw}, screenSnapY_ = {0, ph / 2, ph};
+        for (const ScreenGraph::Thing& thing : things) {
+            if (thing.w * thing.h > 0.85f * pw * ph) continue; // (a ground of the whole picture)
+            if (isPicked(sourceOf(thing))) {
+                box[0] = std::min(box[0], thing.x), box[1] = std::min(box[1], thing.y);
+                box[2] = std::max(box[2], thing.x + thing.w), box[3] = std::max(box[3], thing.y + thing.h);
+            } else {
+                screenSnapX_.insert(screenSnapX_.end(), {thing.x, thing.x + thing.w / 2, thing.x + thing.w});
+                screenSnapY_.insert(screenSnapY_.end(), {thing.y, thing.y + thing.h / 2, thing.y + thing.h});
             }
         }
-    }
-    const float unit = screenPickMenu_ ? scale : scale * kHudScale; // pixels of a unit of the picked thing
-    Rune* pickedRune = project_.findRune(screenPickRune_);
-    LogicNode* picked = pickedRune ? pickedRune->graph.find(screenPickNode_) : nullptr;
-    if (!picked) screenPickNode_ = 0, screenDragging_ = false;
-    if (screenDragging_ && picked) {
-        if (in.isMouseDown()) { // to where the mouse is: the place at the start plus the way of the mouse, in units
-            const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
+        screenDragMouseX_ = mouseX, screenDragMouseY_ = mouseY;
+        screenDragging_ = !screenGrab_.empty();
+        screenDragMoved_ = false;
+    };
+    // The grabbed nodes moved by the way of the mouse (pixels): an edge or the middle of their frame snaps to the
+    // nearest line within 6 pixels (unless snap is off: Ctrl), then the way counts in whole units
+    auto dragBy = [&](float mx, float my, bool snap) {
+        screenGuideX_ = screenGuideY_ = -1;
+        const float* box = screenGrabBox_;
+        auto snapAxis = [&](float lo, float hi, const std::vector<float>& lines, float& way, float& guide) {
+            float best = 6 * S;
+            bool found = false;
+            for (const float edge : {lo, (lo + hi) / 2, hi})
+                for (const float line : lines)
+                    if (std::abs(line - (edge + way)) < std::abs(best) || (!found && std::abs(line - (edge + way)) <= best))
+                        best = line - (edge + way), guide = line, found = true;
+            if (found) way += best;
+        };
+        if (snap && box[2] > box[0]) {
+            snapAxis(box[0], box[2], screenSnapX_, mx, screenGuideX_);
+            snapAxis(box[1], box[3], screenSnapY_, my, screenGuideY_);
+        }
+        const float unit = unitNow();
+        const double dx = std::round(mx / unit), dy = std::round(my / unit);
+        for (const ScreenGrab& grabbed : screenGrab_) {
+            Rune* rune = project_.findRune(grabbed.rune);
+            LogicNode* node = rune ? rune->graph.find(grabbed.node) : nullptr;
+            if (!node) continue;
+            const std::vector<PinDef> pins = rune->graph.inputs(*node);
             const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
-            const int anchor = na >= 0 ? std::clamp((int)std::lround(picked->values[(size_t)na].number), 1, 9) : 7;
-            const double dx = std::round((in.mouseX() - screenDragMouseX_) / unit), dy = std::round((in.mouseY() - screenDragMouseY_) / unit);
-            const double toX = screenDragX_ + ((anchor - 1) % 3 == 2 ? -dx : dx), toY = screenDragY_ + ((anchor - 1) / 3 == 0 ? -dy : dy);
-            const bool free = !pickedRune->graph.inputLink(picked->id, (uint8_t)nx) && !pickedRune->graph.inputLink(picked->id, (uint8_t)ny);
-            if (free && (toX != picked->values[(size_t)nx].number || toY != picked->values[(size_t)ny].number)) {
-                picked->values[(size_t)nx].number = toX;
-                picked->values[(size_t)ny].number = toY;
+            const int anchor = na >= 0 ? std::clamp((int)std::lround(node->values[(size_t)na].number), 1, 9) : 7;
+            const double toX = grabbed.x + ((anchor - 1) % 3 == 2 ? -dx : dx), toY = grabbed.y + ((anchor - 1) / 3 == 0 ? -dy : dy);
+            if (toX != node->values[(size_t)nx].number || toY != node->values[(size_t)ny].number) {
+                node->values[(size_t)nx].number = toX;
+                node->values[(size_t)ny].number = toY;
                 screenDragMoved_ = true;
                 ++screenEdits_;
             }
+        }
+    };
+    const bool adding = pickNow && (screenScriptAdd_ || (!byScript && in.isKeyHeld(VK_SHIFT)));
+    screenScriptAdd_ = false;
+    if (adding && under.node != 0 && screenPickNode_ != 0) {
+        // Shift: one more picked thing, or one less; the panel keeps showing the first
+        auto also = std::ranges::find_if(screenAlso_, [&](const auto& a) { return a.first == under.rune && a.second == under.node; });
+        if (also != screenAlso_.end()) screenAlso_.erase(also);
+        else if (!(under.node == screenPickNode_ && under.rune == screenPickRune_)) screenAlso_.emplace_back(under.rune, under.node);
+        logInfo("Editor: picked on the screen: {} things (with Shift: node {} of the rune \"{}\")", 1 + screenAlso_.size(),
+                under.node, under.rune);
+    } else if (pickNow) {
+        // A click on one of several picked things keeps them all (to drag them together), any other click picks anew
+        const bool keep = !byScript && !screenAlso_.empty() && isPicked(under);
+        if (!keep) {
+            screenPickRune_ = under.rune;
+            screenPickNode_ = under.node;
+            screenPickMenu_ = underMenu;
+            screenAlso_.clear();
+        }
+        const Rune* rune = project_.findRune(screenPickRune_);
+        const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
+        if (node && !keep) logInfo("Editor: picked on the screen: node {} of the rune \"{}\" ({})", node->id, screenPickRune_, node->type);
+        if (node && !byScript) beginGrab(in.mouseX(), in.mouseY());
+    }
+    Rune* pickedRune = project_.findRune(screenPickRune_);
+    LogicNode* picked = pickedRune ? pickedRune->graph.find(screenPickNode_) : nullptr;
+    if (!picked) screenPickNode_ = 0, screenDragging_ = false, screenAlso_.clear();
+    if (screenScriptDrag_) { // (a test script: a whole drag by this share of the picture, with snapping)
+        if (picked) {
+            beginGrab(0, 0);
+            dragBy(screenScriptDrag_->first * pw, screenScriptDrag_->second * ph, true);
+            logInfo("Editor: dragged on the screen, guides at x {} and y {}", screenGuideX_, screenGuideY_);
+            if (screenDragMoved_) projectChanged();
+            screenDragging_ = false;
+        }
+        screenScriptDrag_.reset();
+    }
+    if (screenDragging_ && picked) {
+        if (in.isMouseDown()) { // to where the mouse is: the place at the start plus the way of the mouse
+            dragBy(in.mouseX() - screenDragMouseX_, in.mouseY() - screenDragMouseY_, !in.isKeyHeld(VK_CONTROL));
         } else {
             screenDragging_ = false;
+            screenGuideX_ = screenGuideY_ = -1;
             if (screenDragMoved_) projectChanged(); // one step of the history for the whole drag
         }
     }
@@ -521,14 +622,21 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     float l = 1e9f, t = 1e9f, r = -1e9f, b = -1e9f;
     for (const ScreenGraph::Thing& thing : things) {
         const Picked from = sourceOf(thing);
-        const bool isPicked = picked && from.node == screenPickNode_ && from.rune == screenPickRune_;
+        const bool isMain = picked && from.node == screenPickNode_ && from.rune == screenPickRune_;
+        const bool isOther = !isMain && picked && isPicked(from);
         const bool isUnder = !screenDragging_ && under.node != 0 && from.node == under.node && from.rune == under.rune;
-        if (isPicked && thing.w * thing.h <= 0.85f * pw * ph)
+        if (isMain && thing.w * thing.h <= 0.85f * pw * ph)
             l = std::min(l, thing.x), t = std::min(t, thing.y), r = std::max(r, thing.x + thing.w), b = std::max(b, thing.y + thing.h);
-        else if (isUnder && !isPicked)
+        else if (isOther)
+            overlay_->outline(px + thing.x - S, py + thing.y - S, thing.w + 2 * S, thing.h + 2 * S, std::max(1.0f, std::round(S)), th().accent);
+        else if (isUnder && !isMain)
             overlay_->outline(px + thing.x, py + thing.y, thing.w, thing.h, std::max(1.0f, std::round(S)), th().textDim);
     }
     if (r > l) overlay_->outline(px + l - 2 * S, py + t - 2 * S, r - l + 4 * S, b - t + 4 * S, std::max(2.0f, 2 * S), th().accent);
+    // The guides of a snap while dragging: a thin line through the picture where an edge or a middle sits
+    const float line = std::max(1.0f, std::round(S));
+    if (screenDragging_ && screenGuideX_ >= 0) overlay_->rect(px + screenGuideX_ - line / 2, py, line, ph, th().accent);
+    if (screenDragging_ && screenGuideY_ >= 0) overlay_->rect(px, py + screenGuideY_ - line / 2, pw, line, th().accent);
 
     // --- The panel of the picked thing: its node, x, y and anchor as numbers
     float y = top;
@@ -538,10 +646,11 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     y += 12 * S;
     if (!picked) {
         wrappedText(*overlay_, ix, y, iw,
-                    tr("Click a thing in the picture: the node that drew it is picked. Drag it or use the arrow keys to "
-                       "move it, Del removes it; its text, size and color are changed here. \"Add\" puts a new thing in "
-                       "the middle. Places count in units of the interface from an anchor - try the other windows and "
-                       "sizes above: it must fit them all."),
+                    tr("Click a thing in the picture: the node that drew it is picked, Shift + click picks more. Drag "
+                       "them or use the arrow keys to move them - while dragging, edges and middles snap to those of the "
+                       "other things (Ctrl: not) -, Del removes them; text, size and color are changed here. \"Add\" "
+                       "puts a new thing in the middle. Places count in units of the interface from an anchor - try the "
+                       "other windows and sizes above: it must fit them all."),
                     th().textDim, S * 0.9f);
         return;
     }
@@ -551,6 +660,11 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     y += 22 * S;
     overlay_->text(ix, y, fitText(trf("Rune {}  ·  node {}", screenPickRune_, picked->id), iw, S * 0.9f), th().textDim, S * 0.9f);
     y += 24 * S;
+    if (!screenAlso_.empty()) { // (the values below are those of the first; moving and Del take them all)
+        overlay_->text(ix, y, fitText(trn("and {} more picked", "and {} more picked##things",
+                                          (long long)screenAlso_.size()), iw, S * 0.9f), th().accent, S * 0.9f);
+        y += 22 * S;
+    }
     const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
     picked->values.resize(pins.size());
     const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
@@ -580,8 +694,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                 if (r > l && picked->type.starts_with("screen.")) {
                     const float bw = r - l, bh = b - t;
                     const int column = (to - 1) % 3, row = (to - 1) / 3;
-                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / unit);
-                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / unit);
+                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / unitNow());
+                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / unitNow());
                 }
                 projectChanged();
             }
@@ -607,7 +721,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
 }
 
 // Script steps for the page "Screen": screen-page [off], screen-window N, screen-size N, screen-menu PAGE|off,
-// screen-pick X Y (shares of the picture, 0..1), screen-move DX DY (units of the interface), screen-add
+// screen-pick X Y (shares of the picture, 0..1), screen-pick-add X Y (as with Shift: one more picked thing),
+// screen-drag DX DY (a drag of the picked things by shares of the picture, with snapping), screen-move DX DY (units of the interface), screen-add
 // text|box|button|bar|circle|image (a new thing, picked), screen-value PIN VALUE (a fixed value of the picked node,
 // the pin by its key), screen-delete; and game-key
 // esc|enter|up|down|left|right: a key for the game played inside the editor
@@ -630,8 +745,11 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
         screenMenuPage_ = w.size() > 1 && w[1] != "off" ? std::clamp((int)number(1), 0, 9) : -1;
     } else if (w[0] == "screen-title") {
         screenMenuPage_ = w.size() > 1 && w[1] != "off" ? 10 + std::clamp((int)number(1), 0, 9) : -1;
-    } else if (w[0] == "screen-pick") {
+    } else if (w[0] == "screen-pick" || w[0] == "screen-pick-add") {
         screenScriptPick_ = {(float)number(1), (float)number(2)};
+        screenScriptAdd_ = w[0] == "screen-pick-add";
+    } else if (w[0] == "screen-drag") {
+        screenScriptDrag_ = {(float)number(1), (float)number(2)};
     } else if (w[0] == "screen-move") {
         if (screenMove(number(1), number(2))) projectChanged();
         else logInfo("Editor: nothing picked on the screen that can be moved");

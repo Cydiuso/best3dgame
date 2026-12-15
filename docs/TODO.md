@@ -50,7 +50,9 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 ## Editor
 
 - **The page "Screen"**: "Add" offers only the six things a screen rune draws (not the building blocks of the
-  packages, not a new page of the menu); no snapping, guides, multi-selection or handles; the preview knows only the
+  packages, not a new page of the menu); no handles to change a size, snapping only while dragging (not to a grid, not
+  for the arrow keys); the panel shows the values of the first picked thing only and does not scroll (a text at 150 %
+  with font size 125 in 1600 x 900: its buttons run past the bottom); the preview knows only the
   start values of the rules (no countdown, full bar, won match to try); a thing whose place is computed cannot be
   moved; the figure choice shows pictures in 2D only (no models; vehicles without a picture).
 - **Translations of a project** (project page, Editor::drawTranslations): the texts are the text pins of nodes

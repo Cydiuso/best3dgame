@@ -81,8 +81,11 @@ picture (0 = 16:9, 1 = 21:9, 2 = 4:3, 3 = a phone upright), `screen-size N` the 
 choice open over the screen (the figures of the project with their pictures in 2D, a vehicle without one; `screen-choice
 off`), `screen-title PAGE` the title screen on that page (it stands alone: without the screen below),
 `screen-pick X Y` picks the thing at that share of the picture (0..1; the log says "picked on the screen: node N of
-the rune ..." - for a thing a building block of a package drew, the node "Run a rune"), `screen-move DX DY` moves the
-picked node by units of the interface (to the right and down), as dragging or the arrow keys do. `screen-add
+the rune ..." - for a thing a building block of a package drew, the node "Run a rune"), `screen-pick-add X Y` picks one
+more thing as Shift + click does (again: one less; the log names the node), `screen-move DX DY` moves the picked nodes
+by units of the interface (to the right and down), as the arrow keys do, `screen-drag DX DY` drags them by that share
+of the picture as the mouse does, snapping included (the log says "dragged on the screen, guides at x ... and y ..."
+in pixels of the picture, -1 = no snap: a text added in the middle, `screen-move 40 0; screen-drag -0.02 0` ends at x 0). `screen-add
 text|box|button|bar|circle|image` puts a new thing in the middle (the buttons "Add": a node that runs last in "Draw
 the screen", or - while a page of the menu is shown - behind the branch of that page in the rune that draws the
 menu; the log says "added to the screen: node N of the rune ... behind node M"; it is picked), `screen-value PIN

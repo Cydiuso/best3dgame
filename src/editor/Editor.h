@@ -325,15 +325,31 @@ private:
     bool                      screenPickMenu_ = false; // it is a thing of the menu (drawn at the scale of the menus)
     bool                      screenDragging_ = false, screenDragMoved_ = false;
     float                     screenDragMouseX_ = 0, screenDragMouseY_ = 0; // the mouse when the drag began ...
-    double                    screenDragX_ = 0, screenDragY_ = 0;           // ... and x and y of the node then
+    // More picked things (Shift + click): moved and deleted together with the one the panel shows
+    std::vector<std::pair<std::string, uint32_t>> screenAlso_;
+    struct ScreenGrab {          // a node that a drag moves: its rune, its number and its x and y when the drag began
+        std::string rune;
+        uint32_t    node = 0;
+        double      x = 0, y = 0;
+    };
+    std::vector<ScreenGrab>   screenGrab_;
+    // While dragging: the frame of all that moves when the drag began (pixels of the picture) and the lines it snaps
+    // to - edges and middles of the other things and of the picture -, and the guide shown now (-1 = none)
+    float                     screenGrabBox_[4] = {0, 0, 0, 0};
+    std::vector<float>        screenSnapX_, screenSnapY_;
+    float                     screenGuideX_ = -1, screenGuideY_ = -1;
+    std::optional<std::pair<float, float>> screenScriptDrag_; // script step "screen-drag": the way (share of the picture)
+    bool                      screenScriptAdd_ = false;       // script step "screen-pick-add": as a click with Shift
     int                       screenEdits_ = 0;        // changes while dragging: the preview is compiled anew
     std::optional<std::pair<float, float>> screenScriptPick_; // script step "screen-pick": where (share of the picture)
     std::vector<Project::GraphSource> screenSources_;  // which rune the nodes of the preview came from
     Ui                        screenUi_;               // draws the widgets of the menu in the preview (inert)
-    bool                      screenMove(double dx, double dy); // the picked node by units of the interface
+    bool                      screenMove(double dx, double dy); // the picked nodes by units of the interface
+    bool                      screenMoveNode(const std::string& runePath, uint32_t id, double dx, double dy);
     Rune*                     screenRuneFor(std::string_view eventType);            // where a new thing goes
     uint32_t                  screenAdd(std::string_view type, std::string_view text); // a new thing, picked
-    bool                      screenDelete();                                       // the picked thing
+    bool                      screenDelete();                                       // the picked things
+    bool                      screenDeleteOne();                                    // the one the panel shows
     bool                      runScreenScript(const std::vector<std::string>& words);
     Page                      page_ = Page::Projects;
     std::vector<ProjectEntry> projectList_;
