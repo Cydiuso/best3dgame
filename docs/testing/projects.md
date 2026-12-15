@@ -207,8 +207,8 @@ templates, M models"; a client without the files loads the model from the server
 $B/best3dgame_editor --workspace templates --frames 160 --novsync --script 'project Probe; template Brocken; property \
   Brocken size 1.6; property Brocken body_color #2B2B30; property Brocken antlers 0; template Golem; property \
   Golem model golem.glb; value 18 template Golem; value 36 template Golem; save-project' --screenshot /tmp/v.bmp
-$B/best3dgame --world /tmp/w --match --project Probe --debug-match 1,6 --frames 470 --cam -5 4 -74 -49 -10 \
-  --time 13 --screenshot /tmp/g.bmp   # 6 brings the village to 40 m: the enemies walk through the picture
+$B/best3dgame --world /tmp/w --match --project Probe --debug-match 1 --server "spawn 5 0 30" --frames 470 \
+  --cam -5 4 -74 -49 -10 --time 13 --screenshot /tmp/g.bmp   # five enemies 30 m in front of the figure walk through the picture
 ```
 
 Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with

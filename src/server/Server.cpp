@@ -1342,9 +1342,17 @@ void Server::executeConsoleCommands() {
         } else if (command == "restart") {
             resetMatch(nowSeconds()); // the match from the start
         } else if (command == "help" || command == "?") {
-            serverLog("Commands: status, save, kick <id|name>, quit, restart");
+            serverLog("Commands: status, save, kick <id|name>, quit, restart - and every command of the server API "
+                      "(\"api help\" lists them, e.g. \"spawn 10 0 40\")");
         } else {
-            serverLog("Unknown command \"{}\" - help shows all commands.", command);
+            // Everything else is a command of the server API (ServerChat.cpp adminCommands): the console of a
+            // dedicated server and test runs of the game (--server) reach all of it the same way
+            if (command == "api") in >> command;
+            std::string args;
+            std::getline(in, args);
+            if (const size_t first = args.find_first_not_of(' '); first != std::string::npos) args.erase(0, first);
+            else args.clear();
+            serverLog("API {}: {}", command, adminCommand(command, args, nowSeconds()));
         }
     }
 }

@@ -131,10 +131,10 @@ Left:
      engine's.
    - **The debug panel (F2)** has nothing of a match any more (done 2026-12-13: it shows only what the world has; the
      buttons of the defense - next phase, all enemies, restart, resources - are a page "Debug" of its menu, nodes
-     "End the phase now" and "Start a new match"). Left: the action DebugMatch and `--debug-match` (tests) still
-     carry engine code of one game - 4 gives the pouch, 5 walls in the first structure with the first wall
-     template, 6 brings enemies close, 7 halves the health, 8 summons enemies (Server::handleDebugMatch); a test
-     could reach most of it by the server API or by a rune of the project.
+     "End the phase now" and "Start a new match"). The action DebugMatch and `--debug-match` (tests) keep
+     only what any match has (2026-12-15: 1 phase, 2 enemies, 3 restart, 4 the pouch, 7 half health); walling in a
+     structure and bringing enemies close went to the server API, which a test reaches by `--server "..."` (lines
+     for the console of the own server; the console of best3dgame_server runs every API command too).
    - **The main menu's page "Character"** has only the name now (done 2026-12-15: the four cards of the built-in
      figures are gone); races and factions are the project's (templates "race" and "faction", 2026-12-11) and a
      screen rune lets the player choose them in a world (nodes "Races to choose", "Choose a race", "Sides to choose",

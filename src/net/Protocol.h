@@ -128,7 +128,7 @@ struct ConnectMsg {
 //   DebugWind: fix the wind strength, to = 0..254 (0 calm .. 254 storm), 255 = changes with the weather
 //   HitMonster: blow against the enemy index (MonsterView::id)
 //   DebugMatch: debug, to = 1 next phase immediately, 2 defeat all enemies, 3 restart the match, 4 give resources,
-//                 5 wall in the first structure, 6 bring enemies closer, 7 halve own health, 8 ten enemies immediately (tests)
+//                 7 halve own health (tests; 5, 6 and 8 once walled in and brought enemies: now the server API)
 //   Gather: pick up the gathering spot index by hand (branch, stone); Mine: pickaxe blow against the spot index
 //   PickBillet: pick up billet target of the chopped trunk index
 //   Craft: craft recipe to (its place among the recipes of the project)

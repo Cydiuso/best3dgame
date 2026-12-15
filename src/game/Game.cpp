@@ -2659,6 +2659,9 @@ void Game::updateMatch(float dt) {
         // vote for the next round
         if (options_.ready && voting) player_.tapTestAction(0);
         for (int command : options_.debugMatch) actions_.debugMatch((uint8_t)command);
+        // --server "A; B": lines for the console of the own server - every command of the server API (only when this
+        // game hosts; one connected elsewhere is reached by the API over UDP)
+        for (const std::string& line : options_.serverLines) host_.consoleLine(line);
     }
     const Input& input = window_.input();
     const bool inGame = input.isMouseCaptured() && !character_.isOpen() && !ownDead() && !sideView() &&

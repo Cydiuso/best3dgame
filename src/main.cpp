@@ -60,7 +60,9 @@
 //                         gathering spots within reach, --craft N crafts recipe N as soon as possible; --place NAME
 //                         places a structure of the template NAME (one players place: a wall, a bed) in front of the
 //                         figure as soon as the bag pays for it, --tear-down tears down the one the figure looks at;
-//                         --debug-match 4 gives resources; --rest lies down as soon as a structure one can rest in
+//                         --debug-match 4 gives resources, 7 halves the own health; --server "A; B" sends these lines
+//                         to the console of the own hosted server (every command of the server API, e.g.
+//                         "spawn 10 0 40"); --rest lies down as soon as a structure one can rest in
 //                         (a bed) is within reach
 //   --chat TEXT           send this chat line after connecting (e.g. "/ki spawn einen Gegner vor mir")
 //   --fly                 start flying (like F4; with --walk fly in the view direction, --view sets the pitch)
@@ -247,6 +249,14 @@ int runGame(const std::vector<std::string>& args) {
                 const size_t comma = list.find(',');
                 options.debugMatch.push_back(atoi(std::string(list.substr(0, comma)).c_str()));
                 list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+            }
+        } else if (strcmp(a, "--server") == 0 && i + 1 < argc) {
+            for (std::string_view list = arg(++i); !list.empty();) { // "spawn 10 0 40; time 22"
+                const size_t semi = list.find(';');
+                std::string line(list.substr(0, semi));
+                if (const size_t first = line.find_first_not_of(' '); first != std::string::npos)
+                    options.serverLines.push_back(line.substr(first));
+                list = semi == std::string_view::npos ? std::string_view() : list.substr(semi + 1);
             }
         } else if (strcmp(a, "--fly") == 0) {
             options.fly = true;

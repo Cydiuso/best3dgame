@@ -87,12 +87,14 @@ sleep 6; $B/best3dgame --connect 127.0.0.1:27999 --pos -16 -1 --view 0 0 --walk 
 # Holzwand at ..." or "Placing not possible: ..."), --tear-down tears down the one the figure looks at,
 # --debug-match 4 gives 50 of every resource of the project (Verteidigung also: Esc, "Debug"). Build and walk against it:
 # --debug-match 4 --place Holzwand --pos 10 -55 --view 0 -5 --walk
-# Several commands: --debug-match 5,1,6 walls in the first structure (the nexus; 5 – with the first wall template of
-# the project), starts the attack (1) and brings the enemies to 40 m (6) – the server names "A structure (Holzwand) was
-# destroyed", `structures` the health of the nexus (check pathfinding, ~90 s real time, --realtime);
-# --debug-match 1,8 summons ten enemies 40 m in front of it (check
-# spreading and collision of the group; after ~25 s --realtime the nexus has lost health);
-# 7 halves the own health (check healing). Lying in a bed: --rest lies down as soon as a structure one can rest in is
+# --server "A; B" sends lines to the console of the own hosted server: every command of the server API (the log
+# names "API spawn: {...}"; the console of best3dgame_server takes the same lines, "api help" lists them). Walls and
+# enemies for a test are API commands, not debug commands: --debug-match 1 --server "spawn 10 0 40" starts the attack
+# and puts ten enemies 40 m in front of player 0 (check spreading and collision of the group; after ~25 s --realtime the
+# nexus has lost health); walls with a name each (one of the same name moves): --server "structure place Holzwand 0
+# -64 W1; structure place Holzwand 4 -64 W2; ..." (the nexus of Verteidigung stands at (0, -70): `structures`) - the
+# server names "A structure (Holzwand) was destroyed" (check pathfinding, ~90 s real time, --realtime);
+# --debug-match 7 halves the own health (check healing). Lying in a bed: --rest lies down as soon as a structure one can rest in is
 # within reach; e.g. --world H --match --place Bett --rest --debug-match 7 --frames 480 (full again in bed, ~50
 # without --rest; the server API `player 0` names "start", "lying")
 # Fight against the first wave (the village lies around (-292, -39) at seed 1337):

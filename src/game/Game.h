@@ -118,6 +118,7 @@ struct GameOptions {
     std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
     bool        ready = false;      // --ready: tap the first action of the character once (a vote "ready")
     bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)
+    std::vector<std::string> serverLines; // --server "A; B": console lines (server API) to the own hosted server
     std::vector<int> debugMatch;  // --debug-match N[,N...]: these debug commands one after the other to the server
     bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
     std::string chat;               // --chat TEXT: send this chat line after connecting (tests, e.g. "/ki ...")

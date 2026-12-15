@@ -347,8 +347,9 @@ void Server::resetMatch(double now) {
 }
 
 void Server::handleDebugMatch(Client& client, int what, double now) {
-    // (5, 6, 8 happen around the first structure – the nexus of the example –, without one around the start place)
-    const Vec3 center = structures_.empty() ? start_ : structures_.front().position;
+    // (Only what any match has: phases, enemies, the pouch, health. What one kind of game wants to try - walls around
+    // a structure, enemies near it - is the server API: "structure place", "spawn", "order" - from a test with
+    // --server "..." or over UDP)
     if (what == 1) { // next phase immediately
         serverLog("{} ends the phase ({})", client.name, project_.mode.phases[(size_t)phaseIndex_].name);
         skipPhase(now);
@@ -360,51 +361,6 @@ void Server::handleDebugMatch(Client& client, int what, double now) {
     } else if (what == 3) {
         serverLog("{} restarts the match (debug)", client.name);
         resetMatch(now);
-    } else if (what == 5) { // wall in the first structure with the first wall of the project (test pathfinding)
-        const auto wallDef = std::ranges::find_if(structureDefs_, [](const StructureDef& d) {
-            return d.structure && d.grid == StructureGrid::Edge && d.hasBox() && !d.door;
-        });
-        if (wallDef == structureDefs_.end()) {
-            serverLog("{} wants to wall in the first structure (debug) - the project has no wall template", client.name);
-            return;
-        }
-        const int ci = (int)std::floor(center.x / kGridSize), cj = (int)std::floor(center.z / kGridSize);
-        constexpr int r = 3;
-        auto wall = [&](int i, int j, int dir) {
-            StructureView spot;
-            spot.kind = (uint8_t)(wallDef - structureDefs_.begin());
-            spot.i = (int16_t)i, spot.j = (int16_t)j, spot.dir = (uint8_t)dir;
-            spot.position = gridCenter(*wallDef, i, j, dir, world_.terrain());
-            spot.yaw = (float)dir * kPi * 0.5f;
-            const bool taken = std::ranges::any_of(structures_, [&](const Structure& o) {
-                return defOf(o).grid == StructureGrid::Edge && o.i == i && o.j == j && o.dir == dir;
-            });
-            if (!taken && structures_.size() < (size_t)kMaxStructures) addStructure(spot, {}).built = true;
-        };
-        for (int k = -r; k < r; ++k) {
-            wall(ci + k, cj - r, 0);
-            wall(ci + k, cj + r, 0);
-            wall(ci - r, cj + k, 1);
-            wall(ci + r, cj + k, 1);
-        }
-        structuresChanged();
-        serverLog("{} walls in the first structure (debug, {} structures)", client.name, structures_.size());
-    } else if (what == 6 && match_.phase == PhaseKind::Attack) { // bring enemies close (tests)
-        const float a = rng_.range(0.0f, 2.0f * kPi);
-        match_.villageX = center.x + std::sin(a) * 40.0f;
-        match_.villageZ = center.z - std::cos(a) * 40.0f;
-        for (Monster& m : monsters_)
-            if (!m.guard) m.state = spawnPlayerState(world_, match_.villageX, match_.villageZ, m.state.yaw);
-        matchDirty_ = true;
-        serverLog("{} brings the enemies closer (debug)", client.name);
-    } else if (what == 8 && match_.phase == PhaseKind::Attack) { // ten enemies immediately, 40 m in front of it (tests)
-        const float a = rng_.range(0.0f, 2.0f * kPi);
-        match_.villageX = center.x + std::sin(a) * 40.0f;
-        match_.villageZ = center.z - std::cos(a) * 40.0f;
-        for (int i = 0; i < 10 && (int)monsters_.size() < kMaxMonsters; ++i) spawnMonster(now);
-        match_.enemiesLeft = (uint8_t)std::min(255, (int)match_.enemiesLeft + 10);
-        matchDirty_ = true;
-        serverLog("{} summons ten enemies (debug)", client.name);
     } else if (what == 4) { // resources for trying things out
         for (ItemId item : items().pouch) addItem(client.inventory, item, 50); // (of every resource of the project)
         ++client.inventoryRevision;
