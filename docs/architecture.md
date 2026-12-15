@@ -711,7 +711,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                keys "hud.NAME", "show=hud" and the project line "hud" are still read (currentNodeKey), the editor
                script steps "hud-rune"/"project-hud" still work. The graph runs per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
-               numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{field NAME}" = what was typed into a text field; "{key NAME}" = what the player presses for
+               numbers ("{}", "{m:ss}" = minutes:seconds; with "Wrap" it breaks at spaces into lines of its width and gives
+               out its height) and names keys ("{field NAME}" = what was typed into a text field; "{setting KEY}" =
+               what is chosen for a setting of the program; "{key NAME}" = what the player presses for
                the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
                entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as one block – a board
                of up to 256 fields, one byte per entry while they are whole numbers 0..255; the server fills a
@@ -747,7 +749,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                shows and what a step does – language, display_mode, vsync, max_fps, background_fps,
                interface_size, volume, screen_shake, minimap_turns, render_scale, shader_detail, antialiasing,
                shadows, water_reflection, clouds, light_shafts, bloom, occlusion, color_grading, ai_chat for the
-               host); a change is applied after the graph (takeSettingSteps): the options of a game are the
+               host); a change is applied after the graph (takeSettingSteps), also one of "Change a setting" - with
+               "Value of a setting" (switch, on, position, count) a rune draws a control of its own: the options of a game are the
                choice of its project – a game on the screen shows no shadows. "Session" tells online/hosting/
                players/ping, a text names "{world}", "{port}", "{internet}", "{network}" (what friends of a host
                enter) and "{address}"; "Time and weather" hour, clouds and wind. The engine has no menu in C++:

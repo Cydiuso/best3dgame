@@ -262,6 +262,8 @@ enum class LogicFn : uint16_t {
     ScreenShowMenuPage,       // page
     ScreenColors,             // text, highlight, ground, border: the colors of buttons and settings
     ScreenSetting,            // setting (key), text, x, y, width, height, anchor -> there: a setting of the program
+    ScreenSettingValue,       // setting (key) -> exists, switch, on, position, count: read a setting of the program
+    ScreenChangeSetting,      // setting (key), step: one level up (+1) or down (-1); a switch flips
     ScreenSky,                // -> hour, clouds, wind
     SetPlayerFigure,          // player, place
     PlayerFigure,             // player -> place

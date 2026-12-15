@@ -52,6 +52,32 @@ uint32_t lighter(uint32_t rgb) {
     return out;
 }
 
+// The text cut into pieces that fit width (at spaces, a word longer than the line in its middle): the first piece
+// after first (the name before it), the others from indent
+std::vector<std::string> wrapped(std::string_view text, float first, float indent, float width, float size,
+                                 FontStyle style = FontStyle::Regular) {
+    std::vector<std::string> pieces;
+    float room = width - first;
+    while (true) {
+        size_t fit = 0;
+        for (size_t pos = 0; pos < text.size();) {
+            nextCodepoint(text, pos);
+            if (Overlay::textWidth(text.substr(0, pos), size, style) > room) break;
+            fit = pos;
+        }
+        if (fit >= text.size()) {
+            pieces.emplace_back(text);
+            return pieces;
+        }
+        size_t cut = text.rfind(' ', fit);
+        if (cut == std::string_view::npos || cut == 0) cut = std::max<size_t>(fit, 1);
+        pieces.emplace_back(text.substr(0, cut));
+        text.remove_prefix(cut);
+        while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+        if (text.empty()) return pieces;
+        room = width - indent;
+    }
+}
 // The line at a place (from 1) of a list of the frame, "" if there is none
 std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double place) {
     return std::isfinite(place) && place >= 1 && place < (double)lines.size() + 1 ? std::string_view(lines[(size_t)place - 1].text)
@@ -62,7 +88,8 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 // then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
 // or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose, "{save}" and
 // "{save_played}" name and last play of a saved world (title screen); "{key NAME}" the
-// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}"); "{field NAME}" what
+// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}"); "{setting KEY}" what
+// is chosen for a setting of the program ("Draw a setting"); "{field NAME}" what
 // was typed into the text field NAME ("Draw a text field" anywhere on the screen, e.g. a name on another page)
 std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f,
                    std::span<const std::pair<std::string, std::string>> fields) {
@@ -121,6 +148,10 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
             if (key.empty() && f.bindings) key = f.bindings->labelOf(what.substr(4));
             out += key.empty() ? "-" : key;
+        } else if (what.starts_with("setting ")) {
+            ScreenSettings::Shown shown;
+            if (f.settings && f.settings->settingShown(what.substr(8), shown))
+                out += shown.isSwitch ? std::string(shown.on ? tr("On") : tr("Off")) : shown.value;
         } else if (what.starts_with("field ")) {
             for (const auto& [name, text] : fields)
                 if (name == what.substr(6)) out += text;
@@ -683,6 +714,22 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (step != 0) settingSteps_.push_back({key, step});
         break;
     }
+    case LogicFn::ScreenSettingValue: { // setting -> exists, switch, on, position, count
+        out[0] = out[1] = out[2] = out[3] = out[4] = 0;
+        ScreenSettings::Shown shown;
+        if (!f.settings || in[0] < 0 || (size_t)in[0] >= texts.size()) break;
+        if (!f.settings->settingShown(texts[(size_t)in[0]], shown)) break;
+        out[0] = 1;
+        out[1] = shown.isSwitch ? 1 : 0;
+        out[2] = shown.on ? 1 : 0;
+        out[3] = shown.position;
+        out[4] = shown.count;
+        break;
+    }
+    case LogicFn::ScreenChangeSetting: // setting, step: changed after the graph, like a row of "Draw a setting"
+        if (in[0] >= 0 && (size_t)in[0] < texts.size() && std::isfinite(in[1]) && in[1] != 0)
+            settingSteps_.push_back({texts[(size_t)in[0]], in[1] > 0 ? 1 : -1});
+        break;
     case LogicFn::ScreenTextField: { // name, text, x, y, width, height, anchor -> Enter was pressed
         out[0] = 0;
         if (!menu_ || in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
@@ -710,7 +757,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f, fields_), size, style) / f.scale;
         break;
     }
-    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width
+    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width, wrap -> height
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};
         const float size = number(in[5], 0.4, 6.0) * f.scale;
@@ -720,12 +767,34 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // Width: at most so wide (units), longer is cut and ends with "..." (0 = as long as it is)
         const double most = number(in[9], 0.0, 8000.0);
         std::string text = filled(shown_[(size_t)in[0]], numbers, f, fields_);
+        // Wrap (with a width): broken into lines at spaces instead of cut - the block is placed as a whole, each line
+        // aligned like the anchor (left, middle or right); out: its height in units, to put the next thing below it
+        if (most > 0 && std::isfinite(in[10]) && in[10] != 0) {
+            const float room = (float)most * f.scale, line = Overlay::lineHeight(size);
+            std::vector<std::string> lines = wrapped(text, 0, 0, room, size, style);
+            if (lines.size() > 40) lines.resize(40);
+            float w = 0;
+            for (const std::string& l : lines) w = std::max(w, Overlay::textWidth(l, size, style));
+            const float h = line * (float)lines.size();
+            float left, top;
+            place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
+            const int column = ((int)number(in[4], 1.0, 9.0) - 1) % 3; // 0 left, 1 middle, 2 right
+            for (size_t i = 0; i < lines.size(); ++i) {
+                const float lw = Overlay::textWidth(lines[i], size, style);
+                const float x = column == 0 ? left : column == 1 ? left + (w - lw) * 0.5f : left + w - lw;
+                overlay_->text(x, top + line * (float)i, lines[i], withAlpha(color(in[6]), 1.0f), size, true, style);
+            }
+            note(left, top, w, h);
+            out[0] = h / f.scale;
+            break;
+        }
         if (most > 0) text = Overlay::fitted(text, (float)most * f.scale, size, style);
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
         overlay_->text(left, top, text, withAlpha(color(in[6]), 1.0f), size, true, style);
         note(left, top, w, h);
+        out[0] = h / f.scale;
         break;
     }
     case LogicFn::ScreenBar: { // share, x, y, width, height, anchor, color
@@ -965,31 +1034,6 @@ uint32_t faded(uint32_t rgba, float alpha) {
     return (rgba & 0xFFFFFF00u) | (uint32_t)std::lround(a);
 }
 
-// The text cut into pieces that fit width (at spaces, a word longer than the line in its middle): the first piece
-// after first (the name before it), the others from indent
-std::vector<std::string> wrapped(std::string_view text, float first, float indent, float width, float size) {
-    std::vector<std::string> pieces;
-    float room = width - first;
-    while (true) {
-        size_t fit = 0;
-        for (size_t pos = 0; pos < text.size();) {
-            nextCodepoint(text, pos);
-            if (Overlay::textWidth(text.substr(0, pos), size) > room) break;
-            fit = pos;
-        }
-        if (fit >= text.size()) {
-            pieces.emplace_back(text);
-            return pieces;
-        }
-        size_t cut = text.rfind(' ', fit);
-        if (cut == std::string_view::npos || cut == 0) cut = std::max<size_t>(fit, 1);
-        pieces.emplace_back(text.substr(0, cut));
-        text.remove_prefix(cut);
-        while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
-        if (text.empty()) return pieces;
-        room = width - indent;
-    }
-}
 } // namespace
 
 void ScreenGraph::drawLine(const Frame& f, const double* in, double* out) {

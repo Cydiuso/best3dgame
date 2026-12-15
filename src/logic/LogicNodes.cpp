@@ -917,15 +917,17 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
-                {"number2", "Second number", T::Number}, {"font", "Font", T::Number}, {"width", "Width", T::Number}},
-               {},
+                {"number2", "Second number", T::Number}, {"font", "Font", T::Number}, {"width", "Width", T::Number},
+                {"wrap", "Wrap", T::Bool}},
+               {{"height", "Height", T::Number}},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
                "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "
                "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
                "line there (node \"Lines of the game\"); {field NAME} writes what was typed into the text field NAME. x and y count from the anchor into the screen, in units of the "
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
                "bottom left, 3 = bottom right. Width: at most so wide (units), a longer text is cut and ends with "
-               "\"...\" (0 = as long as it is)."),
+               "\"...\" (0 = as long as it is) - or, with Wrap, is broken into lines at spaces. Height: of what was drawn "
+               "(units), to put the next thing below it."),
         value("screen.text_width", "Width of a text", "Screen", LogicFn::ScreenTextWidth,
               {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"size", "Size", T::Number, 1},
                {"font", "Font", T::Number}, {"number2", "Second number", T::Number}},
@@ -1080,6 +1082,17 @@ std::vector<NodeDef> buildCatalog() {
                "The colors of the buttons and settings drawn after it: their text, the highlight (the chosen one, a "
                "set switch), the ground of a setting and its border. A button brings its own ground. Put it at the "
                "start of \"Draw the menu\" so the menu fits the look of your game."),
+        value("screen.setting_value", "Value of a setting", "Menu", LogicFn::ScreenSettingValue,
+              {{"setting", "Setting", T::Text, 0, "volume"}},
+              {{"there", "Exists", T::Bool}, {"switch", "Switch", T::Bool}, {"on", "On", T::Bool},
+               {"position", "Position", T::Number}, {"count", "Count", T::Number}},
+              "Where a setting of the program stands, for a control the rune draws itself (keys as in \"Draw a "
+              "setting\"): a switch and whether it is on, or the level (position from 0) among how many. "
+              "{setting KEY} in \"Draw text\" writes what is chosen."),
+        action("screen.change_setting", "Change a setting", "Menu", LogicFn::ScreenChangeSetting,
+               {{"setting", "Setting", T::Text, 0, "volume"}, {"step", "Step", T::Number, 1}},
+               {}, "Moves a setting of the program one level up (step 1) or down (-1); a switch flips. With a button "
+               "of its own the rune builds the control it wants."),
         action("screen.setting", "Draw a setting", "Menu", LogicFn::ScreenSetting,
                {{"setting", "Setting", T::Text, 0, "volume"}, {"text", "Text", T::Text}, {"x", "x", T::Number},
                 {"y", "y", T::Number}, {"width", "Width", T::Number, 420}, {"height", "Height", T::Number, 30},
