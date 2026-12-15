@@ -232,9 +232,17 @@ FlatLighting FlatView::lighting(float hours) const {
         out[1] = v.y;
         out[2] = v.z;
     };
-    put(l.ambient, ambient);
-    put(l.sun, sun);
+    put(l.ambient, ambient * air_.sky);
+    put(l.sun, sun * air_.sun);
     put(l.sunDirection, toward);
+    // The air of the scene: where the depth begins and ends, its mist and what a pit fades into
+    l.depthTop = air_.top;
+    l.depthBottom = air_.bottom;
+    l.haze = air_.haze;
+    for (int c = 0; c < 3; ++c) {
+        l.hazeTint[c] = (float)(air_.tint >> (16 - 8 * c) & 0xFF) / 255.0f;
+        l.voidColor[c] = (float)(air_.voidColor >> (16 - 8 * c) & 0xFF) / 255.0f;
+    }
     return l;
 }
 
@@ -532,7 +540,7 @@ void FlatView::level(const Scene& scene, const Terrain& terrain, float time) con
     if (!layer_) return;
     layer_->lit = true; // (from here on all is lit by the light of the hour and the lamps)
     const float depthTop = std::max(screenY(0.0f), y_);
-    if (depthTop < y_ + h_) rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(0x283048));
+    if (depthTop < y_ + h_) rect(x_, depthTop, w_, y_ + h_ - depthTop, rgba(air_.voidColor));
     haze(time, false);
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
@@ -641,9 +649,9 @@ void FlatView::castShadow(const ScreenSprites& sprites, float u0, float v0, int 
 }
 
 void FlatView::haze(float time, bool front) const {
-    // From where the haze begins (2.5 m above y = 0, flat.frag kHazeTop) to the bottom of the view; above it the
-    // shader would draw nothing, so the quad starts there
-    const float top = std::max(screenY(2.5f), y_), bottom = y_ + h_;
+    // From where the haze begins (FlatAir::top above y = 0, flat.frag) to the bottom of the view; above it the shader
+    // would draw nothing, so the quad starts there
+    const float top = std::max(screenY(air_.top), y_), bottom = y_ + h_;
     if (!layer_ || top >= bottom) return;
     layer_->haze(x_, top, w_, bottom - top, planeX(x_), planeY(top), camera_.pixels * kPixelsPerMeter, time, front);
 }

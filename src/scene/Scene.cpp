@@ -126,6 +126,24 @@ Scene Scene::customMap(std::string name, float halfSize, float base) {
     return s;
 }
 
+bool FlatAir::isDefault() const {
+    const FlatAir basic;
+    return haze == basic.haze && top == basic.top && bottom == basic.bottom && tint == basic.tint &&
+           voidColor == basic.voidColor && sky == basic.sky && sun == basic.sun;
+}
+
+void FlatAir::clamp() {
+    auto finite = [](float v, float fallback) { return std::isfinite(v) ? v : fallback; };
+    const FlatAir basic;
+    haze = std::clamp(finite(haze, basic.haze), 0.0f, 2.0f);
+    top = std::clamp(finite(top, basic.top), 0.5f, 50.0f); // (not 0: the haze divides by it)
+    bottom = std::clamp(finite(bottom, basic.bottom), -100.0f, top - 1.0f);
+    tint &= 0xFFFFFF;
+    voidColor &= 0xFFFFFF;
+    sky = std::clamp(finite(sky, basic.sky), 0.0f, 3.0f);
+    sun = std::clamp(finite(sun, basic.sun), 0.0f, 3.0f);
+}
+
 Scene Scene::flatMap(std::string name) {
     Scene s = customMap(std::move(name), 200.0f, 0.0f);
     s.flat = true;
@@ -861,6 +879,9 @@ std::string Scene::text() const {
     if (flat) out << "view 2d\n";
     for (const std::string& backdrop : backdrops)
         if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
+    if (!air.isDefault())
+        out << std::format("air {} {} {} {:06X} {:06X} {} {}\n", air.haze, air.top, air.bottom, air.tint, air.voidColor,
+                           air.sky, air.sun);
     ground.write(out);
     for (const SceneEntity& e : entities)
         out << std::format("object {} {} {} {} {} {} {} {} {} {}\n", e.id, e.parent, e.asset, e.position.x,
@@ -1066,6 +1087,15 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             if (SceneEntity* e = s.find(id); e && std::isfinite(reach)) {
                 e->glow = std::clamp(reach, 0.0f, kMaxGlow);
                 if (color.size() == 6) e->glowColor = (uint32_t)std::strtoul(color.c_str(), nullptr, 16);
+            }
+        } else if (key == "air") {
+            std::string tint, voidColor;
+            FlatAir a;
+            if (ls >> a.haze >> a.top >> a.bottom >> tint >> voidColor >> a.sky >> a.sun) {
+                a.tint = (uint32_t)std::strtoul(tint.c_str(), nullptr, 16);
+                a.voidColor = (uint32_t)std::strtoul(voidColor.c_str(), nullptr, 16);
+                a.clamp();
+                s.air = a;
             }
         } else if (key == "backdrop") {
             std::string file;

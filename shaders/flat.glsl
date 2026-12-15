@@ -10,10 +10,13 @@ struct Lamp {
 };
 layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  origin;       // xy: screen pixels of the plane's origin, z: screen pixels per m, w: number of lamps
-    vec4  depth;        // x: from here down (m) the light of the sky fades out, y: gone here
+    vec4  depth;        // x: from here down (m) the light of the sky fades out and the haze begins, y: gone here,
+                        // z: thickness of the haze (1 = as built in)
     vec4  ambient;      // rgb, linear light
     vec4  sunDirection; // xyz towards the sun in the plane (x right, y up, z towards the viewer)
     vec4  sun;          // rgb
+    vec4  hazeTint;     // rgb on the colours of the mist
+    vec4  voidColor;    // rgb (sRGB): below the level, what a pit fades into
     ivec4 mask;         // first column and row, columns and rows of the shadow mask (0 columns: none)
     ivec4 lightMap;     // first column and row, columns and rows of the light image (picture pixels of the view)
     Lamp  lamps[16];

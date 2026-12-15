@@ -9,6 +9,7 @@
 #include "math/Math.h"
 #include "renderer/image/ImageFile.h"
 #include "renderer/overlay/FlatLayer.h"
+#include "scene/Scene.h"
 
 class Overlay;
 class PixelGround;
@@ -185,6 +186,8 @@ public:
     // on the right (golden low, white high), the moon the other way at night (weak, blue), an ambient light from deep
     // blue at night to bright by day, violet at dusk; the light of the sky fades out below the ground (the depth)
     FlatLighting lighting(float hours) const;
+    // The haze and light of the scene shown (Scene::air; before begin - without it those of the engine)
+    void setAir(const FlatAir& air) { air_ = air; }
     // A torch held by a figure (CharacterStyle::light): its picture with its foot at hand (what figure returns) - its
     // flame glows, so it is not lit - and a flickering warm light of radius m; time: s. turn: degrees the cell turns
     // it about the hand (FlatMotion::handTurn: clockwise facing right, mirrored facing left), the light goes along
@@ -293,6 +296,7 @@ private:
         float color[3];
     };
     mutable std::vector<MapLight> mapLights_;
+    FlatAir                       air_;
     mutable FlatLayer*            layer_ = nullptr; // the picture being drawn (between begin and finish)
     mutable const PixelGround*    ground_ = nullptr; // the ground of pixels of the map (set by ground; "drape")
 };

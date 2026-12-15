@@ -18,8 +18,10 @@ constexpr float kFlatSnap = 0.25f;               // m: other objects than blocks
 } // namespace
 
 FlatView Editor::flatView() const {
-    return FlatView(*overlay_, screenSprites_, flatCamera_, viewLeft(), viewTop(), viewRight() - viewLeft(),
-                    viewBottom() - viewTop());
+    FlatView view(*overlay_, screenSprites_, flatCamera_, viewLeft(), viewTop(), viewRight() - viewLeft(),
+                  viewBottom() - viewTop());
+    if (scene_) view.setAir(shownScene().air); // (its haze and light)
+    return view;
 }
 
 bool Editor::flatPoint(Vec3& out) const {

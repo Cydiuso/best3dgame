@@ -348,6 +348,8 @@ private:
     bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // A colour 0xRRGGBB as "#RRGGBB" in a text field (taken like numberField) with its swatch beside it
+    bool colorField(std::string_view label, uint32_t& rgb, float x, float y, float w, float h, float labelWidth = 70);
     // Dragging on the label of a number field changes its value (numberField); vectorRow: count of them (3: x, y, z)
     // in one row
     int  vectorRow(const char* const labels[], float* const values[], float x, float y, float w, float h, int count = 3);

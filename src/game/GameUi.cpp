@@ -1987,7 +1987,8 @@ void Game::drawTitleFlatMap() {
         const float half = (float)viewWidth() / (camera.pixels * FlatView::kPixelsPerMeter) * 0.5f; // m
         camera.x = maxX - minX > 2.0f * half ? std::clamp(camera.x, minX + half, maxX - half) : (minX + maxX) * 0.5f;
     }
-    const FlatView view(overlay_, titleSprites_, camera, 0, 0, (float)viewWidth(), (float)viewHeight());
+    FlatView view(overlay_, titleSprites_, camera, 0, 0, (float)viewWidth(), (float)viewHeight());
+    view.setAir(titleFlat_->air);
     const float hours = titleFlat_->hours, time = (float)std::fmod(time_, 86400.0);
     view.begin(hours);
     view.sky(hours, titleFlat_->backdrops);
@@ -2020,7 +2021,8 @@ void Game::drawFlatMap(float dt) {
         if (maxX - minX > 2.0f * half) flatCamera_.x = std::clamp(flatCamera_.x, minX + half, maxX - half);
         else flatCamera_.x = (minX + maxX) * 0.5f;
     }
-    const FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
+    FlatView view(overlay_, screenSprites_, flatCamera_, 0, 0, (float)viewWidth(), (float)viewHeight());
+    view.setAir(scene_->air);
     // The clock of the pictures: the server's (estimated), so a flame or a slime shows the same cell for every player
     // (s, within a day: a float keeps milliseconds); alone the own
     const float time = (float)std::fmod(remotes_.serverSeconds().value_or(time_), 86400.0);

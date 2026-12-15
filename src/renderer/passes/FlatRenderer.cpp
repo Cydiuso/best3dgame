@@ -358,6 +358,9 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.origin[3] = (float)lamps;
         head.depth[0] = l.depthTop;
         head.depth[1] = l.depthBottom;
+        head.depth[2] = l.haze;
+        std::copy(l.hazeTint, l.hazeTint + 3, head.hazeTint);
+        std::copy(l.voidColor, l.voidColor + 3, head.voidColor);
         std::copy(l.ambient, l.ambient + 3, head.ambient);
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);
         std::copy(l.sun, l.sun + 3, head.sun);

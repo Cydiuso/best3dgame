@@ -48,10 +48,12 @@ public:
     // then the plane of what only shades the sun
     struct LayerData {
         float   origin[4];       // screen pixels of the plane's origin, screen pixels per m, number of lamps
-        float   depth[4];        // top, bottom (m)
+        float   depth[4];        // top, bottom (m), thickness of the haze
         float   ambient[4];
         float   sunDirection[4];
         float   sun[4];
+        float   hazeTint[4];
+        float   voidColor[4];    // sRGB
         int32_t mask[4];         // first column and row, columns and rows
         int32_t lightMap[4];     // first column and row, columns and rows of the light image
         struct Lamp {
@@ -59,7 +61,7 @@ public:
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 624, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 656, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

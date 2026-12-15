@@ -91,8 +91,8 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   "Draw figure" of a screen rune shows the first cell of "stand" only.
 - **Crates** are fitted into 0.8 m (uneven pixels), carry only at rest and lying on a side; fixed and loose crates
   look alike.
-- **Haze and light are the engine's** (flat.frag, FlatView::lighting): a scene should set them; at most 16 lights in a
-  view; overlapping lamps light by their mean direction. Decorations over 2 m shade the sun (a value of the object
+- **Light of a map in 2D**: a scene sets its haze and the strength of sky and sun (Scene::air) but not the colours
+  of the hours (FlatView::lighting); at most 16 lights in a view; overlapping lamps light by their mean direction. Decorations over 2 m shade the sun (a value of the object
   could say it).
 - **Cost with the screen**: 3.4 ms of the GPU at 3840 x 2160 on an 890M (layers fill the screen; drawing at picture
   size and enlarging would end it). The light image never shrinks.

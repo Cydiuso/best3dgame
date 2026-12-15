@@ -234,6 +234,20 @@ struct WorldPlacement {
     float scale = 1;
 };
 
+// The air of a map in 2D (Scene::air, file line "air HAZE TOP BOTTOM TINT VOID SKY SUN"): the haze of its depth and
+// how bright its light is. The defaults are the picture of the engine (game/FlatView, shaders/flat.frag)
+struct FlatAir {
+    float    haze = 1.0f;          // thickness of the mist in the depth: 0 none, 1 as built in, up to 2
+    float    top = 2.5f;           // m above y = 0: there the haze and the fading of the light of the sky begin
+    float    bottom = -7.0f;       // m: thickest and darkest here (at least 1 m below top)
+    uint32_t tint = 0xFFFFFF;      // 0xRRGGBB on the colours of the mist (white: blue-grey, violet-dark below)
+    uint32_t voidColor = 0x283048; // 0xRRGGBB below y = 0, where the level ends: what a pit fades into
+    float    sky = 1.0f;           // factor on the light of the sky (ambient), 0..3
+    float    sun = 1.0f;           // factor on the light of the sun and the moon, 0..3
+    bool     isDefault() const;
+    void     clamp();              // into the ranges above
+};
+
 class Scene {
 public:
     enum class TerrainMode : uint8_t { Custom, Seed };
@@ -263,6 +277,8 @@ public:
     // A map in 2D: a ground of pixels instead of (or beside) blocks - terrain of one material per pixel that figures
     // walk on and blows carve into (world/PixelGround.h; file lines "ground", "material", "groundrow"). Empty = none
     PixelGround ground;
+    // A map in 2D: its haze and light (FlatAir)
+    FlatAir     air;
     std::vector<SceneEntity> entities;
 
     // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed

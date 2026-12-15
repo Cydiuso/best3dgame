@@ -33,11 +33,10 @@ const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8;               // F
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
 // Units: m on the plane of the map; a picture has 8 pixels per m (FlatView::kPixelsPerMeter). The haze begins
-// kHazeTop above y = 0 (inside a pit, below its rim) and is as thick and dark as it gets kHazeBottom below it.
-// Nowhere a hard edge: behind the level it turns the backdrop seen through a pit smoothly into the colour of the void
-// (kVoid, FlatView::level's rect below y = 0) by y = 0, and in front everything darkens smoothly with depth
-const float kHazeTop = 2.5, kHazeBottom = -7.0;
-const vec3 kVoid = vec3(0x28, 0x30, 0x48) / 255.0; // sRGB, as the rect of the void
+// layer.depth.x above y = 0 (inside a pit, below its rim) and is as thick and dark as it gets layer.depth.y (the
+// scene's FlatAir: by default 2.5 and -7 m). Nowhere a hard edge: behind the level it turns the backdrop seen through
+// a pit smoothly into the colour of the void (layer.voidColor, FlatView::level's rect below y = 0) by y = 0, and in
+// front everything darkens smoothly with depth
 
 float hash12(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -93,23 +92,26 @@ vec4 haze(float front, bool lit) {
     vec2 pixel = floor(plane * kPicturePixels); // whole picture pixels: the haze is pixel art like the rest
     vec2 p = (pixel + 0.5) / kPicturePixels;
     float t = floor(vFx.w * 10.0) / 10.0;       // it moves in steps (10 per s), not smoothly
-    float deep = clamp((kHazeTop - p.y) / (kHazeTop - kHazeBottom), 0.0, 1.0); // 0 where it begins, 1 at the bottom
+    float hazeTop = layer.depth.x, hazeBottom = layer.depth.y;
+    float deep = clamp((hazeTop - p.y) / (hazeTop - hazeBottom), 0.0, 1.0); // 0 where it begins, 1 at the bottom
     if (deep <= 0.0) return vec4(0.0);
     // Banks of mist: wide and flat, drifting sideways and slowly rising; three octaves
     vec2 q = vec2(p.x * 0.22 + t * 0.12, p.y * 0.55 - t * 0.05);
     float n = valueNoise(q) * 0.55 + valueNoise(q * 2.1 + vec2(t * 0.1, 3.7)) * 0.3 + valueNoise(q * 4.3) * 0.15;
     float banks = smoothstep(0.25, 0.75, n);
     float thick = deep * (2.0 - deep);           // it thickens fast below the rim, slowly near the bottom
-    float mist = clamp(thick * (0.35 + 0.9 * banks), 0.0, 1.0);
-    vec3 mistColor = mix(vec3(0.42, 0.48, 0.62), vec3(0.16, 0.15, 0.27), deep); // blue-grey, violet-dark below
+    float mist = clamp(thick * (0.35 + 0.9 * banks) * layer.depth.z, 0.0, 1.0);
+    // blue-grey, violet-dark below (times the tint of the scene)
+    vec3 mistColor = mix(vec3(0.42, 0.48, 0.62), vec3(0.16, 0.15, 0.27), deep) * layer.hazeTint.rgb;
+    vec3 voidColor = layer.voidColor.rgb;
     float a;
     vec3 color;
     if (front < 0.5) { // behind the level: mist over the backdrop fading into the void, opaque at y = 0
-        float down = clamp((kHazeTop - p.y) / kHazeTop, 0.0, 1.0);
+        float down = clamp((hazeTop - p.y) / hazeTop, 0.0, 1.0);
         float fill = down * down * (3.0 - 2.0 * down);
         float veil = mist * 0.7;
         a = veil + fill * (1.0 - veil);
-        color = a > 0.0 ? (mistColor * veil + kVoid * fill * (1.0 - veil)) / a : kVoid;
+        color = a > 0.0 ? (mistColor * veil + voidColor * fill * (1.0 - veil)) / a : voidColor;
     } else if (lit) { // in front, lit: a thinner mist only (the light fades out with the depth itself)
         a = mist * 0.5 * (1.0 - 0.4 * deep);
         color = mistColor;

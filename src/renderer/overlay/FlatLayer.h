@@ -32,6 +32,10 @@ struct FlatLighting {
     float sun[3] = {0.6f, 0.58f, 0.52f};
     float sunDirection[3] = {0, 0.7f, 0.7f}; // towards the sun, unit length
     float depthTop = 2.5f, depthBottom = -7.0f; // m: from here down the light of the sky fades out, gone at the bottom
+                                                // - and the haze of the depth thickens (scene/Scene.h FlatAir)
+    float haze = 1.0f;                          // thickness of its mist: 0 none, 1 as built in
+    float hazeTint[3] = {1, 1, 1};              // on the colours of the mist
+    float voidColor[3] = {0x28 / 255.0f, 0x30 / 255.0f, 0x48 / 255.0f}; // sRGB, below the level: what a pit fades into
 };
 
 // A lamp (a torch, a lantern): screen position and radius in pixels, colour in linear light

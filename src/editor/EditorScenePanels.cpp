@@ -214,6 +214,34 @@ void Editor::drawViewBar() {
                              : tr("Snapping is off: Shift while dragging snaps to these steps  ·  click Snap to turn it on");
 }
 
+bool Editor::colorField(std::string_view label, uint32_t& rgb, float x, float y, float w, float h, float labelWidth) {
+    const std::string key = editKey(label, "color " + std::to_string(selected_));
+    bool editing = editLabel_ == key;
+    if (editing && editSeen_ + 1 < frameNo_) editLabel_.clear(), editing = false; // not shown meanwhile: typed text is gone
+    if (editing) editSeen_ = frameNo_;
+    std::string text = editing ? editText_ : colorText(rgb);
+    const std::string shown = text;
+    const float swatch = h;
+    const bool enter = ui_->textField(label, text, 7, x, y, w - swatch - 6 * s(), h, labelWidth * s());
+    if (text != shown) {
+        editLabel_ = key;
+        editText_ = text;
+        editSeen_ = frameNo_;
+    }
+    overlay_->rect(x + w - swatch, y, swatch, h, th().border);
+    overlay_->rect(x + w - swatch + s(), y + s(), swatch - 2 * s(), h - 2 * s(), (rgb << 8) | 0xFF);
+    if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+        double parsed = 0;
+        const std::string typed = editText_.starts_with('#') ? editText_ : "#" + editText_;
+        editLabel_.clear();
+        if (parseNumberText(typed, parsed) && parsed >= 0 && parsed <= 16777215.0 && (uint32_t)parsed != rgb) {
+            rgb = (uint32_t)parsed;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string Editor::editKey(std::string_view label, std::string_view owner) const {
     return std::string(label) + "\x01" + std::string(owner);
 }
@@ -393,6 +421,33 @@ void Editor::drawInspector() {
             if (layers.size() > 1)
                 y += wrappedText(*overlay_, x, y, w, tr("The first is the farthest: it moves slowest."), th().textDim,
                                  S * 0.9f) + gap;
+            // Its air (FlatAir): the haze of the depth and how bright its light is - the engine's picture by default
+            FlatAir& air = scene_->air;
+            const FlatAir before = air;
+            constexpr float kLabel = 120;
+            auto number = [&](const std::string& label, float& value) {
+                if (numberField(label, value, x, y, w, rowH, kLabel)) changed_ = true;
+                y += rowH + gap;
+            };
+            auto color = [&](const std::string& label, uint32_t& value) {
+                if (colorField(label, value, x, y, w, rowH, kLabel)) changed_ = true;
+                y += rowH + gap;
+            };
+            number(tr("Haze"), air.haze);
+            number(tr("Haze from (m)"), air.top);
+            number(tr("Darkest at (m)"), air.bottom);
+            color(tr("Haze tint"), air.tint);
+            color(tr("Below the level"), air.voidColor);
+            number(tr("Sky light"), air.sky);
+            number(tr("Sunlight"), air.sun);
+            air.clamp();
+            if (!before.isDefault() || !air.isDefault()) {
+                if (ui_->button(tr("Haze and light as built in"), x, y, w, rowH)) {
+                    air = FlatAir{};
+                    changed_ = true;
+                }
+                y += rowH + gap;
+            }
         }
         // Rune of the scene: its logic runs next to the game mode when the scene is the map of a match
         {
