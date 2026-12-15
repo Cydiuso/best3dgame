@@ -14,7 +14,9 @@ class World;
 // distance you only see trees and meadow anyway.
 constexpr float kPropRadius = 180.0f; // m
 
-MeshData buildProps(const World& world, uint32_t seed);
+// collectibles: the world has gathering spots of a project (stones and branches to pick up, rules/Resources) - then
+// the decoration leaves out small stones and branches that could be taken for them
+MeshData buildProps(const World& world, uint32_t seed, bool collectibles);
 
 // Gathering spot of a match (rules/Resources.h) as a model into mesh, for character.frag (rebuilt every frame like
 // the figures, only the near ones). hits: blows already mined – a damaged rock gets smaller. index picks the shape

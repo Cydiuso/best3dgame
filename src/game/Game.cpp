@@ -1640,7 +1640,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     }
     // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
-    const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed);
+    const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
     if (worldSettings_.empty) // (a world without a landscape: bare everywhere)

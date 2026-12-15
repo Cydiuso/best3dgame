@@ -303,7 +303,8 @@ void Editor::loadSceneWorld(bool fresh) {
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed ? buildProps(*world_, scene_->seed)
+    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed ? buildProps(*world_, scene_->seed,
+                                                                                      !Project::gatherDefsOf(project_.templates).empty())
                                                                            : MeshData{});
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {

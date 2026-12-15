@@ -527,7 +527,7 @@ private:
 
 } // namespace
 
-MeshData buildProps(const World& world, uint32_t seed) {
+MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
     MeshData mesh;
     const Terrain& terrain = world.terrain();
     const Pond& pond = terrain.pond();
@@ -542,15 +542,15 @@ MeshData buildProps(const World& world, uint32_t seed) {
         return false;
     };
 
-    // A match: small stones and branches can be picked up there (rules/Resources, appendResourceNode). Decoration of
-    // the same size could not be told apart from them – hence only clearly larger stones and no branches
-    const bool match = world.settings().isMatch();
+    // Gathering spots of a project: small stones and branches can be picked up there (rules/Resources,
+    // appendResourceNode). Decoration of the same size could not be told apart from them – hence only clearly larger
+    // stones and no branches
     constexpr float kMinMatchStone = 0.45f; // m; collectible stones are at most ~0.32 m
     auto decoStone = [&](const Vec3& ground, float size, float squash) {
-        if (!match || size >= kMinMatchStone) addStone(mesh, ground, size, squash, rng);
+        if (!collectibles || size >= kMinMatchStone) addStone(mesh, ground, size, squash, rng);
     };
     auto decoBranch = [&](float x, float z) {
-        if (!match) addBranch(mesh, terrain, x, z, rng);
+        if (!collectibles) addBranch(mesh, terrain, x, z, rng);
     };
 
     // Forest floor and meadow: at most one piece per 3 m cell, depending on the place

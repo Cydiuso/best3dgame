@@ -119,10 +119,9 @@ Left:
    - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) - a template
      for the opponent would make it the project's. Factions are (done 2026-12-11: templates "faction" with name,
      color and camp by direction and distance, rules/Faction.h); a camp cannot be placed on a map yet (a spawn point
-     of a faction), and no built-in project uses factions or an opponent any more. Decoration stones
-     differ by the mode instead of by the gathering templates (PropModels.cpp). The death screen guesses the
-     seconds to the revival from the factions (5 s after a fight between players, 10 s in a match: the server
-     should say them).
+     of a faction), and no built-in project uses factions or an opponent any more. (Done 2026-12-15: decoration
+     leaves out small stones and branches only where the world has gathering spots - buildProps collectibles -, not
+     by the mode; the death screen counts the seconds the server says, SnapshotPlayer::back.)
    - **Chopping, firewood and flying** (done 2026-12-15): felling needs an item of the project that fells trees
      (ItemDef::chops, Server::handleChop), so trunks and firewood come only where a project has one; a billet gives
      the project's item from trees and its hint names it. Flying (F4, a debug key) is a line of the character:
