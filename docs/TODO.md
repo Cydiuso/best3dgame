@@ -219,8 +219,9 @@ Left:
    choose them (nodes "Races to choose", "Sides to choose"). Done (2026-12-15): the page leaves room for its list of
    recipes (CharacterScreen::draw leftRoom: the two columns of slots move closer to the figure, the hints below
    stand between list and bag and get smaller where they are wider) - before, at an "Interface size" of 130 % on a
-   screen of 16:9, the list was left out and nothing could be crafted by hand. Open: at 130 % the list is narrow
-   (names cut short) and only 9 of the 12 recipes of Verteidigung fit its height (it does not scroll).
+   screen of 16:9, the list was left out and nothing could be crafted by hand. Done (2026-12-15): what does not fit
+   its height pages on ("»" in its title, the variable RecipesFrom of the rune Craft; after the last page the first
+   again). Open: at 130 % the list is narrow (names cut short).
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /
