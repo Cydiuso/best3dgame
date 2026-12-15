@@ -1564,8 +1564,10 @@ void Game::drawCharacterScreen() {
     if (mode_ == Mode::Online)
         for (const PlayerInfo& p : remotes_.roster())
             if (p.id == net_.playerId()) info.name = p.name; // as the server assigned it
+    // (the recipes stand left of the slots: Game::drawCrafting or the rune "Craft" - at least 170 units, margins and a little slack for rounding)
+    const float recipeRoom = recipes_.empty() ? 0.0f : 206 * s;
     if (character_.draw(overlay_, window_.input(), inventory_, info, s, (float)viewWidth(),
-                        (float)viewHeight(), time_))
+                        (float)viewHeight(), time_, recipeRoom))
         closeCharacter();
     if (character_.blend() <= 0.9f) return;
     if (screenGraph_.hasCharacter()) { // the project draws the recipes itself (event "Draw the character view")

@@ -137,7 +137,7 @@ void CharacterScreen::tryMove(PlayerInventory& inventory, int from, int to, floa
 }
 
 bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inventory, const Info& info,
-                           float s, float W, float H, float time) {
+                           float s, float W, float H, float time, float leftRoom) {
     const Inventory& inv = inventory.view();
     const float lh = Overlay::lineHeight(s);
     const float S = (float)(kItemIconPixels * 4 + 6) * s; // slot size: icon + margin
@@ -152,9 +152,12 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     panelX_ = W - panelW_ - 20 * s;
     panelY_ = std::max(16 * s, (H - panelH_) * 0.5f);
 
-    const float cx = std::max(panelX_ * 0.5f, S + 40 * s);
+    // The figure stands in the middle of what is left of the bag, at least so far right that the left column (at its
+    // closest to the figure) leaves leftRoom free; the columns stand apart as far as that room allows
+    const float cx = std::max({panelX_ * 0.5f, S + 40 * s, leftRoom + 60 * s + S});
     screenX_ = std::clamp(cx / W, 0.15f, 0.5f);
-    const float colOffset = std::clamp(cx - S - 24 * s, 60 * s, 150 * s);
+    float colOffset = std::clamp(cx - S - 24 * s, 60 * s, 150 * s);
+    if (leftRoom > 0) colOffset = std::max(60 * s, std::min(colOffset, cx - S - leftRoom));
     const float rowStep = S + lh + 12 * s;
     const float colTop = H * 0.5f - (kColumnRows * S + (kColumnRows - 1) * (lh + 12 * s)) * 0.5f + 10 * s;
 
@@ -254,17 +257,23 @@ bool CharacterScreen::draw(Overlay& o, const Input& input, PlayerInventory& inve
     o.rect(closeX, closeY, closeW, closeH, closeHot ? UiColor::kButtonHot : UiColor::kButton);
     o.textCentered(closeX + closeW * 0.5f, closeY + (closeH - lh) * 0.5f, tr("Close"), UiColor::kText, s);
 
-    // Message and hint at the bottom
+    // Message and hint at the bottom: between a list on the left (leftRoom) and the bag, smaller where they are wider
+    const float hintLeft = leftRoom > 0 ? leftRoom : 0.0f, hintRight = panelX_ - 8 * s;
+    const float hintX = leftRoom > 0 ? (hintLeft + hintRight) * 0.5f : cx;
+    auto hint = [&](float y, std::string_view text, uint32_t color) {
+        const float room = leftRoom > 0 ? hintRight - hintLeft : W, width = Overlay::textWidth(text, s);
+        const float size = width > room ? s * room / width : s;
+        o.textCentered(hintX, y + (s - size) * lh / s * 0.5f, text, color, size);
+    };
     if (!messageText_.empty() && time < messageUntil_) {
         float a = std::clamp(messageUntil_ - time, 0.0f, 1.0f);
         uint32_t c = messageError_ ? UiColor::kError : UiColor::kText;
-        o.textCentered(cx, H - 68 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255), s);
+        hint(H - 68 * s, messageText_, (c & 0xFFFFFF00u) | (uint32_t)(a * 255));
     }
     // two lines with a margin to the bottom edge
-    o.textCentered(cx, H - 46 * s,
-                   tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn"),
-                   UiColor::kTextDim, s);
-    o.textCentered(cx, H - 46 * s + lh + 4 * s, tr("C or Esc: back to the game"), UiColor::kTextDim, s);
+    hint(H - 46 * s, tr("Drag or click: move · right click: equip/take off · drag next to the figure: turn"),
+         UiColor::kTextDim);
+    hint(H - 46 * s + lh + 4 * s, tr("C or Esc: back to the game"), UiColor::kTextDim);
 
     // Held item at the mouse cursor, otherwise tooltip
     if (held_ >= 0) {

@@ -207,11 +207,11 @@ Left:
    only the cross was compared pixel by pixel, the lines below it (a tree, a gathering spot) not seen. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
    races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player
-   choose them (nodes "Races to choose", "Sides to choose"). Its list of recipes (Game::drawCrafting, when no rune
-   draws the character view) needs about 200 units left of the equipment slots: at an "Interface size" of 130 %
-   on a screen of 16:9 that room is gone and the list is left out - crafting by hand is then not possible
-   there (seen at 130 %, the older engine page did the same). The page needs a layout that makes room (slots closer,
-   the list over the figure or as a tab) - or it becomes a rune too.
+   choose them (nodes "Races to choose", "Sides to choose"). Done (2026-12-15): the page leaves room for its list of
+   recipes (CharacterScreen::draw leftRoom: the two columns of slots move closer to the figure, the hints below
+   stand between list and bag and get smaller where they are wider) - before, at an "Interface size" of 130 % on a
+   screen of 16:9, the list was left out and nothing could be crafted by hand. Open: at 130 % the list is narrow
+   (names cut short) and only 9 of the 12 recipes of Verteidigung fit its height (it does not scroll).
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /

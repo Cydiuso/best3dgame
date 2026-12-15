@@ -46,9 +46,10 @@ public:
     Camera camera(const Camera& firstPerson, const Vec3& feet, float bodyYaw, float figureScale, const World& world,
                   float aspect) const;
 
-    // Draw the UI and evaluate the mouse. Returns true if it should close.
+    // Draw the UI and evaluate the mouse. Returns true if it should close. leftRoom (pixels): what a list left of
+    // the slots needs (the recipes) - the two columns move closer to the figure, as far as they can, to leave it
     bool draw(Overlay& overlay, const Input& input, PlayerInventory& inventory, const Info& info, float scale,
-              float width, float height, float time);
+              float width, float height, float time, float leftRoom = 0.0f);
     // Left edge of the equipment slots left of the figure (after draw; pixels) – there is room left of it, e.g. for
     // crafting
     float leftEdge() const {
