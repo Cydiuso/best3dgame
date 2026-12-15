@@ -765,7 +765,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Project::finishRunes; the node "Own defeat" and "{killer}" are for a death screen of one's own,
                "Lines of the game", "Player in the list" and {player}/{message}/{chat} (a number = the place,
                ScreenGraph::Frame roster/messages/chat, filled by Game::screenFrame) for the list of the players,
-               the messages and the chat;
+               the messages and the chat; "Draw a line of the game" draws one of them in the look of the game
+               (ScreenGraph::drawLine: colours, fading, lines broken within a width; its height to stack them) - the
+               rune "Lines" of "Standard" draws all three with it, part 12 keeps only the chat's input line;
                the graph runs also while it is not seen - behind the bag - so the parts are known) or places
                them itself ("Draw a part of the built-in HUD": the game draws the part into an
                overlay of its own at its usual place, Game::drawHudPart via ScreenParts, and the graph moves the

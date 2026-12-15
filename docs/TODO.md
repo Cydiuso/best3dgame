@@ -135,8 +135,11 @@ Left:
    shape of the map) is the engine's; parts 4 to 11 cannot be placed; of the parts only the death screen has the
    nodes to draw it oneself ("Own defeat"), and the list of the players, the messages and the chat (done
    2026-12-11: "Lines of the game", "Player in the list", {player}/{message}/{chat} in "Draw text"; the ping of the
-   others is not known on a client, a text color cannot come from a number). The package "Standard" still shows
-   parts 6 to 8 instead of drawing them with these nodes; the chat input line stays the engine's.
+   others is not known on a client, a text color cannot come from a number). Done (2026-12-15): the package
+   "Standard" draws the list of the players, the messages and the chat itself (its rune "Lines", node "Draw a line of
+   the game": a line in the look of the game, fading and broken into lines, its height to stack them; "Lines of the
+   game" says whether the key of the list is held, whether one types and where the messages end); part 12 keeps only
+   the line where the chat is typed - it stays the engine's. Older runes that show parts 6 to 8 still work.
 3. **More kinds of pins for building blocks.** "Run a rune" passes numbers, truths and texts, and a building block
    hands flows back (its nodes "Run an exit" are flow pins of the caller: what a button does). Missing:
    players/places/vectors as pins (a variable is a number, a truth or a text) and lists (a pin carries one value:

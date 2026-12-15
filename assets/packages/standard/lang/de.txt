@@ -24,6 +24,8 @@
 "JOIN A GAME" = "SPIEL BEITRETEN"
 "Choose your figure" = "Wähle deine Figur"
 "Choose your vehicle" = "Wähle dein Fahrzeug"
+"{} player" = "{} Spieler"
+"{} players" = "{} Spieler"
 "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later" = "{key left} / {key right}: wählen   ·   {key jump}: los   ·   {key character}: später wechseln"
 "You are hosting {world} · port {port} UDP" = "Du hostest {world} · Port {port} UDP"
 "Home network: {network}" = "Heimnetz: {network}"

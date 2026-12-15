@@ -298,6 +298,149 @@ PART = ("# best3dgame rune (screen; edit it in the editor: asset browser, tab Ru
         "# it with the node \"Run a rune\" - its variables marked \"in\" are the pins there.\n")
 
 
+def lines_rune():
+    """Lines: the messages of the game and the chat at the bottom left (the newest at the bottom, each line above the
+    one before: "Draw a line of the game" says the height it took) and, while the key of the list is held, the list of
+    the players in a panel at the top - as the game drew them itself (parts 6 to 8; 12 keeps the line where the chat
+    is typed)."""
+    variables.append('variable "Y" number 0')
+    variables.append('variable "People" number 0')
+    accent, dim = "#E8BE6A", "#9A9284"
+    start = node("screen.frame", 40, 60)
+    of = node("screen.lines", 40, 300)
+    size = node("screen.size", 40, 520)
+    # The messages from where the game says they end, upwards
+    from_bottom = node("variable.set", 40 + COL, 60, param="Y")
+    data(of, "bottom", from_bottom, "value")
+    flow(start, from_bottom)
+    wide = node("math.mul", 40 + COL, 520, b=0.42)  # (the chat: 42 % of the screen, at most 520)
+    data(size, "width", wide, "a")
+    width = node("math.min", 40 + 2 * COL, 520, b=520)
+    data(wide, "result", width, "a")
+    each_message = node("flow.repeat", 40 + 2 * COL, 60)
+    data(of, "messages", each_message, "count")
+    flow(from_bottom, each_message)
+    message = node("screen.draw_line", 40 + 3 * COL, 60, list=2, x=8, anchor=1)
+    data(each_message, "index", message, "place")
+    data(get("Y", 40 + 3 * COL, 300), "value", message, "y")
+    data(width, "result", message, "width")
+    flow(each_message, message, "loop")
+    up = node("variable.change", 40 + 4 * COL, 60, param="Y")
+    data(message, "height", up, "by")
+    flow(message, up)
+    # The chat above them: a gap, the line where one types (the game draws it: part 12), then the newest line first
+    gap = node("variable.change", 40 + 3 * COL, -140, param="Y", by=8)
+    flow(each_message, gap, "done")
+    typing = node("flow.branch", 40 + 4 * COL, -140)
+    data(of, "typing", typing, "condition")
+    flow(gap, typing)
+    room = node("variable.change", 40 + 5 * COL, -260, param="Y", by=LINE + 16)
+    flow(typing, room, "true")
+    each_line = node("flow.repeat", 40 + 6 * COL, -140)
+    data(of, "chat", each_line, "count")
+    flow(room, each_line)
+    flow(typing, each_line, "false")
+    chat = node("screen.draw_line", 40 + 7 * COL, -140, list=3, x=8, anchor=1)
+    data(each_line, "index", chat, "place")
+    data(get("Y", 40 + 7 * COL, -380), "value", chat, "y")
+    data(width, "result", chat, "width")
+    flow(each_line, chat, "loop")
+    higher = node("variable.change", 40 + 8 * COL, -140, param="Y")
+    data(chat, "height", higher, "by")
+    flow(chat, higher)
+    frame("Every picture: the messages of the game from where the game says they end (above health and stamina) "
+          "upwards, the chat above them - the newest at the bottom", 20, -420, 9 * COL, 3 * ROW + 300, 2)
+    # The list of the players while its key is held: a panel at the top, 420 wide (or the screen less 32)
+    held = node("flow.branch", 40 + 3 * COL, 760)
+    data(of, "list", held, "condition")
+    flow(each_line, held, "done")
+    narrow = node("math.sub", 40 + 2 * COL, 1000, b=32)
+    data(size, "width", narrow, "a")
+    panel_w = node("math.min", 40 + 3 * COL, 1000, b=420)
+    data(narrow, "result", panel_w, "a")
+    rows = node("math.mul", 40 + 2 * COL, 1200, b=LINE + 8)
+    data(of, "players", rows, "a")
+    panel_h = node("math.add", 40 + 3 * COL, 1200, b=54)
+    data(rows, "result", panel_h, "a")
+    spare = node("math.sub", 40 + 4 * COL, 1200)
+    data(size, "height", spare, "a")
+    data(panel_h, "result", spare, "b")
+    third = node("math.mul", 40 + 5 * COL, 1200, b=0.35)
+    data(spare, "result", third, "a")
+    top = node("math.max", 40 + 6 * COL, 1200, b=16)
+    data(third, "result", top, "a")
+    box = node("screen.box", 40 + 4 * COL, 760, x=0, anchor=8, color="#14100C", opacity=0.94)
+    data(panel_w, "result", box, "width")
+    data(panel_h, "result", box, "height")
+    data(top, "result", box, "y")
+    flow(held, box, "true")
+    # (its left edge: the middle less half the panel)
+    half_screen = node("math.mul", 40 + 4 * COL, 1400, b=0.5)
+    data(size, "width", half_screen, "a")
+    half_panel = node("math.mul", 40 + 4 * COL, 1560, b=0.5)
+    data(panel_w, "result", half_panel, "a")
+    left = node("math.sub", 40 + 5 * COL, 1400)
+    data(half_screen, "result", left, "a")
+    data(half_panel, "result", left, "b")
+    text_x = node("math.add", 40 + 6 * COL, 1400, b=14)
+    data(left, "result", text_x, "a")
+    text_y = node("math.add", 40 + 7 * COL, 1200, b=12)
+    data(top, "result", text_y, "a")
+    server = node("screen.text", 40 + 5 * COL, 760, text="{server}", anchor=7, color=accent)
+    data(text_x, "result", server, "x")
+    data(text_y, "result", server, "y")
+    flow(box, server)
+    # Each player: a row from 40 below the top; the people (not the computer players) are counted for the head
+    none = node("variable.set", 40 + 6 * COL, 760, param="People", value=0)
+    flow(server, none)
+    each = node("flow.repeat", 40 + 7 * COL, 760)
+    data(of, "players", each, "count")
+    flow(none, each)
+    step = node("math.sub", 40 + 7 * COL, 1000, b=1)
+    data(each, "index", step, "a")
+    down = node("math.mul", 40 + 8 * COL, 1000, b=LINE + 8)
+    data(step, "result", down, "a")
+    first_row = node("math.add", 40 + 8 * COL, 1200, b=40)
+    data(top, "result", first_row, "a")
+    row_y = node("math.add", 40 + 9 * COL, 1000)
+    data(first_row, "result", row_y, "a")
+    data(down, "result", row_y, "b")
+    row_w = node("math.sub", 40 + 9 * COL, 1200, b=12)
+    data(panel_w, "result", row_w, "a")
+    row = node("screen.draw_line", 40 + 8 * COL, 760, list=1, x=0, anchor=8)
+    data(each, "index", row, "place")
+    data(row_y, "result", row, "y")
+    data(row_w, "result", row, "width")
+    flow(each, row, "loop")
+    who = node("screen.player", 40 + 9 * COL, 500)
+    data(each, "index", who, "place")
+    computer = node("flow.branch", 40 + 9 * COL, 760)
+    data(who, "computer", computer, "condition")
+    flow(row, computer)
+    one_more = node("variable.change", 40 + 10 * COL, 760, param="People", by=1)
+    flow(computer, one_more, "false")
+    # The head at the right: "1 player" / "N players"
+    right_x = node("math.add", 40 + 9 * COL, 1400, b=14)
+    data(left, "result", right_x, "a")
+    alone = node("compare.equal", 40 + 10 * COL, 1000, b=1)
+    data(get("People", 40 + 10 * COL, 1200), "value", alone, "a")
+    which = node("flow.branch", 40 + 11 * COL, 760)
+    data(alone, "result", which, "condition")
+    flow(each, which, "done")
+    for i, (out, words) in enumerate([("true", "{} player"), ("false", "{} players")]):
+        count = node("screen.text", 40 + 12 * COL, 640 + i * 2 * ROW, text=words, anchor=9, color=dim)
+        data(get("People", 40 + 12 * COL, 640 + i * 2 * ROW + ROW + 60), "value", count, "number")
+        data(right_x, "result", count, "x")
+        data(text_y, "result", count, "y")
+        flow(which, count, out)
+    frame("While the key of the list is held (online): a panel at the top with the name of the server, a row per "
+          "player and how many people play", 20, 480, 13 * COL, 1200, 3)
+    write("standard", "Lines", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
+          "# The messages of the game, the chat and the list of the players, drawn with \"Draw a line of the game\"\n"
+          "rune 2 screen\n")
+
+
 def figure_choice():
     """FigureChoice: while the choice of a figure is open (a character with "figure choice", the templates "Figure"
     of the project), a title, a card per figure - its number, name and description - with the one shown framed, and
@@ -478,11 +621,12 @@ def standard_parts():
     # all (what a project without a screen rune gets), "Basics" all but the HUD of a figure (parts 1 to 4)
     about = {1: "health, stamina, quick bar", 2: "map", 3: "resources, action bar", 4: "marks of a match",
              5: "death screen", 6: "list of the players", 7: "messages", 8: "chat", 9: "build mode, recipes",
-             11: "crosshair, names, damage numbers"}
+             11: "crosshair, names, damage numbers", 12: "the line where the chat is typed"}
     for name, parts, words, uses in [
-            ("Basics", [5, 6, 7, 8, 9, 11], "Shows what the game itself draws apart from the HUD of a figure: the death "
-             "screen, the list of the\n# players, the messages, the chat, the build mode and the recipes, crosshair and "
-             "names (parts 5 to 9 and 11) - and,\n# by the rune \"FigureChoice\", the choice of a figure", "use \"FigureChoice\"\n"),
+            ("Basics", [5, 9, 11, 12], "Shows what the game itself draws apart from the HUD of a figure: the death "
+             "screen, the build mode and the\n# recipes, crosshair and names, the line where the chat is typed (parts 5, 9, "
+             "11 and 12) - and, by the rune\n# \"Lines\", the messages, the chat and the list of the players, by the rune "
+             "\"FigureChoice\", the choice of a figure", "use \"Lines\"\nuse \"FigureChoice\"\n"),
             ("Hud", range(1, 5), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
              "map, resources, the marks\n# of a match (parts 1 to 4) - and, by the rune \"Basics\", the rest. What a "
              "project without a screen rune gets", "use \"Basics\"\n")]:
@@ -497,6 +641,7 @@ def standard_parts():
               "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": a screen rune uses it (line \"use\").\n"
               f"# {words}\nrune 2 screen\n" + uses)
 
+    lines_rune()
     figure_choice()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
@@ -849,6 +994,8 @@ def main():
               "OPTIONS": "OPTIONEN", "GRAPHICS": "GRAFIK", "CONNECTION": "VERBINDUNG", "JOIN A GAME": "SPIEL BEITRETEN",
               # (the choice of a figure)
               "Choose your figure": "Wähle deine Figur", "Choose your vehicle": "Wähle dein Fahrzeug",
+              # (the list of the players)
+              "{} player": "{} Spieler", "{} players": "{} Spieler",
               "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later":
                   "{key left} / {key right}: wählen   ·   {key jump}: los   ·   {key character}: später wechseln",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}

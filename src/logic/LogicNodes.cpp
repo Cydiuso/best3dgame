@@ -1072,11 +1072,27 @@ std::vector<NodeDef> buildCatalog() {
               "it in again. {killer} in a text names who defeated it. For a death screen of your own: draw it behind "
               "a branch on \"Defeated\" and do not show part 5 of the built-in HUD."),
         value("screen.lines", "Lines of the game", "Screen", LogicFn::ScreenLines, {},
-              {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number}},
+              {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number},
+               {"list", "List key held", T::Bool}, {"typing", "Typing", T::Bool}, {"bottom", "Messages end", T::Number}},
               "How many players are in the list of the match (computer players too), messages of the game are shown "
-              "and lines of the chat there are (the last eight). To draw them yourself: \"Draw text\" with "
-              "{player}, {message} or {chat} in its text - each takes a number as the place (from 1; messages and "
-              "chat: 1 = the newest) and writes that name or line. Then leave out parts 6, 7 and 8 of the built-in HUD."),
+              "and lines of the chat there are (the last eight); whether the player holds the key of the list of the "
+              "players (online, not while building), types in the chat, and where the messages of the game end (units "
+              "from the bottom: above health and stamina). To draw them yourself: \"Draw a line of the game\" in the "
+              "look of the game, or \"Draw text\" with {player}, {message} or {chat} in its text - each takes a "
+              "number as the place (from 1; messages and chat: 1 = the newest) and writes that name or line; {server} "
+              "names the server. Then leave out parts 6, 7 and 8 of the built-in HUD (12 keeps the line where the chat "
+              "is typed)."),
+        action("screen.draw_line", "Draw a line of the game", "Screen", LogicFn::ScreenDrawLine,
+               {{"list", "List", T::Number, 1}, {"place", "Place", T::Number, 1}, {"x", "x", T::Number, 8},
+                {"y", "y", T::Number, 70}, {"anchor", "Anchor", T::Number, 1}, {"width", "Width", T::Number, 420},
+                {"size", "Size", T::Number, 1}},
+               {{"height", "Height", T::Number}, {"shown", "Shown", T::Bool}},
+               "Draws a line of a list of the game in its look: list 1 = a player of the list of the match (its color, "
+               "its name, its race and side at the right end of the width; the own one lit), 2 = a message of the game, "
+               "3 = a line of the chat (who wrote it in its color, the text broken into lines within the width). "
+               "Messages and chat lines fade out as in the game. Place from 1 (messages and chat: 1 = the newest). "
+               "Height: units it took (0: there is none, or it has faded) - stack the lines with it. Anchor like the "
+               "number pad (1 = bottom left: the newest at the bottom, the next above it)."),
         value("screen.player", "Player in the list", "Screen", LogicFn::ScreenPlayer, {{"place", "Place", T::Number, 1}},
               {{"exists", "There is one", T::Bool}, {"me", "It is me", T::Bool}, {"computer", "Computer", T::Bool},
                {"color", "Color", T::Number}},

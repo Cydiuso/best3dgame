@@ -121,7 +121,28 @@ void Game::resetChat() {
 
 // Bottom left above the messages: the last lines (with the chat closed they fade out after a while), when open the
 // input field below them. The AI writes in gold, hints of the server muted
-void Game::drawChat(float s, float bottom) {
+void Game::fillScreenChat() {
+    screenChat_.clear();
+    if (aiThinking_) {
+        const int dots = 1 + (int)std::fmod(time_ * 2.5f, 3.0f);
+        screenChat_.push_back({.text = tr("AI") + " " + tr("is thinking") + std::string((size_t)dots, '.'), .name = tr("AI"),
+                               .body = tr("is thinking") + std::string((size_t)dots, '.'), .ink = UiColor::kTextDim,
+                               .nameInk = UiColor::kAccent});
+    }
+    for (auto c = chatLines_.rbegin(); c != chatLines_.rend() && screenChat_.size() < (size_t)kChatShown; ++c) {
+        ScreenGraph::Frame::Line line{.text = c->from.empty() ? c->text : std::format("{}: {}", c->from, c->text)};
+        const float age = time_ - c->at;
+        line.alpha = chatOpen_ ? 1.0f : std::clamp((kChatShowSeconds - age) / 1.5f, 0.0f, 1.0f);
+        switch (c->kind) {
+        case ChatLine::Kind::Ai: line.name = tr("AI:"), line.body = c->text, line.nameInk = UiColor::kAccent, line.ink = 0xF2E2A8FF; break;
+        case ChatLine::Kind::System: line.body = trText(c->text), line.ink = UiColor::kTextDim; break; // (the server sends English)
+        default: line.name = c->from + ":", line.body = c->text, line.nameInk = UiColor::kOk, line.ink = UiColor::kText; break;
+        }
+        screenChat_.push_back(std::move(line));
+    }
+}
+
+void Game::drawChat(float s, float bottom, bool inputOnly) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth();
     const float lh = Overlay::lineHeight(s), pad = 6 * s;
@@ -148,6 +169,7 @@ void Game::drawChat(float s, float bottom) {
         y -= 4 * s;
     }
 
+    if (inputOnly) return; // (a screen rune draws the lines: part 12 keeps only the line where one types)
     // Lines (newest at the bottom), plus "KI überlegt ..." as the last line
     struct Row {
         std::string name, text;

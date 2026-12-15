@@ -157,12 +157,23 @@ public:
         float   hour = 12, clouds = 0, wind = 0;
         // The list of the players (roster), the messages of the game and the chat lines (newest first) - nodes "Lines of the
         // game", "Player in the list", placeholders {player}, {message} and {chat} of a text
+        // For "Draw a line of the game" (the look of the game): name - of a chat line who wrote it ("" for a line of
+        // the game), detail - of a player its race and side; ink and nameInk its colours (RGBA); alpha: how far it has
+        // faded out (0..1)
         struct Line {
             std::string text;
             uint8_t     color = 0; // a player: index into kPlayerColors
             bool        me = false, computer = false;
+            std::string name, body, detail;
+            uint32_t    ink = 0xFFFFFFFF, nameInk = 0xFFFFFFFF;
+            float       alpha = 1;
         };
         std::span<const Line> roster, messages, chat;
+        // The key of the list of the players is held (online, not building), the chat is being typed, and where the
+        // messages of the game end: units of the interface from the bottom (above health and stamina)
+        bool    playerList = false, typing = false;
+        float   messagesBottom = 70;
+        std::string_view server; // the name of the server ({server} of a text)
         // The choice of a figure of the own character (nodes "Figure choice", "Figure to choose"; {figure} and
         // {figure_text} of a text): the figures offered, in order. x, y: where the feet of its model stand in the
         // picture (units of the interface from the top left; -1 = not in the picture: a map in 2D). picture: the image
@@ -219,7 +230,8 @@ public:
         Build = 9,     // the build mode and the list of recipes in the bag
         Choice = 10,   // (once the choice of a figure; a screen rune draws it now - nodes "Figure choice", ...)
         Aim = 11,      // crosshair with what it aims at, names above figures, damage numbers, the red flash of a hit
-        kPartCount = 12,
+        ChatInput = 12, // only the line where the chat is typed (for a graph that draws the chat lines itself)
+        kPartCount = 13,
     };
     bool part(Part which) const { return ((parts_ >> which) & 1) && !((placed_ >> which) & 1); }
     // ... the graph drew that part itself, and where the game puts it (so what the game arranges around it still fits)
@@ -293,6 +305,9 @@ private:
     std::vector<SettingStep>   settingSteps_;
     bool                       recording_ = false;
     std::vector<Thing>         things_;
+    // "Draw a line of the game": a player, a message or a chat line in the look of the game (in: list, place, x, y,
+    // anchor, width, size; out: height in units, shown)
+    void drawLine(const Frame& f, const double* in, double* out);
     void note(float x, float y, float w, float h) {
         if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
     }

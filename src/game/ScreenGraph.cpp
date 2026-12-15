@@ -98,6 +98,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += key.empty() ? "-" : key;
         } else if (what == "world") {
             out += f.world;
+        } else if (what == "server") {
+            out += f.server;
         } else if (what == "port") {
             out += f.port;
         } else if (what == "address") {
@@ -371,6 +373,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = (double)f.roster.size();
         out[1] = (double)f.messages.size();
         out[2] = (double)f.chat.size();
+        out[3] = f.playerList ? 1 : 0;
+        out[4] = f.typing ? 1 : 0;
+        out[5] = f.messagesBottom;
+        break;
+    case LogicFn::ScreenDrawLine: // list, place, x, y, anchor, width, size -> height, shown
+        out[0] = out[1] = 0;
+        if (++drawn_ <= kMaxDraws) drawLine(f, in, out);
         break;
     case LogicFn::ScreenPlayer: {
         const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.roster.size() + 1;
@@ -726,4 +735,84 @@ const ScreenSprites::Sprite* ScreenSprites::find(std::string_view name) const {
     for (const auto& [key, sprite] : sprites_)
         if (key == name) return &sprite;
     return nullptr;
+}
+
+namespace {
+// An RGBA colour faded to alpha (0..1) of its own opacity
+uint32_t faded(uint32_t rgba, float alpha) {
+    const float a = (float)(rgba & 0xFF) * std::clamp(alpha, 0.0f, 1.0f);
+    return (rgba & 0xFFFFFF00u) | (uint32_t)std::lround(a);
+}
+
+// The text cut into pieces that fit width (at spaces, a word longer than the line in its middle): the first piece
+// after first (the name before it), the others from indent
+std::vector<std::string> wrapped(std::string_view text, float first, float indent, float width, float size) {
+    std::vector<std::string> pieces;
+    float room = width - first;
+    while (true) {
+        size_t fit = 0;
+        for (size_t pos = 0; pos < text.size();) {
+            nextCodepoint(text, pos);
+            if (Overlay::textWidth(text.substr(0, pos), size) > room) break;
+            fit = pos;
+        }
+        if (fit >= text.size()) {
+            pieces.emplace_back(text);
+            return pieces;
+        }
+        size_t cut = text.rfind(' ', fit);
+        if (cut == std::string_view::npos || cut == 0) cut = std::max<size_t>(fit, 1);
+        pieces.emplace_back(text.substr(0, cut));
+        text.remove_prefix(cut);
+        while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+        if (text.empty()) return pieces;
+        room = width - indent;
+    }
+}
+} // namespace
+
+void ScreenGraph::drawLine(const Frame& f, const double* in, double* out) {
+    const int list = (int)std::lround(number(in[0], 1.0, 3.0));
+    const std::span<const Frame::Line> lines = list == 1 ? f.roster : list == 2 ? f.messages : f.chat;
+    if (!std::isfinite(in[1]) || in[1] < 1 || in[1] >= (double)lines.size() + 1) return;
+    const Frame::Line& line = lines[(size_t)in[1] - 1];
+    if (line.alpha <= 0) return; // (faded out)
+    const float s = number(in[6], 0.4, 6.0) * f.scale, lh = Overlay::lineHeight(s);
+    const float width = number(in[5], 40.0, 4000.0) * f.scale;
+    float w = width, h = 0, left, top;
+    std::vector<std::string> pieces;
+    float nameWidth = 0;
+    if (list == 1) {
+        h = lh + 8 * s;
+    } else if (list == 2) {
+        w = Overlay::textWidth(line.text, s) + 12 * s;
+        h = lh + 6 * s;
+    } else {
+        nameWidth = line.name.empty() ? 0.0f : Overlay::textWidth(line.name, s, FontStyle::Bold) + 5 * s;
+        pieces = wrapped(line.body, nameWidth, 12 * s, width - 12 * s, s);
+        h = (float)pieces.size() * (lh + 2 * s) + 4 * s;
+    }
+    place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
+    if (list == 1) { // a player: its color, its name (the own one lit), race and side at the right
+        if (line.me) overlay_->rect(left, top, w, h - 2 * s, 0xFFFFFF14);
+        overlay_->rect(left + 8 * s, top + 4 * s, lh - 4 * s, lh - 4 * s, faded(line.ink, 1.0f));
+        const std::string name = line.me ? line.text + tr("  (you)") : line.computer ? line.text + tr("  (NPC)") : line.text;
+        overlay_->text(left + 8 * s + lh + 4 * s, top + 2 * s, name, line.computer ? UiColor::kTextDim : UiColor::kText, s);
+        overlay_->text(left + w - 8 * s - Overlay::textWidth(line.detail, s), top + 2 * s, line.detail, UiColor::kTextDim, s);
+    } else if (list == 2) { // a message: on a dark ground, fading
+        overlay_->rect(left, top, w, lh + 4 * s, faded(0x00000070, line.alpha));
+        overlay_->text(left + 6 * s, top + 2 * s, line.text, faded(line.ink, line.alpha), s);
+    } else { // a chat line: on a dark ground the width wide, who wrote it, the text in lines
+        overlay_->rect(left, top, w, h, faded(0x00000060, line.alpha));
+        float y = top + 2 * s;
+        for (size_t i = 0; i < pieces.size(); ++i) {
+            if (i == 0 && !line.name.empty())
+                overlay_->text(left + 6 * s, y, line.name, faded(line.nameInk, line.alpha), s, true, FontStyle::Bold);
+            overlay_->text(left + 6 * s + (i == 0 ? nameWidth : 12 * s), y, pieces[i], faded(line.ink, line.alpha), s);
+            y += lh + 2 * s;
+        }
+    }
+    note(left, top, w, h);
+    out[0] = h / f.scale;
+    out[1] = 1;
 }

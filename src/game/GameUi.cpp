@@ -1290,13 +1290,16 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     // The player list, the messages and the chat lines (newest first) for a rune that draws them itself
     screenPlayers_.clear();
     for (const PlayerInfo& p : remotes_.roster())
-        screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc});
+        screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc,
+                                  .detail = worldSettings_.factions
+                                                ? std::format("{} · {}", factionDef(p.faction).name, raceName(p.race))
+                                                : raceName(p.race),
+                                  .ink = rgbToRgba(kPlayerColors[p.color % kPlayerColorCount])});
     screenMessages_.clear();
     for (auto n = notices_.rbegin(); n != notices_.rend(); ++n)
-        if (n->until >= time_) screenMessages_.push_back({.text = n->text});
-    screenChat_.clear();
-    for (auto c = chatLines_.rbegin(); c != chatLines_.rend() && screenChat_.size() < 8; ++c)
-        screenChat_.push_back({.text = c->from.empty() ? c->text : std::format("{}: {}", c->from, c->text)});
+        if (n->until >= time_)
+            screenMessages_.push_back({.text = n->text, .ink = n->color, .alpha = std::clamp(n->until - time_, 0.0f, 1.0f)});
+    fillScreenChat();
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
     return {.health = ownHealth_,
@@ -1337,7 +1340,11 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .wind = windStrength(clock_, skyTime, worldSeed_),
             .roster = screenPlayers_,
             .messages = screenMessages_,
-            .chat = screenChat_};
+            .chat = screenChat_,
+            .playerList = online && bindings_.held(Command::Players) && !buildMode_,
+            .typing = chatOpen_,
+            .messagesBottom = screenMessagesBottom_,
+            .server = serverName_};
 }
 
 // A part of the built-in HUD drawn into another overlay (a screen rune places it: ScreenGraph, node "Draw a part of the
@@ -1979,10 +1986,12 @@ void Game::drawHud(const Camera& camera) {
     if (screenGraph_.part(Part::Map) && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead() && screenGraph_.part(Part::Death)) drawDeathScreen(uiScale()); // large hint, like a menu
 
+    screenMessagesBottom_ = ((float)viewHeight() - noticesBottom) / s; // (for a rune that draws the messages itself)
     if (screenGraph_.part(Part::Notices)) drawNotices(noticesBottom);
     touch_.draw(o); // phone: stick and buttons (only in the game, once a finger has touched the screen)
-    if (screenGraph_.part(Part::Chat) && character_.blend() < 0.5f) // above the messages
-        drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s);
+    if ((screenGraph_.part(Part::Chat) || screenGraph_.part(Part::ChatInput)) && character_.blend() < 0.5f) // above the messages
+        drawChat(s, noticesBottom - (Overlay::lineHeight(s) + 6 * s) * (float)notices_.size() - 8 * s,
+                 !screenGraph_.part(Part::Chat));
     if (buildMode_ && inGameView() && screenGraph_.part(Part::Build)) drawBuildHud(s);
     if (screenGraph_.part(Part::Players) && mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
 }

@@ -1,0 +1,180 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Basics" uses it.
+# The messages of the game, the chat and the list of the players, drawn with "Draw a line of the game"
+rune 2 screen
+variable "Y" number 0
+variable "People" number 0
+comment 1 20 -420 2430 660 2 "Every picture: the messages of the game from where the game says they end (above health and stamina) upwards, the chat above them - the newest at the bottom"
+comment 2 20 480 3510 1200 3 "While the key of the list is held (online): a panel at the top with the name of the server, a row per player and how many people play"
+node 1 screen.frame 40 60
+node 2 screen.lines 40 300
+node 3 screen.size 40 520
+node 4 variable.set 310 60 "Y"
+data 2 "bottom" 4 "value"
+flow 1 "out" 4
+node 5 math.mul 310 520
+value 5 "b" 0.42
+data 3 "width" 5 "a"
+node 6 math.min 580 520
+value 6 "b" 520
+data 5 "result" 6 "a"
+node 7 flow.repeat 580 60
+data 2 "messages" 7 "count"
+flow 4 "out" 7
+node 8 screen.draw_line 850 60
+value 8 "list" 2
+value 8 "x" 8
+value 8 "anchor" 1
+data 7 "index" 8 "place"
+node 9 variable.get 850 300 "Y"
+data 9 "value" 8 "y"
+data 6 "result" 8 "width"
+flow 7 "loop" 8
+node 10 variable.change 1120 60 "Y"
+data 8 "height" 10 "by"
+flow 8 "out" 10
+node 11 variable.change 850 -140 "Y"
+value 11 "by" 8
+flow 7 "done" 11
+node 12 flow.branch 1120 -140
+data 2 "typing" 12 "condition"
+flow 11 "out" 12
+node 13 variable.change 1390 -260 "Y"
+value 13 "by" 32
+flow 12 "true" 13
+node 14 flow.repeat 1660 -140
+data 2 "chat" 14 "count"
+flow 13 "out" 14
+flow 12 "false" 14
+node 15 screen.draw_line 1930 -140
+value 15 "list" 3
+value 15 "x" 8
+value 15 "anchor" 1
+data 14 "index" 15 "place"
+node 16 variable.get 1930 -380 "Y"
+data 16 "value" 15 "y"
+data 6 "result" 15 "width"
+flow 14 "loop" 15
+node 17 variable.change 2200 -140 "Y"
+data 15 "height" 17 "by"
+flow 15 "out" 17
+node 18 flow.branch 850 760
+data 2 "list" 18 "condition"
+flow 14 "done" 18
+node 19 math.sub 580 1000
+value 19 "b" 32
+data 3 "width" 19 "a"
+node 20 math.min 850 1000
+value 20 "b" 420
+data 19 "result" 20 "a"
+node 21 math.mul 580 1200
+value 21 "b" 24
+data 2 "players" 21 "a"
+node 22 math.add 850 1200
+value 22 "b" 54
+data 21 "result" 22 "a"
+node 23 math.sub 1120 1200
+data 3 "height" 23 "a"
+data 22 "result" 23 "b"
+node 24 math.mul 1390 1200
+value 24 "b" 0.35
+data 23 "result" 24 "a"
+node 25 math.max 1660 1200
+value 25 "b" 16
+data 24 "result" 25 "a"
+node 26 screen.box 1120 760
+value 26 "x" 0
+value 26 "anchor" 8
+value 26 "color" "#14100C"
+value 26 "opacity" 0.94
+data 20 "result" 26 "width"
+data 22 "result" 26 "height"
+data 25 "result" 26 "y"
+flow 18 "true" 26
+node 27 math.mul 1120 1400
+value 27 "b" 0.5
+data 3 "width" 27 "a"
+node 28 math.mul 1120 1560
+value 28 "b" 0.5
+data 20 "result" 28 "a"
+node 29 math.sub 1390 1400
+data 27 "result" 29 "a"
+data 28 "result" 29 "b"
+node 30 math.add 1660 1400
+value 30 "b" 14
+data 29 "result" 30 "a"
+node 31 math.add 1930 1200
+value 31 "b" 12
+data 25 "result" 31 "a"
+node 32 screen.text 1390 760
+value 32 "text" "{server}"
+value 32 "anchor" 7
+value 32 "color" "#E8BE6A"
+data 30 "result" 32 "x"
+data 31 "result" 32 "y"
+flow 26 "out" 32
+node 33 variable.set 1660 760 "People"
+value 33 "value" 0
+flow 32 "out" 33
+node 34 flow.repeat 1930 760
+data 2 "players" 34 "count"
+flow 33 "out" 34
+node 35 math.sub 1930 1000
+value 35 "b" 1
+data 34 "index" 35 "a"
+node 36 math.mul 2200 1000
+value 36 "b" 24
+data 35 "result" 36 "a"
+node 37 math.add 2200 1200
+value 37 "b" 40
+data 25 "result" 37 "a"
+node 38 math.add 2470 1000
+data 37 "result" 38 "a"
+data 36 "result" 38 "b"
+node 39 math.sub 2470 1200
+value 39 "b" 12
+data 20 "result" 39 "a"
+node 40 screen.draw_line 2200 760
+value 40 "list" 1
+value 40 "x" 0
+value 40 "anchor" 8
+data 34 "index" 40 "place"
+data 38 "result" 40 "y"
+data 39 "result" 40 "width"
+flow 34 "loop" 40
+node 41 screen.player 2470 500
+data 34 "index" 41 "place"
+node 42 flow.branch 2470 760
+data 41 "computer" 42 "condition"
+flow 40 "out" 42
+node 43 variable.change 2740 760 "People"
+value 43 "by" 1
+flow 42 "false" 43
+node 44 math.add 2470 1400
+value 44 "b" 14
+data 29 "result" 44 "a"
+node 45 compare.equal 2740 1000
+value 45 "b" 1
+node 46 variable.get 2740 1200 "People"
+data 46 "value" 45 "a"
+node 47 flow.branch 3010 760
+data 45 "result" 47 "condition"
+flow 34 "done" 47
+node 48 screen.text 3280 640
+value 48 "text" "{} player"
+value 48 "anchor" 9
+value 48 "color" "#9A9284"
+node 49 variable.get 3280 820 "People"
+data 49 "value" 48 "number"
+data 44 "result" 48 "x"
+data 31 "result" 48 "y"
+flow 47 "true" 48
+node 50 screen.text 3280 880
+value 50 "text" "{} players"
+value 50 "anchor" 9
+value 50 "color" "#9A9284"
+node 51 variable.get 3280 1060 "People"
+data 51 "value" 50 "number"
+data 44 "result" 50 "x"
+data 31 "result" 50 "y"
+flow 47 "false" 50

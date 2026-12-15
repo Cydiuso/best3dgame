@@ -317,6 +317,7 @@ set(EMBED_FILES
   "packages/standard/runes/Hud.rune|standard-hud.rune"
   "packages/standard/runes/Basics.rune|standard-basics.rune"
   "packages/standard/runes/FigureChoice.rune|standard-figurechoice.rune"
+  "packages/standard/runes/Lines.rune|standard-lines.rune"
   "packages/standard/runes/Entry.rune|standard-entry.rune"
   "packages/standard/runes/DisplayOptions.rune|standard-displayoptions.rune"
   "packages/standard/runes/GraphicsOptions.rune|standard-graphicsoptions.rune"

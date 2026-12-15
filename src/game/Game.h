@@ -286,7 +286,7 @@ private:
     bool updateChat(); // true: Esc went to the chat
     void onChat(const ChatMsg& msg);
     void addChatLocal(ChatLine::Kind kind, std::string from, std::string text);
-    void drawChat(float s, float bottom);
+    void drawChat(float s, float bottom, bool inputOnly = false); // inputOnly: only the line where one types (part 12)
     bool                                        chatOpen_ = false;
     std::string                                 chatInput_;
     std::vector<ChatEntry>                      chatLines_;
@@ -697,6 +697,8 @@ private:
     std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_;
     // The lists a screen rune can draw itself (ScreenGraph::Frame players, messages, chat), filled per picture
     std::vector<ScreenGraph::Frame::Line> screenPlayers_, screenMessages_, screenChat_;
+    float                                 screenMessagesBottom_ = 70; // where the messages end (units from the bottom)
+    void fillScreenChat(); // screenChat_: the chat lines, newest first, as drawChat shows them (GameChat.cpp)
     std::vector<ScreenGraph::Frame::Figure> screenFigures_; // the figure choice (pictures: screenFigurePictures_)
     std::vector<std::string>              screenFigurePictures_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
