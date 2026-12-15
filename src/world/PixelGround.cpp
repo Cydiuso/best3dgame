@@ -17,6 +17,7 @@ void PixelGround::resize(int width, int height) {
     height_ = std::clamp(height, 0, kMaxHeight);
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
     carved_.assign((size_t)chunkCount() * kChunk, 0);
+    cracked_.assign((size_t)chunkCount() * kChunk, 0);
     revisions_.assign((size_t)chunkCount(), 0);
     readRow_ = 0;
     touch(0, 0, width_, height_);
@@ -75,6 +76,36 @@ uint64_t& PixelGround::carvedRow(int col, int row) {
     return carved_[(size_t)chunk * kChunk + (size_t)(row % kChunk)];
 }
 
+bool PixelGround::firstSolid(float x0, float y0, float x1, float y1, float radius, int& col, int& row) const {
+    if (empty() || radius <= 0) return false;
+    const int c0 = std::max(colOf(std::min(x0, x1) - radius), 0), c1 = std::min(colOf(std::max(x0, x1) + radius), width_ - 1);
+    const int r0 = std::max(rowOf(std::max(y0, y1) + radius), 0), r1 = std::min(rowOf(std::min(y0, y1) - radius), height_ - 1);
+    const float dx = x1 - x0, dy = y1 - y0, length2 = dx * dx + dy * dy;
+    float best = 1e9f;
+    for (int r = r0; r <= r1; ++r)
+        for (int c = c0; c <= c1; ++c) {
+            if (!solid(c, r)) continue;
+            const float px = left + ((float)c + 0.5f) * kPixel, py = top() - ((float)r + 0.5f) * kPixel;
+            const float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
+            const float ex = px - (x0 + dx * t), ey = py - (y0 + dy * t);
+            if (ex * ex + ey * ey > radius * radius) continue;
+            const float near = (px - x0) * (px - x0) + (py - y0) * (py - y0);
+            if (near < best) best = near, col = c, row = r;
+        }
+    return best < 1e9f;
+}
+
+uint64_t& PixelGround::crackedRow(int col, int row) {
+    const int chunk = row / kChunk * chunkCols() + col / kChunk;
+    return cracked_[(size_t)chunk * kChunk + (size_t)(row % kChunk)];
+}
+
+bool PixelGround::cracked(int col, int row) const {
+    if (col < 0 || row < 0 || col >= width_ || row >= height_) return false;
+    const int chunk = row / kChunk * chunkCols() + col / kChunk;
+    return (cracked_[(size_t)chunk * kChunk + (size_t)(row % kChunk)] >> (col % kChunk) & 1u) != 0;
+}
+
 bool PixelGround::isCarved(int col, int row) const {
     const int chunk = row / kChunk * chunkCols() + col / kChunk;
     return (carved_[(size_t)chunk * kChunk + (size_t)(row % kChunk)] >> (col % kChunk) & 1u) != 0;
@@ -124,22 +155,35 @@ float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
     return std::numeric_limits<float>::max();
 }
 
-int PixelGround::carve(float x, float y, float radius, std::vector<int>* changed) {
-    if (empty() || radius <= 0) return 0;
-    const int c0 = std::max(colOf(x - radius), 0), c1 = std::min(colOf(x + radius), width_ - 1);
-    const int r0 = std::max(rowOf(y + radius), 0), r1 = std::min(rowOf(y - radius), height_ - 1);
-    int gone = 0;
+PixelGround::Dug PixelGround::dig(float x0, float y0, float x1, float y1, float radius, std::vector<int>* changed) {
+    Dug dug;
+    if (empty() || radius <= 0) return dug;
+    const int c0 = std::max(colOf(std::min(x0, x1) - radius), 0), c1 = std::min(colOf(std::max(x0, x1) + radius), width_ - 1);
+    const int r0 = std::max(rowOf(std::max(y0, y1) + radius), 0), r1 = std::min(rowOf(std::min(y0, y1) - radius), height_ - 1);
+    const float dx = x1 - x0, dy = y1 - y0, length2 = dx * dx + dy * dy;
     for (int r = r0; r <= r1; ++r)
         for (int c = c0; c <= c1; ++c) {
             if (!solid(c, r)) continue;
-            const float px = left + ((float)c + 0.5f) * kPixel - x, py = top() - ((float)r + 0.5f) * kPixel - y;
-            if (px * px + py * py > radius * radius) continue;
-            if (const int m = material(c, r); m <= (int)materials.size() && materials[(size_t)m - 1].hard) continue;
-            carvedRow(c, r) |= uint64_t{1} << (c % kChunk);
-            ++gone;
+            // (the distance of the pixel's middle to the nearest point of the line)
+            const float px = left + ((float)c + 0.5f) * kPixel, py = top() - ((float)r + 0.5f) * kPixel;
+            const float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
+            const float ex = px - (x0 + dx * t), ey = py - (y0 + dy * t);
+            if (ex * ex + ey * ey > radius * radius) continue;
+            const int m = material(c, r);
+            const Material* def = m <= (int)materials.size() ? &materials[(size_t)m - 1] : nullptr;
+            if (def && def->hard) continue;
+            const uint64_t bit = uint64_t{1} << (c % kChunk);
+            if (def && def->hits >= 2 && (crackedRow(c, r) & bit) == 0) {
+                crackedRow(c, r) |= bit;
+                ++dug.cracked;
+            } else {
+                crackedRow(c, r) &= ~bit;
+                carvedRow(c, r) |= bit;
+                ++dug.gone;
+            }
         }
-    if (gone == 0) return 0;
-    // (every chunk the circle touches gets a new revision, also where nothing went: cheap, and simple to follow)
+    if (dug.gone == 0 && dug.cracked == 0) return dug;
+    // (every chunk the shape touches gets a new revision, also where nothing changed: cheap, and simple to follow)
     for (int cy = r0 / kChunk; cy <= r1 / kChunk; ++cy)
         for (int cx = c0 / kChunk; cx <= c1 / kChunk; ++cx) {
             const int chunk = cy * chunkCols() + cx;
@@ -147,14 +191,17 @@ int PixelGround::carve(float x, float y, float radius, std::vector<int>* changed
             if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
         }
     touch(c0, r0, c1 + 1, r1 + 1);
-    return gone;
+    return dug;
 }
 
 void PixelGround::uncarveAll(std::vector<int>* changed) {
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
         uint64_t* rows = carved_.data() + (size_t)chunk * kChunk;
-        if (std::all_of(rows, rows + kChunk, [](uint64_t w) { return w == 0; })) continue;
+        uint64_t* cracks = cracked_.data() + (size_t)chunk * kChunk;
+        auto none = [](const uint64_t* w) { return std::all_of(w, w + kChunk, [](uint64_t v) { return v == 0; }); };
+        if (none(rows) && none(cracks)) continue;
         std::fill(rows, rows + kChunk, 0);
+        std::fill(cracks, cracks + kChunk, 0);
         ++revisions_[(size_t)chunk];
         if (changed && std::find(changed->begin(), changed->end(), chunk) == changed->end()) changed->push_back(chunk);
     }
@@ -162,7 +209,8 @@ void PixelGround::uncarveAll(std::vector<int>* changed) {
 }
 
 bool PixelGround::carved() const {
-    return std::any_of(carved_.begin(), carved_.end(), [](uint64_t w) { return w != 0; });
+    auto any = [](const std::vector<uint64_t>& v) { return std::any_of(v.begin(), v.end(), [](uint64_t w) { return w != 0; }); };
+    return any(carved_) || any(cracked_);
 }
 
 std::span<const uint64_t> PixelGround::chunkBits(int chunk) const {
@@ -170,13 +218,20 @@ std::span<const uint64_t> PixelGround::chunkBits(int chunk) const {
     return {carved_.data() + (size_t)chunk * kChunk, (size_t)kChunk};
 }
 
+std::span<const uint64_t> PixelGround::chunkCracks(int chunk) const {
+    if (chunk < 0 || chunk >= chunkCount()) return {};
+    return {cracked_.data() + (size_t)chunk * kChunk, (size_t)kChunk};
+}
+
 uint32_t PixelGround::revision(int chunk) const {
     return chunk >= 0 && chunk < chunkCount() ? revisions_[(size_t)chunk] : 0;
 }
 
-void PixelGround::setChunk(int chunk, std::span<const uint64_t> bits, uint32_t revision) {
+void PixelGround::setChunk(int chunk, std::span<const uint64_t> bits, std::span<const uint64_t> cracks, uint32_t revision) {
     if (chunk < 0 || chunk >= chunkCount() || bits.size() != (size_t)kChunk) return;
     std::copy(bits.begin(), bits.end(), carved_.begin() + (std::ptrdiff_t)chunk * kChunk);
+    if (cracks.size() == (size_t)kChunk) std::copy(cracks.begin(), cracks.end(), cracked_.begin() + (std::ptrdiff_t)chunk * kChunk);
+    else std::fill_n(cracked_.begin() + (std::ptrdiff_t)chunk * kChunk, kChunk, 0);
     revisions_[(size_t)chunk] = revision;
     const int x0 = chunk % chunkCols() * kChunk, y0 = chunk / chunkCols() * kChunk;
     touch(x0, y0, std::min(x0 + kChunk, width_), std::min(y0 + kChunk, height_));
@@ -205,6 +260,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 //   material FILE                     (material 1, 2, ...: a picture of the project that fills it)
 //   materialtop FILE                  (of the material before: a picture that grows out of its surface)
 //   materialhard                      (the material before cannot be dug)
+//   materialhits N                    (blows the material before takes to be dug: 2 = cracked by the first)
 //   groundrow COUNT MATERIAL ...      (one per row from the top: runs of pixels of one material, 0 = air;
 //                                      a row may end early - the rest is air)
 // ---------------------------------------------------------------------------
@@ -215,6 +271,7 @@ void PixelGround::write(std::ostream& out) const {
         out << "material " << m.fill << "\n";
         if (!m.top.empty()) out << "materialtop " << m.top << "\n";
         if (m.hard) out << "materialhard\n";
+        if (m.hits > 1) out << "materialhits " << m.hits << "\n";
     }
     for (int r = 0; r < height_; ++r) {
         out << "groundrow";
@@ -246,6 +303,12 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         std::string file;
         std::getline(rest >> std::ws, file);
         if ((int)materials.size() < kMaxMaterials) materials.push_back({file, {}}); // (no picture: a plain colour)
+        return true;
+    }
+    if (key == "materialhits") { // (blows the material before it takes)
+        int hits = 1;
+        rest >> hits;
+        if (!materials.empty()) materials.back().hits = std::clamp(hits, 1, kMaxHits);
         return true;
     }
     if (key == "materialhard") { // (the material before it cannot be dug)

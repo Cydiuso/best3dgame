@@ -11,6 +11,26 @@
 #include "world/PixelGround.h"
 #include "world/Terrain.h"
 
+SideRules::DigStroke SideRules::digStroke(const Vec3& feet, float facing, float tall, bool crouched) const {
+    constexpr float kPixel = PixelGround::kPixel;
+    DigStroke d;
+    if (crouched) { // (a shaft: from the knees down; its round top only widens the hole around the legs)
+        d.radius = kPlayerRadius + 2 * kPixel;
+        d.x0 = d.x1 = feet.x;
+        d.y0 = feet.y - d.radius * 0.5f;
+        d.y1 = std::min(feet.y - attackDig + d.radius, d.y0);
+        return d;
+    }
+    // (a passage: the line at mid height, its radius half the body and a pixel - the bottom ends on the feet. It starts
+    // at the front of the body, so it is as tall as the body right there; its round end behind reaches a little past
+    // the back of the body, where the figure came from)
+    d.radius = tall * 0.5f + kPixel;
+    d.y0 = d.y1 = feet.y + d.radius;
+    d.x0 = feet.x + facing * kPlayerRadius;
+    d.x1 = d.x0 + facing * attackDig;
+    return d;
+}
+
 std::span<const SideField> sideFields() {
     static const SideField fields[] = {
         {"run_speed", trKey("Run speed"), &SideRules::runSpeed, 2.0f, 16.0f, "m/s", trKey("Top speed when running.")},
@@ -43,8 +63,8 @@ std::span<const SideField> sideFields() {
         {"attack_push", trKey("Blow push"), &SideRules::attackPush, 0.0f, 4.0f, "m",
          trKey("How far an enemy that is hit slides back. 0 = it stays where it is.")},
         {"attack_dig", trKey("Blow digs"), &SideRules::attackDig, 0.0f, 4.0f, "m",
-         trKey("Radius of the hole a blow digs into a ground of pixels: ahead, crouching below the feet. 0 = it digs "
-               "nothing.")},
+         trKey("How far a blow digs into a ground of pixels: ahead a passage as tall as the figure, crouching a shaft "
+               "below the feet. 0 = it digs nothing.")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;

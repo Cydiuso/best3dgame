@@ -777,6 +777,62 @@ void FlatView::burst(const std::string& picture, int frames, int cell, const Vec
     }
 }
 
+void FlatView::debris(const Vec3& at, float towards, uint32_t color, bool stone, float age) const {
+    if (!layer_ || age < 0 || age >= kDebrisSeconds) return;
+    constexpr float kGravity = 22.0f; // m/s² (as the pieces of a burst)
+    const float pp = camera_.pixels;
+    const uint32_t seed = (uint32_t)std::lround(at.x * 8.0f) * 73856093u ^ (uint32_t)std::lround(at.y * 8.0f) * 19349663u;
+    auto random = [&](uint32_t i, uint32_t salt) {
+        uint32_t h = seed ^ (i * 2654435761u) ^ (salt * 40503u);
+        h ^= h >> 15, h *= 2246822519u, h ^= h >> 13, h *= 3266489917u, h ^= h >> 16;
+        return (float)(h & 0xFFFFFF) / (float)0x1000000;
+    };
+    auto darker = [](uint32_t rgba, float f) {
+        auto ch = [&](int shift) { return (uint32_t)std::lround((float)(rgba >> shift & 0xFF) * f) << shift; };
+        return ch(24) | ch(16) | ch(8) | 0xFFu;
+    };
+    // (where something thrown from at with vx, vy is after t s: on whole picture pixels of the screen)
+    auto place = [&](float vx, float vy, float t, float& x, float& y) {
+        const float px = at.x + vx * t, py = at.y + vy * t - 0.5f * kGravity * t * t;
+        x = std::floor((screenX(px) - originX_) / pp) * pp + originX_;
+        y = std::floor((screenY(py) - originY_) / pp) * pp + originY_;
+    };
+    auto side = [&](uint32_t i) { return towards != 0 ? towards : random(i, 9) < 0.5f ? -1.0f : 1.0f; };
+    // Chips: a pixel or two of the material, some darker, each falling out of sight after its own time
+    const int chips = stone ? 6 : 9;
+    for (int i = 0; i < chips; ++i) {
+        const uint32_t k = (uint32_t)i;
+        if (age > 0.25f + 0.3f * random(k, 1)) continue;
+        const float vx = side(k) * (1.2f + 3.0f * random(k, 2)), vy = 1.5f + 4.0f * random(k, 3);
+        float x, y;
+        place(vx, vy, age, x, y);
+        rect(x, y, (random(k, 4) < 0.35f ? 2.0f : 1.0f) * pp, pp, random(k, 5) < 0.4f ? darker(color, 0.7f) : color);
+    }
+    if (!stone) return;
+    // Sparks of stone: bright and fast, a streak of two pixels along their path, gone within 0.2 s
+    static constexpr uint32_t kSpark[] = {0xFFF2C0FF, 0xFFD27AFF, 0xF4A646FF};
+    const bool lit = layer_->lit;
+    layer_->lit = false;
+    for (uint32_t i = 0; i < 5; ++i) {
+        if (age > 0.08f + 0.12f * random(i, 6)) continue;
+        const float vx = side(i + 20) * (4.0f + 5.0f * random(i, 7)), vy = 1.0f + 6.0f * random(i, 8);
+        float x, y, bx, by;
+        place(vx, vy, age, x, y);
+        place(vx, vy, std::max(age - 0.02f, 0.0f), bx, by);
+        rect(bx, by, pp, pp, kSpark[2]);
+        rect(x, y, pp, pp, kSpark[i % 2]);
+    }
+    // (the flash of the strike: one picture pixel and a cross around it, the first 50 ms)
+    if (age < 0.05f) {
+        float x, y;
+        place(0, 0, 0, x, y);
+        rect(x - pp, y, 3 * pp, pp, kSpark[1]);
+        rect(x, y - pp, pp, 3 * pp, kSpark[1]);
+        rect(x, y, pp, pp, kSpark[0]);
+    }
+    layer_->lit = lit;
+}
+
 void FlatView::groundShadow(const Vec3& feet, float width) const {
     if (!layer_) return;
     constexpr int kReach = 24; // picture pixels (3 m): higher up it has no shadow
@@ -940,6 +996,44 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     return image_;
 }
 
+// How a cracked pixel of the ground is shaded (a factor; plane pixel pc, pr): the borders of cells of about 6 pixels
+// around points scattered by a hash (a Voronoi pattern) are dark lines - the stone looks broken into pieces -, the
+// pixel above and left of a line is the lit broken edge (a dark line alone sinks into a dark stone and its joints), and
+// the rest is a little lighter: fresh stone and dust. A function of the place only: every player sees the same cracks
+static bool crackLine(int pc, int pr) {
+    constexpr int kCell = 6; // pixels
+    auto hash = [](int x, int y) {
+        uint32_t h = (uint32_t)x * 0x8DA6B343u ^ (uint32_t)y * 0xD8163841u;
+        h ^= h >> 13, h *= 0x7FEB352Du, h ^= h >> 15;
+        return h;
+    };
+    const int cx = (int)std::floor((float)pc / kCell), cy = (int)std::floor((float)pr / kCell);
+    float d1 = 1e9f, d2 = 1e9f; // (squared distance to the nearest and the second nearest point)
+    for (int j = -1; j <= 1; ++j)
+        for (int i = -1; i <= 1; ++i) {
+            const uint32_t h = hash(cx + i, cy + j);
+            const float fx = (float)((cx + i) * kCell) + (float)(h & 0xFF) / 255.0f * kCell;
+            const float fy = (float)((cy + j) * kCell) + (float)(h >> 8 & 0xFF) / 255.0f * kCell;
+            const float dx = (float)pc + 0.5f - fx, dy = (float)pr + 0.5f - fy, d = dx * dx + dy * dy;
+            if (d < d1) d2 = d1, d1 = d;
+            else if (d < d2) d2 = d;
+        }
+    return std::sqrt(d2) - std::sqrt(d1) < 0.8f; // (0 on the line between two pieces)
+}
+
+static float crackShade(int pc, int pr) {
+    if (crackLine(pc, pr)) return 0.3f;
+    if (crackLine(pc + 1, pr + 1) || crackLine(pc, pr + 1)) return 1.45f; // (the edge the light from above catches)
+    return 1.12f;
+}
+
+uint32_t FlatGroundLook::colorAt(int col, int row) const {
+    if (!of_ || col < 0 || row < 0 || col >= of_->width() || row >= of_->height()) return 0;
+    const size_t i = ((size_t)row * (size_t)of_->width() + (size_t)col) * 4;
+    if (i + 3 >= rgba_.size()) return 0;
+    return (uint32_t)rgba_[i] << 24 | (uint32_t)rgba_[i + 1] << 16 | (uint32_t)rgba_[i + 2] << 8 | 0xFFu;
+}
+
 void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites, int x0, int y0, int x1, int y1) {
     // A picture of the atlas as the pixels of one of its cells (the first): where it lies and how large
     struct Tile {
@@ -1032,6 +1126,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             else if (!g.solid(c - 1, r) || !g.solid(c + 1, r)) shade = 0.74f;
             else if (!g.solid(c, r - 2)) shade = 1.06f;
             else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
+            if (g.cracked(c, r)) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
             put(c, r, rgb, 255, {shade, shade, shade});
         }
 }

@@ -646,9 +646,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              std::string list;
              for (const Monster& m : s.monsters_)
                  list += std::format("{}{{\"id\":{},\"template\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
-                                     "\"x\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{},\"order\":{}}}",
+                                     "\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{},\"order\":{}}}",
                                      list.empty() ? "" : ",", m.id, jsonString(s.defOf(m).name), m.life.health,
-                                     m.maxHealth, m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.z,
+                                     m.maxHealth, m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.y, m.state.feet.z,
                                      m.moving ? "true" : "false", m.damage, m.guard ? "true" : "false",
                                      jsonString(kOrders[(size_t)m.order]));
              return ok(std::format("\"enemies\":[{}]", list));

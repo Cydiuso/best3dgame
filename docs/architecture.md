@@ -142,20 +142,26 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
                from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
                PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H`,
-               `material FILE`, `materialtop FILE`, `materialhard`, `groundrow COUNT MAT ...`; 8 pixels per m; a hard
-               material is never dug: bedrock). What is dug away is a
-               bit per pixel in chunks of 64 x 64 pixels with a revision each (PixelGround::carve: a circle;
-               uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
+               `material FILE`, `materialtop FILE`, `materialhard`, `materialhits 2`, `groundrow COUNT MAT ...`; 8
+               pixels per m; a hard material is never dug: bedrock; one of 2 hits - stone - is cracked by the first
+               blow and dug by the next). What is dug away and what is cracked are two bits per pixel in chunks of 64
+               x 64 pixels with a revision each (PixelGround::dig: along a line with a radius - a passage, a shaft, a
+               round hole; carve is the round one; uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
-               the head bumps). Only the server digs: a blow of a figure with the rule `attack_dig` (ahead at the
-               height of the body, crouching below the feet; SideRules::canStrike, Server::handleSideSwing), the node
+               the head bumps). Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
+               digStroke: standing a passage from the front of the body attack_dig m ahead, its bottom on the feet and
+               a pixel higher than the body, so the figure walks through at once; crouching a shaft below the feet;
+               SideRules::canStrike, Server::handleSideSwing), the node
                "Dig into the ground" (LogicFn::CarveGround), the API command `carve X Y [RADIUS]`. Sync by state,
                not by events: the chunks dug in a tick go to all at once, every 2 s the table of revisions (GroundMsg,
-               300 a message); a client asks for every chunk whose revision differs from its own (GroundRequestMsg, 32
+               300 a message; a chunk carries the rows of both bits that are not 0, at most 1100 B); a client asks for
+               every chunk whose revision differs from its own (GroundRequestMsg, 32
                a message), so a late joiner and a lost packet heal the same way (about 0.3 KB/s per player for the
-               table). The world folder keeps what was dug (ground.txt, WorldStore::saveGround/loadGround); a new
+               table). The world folder keeps what was dug and cracked (ground.txt: lines `chunk` and `cracks`,
+               WorldStore::saveGround/loadGround); a new
                match brings the ground back. The client composes the look (game/FlatView FlatGroundLook): the fill
-               picture of a material repeated, its top picture on surfaces, an edge shaded by how open it is, a dark
+               picture of a material repeated, its top picture on surfaces, an edge shaded by how open it is, cracks
+               on a cracked pixel (a Voronoi pattern of the place: dark lines with a lit edge), a dark
                back wall behind caves and behind every dug pixel (texel alpha: 255 ground, 160 what grows over it, 96
                wall, 0 air); one ground texture of the size of the ground (FlatRenderer binding 3; 1664 x 384 RGBA =
                2.5 MB for the level "Pixelsprung Höhlen"), recomposed per chunk that changed (changedSince).

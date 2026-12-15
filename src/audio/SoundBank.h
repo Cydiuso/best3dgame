@@ -34,6 +34,8 @@ enum class Sound : uint8_t {
     StepLeaves, StepDirt, StepGravel, StepRock, StepSnow, StepMud, StepWater, StepWood,
     Engine,    // loop: engine of a vehicle, the game sets pitch and volume by its speed
     Skid,      // loop: tires sliding sideways
+    StrikeStone, // a blow on stone: a hard clack, a short ring, grit falling
+    DigEarth,    // a blow into earth: a dull thud, crumbs
     Count
 };
 

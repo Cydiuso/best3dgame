@@ -505,7 +505,8 @@ private:
     void        handleSideSwing(Client& client, double now); // side view: a blow ahead
     // The ground of pixels (ServerMatch.cpp): dig a circle away (m; the chunks go to all at the end of the tick and
     // are saved); returns how many pixels went
-    int         carveGround(float x, float y, float radius);
+    int         carveGround(float x, float y, float radius); // a round hole; pixels that went
+    int         digGround(float x0, float y0, float x1, float y1, float radius); // along a line (PixelGround::dig)
     void        sendGround();                                     // changed chunks, every 2 s all revisions
     void        sendGroundChunks(std::span<const int> chunks, const Client* to); // to: one client, else all
     void        handleDebugMatch(Client& client, int what, double now);

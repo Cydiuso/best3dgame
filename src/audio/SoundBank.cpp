@@ -21,7 +21,7 @@ constexpr SoundDef kSounds[] = {
     {"storm", 1},    {"leaves_rustle", 1}, {"crickets", 1}, {"owl", 3}, {"frog", 4},
     {"step_leaves", 6}, {"step_dirt", 6}, {"step_gravel", 6}, {"step_rock", 6}, {"step_snow", 6},
     {"step_mud", 4}, {"step_water", 5}, {"step_wood", 5},
-    {"engine", 1},   {"skid", 1},
+    {"engine", 1},   {"skid", 1},     {"strike_stone", 4}, {"dig_earth", 4},
 };
 static_assert(std::size(kSounds) == (size_t)Sound::Count, "kSounds must match enum Sound");
 

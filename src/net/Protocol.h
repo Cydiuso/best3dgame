@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 77; // 77: GroundMsg, GroundRequestMsg (a ground of pixels dug away)
+constexpr uint16_t kProtocolVersion = 78; // 78: GroundMsg chunks carry cracked pixels too
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -66,7 +66,7 @@ constexpr int      kChatLinesPerMsg = 6;        // the newest lines per ChatMsg
 constexpr int      kContentChunk = 1200;        // bytes per ContentMsg (content chunk)
 constexpr int      kContentChunksPerRequest = 16; // a ContentRequestMsg requests at most this many chunks
 constexpr int      kGroundRevisionsPerMsg = 300; // revisions of the chunks of a ground of pixels per GroundMsg
-constexpr int      kGroundChunkBytes = 1000;     // the chunks of a GroundMsg take at most this (one always fits)
+constexpr int      kGroundChunkBytes = 1100;     // the chunks of a GroundMsg take at most this (one always fits)
 constexpr int      kGroundRequestChunks = 32;    // chunks a GroundRequestMsg asks for at most
 
 enum class MessageType : uint8_t {
@@ -410,7 +410,8 @@ struct GroundMsg {
     struct Chunk {
         uint16_t index = 0;
         uint32_t revision = 0;
-        std::array<uint64_t, 64> rows{}; // carved pixels: bit c of row r (only the rows that are not 0 travel)
+        std::array<uint64_t, 64> rows{};   // carved pixels: bit c of row r (only the rows that are not 0 travel)
+        std::array<uint64_t, 64> cracks{}; // cracked pixels (a material of 2 hits after the first) the same way
     };
     uint16_t              count = 0;
     uint16_t              first = 0;     // the revisions are those of the chunks first, first + 1 ...

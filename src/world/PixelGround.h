@@ -31,10 +31,13 @@ public:
     // Material i + 1: a picture of the project that fills it (folder "images"; repeated over the plane), and one that
     // grows out of its surface where air is above it (grass, moss, snow: its columns stand on the top pixels; empty =
     // none). Only the look - what is solid is the material itself. A hard one cannot be dug (bedrock under a level: a
-    // shaft dug at the start does not open into the depth below, file line "materialhard")
+    // shaft dug at the start does not open into the depth below, file line "materialhard"); hits: blows it takes - 2:
+    // the first only cracks it (stone; the look shows the cracks), the second digs it ("materialhits 2")
+    static constexpr int kMaxHits = 2;
     struct Material {
         std::string fill, top;
         bool        hard = false;
+        int         hits = 1;
     };
     std::vector<Material> materials;
 
@@ -69,13 +72,25 @@ public:
     // The lowest bottom of a solid pixel between x0 and x1 no lower than y and at most up above it; +max if none
     float ceilingAbove(float x0, float x1, float y, float up) const;
 
-    // --- Carving (a match) ---
-    // Removes every solid pixel of a material that is not hard whose middle lies within radius of x, y (m); the chunks that got a new revision (all
-    // the circle touches, if anything went) are added to changed (once each). Returns how many pixels went
-    int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr);
-    // The map as it was (a new match); every chunk that had a hole gets a new revision (and is added to changed)
+    // --- Digging (a match) ---
+    // A blow into the ground: every solid pixel whose middle lies within radius of the line from x0, y0 to x1, y1 (m; a
+    // circle when both ends are one point - a passage, a shaft, a hole). A hard material stays; one of 2 hits is
+    // cracked by the first blow and dug by the next, anything else is dug at once. The chunks that got a new revision
+    // (all the shape touches, if anything changed) are added to changed (once each)
+    struct Dug {
+        int gone = 0, cracked = 0; // pixels
+    };
+    Dug  dig(float x0, float y0, float x1, float y1, float radius, std::vector<int>* changed = nullptr);
+    int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr) { // a round hole: pixels that went
+        return dig(x, y, x, y, radius, changed).gone;
+    }
+    // The map as it was (a new match); every chunk that had a hole or a crack gets a new revision (and is in changed)
     void uncarveAll(std::vector<int>* changed = nullptr);
-    bool carved() const; // whether anything was carved
+    bool carved() const;                   // whether anything was dug or cracked
+    bool cracked(int col, int row) const;  // a pixel a blow has cracked (still solid)
+    // What a blow along this line would meet first: the solid pixel within radius of it nearest to x0, y0 (the face it
+    // strikes; false: only air)
+    bool firstSolid(float x0, float y0, float x1, float y1, float radius, int& col, int& row) const;
 
     // Chunks: kChunk x kChunk pixels from the top left, chunkCols() per row of them. Their carved pixels as 64 rows of
     // 64 bits (bit c: column c of the chunk); a revision that grows with every change of it
@@ -83,9 +98,10 @@ public:
     int  chunkRows() const { return (height_ + kChunk - 1) / kChunk; }
     int  chunkCount() const { return chunkCols() * chunkRows(); }
     std::span<const uint64_t> chunkBits(int chunk) const;
+    std::span<const uint64_t> chunkCracks(int chunk) const; // its cracked pixels the same way
     uint32_t revision(int chunk) const;
-    // A chunk as the server has it (client: GroundMsg; loading a saved match)
-    void setChunk(int chunk, std::span<const uint64_t> bits, uint32_t revision);
+    // A chunk as the server has it (client: GroundMsg; loading a saved match); cracks may be empty (none)
+    void setChunk(int chunk, std::span<const uint64_t> bits, std::span<const uint64_t> cracks, uint32_t revision);
 
     // Another number after every change of what is solid or of a material (the look composes anew; a number no other
     // state of any ground has had: a copy has its original's), and the pixels that changed since the state of such a
@@ -104,6 +120,7 @@ public:
 private:
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
     uint64_t& carvedRow(int col, int row);      // the word of the carved bits that holds this pixel
+    uint64_t& crackedRow(int col, int row);
     bool      isCarved(int col, int row) const;
 
     int                   width_ = 0, height_ = 0;
@@ -113,6 +130,7 @@ private:
     std::vector<uint8_t>& cellsToWrite();
     void                  set(int col, int row, int material); // without noting the change (callers note it once)
     std::vector<uint64_t> carved_;   // per chunk 64 words (rows), bit per column
+    std::vector<uint64_t> cracked_;  // the same for the pixels a first blow has cracked
     std::vector<uint32_t> revisions_;
     uint64_t              changes_ = 0;
     // The last changes: their count and pixels (for changedSince; older ones: all of it)

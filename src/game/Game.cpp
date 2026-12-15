@@ -1355,7 +1355,7 @@ void Game::updateLiveObjects(float dt) {
 // FlatGroundLook); of its revisions, the chunks that differ are asked for - a lost packet, a client that joined later
 void Game::onGround(const GroundMsg& msg) {
     if (ground_.empty() || msg.count != ground_.chunkCount()) return; // (another map)
-    for (const GroundMsg::Chunk& c : msg.chunks) ground_.setChunk(c.index, c.rows, c.revision);
+    for (const GroundMsg::Chunk& c : msg.chunks) ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     GroundRequestMsg want;
     for (size_t i = 0; i < msg.revisions.size() && want.chunks.size() < (size_t)kGroundRequestChunks; ++i) {
         const int index = msg.first + (int)i;
@@ -2266,8 +2266,11 @@ void Game::updatePlaying(float dt, double now) {
     audio_.trackOwn(heard, !ownDead(), dt);
     audio_.trackOthers(remotes_.shown(), *world_, dt);
     for (const RemotePlayers::Swing& swing : remotes_.takeSwings())
-        if (const RemotePlayers::Shown* p = remotes_.find(swing.id))
+        if (const RemotePlayers::Shown* p = remotes_.find(swing.id)) {
             audio_.swing(p->feet + Vec3{0, 1.3f, 0}, false, swing.seconds);
+            if (sideView()) // (its blow into the ground shows as the own one does)
+                strikeGround(p->feet, std::sin(p->yaw) >= 0 ? 1.0f : -1.0f, p->crouched, playStyles_.character(p->character), false);
+        }
 
     // The pause menu starts with "Weiterspielen" every time
     if (openDebugPanel_ && !window_.input().isMouseCaptured()) { // --page debug
@@ -2320,6 +2323,8 @@ void Game::updateChopping(float dt) {
 // the blow hits and tells the others (the counter of blows); the own picture shows it at once. Not while crouching,
 // not faster than the character's pause between blows
 void Game::updateSideAttack(float dt) {
+    for (GroundStrike& g : groundStrikes_) g.age += dt;
+    std::erase_if(groundStrikes_, [](const GroundStrike& g) { return g.age >= FlatView::kDebrisSeconds; });
     if (sideHitStop_ > 0) sideHitStop_ -= dt; // (the hit stop: its picture holds a moment)
     else sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
     const SideRules* side = sideView() ? &ownCharacter().side : nullptr;
@@ -2331,6 +2336,29 @@ void Game::updateSideAttack(float dt) {
     if (!actions_.swing()) return;
     sideSwing_ = 0;
     audio_.swing(player_.state().feet, true, kSideSwingShown);
+    const PlayerState& s = player_.state();
+    strikeGround(s.feet, s.yaw >= 0 ? 1.0f : -1.0f, (s.sideFlags & kSideCrouched) != 0, ownCharacter(), true);
+}
+
+void Game::strikeGround(const Vec3& feet, float facing, bool crouched, const CharacterStyle& character, bool own) {
+    const SideRules& side = character.side;
+    if (ground_.empty() || side.attackDig <= 0) return;
+    PlayerState body;
+    body.sideFlags = crouched ? kSideCrouched : 0;
+    const SideRules::DigStroke d = side.digStroke(feet, facing, sideBodyHeight(body, side), crouched);
+    int col = 0, row = 0;
+    if (!ground_.firstSolid(d.x0, d.y0, d.x1, d.y1, d.radius, col, row)) return;
+    const int m = ground_.material(col, row);
+    const PixelGround::Material* def = m >= 1 && m <= (int)ground_.materials.size() ? &ground_.materials[(size_t)m - 1] : nullptr;
+    GroundStrike strike;
+    strike.at = {ground_.left + ((float)col + 0.5f) * PixelGround::kPixel, ground_.top() - ((float)row + 0.5f) * PixelGround::kPixel, 0};
+    strike.towards = crouched ? 0.0f : -facing; // (back out of the face it struck)
+    strike.color = groundLook_.colorAt(col, row);
+    if (strike.color == 0) strike.color = 0x7A6A58FF;
+    strike.stone = def && (def->hard || def->hits >= 2);
+    if (groundStrikes_.size() >= 16) groundStrikes_.erase(groundStrikes_.begin());
+    groundStrikes_.push_back(strike);
+    audio_.strikeGround(strike.at, own, strike.stone);
 }
 
 int Game::findEnemy() const {

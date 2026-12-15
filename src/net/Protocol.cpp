@@ -22,10 +22,10 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
               kMaxPacketSize);
 
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
-// GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 8 + 512 B)
+// GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 2 x (8 + 512) B)
 // always fits into kGroundChunkBytes
 static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 <= kMaxPacketSize);
-static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 8 + 64 * 8 <= kGroundChunkBytes);
+static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4) <= kMaxPacketSize);        // ProjectilesMsg
@@ -659,12 +659,14 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     const GroundMsg::Chunk& c = m.chunks[i];
                     w.u16(c.index);
                     w.u32(c.revision);
-                    uint64_t used = 0; // (bit r: row r is not 0 and follows)
-                    for (int row = 0; row < 64; ++row)
-                        if (c.rows[(size_t)row] != 0) used |= uint64_t{1} << row;
-                    w.u32((uint32_t)used), w.u32((uint32_t)(used >> 32));
-                    for (uint64_t row : c.rows)
-                        if (row != 0) w.u32((uint32_t)row), w.u32((uint32_t)(row >> 32));
+                    for (const std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
+                        uint64_t used = 0; // (bit r: row r is not 0 and follows)
+                        for (int row = 0; row < 64; ++row)
+                            if ((*plane)[(size_t)row] != 0) used |= uint64_t{1} << row;
+                        w.u32((uint32_t)used), w.u32((uint32_t)(used >> 32));
+                        for (uint64_t row : *plane)
+                            if (row != 0) w.u32((uint32_t)row), w.u32((uint32_t)(row >> 32));
+                    }
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, PropsMsg>) {
@@ -1004,12 +1006,14 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (GroundMsg::Chunk& c : m.chunks) {
             c.index = r.u16();
             c.revision = r.u32();
-            const uint64_t low = r.u32(), used = low | (uint64_t)r.u32() << 32;
-            for (int row = 0; row < 64; ++row)
-                if (used >> row & 1u) {
-                    const uint64_t a = r.u32();
-                    c.rows[(size_t)row] = a | (uint64_t)r.u32() << 32;
-                }
+            for (std::array<uint64_t, 64>* plane : {&c.rows, &c.cracks}) {
+                const uint64_t low = r.u32(), used = low | (uint64_t)r.u32() << 32;
+                for (int row = 0; row < 64; ++row)
+                    if (used >> row & 1u) {
+                        const uint64_t a = r.u32();
+                        (*plane)[(size_t)row] = a | (uint64_t)r.u32() << 32;
+                    }
+            }
         }
         return finish<ServerMessage>(r, std::move(m));
     }
@@ -1115,7 +1119,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
 }
 
 size_t groundChunkBytes(const GroundMsg::Chunk& chunk) {
-    return 2 + 4 + 8 + 8 * (size_t)std::count_if(chunk.rows.begin(), chunk.rows.end(), [](uint64_t r) { return r != 0; });
+    auto used = [](const std::array<uint64_t, 64>& plane) {
+        return (size_t)std::count_if(plane.begin(), plane.end(), [](uint64_t r) { return r != 0; });
+    };
+    return 2 + 4 + 8 + 8 * used(chunk.rows) + 8 + 8 * used(chunk.cracks);
 }
 
 std::string sanitizeName(std::string_view name, size_t maxBytes) {

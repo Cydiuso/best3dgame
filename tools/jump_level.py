@@ -310,7 +310,7 @@ class Ground:
         self.left, self.bottom = left, bottom
         self.w, self.h = int(width_m * PX), int(height_m * PX)
         self.cells = [bytearray(self.w) for _ in range(self.h)]
-        self.materials = []  # (fill picture, top picture or None, hard: cannot be dug)
+        self.materials = []  # (fill picture, top picture or None, hard: cannot be dug, hits: blows to dig it)
 
     def col(self, x):
         return int((x - self.left) * PX)
@@ -356,12 +356,14 @@ class Ground:
 
     def lines(self):
         out = [f"ground {self.left:g} {self.bottom:g} {self.w} {self.h}"]
-        for fill, top, hard in self.materials:
+        for fill, top, hard, hits in self.materials:
             out.append(f"material {fill}")
             if top:
                 out.append(f"materialtop {top}")
             if hard:
                 out.append("materialhard")
+            if hits > 1:
+                out.append(f"materialhits {hits}")
         for row in self.cells:
             end = len(row)
             while end > 0 and row[end - 1] == 0:
@@ -406,8 +408,9 @@ def pixelsprung_caves(target):
     # (the bottom 2 m are bedrock that cannot be dug - above the abyss line of 1.5 m: a shaft dug down stops above
     # the depth, a figure that comes
     # back at the start does not fall through its own hole again and again)
-    ground.materials = [("rasen.png", "halme.png", False), ("erde.png", None, False), ("fels.png", None, False),
-                        ("grundfels.png", None, True)]
+    # (stone takes two blows: the first cracks it, the look shows the cracks)
+    ground.materials = [("rasen.png", "halme.png", False, 1), ("erde.png", None, False, 1), ("fels.png", None, False, 2),
+                        ("grundfels.png", None, True, 1)]
     GRASS, EARTH, STONE, BEDROCK = 1, 2, 3, 4
     for c in range(ground.w):
         x = ground.x_of(c)

@@ -59,6 +59,7 @@ public:
     void treeCreak(const Vec3& at);
     void treeCrash(const Vec3& at, float treeHeight);
     void hit(const Vec3& at, bool own);
+    void strikeGround(const Vec3& at, bool own, bool stone); // a blow into a ground of pixels: on stone or into earth
     void death(const Vec3& at, bool own);
     // A sound by its file name ("hit", "owl": SoundDef::file) – what the rules of a match play (node "Play sound");
     // at: from this place, otherwise right at the listener. false = no sound of that name

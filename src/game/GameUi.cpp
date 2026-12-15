@@ -1828,6 +1828,7 @@ void Game::drawFlatMap(float dt) {
             view.hitSpark(at, age);
         }
     }
+    for (const GroundStrike& g : groundStrikes_) view.debris(g.at, g.towards, g.color, g.stone, g.age); // (blows into the ground)
     // The other players with their names, then the own figure in front of all
     // (a figure whose character carries a light holds a torch: every client sees it, the character is the project's;
     // another player shows its states and hits as the own figure does)

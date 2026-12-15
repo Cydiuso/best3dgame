@@ -12,6 +12,7 @@ material rasen.png
 materialtop halme.png
 material erde.png
 material fels.png
+materialhits 2
 material grundfels.png
 materialhard
 groundrow

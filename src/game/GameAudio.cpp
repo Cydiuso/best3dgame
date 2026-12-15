@@ -372,6 +372,11 @@ void GameAudio::hit(const Vec3& position, bool own) {
     play(Sound::Hit, own ? Mixer::Play{.gain = 0.85f} : at(position, 0.85f, 2.5f, 26.0f));
 }
 
+void GameAudio::strikeGround(const Vec3& position, bool own, bool stone) {
+    const Sound sound = stone ? Sound::StrikeStone : Sound::DigEarth;
+    play(sound, own ? Mixer::Play{.gain = stone ? 0.7f : 0.8f} : at(position, 0.8f, 2.5f, 26.0f));
+}
+
 void GameAudio::death(const Vec3& position, bool own) {
     play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 30.0f));
 }

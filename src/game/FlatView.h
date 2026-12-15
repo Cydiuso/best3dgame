@@ -111,6 +111,8 @@ class FlatGroundLook {
 public:
     // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
     const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites);
+    // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
+    uint32_t colorAt(int col, int row) const;
 
 private:
     void compose(const PixelGround& ground, const ScreenSprites& sprites, int x0, int y0, int x1, int y1);
@@ -227,6 +229,11 @@ public:
     // A figure that falls apart (FlatMotion::burst): five pieces of its cell fly up, tumble and fall, blood sprays and
     // stains the ground where it lands; age: s since. The same for every client: only the place and the age count
     void burst(const std::string& picture, int frames, int cell, const Vec3& at, bool mirror, float age) const;
+    // A blow into the ground at (the face it struck): chips of its colour (sRGB 0xRRGGBBAA) fly back towards the one who
+    // struck (towards = -1 left, 1 right, 0 up to both sides) and fall; stone (a material of 2 hits or a hard one) gives
+    // bright sparks too (unlit: also at night). age: s since; over after kDebrisSeconds. Only place and age count
+    static constexpr float kDebrisSeconds = 0.55f;
+    void debris(const Vec3& at, float towards, uint32_t color, bool stone, float age) const;
     // (whether the picture pixel at x, y of the map is solid ground - the mask of what is drawn so far)
     bool solidPixel(float x, float y) const;
     // A name over a figure (other players)

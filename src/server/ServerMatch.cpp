@@ -537,8 +537,10 @@ void Server::updateSideMonster(Monster& m, double now) {
         m.turnWait = 12;
     };
     if (m.state.onGround) { // edge ahead: no ground at foot height a bit in front of it
-        const float ahead = m.state.feet.x + m.patrolDir * (def.radius + 0.4f);
-        if (sideStandHeight(ahead, m.state.feet.y + 0.3f) < m.state.feet.y - 0.6f) turn();
+        // (on a ground of pixels only a real drop: its slopes fall more than 0.6 m within the look ahead, and a slime on
+        // a peak would find an "edge" on both sides and turn there for ever)
+        const float ahead = m.state.feet.x + m.patrolDir * (def.radius + 0.4f), drop = ground_.empty() ? 0.6f : 1.5f;
+        if (sideStandHeight(ahead, m.state.feet.y + 0.3f) < m.state.feet.y - drop) turn();
         // A crate at rest just in front (a map in 2D: crateTops_, its top 0.1 m thick, the crate 0.8 m high): turn as
         // at a wall, before the body touches it - a patrol does not shove the crates of the level into the pits
         const float front = m.state.feet.x + m.patrolDir * (def.radius + 0.2f);
@@ -759,12 +761,11 @@ void Server::handleSideSwing(Client& client, double now) {
     const int   id = (int)(&client - clients_.data());
     const Vec3& feet = client.state.feet;
     const float facing = client.state.yaw >= 0 ? 1.0f : -1.0f, tall = sideBodyHeight(client.state, *side);
-    // Digging into a ground of pixels: crouching a hole below the feet (deeper than the circle reaches up: the figure
-    // sinks in), standing one ahead as high as the body (a passage a step at a time)
+    // Digging into a ground of pixels: standing a passage ahead the figure walks through at once, crouching a shaft
+    // below the feet (SideRules::digStroke; stone of 2 hits is only cracked by the first blow)
     if (side->attackDig > 0 && !ground_.empty()) {
-        const float r = side->attackDig;
-        if (crouched) carveGround(feet.x, feet.y - r * 0.5f, r);
-        else carveGround(feet.x + facing * std::max(side->attackReach - r * 0.5f, r * 0.5f), feet.y + tall * 0.5f, r);
+        const SideRules::DigStroke d = side->digStroke(feet, facing, tall, crouched);
+        digGround(d.x0, d.y0, d.x1, d.y1, d.radius);
     }
     if (crouched || side->attackDamage <= 0) return; // (a blow that only digs, or one below the feet: no enemy)
     for (Monster& m : monsters_) {
@@ -790,9 +791,13 @@ void Server::handleSideSwing(Client& client, double now) {
 }
 
 int Server::carveGround(float x, float y, float radius) {
-    const int gone = ground_.carve(x, y, std::clamp(radius, 0.0f, 8.0f), &groundChanged_);
-    if (gone > 0) groundSave_ = true;
-    return gone;
+    return digGround(x, y, x, y, radius);
+}
+
+int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
+    const PixelGround::Dug dug = ground_.dig(x0, y0, x1, y1, std::clamp(radius, 0.0f, 8.0f), &groundChanged_);
+    if (dug.gone > 0 || dug.cracked > 0) groundSave_ = true;
+    return dug.gone;
 }
 
 // What was dug goes to all players at the end of the tick it happened in (only the chunks that changed: 64 x 64
@@ -830,8 +835,9 @@ void Server::sendGroundChunks(std::span<const int> chunks, const Client* to) {
     for (int index : chunks) {
         if (index < 0 || index >= ground_.chunkCount()) continue;
         GroundMsg::Chunk c{.index = (uint16_t)index, .revision = ground_.revision(index)};
-        const std::span<const uint64_t> bits = ground_.chunkBits(index);
+        const std::span<const uint64_t> bits = ground_.chunkBits(index), cracks = ground_.chunkCracks(index);
         std::copy(bits.begin(), bits.end(), c.rows.begin());
+        std::copy(cracks.begin(), cracks.end(), c.cracks.begin());
         const size_t size = groundChunkBytes(c);
         if (bytes + size > (size_t)kGroundChunkBytes) flush();
         msg.chunks.push_back(c);

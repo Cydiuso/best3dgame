@@ -330,8 +330,11 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
     figure may stand on what is gone - a small correction.
   - Crates of the physics (Jolt, world/PropPhysics) do not collide with the ground: loose objects belong on blocks.
   - What is cut off does not fall: a floating piece stays (Noita hands such pieces to its physics).
-  - A material is diggable or hard (`materialhard`: never dug); there is no hardness in between (more blows, a
-    stronger tool). No shot or explosion of the side view digs yet (a rune can, with "Dig into the ground").
+  - A material is dug by one blow, by two (`materialhits 2`: cracked first) or never (`materialhard`); there are no
+    tools that dig harder materials faster. No shot or explosion of the side view digs yet (a rune can, with "Dig
+    into the ground"; it counts as a blow, so rock is only cracked by it the first time).
+  - What a blow meets shows before the server's answer (chips, sparks on stone, a sound: Game::strikeGround, from the
+    ground as the client has it); the cracks themselves appear with the server's chunk.
   - A figure that digs a deep shaft cannot climb out (it digs only ahead and down); it stays there until the next
     match or a rune takes it out.
 

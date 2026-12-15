@@ -50,13 +50,20 @@ struct SideRules {
     float attackReach = 1.4f;     // m ahead of the middle of the body that a blow reaches (plus the enemy's radius)
     float attackSeconds = 0.4f;   // s at least between two blows
     float attackPush = 0.5f;      // m an enemy a blow hits slides back (it stops patrolling meanwhile); 0 = none
-    float attackDig = 0;          // m: radius of the hole a blow digs into a ground of pixels (ahead; crouching: below
-                                  // the feet); 0 = it digs nothing
+    float attackDig = 0;          // m a blow digs into a ground of pixels: ahead a passage as tall as the figure from
+                                  // its front this far, crouching a shaft this deep below the feet; 0 = it digs nothing
 
     // Whether the key "attack" strikes: a blow that hurts or digs - crouching only one that digs into a ground
     bool canStrike(bool crouched, bool ground) const {
         return crouched ? attackDig > 0 && ground : attackDamage > 0 || (attackDig > 0 && ground);
     }
+    // Where a blow digs (server: PixelGround::dig; client: what it shows of the blow): a line and a radius in m. Standing
+    // a passage ahead, its bottom on the feet (the pixels the figure stands on stay) and a pixel higher than the body
+    // (tall, m), so it walks through at once; crouching a shaft below the feet a little wider than the body
+    struct DigStroke {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0, radius = 0;
+    };
+    DigStroke digStroke(const Vec3& feet, float facing, float tall, bool crouched) const;
     float gravity() const { return 2.0f * jumpHeight / (jumpSeconds * jumpSeconds); } // m/s² while rising
     float jumpSpeed() const { return 2.0f * jumpHeight / jumpSeconds; }               // m/s at take-off
 };

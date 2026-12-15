@@ -523,8 +523,9 @@ bool WorldStore::saveResources(const std::vector<ResourceField::Taken>& taken, s
                            error);
 }
 
-// ground.txt: "size WIDTH HEIGHT" (pixels, the check), then per chunk with a hole "chunk INDEX REVISION ROW ..." - its
-// 64 rows of carved pixels as hexadecimal numbers (bit c: column c of the chunk)
+// ground.txt: "size WIDTH HEIGHT" (pixels, the check), then per chunk with a hole or a crack "chunk INDEX REVISION ROW
+// ..." - its 64 rows of carved pixels as hexadecimal numbers (bit c: column c of the chunk) - and, if it has cracked
+// pixels, "cracks INDEX ROW ..." after it
 int WorldStore::loadGround(PixelGround& ground) const {
     std::ifstream in(info_.dir / "ground.txt");
     if (!in) return 0;
@@ -545,8 +546,17 @@ int WorldStore::loadGround(PixelGround& ground) const {
             std::vector<uint64_t> rows(PixelGround::kChunk, 0);
             for (uint64_t& row : rows) ls >> std::hex >> row;
             if (!ls.fail() && index >= 0 && index < ground.chunkCount()) {
-                ground.setChunk(index, rows, revision);
+                ground.setChunk(index, rows, {}, revision);
                 ++set;
+            }
+        } else if (key == "cracks" && fits) { // (after the line "chunk" of the same chunk)
+            int index = -1;
+            ls >> index;
+            std::vector<uint64_t> rows(PixelGround::kChunk, 0);
+            for (uint64_t& row : rows) ls >> std::hex >> row;
+            if (!ls.fail() && index >= 0 && index < ground.chunkCount()) {
+                const std::span<const uint64_t> bits = ground.chunkBits(index);
+                ground.setChunk(index, std::vector<uint64_t>(bits.begin(), bits.end()), rows, ground.revision(index));
             }
         }
     }
@@ -557,10 +567,15 @@ bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const
     std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
                                   "of bits in hex)\nsize {} {}\n", ground.width(), ground.height());
     for (int c = 0; c < ground.chunkCount(); ++c) {
-        const std::span<const uint64_t> rows = ground.chunkBits(c);
-        if (std::all_of(rows.begin(), rows.end(), [](uint64_t r) { return r == 0; })) continue;
+        const std::span<const uint64_t> rows = ground.chunkBits(c), cracks = ground.chunkCracks(c);
+        auto none = [](std::span<const uint64_t> w) { return std::all_of(w.begin(), w.end(), [](uint64_t r) { return r == 0; }); };
+        if (none(rows) && none(cracks)) continue;
         out += std::format("chunk {} {}", c, ground.revision(c));
         for (uint64_t row : rows) out += std::format(" {:x}", row);
+        out += "\n";
+        if (none(cracks)) continue;
+        out += std::format("cracks {}", c);
+        for (uint64_t row : cracks) out += std::format(" {:x}", row);
         out += "\n";
     }
     return writeFileAtomic(info_.dir / "ground.txt", out, error);

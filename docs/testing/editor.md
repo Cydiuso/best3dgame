@@ -20,7 +20,7 @@ gives, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touc
 from an empty spot; the log says how many); ground-tool (the tool "Paint ground" of a map in 2D, its rows in the
 inspector), ground-add (as its button: 64 x 16 m where the view is, the bottom 4 m solid), ground-size LEFT BOTTOM WIDTH HEIGHT
 (m; what overlaps stays), ground-material N FILL|- [TOP|-] (pictures of material N; N = one more adds one), ground-hard N
-0|1 (material N cannot be dug), ground-paint X Y
+0|1 (material N cannot be dug), ground-hits N 1|2 (blows material N takes: 2 = cracked by the first), ground-paint X Y
 RADIUS MATERIAL (m; 0 = air: one dab of the brush); box ID WIDTH HEIGHT DEPTH (size of a volume or shape); solid ID 0|1 (collision of a shape or block); look ID N;
 steps ID N; corners ID A B C D (top face of a box, 0..1); resize ID SIDE M [both] (SIDE +x -x +y -y +z -z) and
 corner ID K DX DY DZ [both] (like dragging the side/corner handles); part ID side|corner N [ARROW M] (choose a side

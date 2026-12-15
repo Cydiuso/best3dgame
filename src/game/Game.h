@@ -263,6 +263,9 @@ private:
     // (only with the lumberjack axe)
     void updateChopping(float dt);
     void updateSideAttack(float dt); // side view: a blow ahead with the key "attack" (SideRules::attackDamage)
+    // A blow of a figure (feet, facing, crouched) of this character into the ground of pixels: what it meets shows
+    // and sounds (before the server's answer: the ground as the client has it); nothing when it meets only air
+    void strikeGround(const Vec3& feet, float facing, bool crouched, const CharacterStyle& character, bool own);
     void startSwing();
     void onChopImpact();
     int  findEnemy() const; // player ID of the opponent in front of you within reach, -1 if none
@@ -743,6 +746,15 @@ private:
     float               sideSwing_ = 1000; // s since the own last blow ahead in the side view began
     float               sideHitStop_ = 0;  // s the own blow still stands still: it hit (FlatView::kHitStop)
     static constexpr float kSideSwingShown = 0.45f; // s the 3D figure swings its torch or axe for a blow ahead
+    // Blows into a ground of pixels of the own figure and the others: chips, sparks of stone (FlatView::debris)
+    struct GroundStrike {
+        Vec3     at;          // the face it struck (m)
+        float    towards = 0; // where the chips fly (-1, 1; 0 = up to both sides)
+        uint32_t color = 0;   // of the ground there
+        bool     stone = false;
+        float    age = 0;     // s
+    };
+    std::vector<GroundStrike> groundStrikes_;
     int                 swingTarget_ = -1;
     int                 swingLog_ = -1;
     bool                billetTaken_ = false; // picked up a billet in this frame (E not also for gathering)      // lying trunk the blow hits (index of the tree)

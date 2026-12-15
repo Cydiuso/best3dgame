@@ -332,6 +332,41 @@ std::vector<float> stepRock(Rng& rng) {
     return finishStep(std::move(out), rng, 0.7f, 5000);
 }
 
+// A blow on stone: modal synthesis as for the axe, but stone is hard and rings a little - higher, narrower modes that
+// still die within some hundredths of a second (narrow and long would sound like a bell), a very short bright crack of
+// the impact, then grit and small chips that trickle down
+std::vector<float> strikeStone(Rng& rng) {
+    auto out = silence(0.35f);
+    const float pitch = rng.range(0.9f, 1.12f);
+    std::vector<float> strike(out.size(), 0.0f);
+    for (size_t i = 0; i < (size_t)(0.0015f * kRate); ++i) strike[i] = rng.noise() * (1.0f - timeOf(i) / 0.0015f);
+    struct Mode {
+        float f, q, gain;
+    };
+    const Mode modes[] = {{620, 14, 0.8f}, {1350, 16, 1.0f}, {2280, 14, 0.7f}, {3350, 10, 0.45f}, {4700, 8, 0.25f}};
+    for (const Mode& m : modes) {
+        Biquad res = Biquad::make(Kind::Bandpass, m.f * pitch * rng.range(0.96f, 1.04f), m.q);
+        for (size_t i = 0; i < out.size(); ++i) out[i] += res(strike[i]) * m.gain * 30.0f;
+    }
+    addNoise(out, rng, 0, Biquad::make(Kind::Highpass, 4000, 0.7f), 0.7f, 0.0002f, 0.002f); // the crack of the impact
+    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 700, 0.7f), 0.6f, 0.0008f, 0.015f);   // the weight of the blow
+    addGrains(out, rng, 0.02f, 0.22f, 14, 3600, 0.4f, 3.0f, 0.3f, 0.004f);                  // grit falling
+    addGrains(out, rng, 0.04f, 0.18f, 4, 1700, 0.3f, 3.0f, 0.25f, 0.007f);                  // a few chips, deeper
+    soften(out, 9000);
+    return finish(out, 0.85f);
+}
+
+// A blow into earth: dull, the highs damped - a thump into the mass and crumbs that fall after it
+std::vector<float> digEarth(Rng& rng) {
+    auto out = silence(0.3f);
+    addNoise(out, rng, 0, Biquad::make(Kind::Lowpass, 450, 0.7f), 1.6f, 0.002f, 0.035f);
+    addTone(out, 0, rng.range(65, 85), 0.45f, 0.002f, 0.04f);
+    addNoise(out, rng, 0.003f, Biquad::make(Kind::Bandpass, rng.range(900, 1300), 0.8f), 0.35f, 0.003f, 0.03f);
+    addGrains(out, rng, 0.02f, 0.2f, 12, 1400, 0.35f, 1.2f, 0.3f, 0.006f);
+    soften(out, 3200);
+    return finish(out, 0.8f);
+}
+
 // Snow: muffled, squeaking crunch that grows with the weight
 std::vector<float> stepSnow(Rng& rng) {
     auto out = silence(0.32f);
@@ -693,6 +728,8 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::StepWood: return stepWood(rng);
     case Sound::Engine: return engine(rng);
     case Sound::Skid: return skid(rng);
+    case Sound::StrikeStone: return strikeStone(rng);
+    case Sound::DigEarth: return digEarth(rng);
     case Sound::Count: break;
     }
     return {};

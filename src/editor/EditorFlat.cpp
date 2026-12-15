@@ -412,6 +412,15 @@ void Editor::flatGroundRows(float x, float& y, float w) {
             changed = true;
         }
         y += rowH + gap;
+        if (!m.hard) { // (2: the first blow only cracks it - stone)
+            if (const int step = ui_->choice(tr("Blows to dig"), std::to_string(m.hits), x, y, w, rowH, m.hits - 1,
+                                             PixelGround::kMaxHits);
+                step != 0) {
+                m.hits = std::clamp(m.hits + step, 1, PixelGround::kMaxHits);
+                changed = true;
+            }
+            y += rowH + gap;
+        }
         if (changed) {
             g.materialsChanged();
             markChanged(false);
