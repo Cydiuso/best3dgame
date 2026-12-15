@@ -200,7 +200,11 @@ Left:
    only the cross was compared pixel by pixel, the lines below it (a tree, a gathering spot) not seen. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
    races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player
-   choose them (nodes "Races to choose", "Sides to choose").
+   choose them (nodes "Races to choose", "Sides to choose"). Its list of recipes (Game::drawCrafting, when no rune
+   draws the character view) needs about 200 units left of the equipment slots: at an "Interface size" of about 120 %
+   and more on a screen of 16:9 that room is gone and the list is left out - crafting by hand is then not possible
+   there (seen at 130 %, the older engine page did the same). The page needs a layout that makes room (slots closer,
+   the list over the figure or as a tab) - or it becomes a rune too.
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /

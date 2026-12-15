@@ -2137,6 +2137,9 @@ void Game::drawHud(const Camera& camera) {
         if (!choosing_) noticesBottom = vitalsLayout(s).top;
     } else if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
+    // (the panel of the build mode stands above the quick bar and is wide: the messages on the left stay above it)
+    if (buildMode_ && inGameView() && screenGraph_.part(Part::Build))
+        noticesBottom = std::min(noticesBottom, H - 110 * s - 2 * Overlay::lineHeight(s) - 6 * s);
     // (a side view has no marks of its own: its double jump and goal are what its screen rune draws)
     if (!choosing_ && screenGraph_.part(Part::Marks) && !sideView() && match_.active() && character_.blend() < 0.5f)
         drawMatchHud(s, camera);
