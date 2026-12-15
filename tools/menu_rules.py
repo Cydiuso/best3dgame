@@ -70,8 +70,16 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
 #   ("field", name, label)           a text field the player types into ("Draw a text field"; join(name) reads it)
 #   ("setting", key)                 one row "Draw a setting" ("world:NAME" on a title: a setting of the project)
-#   ("saves", count)                 a title: a button for each of the first `count` saved worlds of the project (last
-#                                    played first), a click plays it on ("Saved worlds", "Continue a world")
+#   ("saves", count, color)          a title: a button for each of `count` saved worlds of the project (last played
+#                                    first), a click plays it on ("Saved worlds", "Continue a world"); below them "More
+#                                    saved games" when there are more (it shows the next ones), a line in `color` when
+#                                    there is none yet
+#   ("open",)                        a title: a switch "Others can join" - a saved world the row "saves" plays on is
+#                                    hosted then
+#   ("delete", page)                 a title: a switch "Delete a game ..." - while it is on, a click on a saved world
+#                                    of the row "saves" shows that page (its row "confirm") instead of playing it
+#   ("confirm", color, back)         a title: "Delete ... for good?" in `color`, the buttons "Delete" and "Keep it";
+#                                    both lead to the page `back`
 #   ("choose", "race"|"side", count, color)
 #                                    a button for each of the first `count` races (or sides) the project offers, a click
 #                                    chooses it ("Races to choose", "Choose a race"), and below a line in `color` which
@@ -123,6 +131,13 @@ def pin(name, kind, start, way="in"):
 
 def get(name, x, y):
     return node("variable.get", x, y, param=name)
+
+
+def var(name):
+    """A number variable of the rune (once, however often a page asks for it)."""
+    line = f"variable {text(name)} number 0"
+    if line not in variables:
+        variables.append(line)
 
 
 def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(), anchor=5, at=(0, 0),
@@ -213,7 +228,11 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             if kind == "setting":
                 return STEP
             if kind == "saves":
-                return row[1] * (height + gap)
+                return (row[1] + 1) * (height + gap)
+            if kind in ("open", "delete"):
+                return height + gap
+            if kind == "confirm":
+                return LINE + 6 + 2 * (height + gap)
             if kind == "choose":
                 return row[2] * (height + gap) + LINE + 6
             return row[1]
@@ -268,25 +287,133 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "GraphicsOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor)
             elif kind == "saves":  # a button per saved world: "Entry" with {save} and the place as its number
+                var("SavesFrom")  # (the place before the first button: "More saved games" moves it on)
+                var("SavesOpen")  # (1: the row "open" is on - the world is hosted)
+                deleting = next((r[1] for r in rows if r[0] == "delete"), None)  # (the page that asks, or none)
+                n, step = row[1], height + gap
                 saves = node("screen.saves", at_x, block_y + ROW)
-                fewer = node("math.min", at_x, block_y + 2 * ROW, b=row[1])
-                data(saves, "count", fewer, "a")
+                raw = get("SavesFrom", at_x, block_y + 4 * ROW)  # (worlds gone meanwhile: from the first again)
+                inside = node("compare.less", at_x + COL, block_y + 4 * ROW)
+                data(raw, "value", inside, "a")
+                data(saves, "count", inside, "b")
+                start = node("math.select", at_x, block_y + 3 * ROW, otherwise=0)
+                data(inside, "result", start, "condition")
+                data(raw, "value", start, "if_true")
+                left = node("math.sub", at_x, block_y + 2 * ROW)
+                data(saves, "count", left, "a")
+                data(start, "result", left, "b")
+                fewer = node("math.min", at_x + COL, block_y + 2 * ROW, b=n)
+                data(left, "result", fewer, "a")
                 drawn = node("flow.repeat", at_x, block_y)
                 data(fewer, "result", drawn, "count")
-                step = height + gap  # y of the button at place i: the first one's y + (i - 1) x step
+                place = node("math.add", at_x + COL, block_y + 3 * ROW)
+                data(drawn, "index", place, "a")
+                data(start, "result", place, "b")
                 by = node("math.mul", at_x + COL, block_y + ROW, b=step)
                 data(drawn, "index", by, "a")
-                y_of = node("math.add", at_x + COL, block_y + 2 * ROW, b=down(t, height) - step)
+                y_of = node("math.add", at_x + 2 * COL, block_y + ROW, b=down(t, height) - step)
                 data(by, "result", y_of, "a")
                 entry = node("flow.run_rune", at_x + COL, block_y, param=package + "Entry", Text="{save}", X=ax,
                              Width=width, Height=height, Anchor=p_anchor, Color=button)
-                data(drawn, "index", entry, "Number")
+                data(place, "result", entry, "Number")
                 data(y_of, "result", entry, "Y")
                 flow(drawn, entry, "loop")
                 go = node("screen.continue_world", at_x + COL, block_y + DROP)
-                data(drawn, "index", go, "place")
-                flow(entry, go, "exit:Clicked")
-                at_x += COL
+                data(place, "result", go, "place")
+                if deleting:  # (the switch "Delete a game" is on: the click asks on the page of the row "confirm")
+                    var("SavesDelete")
+                    var("SavesChosen")
+                    delete_on = node("compare.greater", at_x + 2 * COL, block_y + 3 * ROW, b=0)
+                    data(get("SavesDelete", at_x + 2 * COL, block_y + 4 * ROW), "value", delete_on, "a")
+                    ask = node("flow.branch", at_x + COL, block_y + DROP - ROW)
+                    data(delete_on, "result", ask, "condition")
+                    flow(entry, ask, "exit:Clicked")
+                    chosen = node("variable.set", at_x + 2 * COL, block_y + DROP - ROW, param="SavesChosen")
+                    data(place, "result", chosen, "value")
+                    flow(ask, chosen, "true")
+                    flow(chosen, node("screen.show_menu_page", at_x + 3 * COL, block_y + DROP - ROW, page=deleting))
+                    flow(ask, go, "false")
+                hosted = node("compare.greater", at_x + 2 * COL, block_y + DROP + ROW, b=0)  # (a number: on = 1)
+                data(get("SavesOpen", at_x + 2 * COL, block_y + DROP + 2 * ROW), "value", hosted, "a")
+                data(hosted, "result", go, "open")
+                if not deleting:
+                    flow(entry, go, "exit:Clicked")
+                at_x += 2 * COL
+                # after the buttons: a line while there is no saved world, "More saved games" while there are more
+                then = node("flow.sequence", at_x, block_y + DROP)
+                flow(drawn, then, "done")
+                none = node("compare.equal", at_x, block_y + DROP + 2 * ROW, b=0)
+                data(saves, "count", none, "a")
+                empty = node("flow.branch", at_x + COL, block_y + DROP)
+                data(none, "result", empty, "condition")
+                flow(then, empty, "then1")
+                flow(empty, node("screen.text", at_x + 2 * COL, block_y + DROP, text="No saved games yet.", x=ax,
+                                 y=down(t, LINE), anchor=p_anchor, size=1, color=row[2]), "true")
+                many = node("compare.greater", at_x, block_y + DROP + 3 * ROW, b=n)
+                data(saves, "count", many, "a")
+                more = node("flow.branch", at_x + COL, block_y + DROP + ROW)
+                data(many, "result", more, "condition")
+                flow(then, more, "then2")
+                button_more = node("flow.run_rune", at_x + 2 * COL, block_y + DROP + ROW, param=package + "Entry",
+                                   Text="More saved games", X=ax, Y=down(t + n * step, height), Width=width,
+                                   Height=height, Anchor=p_anchor, Color=button)
+                flow(more, button_more, "true")
+                ahead = node("math.add", at_x + 3 * COL, block_y + DROP + 3 * ROW, b=n)  # the next ones, or the first
+                data(start, "result", ahead, "a")
+                still = node("compare.less", at_x + 3 * COL, block_y + DROP + 4 * ROW)
+                data(ahead, "result", still, "a")
+                data(saves, "count", still, "b")
+                wrap = node("math.select", at_x + 4 * COL, block_y + DROP + 3 * ROW, otherwise=0)
+                data(still, "result", wrap, "condition")
+                data(ahead, "result", wrap, "if_true")
+                move_on = node("variable.set", at_x + 3 * COL, block_y + DROP + ROW, param="SavesFrom")
+                data(wrap, "result", move_on, "value")
+                flow(button_more, move_on, "exit:Clicked")
+                at_x += 4 * COL
+            elif kind in ("open", "delete"):  # a switch: two buttons of "Entry", one shown, each turns it over
+                name = "SavesOpen" if kind == "open" else "SavesDelete"
+                var(name)
+                is_open = get(name, at_x, block_y + 2 * ROW)
+                on = node("compare.greater", at_x, block_y + ROW, b=0)
+                data(is_open, "value", on, "a")
+                drawn = node("flow.sequence", at_x, block_y)
+                shows = node("flow.branch", at_x + COL, block_y)
+                data(on, "result", shows, "condition")
+                flow(drawn, shows, "then1")
+                labels = ("Others can join: yes", "Others can join: no") if kind == "open" else \
+                    ("Cancel deleting", "Delete a game ...")
+                for out, label, value, dy in (("true", labels[0], 0, 0), ("false", labels[1], 1, DROP)):
+                    switch = node("flow.run_rune", at_x + 2 * COL, block_y + dy, param=package + "Entry", Text=label,
+                                  X=ax, Y=down(t, height), Width=width, Height=height, Anchor=p_anchor, Color=button)
+                    flow(shows, switch, out)
+                    flow(switch, node("variable.set", at_x + 3 * COL, block_y + dy, param=name, value=value),
+                         "exit:Clicked")
+                at_x += 3 * COL
+            elif kind == "confirm":  # "Delete {save} for good?" and two buttons, both back to the list
+                var("SavesDelete")
+                var("SavesChosen")
+                which = get("SavesChosen", at_x, block_y + 2 * ROW)
+                drawn = node("screen.text", at_x, block_y, text="Delete {save} for good?", x=ax, y=down(t, LINE),
+                             anchor=p_anchor, size=1, color=row[1])
+                data(which, "value", drawn, "number")
+                last_button = drawn
+                for i, label in enumerate(("Delete", "Keep it")):
+                    button_y = down(t + LINE + 6 + i * (height + gap), height)
+                    choice = node("flow.run_rune", at_x + (i + 1) * COL, block_y, param=package + "Entry", Text=label,
+                                  X=ax, Y=button_y, Width=width, Height=height, Anchor=p_anchor, Color=button)
+                    flow(last_button, choice)
+                    last_button = choice
+                    done = node("variable.set", at_x + (i + 1) * COL, block_y + DROP, param="SavesDelete", value=0)
+                    if label == "Delete":
+                        gone = node("screen.delete_world", at_x + (i + 1) * COL, block_y + DROP + ROW)
+                        data(get("SavesChosen", at_x + (i + 1) * COL, block_y + DROP + 2 * ROW), "value", gone, "place")
+                        flow(choice, gone, "exit:Clicked")
+                        flow(gone, done)
+                    else:
+                        flow(choice, done, "exit:Clicked")
+                    flow(done, node("screen.show_menu_page", at_x + (i + 1) * COL + COL // 2, block_y + DROP + 3 * ROW,
+                                    page=row[2]))
+                at_x += 3 * COL
             elif kind == "choose":  # a button per race or side: "Entry" with {race} / {side} and its place
                 race = row[1] == "race"
                 offered = node("screen.races" if race else "screen.sides", at_x, block_y + ROW)
@@ -327,9 +454,15 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "Connection", X=ax, Y=down(t, LINE),
                              Width=setting_width, Anchor=p_anchor, Color=row[1], Dim=row[2])
             last = flow(last, drawn, after) if last else drawn
-            after = "done" if kind == "saves" else "out"
+            after = "out"
             if kind == "choose":  # (the chain goes on after the buttons and the line below them)
                 last, after = then, "then2"
+            elif kind == "saves":  # (... after the buttons, the line and "More")
+                last, after = then, "then3"
+            elif kind in ("open", "delete"):
+                last, after = drawn, "then2"
+            elif kind == "confirm":
+                last, after = last_button, "out"
             first = first or drawn
             at_x += COL
             if not (in_row and kind == "button"):
@@ -1277,7 +1410,7 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
                 texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=()):
     """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
     play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
-    ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game, 5 the saved games). settings: names of settings of the
+    ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game, 5 the saved games, 6 asks before one is deleted). settings: names of settings of the
     project - then "Play" leads to a page "New game" that shows them before the world starts."""
     join_word, options, graphics, controls, back_word = texts
     play = ([("button", "Continue", page(5)), ("button", "New game", page(4))] if settings else
@@ -1299,7 +1432,9 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
             ("button", "Play", PLAY_NEW), ("button", "Play with friends", PLAY_NEW_OPEN), ("button", back_word, page(0))]))
         pages.append(dict(look, title="Saved games", boxes=boxes(5), rows=[  # page 5: the worlds to play on
             ("text", "Last played first", faint, 1), ("gap", 8),
-            ("saves", 5), ("gap", 6), ("button", back_word, page(0))]))
+            ("saves", 5, faint), ("open",), ("delete", 6), ("gap", 6), ("button", back_word, page(0))]))
+        pages.append(dict(look, title="Delete a game", boxes=boxes(6), rows=[  # page 6: asks before a world is gone
+            ("confirm", faint, 5)]))
     return pages
 
 
@@ -1374,7 +1509,7 @@ def main():
         dict(title="Race", title_color=gold, boxes=board(344, 340), rows=[
             ("choose", "race", 4, dim), ("gap", 8), ("button", "Back", page(0))]),
     ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 344), board(480, 300),
-                         board(480, 520), board(480, 480), board(480, 380), board(480, 400)][i], dim, 2, 2.4,
+                         board(480, 520), board(480, 480), board(480, 380), board(480, 534), board(480, 260)][i], dim, 2, 2.4,
                          settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet")),
        colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
@@ -1524,6 +1659,11 @@ def main():
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
               "New game": "Neues Spiel", "Saved games": "Gespeicherte Spiele",
+              "More saved games": "Weitere gespeicherte Spiele", "No saved games yet.": "Noch keine gespeicherten Spiele.",
+              "Others can join: yes": "Andere können beitreten: ja", "Others can join: no": "Andere können beitreten: nein",
+              "Delete a game ...": "Ein Spiel löschen ...", "Cancel deleting": "Löschen abbrechen",
+              "Delete a game": "Spiel löschen", "Delete {save} for good?": "{save} endgültig löschen?",
+              "Delete": "Löschen", "Keep it": "Behalten",
               "Last played first": "Zuletzt gespielte zuerst",
               "Address": "Adresse", "Connect": "Verbinden",
               "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",

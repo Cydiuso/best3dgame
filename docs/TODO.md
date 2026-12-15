@@ -209,9 +209,11 @@ Left:
    - Done (2026-12-15): the saved worlds of the project ("Saved worlds", "Saved world", "Continue a world", {save},
      {save_played}; Game::readTitleSaves), "Start a world" with "New world" takes the next free name
      (freeWorldName). Verteidigung: "Continue" lists the last five played, "New game" always makes a new one.
-     Missing: no node deletes a saved world (on purpose until a rune can ask "are you sure"), a saved world cannot
-     be hosted from that list ("Continue a world" has the pin, the example does not offer it), and the list shows
-     only the first five (no scrolling list yet).
+     Done (2026-12-15): the list pages on ("More saved games" after five: a variable of the rune holds the first
+     place), says "No saved games yet." while it is empty, a switch "Others can join" hosts the world it continues,
+     and a switch "Delete a game ..." asks on a page of its own before the node "Delete a saved world" deletes it
+     (Game::deleteTitleSave: only a world of the title's project in the folder of the worlds). All of it are rows of
+     tools/menu_rules.py ("saves", "open", "delete", "confirm") a project's title may use; Verteidigung's does.
    - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
      reads it there except "Join a server".
    - Not checked: the titles with a real mouse and gamepad (the test clicks them by script).

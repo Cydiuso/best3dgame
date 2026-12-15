@@ -1133,6 +1133,7 @@ void Game::drawTitleScreen() {
     if (titleGraph_.menuPage() != page) ui_.focus(0); // another page: its first entry
     for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
+    if (const std::optional<std::string> gone = titleGraph_.takeDeleteWorld()) deleteTitleSave(*gone);
     const std::optional<ScreenGraph::Start> start = titleGraph_.takeStart();
     const std::optional<std::string> join = titleGraph_.takeJoin();
     for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {

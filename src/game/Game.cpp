@@ -961,6 +961,23 @@ void Game::readTitleSaves() {
             titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
 }
 
+// Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune)
+void Game::deleteTitleSave(const std::string& name) {
+    for (const WorldInfo& info : WorldStore::list(hostedWorldsDir())) {
+        if (!info.projectNamed || info.project != titleProject_ || worldDisplayName(info.dir) != name) continue;
+        std::error_code ec;
+        std::filesystem::remove_all(info.dir, ec);
+        if (ec) {
+            menuMessage_ = trf("The world \"{}\" could not be deleted: {}", name, ec.message());
+            menuMessageIsError_ = true;
+        } else {
+            logInfo("Deleted the saved world {}", pathToUtf8(info.dir));
+        }
+        break;
+    }
+    readTitleSaves();
+}
+
 void Game::loadMenuWorld() {
     if (!titleMap_) {
         loadWorld(kLocalSeed, {}, options_.testWorld);

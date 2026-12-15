@@ -270,6 +270,11 @@ $B/best3dgame --project Verteidigung --frames 400 --ui "wait 40; click New game;
 # Saved worlds: every "New game" makes a new world ("Verteidigung", "Verteidigung 2" ...); "Continue" lists them, last
 # played first, a click plays that one on (the log: World "Verteidigung" ...). Use a test LOCALAPPDATA/XDG_DATA_HOME
 $B/best3dgame --project Verteidigung --frames 150 --ui "click Continue; click Verteidigung"
+# More than five: "More saved games" shows the next ones; "Others can join: no" turns hosting on (the log: "... running
+# on UDP port"); "Delete a game ..." then a world asks on the page "Delete a game", "Delete" removes its folder (the log:
+# Deleted the saved world ...), "Keep it" goes back. Only ever in a test folder (make worlds with --world NAME --match
+# --project Verteidigung --frames 3)
+$B/best3dgame --project Verteidigung --frames 260 --ui "wait 60; click Continue; click Delete a game ...; click Welt 5; click Delete"
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &
 $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp/ttt.bmp &   # X (and a second: O)
 # B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the

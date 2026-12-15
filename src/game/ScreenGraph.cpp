@@ -354,6 +354,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->saves.size() + 1)
             start_ = Start{frame_->saves[(size_t)in[0] - 1].name, in[1] != 0};
         return;
+    case LogicFn::ScreenDeleteWorld: // place
+        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->saves.size() + 1)
+            deleteWorld_ = frame_->saves[(size_t)in[0] - 1].name;
+        return;
     case LogicFn::ScreenJoinServer: // the text field with the address
         if (in[0] >= 0 && (size_t)in[0] < texts.size()) join_ = field(texts[(size_t)in[0]]);
         return;

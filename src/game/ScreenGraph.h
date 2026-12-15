@@ -320,6 +320,8 @@ public:
     void drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<int> takeCraft() { return std::exchange(craft_, std::nullopt); }
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }
+    // The name of a saved world "Delete a saved world" asked for (the title screen)
+    std::optional<std::string> takeDeleteWorld() { return std::exchange(deleteWorld_, std::nullopt); }
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
@@ -379,6 +381,7 @@ private:
     bool                       hasMenu_ = false, hasTitle_ = false, hasCharacter_ = false;
     void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<Start>       start_;
+    std::optional<std::string> deleteWorld_;
     std::optional<std::string> join_;
     // What the player typed into the text fields (node "Draw a text field"), by the name of the field
     std::vector<std::pair<std::string, std::string>> fields_;

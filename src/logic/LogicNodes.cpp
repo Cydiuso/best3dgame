@@ -1034,6 +1034,11 @@ std::vector<NodeDef> buildCatalog() {
                {{"place", "Place", T::Number, 1}, {"open", "Others can join", T::Bool, 0}}, {},
                "Plays the saved world at this place of the list of \"Saved worlds\" on, with the settings it was made "
                "with. With \"Others can join\" the game hosts it. Only on the title screen."),
+        action("screen.delete_world", "Delete a saved world", "Menu", LogicFn::ScreenDeleteWorld,
+               {{"place", "Place", T::Number, 1}}, {},
+               "Deletes the saved world at this place of the list of \"Saved worlds\" for good: its folder with the "
+               "save states of all its players. Only on the title screen, only a world of this project - let the "
+               "player confirm it first (a page that asks)."),
         action("screen.join_server", "Join a server", "Menu", LogicFn::ScreenJoinServer,
                {{"field", "Text field", T::Text, 0, "address"}}, {},
                "Connects to the server whose address the player typed into the text field of this name (\"Draw a text "

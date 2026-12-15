@@ -3,6 +3,10 @@
 # The screen rune of the project uses this rune (its line "use"): the event "Draw the menu" here runs with it.
 # Buttons, settings and the connection are building blocks of the package "Standard" (nodes "Run a rune")
 rune 2 screen
+variable "SavesFrom" number 0
+variable "SavesOpen" number 0
+variable "SavesDelete" number 0
+variable "SavesChosen" number 0
 comment 1 20 0 1350 360 6 "Menü (Esc): Farben und Grund, dann die Seite"
 comment 2 20 440 3820 330 6 "Menü, Seite 0: Verteidigung"
 comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"
@@ -16,7 +20,8 @@ comment 10 20 3830 2470 330 5 "Titel, Seite 1: Join a game"
 comment 11 20 4240 2470 330 5 "Titel, Seite 2: Options"
 comment 12 20 4650 1930 330 5 "Titel, Seite 3: Graphics"
 comment 13 20 5060 3280 330 5 "Titel, Seite 4: New game"
-comment 14 20 5470 2470 330 5 "Titel, Seite 5: Saved games"
+comment 14 20 5470 5980 330 5 "Titel, Seite 5: Saved games"
+comment 15 20 5880 2470 330 5 "Titel, Seite 6: Delete a game"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#E8E0D0"
@@ -950,7 +955,7 @@ node 158 screen.box 580 5510
 value 158 "x" 0
 value 158 "y" 0
 value 158 "width" 484
-value 158 "height" 404
+value 158 "height" 538
 value 158 "anchor" 5
 value 158 "color" "#5A4426"
 value 158 "opacity" 1
@@ -958,7 +963,7 @@ node 159 screen.box 850 5510
 value 159 "x" 0
 value 159 "y" 0
 value 159 "width" 480
-value 159 "height" 400
+value 159 "height" 534
 value 159 "anchor" 5
 value 159 "color" "#1C150E"
 value 159 "opacity" 1
@@ -966,7 +971,7 @@ flow 158 "out" 159
 node 160 screen.text 1120 5510
 value 160 "text" "Saved games"
 value 160 "x" 0
-value 160 "y" -157
+value 160 "y" -223
 value 160 "anchor" 5
 value 160 "size" 2.2
 value 160 "color" "#F2D8A0"
@@ -974,60 +979,280 @@ flow 159 "out" 160
 node 161 screen.text 1390 5510
 value 161 "text" "Last played first"
 value 161 "x" 0
-value 161 "y" -117
+value 161 "y" -183
 value 161 "anchor" 5
 value 161 "size" 1
 value 161 "color" "#A8A090"
 flow 160 "out" 161
 node 162 screen.saves 1660 5630
-node 163 math.min 1660 5750
-value 163 "b" 5
-data 162 "count" 163 "a"
-node 164 flow.repeat 1660 5510
-data 163 "result" 164 "count"
-node 165 math.mul 1930 5630
-value 165 "b" 44
-data 164 "index" 165 "a"
-node 166 math.add 1930 5750
-value 166 "b" -121
-data 165 "result" 166 "a"
-node 167 flow.run_rune 1930 5510 "@Standard/Entry"
-value 167 "Text" "{save}"
-value 167 "X" 0
-value 167 "Width" 280
-value 167 "Height" 36
-value 167 "Anchor" 5
-value 167 "Color" "#3A2C1C"
-data 164 "index" 167 "Number"
-data 166 "result" 167 "Y"
-flow 164 "loop" 167
-node 168 screen.continue_world 1930 5700
-data 164 "index" 168 "place"
-flow 167 "exit:Clicked" 168
-flow 161 "out" 164
-node 169 flow.run_rune 2200 5510 "@Standard/Entry"
-value 169 "Text" "Back"
-value 169 "X" 0
-value 169 "Y" 149
-value 169 "Width" 280
-value 169 "Height" 36
-value 169 "Anchor" 5
-value 169 "Color" "#3A2C1C"
-node 170 screen.show_menu_page 2200 5700
-value 170 "page" 0
-flow 169 "exit:Clicked" 170
-flow 164 "done" 169
+node 163 variable.get 1660 5990 "SavesFrom"
+node 164 compare.less 1930 5990
+data 163 "value" 164 "a"
+data 162 "count" 164 "b"
+node 165 math.select 1660 5870
+value 165 "otherwise" 0
+data 164 "result" 165 "condition"
+data 163 "value" 165 "if_true"
+node 166 math.sub 1660 5750
+data 162 "count" 166 "a"
+data 165 "result" 166 "b"
+node 167 math.min 1930 5750
+value 167 "b" 5
+data 166 "result" 167 "a"
+node 168 flow.repeat 1660 5510
+data 167 "result" 168 "count"
+node 169 math.add 1930 5870
+data 168 "index" 169 "a"
+data 165 "result" 169 "b"
+node 170 math.mul 1930 5630
+value 170 "b" 44
+data 168 "index" 170 "a"
+node 171 math.add 2200 5630
+value 171 "b" -187
+data 170 "result" 171 "a"
+node 172 flow.run_rune 1930 5510 "@Standard/Entry"
+value 172 "Text" "{save}"
+value 172 "X" 0
+value 172 "Width" 280
+value 172 "Height" 36
+value 172 "Anchor" 5
+value 172 "Color" "#3A2C1C"
+data 169 "result" 172 "Number"
+data 171 "result" 172 "Y"
+flow 168 "loop" 172
+node 173 screen.continue_world 1930 5700
+data 169 "result" 173 "place"
+node 174 compare.greater 2200 5870
+value 174 "b" 0
+node 175 variable.get 2200 5990 "SavesDelete"
+data 175 "value" 174 "a"
+node 176 flow.branch 1930 5580
+data 174 "result" 176 "condition"
+flow 172 "exit:Clicked" 176
+node 177 variable.set 2200 5580 "SavesChosen"
+data 169 "result" 177 "value"
+flow 176 "true" 177
+node 178 screen.show_menu_page 2470 5580
+value 178 "page" 6
+flow 177 "out" 178
+flow 176 "false" 173
+node 179 compare.greater 2200 5820
+value 179 "b" 0
+node 180 variable.get 2200 5940 "SavesOpen"
+data 180 "value" 179 "a"
+data 179 "result" 173 "open"
+node 181 flow.sequence 2200 5700
+flow 168 "done" 181
+node 182 compare.equal 2200 5940
+value 182 "b" 0
+data 162 "count" 182 "a"
+node 183 flow.branch 2470 5700
+data 182 "result" 183 "condition"
+flow 181 "then1" 183
+node 184 screen.text 2740 5700
+value 184 "text" "No saved games yet."
+value 184 "x" 0
+value 184 "y" -153
+value 184 "anchor" 5
+value 184 "size" 1
+value 184 "color" "#A8A090"
+flow 183 "true" 184
+node 185 compare.greater 2200 6060
+value 185 "b" 5
+data 162 "count" 185 "a"
+node 186 flow.branch 2470 5820
+data 185 "result" 186 "condition"
+flow 181 "then2" 186
+node 187 flow.run_rune 2740 5820 "@Standard/Entry"
+value 187 "Text" "More saved games"
+value 187 "X" 0
+value 187 "Y" 77
+value 187 "Width" 280
+value 187 "Height" 36
+value 187 "Anchor" 5
+value 187 "Color" "#3A2C1C"
+flow 186 "true" 187
+node 188 math.add 3010 6060
+value 188 "b" 5
+data 165 "result" 188 "a"
+node 189 compare.less 3010 6180
+data 188 "result" 189 "a"
+data 162 "count" 189 "b"
+node 190 math.select 3280 6060
+value 190 "otherwise" 0
+data 189 "result" 190 "condition"
+data 188 "result" 190 "if_true"
+node 191 variable.set 3010 5820 "SavesFrom"
+data 190 "result" 191 "value"
+flow 187 "exit:Clicked" 191
+flow 161 "out" 168
+node 192 variable.get 3550 5750 "SavesOpen"
+node 193 compare.greater 3550 5630
+value 193 "b" 0
+data 192 "value" 193 "a"
+node 194 flow.sequence 3550 5510
+node 195 flow.branch 3820 5510
+data 193 "result" 195 "condition"
+flow 194 "then1" 195
+node 196 flow.run_rune 4090 5510 "@Standard/Entry"
+value 196 "Text" "Others can join: yes"
+value 196 "X" 0
+value 196 "Y" 121
+value 196 "Width" 280
+value 196 "Height" 36
+value 196 "Anchor" 5
+value 196 "Color" "#3A2C1C"
+flow 195 "true" 196
+node 197 variable.set 4360 5510 "SavesOpen"
+value 197 "value" 0
+flow 196 "exit:Clicked" 197
+node 198 flow.run_rune 4090 5700 "@Standard/Entry"
+value 198 "Text" "Others can join: no"
+value 198 "X" 0
+value 198 "Y" 121
+value 198 "Width" 280
+value 198 "Height" 36
+value 198 "Anchor" 5
+value 198 "Color" "#3A2C1C"
+flow 195 "false" 198
+node 199 variable.set 4360 5700 "SavesOpen"
+value 199 "value" 1
+flow 198 "exit:Clicked" 199
+flow 181 "then3" 194
+node 200 variable.get 4630 5750 "SavesDelete"
+node 201 compare.greater 4630 5630
+value 201 "b" 0
+data 200 "value" 201 "a"
+node 202 flow.sequence 4630 5510
+node 203 flow.branch 4900 5510
+data 201 "result" 203 "condition"
+flow 202 "then1" 203
+node 204 flow.run_rune 5170 5510 "@Standard/Entry"
+value 204 "Text" "Cancel deleting"
+value 204 "X" 0
+value 204 "Y" 165
+value 204 "Width" 280
+value 204 "Height" 36
+value 204 "Anchor" 5
+value 204 "Color" "#3A2C1C"
+flow 203 "true" 204
+node 205 variable.set 5440 5510 "SavesDelete"
+value 205 "value" 0
+flow 204 "exit:Clicked" 205
+node 206 flow.run_rune 5170 5700 "@Standard/Entry"
+value 206 "Text" "Delete a game ..."
+value 206 "X" 0
+value 206 "Y" 165
+value 206 "Width" 280
+value 206 "Height" 36
+value 206 "Anchor" 5
+value 206 "Color" "#3A2C1C"
+flow 203 "false" 206
+node 207 variable.set 5440 5700 "SavesDelete"
+value 207 "value" 1
+flow 206 "exit:Clicked" 207
+flow 194 "then2" 202
+node 208 flow.run_rune 5710 5510 "@Standard/Entry"
+value 208 "Text" "Back"
+value 208 "X" 0
+value 208 "Y" 215
+value 208 "Width" 280
+value 208 "Height" 36
+value 208 "Anchor" 5
+value 208 "Color" "#3A2C1C"
+node 209 screen.show_menu_page 5710 5700
+value 209 "page" 0
+flow 208 "exit:Clicked" 209
+flow 202 "then2" 208
 flow 157 "true" 158
-node 171 flow.sequence 310 3020
-flow 90 "out" 171
-flow 171 "then1" 91
-flow 171 "then2" 96
-node 172 flow.sequence 310 3870
-flow 171 "then3" 172
-flow 172 "then1" 111
-flow 172 "then2" 122
-node 173 flow.sequence 310 4690
-flow 172 "then3" 173
-flow 173 "then1" 134
-flow 173 "then2" 142
-flow 173 "then3" 157
+node 210 compare.equal 310 6040
+value 210 "b" 6
+data 94 "page" 210 "a"
+node 211 flow.branch 310 5920
+data 210 "result" 211 "condition"
+node 212 screen.box 580 5920
+value 212 "x" 0
+value 212 "y" 0
+value 212 "width" 484
+value 212 "height" 264
+value 212 "anchor" 5
+value 212 "color" "#5A4426"
+value 212 "opacity" 1
+node 213 screen.box 850 5920
+value 213 "x" 0
+value 213 "y" 0
+value 213 "width" 480
+value 213 "height" 260
+value 213 "anchor" 5
+value 213 "color" "#1C150E"
+value 213 "opacity" 1
+flow 212 "out" 213
+node 214 screen.text 1120 5920
+value 214 "text" "Delete a game"
+value 214 "x" 0
+value 214 "y" -62
+value 214 "anchor" 5
+value 214 "size" 2.2
+value 214 "color" "#F2D8A0"
+flow 213 "out" 214
+node 215 variable.get 1390 6160 "SavesChosen"
+node 216 screen.text 1390 5920
+value 216 "text" "Delete {save} for good?"
+value 216 "x" 0
+value 216 "y" -22
+value 216 "anchor" 5
+value 216 "size" 1
+value 216 "color" "#A8A090"
+data 215 "value" 216 "number"
+node 217 flow.run_rune 1660 5920 "@Standard/Entry"
+value 217 "Text" "Delete"
+value 217 "X" 0
+value 217 "Y" 10
+value 217 "Width" 280
+value 217 "Height" 36
+value 217 "Anchor" 5
+value 217 "Color" "#3A2C1C"
+flow 216 "out" 217
+node 218 variable.set 1660 6110 "SavesDelete"
+value 218 "value" 0
+node 219 screen.delete_world 1660 6230
+node 220 variable.get 1660 6350 "SavesChosen"
+data 220 "value" 219 "place"
+flow 217 "exit:Clicked" 219
+flow 219 "out" 218
+node 221 screen.show_menu_page 1795 6470
+value 221 "page" 5
+flow 218 "out" 221
+node 222 flow.run_rune 1930 5920 "@Standard/Entry"
+value 222 "Text" "Keep it"
+value 222 "X" 0
+value 222 "Y" 54
+value 222 "Width" 280
+value 222 "Height" 36
+value 222 "Anchor" 5
+value 222 "Color" "#3A2C1C"
+flow 217 "out" 222
+node 223 variable.set 1930 6110 "SavesDelete"
+value 223 "value" 0
+flow 222 "exit:Clicked" 223
+node 224 screen.show_menu_page 2065 6470
+value 224 "page" 5
+flow 223 "out" 224
+flow 214 "out" 216
+flow 211 "true" 212
+node 225 flow.sequence 310 3020
+flow 90 "out" 225
+flow 225 "then1" 91
+flow 225 "then2" 96
+node 226 flow.sequence 310 3870
+flow 225 "then3" 226
+flow 226 "then1" 111
+flow 226 "then2" 122
+node 227 flow.sequence 310 4690
+flow 226 "then3" 227
+flow 227 "then1" 134
+flow 227 "then2" 142
+node 228 flow.sequence 310 5510
+flow 227 "then3" 228
+flow 228 "then1" 157
+flow 228 "then2" 211

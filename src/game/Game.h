@@ -587,6 +587,7 @@ private:
     std::vector<ScreenGraph::Frame::Save> titleSaves_;
     bool                                  titleSavesRead_ = false;
     void readTitleSaves();
+    void deleteTitleSave(const std::string& name); // a saved world of the title's project, for good
     // The map of the project in 3D: what stands behind its title (at its first start point) instead of the valley.
     // A map in 2D stands nowhere behind it (bareTitle): its screen rune draws the whole picture
     std::optional<Scene> titleMap_;
