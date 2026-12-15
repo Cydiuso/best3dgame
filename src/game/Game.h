@@ -619,6 +619,15 @@ private:
     // with its world for the heights, and where its view stands: the first start point, or "Camera of the title")
     std::optional<Scene> titleMap_, titleFlat_;
     std::unique_ptr<World> titleFlatWorld_;
+    // ... with its pickups and its enemies standing at their places (their looks from the templates, as in a match)
+    struct TitleEnemy {
+        Vec3       feet;
+        MonsterDef def;
+        float      facing = 1;
+        FlatMotion motion;
+    };
+    std::vector<ScenePickup> titlePickups_;
+    std::vector<TitleEnemy>  titleEnemies_;
     FlatCamera             titleFlatCamera_;
     float                  titleFlatPixels_ = 4; // (the pixel look of its camera)
     FlatGroundLook         titleGroundLook_;

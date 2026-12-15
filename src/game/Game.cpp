@@ -900,6 +900,15 @@ void Game::loadTitle(const std::string& name) {
     if (title_ && flat) { // (no world behind it: its level is drawn of pictures, the heights of its own small world)
         titleWorld_ = false;
         titleFlatWorld_ = flat->makeWorld();
+        titlePickups_ = flat->pickups(titleFlatWorld_->terrain());
+        titleEnemies_.clear();
+        const std::vector<MonsterDef> defs = project.monsterDefs(); // (by the index of the template, as the server does)
+        for (const PlacedEnemy& e : flat->enemies(titleFlatWorld_->terrain())) {
+            const size_t kind = (size_t)std::max(0, project.templateIndex(e.templateName));
+            const MonsterDef& def = defs.empty() ? MonsterDef{} : defs[std::min(kind, defs.size() - 1)];
+            titleEnemies_.push_back({.feet = e.position, .def = def, .facing = std::sin(e.yaw) >= 0 ? 1.0f : -1.0f});
+            titleEnemies_.back().motion.phase = (float)(titleEnemies_.size() % 16) * 0.37f; // (not all in step)
+        }
         const PlayStyles styles = project.playStyles(flat->character, flat->camera);
         titleFlatPixels_ = styles.camera(0).pixels;
         titleFlatCamera_ = {};

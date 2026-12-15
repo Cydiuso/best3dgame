@@ -1930,6 +1930,14 @@ void Game::drawTitleFlatMap() {
     view.sky(hours, titleFlat_->backdrops);
     view.level(*titleFlat_, terrain, time);
     if (!titleFlat_->ground.empty()) view.ground(titleFlat_->ground, titleGroundLook_.update(titleFlat_->ground, titleSprites_));
+    for (const ScenePickup& p : titlePickups_) {
+        const SceneEntity* e = titleFlat_->find(p.entity);
+        view.pickup(p.position, p.kind, time, e ? e->picture : std::string());
+    }
+    for (TitleEnemy& e : titleEnemies_) { // (standing at their places: their idle picture breathes)
+        e.motion.update(e.feet, true, 0, 0, time);
+        view.enemy(e.feet, e.def, e.facing, false, e.motion, time);
+    }
     view.depthHaze(time);
     view.finish();
 }
