@@ -44,8 +44,15 @@ background. Still there in such a world:
   forest message in a world without trees, no resources message without gathering spots, no structures message
   while no structure ever existed (Server::structuresEver_). Left: the match message (1/s), the inventory (1/s per
   player) and the figure itself on the server (a world of screens could have players without one: health, faction
-  and bag only where a project uses them) - a large change (Client::state is read by the API, the saves, the
-  logic and the snapshots), not begun. Not tried: the keys of a character's actions in such a world (they go with the
+  and bag only where a project uses them) - looked at on 2026-12-15 and left as it is, because what remains is
+  small and the figure's data are used: a snapshot entry is about 59 bytes (4/s: about 0.24 KB/s per player for
+  every client); the graph of the character runs inside simulatePlayer and the keys of its actions are told apart
+  there (PlayerState::actionsHeld, Server::stepClient), so the step cannot be left out; health, lives, the time until
+  a player is back, the bag and the sides may be used by a project without a world ("Defeat player", "Own defeat",
+  items, "sides factions"), and the messages "X defeated Y" come from the entries of the others - a world without a
+  landscape cannot tell which of them its project uses. What could still go: the movement in the flat World (no
+  cost anyone sees) and the position in the entries (a new format of the snapshot, about 32 of the 59 bytes); worth
+  it only together with a project's own statement that it has no figure. Not tried: the keys of a character's actions in such a world (they go with the
   commands where the keys change - a press and its release are each sent at once and three ticks long).
 - **A world without a landscape still has the flat World of the rules** on server and client (heights, positions
   of the figures; made in 5 ms). The game builds and uploads no ground for it (Game::finishWorldLoad; it is never
