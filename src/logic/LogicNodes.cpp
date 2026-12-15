@@ -922,7 +922,7 @@ std::vector<NodeDef> buildCatalog() {
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
                "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "
                "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
-               "line there (node \"Lines of the game\"). x and y count from the anchor into the screen, in units of the "
+               "line there (node \"Lines of the game\"); {field NAME} writes what was typed into the text field NAME. x and y count from the anchor into the screen, in units of the "
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
                "bottom left, 3 = bottom right. Width: at most so wide (units), a longer text is cut and ends with "
                "\"...\" (0 = as long as it is)."),

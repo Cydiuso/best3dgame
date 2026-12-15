@@ -245,8 +245,8 @@ Left:
      and a switch "Delete a game ..." asks on a page of its own before the node "Delete a saved world" deletes it
      (Game::deleteTitleSave: only a world of the title's project in the folder of the worlds). All of it are rows of
      tools/menu_rules.py ("saves", "open", "delete", "confirm") a project's title may use; Verteidigung's does.
-   - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
-     reads it there except "Join a server".
+   - Done (2026-12-15): `{field NAME}` in a text writes what was typed into the text field NAME (ScreenGraph
+     filled), on any page and in any menu of the rune.
    - Not checked: the titles with a real mouse and gamepad (the test clicks them by script).
 
 ## The page "Screen" of the editor: what is still missing

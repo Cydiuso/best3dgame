@@ -710,7 +710,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                keys "hud.NAME", "show=hud" and the project line "hud" are still read (currentNodeKey), the editor
                script steps "hud-rune"/"project-hud" still work. The graph runs per frame in Game::drawHud: texts, bars, boxes into the overlay,
                positions in units of the interface from an anchor 1..9 as on the number pad; a text takes up to two
-               numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{key NAME}" = what the player presses for
+               numbers ("{}", "{m:ss}" = minutes:seconds) and names keys ("{field NAME}" = what was typed into a text field; "{key NAME}" = what the player presses for
                the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
                entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as one block – a board
                of up to 256 fields, one byte per entry while they are whole numbers 0..255; the server fills a

@@ -62,8 +62,10 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 // then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
 // or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose, "{save}" and
 // "{save_played}" name and last play of a saved world (title screen); "{key NAME}" the
-// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}")
-std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f) {
+// key of the action NAME of the own character, or of the command NAME of the game ("{key jump}"); "{field NAME}" what
+// was typed into the text field NAME ("Draw a text field" anywhere on the screen, e.g. a name on another page)
+std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f,
+                   std::span<const std::pair<std::string, std::string>> fields) {
     std::string out;
     int used = 0;
     for (size_t pos = 0; pos < pattern.size();) {
@@ -119,6 +121,9 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 if (f.actions[a].name == what.substr(4)) key = f.actionKeys[a];
             if (key.empty() && f.bindings) key = f.bindings->labelOf(what.substr(4));
             out += key.empty() ? "-" : key;
+        } else if (what.starts_with("field ")) {
+            for (const auto& [name, text] : fields)
+                if (name == what.substr(6)) out += text;
         } else if (what == "world") {
             out += f.world;
         } else if (what == "server") {
@@ -702,7 +707,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float size = number(in[2], 0.4, 6.0) * f.scale;
         const int font = (int)number(in[3], 0.0, 2.0);
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
-        out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f), size, style) / f.scale;
+        out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f, fields_), size, style) / f.scale;
         break;
     }
     case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width
@@ -714,7 +719,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
         // Width: at most so wide (units), longer is cut and ends with "..." (0 = as long as it is)
         const double most = number(in[9], 0.0, 8000.0);
-        std::string text = filled(shown_[(size_t)in[0]], numbers, f);
+        std::string text = filled(shown_[(size_t)in[0]], numbers, f, fields_);
         if (most > 0) text = Overlay::fitted(text, (float)most * f.scale, size, style);
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
@@ -757,7 +762,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         std::string label;
         if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
             const double numbers[2] = {in[1], 0};
-            label = filled(shown_[(size_t)in[2]], numbers, f);
+            label = filled(shown_[(size_t)in[2]], numbers, f, fields_);
         }
         const uint32_t ground = color(in[8]);
         out[0] = over ? 1 : 0;
