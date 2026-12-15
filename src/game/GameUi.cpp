@@ -1135,6 +1135,8 @@ void Game::drawTitleScreen() {
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();
     frame.settings = this;
+    if (!titleSavesRead_) readTitleSaves();
+    frame.saves = titleSaves_;
     const int page = titleGraph_.menuPage();
     ui_.begin(overlay_, input, window_, uiScale(), time_);
     titleGraph_.drawTitle(frame, overlay_, ui_);

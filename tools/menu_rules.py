@@ -44,6 +44,8 @@ def page(number):
 
 # ... of a title screen (event "Draw the title screen"): play alone, play so that others can join, join a server
 PLAY, PLAY_OPEN = ("screen.start_world", dict(open=0)), ("screen.start_world", dict(open=1))
+# ... always a new world (the next free name), with what the title chose for the settings of the project
+PLAY_NEW, PLAY_NEW_OPEN = ("screen.start_world", dict(open=0, new=1)), ("screen.start_world", dict(open=1, new=1))
 FIELD_HEIGHT = 30  # a text field (row "field")
 
 
@@ -68,6 +70,8 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #   ("connection", color, dim)       who hosts, the addresses for friends, the players, the host's switch
 #   ("field", name, label)           a text field the player types into ("Draw a text field"; join(name) reads it)
 #   ("setting", key)                 one row "Draw a setting" ("world:NAME" on a title: a setting of the project)
+#   ("saves", count)                 a title: a button for each of the first `count` saved worlds of the project (last
+#                                    played first), a click plays it on ("Saved worlds", "Continue a world")
 #   ("gap", units)
 
 # The texts of the building block "Connection" (the package is English; its language file says them in German)
@@ -204,6 +208,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 return FIELD_HEIGHT + gap
             if kind == "setting":
                 return STEP
+            if kind == "saves":
+                return row[1] * (height + gap)
             return row[1]
         buttons = [r for r in rows if r[0] == "button"]
         total = sum(tall(r) for r in rows if not (in_row and r[0] == "button")) + (height if in_row else 0)
@@ -219,7 +225,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
         data(is_page, "result", branch, "condition")
         starts.append((branch, block_y))
         first, last, at_x = draw_boxes(spec.get("boxes", ()), x + 2 * COL, block_y, screen)
-        t = 0
+        t, after = 0, "out"  # (the flow pin of the last row that leads on: a repeat goes on at "done")
         for row in rows:
             kind, h = row[0], tall(row)
             if kind == "gap":
@@ -255,10 +261,31 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             elif kind == "graphics":
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "GraphicsOptions", X=ax, Y=down(t, 30),
                              Width=setting_width, Anchor=p_anchor)
+            elif kind == "saves":  # a button per saved world: "Entry" with {save} and the place as its number
+                saves = node("screen.saves", at_x, block_y + ROW)
+                fewer = node("math.min", at_x, block_y + 2 * ROW, b=row[1])
+                data(saves, "count", fewer, "a")
+                drawn = node("flow.repeat", at_x, block_y)
+                data(fewer, "result", drawn, "count")
+                step = height + gap  # y of the button at place i: the first one's y + (i - 1) x step
+                by = node("math.mul", at_x + COL, block_y + ROW, b=step)
+                data(drawn, "index", by, "a")
+                y_of = node("math.add", at_x + COL, block_y + 2 * ROW, b=down(t, height) - step)
+                data(by, "result", y_of, "a")
+                entry = node("flow.run_rune", at_x + COL, block_y, param=package + "Entry", Text="{save}", X=ax,
+                             Width=width, Height=height, Anchor=p_anchor, Color=button)
+                data(drawn, "index", entry, "Number")
+                data(y_of, "result", entry, "Y")
+                flow(drawn, entry, "loop")
+                go = node("screen.continue_world", at_x + COL, block_y + DROP)
+                data(drawn, "index", go, "place")
+                flow(entry, go, "exit:Clicked")
+                at_x += COL
             else:  # the connection
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "Connection", X=ax, Y=down(t, LINE),
                              Width=setting_width, Anchor=p_anchor, Color=row[1], Dim=row[2])
-            last = flow(last, drawn) if last else drawn
+            last = flow(last, drawn, after) if last else drawn
+            after = "done" if kind == "saves" else "out"
             first = first or drawn
             at_x += COL
             if not (in_row and kind == "button"):
@@ -599,13 +626,16 @@ def figure_choice():
 def standard_parts():
     """The building blocks of a menu: runes that are run with values instead of being copied."""
     # --- Entry: a button of the menu. What a click does is said by whoever runs it: the flow at its pin "Clicked"
+    # (Number: what a placeholder of the text takes, e.g. the place of {save})
     for name, kind, start in [("Text", "text", ""), ("X", "number", 0), ("Y", "number", 0), ("Width", "number", 240),
-                              ("Height", "number", 36), ("Anchor", "number", 5), ("Color", "text", "#2A2118")]:
+                              ("Height", "number", 36), ("Anchor", "number", 5), ("Color", "text", "#2A2118"),
+                              ("Number", "number", 0)]:
         pin(name, kind, start)
     run = node("event.run", 40, 60)
     button = node("screen.button", 40 + COL, 60, size=1)
     for index, (name, to) in enumerate([("Text", "text"), ("X", "x"), ("Y", "y"), ("Width", "width"),
-                                        ("Height", "height"), ("Anchor", "anchor"), ("Color", "color")]):
+                                        ("Height", "height"), ("Anchor", "anchor"), ("Color", "color"),
+                                        ("Number", "number")]):
         data(get(name, 40 + (index % 4) * 200, 300 + (index // 4) * 80), "value", button, to)
     clicked = node("flow.branch", 40 + 2 * COL, 60)
     data(button, "pressed", clicked, "condition")
@@ -752,10 +782,11 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
                 texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=()):
     """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
     play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
-    ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game). settings: names of settings of the
+    ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game, 5 the saved games). settings: names of settings of the
     project - then "Play" leads to a page "New game" that shows them before the world starts."""
     join_word, options, graphics, controls, back_word = texts
-    play = [("button", "Play", page(4))] if settings else [("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN)]
+    play = ([("button", "Continue", page(5)), ("button", "New game", page(4))] if settings else
+            [("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN)])
     first = dict(look, title=name, boxes=boxes(0), rows=[
         ("gap", 14), *play,
         ("button", join_word, page(1)), ("button", options, page(2)), ("button", "Quit the game", QUIT)])
@@ -770,7 +801,10 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
     if settings:
         pages.append(dict(look, title="New game", boxes=boxes(4), rows=[
             *[("setting", "world:" + s) for s in settings], ("gap", 10),
-            ("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN), ("button", back_word, page(0))]))
+            ("button", "Play", PLAY_NEW), ("button", "Play with friends", PLAY_NEW_OPEN), ("button", back_word, page(0))]))
+        pages.append(dict(look, title="Saved games", boxes=boxes(5), rows=[  # page 5: the worlds to play on
+            ("text", "Last played first", faint, 1), ("gap", 8),
+            ("saves", 5), ("gap", 6), ("button", back_word, page(0))]))
     return pages
 
 
@@ -841,8 +875,8 @@ def main():
             ("press", "Next phase", "debug", 1), ("press", "Defeat all enemies", "debug", 2),
             ("press", "Restart the match", "debug", 3), ("press", "Give resources (50 each)", "debug", 4),
             ("gap", 8), ("button", "Debug panel", DEBUG), ("button", "Back", page(0))]),
-    ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 300), board(480, 300),
-                         board(480, 520), board(480, 480), board(480, 380)][i], dim, 2, 2.4,
+    ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 344), board(480, 300),
+                         board(480, 520), board(480, 480), board(480, 380), board(480, 400)][i], dim, 2, 2.4,
                          settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet")),
        colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
@@ -987,7 +1021,8 @@ def main():
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
-              "New game": "Neues Spiel",
+              "New game": "Neues Spiel", "Saved games": "Gespeicherte Spiele",
+              "Last played first": "Zuletzt gespielte zuerst",
               "Address": "Adresse", "Connect": "Verbinden",
               "The address your friend sees under \"Connection\"": "Die Adresse, die dein Freund unter \"Verbindung\" sieht",
               # (titles in capitals, as the race writes them)

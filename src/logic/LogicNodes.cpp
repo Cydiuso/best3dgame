@@ -985,11 +985,26 @@ std::vector<NodeDef> buildCatalog() {
               "as in the menu (\"Page of the menu\"). Leaving a match leads back here. A project without this event "
               "starts in the main menu of the engine."),
         action("screen.start_world", "Start a world", "Menu", LogicFn::ScreenStartWorld,
-               {{"name", "Name", T::Text}, {"open", "Others can join", T::Bool, 0}}, {},
+               {{"name", "Name", T::Text}, {"open", "Others can join", T::Bool, 0}, {"new", "New world", T::Bool, 0}},
+               {},
                "Starts a match of this project in the world of this name (empty = the name of the project; it is made "
-               "if it does not exist yet, otherwise continued). With \"Others can join\" the game hosts it: friends "
-               "connect to the address the node \"Session\" and the texts {internet}, {network}, {port} name. Only on "
-               "the title screen."),
+               "if it does not exist yet, otherwise continued). With \"New world\" it is always a new one: the name "
+               "gets the next free number (\"Name 2\", \"Name 3\" ...), and the settings the title screen chose apply. "
+               "With \"Others can join\" the game hosts it: friends connect to the address the node \"Session\" and "
+               "the texts {internet}, {network}, {port} name. Only on the title screen."),
+        value("screen.saves", "Saved worlds", "Menu", LogicFn::ScreenSaves, {}, {{"count", "Count", T::Number}},
+              "How many saved worlds of this project there are on this computer (the title screen; 0 elsewhere). "
+              "\"Saved world\" says more of each, \"Draw text\" with {save} and a place writes its name, "
+              "{save_played} when it was last played."),
+        value("screen.save", "Saved world", "Menu", LogicFn::ScreenSave, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"players", "Players", T::Number}},
+              "The saved world of this project at this place of the list (from 1; the one played last comes first): "
+              "whether there is one and how many players it knows. {save} with the place as its number writes its "
+              "name (also as the text of a button: its number is the place)."),
+        action("screen.continue_world", "Continue a world", "Menu", LogicFn::ScreenContinueWorld,
+               {{"place", "Place", T::Number, 1}, {"open", "Others can join", T::Bool, 0}}, {},
+               "Plays the saved world at this place of the list of \"Saved worlds\" on, with the settings it was made "
+               "with. With \"Others can join\" the game hosts it. Only on the title screen."),
         action("screen.join_server", "Join a server", "Menu", LogicFn::ScreenJoinServer,
                {{"field", "Text field", T::Text, 0, "address"}}, {},
                "Connects to the server whose address the player typed into the text field of this name (\"Draw a text "

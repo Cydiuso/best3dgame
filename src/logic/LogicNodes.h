@@ -279,6 +279,9 @@ enum class LogicFn : uint16_t {
     ScreenStartWorld,         // name of the world (text; empty = the name of the project), others can join
     ScreenJoinServer,         // name of the text field that holds the address
     ScreenTextField,          // name, label, x, y, width, height, anchor -> Enter was pressed in it
+    ScreenSaves,              // -> how many saved worlds of the project there are (the title screen)
+    ScreenSave,               // place (from 1, last played first) -> there is one, how many players it knows
+    ScreenContinueWorld,      // place, others can join: play that saved world on
     // Factions of the project (rules/Faction.h)
     SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
     PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)

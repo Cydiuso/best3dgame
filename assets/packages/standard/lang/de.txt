@@ -15,6 +15,8 @@
 "Play with friends" = "Mit Freunden spielen"
 "Join a game" = "Spiel beitreten"
 "New game" = "Neues Spiel"
+"Saved games" = "Gespeicherte Spiele"
+"Last played first" = "Zuletzt gespielte zuerst"
 "Address" = "Adresse"
 "Connect" = "Verbinden"
 "The address your friend sees under \"Connection\"" = "Die Adresse, die dein Freund unter \"Verbindung\" sieht"

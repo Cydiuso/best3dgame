@@ -94,6 +94,8 @@ std::filesystem::path hostWorldPath(const std::string& world) {
     return hostedWorldsDir() / pathFromUtf8(world);
 }
 
+std::string freeWorldName(const std::string& name); // (below, with the title screen)
+
 std::string worldDisplayName(std::filesystem::path dir) {
     dir = dir.lexically_normal();
     if (dir.filename().empty()) dir = dir.parent_path(); // trailing "/"
@@ -899,10 +901,46 @@ void Game::startTitleWorld(const ScreenGraph::Start& start) {
         if (std::ranges::none_of(asMatch.settings, [&](const MatchSetting& m) { return m.name == titleSettings_[i].name; }))
             asMatch.settings.push_back({titleSettings_[i].name, titleSettings_[i].options[(size_t)titleOptions_[i]].value});
     newWorldProject_ = titleProject_; // (that exists keeps its own; --setting on the command line comes first)
-    const std::filesystem::path dir = hostWorldPath(start.world.empty() ? titleProject_ : start.world);
+    std::string name = start.world.empty() ? titleProject_ : start.world;
+    if (start.fresh) name = freeWorldName(name);
+    const std::filesystem::path dir = hostWorldPath(name);
+    titleSavesRead_ = false; // (back on the title the list has this one too)
     const uint32_t seed = options_.seed.value_or(kLocalSeed);
     if (start.open) startHosting(dir, seed, cliWorldSettings(asMatch));
     else startLocal(&dir, seed, cliWorldSettings(asMatch));
+}
+
+// A name for a new world that no saved world has: the name itself, else "Name 2", "Name 3" ... (shortened so the
+// number fits into kMaxWorldNameBytes, at a whole UTF-8 character)
+namespace {
+std::string freeWorldName(const std::string& name) {
+    auto fit = [](std::string text, size_t bytes) {
+        if (text.size() <= bytes) return text;
+        size_t end = bytes;
+        while (end > 0 && ((unsigned char)text[end] & 0xC0) == 0x80) --end; // not inside a character
+        text.resize(end);
+        while (!text.empty() && text.back() == ' ') text.pop_back();
+        return text;
+    };
+    const std::string base = fit(name, kMaxWorldNameBytes);
+    if (!std::filesystem::exists(hostWorldPath(base))) return base;
+    for (int n = 2; n < 10000; ++n) {
+        const std::string suffix = std::format(" {}", n);
+        const std::string candidate = fit(base, kMaxWorldNameBytes - suffix.size()) + suffix;
+        if (!std::filesystem::exists(hostWorldPath(candidate))) return candidate;
+    }
+    return base;
+}
+} // namespace
+
+void Game::readTitleSaves() {
+    titleSavesRead_ = true;
+    titleSaves_.clear();
+    std::vector<WorldInfo> worlds = WorldStore::list(hostedWorldsDir());
+    std::ranges::stable_sort(worlds, std::ranges::greater{}, &WorldInfo::lastPlayed);
+    for (const WorldInfo& info : worlds)
+        if (info.project == titleProject_)
+            titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
 }
 
 void Game::useEngineModels() {

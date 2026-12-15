@@ -57,7 +57,8 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 
 // The text of "Draw text" with its placeholders filled in: "{}" and "{m:ss}" take the numbers in order (the first,
 // then the second), and so do "{player}", "{message}" and "{chat}" - the number is the place in that list, the name
-// or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose; "{key NAME}" the
+// or line stands there, "{figure}" and "{figure_text}" name and description of a figure to choose, "{save}" and
+// "{save_played}" name and last play of a saved world (title screen); "{key NAME}" the
 // key of the action NAME of the own character, or of the command NAME of the game ("{key jump}")
 std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f) {
     std::string out;
@@ -89,6 +90,12 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             if (std::isfinite(place) && place >= 1 && place < (double)f.figures.size() + 1) {
                 const ScreenGraph::Frame::Figure& who = f.figures[(size_t)place - 1];
                 out += what == "figure" ? who.name : who.description;
+            }
+        } else if (what == "save" || what == "save_played") {
+            const double place = numbers[std::min(used++, 1)];
+            if (std::isfinite(place) && place >= 1 && place < (double)f.saves.size() + 1) {
+                const ScreenGraph::Frame::Save& save = f.saves[(size_t)place - 1];
+                out += what == "save" ? save.name : save.played.empty() ? std::string("-") : save.played;
             }
         } else if (what.starts_with("key ")) {
             std::string key;
@@ -310,8 +317,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     // of it at the place of the one just clicked would be pressed too)
     case LogicFn::ScreenShowMenuPage: pageAsked_ = std::isfinite(in[0]) ? (int)std::clamp(std::lround(in[0]), 0L, 99L) : 0; return;
     case LogicFn::ScreenMenuPage: out[0] = menuPage_; return;
-    case LogicFn::ScreenStartWorld: // name, others can join
-        start_ = Start{in[0] >= 0 && (size_t)in[0] < texts.size() ? texts[(size_t)in[0]] : std::string(), in[1] != 0};
+    case LogicFn::ScreenStartWorld: // name, others can join, a new one
+        start_ = Start{in[0] >= 0 && (size_t)in[0] < texts.size() ? texts[(size_t)in[0]] : std::string(), in[1] != 0,
+                       in[2] != 0};
+        return;
+    case LogicFn::ScreenContinueWorld: // place, others can join
+        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->saves.size() + 1)
+            start_ = Start{frame_->saves[(size_t)in[0] - 1].name, in[1] != 0};
         return;
     case LogicFn::ScreenJoinServer: // the text field with the address
         if (in[0] >= 0 && (size_t)in[0] < texts.size()) join_ = field(texts[(size_t)in[0]]);
@@ -388,6 +400,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = p && p->me ? 1 : 0;
         out[2] = p && p->computer ? 1 : 0;
         out[3] = p ? p->color % kPlayerColorCount + 1 : 0;
+        break;
+    }
+    case LogicFn::ScreenSaves: out[0] = (double)f.saves.size(); break;
+    case LogicFn::ScreenSave: {
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.saves.size() + 1;
+        out[0] = there ? 1 : 0;
+        out[1] = there ? f.saves[(size_t)in[0] - 1].players : 0;
         break;
     }
     case LogicFn::ScreenFigures:

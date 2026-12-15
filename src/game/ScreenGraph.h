@@ -174,6 +174,13 @@ public:
         bool    playerList = false, typing = false;
         float   messagesBottom = 70;
         std::string_view server; // the name of the server ({server} of a text)
+        // The saved worlds of the project on this computer, last played first (the title screen: nodes "Saved worlds",
+        // "Saved world", "Continue a world"; {save} and {save_played} of a text)
+        struct Save {
+            std::string name, played; // its folder's name; when it was last played (as saved, empty = never)
+            int         players = 0;
+        };
+        std::span<const Save> saves;
         // The choice of a figure of the own character (nodes "Figure choice", "Figure to choose"; {figure} and
         // {figure_text} of a text): the figures offered, in order. x, y: where the feet of its model stand in the
         // picture (units of the interface from the top left; -1 = not in the picture: a map in 2D). picture: the image
@@ -202,6 +209,7 @@ public:
     struct Start {
         std::string world;        // its name (empty = the name of the project)
         bool        open = false; // others can join: the game hosts it
+        bool        fresh = false; // always a new world: the next free name after "world" (Game::freeWorldName)
     };
     // A setting the player changed in the menu: the text of the program that is its key, and the step
     struct SettingStep {

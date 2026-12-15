@@ -11,6 +11,7 @@ variable "Width" number 240 in
 variable "Height" number 36 in
 variable "Anchor" number 5 in
 variable "Color" text "#2A2118" in
+variable "Number" number 0 in
 comment 1 20 20 1100 480 3 "A button of the menu; a click runs what is connected at the flow pin \"Clicked\" of the node that runs this rune"
 node 1 event.run 40 60
 node 2 screen.button 310 60
@@ -29,10 +30,12 @@ node 8 variable.get 240 380 "Anchor"
 data 8 "value" 2 "anchor"
 node 9 variable.get 440 380 "Color"
 data 9 "value" 2 "color"
-node 10 flow.branch 580 60
-data 2 "pressed" 10 "condition"
+node 10 variable.get 640 380 "Number"
+data 10 "value" 2 "number"
+node 11 flow.branch 580 60
+data 2 "pressed" 11 "condition"
 flow 1 "out" 2
-flow 2 "out" 10
-node 11 flow.run_exit 850 60
-value 11 "name" "Clicked"
-flow 10 "true" 11
+flow 2 "out" 11
+node 12 flow.run_exit 850 60
+value 12 "name" "Clicked"
+flow 11 "true" 12

@@ -266,7 +266,10 @@ $B/best3dgame --project TicTacToe --realtime --frames 300 --ui "wait 10; click J
   type 127.0.0.1:8187; click Connect"  # joins the server below; "Play with friends" hosts (page "Connection")
 # Settings of a new world on the title ("Draw a setting" with "world:NAME"): Verteidigung, page "New game"; the
 # server logs "Settings of the world: Runden = 20 ...", world.txt has setting:Runden=20
-$B/best3dgame --project Verteidigung --frames 400 --ui "wait 40; click Play; wait 10; next Runden; next Runden; wait 5; click Play"
+$B/best3dgame --project Verteidigung --frames 400 --ui "wait 40; click New game; wait 10; next Runden; next Runden; wait 5; click Play"
+# Saved worlds: every "New game" makes a new world ("Verteidigung", "Verteidigung 2" ...); "Continue" lists them, last
+# played first, a click plays that one on (the log: World "Verteidigung" ...). Use a test LOCALAPPDATA/XDG_DATA_HOME
+$B/best3dgame --project Verteidigung --frames 150 --ui "click Continue; click Verteidigung"
 $B/best3dgame_server --world /tmp/ts --port 8187 --mode 1 --project TicTacToe &
 $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp/ttt.bmp &   # X (and a second: O)
 # B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the

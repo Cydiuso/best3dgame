@@ -580,6 +580,11 @@ private:
     // node "Draw a setting" with the key "world:NAME" shows one, "Start a world" plays what was chosen)
     std::vector<ProjectSetting> titleSettings_;
     std::vector<int>            titleOptions_;
+    // Its saved worlds on this computer, last played first (nodes "Saved worlds", "Continue a world"): read when the
+    // title is shown again, not every picture (a folder per world)
+    std::vector<ScreenGraph::Frame::Save> titleSaves_;
+    bool                                  titleSavesRead_ = false;
+    void readTitleSaves();
     bool bareTitle() const { return title_ && !titleWorld_; }
     void loadTitle(const std::string& project);
     void drawTitleScreen();

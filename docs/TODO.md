@@ -171,9 +171,13 @@ Left:
      once); a world behind the title other than the valley (the project's map).
    - Done (2026-12-11): "Draw a setting" with the key "world:NAME" shows a setting of the project on the title
      (Game::setting, titleSettings_/titleOptions_), "Start a world" plays what was chosen (the title of
-     "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)). Missing: the world of
-     the title has the name of the project, so a second "New game" continues that world with its old settings - a
-     list of worlds / "continue or new" is the rune's to draw but has no node yet.
+     "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)).
+   - Done (2026-12-15): the saved worlds of the project ("Saved worlds", "Saved world", "Continue a world", {save},
+     {save_played}; Game::readTitleSaves), "Start a world" with "New world" takes the next free name
+     (freeWorldName). Verteidigung: "Continue" lists the last five played, "New game" always makes a new one.
+     Missing: no node deletes a saved world (on purpose until a rune can ask "are you sure"), a saved world cannot
+     be hosted from that list ("Continue a world" has the pin, the example does not offer it), and the list shows
+     only the first five (no scrolling list yet).
    - `{field NAME}` in a text (show what was typed elsewhere); the text field in the Esc menu works but nothing
      reads it there except "Join a server".
    - Not checked: the titles with a real mouse and gamepad (the test clicks them by script).

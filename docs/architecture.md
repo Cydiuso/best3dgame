@@ -740,8 +740,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                whose screen rune has no event "Draw the menu"; nobody may be caught in a match). The first
                screen of a game started with its project alone (--project X and nothing to play) is the
                project's too: the event "Draw the title screen" (LogicEvent::ScreenTitle, ScreenGraph::drawTitle -
-               the same code as the menu) with the nodes "Start a world", "Join a server" and "Draw a text
-               field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
+               the same code as the menu) with the nodes "Start a world" (with "New world": the next free name,
+               freeWorldName), "Continue a world", "Saved worlds" (Game::readTitleSaves: WorldStore::list of
+               the project, last played first, read when the title is shown again), "Join a server" and "Draw a
+               text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
                the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
                settings of the project the title chose ("Draw a setting" with the key "world:NAME":
                Game::setting, titleSettings_/titleOptions_). A project
