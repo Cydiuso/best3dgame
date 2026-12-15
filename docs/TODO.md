@@ -62,8 +62,6 @@ background. Still there in such a world:
 - **The main menu of the engine shows the valley** (the game started without a project): it is the engine's
   launcher. A game started with its project alone shows the title screen of the project instead and loads no
   valley when the project has no world (Game::loadTitle, bareTitle) - see "A title screen of a project" below.
-- **The list "Open a scene"** of an empty project offers the scenes of the built-in examples (Rennen, Runen,
-  Sprunglauf: Editor::drawScenesPage, listScenes) - they belong to their projects.
 - **The bare valley alone** loads the valley twice at its start (the background of the menu, then the same valley
   without an area: Game::startLocal).
 

@@ -166,7 +166,7 @@ void Editor::playProject() {
         if (changed_) return;
     }
     // in the user's folder or as a built-in example (listScenes names both)
-    if (const std::vector<std::string> scenes = listScenes(project_.name);
+    if (const std::vector<std::string> scenes = listScenes(project_.name, project_.map);
         !project_.map.empty() && !(inEditor && mapOpen) && std::find(scenes.begin(), scenes.end(), project_.map) == scenes.end()) {
         status_ = trf("The map \"{}\" does not exist - save it in the tab Scene or choose another one on the page Project",
                               project_.map);

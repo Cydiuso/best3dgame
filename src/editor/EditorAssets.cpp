@@ -1039,7 +1039,7 @@ void Editor::drawAssets() {
     }
 
     if (time_ - sceneListAt_ > 3) { // the scenes of the project are cards too (their folders may change outside)
-        sceneList_ = listScenes(project_.name);
+        sceneList_ = listScenes(project_.name, project_.map);
         sceneListAt_ = time_;
     }
     // A card being dragged lands in the folder under the mouse: a part of the path, a folder card or a row of the tree

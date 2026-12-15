@@ -357,8 +357,9 @@ void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& plac
 // embedded into the program) apply as long as no scene of their name lies in a folder.
 std::filesystem::path scenesDir();                                // the shared folder
 std::filesystem::path scenesDirOf(std::string_view project);      // the folder of a project's scenes
-// Names to choose from (alphabetical, each once): the scenes of the project, the shared ones, the built-in examples
-std::vector<std::string> listScenes(std::string_view project = {});
+// Names to choose from (alphabetical, each once): the scenes of the project, the shared ones, and the built-in maps of
+// the example whose map is map (the project's line "map"; none when it names no built-in one)
+std::vector<std::string> listScenes(std::string_view project = {}, std::string_view map = {});
 // Scene with this name: of the project if it has one, otherwise the shared one, the built-in example, or – so that a
 // name alone finds it (best3dgame --scene NAME) – the one of any other project
 std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, std::string_view project = {});

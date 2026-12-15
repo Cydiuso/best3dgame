@@ -28,13 +28,13 @@ std::filesystem::path Editor::sceneFolderOnDisk(const std::string& name) const {
 }
 
 bool Editor::sceneNameFree(const std::string& name, const std::string& except) const {
-    for (const std::string& other : listScenes(project_.name))
+    for (const std::string& other : listScenes(project_.name, project_.map))
         if (other != except && sameName(other, name)) return false;
     return true;
 }
 
 void Editor::refreshSceneCards() {
-    sceneList_ = listScenes(project_.name);
+    sceneList_ = listScenes(project_.name, project_.map);
     sceneListAt_ = time_;
 }
 

@@ -1578,7 +1578,7 @@ int Editor::run(const EditorOptions& options) {
     // (the places of the engine's models stay empty until something shows one: useEngineModels)
     renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
     initThumbnails(options.rebuildThumbnails);
-    sceneList_ = listScenes(project_.name);
+    sceneList_ = listScenes(project_.name, project_.map);
     refreshProjects();
     ui_->focus(-1);
 

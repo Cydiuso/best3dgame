@@ -1143,13 +1143,19 @@ std::string safeSceneName(std::string_view name) {
 }
 } // namespace
 
-std::vector<std::string> listScenes(std::string_view project) {
+std::vector<std::string> listScenes(std::string_view project, std::string_view map) {
     std::vector<std::string> names;
     if (!project.empty()) addScenesIn(scenesDirOf(project), names);
     addScenesIn(scenesDir(), names);
-    for (std::string_view builtin : {kBuiltinSideLevelName, kBuiltinRunesMapName, kBuiltinRaceMapName, kBuiltinPixelMapName,
-                                     kBuiltinCaveMapName})
-        if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
+    // The built-in examples belong to their projects: only the maps of the example whose map the project plays
+    // (Pixelsprung has two levels), none for any other project - an empty one is offered no scene of an example
+    const std::vector<std::vector<std::string_view>> examples = {
+        {kBuiltinSideLevelName}, {kBuiltinRunesMapName}, {kBuiltinRaceMapName}, {kBuiltinPixelMapName, kBuiltinCaveMapName}};
+    for (const std::vector<std::string_view>& maps : examples) {
+        if (map.empty() || std::find(maps.begin(), maps.end(), map) == maps.end()) continue;
+        for (std::string_view builtin : maps)
+            if (std::find(names.begin(), names.end(), builtin) == names.end()) names.emplace_back(builtin);
+    }
     std::sort(names.begin(), names.end());
     return names;
 }

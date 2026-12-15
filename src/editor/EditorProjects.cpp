@@ -292,7 +292,7 @@ void Editor::openProject(const std::string& name) {
         if (recent_.size() > 8) recent_.resize(8);
         saveSettings();
         if (!project_.map.empty()) openScene(project_.map, false);
-        sceneList_ = listScenes(project_.name);
+        sceneList_ = listScenes(project_.name, project_.map);
         ui_->focus(-1);
     });
 }
@@ -640,7 +640,7 @@ void Editor::drawProjectsFolder(float x0, float y, float w) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::closeScene() {
     scenesOpen_ = true;
-    sceneList_ = listScenes(project_.name);
+    sceneList_ = listScenes(project_.name, project_.map);
     sceneListScroll_ = 0;
     ui_->focus(-1);
 }
