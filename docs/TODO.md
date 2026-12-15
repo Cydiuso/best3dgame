@@ -337,6 +337,8 @@ crates with Jolt held in the plane. The editor edits it in the same 2D view (Edi
     ground as the client has it); the cracks themselves appear with the server's chunk.
   - A figure that digs a deep shaft cannot climb out (it digs only ahead and down); it stays there until the next
     match or a rune takes it out.
+  - Enemies on a ground of pixels turn only at drops of more than 1.5 m (so they cross hills): one walks into a
+    shallower hole a player dug and cannot climb out of it (step up 0.35 m).
 
 ## Smaller things left open
 

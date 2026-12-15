@@ -755,6 +755,15 @@ private:
         float    age = 0;     // s
     };
     std::vector<GroundStrike> groundStrikes_;
+    // Pixels the server's chunks just dug or cracked (for 0.5 s): another player's blow may arrive after them, when
+    // the client's ground has only air where it struck - then what it struck is found here
+    struct RecentDig {
+        int      col = 0, row = 0;
+        uint32_t color = 0; // of the ground there before
+        bool     stone = false;
+        float    age = 0;   // s
+    };
+    std::vector<RecentDig> recentDug_;
     int                 swingTarget_ = -1;
     int                 swingLog_ = -1;
     bool                billetTaken_ = false; // picked up a billet in this frame (E not also for gathering)      // lying trunk the blow hits (index of the tree)

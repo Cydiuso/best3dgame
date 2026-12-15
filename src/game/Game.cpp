@@ -1355,7 +1355,26 @@ void Game::updateLiveObjects(float dt) {
 // FlatGroundLook); of its revisions, the chunks that differ are asked for - a lost packet, a client that joined later
 void Game::onGround(const GroundMsg& msg) {
     if (ground_.empty() || msg.count != ground_.chunkCount()) return; // (another map)
-    for (const GroundMsg::Chunk& c : msg.chunks) ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
+    for (const GroundMsg::Chunk& c : msg.chunks) {
+        // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
+        const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);
+        if (bits.size() == (size_t)PixelGround::kChunk && recentDug_.size() < 512)
+            for (int r = 0; r < PixelGround::kChunk; ++r) {
+                const uint64_t fresh = (c.rows[(size_t)r] & ~bits[(size_t)r]) | (c.cracks[(size_t)r] & ~cracks[(size_t)r]);
+                for (int k = 0; fresh != 0 && k < PixelGround::kChunk && recentDug_.size() < 512; ++k) {
+                    if (!(fresh >> k & 1u)) continue;
+                    RecentDig d;
+                    d.col = c.index % ground_.chunkCols() * PixelGround::kChunk + k;
+                    d.row = c.index / ground_.chunkCols() * PixelGround::kChunk + r;
+                    d.color = groundLook_.colorAt(d.col, d.row);
+                    const int m = ground_.material(d.col, d.row);
+                    d.stone = m >= 1 && m <= (int)ground_.materials.size() &&
+                              (ground_.materials[(size_t)m - 1].hard || ground_.materials[(size_t)m - 1].hits >= 2);
+                    recentDug_.push_back(d);
+                }
+            }
+        ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
+    }
     GroundRequestMsg want;
     for (size_t i = 0; i < msg.revisions.size() && want.chunks.size() < (size_t)kGroundRequestChunks; ++i) {
         const int index = msg.first + (int)i;
@@ -2325,6 +2344,8 @@ void Game::updateChopping(float dt) {
 void Game::updateSideAttack(float dt) {
     for (GroundStrike& g : groundStrikes_) g.age += dt;
     std::erase_if(groundStrikes_, [](const GroundStrike& g) { return g.age >= FlatView::kDebrisSeconds; });
+    for (RecentDig& r : recentDug_) r.age += dt;
+    std::erase_if(recentDug_, [](const RecentDig& r) { return r.age >= 0.5f; });
     if (sideHitStop_ > 0) sideHitStop_ -= dt; // (the hit stop: its picture holds a moment)
     else sideSwing_ = std::min(sideSwing_ + dt, 1000.0f);
     const SideRules* side = sideView() ? &ownCharacter().side : nullptr;
@@ -2346,16 +2367,38 @@ void Game::strikeGround(const Vec3& feet, float facing, bool crouched, const Cha
     PlayerState body;
     body.sideFlags = crouched ? kSideCrouched : 0;
     const SideRules::DigStroke d = side.digStroke(feet, facing, sideBodyHeight(body, side), crouched);
-    int col = 0, row = 0;
-    if (!ground_.firstSolid(d.x0, d.y0, d.x1, d.y1, d.radius, col, row)) return;
-    const int m = ground_.material(col, row);
-    const PixelGround::Material* def = m >= 1 && m <= (int)ground_.materials.size() ? &ground_.materials[(size_t)m - 1] : nullptr;
+    auto place = [&](int col, int row) {
+        return Vec3{ground_.left + ((float)col + 0.5f) * PixelGround::kPixel, ground_.top() - ((float)row + 0.5f) * PixelGround::kPixel, 0};
+    };
     GroundStrike strike;
-    strike.at = {ground_.left + ((float)col + 0.5f) * PixelGround::kPixel, ground_.top() - ((float)row + 0.5f) * PixelGround::kPixel, 0};
+    int col = 0, row = 0;
+    if (ground_.firstSolid(d.x0, d.y0, d.x1, d.y1, d.radius, col, row)) {
+        const int m = ground_.material(col, row);
+        const PixelGround::Material* def =
+            m >= 1 && m <= (int)ground_.materials.size() ? &ground_.materials[(size_t)m - 1] : nullptr;
+        strike.at = place(col, row);
+        strike.color = groundLook_.colorAt(col, row);
+        strike.stone = def && (def->hard || def->hits >= 2);
+    } else {
+        // (only air now: the server's chunk of this blow came first - what it dug just now, nearest to where it began)
+        const RecentDig* best = nullptr;
+        float nearest = 1e9f;
+        for (const RecentDig& r : recentDug_) {
+            const Vec3 p = place(r.col, r.row);
+            const float dx = d.x1 - d.x0, dy = d.y1 - d.y0, length2 = dx * dx + dy * dy;
+            const float t = length2 > 0 ? std::clamp(((p.x - d.x0) * dx + (p.y - d.y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
+            const float ex = p.x - (d.x0 + dx * t), ey = p.y - (d.y0 + dy * t);
+            if (ex * ex + ey * ey > d.radius * d.radius) continue;
+            const float closeness = (p.x - d.x0) * (p.x - d.x0) + (p.y - d.y0) * (p.y - d.y0);
+            if (closeness < nearest) nearest = closeness, best = &r;
+        }
+        if (!best) return;
+        strike.at = place(best->col, best->row);
+        strike.color = best->color;
+        strike.stone = best->stone;
+    }
     strike.towards = crouched ? 0.0f : -facing; // (back out of the face it struck)
-    strike.color = groundLook_.colorAt(col, row);
     if (strike.color == 0) strike.color = 0x7A6A58FF;
-    strike.stone = def && (def->hard || def->hits >= 2);
     if (groundStrikes_.size() >= 16) groundStrikes_.erase(groundStrikes_.begin());
     groundStrikes_.push_back(strike);
     audio_.strikeGround(strike.at, own, strike.stone);

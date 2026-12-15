@@ -89,8 +89,8 @@ bool PixelGround::firstSolid(float x0, float y0, float x1, float y1, float radiu
             const float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
             const float ex = px - (x0 + dx * t), ey = py - (y0 + dy * t);
             if (ex * ex + ey * ey > radius * radius) continue;
-            const float near = (px - x0) * (px - x0) + (py - y0) * (py - y0);
-            if (near < best) best = near, col = c, row = r;
+            const float closeness = (px - x0) * (px - x0) + (py - y0) * (py - y0);
+            if (closeness < best) best = closeness, col = c, row = r;
         }
     return best < 1e9f;
 }
