@@ -19,9 +19,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); a
   section shows at most 8 rows (more need paging); the engine's own page (page 5 of "Open a page of the game") is still
   there for older runes.
-- **Computer players** (Server::fightAsBot): they press the actions of their character at random (more often near
-  their target), not when an action would help; they strike only a structure that blocks their way (not one a
-  project would want them to aim at); they take the first character of the project.
+- **Computer players** (Server::fightAsBot): on foot they press no actions of their character - what an action means
+  is the project's (in Verteidigung pressing them at random voted "ready" and ended the preparation): a project would
+  have to mark the actions a computer player may press, and when. They strike only a structure that blocks their way
+  to a target (not one a project would want them to aim at); they take the first character of the project.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node

@@ -65,7 +65,6 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
         toNext = length(step);
         if (toNext > 0.01f) targetYaw = std::atan2(step.x, -step.z);
     }
-    action.nearTarget = target && distance < 3.0f * kAttackReach;
 
     // Stuck (e.g. at a trunk)? Then sideways past it for a while, the other way round next time
     // Account for the braking distance, otherwise it runs into its target when stopping
@@ -104,7 +103,8 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     if (target && brain.swingCooldown <= 0 && distance <= kAttackReach * 0.95f && aimError < kAttackAim * 0.8f) {
         action.attackTarget = target->id;
         brain.swingCooldown = swingSeconds;
-    } else if (blocking != 0 && brain.swingCooldown <= 0 && toNext <= kAttackReach * 1.5f && aimError < kAttackAim) {
+    } else if (target && blocking != 0 && brain.swingCooldown <= 0 && toNext <= kAttackReach * 1.5f &&
+               aimError < kAttackAim) { // (only on its way to a target: homewards it never breaks a wall)
         action.attackStructure = blocking; // (the next cell lies behind it: the structure stands right in front)
         brain.swingCooldown = swingSeconds;
     }

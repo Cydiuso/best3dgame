@@ -913,13 +913,6 @@ void Server::updateBots(double now) {
                    fight.attackTarget >= 0 || fight.attackStructure || fight.command.buttons) {
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;
-            // The actions of its character (a dash, a heal ...: what they do is up to the project) now and then, more
-            // often close to its target
-            if (!style.actions.empty() && c.life.alive() && now >= c.botActionAt - (fight.nearTarget ? 4.0 : 0.0)) {
-                const size_t which = std::min((size_t)(rng_.uniform() * (float)style.actions.size()), style.actions.size() - 1);
-                cmd.actions = (uint8_t)(1u << which);
-                c.botActionAt = now + rng_.range(5.0f, 9.0f);
-            }
             applyKnockback(c.state.feet, c.knock, kTickDt);
             stepClient(c, cmd, obstacles);
             if (fight.attackTarget >= 0) handleAttack(c, fight.attackTarget, now); // the same rules as for players

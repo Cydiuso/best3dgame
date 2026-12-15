@@ -38,8 +38,7 @@ struct NpcBrain {
 struct NpcAction {
     PlayerCommand command;
     int           attackTarget = -1; // player ID it wants to attack in this tick (-1 = none)
-    uint16_t      attackStructure = 0; // ... or the structure that blocks its way (0 = none; thinkNpc with a way)
-    bool          nearTarget = false;  // the target is within a few strikes (a good moment for an action)
+    uint16_t      attackStructure = 0; // ... or the structure that blocks its way to a target (0 = none; with a way)
 };
 
 // A computer player on the side after the player's, so it is always an enemy (also with fewer than two sides)
