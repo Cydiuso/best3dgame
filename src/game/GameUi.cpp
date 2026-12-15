@@ -2139,7 +2139,8 @@ void Game::drawHud(const Camera& camera) {
         screenAimName_ = target.name;
         screenAimHint_ = target.hint;
         frame.aim = {.shown = aiming, .kind = target.kind, .share = target.share, .problem = target.problem,
-                     .hit = time_ - hitAt_ < 0.25f, .tree = target.treeInReach, .name = screenAimName_,
+                     .hit = time_ - hitAt_ < 0.25f, .tree = target.treeInReach, .doing = target.doing,
+                     .count = target.count, .of = target.of, .name = screenAimName_,
                      .hint = screenAimHint_};
         if (seen) {
             screenGraph_.draw(frame, o);
@@ -2212,6 +2213,8 @@ Game::AimTarget Game::aimTarget() const {
             const ItemDef* wood = items().wood != 0 ? findItem(items().wood) : nullptr;
             a.hint = wood ? trf("{}: pick up (+{} {})", bindings_.label(Command::Use), kWoodPerBillet, itemName(*wood))
                           : trf("{}: pick up", bindings_.label(Command::Use));
+            a.doing = AimTarget::PickUp;
+            a.count = wood ? kWoodPerBillet : 0;
             return a;
         }
         if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
@@ -2220,6 +2223,8 @@ Game::AimTarget Game::aimTarget() const {
             a.hint = axe ? trf("{}: chop into firewood ({} blows)", bindings_.label(Command::Attack), kLogChops)
                          : std::string(tr("Axe needed"));
             a.problem = !axe;
+            a.doing = axe ? AimTarget::ChopTrunk : AimTarget::None;
+            a.count = kLogChops;
             return a;
         }
     }
@@ -2242,6 +2247,8 @@ Game::AimTarget Game::aimTarget() const {
             a.name = gatherDef(gatherDefs_, n.kind).name;
             a.hint = hint;
             a.problem = mining && !pick;
+            a.doing = !mining ? AimTarget::PickUp : pick ? AimTarget::Mine : AimTarget::None;
+            if (mining) a.count = resourceField_.hits(rock), a.of = n.hits;
             return a;
         }
     }
@@ -2251,6 +2258,7 @@ Game::AimTarget Game::aimTarget() const {
             a.name = p.name;
             a.hint = trf("{} · {}: attack", factionDef(p.faction).name, bindings_.label(Command::Attack));
         }
+        a.doing = AimTarget::Attack;
         return a;
     }
     if (target < 0) return a;
@@ -2264,6 +2272,8 @@ Game::AimTarget Game::aimTarget() const {
     const int left = hitsLeft(t, damage, race);
     a.name = tr(treeSpeciesName(t));
     a.share = (float)damage / (float)toughness;
+    a.doing = AimTarget::Fell;
+    a.count = left;
     a.hint = damage == 0 ? trf("{}: fell ({} blows)", bindings_.label(Command::Attack), left)
              : left == 1 ? std::string(tr("1 more blow"))
                          : trf("{} more blows", left);

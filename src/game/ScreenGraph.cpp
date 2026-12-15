@@ -516,6 +516,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[4] = f.aim.hit ? 1 : 0;
         out[5] = f.aim.tree ? 1 : 0;
         break;
+    case LogicFn::ScreenAimDoing: // (the cross stays the game's: only "Target ahead" takes it over)
+        out[0] = f.aim.shown ? f.aim.doing : 0;
+        out[1] = f.aim.count;
+        out[2] = f.aim.of;
+        break;
     case LogicFn::ScreenVitals:
         ownVitals_ = true;
         out[0] = f.vitals ? 1 : 0;

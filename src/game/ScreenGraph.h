@@ -249,6 +249,7 @@ public:
             float            share = 0;
             bool             problem = false, hit = false;
             bool             tree = false; // a tree within the reach of the axe in the hand (even when kind is 1)
+            int              doing = 0, count = 0, of = 0; // what its key does there (Game::AimTarget::Doing)
             std::string_view name, hint;
         } aim;
         // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template

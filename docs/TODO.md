@@ -132,8 +132,8 @@ Left:
      the project's item from trees and its hint names it. Flying (F4, a debug key) is a line of the character:
      "no fly" turns it off (the server takes kButtonFly away, the game does not offer it; editor: "Flying with F4") -
      Rennen, Sprunglauf and Pixelsprung have it off. Left: the trees of the valley stand in every world with a
-     landscape (that is the engine's world, not a rule), and the words of the hints about trees and trunks are the
-     engine's.
+     landscape (that is the engine's world, not a rule); the words of the hints about trees and trunks are the
+     engine's unless a rune words them (node "What the key does ahead", 2026-12-15).
    - **The debug panel (F2)** has nothing of a match any more (done 2026-12-13: it shows only what the world has; the
      buttons of the defense - next phase, all enemies, restart, resources - are a page "Debug" of its menu, nodes
      "End the phase now" and "Start a new match"). The action DebugMatch and `--debug-match` (tests) keep
@@ -213,8 +213,10 @@ Left:
    it would only place it, as "Draw a part ..." already does); the line where the chat is typed. Done (2026-12-15):
    the cross in the middle is the rune "Aim" of the package "Standard" (Basics uses it; node "Target ahead", {target}
    and {target_hint}; Game::aimTarget finds and words what it aims at, ScreenGraph::drawsAim: part 11 leaves out the
-   cross and keeps names, damage numbers and the red edge of a hit). Open there: the words of the hints are the
-   engine's and of one game (trees, firewood, trunks and gathering spots - item 2 of the list of a generic engine);
+   cross and keeps names, damage numbers and the red edge of a hit). The words of the hints are the
+   engine's (trees, firewood, trunks and gathering spots), but a rune may word them itself (done 2026-12-15: node "What
+   the key does ahead" - pick up, chop a trunk, mine, attack, fell, with its numbers; the names of trees, firewood and
+   trunks stay the engine's, they are things of its world);
    only the cross was compared pixel by pixel, the lines below it (a tree, a gathering spot) not seen. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
    races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player

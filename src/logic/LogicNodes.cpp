@@ -1251,6 +1251,12 @@ std::vector<NodeDef> buildCatalog() {
               "reach: the axe in the hand reaches a tree (also when firewood or a gathering spot in front of it is "
               "named). A rune that reads this node draws the cross itself: the game leaves its own out (part 11 keeps the names "
               "and damage numbers)."),
+        value("screen.aim_doing", "What the key does ahead", "Screen", LogicFn::ScreenAimDoing, {},
+              {{"doing", "Doing", T::Number}, {"count", "Count", T::Number}, {"of", "Of", T::Number}},
+              "What a key of the player does at the target of the cross, to word the hint of \"Target ahead\" oneself "
+              "({key use}, {key attack} name the keys): 0 nothing, 1 pick up (Count: how much it gives), 2 chop a "
+              "trunk into firewood (Count: blows), 3 mine (Count of Of: blows done), 4 attack, 5 fell a tree (Count: "
+              "blows left)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
               "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "

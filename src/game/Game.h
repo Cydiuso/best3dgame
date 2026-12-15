@@ -420,6 +420,11 @@ private:
         float       share = 0;       // a tree: how far it is felled (0..1)
         bool        treeInReach = false; // a tree the axe in the hand reaches (the cross is bright; the words may
                                          // be of firewood or a gathering spot in front of it)
+        // What its key does there, for a rune that words the hint itself: 0 nothing, 1 pick up (key use), 2 chop a
+        // trunk into firewood, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
+        // (a trunk), blows left (a tree), what one picks up (firewood)
+        enum Doing { None = 0, PickUp = 1, ChopTrunk = 2, Mine = 3, Attack = 4, Fell = 5 };
+        int         doing = None, count = 0, of = 0;
     };
     AimTarget aimTarget() const;
     void      drawChopTarget(float s, const AimTarget& aim);
