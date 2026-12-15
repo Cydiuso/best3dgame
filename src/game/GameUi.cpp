@@ -1357,6 +1357,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .defeatedFor = ownDead() ? time_ - deadSince_ : 0.0f,
             .backFor = time_ - backSince_,
             .killer = killedBy_,
+            .reviveWhere = worldSettings_.factions ? 2 : match_.spawnOf(ownId(), structureDefs_) ? 1 : 0,
+            .camp = worldSettings_.factions ? std::string_view(factionDef(ownFaction()).name) : std::string_view(),
             .hour = clock_.hours(),
             .clouds = cloudCover(clock_, skyTime, worldSeed_),
             .wind = windStrength(clock_, skyTime, worldSeed_),

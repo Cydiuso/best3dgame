@@ -153,6 +153,10 @@ public:
         float   defeatedFor = 0;  // s since it was defeated (0 while it is not)
         float   backFor = 1e6f;   // s since it last came back from a defeat (large: never)
         std::string_view killer;
+        // Where it comes back: 0 at the start, 1 at its own place (a structure of the project it starts at), 2 in the
+        // camp of its side, named by "{camp}"
+        int     reviveWhere = 0;
+        std::string_view camp;
         // Time of day (hours 0..24) and weather 0..1 (node "Time and weather")
         float   hour = 12, clouds = 0, wind = 0;
         // The list of the players (roster), the messages of the game and the chat lines (newest first) - nodes "Lines of the

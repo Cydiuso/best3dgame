@@ -161,8 +161,12 @@ Left:
    there: the screen page of the editor shows the choice open ("Shows: the figure choice", 2026-12-15) but with
    pictures in 2D only (no models; vehicles without a picture) and without the keys of the player; a rune of an
    older file that showed part 10 itself instead of using "Basics" has no choice now; the server API and the node
-   "Set the figure of a player" set the figure but leave the player's own choice open (it is not "chosen"). Still the engine's look: drawDeathScreen, drawSideHud, drawMatchHud, drawActionBar + drawBuildHud +
-   drawCrafting, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
+   "Set the figure of a player" set the figure but leave the player's own choice open (it is not "chosen"). Done
+   (2026-12-15): the death screen is the rune "Defeat" of the package "Standard" ("Own defeat" says where the figure
+   comes back and whether someone defeated it, {camp} names the side, "Draw text" has a font; part 5 stays for older
+   runes; the HUD of a figure stays bright above its darkened picture, the engine's darkened it too). Still the
+   engine's look: drawSideHud, drawMatchHud, drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
+   notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which
    races and factions there are a project says (templates "race" and "faction").

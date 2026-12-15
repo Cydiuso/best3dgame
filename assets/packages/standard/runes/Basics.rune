@@ -1,22 +1,21 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
 # Written by tools/menu_rules.py, part of the built-in package "Standard": a screen rune uses it (line "use").
-# Shows what the game itself draws apart from the HUD of a figure: the death screen, the build mode and the
-# recipes, crosshair and names, the line where the chat is typed (parts 5, 9, 11 and 12) - and, by the rune
-# "Lines", the messages, the chat and the list of the players, by the rune "FigureChoice", the choice of a figure
+# Shows what the game itself draws apart from the HUD of a figure: the build mode and the recipes,
+# crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by the rune "Lines", the messages,
+# the chat and the list of the players, by the rune "FigureChoice", the choice of a figure, by the rune "Defeat"
+# the death screen
 rune 2 screen
 use "Lines"
 use "FigureChoice"
-comment 1 20 20 1370 240 2 "Every picture: death screen, build mode, recipes, crosshair, names, damage numbers, the line where the chat is typed"
+use "Defeat"
+comment 1 20 20 1370 240 2 "Every picture: build mode, recipes, crosshair, names, damage numbers, the line where the chat is typed"
 node 1 screen.frame 40 60
 node 2 screen.show_part 310 60
-value 2 "part" 5
+value 2 "part" 9
 flow 1 "out" 2
 node 3 screen.show_part 580 60
-value 3 "part" 9
+value 3 "part" 11
 flow 2 "out" 3
 node 4 screen.show_part 850 60
-value 4 "part" 11
+value 4 "part" 12
 flow 3 "out" 4
-node 5 screen.show_part 1120 60
-value 5 "part" 12
-flow 4 "out" 5

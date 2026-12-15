@@ -117,6 +117,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.network;
         } else if (what == "killer") {
             out += f.killer;
+        } else if (what == "camp") {
+            out += f.camp;
         } else { // not a placeholder: as written
             out += pattern.substr(open, close - open + 1);
         }
@@ -380,6 +382,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = f.reviveSeconds;
         out[2] = f.defeatedFor;
         out[3] = std::min(f.backFor, 1e6f);
+        out[4] = f.reviveWhere;
+        out[5] = f.killer.empty() ? 0 : 1;
         break;
     case LogicFn::ScreenLines:
         out[0] = (double)f.roster.size();
@@ -517,15 +521,18 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
         break;
-    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number
+    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};
         const std::string text = filled(shown_[(size_t)in[0]], numbers, f);
         const float size = number(in[5], 0.4, 6.0) * f.scale;
-        const float w = Overlay::textWidth(text, size, FontStyle::Bold), h = Overlay::lineHeight(size);
+        // Font: 0 bold (what every text was before the pin came), 1 regular, 2 the serif of titles
+        const int font = (int)number(in[8], 0.0, 2.0);
+        const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
+        const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
-        overlay_->text(left, top, text, withAlpha(color(in[6]), 1.0f), size, true, FontStyle::Bold);
+        overlay_->text(left, top, text, withAlpha(color(in[6]), 1.0f), size, true, style);
         note(left, top, w, h);
         break;
     }

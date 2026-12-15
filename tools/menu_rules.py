@@ -468,6 +468,79 @@ def lines_rune():
           "rune 2 screen\n")
 
 
+def defeat_rune():
+    """Defeat: the death screen - the picture darkened, a title, who defeated the figure and where and when it comes
+    back - as the game drew it itself (part 5, which older runes still show)."""
+    variables.append('variable "Y" number 0')
+    start = node("screen.frame", 40, 60)
+    of = node("screen.defeat", 40, 300)
+    size = node("screen.size", 40, 560)
+    fallen = node("flow.branch", 40 + COL, 60)
+    data(of, "defeated", fallen, "condition")
+    flow(start, fallen)
+    ground = node("screen.box", 40 + 2 * COL, 60, x=0, y=0, anchor=7, color="#240604", opacity=0.56)
+    data(size, "width", ground, "width")
+    data(size, "height", ground, "height")
+    flow(fallen, ground, "true")
+    # The title at 36 % of the height, the lines below it (a title of size 3 is 48 high, 10 between)
+    third = node("math.mul", 40 + COL, 560, b=0.36)
+    data(size, "height", third, "a")
+    title = node("screen.text", 40 + 3 * COL, 60, text="You have fallen", x=0, anchor=8, size=3, font=2,
+                 color="#F0D8D0")
+    data(third, "result", title, "y")
+    flow(ground, title)
+    below = node("math.add", 40 + 2 * COL, 560, b=3 * LINE + 10)
+    data(third, "result", below, "a")
+    first = node("variable.set", 40 + 4 * COL, 60, param="Y")
+    data(below, "result", first, "value")
+    flow(title, first)
+    by = node("flow.branch", 40 + 5 * COL, 60)
+    data(of, "by", by, "condition")
+    flow(first, by)
+    killer = node("screen.text", 40 + 6 * COL, -100, text="Defeated by {killer}", x=0, anchor=8, font=1,
+                  color="#F2EBDD")
+    data(get("Y", 40 + 6 * COL, -340), "value", killer, "y")
+    flow(by, killer, "true")
+    lower = node("variable.change", 40 + 7 * COL, -100, param="Y", by=LINE + 6)
+    flow(killer, lower)
+    # When and where it comes back: whole seconds; "Revival ..." once the time is up (the server is about to)
+    waiting = node("compare.greater", 40 + 6 * COL, 300, b=0.05)
+    data(of, "seconds", waiting, "a")
+    left = node("flow.branch", 40 + 8 * COL, 60)
+    data(waiting, "result", left, "condition")
+    flow(lower, left)
+    flow(by, left, "false")
+    whole = node("math.ceil", 40 + 7 * COL, 300)
+    data(of, "seconds", whole, "number")
+    dim = "#B5AA96"
+    soon = node("screen.text", 40 + 9 * COL, 360, text="Revival ...", x=0, anchor=8, font=1, color=dim)
+    data(get("Y", 40 + 9 * COL, 600), "value", soon, "y")
+    flow(left, soon, "false")
+    in_camp = node("compare.equal", 40 + 8 * COL, 300, b=2)
+    data(of, "where", in_camp, "a")
+    camp = node("flow.branch", 40 + 9 * COL, 60)
+    data(in_camp, "result", camp, "condition")
+    flow(left, camp, "true")
+    at_own = node("compare.equal", 40 + 9 * COL, 300, b=1)
+    data(of, "where", at_own, "a")
+    own = node("flow.branch", 40 + 10 * COL, 180)
+    data(at_own, "result", own, "condition")
+    flow(camp, own, "false")
+    for i, (source, out, words) in enumerate([(camp, "true", "Revival in the camp of {camp} in {} s"),
+                                              (own, "true", "Revival at your own place in {} s"),
+                                              (own, "false", "Revival at the start in {} s")]):
+        line = node("screen.text", 40 + 11 * COL, -100 + i * 2 * ROW, text=words, x=0, anchor=8, font=1, color=dim)
+        data(whole, "result", line, "number")
+        data(get("Y", 40 + 12 * COL, -100 + i * 2 * ROW), "value", line, "y")
+        flow(source, line, out)
+    frame("While the own figure is defeated: the picture darkened, the title at 36 % of the height, who defeated it "
+          "and where and in how many seconds it comes back", 20, -380, 13 * COL, 1100, 2)
+    write("standard", "Defeat", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
+          "# The death screen, drawn with \"Own defeat\" - a project draws its own instead by not using \"Basics\"\n"
+          "rune 2 screen\n")
+
+
 def figure_choice():
     """FigureChoice: while the choice of a figure is open (a character with "figure choice", the templates "Figure"
     of the project), a title, a card per figure - its number, name and description - with the one shown framed, and
@@ -653,10 +726,11 @@ def standard_parts():
              5: "death screen", 6: "list of the players", 7: "messages", 8: "chat", 9: "build mode, recipes",
              11: "crosshair, names, damage numbers", 12: "the line where the chat is typed"}
     for name, parts, words, uses in [
-            ("Basics", [5, 9, 11, 12], "Shows what the game itself draws apart from the HUD of a figure: the death "
-             "screen, the build mode and the\n# recipes, crosshair and names, the line where the chat is typed (parts 5, 9, "
-             "11 and 12) - and, by the rune\n# \"Lines\", the messages, the chat and the list of the players, by the rune "
-             "\"FigureChoice\", the choice of a figure", "use \"Lines\"\nuse \"FigureChoice\"\n"),
+            ("Basics", [9, 11, 12], "Shows what the game itself draws apart from the HUD of a figure: the build mode "
+             "and the recipes,\n# crosshair and names, the line where the chat is typed (parts 9, 11 and 12) - and, by "
+             "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
+             "the choice of a figure, by the rune \"Defeat\"\n# the death screen",
+             "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\n"),
             ("Hud", range(1, 5), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
              "map, resources, the marks\n# of a match (parts 1 to 4) - and, by the rune \"Basics\", the rest. What a "
              "project without a screen rune gets", "use \"Basics\"\n")]:
@@ -673,6 +747,7 @@ def standard_parts():
 
     lines_rune()
     figure_choice()
+    defeat_rune()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -1031,6 +1106,12 @@ def main():
               "Choose your figure": "Wähle deine Figur", "Choose your vehicle": "Wähle dein Fahrzeug",
               # (the list of the players)
               "{} player": "{} Spieler", "{} players": "{} Spieler",
+              # (the death screen)
+              "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
+              "Revival ...": "Wiederbelebung ...",
+              "Revival in the camp of {camp} in {} s": "Wiederbelebung im Lager von {camp} in {} s",
+              "Revival at your own place in {} s": "Wiederbelebung am eigenen Platz in {} s",
+              "Revival at the start in {} s": "Wiederbelebung am Start in {} s",
               "{key left} / {key right}: choose   ·   {key jump}: go   ·   {key character}: change later":
                   "{key left} / {key right}: wählen   ·   {key jump}: los   ·   {key character}: später wechseln",
               **{ENGLISH[key]: GERMAN[key] for key in ENGLISH}}

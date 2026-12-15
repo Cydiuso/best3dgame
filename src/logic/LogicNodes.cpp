@@ -915,10 +915,10 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
-                {"number2", "Second number", T::Number}},
+                {"number2", "Second number", T::Number}, {"font", "Font", T::Number}},
                {},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
-               "as minutes and seconds. {key NAME} names the key the player chose for the action NAME of their "
+               "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "
                "character. {player}, {message} and {chat} take a number as the place in that list and write the name or "
                "line there (node \"Lines of the game\"). x and y count from the anchor into the screen, in units of the "
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
@@ -1082,11 +1082,14 @@ std::vector<NodeDef> buildCatalog() {
                "part itself."),
         value("screen.defeat", "Own defeat", "Screen", LogicFn::ScreenDefeat, {},
               {{"defeated", "Defeated", T::Bool}, {"seconds", "Seconds", T::Number},
-               {"since", "Defeated for", T::Number}, {"back", "Back for", T::Number}},
+               {"since", "Defeated for", T::Number}, {"back", "Back for", T::Number},
+               {"where", "Comes back", T::Number}, {"by", "By someone", T::Bool}},
               "Whether the own figure is defeated, the seconds until it comes back, how long it has been defeated (0 "
               "while it is not) and how long ago it came back (very large: never) - to darken the picture and fade "
-              "it in again. {killer} in a text names who defeated it. For a death screen of your own: draw it behind "
-              "a branch on \"Defeated\" and do not show part 5 of the built-in HUD."),
+              "it in again. Comes back: 0 at the start, 1 at its own place, 2 in the camp of its side ({camp} in a "
+              "text names the side). By someone: whether someone defeated it - {killer} in a text names who. The "
+              "rune \"Defeat\" of the package \"Standard\" draws the death screen with it (the rune \"Basics\" uses "
+              "it); part 5 of the built-in HUD is the older one."),
         value("screen.lines", "Lines of the game", "Screen", LogicFn::ScreenLines, {},
               {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number},
                {"list", "List key held", T::Bool}, {"typing", "Typing", T::Bool}, {"bottom", "Messages end", T::Number}},
