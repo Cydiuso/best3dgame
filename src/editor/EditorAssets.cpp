@@ -199,8 +199,41 @@ std::string Editor::entryName(const AssetEntry& entry) const {
     return entry.kind == EntryKind::Engine ? tr(assetCatalog()[entry.index].name) : pathName(entry.path);
 }
 
+std::vector<std::string> Editor::packageFoldersIn(const std::string& folder) const {
+    std::vector<std::string> folders;
+    if (folder.empty()) {
+        for (const std::string& name : project_.packages) folders.push_back(kPackageMark + name);
+        return folders;
+    }
+    if (!folder.starts_with(kPackageMark)) return folders;
+    for (const Rune& rune : project_.packageRunes) // (a rune "@P/a/b/R" makes the folders "@P/a" and "@P/a/b")
+        for (std::string f = pathFolder(rune.path); f.size() > folder.size(); f = pathFolder(f))
+            if (pathFolder(f) == folder && std::ranges::find(folders, f) == folders.end()) folders.push_back(f);
+    std::ranges::sort(folders);
+    return folders;
+}
+
+bool Editor::assetFolderThere(const std::string& folder) const {
+    if (folder.empty() || std::ranges::find(project_.runeFolders, folder) != project_.runeFolders.end()) return true;
+    if (!folder.starts_with(kPackageMark)) return false;
+    const std::string package = folder.substr(1, folder.find('/') - 1);
+    return std::ranges::find(project_.packages, package) != project_.packages.end() &&
+           (folder.find('/') == std::string::npos ||
+            std::ranges::any_of(project_.packageRunes, [&](const Rune& r) { return r.path.starts_with(folder + "/"); }));
+}
+
 std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder) const {
     std::vector<AssetEntry> entries, rest;
+    // The packages the project uses: a folder "@NAME" at the top with their runes (to open them; they are changed in
+    // the package, not moved or renamed here - Project::loadPackages names them "@NAME/PATH")
+    for (const std::string& f : packageFoldersIn(folder)) entries.push_back({EntryKind::Folder, f, 0});
+    if (folder.starts_with(kPackageMark)) {
+        for (const Rune& rune : project_.packageRunes)
+            if (pathFolder(rune.path) == folder) rest.push_back({EntryKind::Rune, rune.path, kNoIndex});
+        std::sort(rest.begin(), rest.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.path < b.path; });
+        entries.insert(entries.end(), rest.begin(), rest.end());
+        return entries;
+    }
     for (const std::string& f : project_.runeFolders)
         if (pathFolder(f) == folder) entries.push_back({EntryKind::Folder, f, 0});
     for (size_t i = 0; i < project_.runes.size(); ++i)
@@ -317,6 +350,13 @@ bool Editor::findEntry(std::string_view path, AssetEntry& entry) const {
     }
     for (const std::string& f : project_.runeFolders)
         if (f == path) return entry = {EntryKind::Folder, f, 0}, true;
+    if (path.starts_with(kPackageMark)) { // a package or one of its runes
+        if (std::ranges::find(project_.packages, path.substr(1)) != project_.packages.end())
+            return entry = {EntryKind::Folder, std::string(path), 0}, true;
+        for (const Rune& rune : project_.packageRunes)
+            if (rune.path == path) return entry = {EntryKind::Rune, std::string(path), kNoIndex}, true;
+        return false;
+    }
     for (size_t i = 0; i < project_.runes.size(); ++i)
         if (project_.runes[i].path == path) return entry = {EntryKind::Rune, std::string(path), i}, true;
     for (size_t i = 0; i < project_.templates.size(); ++i)
@@ -503,6 +543,10 @@ bool Editor::renameEntry(const AssetEntry& entry, const std::string& name) {
 bool Editor::renameEntryNow(const AssetEntry& entry, const std::string& name) {
     const std::string folder = pathFolder(entry.path), before = pathName(entry.path);
     if (name == before) return true;
+    if (entry.path.starts_with(kPackageMark)) {
+        say(tr("A package and its runes are not renamed here"));
+        return false;
+    }
     if (entry.kind == EntryKind::Scene) return renameScene(before, name); // (its folder on disk: EditorSceneFiles.cpp)
     if (!isRuneName(name)) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
@@ -540,6 +584,10 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
 
 bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
     if (entry.kind == EntryKind::Engine) return false; // (it lies in its category)
+    if (entry.path.starts_with(kPackageMark) || folder.starts_with(kPackageMark)) {
+        say(tr("The runes of a package stay in it: \"Make it my own\" on the project page copies one"));
+        return false;
+    }
     const std::string name = pathName(entry.path);
     if (pathFolder(entry.path) == folder) return true;
     if (entry.kind == EntryKind::Folder && (folder == entry.path || folder.starts_with(entry.path + "/"))) {
@@ -568,6 +616,10 @@ bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
 
 void Editor::deleteEntry(const AssetEntry& entry) {
     if (entry.kind == EntryKind::Engine) return; // (it belongs to the engine, not to the project)
+    if (entry.path.starts_with(kPackageMark)) { // (a package is switched off on the project page, not deleted here)
+        say(tr("A package is switched off on the project page; its runes are not deleted here"));
+        return;
+    }
     const std::string name = pathName(entry.path);
     switch (entry.kind) {
     case EntryKind::Folder: {
@@ -799,8 +851,11 @@ void Editor::entryTip(const AssetEntry& entry) {
         break;
     }
     case EntryKind::Rune: {
-        const Rune& rune = project_.runes[entry.index];
+        const Rune* found = project_.findRune(entry.path);
+        if (!found) break;
+        const Rune& rune = *found;
         add(tr(runeKindName(rune.kind)));
+        if (rune.path.starts_with(kPackageMark)) add(tr("Of a package: changed there (\"Open\")"), th().textDim);
         if (rune.kind == RuneKind::Character)
             add(trf("Movement: {}", rune.character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)")));
         if (rune.kind == RuneKind::Camera) add(trf("View: {}", tr(cameraViewName(rune.camera.view))));
@@ -938,6 +993,7 @@ void Editor::entryMenu(const AssetEntry& entry) {
 }
 
 void Editor::newEntryMenu() {
+    if (assetFolder_.starts_with(kPackageMark)) assetFolder_.clear(); // (nothing new goes into a package: the top level)
     std::vector<PopupItem> items;
     items.push_back({.label = tr("New in this folder")});
     items.push_back({.label = tr("Folder"), .run = [this] { newRuneEntry(true); }});
@@ -974,8 +1030,7 @@ void Editor::assetGo(int direction) {
     std::vector<std::string>& from = direction < 0 ? assetBack_ : assetForward_;
     std::vector<std::string>& to = direction < 0 ? assetForward_ : assetBack_;
     auto shown = [&](const std::string& folder) {
-        return folder != assetFolder_ &&
-               (folder.empty() || std::ranges::find(project_.runeFolders, folder) != project_.runeFolders.end());
+        return folder != assetFolder_ && assetFolderThere(folder);
     };
     while (!from.empty() && !shown(from.back())) from.pop_back();
     if (from.empty()) return;
@@ -1001,8 +1056,7 @@ void Editor::drawAssets() {
     overlay_->rect(x0, y0, w0, stripH, th().header);
     overlay_->rect(x0, y0, w0, line, th().border);
     overlay_->rect(x0, y0 + stripH - line, w0, line, th().border);
-    if (!assetFolder_.empty() && std::ranges::find(project_.runeFolders, assetFolder_) == project_.runeFolders.end())
-        assetFolder_.clear(); // the folder shown is gone (deleted, undone)
+    if (!assetFolderThere(assetFolder_)) assetFolder_.clear(); // the folder shown is gone (deleted, undone)
     const bool inFavorites = assetTab_ == AssetTab::Favorites;
     // (the category of the engine tab shown; in the tab of the favorites which of its two lists)
     std::string& category = inFavorites ? favoritesFolder_ : engineCategory_[assetTab_ == AssetTab::Gameplay];
@@ -1228,7 +1282,7 @@ void Editor::drawAssets() {
             if (cy < gridTop - 1 || cy + cardH > gridBottom + 1) continue; // only whole cards
             const std::string key = entry.kind == EntryKind::Folder ? entry.path + "/" : entry.path;
             const std::string name = entryName(entry);
-            const Rune* rune = entry.kind == EntryKind::Rune ? &project_.runes[entry.index] : nullptr;
+            const Rune* rune = entry.kind == EntryKind::Rune ? project_.findRune(entry.path) : nullptr;
             const AssetTemplate* tmpl = entry.kind == EntryKind::Template ? &project_.templates[entry.index] : nullptr;
             const ProjectAsset* asset = entry.kind == EntryKind::Asset ? &project_.assets[entry.index] : nullptr;
             const AssetDef* def = asset                               ? findAsset(asset->key)
@@ -1449,6 +1503,7 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
             std::vector<std::string> list;
             for (const std::string& f : project_.runeFolders)
                 if (pathFolder(f) == folder) list.push_back(f);
+            for (std::string& f : packageFoldersIn(folder)) list.push_back(std::move(f)); // (after the project's)
             return list;
         };
         std::function<void(const std::string&, int)> add = [&](const std::string& folder, int depth) {

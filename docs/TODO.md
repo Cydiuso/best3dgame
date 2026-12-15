@@ -53,7 +53,9 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Translations of a project** (project page, Editor::drawTranslations): the texts are the text pins of nodes
   "Draw ..." and the text inputs of building blocks of its own screen runes - a text a rule sends or a variable holds
   is not listed; no search or filter for a long list; typing was tried by script (`translate`), not with real keys.
-- **Packages**: their runes are not in the asset browser, a package cannot be renamed or deleted there, packages of packages are not loaded, no version, Undo does not reach a package.
+- **Packages**: the asset browser shows each package the project uses as a folder "@NAME" with its runes (open,
+  "Make it my own"; nothing is renamed, moved, deleted or made there); a package itself cannot be renamed or deleted
+  in the editor, packages of packages are not loaded, no version, Undo does not reach a package.
   A package holds only runes and language files (no templates, images, models). The server UI does not check that a
   server has the packages of its project.
 - **Copies of the examples keep their old screen rune** (e.g. the user's `projects/Sprunglauf`): the editor could offer

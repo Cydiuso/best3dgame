@@ -171,6 +171,7 @@ void Editor::deleteRuneFolder(const std::string& folder) {
 // A new folder or rune in the folder shown: with a free name, chosen and ready to be renamed right away (as in a file
 // manager)
 void Editor::newRuneEntry(bool folder, RuneKind kind) {
+    if (assetFolder_.starts_with(kPackageMark)) assetFolder_.clear(); // (nothing new goes into a package: the top level)
     const std::string base = folder                        ? tr("New folder")
                              : kind == RuneKind::Character ? tr("New character")
                              : kind == RuneKind::Camera    ? tr("New camera")
@@ -239,6 +240,18 @@ void Editor::drawRuneInspector(float x, float& y, float w) {
     Rune* rune = project_.findRune(chosen);
     if (!rune) return;
     heading(tr(runeKindName(rune->kind)));
+    if (chosen.starts_with(kPackageMark)) { // a rune of a package: read it, or copy it into the project to change it
+        overlay_->text(x, y, fitText(rune->path, w, S), th().text, S);
+        y += 20 * S;
+        y += wrappedText(*overlay_, x, y, w, tr("Of a package: changed there (\"Open\")"), th().textDim, S * 0.9f) + gap;
+        const std::string path = rune->path;
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) openRune(path);
+        y += rowH + gap;
+        if (ui_->button(tr("Make it my own"), x, y, w, rowH))
+            if (const std::string copy = takePackageRune(path); !copy.empty()) openRune(copy);
+        y += rowH + gap;
+        return;
+    }
     AssetEntry entry;
     if (std::string name; nameField(tr("Name"), rune->name(), name, x, y, w, rowH, labelW) && findEntry(chosen, entry)) {
         renameEntry(entry, name); // (says why if the name does not work)

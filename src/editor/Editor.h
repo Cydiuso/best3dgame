@@ -838,8 +838,13 @@ private:
     struct AssetEntry {
         EntryKind   kind = EntryKind::Folder;
         std::string path;     // folder + name
-        size_t      index = 0; // into project_.runes, templates, assets, sceneList_ or assetCatalog
+        size_t      index = 0; // into project_.runes, templates, assets, sceneList_ or assetCatalog (kNoIndex: of a package)
     };
+    static constexpr size_t kNoIndex = (size_t)-1; // a rune of a package (not in project_.runes)
+    // The folders of the packages the project uses directly in this folder ("" : "@NAME" of each; "@NAME/...": the
+    // folders of its runes), and whether a folder of the browser is still there (the project's or a package's)
+    std::vector<std::string> packageFoldersIn(const std::string& folder) const;
+    bool                     assetFolderThere(const std::string& folder) const;
     static constexpr std::string_view kEnginePrefix = "engine:"; // (':' is not allowed in the names of the project)
     enum class AssetTab { Geometry, Gameplay, Project, Favorites, Count };
     static const char* assetTabName(AssetTab tab);  // displayed (English)

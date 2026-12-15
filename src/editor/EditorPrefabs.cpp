@@ -114,6 +114,7 @@ void Editor::makePrefab() {
         if (scene_->find(id)->parent != parent) parent = 0;
     std::string name = roots.size() == 1 ? scene_->find(roots.front())->name : tr("Prefab");
     if (!isRuneName(name)) name = tr("Prefab");
+    if (assetFolder_.starts_with(kPackageMark)) assetFolder_.clear(); // (nothing new goes into a package)
     name = freeEntryName(assetFolder_, name);
     const std::string path = runePath(assetFolder_, name);
     const uint32_t group = scene_->add("group", 0, {center.x, 0, center.z}, 0);
