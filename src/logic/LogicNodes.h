@@ -266,6 +266,8 @@ enum class LogicFn : uint16_t {
     PlayerFigure,             // player -> place
     ScreenFigures,            // -> open, count, shown, own, vehicles: the figure choice of the own character
     ScreenFigure,             // place -> exists, in the picture, x, y: a figure to choose
+    ScreenMarks,              // -> count, rest: the marks of a match in the picture
+    ScreenMark,               // place -> exists, x, y, share, kind: a health bar above an enemy or a structure
     ScreenChooseFigure,       // place: choose it (closes the choice)
     ScreenShowFigure,         // place: show it (the one the keys move from)
     ScreenDrawFigure,         // place, x, y, size, anchor: its picture in 2D

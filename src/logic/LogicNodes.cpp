@@ -1132,6 +1132,18 @@ std::vector<NodeDef> buildCatalog() {
               "are to choose, which one is shown (from 1: the arrow keys move it, 1 to 9 pick one, jump chooses it) and "
               "which one the player plays with (0 = none yet); \"Vehicles\": the character drives. Draw the choice "
               "while it is open: the names with {figure} and {figure_text} in a text (the number is the place)."),
+        value("screen.marks", "Marks of the match", "Screen", LogicFn::ScreenMarks, {},
+              {{"count", "Count", T::Number}, {"rest", "Rest", T::Number}},
+              "In a world in 3D during a match: how many health bars there are to draw (enemies within 30 m of the "
+              "camera that live, damaged structures nearby) and whether the own figure can rest: 1 = it can lie down "
+              "in a structure to rest in ({key use} names the key), 2 = it lies there. The rune \"Marks\" of the package "
+              "\"Standard\" draws them (\"Hud\" uses it)."),
+        value("screen.mark", "Mark of the match", "Screen", LogicFn::ScreenMark, {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"x", "x", T::Number}, {"y", "y", T::Number},
+               {"share", "Share", T::Number}, {"kind", "Kind", T::Number}},
+              "A health bar of \"Marks of the match\" (place from 1): where it stands in the picture (units of the "
+              "interface from the top left: the middle of the bar), its share of health and of what: 1 = an enemy, 2 "
+              "= a structure that stands free, 3 = a structure in the grid (a wall)."),
         value("screen.figure", "Figure to choose", "Screen", LogicFn::ScreenFigure, {{"place", "Place", T::Number, 1}},
               {{"exists", "There is one", T::Bool}, {"seen", "In the picture", T::Bool}, {"x", "x", T::Number},
                {"y", "y", T::Number}},

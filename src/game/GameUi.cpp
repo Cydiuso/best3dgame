@@ -1723,6 +1723,35 @@ void Game::fillChoiceFrame(ScreenGraph::Frame& frame, const Camera& camera) {
     frame.figureOwn = own == figures.end() ? 0 : (int)(own - figures.begin()) + 1;
 }
 
+// The marks of a match for the screen rune (node "Marks of the match"): health bars above the enemies near the camera
+// and above damaged structures nearby, where they stand in the picture, and whether the own figure can rest
+void Game::fillMarksFrame(ScreenGraph::Frame& frame, const Camera& camera) {
+    screenMarks_.clear();
+    frame.rest = 0;
+    if (!match_.active() || sideView() || choosing_ || !inGameView()) return;
+    if (!ownDead()) frame.rest = player_.state().lying ? 2 : restStructure() >= 0 ? 1 : 0;
+    const float W = (float)viewWidth(), H = (float)viewHeight();
+    const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+    auto add = [&](const Vec3& top, float share, int kind) {
+        float sx, sy;
+        if (project(viewProj, top, W, H, sx, sy))
+            screenMarks_.push_back({.x = sx / frame.scale, .y = sy / frame.scale, .share = share, .kind = kind});
+    };
+    for (const MatchView::Shown& m : match_.shown()) {
+        if (!m.alive()) continue;
+        const Vec3 top = m.feet + Vec3{0, monsterDefOf(m.kind).height + 0.25f, 0};
+        if (length(top - camera.position) <= 30.0f)
+            add(top, std::clamp((float)m.health / (float)std::max(1, m.maxHealth), 0.0f, 1.0f), 1);
+    }
+    for (const StructureView& st : match_.structures()) {
+        if (st.maxHealth == 0 || st.health >= st.maxHealth) continue;
+        const Vec3 top = st.position + Vec3{0, structureDef(structureDefs_, st.kind).height + (st.grid ? 0.0f : 0.3f), 0};
+        if (length(top - camera.position) <= (st.grid ? 25.0f : 40.0f))
+            add(top, (float)st.health / (float)st.maxHealth, st.grid ? 3 : 2);
+    }
+    frame.marks = screenMarks_;
+}
+
 // What the screen rune asked of the choice: show a figure (the mouse over its card), choose one (a click)
 void Game::applyChoiceWishes(ScreenGraph& graph) {
     const int count = (int)choiceFigures().size();
@@ -1972,6 +2001,7 @@ void Game::drawHud(const Camera& camera) {
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
         fillChoiceFrame(frame, camera);
+        fillMarksFrame(frame, camera);
         if (seen) {
             screenGraph_.draw(frame, o);
         } else {

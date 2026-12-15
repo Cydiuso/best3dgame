@@ -94,6 +94,9 @@ const unsigned char kStandardLines[] = { // the messages, the chat and the list 
 const unsigned char kStandardDefeat[] = { // the death screen (Basics uses it)
 #include "standard-defeat.rune.inc"
 };
+const unsigned char kStandardMarks[] = { // health bars and resting in a match in 3D (Hud uses it)
+#include "standard-marks.rune.inc"
+};
 const unsigned char kStandardEntry[] = { // building blocks: a button of a menu, rows of settings, the connection
 #include "standard-entry.rune.inc"
 };
@@ -993,6 +996,7 @@ Project Project::builtinStandard() {
                                      {"FigureChoice", embedded(kStandardFigureChoice, sizeof(kStandardFigureChoice))},
                                      {"Lines", embedded(kStandardLines, sizeof(kStandardLines))},
                                      {"Defeat", embedded(kStandardDefeat, sizeof(kStandardDefeat))},
+                                     {"Marks", embedded(kStandardMarks, sizeof(kStandardMarks))},
                                      {"Entry", embedded(kStandardEntry, sizeof(kStandardEntry))},
                                      {"DisplayOptions", embedded(kStandardDisplay, sizeof(kStandardDisplay))},
                                      {"GraphicsOptions", embedded(kStandardGraphics, sizeof(kStandardGraphics))},

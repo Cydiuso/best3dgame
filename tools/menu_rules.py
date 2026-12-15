@@ -468,6 +468,67 @@ def lines_rune():
           "rune 2 screen\n")
 
 
+def marks_rune():
+    """Marks: what a match shows in a world in 3D - health bars above the enemies near the camera and above damaged
+    structures, and below the middle whether the own figure can rest in a structure to rest in - as the game drew it
+    itself (part 4, which older runes still show)."""
+    accent = "#E8BE6A"
+    start = node("screen.frame", 40, 60)
+    of = node("screen.marks", 40, 300)
+    both = flow(start, node("flow.sequence", 40 + COL, 60))
+    # Resting: below the middle of the screen
+    lying = node("compare.equal", 40 + COL, 300, b=2)
+    data(of, "rest", lying, "a")
+    lies = flow(both, node("flow.branch", 40 + 2 * COL, 60), "then1")
+    data(lying, "result", lies, "condition")
+    flow(lies, node("screen.text", 40 + 3 * COL, -80, text="Resting: you recover faster · move: get up", x=0, y=44,
+                    anchor=5, font=1, color=accent), "true")
+    can = node("compare.equal", 40 + 2 * COL, 300, b=1)
+    data(of, "rest", can, "a")
+    may = flow(lies, node("flow.branch", 40 + 3 * COL, 120), "false")
+    data(can, "result", may, "condition")
+    flow(may, node("screen.text", 40 + 4 * COL, 120, text="{key use}: lie down (recover)", x=0, y=44, anchor=5, font=1,
+                   color=accent), "true")
+    frame("Below the middle: the own figure lies in a structure to rest in, or can lie down in one", 20, -140,
+          5 * COL, 3 * ROW + 140, 2)
+    # The health bars: each where the game says it stands (the middle of the bar), by kind
+    each = flow(both, node("flow.repeat", 40 + 2 * COL, 560), "then2")
+    data(of, "count", each, "count")
+    mark = node("screen.mark", 40 + 2 * COL, 800)
+    data(each, "index", mark, "place")
+    enemy = node("compare.equal", 40 + 3 * COL, 800, b=1)
+    data(mark, "kind", enemy, "a")
+    is_enemy = flow(each, node("flow.branch", 40 + 3 * COL, 560), "loop")
+    data(enemy, "result", is_enemy, "condition")
+    wall = node("compare.equal", 40 + 4 * COL, 800, b=3)
+    data(mark, "kind", wall, "a")
+    is_wall = flow(is_enemy, node("flow.branch", 40 + 4 * COL, 680), "false")
+    data(wall, "result", is_wall, "condition")
+    strong = node("compare.greater", 40 + 5 * COL, 800, b=0.35)
+    data(mark, "share", strong, "a")
+    is_strong = flow(is_wall, node("flow.branch", 40 + 5 * COL, 760), "false")
+    data(strong, "result", is_strong, "condition")
+
+    def bar(source, out, width, height, color, at_y):
+        left = node("math.sub", 40 + 7 * COL, at_y + 120, b=width / 2)
+        data(mark, "x", left, "a")
+        drawn = node("screen.bar", 40 + 8 * COL, at_y, width=width, height=height, anchor=7, color=color)
+        data(left, "result", drawn, "x")
+        data(mark, "y", drawn, "y")
+        data(mark, "share", drawn, "share")
+        flow(source, drawn, out)
+    bar(is_enemy, "true", 54, 4, "#C8402E", 440)
+    bar(is_wall, "true", 60, 4, "#D9B47E", 640)
+    bar(is_strong, "true", 80, 5, "#6FD3FF", 840)
+    bar(is_strong, "false", 80, 5, "#FF7A4A", 1040)
+    frame("Health bars: red above an enemy, sand above a wall, blue above a structure (orange when it is nearly "
+          "destroyed)", 20, 400, 9 * COL, 900, 3)
+    write("standard", "Marks", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
+          "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Hud\" uses it.\n"
+          "# The marks of a match in a world in 3D, drawn with \"Marks of the match\" and \"Mark of the match\"\n"
+          "rune 2 screen\n")
+
+
 def defeat_rune():
     """Defeat: the death screen - the picture darkened, a title, who defeated the figure and where and when it comes
     back - as the game drew it itself (part 5, which older runes still show)."""
@@ -731,9 +792,9 @@ def standard_parts():
              "the rune \"Lines\", the messages,\n# the chat and the list of the players, by the rune \"FigureChoice\", "
              "the choice of a figure, by the rune \"Defeat\"\n# the death screen",
              "use \"Lines\"\nuse \"FigureChoice\"\nuse \"Defeat\"\n"),
-            ("Hud", range(1, 5), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
-             "map, resources, the marks\n# of a match (parts 1 to 4) - and, by the rune \"Basics\", the rest. What a "
-             "project without a screen rune gets", "use \"Basics\"\n")]:
+            ("Hud", range(1, 4), "Shows everything the game itself draws: the HUD of a figure - health and quick bar, "
+             "map, resources (parts\n# 1 to 3) -, by the rune \"Marks\" the marks of a match and by the rune \"Basics\" "
+             "the rest. What a project\n# without a screen rune gets", "use \"Marks\"\nuse \"Basics\"\n")]:
         last = node("screen.frame", 40, 60)
         for index, part in enumerate(parts):
             col, row = index % 4, index // 4
@@ -748,6 +809,7 @@ def standard_parts():
     lines_rune()
     figure_choice()
     defeat_rune()
+    marks_rune()
 
     # --- DisplayOptions / GraphicsOptions: rows "Draw a setting" below each other from Y on
     def settings(name, keys, extras, about):
@@ -1131,6 +1193,9 @@ def main():
               "Choose your figure": "Wähle deine Figur", "Choose your vehicle": "Wähle dein Fahrzeug",
               # (the list of the players)
               "{} player": "{} Spieler", "{} players": "{} Spieler",
+              # (the marks of a match)
+              "Resting: you recover faster · move: get up": "Du ruhst: du erholst dich schneller · Bewegen: aufstehen",
+              "{key use}: lie down (recover)": "{key use}: hinlegen (erholen)",
               # (the death screen)
               "You have fallen": "Du bist gefallen", "Defeated by {killer}": "Besiegt von {killer}",
               "Revival ...": "Wiederbelebung ...",

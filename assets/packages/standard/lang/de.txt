@@ -28,6 +28,8 @@
 "Choose your vehicle" = "Wähle dein Fahrzeug"
 "{} player" = "{} Spieler"
 "{} players" = "{} Spieler"
+"Resting: you recover faster · move: get up" = "Du ruhst: du erholst dich schneller · Bewegen: aufstehen"
+"{key use}: lie down (recover)" = "{key use}: hinlegen (erholen)"
 "You have fallen" = "Du bist gefallen"
 "Defeated by {killer}" = "Besiegt von {killer}"
 "Revival ..." = "Wiederbelebung ..."

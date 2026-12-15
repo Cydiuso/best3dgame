@@ -196,6 +196,16 @@ public:
         };
         std::span<const Figure> figures;
         bool choosing = false, choosingVehicles = false;
+        // Marks of a match in a world in 3D (nodes "Marks of the match", "Mark of the match"): health bars above the
+        // enemies near the camera and above damaged structures, where they stand in the picture (units of the
+        // interface from the top left). kind: 1 an enemy, 2 a structure that stands free, 3 one in the grid (a wall).
+        // rest: 1 the own figure can lie down in a structure to rest in, 2 it lies there
+        struct Mark {
+            float x = 0, y = 0, share = 1;
+            int   kind = 1;
+        };
+        std::span<const Mark> marks;
+        int  rest = 0;
         int  figureShown = 0, figureOwn = 0; // places from 1 (0 = none)
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;

@@ -1,0 +1,109 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py, part of the built-in package "Standard": the rune "Hud" uses it.
+# The marks of a match in a world in 3D, drawn with "Marks of the match" and "Mark of the match"
+rune 2 screen
+comment 1 20 -140 1350 500 2 "Below the middle: the own figure lies in a structure to rest in, or can lie down in one"
+comment 2 20 400 2430 900 3 "Health bars: red above an enemy, sand above a wall, blue above a structure (orange when it is nearly destroyed)"
+node 1 screen.frame 40 60
+node 2 screen.marks 40 300
+node 3 flow.sequence 310 60
+flow 1 "out" 3
+node 4 compare.equal 310 300
+value 4 "b" 2
+data 2 "rest" 4 "a"
+node 5 flow.branch 580 60
+flow 3 "then1" 5
+data 4 "result" 5 "condition"
+node 6 screen.text 850 -80
+value 6 "text" "Resting: you recover faster · move: get up"
+value 6 "x" 0
+value 6 "y" 44
+value 6 "anchor" 5
+value 6 "font" 1
+value 6 "color" "#E8BE6A"
+flow 5 "true" 6
+node 7 compare.equal 580 300
+value 7 "b" 1
+data 2 "rest" 7 "a"
+node 8 flow.branch 850 120
+flow 5 "false" 8
+data 7 "result" 8 "condition"
+node 9 screen.text 1120 120
+value 9 "text" "{key use}: lie down (recover)"
+value 9 "x" 0
+value 9 "y" 44
+value 9 "anchor" 5
+value 9 "font" 1
+value 9 "color" "#E8BE6A"
+flow 8 "true" 9
+node 10 flow.repeat 580 560
+flow 3 "then2" 10
+data 2 "count" 10 "count"
+node 11 screen.mark 580 800
+data 10 "index" 11 "place"
+node 12 compare.equal 850 800
+value 12 "b" 1
+data 11 "kind" 12 "a"
+node 13 flow.branch 850 560
+flow 10 "loop" 13
+data 12 "result" 13 "condition"
+node 14 compare.equal 1120 800
+value 14 "b" 3
+data 11 "kind" 14 "a"
+node 15 flow.branch 1120 680
+flow 13 "false" 15
+data 14 "result" 15 "condition"
+node 16 compare.greater 1390 800
+value 16 "b" 0.35
+data 11 "share" 16 "a"
+node 17 flow.branch 1390 760
+flow 15 "false" 17
+data 16 "result" 17 "condition"
+node 18 math.sub 1930 560
+value 18 "b" 27.0
+data 11 "x" 18 "a"
+node 19 screen.bar 2200 440
+value 19 "width" 54
+value 19 "height" 4
+value 19 "anchor" 7
+value 19 "color" "#C8402E"
+data 18 "result" 19 "x"
+data 11 "y" 19 "y"
+data 11 "share" 19 "share"
+flow 13 "true" 19
+node 20 math.sub 1930 760
+value 20 "b" 30.0
+data 11 "x" 20 "a"
+node 21 screen.bar 2200 640
+value 21 "width" 60
+value 21 "height" 4
+value 21 "anchor" 7
+value 21 "color" "#D9B47E"
+data 20 "result" 21 "x"
+data 11 "y" 21 "y"
+data 11 "share" 21 "share"
+flow 15 "true" 21
+node 22 math.sub 1930 960
+value 22 "b" 40.0
+data 11 "x" 22 "a"
+node 23 screen.bar 2200 840
+value 23 "width" 80
+value 23 "height" 5
+value 23 "anchor" 7
+value 23 "color" "#6FD3FF"
+data 22 "result" 23 "x"
+data 11 "y" 23 "y"
+data 11 "share" 23 "share"
+flow 17 "true" 23
+node 24 math.sub 1930 1160
+value 24 "b" 40.0
+data 11 "x" 24 "a"
+node 25 screen.bar 2200 1040
+value 25 "width" 80
+value 25 "height" 5
+value 25 "anchor" 7
+value 25 "color" "#FF7A4A"
+data 24 "result" 25 "x"
+data 11 "y" 25 "y"
+data 11 "share" 25 "share"
+flow 17 "false" 25

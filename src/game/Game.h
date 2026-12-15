@@ -637,6 +637,7 @@ private:
     Camera                 choiceCamera() const;
     void                   appendChoiceModels();
     void                   fillChoiceFrame(ScreenGraph::Frame& frame, const Camera& camera);
+    void                   fillMarksFrame(ScreenGraph::Frame& frame, const Camera& camera);
     void                   applyChoiceWishes(ScreenGraph& graph);
     float                  sideLead_ = 0, sideCamY_ = 0; // lookahead (m, smooth) and height the camera follows
     bool                   sideCamValid_ = false;
@@ -714,6 +715,7 @@ private:
     float                                 screenMessagesBottom_ = 70; // where the messages end (units from the bottom)
     void fillScreenChat(); // screenChat_: the chat lines, newest first, as drawChat shows them (GameChat.cpp)
     std::vector<ScreenGraph::Frame::Figure> screenFigures_; // the figure choice (pictures: screenFigurePictures_)
+    std::vector<ScreenGraph::Frame::Mark> screenMarks_;     // health bars of a match (fillMarksFrame)
     std::vector<std::string>              screenFigurePictures_;
     bool                debugPanel_ = false;   // debug panel open (mouse free, no pause menu)
     // Day and night: clock_ is the displayed clock (runs on every frame, set by the snapshot online), localClock_ runs

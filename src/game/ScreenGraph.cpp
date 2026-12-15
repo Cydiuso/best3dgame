@@ -422,6 +422,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = f.figureOwn;
         out[4] = f.choosingVehicles ? 1 : 0;
         break;
+    case LogicFn::ScreenMarks:
+        out[0] = (double)f.marks.size();
+        out[1] = f.rest;
+        break;
+    case LogicFn::ScreenMark: {
+        const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.marks.size() + 1;
+        const Frame::Mark* mark = there ? &f.marks[(size_t)in[0] - 1] : nullptr;
+        out[0] = mark ? 1 : 0;
+        out[1] = mark ? mark->x : 0;
+        out[2] = mark ? mark->y : 0;
+        out[3] = mark ? mark->share : 0;
+        out[4] = mark ? mark->kind : 0;
+        break;
+    }
     case LogicFn::ScreenFigure: {
         const bool there = std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.figures.size() + 1;
         const Frame::Figure* who = there ? &f.figures[(size_t)in[0] - 1] : nullptr;
