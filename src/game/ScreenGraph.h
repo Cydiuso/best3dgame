@@ -322,6 +322,11 @@ public:
     std::optional<Start>       takeStart() { return std::exchange(start_, std::nullopt); }
     // The name of a saved world "Delete a saved world" asked for (the title screen)
     std::optional<std::string> takeDeleteWorld() { return std::exchange(deleteWorld_, std::nullopt); }
+    // Where "Camera of the title" put the camera behind the title (x, y, z in m, yaw and pitch in degrees)
+    struct TitleCamera {
+        float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
+    };
+    std::optional<TitleCamera> takeTitleCamera() { return std::exchange(titleCamera_, std::nullopt); }
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
@@ -382,6 +387,7 @@ private:
     void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui);
     std::optional<Start>       start_;
     std::optional<std::string> deleteWorld_;
+    std::optional<TitleCamera> titleCamera_;
     std::optional<std::string> join_;
     // What the player typed into the text fields (node "Draw a text field"), by the name of the field
     std::vector<std::pair<std::string, std::string>> fields_;

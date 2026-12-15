@@ -1039,6 +1039,13 @@ std::vector<NodeDef> buildCatalog() {
                "Deletes the saved world at this place of the list of \"Saved worlds\" for good: its folder with the "
                "save states of all its players. Only on the title screen, only a world of this project - let the "
                "player confirm it first (a page that asks)."),
+        action("screen.title_camera", "Camera of the title", "Menu", LogicFn::ScreenTitleCamera,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"z", "z", T::Number}, {"yaw", "Turn", T::Number},
+                {"pitch", "Pitch", T::Number}},
+               {},
+               "Where the camera of the picture behind the title stands (m on the map; turn and pitch in degrees, 0 = "
+               "looking north, level) - instead of the first start point of the map. On a map in 2D: x and y are the "
+               "middle of the picture. Only on the title screen; it stays until the rune sets another."),
         action("screen.join_server", "Join a server", "Menu", LogicFn::ScreenJoinServer,
                {{"field", "Text field", T::Text, 0, "address"}}, {},
                "Connects to the server whose address the player typed into the text field of this name (\"Draw a text "

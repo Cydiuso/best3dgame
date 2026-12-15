@@ -297,6 +297,7 @@ enum class LogicFn : uint16_t {
     ScreenSave,               // place (from 1, last played first) -> there is one, how many players it knows
     ScreenContinueWorld,      // place, others can join: play that saved world on
     ScreenDeleteWorld,        // place: delete that saved world (its folder)
+    ScreenTitleCamera,        // x, y, z, yaw, pitch: where the camera behind the title stands (m, degrees)
     // Factions of the project (rules/Faction.h)
     SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
     PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)

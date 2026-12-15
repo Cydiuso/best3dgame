@@ -354,6 +354,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->saves.size() + 1)
             start_ = Start{frame_->saves[(size_t)in[0] - 1].name, in[1] != 0};
         return;
+    case LogicFn::ScreenTitleCamera: // x, y, z, yaw, pitch
+        if (std::isfinite(in[0]) && std::isfinite(in[1]) && std::isfinite(in[2]) && std::isfinite(in[3]) &&
+            std::isfinite(in[4]))
+            titleCamera_ = TitleCamera{(float)in[0], (float)in[1], (float)in[2], (float)in[3], (float)in[4]};
+        return;
     case LogicFn::ScreenDeleteWorld: // place
         if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->saves.size() + 1)
             deleteWorld_ = frame_->saves[(size_t)in[0] - 1].name;

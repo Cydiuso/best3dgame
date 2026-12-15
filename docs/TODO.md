@@ -200,9 +200,11 @@ Left:
      once).
    - Done (2026-12-15): behind the title stands the project's map in 3D, seen from its first start point (from the
      side as its camera when its character jumps and runs: Game::titleMap_, titleSide_, loadMenuWorld); a map in 2D
-     has nothing behind it (its screen rune draws the picture). Missing: the map in 2D drawn behind its title
-     (FlatView without a figure, as the editor draws it), and a node with which a rune chooses where the camera of
-     its title stands.
+     is drawn behind it as its level of pictures without a figure (done 2026-12-15: Game::drawTitleFlatMap, titleFlat_
+     with a small world of its own for the heights; the title's images are then all pictures of the project), and the
+     node "Camera of the title" puts the camera elsewhere (x, y, z, turn, pitch; on a map in 2D x and y). Open: the
+     map in 2D behind the title is still (no enemies move, no time passes), and the camera node in 3D was only tried
+     on a map in 2D.
    - Done (2026-12-11): "Draw a setting" with the key "world:NAME" shows a setting of the project on the title
      (Game::setting, titleSettings_/titleOptions_), "Start a world" plays what was chosen (the title of
      "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)).

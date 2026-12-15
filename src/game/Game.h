@@ -589,8 +589,14 @@ private:
     void readTitleSaves();
     void deleteTitleSave(const std::string& name); // a saved world of the title's project, for good
     // The map of the project in 3D: what stands behind its title (at its first start point) instead of the valley.
-    // A map in 2D stands nowhere behind it (bareTitle): its screen rune draws the whole picture
-    std::optional<Scene> titleMap_;
+    // A map in 2D is no world behind it (bareTitle): it is drawn as its level of pictures without a figure (titleFlat_
+    // with its world for the heights, and where its view stands: the first start point, or "Camera of the title")
+    std::optional<Scene> titleMap_, titleFlat_;
+    std::unique_ptr<World> titleFlatWorld_;
+    FlatCamera             titleFlatCamera_;
+    float                  titleFlatPixels_ = 4; // (the pixel look of its camera)
+    FlatGroundLook         titleGroundLook_;
+    void drawTitleFlatMap();
     // ... played from the side (its character jumps and runs): seen as its camera would, onto the play plane
     struct TitleSide {
         float laneZ = 0, distance = 26, height = 1, fov = 30;

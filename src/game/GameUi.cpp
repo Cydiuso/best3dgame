@@ -1123,6 +1123,7 @@ void Game::drawTitleScreen() {
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
+    if (titleFlat_) drawTitleFlatMap(); // (its level lies under the title)
     const int page = titleGraph_.menuPage();
     ui_.begin(overlay_, input, window_, uiScale(), time_);
     titleGraph_.drawTitle(frame, overlay_, ui_);
@@ -1134,6 +1135,15 @@ void Game::drawTitleScreen() {
     for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
     if (const std::optional<std::string> gone = titleGraph_.takeDeleteWorld()) deleteTitleSave(*gone);
+    if (const std::optional<ScreenGraph::TitleCamera> at = titleGraph_.takeTitleCamera()) { // (it stays)
+        if (titleFlat_) {
+            titleFlatCamera_.x = at->x, titleFlatCamera_.y = at->y;
+        } else {
+            menuSpot_.position = {at->x, at->y, at->z};
+            menuSpot_.yaw = radians(at->yaw);
+            menuSpot_.pitch = radians(at->pitch);
+        }
+    }
     const std::optional<ScreenGraph::Start> start = titleGraph_.takeStart();
     const std::optional<std::string> join = titleGraph_.takeJoin();
     for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {
@@ -1881,6 +1891,25 @@ void Game::drawPerformance() {
 // A map in 2D (Scene::flat, game/FlatView.h): its picture before the HUD - the sky, the level, what lies there, the
 // crates of the physics, the enemies and players where the server has them. The camera follows the own figure as the
 // side camera does: lead in the running direction and height from the camera of the character, eased
+// A map in 2D behind its title: its level of pictures without a figure, in the light of its hour, still
+void Game::drawTitleFlatMap() {
+    FlatCamera camera = titleFlatCamera_;
+    camera.pixels = flatPixels(titleFlatPixels_, (float)viewHeight());
+    const Terrain& terrain = titleFlatWorld_->terrain();
+    if (float minX, maxX; FlatView::levelBounds(*titleFlat_, terrain, minX, maxX)) { // (nothing past its edges)
+        const float half = (float)viewWidth() / (camera.pixels * FlatView::kPixelsPerMeter) * 0.5f; // m
+        camera.x = maxX - minX > 2.0f * half ? std::clamp(camera.x, minX + half, maxX - half) : (minX + maxX) * 0.5f;
+    }
+    const FlatView view(overlay_, titleSprites_, camera, 0, 0, (float)viewWidth(), (float)viewHeight());
+    const float hours = titleFlat_->hours, time = (float)std::fmod(time_, 86400.0);
+    view.begin(hours);
+    view.sky(hours, titleFlat_->backdrops);
+    view.level(*titleFlat_, terrain, time);
+    if (!titleFlat_->ground.empty()) view.ground(titleFlat_->ground, titleGroundLook_.update(titleFlat_->ground, titleSprites_));
+    view.depthHaze(time);
+    view.finish();
+}
+
 void Game::drawFlatMap(float dt) {
     const CameraStyle& style = ownCamera();
     const PlayerState& own = player_.state();

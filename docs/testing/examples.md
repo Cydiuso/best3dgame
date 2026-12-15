@@ -31,7 +31,7 @@ NAME_n.png from the form its drawing names (facets or heights; else guessed from
 normal_map; at both ends a wooded hill with ivy closes the world,
 its first step too high for the double jump, and the camera stops at the outermost blocks - FlatView::levelBounds); the
 server log says "Content for the clients: 1 templates, 85 images and the map". Where nothing names a picture the built-in looks (assets/pixel/looks.txt) apply.
-`new-project Probe pixel; save` in the editor writes the images into projects/Probe/images. `--world W --match --project Pixelsprung --bot --realtime --frames 3600`: the log says
+`new-project Probe pixel; save` in the editor writes the images into projects/Probe/images. The title (`--project Pixelsprung --frames 120 --screenshot ...`) has the level behind it (its first start point; the node "Camera of the title" of a copy of the project moves it - a rune line `node N screen.title_camera` with x and y after the event "Draw the title screen"). `--world W --match --project Pixelsprung --bot --realtime --frames 3600`: the log says
 "Map: 8 loose objects (physics)" (crates in the plane, Jolt Plane2D), "jumped on a Schleimling", "Geschafft! Gleich geht
 es von vorn los." and a prediction correction below a metre (a map in 2D sends every input: only a game without a map
 sends sparsely; the largest is the bounce off a slime, which only the server decides - docs/TODO.md). Standing on a

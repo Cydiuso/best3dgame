@@ -876,22 +876,42 @@ void Game::loadTitle(const std::string& name) {
     // Its images: a match gets them with the content of the server, the title those of the project (its folder
     // "images", or the ones a built-in example brings)
     ContentPack images;
-    for (const std::string& file : screenImageNames(style.graph)) {
+    std::string mapError;
+    std::optional<Scene> flat = project.map.empty() ? std::nullopt : loadSceneNamed(project.map, mapError, project.name);
+    if (flat && !flat->flat) flat.reset();
+    std::vector<std::string> names = screenImageNames(style.graph);
+    if (flat) // (a map in 2D behind the title: all pictures of the project, its level is drawn of them)
+        for (std::string& name : projectImageNames(project))
+            if (std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
+    for (const std::string& file : names) {
         std::vector<uint8_t> bytes = projectImage(project, file);
         if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
     }
-    titleSprites_.build(images);
+    titleSprites_.build(images, flat.has_value()); // (with the built-in looks of a map in 2D)
     titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     titleProject_ = project.name;
     titleWorld_ = project.hasWorld();
     titleMap_.reset();
-    if (title_ && !project.map.empty()) { // (read here: the map's text is small, the world is made with the background)
-        std::string error;
-        std::optional<Scene> map = loadSceneNamed(project.map, error, project.name);
-        if (map && map->flat) titleWorld_ = false;
-        else if (map) titleMap_ = std::move(map);
+    titleFlat_.reset();
+    titleFlatWorld_.reset();
+    if (title_ && flat) { // (no world behind it: its level is drawn of pictures, the heights of its own small world)
+        titleWorld_ = false;
+        titleFlatWorld_ = flat->makeWorld();
+        const PlayStyles styles = project.playStyles(flat->character, flat->camera);
+        titleFlatPixels_ = styles.camera(0).pixels;
+        titleFlatCamera_ = {};
+        if (!titleFlatWorld_->places().spawns.empty()) { // (the first start point, a little above it)
+            const MapPlaces::Spawn& at = titleFlatWorld_->places().spawns.front();
+            titleFlatCamera_.x = at.x + 3.0f;
+            titleFlatCamera_.y = at.y + 2.5f + styles.camera(0).height;
+        }
+        titleFlat_ = std::move(flat);
+    } else if (title_ && !project.map.empty()) { // (read here: the map's text is small, the world is made with the
+        std::string error;                       // background)
+        if (std::optional<Scene> map = loadSceneNamed(project.map, error, project.name); map && !map->flat)
+            titleMap_ = std::move(map);
     }
     titleSide_.reset();
     if (titleMap_) {
