@@ -537,7 +537,7 @@ void Server::updateVolumes() {
     };
     for (size_t id = 0; id < clients_.size(); ++id) {
         Client& c = clients_[id];
-        if (!c.active || c.npc) continue;
+        if (!c.active) continue;
         if (!c.life.alive()) { // defeated: in no volume; walking in again after the return counts anew
             c.inVolumes = 0;
             continue;
@@ -565,7 +565,7 @@ void Server::updatePickups(double now) {
         }
     for (size_t id = 0; id < clients_.size(); ++id) {
         const Client& c = clients_[id];
-        if (!c.active || c.npc || !c.life.alive()) continue;
+        if (!c.active || !c.life.alive()) continue;
         const CharacterStyle& style = styles_.character(c.character);
         const DriveRules* driving = style.driveRules();
         const DriveRules  vehicle = driving ? vehicleRules(*driving, c.state.figure) : DriveRules{};
@@ -617,7 +617,7 @@ void Server::updatePowers(double now) {
 void Server::updateSideGame(double now) {
     for (size_t id = 0; id < clients_.size(); ++id) {
         Client& c = clients_[id];
-        if (!c.active || c.npc) continue;
+        if (!c.active) continue;
         const SideRules* own = sideOf(c);
         if (!c.life.alive() || !own) { // (a new life may fall again: back below the abyss, it is told once more)
             c.fell = false;
@@ -875,7 +875,7 @@ void Server::updateMonsters(double now) {
         std::vector<NpcTarget> enemies;
         for (size_t i = 0; i < clients_.size(); ++i) {
             const Client& c = clients_[i];
-            if (!c.active || c.npc || !c.life.vulnerable(now)) continue;
+            if (!c.active || !c.life.vulnerable(now)) continue;
             if (length(Vec3{c.state.feet.x - m.state.feet.x, 0, c.state.feet.z - m.state.feet.z}) >= def.aggroRange * keen)
                 continue;
             if (guard && std::hypot(c.state.feet.x - m.home.x, c.state.feet.z - m.home.z) > kGuardLeash * keen) continue;

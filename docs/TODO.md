@@ -116,8 +116,11 @@ Left:
      time in a second thread), and a world without a folder (a test run, a world code, `--scene` from the editor)
      has nothing a server could open. To delete it the game would need a server it steps itself.
    - **WorldSettings::mode** stays (0 = no project) - it could become "the world names no project".
-   - **The computer opponent is one kind** (rules/NpcAi: a warrior of an opposing faction, at most one) - a template
-     for the opponent would make it the project's. Factions are (done 2026-12-11: templates "faction" with name,
+   - **The computer opponent** is a computer player now (done 2026-12-15: the NPC of its own is gone - its fixed
+     name "... warrior" and its race by faction too; "opponents N" keeps N computer players of the rules, and a
+     computer player on foot goes for the players it may hurt, Server::fightAsBot). Left: it fights only by the
+     simple steering of rules/NpcAi (no flow field, no actions of its character), and it takes the first character
+     of the project. Factions are (done 2026-12-11: templates "faction" with name,
      color and camp by direction and distance, rules/Faction.h); a camp cannot be placed on a map yet (a spawn point
      of a faction), and no built-in project uses factions or an opponent any more. (Done 2026-12-15: decoration
      leaves out small stones and branches only where the world has gathering spots - buildProps collectibles -, not

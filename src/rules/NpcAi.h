@@ -6,18 +6,17 @@
 
 #include "rules/Faction.h"
 #include "rules/PlayerMovement.h"
-#include "rules/Race.h"
 #include "math/Math.h"
 
-// Behavior of the computer-controlled enemies (NPC) – shared by server and local game.
+// What a computer player on foot does (Server::fightAsBot; the server alone runs it).
 //
-// An NPC is a player figure like any other: it moves with simulatePlayer() (so with the same rules for speed, stamina
+// It is a player figure like any other: it moves with simulatePlayer() (so with the same rules for speed, stamina
 // and collision) and attacks with the same combat rules (Combat.h). This file only decides which keys it "presses" in a
-// simulation step and whom it wants to attack. Whoever has the authority (server or local game) calls thinkNpc() once
-// per tick and executes the result.
+// simulation step and whom it wants to attack.
 //
 // The behavior is deliberately simple: run towards the nearest enemy (far away: sprint), strike within reach. Without
-// an enemy it goes back to its camp. If it gets stuck at a tree trunk, it evades sideways for a while.
+// an enemy it goes back home (the camp of its side, or the start). If it gets stuck at a tree trunk, it evades sideways
+// for a while.
 
 struct NpcTarget {
     uint8_t id;   // player ID
@@ -39,11 +38,8 @@ struct NpcAction {
     int           attackTarget = -1; // player ID it wants to attack in this tick (-1 = none)
 };
 
-// The NPC belongs to the faction after the player's, so it is always an enemy
+// A computer player on the side after the player's, so it is always an enemy (also with fewer than two sides)
 Faction     npcFactionAgainst(Faction player);
-// Race matching the faction, so the enemies can be told apart by their look too
-Race        npcRace(Faction faction);
-std::string npcName(Faction faction); // e.g. "Ember Clan warrior" (fits into kMaxNameBytes)
 
 // A match: simply walk towards target (the way comes from the flow field, rules/Pathing.h) – with the same turn speed
 // and the same evasion as thinkNpc. stuckFor: this long (s) it has already made no progress

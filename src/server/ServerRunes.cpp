@@ -136,7 +136,7 @@ void Server::updateObjects(double now) {
     if (!wantsTouch_) return;
     for (size_t id = 0; id < clients_.size(); ++id) {
         Client& c = clients_[id];
-        if (!c.active || c.npc) continue;
+        if (!c.active) continue;
         if (!c.life.alive()) {
             c.touching = 0;
             continue;
@@ -261,7 +261,7 @@ void Server::updateProjectiles(double now) {
                 // ... or the first other player, if a rule wants to know (it decides what the hit does)
                 for (size_t id = 0; id < clients_.size() && wantsProjectileHit_ && !ended; ++id) {
                     const Client& c = clients_[id];
-                    if (!c.active || c.npc || (int)id == p.player || !c.life.alive()) continue;
+                    if (!c.active || (int)id == p.player || !c.life.alive()) continue;
                     const DriveRules* driving = styles_.character(c.character).driveRules();
                     const DriveRules  vehicle = driving ? vehicleRules(*driving, c.state.figure) : DriveRules{};
                     const DriveRules* drive = driving ? &vehicle : nullptr;
@@ -275,7 +275,7 @@ void Server::updateProjectiles(double now) {
             } else { // an enemy shot: the first player in the way
                 for (size_t id = 0; id < clients_.size(); ++id) {
                     Client& c = clients_[id];
-                    if (!c.active || c.npc || !c.life.vulnerable(now)) continue;
+                    if (!c.active || !c.life.vulnerable(now)) continue;
                     if (std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) > kPlayerRadius + kProjectileRadius ||
                         at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f)
                         continue;
@@ -384,7 +384,7 @@ void Server::sendScreenValues(Client& c, double now) {
 }
 
 void Server::sendSound(Client& c, std::string_view name, float loudness, const Vec3* at) {
-    if (c.npc || c.bot || c.signals.size() >= 32) return;
+    if (c.bot || c.signals.size() >= 32) return;
     SignalMsg::Signal signal{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)),
                              .number = std::clamp(loudness, 0.0f, 2.0f),
                              .kind = at ? SignalMsg::Kind::SoundAt : SignalMsg::Kind::Sound};
@@ -399,7 +399,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
     const double now = logicNow_;
     auto player = [&](double id) -> Client* {
         const int i = (int)id;
-        return id >= 0 && (size_t)i < clients_.size() && clients_[(size_t)i].active && !clients_[(size_t)i].npc
+        return id >= 0 && (size_t)i < clients_.size() && clients_[(size_t)i].active
                    ? &clients_[(size_t)i] : nullptr;
     };
     auto text = [&](double index) -> const std::string& {
@@ -435,7 +435,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         const float x = finite(in[0], -1e5, 1e5), z = finite(in[1], -1e5, 1e5);
         const Vec3 at{x, world_.terrain().heightAt(x, z) + 1.0f, z};
         for (Client& c : clients_)
-            if (c.active && !c.npc) sendSound(c, text(in[2]), finite(in[3], 0.0, 2.0), &at);
+            if (c.active) sendSound(c, text(in[2]), finite(in[3], 0.0, 2.0), &at);
         break;
     }
 
@@ -560,7 +560,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         const double  mine = own ? *own : 0.0;
         int ahead = 0, all = 0;
         for (Client& c : clients_) {
-            if (!c.active || c.npc) continue;
+            if (!c.active) continue;
             ++all;
             if (!self || &c == self) continue;
             const double* value = playerValue(c, name, false);
@@ -591,7 +591,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         float best = finite(in[2], 0.0, 1e5);
         for (size_t i = 0; i < clients_.size(); ++i) {
             const Client& c = clients_[i];
-            if (!c.active || c.npc || !c.life.alive()) continue;
+            if (!c.active || !c.life.alive()) continue;
             const float d = (float)std::hypot(c.state.feet.x - in[0], c.state.feet.z - in[1]);
             if (d <= best) best = d, out[0] = (double)i, out[1] = 1;
         }

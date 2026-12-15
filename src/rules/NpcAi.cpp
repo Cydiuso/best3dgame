@@ -20,17 +20,6 @@ constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts fo
 // (a project with a single faction: the opponent is of a second one without a template - neutral, at the north)
 Faction npcFactionAgainst(Faction player) { return factionFromIndex(((int)player + 1) % std::max(2, factionCount())); }
 
-Race npcRace(Faction faction) {
-    constexpr Race kByFaction[kMaxFactions] = {Race::Elf, Race::Human, Race::Orc, Race::Moosling};
-    return kByFaction[(size_t)faction % kMaxFactions];
-}
-
-// A name like that of a player: it goes over the network as it is (English, not translated)
-std::string npcName(Faction faction) {
-    const std::string& side = factionDef(faction).name;
-    return side.empty() ? "Warrior" : side + " warrior";
-}
-
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
                    float swingSeconds, bool paused) {
     NpcAction action;

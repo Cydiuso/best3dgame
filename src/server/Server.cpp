@@ -233,8 +233,8 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     auto slot = clients_.end();
     if (activeCount() < config_.maxPlayers) {
         slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
-        if (slot == clients_.end()) { // a human goes first: the NPC or a computer player makes room
-            slot = std::ranges::find_if(clients_, [](const Client& c) { return c.npc || c.bot; });
+        if (slot == clients_.end()) { // a human goes first: a computer player makes room
+            slot = std::ranges::find_if(clients_, [](const Client& c) { return c.bot; });
             if (slot != clients_.end()) dropClient(*slot, "room for a player", false);
         }
     }
@@ -357,7 +357,7 @@ int Server::figurePlace(const Client& c) const {
 Faction Server::smallestFaction() const {
     int counts[kMaxFactions] = {};
     for (const Client& c : clients_)
-        if (c.active && !c.npc && (int)c.faction < kMaxFactions) ++counts[(size_t)c.faction];
+        if (c.active && !c.bot && (int)c.faction < kMaxFactions) ++counts[(size_t)c.faction];
     int best = 0;
     for (int i = 1; i < factionCount(); ++i)
         if (counts[i] < counts[best]) best = i;
@@ -749,7 +749,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
-    if (target.npc) target.knock = knockbackFrom(attacker.state.feet, target.state.feet);
+    if (target.bot) target.knock = knockbackFrom(attacker.state.feet, target.state.feet);
     if (target.life.vulnerable(now)) wakeUp(target); // a hit wakes up
     if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
     serverLog("{} ({}) defeated {} ({})", attacker.name, factionDef(attacker.faction).name, target.name,
@@ -766,46 +766,13 @@ void Server::updateLife(Client& c, double now) {
     respawn(c.life, maximum, now);
 }
 
-void Server::updateNpc(double now) {
-    Client* npc = nullptr;
-    const Client* firstHuman = nullptr;
-    for (Client& c : clients_) {
-        if (!c.active) continue;
-        if (c.npc) npc = &c;
-        else if (!firstHuman) firstHuman = &c;
-    }
-    if (!firstHuman) { // nobody there it could fight against
-        if (npc) dropClient(*npc, "no players left", false);
-        return;
-    }
-    // It belongs to the faction after that of the first player – so to an opposing one
-    if (!npc) npc = spawnNpc(npcFactionAgainst(firstHuman->faction), now);
-    if (!npc) return; // server full
-
-    std::vector<NpcTarget> enemies;
-    for (size_t i = 0; i < clients_.size(); ++i) {
-        const Client& c = clients_[i];
-        if (c.active && !c.npc && c.life.vulnerable(now) && canDamage(npc->faction, c.faction))
-            enemies.push_back({(uint8_t)i, c.state.feet});
-    }
-    const bool dead = npc->life.health <= 0;
-    NpcAction action =
-        thinkNpc(npc->brain, npc->state, factionCamp(world_, npc->faction), enemies,
-                 swingSeconds(npc->inventory.equipment()), npcsPaused_ || dead);
-    if (dead) action.command.buttons = 0;
-    applyKnockback(npc->state.feet, npc->knock, kTickDt);
-    applyStyle(*npc);
-    simulatePlayer(npc->state, action.command, world_, npc->race, obstaclesFor(*npc));
-    if (action.attackTarget >= 0) handleAttack(*npc, action.attackTarget, now); // the same rules as for players
-}
-
 MoveObstacles Server::obstaclesFor(const Client& self) {
     otherPlayers_.clear();
     otherVehicles_.clear();
     vehicleHits_.clear();
     for (const Client& c : clients_) {
         if (!c.active || &c == &self || !c.life.alive()) continue; // the dead are not in the way
-        if (const DriveRules* style = c.npc ? nullptr : styles_.character(c.character).driveRules()) {
+        if (const DriveRules* style = styles_.character(c.character).driveRules()) {
             const DriveRules drive = vehicleRules(*style, c.state.figure); // (a kart is smaller)
             const Vec3 w = worldVelocity(c.state);
             otherVehicles_.push_back({.feet = c.state.feet, .yaw = c.state.yaw, .radius = drive.bodyRadius,
@@ -820,8 +787,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
             .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .ground = &ground_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
-            .side = sideOf(self), .drive = self.npc ? nullptr : character.driveRules(), .roads = roads_,
-            .script = self.npc ? nullptr : &characterGraphs_};
+            .side = sideOf(self), .drive = character.driveRules(), .roads = roads_, .script = &characterGraphs_};
 }
 
 // The shoves of the last simulation step go to the shoved vehicles (rules/PlayerMovement.h VehicleHit): their client
@@ -838,28 +804,6 @@ void Server::applyVehicleHits(std::vector<VehicleBody>& bodies) {
         ++vehicleBumps_;
     }
     vehicleHits_.clear();
-}
-
-Server::Client* Server::spawnNpc(Faction faction, double now) {
-    auto slot = std::ranges::find_if(clients_, [](const Client& c) { return !c.active; });
-    if (slot == clients_.end()) return nullptr;
-    Client& c = *slot; // still inactive before freeColor/uniqueName
-    c = Client{};
-    c.color = freeColor();
-    c.name = uniqueName(npcName(faction));
-    c.active = true;
-    c.npc = true;
-    // Race matching the faction, so the enemies can be told apart by their look too
-    c.race = npcRace(faction);
-    c.faction = faction;
-    c.inventory = starterInventory();
-    c.state = campSpawn(faction);
-    c.life.health = maxHealth(c.inventory.equipment());
-    c.brain.lastFeet = c.state.feet;
-    c.lastHeard = c.joinedAt = now;
-    playerListDirty_ = true;
-    serverLog("NPC {} ({}) appears in the camp of its faction", c.name, factionDef(faction).name);
-    return &c;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -902,8 +846,16 @@ void Server::setBots(int count, std::string_view character, double now, float st
         c.bot = true;
         c.chosen = true;
         c.character = (uint8_t)index;
+        // On the side against the first player where there are sides (or opponents): then it goes for the players
+        // it may hurt (updateBots), with what a new player gets, from the camp of its side
+        if (project_.hasFactions() || project_.opponents > 0) {
+            const auto human = std::ranges::find_if(clients_, [](const Client& o) { return o.connected(); });
+            c.faction = npcFactionAgainst(human == clients_.end() ? Faction{} : human->faction);
+            c.inventory = starterInventory();
+        }
         c.life.health = maxHealth(c.inventory.equipment());
-        c.state = startSpawn(&c);
+        c.state = project_.hasFactions() ? campSpawn(c.faction) : startSpawn(&c);
+        c.brain.lastFeet = c.state.feet;
         // A character with a figure choice: they choose too (one of the figures of the project at random)
         if (const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character)); !offered.empty()) {
             c.state.pick = offered[std::min((size_t)(rng_.uniform() * (float)offered.size()), offered.size() - 1)];
@@ -952,9 +904,34 @@ void Server::updateBots(double now) {
                 cmd.actions = (uint8_t)(1u << which);
                 c.botActionAt = now + rng_.range(4.0f, 8.0f);
             }
+        } else if (const NpcAction fight = fightAsBot(c, now); fight.attackTarget >= 0 || fight.command.buttons) {
+            cmd.buttons = fight.command.buttons;
+            cmd.yaw = fight.command.yaw;
+            applyKnockback(c.state.feet, c.knock, kTickDt);
+            stepClient(c, cmd, obstacles);
+            if (fight.attackTarget >= 0) handleAttack(c, fight.attackTarget, now); // the same rules as for players
+            continue;
         }
         stepClient(c, cmd, obstacles);
     }
+}
+
+// A computer player on foot goes for the nearest player it may hurt (rules/NpcAi.h: run, sprint when far, strike in
+// reach); with nobody to hurt (no sides: everybody is on one) it does nothing and stands, as before. Home: the camp of
+// its side, without sides the start place
+NpcAction Server::fightAsBot(Client& c, double now) {
+    std::vector<NpcTarget> enemies;
+    for (size_t i = 0; i < clients_.size(); ++i) {
+        const Client& o = clients_[i];
+        if (o.connected() && o.life.vulnerable(now) && canDamage(c.faction, o.faction))
+            enemies.push_back({(uint8_t)i, o.state.feet});
+    }
+    if (enemies.empty() && !project_.hasFactions()) return {};
+    const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
+    NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment()),
+                                npcsPaused_ || !c.life.alive());
+    if (!c.life.alive()) action.command.buttons = 0, action.attackTarget = -1;
+    return action;
 }
 
 void Server::loadForest(double now) {
@@ -1039,11 +1016,12 @@ void Server::tick(double now) {
         restartRequested_ = false;
         resetMatch(now);
     }
-    if (project_.opponents > 0 || npcCount() > 0) updateNpc(now); // the computer opponent of a project that has one
+    // A project with computer opponents ("opponents N"): so many computer players while humans are there
+    if (project_.opponents > 0 && activeCount() > 0 && botCount() < project_.opponents) setBots(project_.opponents, {}, now);
     if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {
         if (!c.active) continue;
-        if (c.npc || c.bot) { // no connection: only blows and health
+        if (c.bot) { // no connection: only blows and health
             c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
             updateLife(c, now);
             continue;
@@ -1088,7 +1066,7 @@ void Server::updateProps() {
     propMovers_.clear();
     for (const Client& c : clients_) {
         if (!c.active || !c.life.alive()) continue;
-        const DriveRules* style = c.npc ? nullptr : styles_.character(c.character).driveRules();
+        const DriveRules* style = styles_.character(c.character).driveRules();
         const DriveRules  drive = style ? vehicleRules(*style, c.state.figure) : DriveRules{};
         propMovers_.push_back({.id = (uint32_t)(&c - clients_.data()), .feet = c.state.feet,
                                .radius = style ? drive.bodyRadius : kPlayerRadius, .height = style ? 1.4f : 1.8f,
@@ -1221,7 +1199,7 @@ void Server::sendPlayerList() {
         const Client& c = clients_[i];
         if (c.active)
             list.players.push_back({.id = (uint8_t)i, .color = c.color, .race = c.race, .faction = c.faction,
-                                    .npc = c.npc || c.bot, .chosen = c.chosen, .name = c.name,
+                                    .npc = c.bot, .chosen = c.chosen, .name = c.name,
                                     .equipment = c.inventory.equipment()});
     }
     sendToAll(list);
@@ -1239,7 +1217,7 @@ void Server::sendInventory(Client& client) {
 
 void Server::dropClient(Client& client, const std::string& reason, bool notify) {
     if (!client.active) return;
-    if (client.npc || client.bot) { // nothing to save, nobody to notify
+    if (client.bot) { // nothing to save, nobody to notify
         client.active = false;
         playerListDirty_ = true;
         serverLog("{} {} disappears ({})", client.bot ? "Computer player" : "NPC", client.name, plainText(reason));
@@ -1391,7 +1369,7 @@ void Server::send(const NetAddress& to, const NetAddress& local, const ServerMes
 }
 
 void Server::send(const Client& client, const ServerMessage& message) const {
-    if (client.npc || client.bot) return; // (no connection)
+    if (client.bot) return; // (no connection)
     send(client.address, client.localAddress, message);
 }
 

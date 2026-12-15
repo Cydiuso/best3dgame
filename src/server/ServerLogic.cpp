@@ -254,7 +254,7 @@ void Server::applyStyle(Client& c) {
 }
 
 bool Server::hasChosen(const Client& c) const {
-    return c.bot || c.npc || c.chosen || figureChoices(styles_.character(c.character)).empty();
+    return c.bot || c.chosen || figureChoices(styles_.character(c.character)).empty();
 }
 
 bool Server::setCharacter(Client& c, std::string_view name) {
@@ -285,7 +285,7 @@ bool Server::setCamera(Client& c, std::string_view name) {
 }
 
 void Server::sendSignal(Client& c, std::string_view name, float number) {
-    if (c.npc || c.bot || c.signals.size() >= 32) return; // (a rule that sends without end: the newest are dropped)
+    if (c.bot || c.signals.size() >= 32) return; // (a rule that sends without end: the newest are dropped)
     c.signals.push_back({{.id = c.nextSignal++, .name = std::string(name.substr(0, kMaxSignalNameBytes)), .number = number}, 5});
 }
 
@@ -387,7 +387,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     const double now = logicNow_;
     auto player = [&](double id) -> Client* {
         const int i = (int)id;
-        return i >= 0 && (size_t)i < clients_.size() && clients_[(size_t)i].active && !clients_[(size_t)i].npc
+        return i >= 0 && (size_t)i < clients_.size() && clients_[(size_t)i].active
                    ? &clients_[(size_t)i] : nullptr;
     };
     auto text = [&](double index) -> const std::string& {
@@ -415,7 +415,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::NextPlayer:
         out[0] = -1;
         for (size_t i = (size_t)std::max(0.0, in[0] + 1); i < clients_.size(); ++i)
-            if (clients_[i].active && !clients_[i].npc) {
+            if (clients_[i].active) {
                 out[0] = (double)i;
                 break;
             }
@@ -460,11 +460,11 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
     case LogicFn::PlayerCount: out[0] = activeCount(); break;
     case LogicFn::HealAllPlayers:
         for (Client& c : clients_)
-            if (c.active && !c.npc) heal(c, in[0] != 0);
+            if (c.active) heal(c, in[0] != 0);
         break;
     case LogicFn::AllPlayersToStart:
         for (Client& c : clients_) {
-            if (!c.active || c.npc || !c.life.alive()) continue;
+            if (!c.active || !c.life.alive()) continue;
             c.state = ownSpawn(c);
             ++c.life.lives; // jump (do not interpolate)
         }
@@ -477,7 +477,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         break;
     case LogicFn::GiveItemToAll:
         for (Client& c : clients_)
-            if (c.active && !c.npc) give(c, in[0], in[1]);
+            if (c.active) give(c, in[0], in[1]);
         break;
     case LogicFn::PlayerHealth:
         if (const Client* c = player(in[0])) out[0] = std::max(0, c->life.health);

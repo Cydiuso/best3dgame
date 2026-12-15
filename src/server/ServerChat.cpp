@@ -157,7 +157,7 @@ void Server::sendChat(double now) {
     const size_t first = chat_.size() > (size_t)kChatLinesPerMsg ? chat_.size() - kChatLinesPerMsg : 0;
     msg.lines.assign(chat_.begin() + (ptrdiff_t)first, chat_.end());
     for (Client& c : clients_) {
-        if (!c.active || c.npc) continue;
+        if (!c.active) continue;
         msg.ackSeq = c.lastChatSeq;
         send(c, msg);
     }
@@ -183,7 +183,7 @@ std::string Server::adminStateJson() const {
         players += std::format(
             "{}{{\"id\":{},\"name\":{},\"npc\":{},\"bot\":{},\"faction\":{},\"health\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
             "\"yaw_deg\":{:.0f},\"speed\":{:.1f},\"powers\":{},\"figure\":{},\"chosen\":{}}}",
-            players.empty() ? "" : ",", i, jsonString(c.name), c.npc ? "true" : "false", c.bot ? "true" : "false",
+            players.empty() ? "" : ",", i, jsonString(c.name), c.bot ? "true" : "false", c.bot ? "true" : "false",
             jsonString(factionDef(c.faction).name), c.life.health, c.state.feet.x, c.state.feet.y, c.state.feet.z,
             c.state.yaw * 180.0f / kPi, c.state.velForward, c.state.powers, jsonString(figureKey(c.state.figure)),
             jsonString(c.state.pick == kNoPick ? std::string() : figureDef(c.state.pick).name));
@@ -299,7 +299,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (s.match_.phase == PhaseKind::Attack) s.monstersToSpawn_ = 0;
              s.saveMatch(); // record defeated guards right away
              for (Client& c : s.clients_)
-                 if (c.active && c.npc && c.life.alive()) {
+                 if (c.active && c.bot && !s.styles_.character(c.character).driveRules() && c.life.alive()) {
                      applyHit(c.life, 100000, kNoAttacker, now);
                      ++killed;
                  }
@@ -317,7 +317,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  c.state = s.campSpawn(c.faction);
                  ++c.life.lives; // jump (do not interpolate)
                  respawn(c.life, maxHealth(c.inventory.equipment()), now);
-                 if (c.npc) c.brain.lastFeet = c.state.feet;
+                 if (c.bot) c.brain.lastFeet = c.state.feet;
              }
              serverLog("API: all players back to the camp");
              return ok("\"what\":\"all players back to their camp with full health\"");
@@ -479,7 +479,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              int given = 0;
              for (size_t i = 0; i < s.clients_.size(); ++i) {
                  Client& c = s.clients_[i];
-                 if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
+                 if (!c.active || (player >= 0 && (int)i != player)) continue;
                  given += addItem(c.inventory, (ItemId)item, std::clamp(count, 1, 100000));
                  ++c.inventoryRevision;
                  ++c.inventoryGrants;
@@ -492,7 +492,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (!args.empty() && !number(args, player)) return fail("PLAYER_ID is not a number.");
              for (size_t i = 0; i < s.clients_.size(); ++i) {
                  Client& c = s.clients_[i];
-                 if (!c.active || c.npc || (player >= 0 && (int)i != player)) continue;
+                 if (!c.active || (player >= 0 && (int)i != player)) continue;
                  for (ItemId item : items().pouch) addItem(c.inventory, item, 50);
                  ++c.inventoryRevision;
                  ++c.inventoryGrants;
@@ -536,7 +536,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  if (float yaw = 0; number(args, yaw)) c->state.yaw = std::remainder(yaw * kPi / 180.0f, 2.0f * kPi);
              }
              ++c->life.lives; // the client jumps instead of gliding
-             if (c->npc) c->brain.lastFeet = c->state.feet;
+             if (c->bot) c->brain.lastFeet = c->state.feet;
              return ok();
          }},
         {"character", "PLAYER_ID [NAME]",
@@ -902,7 +902,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              if (!number(args, player) || !number(args, power)) return fail("Specify PLAYER_ID and NUMBER.");
              if (!args.empty() && !number(args, seconds)) return fail("SECONDS is not a number.");
              Client* c = s.clientById(player);
-             if (!c || c->npc) return fail("This player does not exist.");
+             if (!c) return fail("This player does not exist.");
              if (power < 0 || power > kPowerCount) return fail("There is no power of that number.");
              if (power == 0) s.takePower(*c, 0);
              else s.givePower(*c, power, seconds, now);
@@ -927,7 +927,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  const SceneVolume& volume = s.volumes_[v];
                  std::string players;
                  for (size_t id = 0; id < s.clients_.size(); ++id)
-                     if (s.clients_[id].active && !s.clients_[id].npc && (s.clients_[id].inVolumes & (1ull << v)))
+                     if (s.clients_[id].active && (s.clients_[id].inVolumes & (1ull << v)))
                          players += std::format("{}{}", players.empty() ? "" : ",", id);
                  list += std::format("{}{{\"object\":{},\"name\":{},\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},"
                                      "\"width\":{:.1f},\"height\":{:.1f},\"depth\":{:.1f},\"yaw\":{:.0f},\"players\":[{}]}}",
@@ -1158,7 +1158,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              int player = -1;
              if (!number(args, player)) return fail("Specify PLAYER_ID.");
              Client* c = s.clientById(player);
-             if (!c || c->npc) return fail("This player does not exist.");
+             if (!c) return fail("This player does not exist.");
              s.dropClient(*c, trKey("Removed from the server"), true);
              return ok();
          }},
@@ -1192,7 +1192,7 @@ std::string Server::playerJson(const Client& c, double now) const {
         "\"respawn_in_s\":{:.0f},\"protected\":{},\"deaths\":{},\"stamina\":{:.0f},\"x\":{:.1f},\"y\":{:.1f},"
         "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"start\":{},\"structures\":{},\"lying\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
-        &c - clients_.data(), jsonString(c.name), c.npc ? "true" : "false", jsonString(factionDef(c.faction).name),
+        &c - clients_.data(), jsonString(c.name), c.bot ? "true" : "false", jsonString(factionDef(c.faction).name),
         jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
         now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,

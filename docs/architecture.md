@@ -305,7 +305,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                ground and the roads, Projectile::grounded; ProjectilesMsg, the client draws them as flames), hurt
                enemies (around a place).
                Computer players (Server::setBots/updateBots, Client::bot; node "Set computer players" with count,
-               character and strength, server API `bots`): they take slots like the NPC – Server::clients_ has
+               character and strength, server API `bots`): they take player slots – Server::clients_ has
                kMaxBots slots beyond the humans allowed, so a game alone has them too –, have no connection and no
                save state (Client::connected() = a human), but are players for the rules: "Player joined", values,
                volumes, pickups, powers, the actions of their character (pressed now and then, sooner with a vehicle
@@ -559,7 +559,8 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
                none = neutral values; offeredRace: the server gives a player whose figure the project does not
                offer its first race),
-               NpcAi (enemy AI; server: the NPC takes a player slot, locally: Game::tickLocalWorld),
+               NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt;
+               "opponents N" of a project keeps N computer players while humans are there),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself
                stays the right pass), steers at a point ahead beside the middle by its own line (pure pursuit: the

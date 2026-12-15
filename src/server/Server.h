@@ -49,8 +49,9 @@ struct ServerConfig {
 // Dedicated server: accepts connections, simulates all players authoritatively at 60 Hz and distributes snapshots to
 // all clients. The world (seed) and the save states come from the WorldStore; saving happens when a player leaves,
 // every minute and on shutdown.
-// In a project with computer opponents (Project::opponents): while players are present, an NPC runs along: it occupies a free player slot (Client::npc) and is a player
-// like any other for the clients, only without a connection and save state.
+// Computer players (Client::bot) take free player slots: the rules ask for them (node "Set computer players"), a
+// project with "opponents N" keeps N of them while humans are there. For the clients they are players like any other,
+// only without a connection and save state.
 class Server : private LogicHost {
 public:
     Server(const ServerConfig& config, WorldStore& store);
@@ -71,15 +72,14 @@ public:
 private:
     struct Client {
         bool        active = false;
-        bool        npc = false;        // computer-controlled: no connection, no save state
-        NpcBrain    brain;              // NPC only
         // Computer player of a match (setBots): no connection and no save state either, but a player like the humans
         // for the rules – it has values, is in volumes, picks things up, triggers the actions of its character
         bool        bot = false;
         bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
+        NpcBrain    brain;              // bot on foot that goes for the players it may hurt (rules/NpcAi.h)
         double      botActionAt = 0;    // bot: from then on it presses an action of its character again
-        bool connected() const { return active && !npc && !bot; } // a human: packets go there, a save state exists
+        bool connected() const { return active && !bot; } // a human: packets go there, a save state exists
         NetAddress  address;
         NetAddress  localAddress;       // own address the client writes to (sender of the answers)
         uint32_t    nonce = 0;
@@ -88,7 +88,7 @@ private:
         Race        race = Race::Human; // from the save state, otherwise as requested (ConnectMsg)
         Faction     faction = Faction::First; // its side (the save state, a wish or the smallest side)
         PlayerState state;
-        Vec3        knock;              // NPC only: knockback after a hit (m/s, decays)
+        Vec3        knock;              // computer player only: knockback after a hit (m/s, decays)
         uint32_t    lastSequence = 0;   // last simulated command
         float       credit = 0;         // how many commands may be simulated right now (against speed hacks)
         uint32_t    lastClientTimeMs = 0;
@@ -360,11 +360,7 @@ private:
     void handleChop(Client& client, int tree, double now);
     void handleAttack(Client& attacker, int target, double now);
     void updateLife(Client& client, double now); // healing and revival
-    void updateNpc(double now);                   // create/remove the NPC and steer it for one tick
-    Client* spawnNpc(Faction faction, double now);
-    int     npcCount() const {
-        return (int)std::ranges::count_if(clients_, [](const Client& c) { return c.active && c.npc; });
-    }
+    NpcAction fightAsBot(Client& c, double now); // what a computer player on foot does against the players
     // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
     static constexpr int kMaxBots = 12;
     // Add or remove until there are this many. strength: how fast they drive (1 = nearly all their vehicle has)
@@ -545,7 +541,7 @@ private:
     Forest              forest_;
     bool                forestDirty_ = true;
     Random              rng_;
-    bool                npcsPaused_ = true; // debug switch of the players: NPC stands still (initially on, F9)
+    bool                npcsPaused_ = true; // debug switch: computer players on foot stand still (initially on, F9)
     WorldClock          clock_;             // time of day and moon phase (saved in sky.txt)
     std::vector<LogCollider> logs_;          // lying trunks, once per tick from forest_ (plus the rocks)
     std::vector<LogCollider> rocks_;         // rocks and ore veins (capsules), once per tick
