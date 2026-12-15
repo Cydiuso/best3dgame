@@ -60,5 +60,6 @@ Vec3 campSpot(const World& world, float angle, float distance) {
 
 Vec3 factionCamp(const World& world, Faction faction) {
     const FactionDef& def = factionDef(faction);
+    if (def.campOnMap) return {def.campX, world.terrain().heightAt(def.campX, def.campZ), def.campZ};
     return campSpot(world, def.campAngle, def.campDistance);
 }

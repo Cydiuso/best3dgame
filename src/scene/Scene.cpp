@@ -280,19 +280,8 @@ std::vector<uint32_t> Scene::treeOrder(std::vector<int>* depths) const {
 }
 
 WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) const {
-    // Chain up to the top level: first the own pose, then rotate, scale, translate per parent
-    float x = e.position.x, z = e.position.z, yaw = radians(e.yaw), scale = e.scale;
-    const SceneEntity* p = e.parent ? find(e.parent) : nullptr;
-    for (int guard = 0; p && guard < 64; ++guard) {
-        x *= p->scale;
-        z *= p->scale;
-        rotateYaw(radians(p->yaw), x, z);
-        x += p->position.x;
-        z += p->position.z;
-        yaw += radians(p->yaw);
-        scale *= p->scale;
-        p = p->parent ? find(p->parent) : nullptr;
-    }
+    WorldPlacement flat = spotOnMap(e);
+    const float x = flat.position.x, z = flat.position.z;
     float y = e.position.y;
     if (e.grounded) {
         // On the ground at its own spot – plus the heights of the parents above it that stick to the ground themselves:
@@ -306,7 +295,33 @@ WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) co
     } else if (const SceneEntity* parent = e.parent ? find(e.parent) : nullptr) {
         y += placement(*parent, terrain).position.y;
     }
-    return {{x, y, z}, yaw, scale};
+    flat.position.y = y;
+    return flat;
+}
+
+WorldPlacement Scene::spotOnMap(const SceneEntity& e) const {
+    // Chain up to the top level: first the own pose, then rotate, scale, translate per parent
+    float x = e.position.x, z = e.position.z, yaw = radians(e.yaw), scale = e.scale;
+    const SceneEntity* p = e.parent ? find(e.parent) : nullptr;
+    for (int guard = 0; p && guard < 64; ++guard) {
+        x *= p->scale;
+        z *= p->scale;
+        rotateYaw(radians(p->yaw), x, z);
+        x += p->position.x;
+        z += p->position.z;
+        yaw += radians(p->yaw);
+        scale *= p->scale;
+        p = p->parent ? find(p->parent) : nullptr;
+    }
+    return {{x, 0, z}, yaw, scale};
+}
+
+const SceneEntity* Scene::spawnNamed(std::string_view name) const {
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn && e.name.size() == name.size() &&
+            std::ranges::equal(e.name, name, [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); }))
+            return &e;
+    return nullptr;
 }
 
 int Scene::setGrounded(SceneEntity& e, bool grounded, const Terrain& terrain) {

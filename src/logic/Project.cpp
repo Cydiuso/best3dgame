@@ -13,6 +13,7 @@
 #include "core/System.h"
 #include "core/Text.h"
 #include "rules/Equipment.h"
+#include "scene/Scene.h"
 
 namespace fs = std::filesystem;
 
@@ -1764,7 +1765,8 @@ bool Project::hasFactions() const {
     return std::ranges::any_of(templates, [](const AssetTemplate& t) { return t.base == "faction"; });
 }
 
-std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const AssetTemplate> templates) {
+std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const AssetTemplate> templates,
+                                                                const Scene* map) {
     auto catalog = std::make_shared<FactionCatalog>();
     for (const AssetTemplate& t : templates) {
         if (t.base != "faction" || (int)catalog->factions.size() >= kMaxFactions) continue;
@@ -1773,6 +1775,13 @@ std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const 
                                      .color = (uint32_t)std::clamp(t.value("color", 0x8A8A8A), 0.0, 16777215.0),
                                      .campAngle = (float)(std::clamp(t.value("direction"), 0.0, 360.0) * kPi / 180.0),
                                      .campDistance = (float)std::clamp(t.value("distance", 70), 20.0, 400.0)});
+        if (const SceneEntity* spot = map ? map->spawnNamed(t.name) : nullptr) {
+            const WorldPlacement at = map->spotOnMap(*spot);
+            FactionDef& def = catalog->factions.back();
+            def.campOnMap = true;
+            def.campX = at.position.x;
+            def.campZ = at.position.z;
+        }
     }
     return catalog->factions.empty() ? nullptr : catalog;
 }

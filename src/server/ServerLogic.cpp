@@ -147,7 +147,7 @@ void Server::loadProject() {
     useRaces(races_);
     figures_ = Project::figureCatalogOf(project_.templates);
     useFigures(figures_);
-    factions_ = Project::factionCatalogOf(project_.templates);
+    factions_ = Project::factionCatalogOf(project_.templates, scene_ ? &*scene_ : nullptr);
     useFactions(factions_);
     recipes_ = Project::recipesOf(project_.templates);
     gatherDefs_ = Project::gatherDefsOf(project_.templates);

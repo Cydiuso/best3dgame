@@ -396,7 +396,9 @@ struct Project {
     static std::shared_ptr<const ItemCatalog> itemCatalogOf(std::span<const AssetTemplate> templates);
     static ItemDef itemDefOf(const AssetTemplate& item); // (without its number and place in the pouch)
     // Its factions: templates of the base type "faction", in their order, at most four (rules/Faction.h useFactions)
-    static std::shared_ptr<const FactionCatalog> factionCatalogOf(std::span<const AssetTemplate> templates);
+    // (map: a spawn point named like a faction is its camp)
+    static std::shared_ptr<const FactionCatalog> factionCatalogOf(std::span<const AssetTemplate> templates,
+                                                                  const class Scene* map = nullptr);
     // Its races: templates of the base type "race", one per figure look (rules/Race.h useRaces; none: nullptr)
     static std::shared_ptr<const RaceCatalog> raceCatalogOf(std::span<const AssetTemplate> templates);
     // Its figures to choose from: templates of the base type "figure" (rules/SideScroller.h useFigures; none: nullptr)

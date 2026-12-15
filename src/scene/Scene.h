@@ -296,6 +296,9 @@ public:
     std::vector<uint32_t> treeOrder(std::vector<int>* depths = nullptr) const;
 
     WorldPlacement placement(const SceneEntity& e, const class Terrain& terrain) const;
+    WorldPlacement spotOnMap(const SceneEntity& e) const; // x, z, turn and size on the map, without the height (y = 0)
+    // The spawn point of this name (case does not matter): e.g. the camp of a faction of the same name
+    const SceneEntity* spawnNamed(std::string_view name) const;
     // Convert a world position x/z (and rotation) into values relative to the parent
     void setWorldXZ(SceneEntity& e, float x, float z, const class Terrain& terrain);
     // Toggle sticking to the ground: the object stays where it is in the world (converts y); everything below it in

@@ -121,8 +121,9 @@ Left:
      computer player on foot goes for the players it may hurt, Server::fightAsBot). Left: it fights only by the
      simple steering of rules/NpcAi (no flow field, no actions of its character), and it takes the first character
      of the project. Factions are (done 2026-12-11: templates "faction" with name,
-     color and camp by direction and distance, rules/Faction.h); a camp cannot be placed on a map yet (a spawn point
-     of a faction), and no built-in project uses factions or an opponent any more. (Done 2026-12-15: decoration
+     color and camp by direction and distance, rules/Faction.h); a spawn point of the map named like a faction is its
+     camp (done 2026-12-15: Project::factionCatalogOf with the map, Scene::spawnNamed - the editor has no choice
+     "camp of" for it, the name is the link), and no built-in project uses factions or an opponent any more. (Done 2026-12-15: decoration
      leaves out small stones and branches only where the world has gathering spots - buildProps collectibles -, not
      by the mode; the death screen counts the seconds the server says, SnapshotPlayer::back.)
    - **Chopping, firewood and flying** (done 2026-12-15): felling needs an item of the project that fells trees

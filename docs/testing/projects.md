@@ -140,7 +140,8 @@ server ignores the action): the nodes "Races to choose" / "Choose a race" and "S
 side" of a screen rune (Verteidigung: page "Race" of its menu - `--connect ... --menu --page pause --ui "click Race;
 click Elf"`, the server logs "NAME plays as Elf now"); the API `race ID human|elf|orc|mossling` and `faction ID N`
 do the same. A test project with sides: a copy of Verteidigung with the line `sides factions` (it gets the three
-former factions) - a row ("choose", "side", ...) of its menu, the server logs "NAME fights for ... now" and moves the
+former factions; a spawn point of its map named "Iron Watch" is then the camp of the second: API `faction 0 2`, `player 0`
+names x, z near it) - a row ("choose", "side", ...) of its menu, the server logs "NAME fights for ... now" and moves the
 player to the camp.
 Model files: a gathering spot and an item can name a .glb of the project (`property Fels model golem.glb`, `property
 Steinaxt model golem.glb; property Steinaxt size 0.3`): the spot is drawn with it in its size (smaller while mined;

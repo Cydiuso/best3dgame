@@ -2029,7 +2029,7 @@ void Game::updateNetwork(double now) {
             useRaces(races_);
             figures_ = Project::figureCatalogOf(templates);
             useFigures(figures_);
-            factions_ = Project::factionCatalogOf(templates);
+            factions_ = Project::factionCatalogOf(templates, map ? &*map : nullptr);
             useFactions(factions_);
             if (world_) buildCamps(); // (the banners have the colors of the factions of the project)
             recipes_ = Project::recipesOf(templates);
