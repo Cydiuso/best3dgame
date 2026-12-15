@@ -195,7 +195,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                2 registers side by side (x, z), a vector 3 (pinSlots; LogicProgram::Variable::registers): "Set
                variable" and the pins of "Run a rune" move all of them (movePin); outside the rules they are the values
                NAME.x / NAME.z (entryName). A player, a place and a vector start empty (0), are no list, not saved and
-               not shown; in a character rune a place counts as 2 of the kCharacterMemory numbers, a vector as 3.
+               not shown; a player starts as -1 (nobody: player numbers count from 0). A character rune has no
+               places and vectors (PlayerState::memory carries one number per variable).
                Performance: the rules of a match only run on an event and only on the server (ServerLogic.cpp) – never
                per frame; what runs per tick over many things (AI, pathfinding, combat) stays C++ and is triggered by
                the graph (node = LogicFn). New nodes: entry in LogicNodes.cpp, if needed LogicFn/LogicEvent +

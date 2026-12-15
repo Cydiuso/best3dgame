@@ -17,8 +17,17 @@ const LogicProgram::Variable* LogicProgram::variable(std::string_view name) cons
 }
 
 std::pair<const LogicProgram::Variable*, int> LogicProgram::value(std::string_view name) const {
+    if (const Variable* whole = variable(name)) return {whole, 0};
+    // a part of a place or a vector: NAME.x, NAME.y, NAME.z
+    if (const size_t dot = name.rfind('.'); dot != std::string_view::npos && name.size() == dot + 2)
+        if (const Variable* v = variable(name.substr(0, dot)); v && pinSlots(v->type) > 1) {
+            const char axis = name[dot + 1];
+            const int part = v->type == PinType::Place ? (axis == 'x' ? 0 : axis == 'z' ? 1 : -1)
+                                                       : (axis >= 'x' && axis <= 'z' ? axis - 'x' : -1);
+            return part < 0 ? std::pair<const Variable*, int>{nullptr, -1} : std::pair<const Variable*, int>{v, part};
+        }
     const size_t open = name.find('[');
-    if (open == std::string_view::npos || !name.ends_with(']')) return {variable(name), 0};
+    if (open == std::string_view::npos || !name.ends_with(']')) return {nullptr, -1};
     const Variable* list = variable(name.substr(0, open));
     double index = 0;
     if (!list || !parseNumberText(name.substr(open + 1, name.size() - open - 2), index) || index < 1 || index > list->size)
@@ -114,11 +123,18 @@ private:
                 errors_.push_back({0, packText("\"{}\": a place or a vector cannot be a list", v.name)});
                 size = 1;
             }
+            if (slots > 1 && side_ == NodeDomain::Character) // (one number per variable travels with the player)
+                errors_.push_back({0, packText("\"{}\": a character rune has no places and vectors (its variables "
+                                               "travel with every step of the player, one number each)", v.name)});
             if (size > 1 && side_ == NodeDomain::Character)
                 errors_.push_back({0, packText("\"{}\": a character rune has no lists (its variables travel with "
                                                "every step of the player)", v.name)});
-            // (a text is the number of its text in the program, as a text pin has it)
-            const double start = v.type == PinType::Text ? textIndex(v.text) : v.value;
+            // (a text is the number of its text in the program, as a text pin has it; a player starts as nobody:
+            // player numbers count from 0, so 0 would be the first player)
+            const double start = v.type == PinType::Text     ? textIndex(v.text)
+                                 : v.type == PinType::Player ? -1
+                                 : pinNeedsLink(v.type)      ? 0
+                                                             : v.value;
             // (a text is the number of its text in the program, a player the number of a player now: they mean
             // nothing outside this run, so they are not saved and not shown; nor are places and vectors)
             const bool plain = v.type == PinType::Number || v.type == PinType::Bool;

@@ -152,7 +152,9 @@ Left:
    (2026-12-11): an exit gives its flow the outputs of the block as they are then (the block sets the row that was
    clicked, then runs the exit). Done (2026-12-15): a variable may be a player, a place or a vector (file "variable
    NAME player|place|vector 0", editor "Kind"), so these are pins of a rune too; they start empty, are no lists and
-   are neither saved nor shown to a screen rune (their numbers mean nothing outside the run).
+   are neither saved nor shown to a screen rune (their numbers mean nothing outside the run); a character rune has no
+   places and vectors. A block's input of these kinds must be connected by every caller (there is no fixed value for
+   it), else the calling rune does not compile.
 4. **The other screens the engine draws for a game** (src/game/GameUi.cpp) are parts a screen rune shows or
    leaves out now (see 2), and a project without items has no bag. Done (2026-12-14): the choice of a figure - its
    figures are templates "Figure" of the project, a screen rune draws it (nodes "Figure choice", "Figure to choose",

@@ -23,11 +23,8 @@ void CharacterGraphs::load(const PlayStyles& styles, std::vector<std::string>* r
         if (style.graph.nodes.empty()) continue;
         std::vector<LogicError> errors;
         LogicProgram program = compileLogic(style.graph, {}, errors, {}, NodeDomain::Character);
-        int memory = 0; // (a place takes two of the numbers that travel with the player, a vector three)
-        for (const LogicProgram::Variable& v : program.variables) memory += v.registers();
-        if (errors.empty() && memory > kCharacterMemory)
-            errors.push_back({0, packText("A character rune can have at most {} variables (a place counts as 2, a "
-                                          "vector as 3)", kCharacterMemory)});
+        if (errors.empty() && program.variables.size() > (size_t)kCharacterMemory) // (the compiler refuses places)
+            errors.push_back({0, packText("A character rune can have at most {} variables", kCharacterMemory)});
         for (const LogicError& e : errors)
             if (report)
                 report->push_back(std::format("Character \"{}\": error in its graph (node {}): {}", style.name, e.node,
