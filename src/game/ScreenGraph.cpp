@@ -906,7 +906,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                      // size of the interface)
             lastButton_ = ground;
             menu_->setTheme(themeFor(ground));
+            menu_->setLabelSize(number(in[9], 0.4, 6.0));
             pressed = menu_->button(label, left, top, w, h);
+            menu_->setLabelSize(1);
         } else {
             // Under the pointer a bit lighter, with a frame in the highlight color
             overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));

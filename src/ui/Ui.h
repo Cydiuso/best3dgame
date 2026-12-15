@@ -70,6 +70,8 @@ public:
 
     // primary: the one main action of a bar or page (filled in accent color)
     bool button(std::string_view label, float x, float y, float w, float h, bool primary = false);
+    // The size of the labels of the next buttons, times the scale (1 = as every button; a screen rune's "Size")
+    void setLabelSize(float factor) { labelSize_ = factor; }
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Setting as a row "Label ....... < value >". Choice with arrows: returns -1 (click on "<" or key left), +1 (click
@@ -135,6 +137,7 @@ private:
     const Input*  input_ = nullptr;
     const Window* window_ = nullptr;
     float         scale_ = 1, time_ = 0;
+    float         labelSize_ = 1; // setLabelSize
     int           focus_ = 0;
     int           count_ = 0;
     int           move_ = 0;

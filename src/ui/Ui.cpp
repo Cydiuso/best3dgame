@@ -96,9 +96,10 @@ bool Ui::button(std::string_view label, float x, float y, float w, float h, bool
     // A label wider than the button: a little smaller (down to 3/4), then cut with "..." - never over its edges (a
     // longer word of another language, a name of a key)
     const float room = w - 8 * scale_;
-    float size = scale_;
+    const float wanted = scale_ * labelSize_;
+    float size = wanted;
     if (const float width = Overlay::textWidth(label, size, FontStyle::Bold); width > room && width > 0)
-        size = std::max(scale_ * 0.75f, size * room / width);
+        size = std::max(wanted * 0.75f, size * room / width);
     const std::string shown = Overlay::textWidth(label, size, FontStyle::Bold) > room
                                   ? Overlay::fitted(label, room, size, FontStyle::Bold) : std::string(label);
     overlay_->textCentered(x + w * 0.5f, y + (h - Overlay::lineHeight(size)) * 0.5f, shown,
