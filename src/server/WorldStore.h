@@ -79,6 +79,7 @@ struct WorldInfo {
     WorldSettings         settings;
     std::string           created;
     std::string           project = "Verteidigung"; // project with the game mode (logic/Project.h, world.txt)
+    bool                  projectNamed = false;     // world.txt names it (older worlds do not: the default above)
     int                   players = 0;
     std::string           lastPlayed; // most recent lastSeen of all players (only from list()), empty = never played
 };

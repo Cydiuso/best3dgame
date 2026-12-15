@@ -939,7 +939,7 @@ void Game::readTitleSaves() {
     std::vector<WorldInfo> worlds = WorldStore::list(hostedWorldsDir());
     std::ranges::stable_sort(worlds, std::ranges::greater{}, &WorldInfo::lastPlayed);
     for (const WorldInfo& info : worlds)
-        if (info.project == titleProject_)
+        if (info.projectNamed && info.project == titleProject_) // (an older world without one is no save of it)
             titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
 }
 

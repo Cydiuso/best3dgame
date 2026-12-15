@@ -758,6 +758,7 @@ std::vector<WorldInfo> WorldStore::list(const fs::path& worldsDir) {
         info.settings = readSettings(v);
         info.created = v["created"];
         if (!v["project"].empty()) info.project = v["project"];
+        info.projectNamed = !v["project"].empty();
         for (const auto& p : fs::directory_iterator(entry.path() / "players", ec)) {
             if (p.path().extension() != ".txt") continue;
             ++info.players;
