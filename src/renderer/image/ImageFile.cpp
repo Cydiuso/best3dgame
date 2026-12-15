@@ -167,6 +167,8 @@ ImageFile decodePixelPicture(std::string_view text) {
             int sink = 0;
             std::from_chars(line.data() + 5, line.data() + line.size(), sink);
             cells.sink = std::clamp(sink, 0, 8);
+        } else if (line == "drape") {
+            cells.drape = true;
         } else if (line.starts_with("image ")) {
             source = line.substr(6);
             while (!source.empty() && source.back() == ' ') source.pop_back();

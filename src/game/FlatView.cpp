@@ -430,6 +430,49 @@ uint32_t FlatView::bottomColor(float u0, float v1, int pixels, uint32_t tint) co
     return color | 0xFF;
 }
 
+// A picture with the line "drape" standing on the ground of pixels (its rules stand it on the highest pixel near its
+// middle): each column reaches down to the ground below it - its lowest kBase rows (the outline and shade of its
+// bottom) move down by the pixels the ground lies deeper there (at most kMost; none over a gap), the row above them
+// fills the gap, the rest stays (what is hit on top keeps its place). Up to three quads a column.
+// feetX: the foot point on the screen; pp: screen pixels a picture pixel. False: not standing on it (drawn whole)
+static bool drapeColumns(FlatLayer& layer, const PixelGround& g, const ScreenSprites::Sprite& s, const Vec3& feet,
+                         float feetX, float pp, int columns, float left, float top, float h, float u0, float u1,
+                         uint32_t tint, bool shaded) {
+    constexpr float kSkin = 0.02f; // m: "at the feet" (standing positions are whole pixels)
+    constexpr int   kMost = 4;     // picture pixels
+    constexpr int   kBase = 3;     // rows of the bottom that move down
+    const float     pixel = PixelGround::kPixel;
+    const int       rows = (int)std::lround(h / pp);
+    if (columns < 2 || rows <= kBase + 1 || g.empty() ||
+        g.surfaceBelow(feet.x - 0.35f, feet.x + 0.35f, feet.y + kSkin, 2 * kSkin) == PixelGround::kNone)
+        return false;
+    const float rowV = (s.v1 - s.v0) / (float)rows;
+    const int   fill = rows - kBase - 1; // the row that fills the gap
+    const float vFill = s.v0 + rowV * (float)fill, vBase = vFill + rowV;
+    const float yFill = top + (float)fill * pp, yBase = yFill + pp;
+    for (int c = 0; c < columns; ++c) {
+        const float x = left + (float)c * pp;
+        const float planeX = feet.x + (x + pp * 0.5f - feetX) / pp * pixel; // (the middle of the column, m)
+        const float below = g.surfaceBelow(planeX - pixel * 0.4f, planeX + pixel * 0.4f, feet.y + kSkin,
+                                           (float)kMost * pixel + kSkin);
+        const int deeper =
+            below == PixelGround::kNone ? 0 : std::clamp((int)std::lround((feet.y - below) / pixel), 0, kMost);
+        const float cu0 = u0 + (u1 - u0) * (float)c / (float)columns;
+        const float cu1 = u0 + (u1 - u0) * (float)(c + 1) / (float)columns;
+        if (deeper == 0) {
+            layer.picture(x, top, pp, h, cu0, s.v0, cu1, s.v1, tint, 0, s.normals, s.normalDu, s.normalDv, shaded);
+            continue;
+        }
+        layer.picture(x, top, pp, yBase - top, cu0, s.v0, cu1, vBase, tint, 0, s.normals, s.normalDu, s.normalDv,
+                      shaded); // (down to the fill row)
+        layer.picture(x, yBase, pp, (float)deeper * pp, cu0, vFill, cu1, vBase, tint, 0, s.normals, s.normalDu,
+                      s.normalDv, shaded); // (the fill row again, as often as the ground is deeper)
+        layer.picture(x, yBase + (float)deeper * pp, pp, top + h - yBase, cu0, vBase, cu1, s.v1, tint, 0, s.normals,
+                      s.normalDu, s.normalDv, shaded); // (the bottom, moved down)
+    }
+    return true;
+}
+
 void FlatView::picture(const std::string& name, const Vec3& feet, int frame, bool mirror, uint32_t tint,
                        float angle, float heightScale, int sheet, FlatCast cast) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
@@ -449,9 +492,14 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
                    cast == FlatCast::Tall);
     if (left > x_ + w_ || left + w < x_ || top > y_ + h_ || top + h < y_) return; // (outside the view)
     if (mirror) std::swap(u0, u1);
-    layer_->picture(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv,
-                    cast == FlatCast::Solid || cast == FlatCast::Low);
+    const bool shaded = cast == FlatCast::Solid || cast == FlatCast::Low;
+    if (s->cells.drape && angle == 0 && ground_ &&
+        drapeColumns(*layer_, *ground_, *s, feet, screenX(feet.x), camera_.pixels, (int)frameWidth, left, top, h, u0, u1,
+                     tint, shaded))
+        return;
+    layer_->picture(left, top, w, h, u0, s->v0, u1, s->v1, tint, angle, s->normals, s->normalDu, s->normalDv, shaded);
 }
+
 
 int FlatView::idleCell(const std::string& name, float time) const {
     const ScreenSprites::Sprite* s = sprites_.find(name);
@@ -1147,6 +1195,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
 
 void FlatView::ground(const PixelGround& g, const FlatGroundImage& image) const {
     if (!layer_ || g.empty()) return;
+    ground_ = &g; // (pictures with the line "drape" reach down to it)
     layer_->lit = true;
     layer_->ground = image;
     const float pp = camera_.pixels;

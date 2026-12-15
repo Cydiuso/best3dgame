@@ -294,4 +294,5 @@ private:
     };
     mutable std::vector<MapLight> mapLights_;
     mutable FlatLayer*            layer_ = nullptr; // the picture being drawn (between begin and finish)
+    mutable const PixelGround*    ground_ = nullptr; // the ground of pixels of the map (set by ground; "drape")
 };
