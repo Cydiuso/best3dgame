@@ -108,6 +108,9 @@ struct CharacterStyle {
     // nodes "Choose a race", "Choose a side"; the server checks it). Off: the race of the save state and the side the
     // server or the rules give stay
     bool        chooseRace = false, chooseSide = false;
+    // Line "no fly": the debug key F4 (flying through everything, kButtonFly) is off for a player with this character -
+    // in a race or a jump and run it would be a cheat; the server takes the button away, the client does not offer it
+    bool        fly = true;
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)

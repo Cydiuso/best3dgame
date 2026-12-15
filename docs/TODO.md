@@ -123,8 +123,13 @@ Left:
      differ by the mode instead of by the gathering templates (PropModels.cpp). The death screen guesses the
      seconds to the revival from the factions (5 s after a fight between players, 10 s in a match: the server
      should say them).
-   - **Chopping, firewood and flying** are engine rules every world has; whether a project wants them (a race
-     without felling) is not said anywhere.
+   - **Chopping, firewood and flying** (done 2026-12-15): felling needs an item of the project that fells trees
+     (ItemDef::chops, Server::handleChop), so trunks and firewood come only where a project has one; a billet gives
+     the project's item from trees and its hint names it. Flying (F4, a debug key) is a line of the character:
+     "no fly" turns it off (the server takes kButtonFly away, the game does not offer it; editor: "Flying with F4") -
+     Rennen, Sprunglauf and Pixelsprung have it off. Left: the trees of the valley stand in every world with a
+     landscape (that is the engine's world, not a rule), and the words of the hints about trees and trunks are the
+     engine's.
    - **The debug panel (F2)** has nothing of a match any more (done 2026-12-13: it shows only what the world has; the
      buttons of the defense - next phase, all enemies, restart, resources - are a page "Debug" of its menu, nodes
      "End the phase now" and "Start a new match"). Left: the action DebugMatch and `--debug-match` (tests) still

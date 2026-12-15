@@ -181,7 +181,8 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   on the screen none; put new debug tools of the engine there, those of one game on a page of its menu – Verteidigung:
   "Debug", buttons "debug" 1..4 that its rules hear, `--menu --page pause --ui "click Debug; click Next phase"` or
   the server API `button 0 debug 1`), **F4** floating/noclip (WASD, Space/Q up/down, Shift fast; the figure itself flies, also online – kButtonFly
-  in simulatePlayer; test: `--fly`, with `--walk` in the view direction), **F3** shows the camera as a
+  in simulatePlayer; test: `--fly`, with `--walk` in the view direction; off for a character with the line `no fly`:
+  Rennen, Sprunglauf, Pixelsprung - `--project Pixelsprung --match --fly --walk` stays on the ground), **F3** shows the camera as a
   `--world-code CODE --cam ...` command, copies it and writes it into the output – that way a user can pass on a spot
   exactly.
 - Afterimages and unrest during movement (temporal effects like the clouds): `--cam ... --cam-turn DEG` turns the free

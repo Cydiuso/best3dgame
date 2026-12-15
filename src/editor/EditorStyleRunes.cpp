@@ -228,6 +228,12 @@ void Editor::drawStyleWorkspace() {
             projectChanged();
         }
         y += rowH + rowGap;
+        // The debug key F4: flying through everything (off in a race or a jump and run - there it is a cheat)
+        if (ui_->checkbox(tr("Flying with F4 (a debug key)"), c.fly, x0, y, colW, rowH)) {
+            c.fly = !c.fly;
+            projectChanged();
+        }
+        y += rowH + rowGap;
         if (c.movement == Movement::Side) { // (on a map in 2D an image of the project may stand for the figure)
             if (pickName(tr("Picture in 2D"), c.picture, projectImages(), tr("(built-in figure)").c_str(), x0, y, colW,
                          "character picture", "images " + project_.name))

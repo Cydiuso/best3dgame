@@ -537,6 +537,7 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 
 void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& obstacles) {
     if (client.life.health <= 0) cmd.buttons = cmd.actions = 0; // the dead do not move (the client predicts that the same way)
+    if (!styles_.character(client.character).fly) cmd.buttons &= ~kButtonFly; // (the project turned the debug key off)
     // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
     // of the character itself runs inside simulatePlayer)
     if (const uint8_t pressed = (uint8_t)(cmd.actions & ~client.state.actionsHeld)) {

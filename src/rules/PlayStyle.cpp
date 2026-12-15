@@ -208,6 +208,7 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     if (!style.picture.empty()) out += std::format("picture {}\n", quoteText(style.picture));
     if (style.chooseRace || style.chooseSide)
         out += std::format("choose{}{}\n", style.chooseRace ? " race" : "", style.chooseSide ? " side" : "");
+    if (!style.fly) out += "no fly\n";
     for (const auto& f : characterFields()) out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     if (style.movement == Movement::Side)
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
@@ -282,6 +283,10 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
     }
     if (w[0] == "picture") {
         style.picture = w[1];
+        return true;
+    }
+    if (w[0] == "no" && w.size() >= 2 && w[1] == "fly") {
+        style.fly = false;
         return true;
     }
     if (w[0] == "choose") {

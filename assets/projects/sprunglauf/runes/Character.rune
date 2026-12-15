@@ -3,6 +3,7 @@
 rune 1 character
 movement side
 figure choice
+no fly
 speed 1
 jump 1
 rule run_speed 7.5

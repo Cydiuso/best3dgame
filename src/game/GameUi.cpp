@@ -2177,7 +2177,10 @@ Game::AimTarget Game::aimTarget() const {
         if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
             a.kind = AimTarget::Thing;
             a.name = tr("Firewood");
-            a.hint = trf("{}: pick up (+{} wood)", bindings_.label(Command::Use), kWoodPerBillet);
+            // (what a billet gives is the item of the project that comes from trees: its name, none without one)
+            const ItemDef* wood = items().wood != 0 ? findItem(items().wood) : nullptr;
+            a.hint = wood ? trf("{}: pick up (+{} {})", bindings_.label(Command::Use), kWoodPerBillet, itemName(*wood))
+                          : trf("{}: pick up", bindings_.label(Command::Use));
             return a;
         }
         if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {

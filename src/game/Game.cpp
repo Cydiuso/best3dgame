@@ -2255,6 +2255,7 @@ void Game::updatePlaying(float dt, double now) {
     if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
+    if (player_.flying() && !ownCharacter().fly) player_.setFlying(false); // (a character without it was given)
     // --time/--moon online: set them at the server like the sliders in the debug menu (once, as soon as connected)
     if (clockPending_ && mode_ == Mode::Online && actions_.hasServerState()) {
         clockPending_ = false;
@@ -3463,6 +3464,10 @@ std::string Game::cameraCommand() const {
 }
 
 void Game::toggleFlying() {
+    if (!player_.flying() && !ownCharacter().fly) { // (the character says "no fly": the server would not take it)
+        notify(tr("Flying is off for this character."), UiColor::kTextDim);
+        return;
+    }
     player_.setFlying(!player_.flying());
     notify(flying() ? tr("Flying on: WASD, Space up, Q down, Shift faster (F4 off)") : tr("Flying off"),
            UiColor::kAccent);
