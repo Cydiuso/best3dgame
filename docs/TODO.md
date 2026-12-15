@@ -20,8 +20,8 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there).
 - **Computer players** (Server::fightAsBot): no actions of their character in a fight, they do not attack a wall that
   closes the way, they take the first character of the project.
-- **Factions**: a spawn point named like a faction is its camp - the editor has no choice "camp of", the name is the
-  link.
+- **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
+  the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
   "What the key does ahead"); the trees of the valley stand in every world with a landscape.
 - **The model viewer** shows figures without equipment (there are no items without a project).

@@ -1,5 +1,6 @@
 // Areas of the workspace Scene: strip of tools above the scene, scene tree, inspector, asset browser.
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -447,6 +448,22 @@ void Editor::drawInspector() {
         changed_ = true;
     }
     y += rowH + gap;
+    if (def && def->kind == AssetKind::Spawn) { // a spawn point named like a faction is its camp (factionCatalogOf)
+        std::vector<std::string> factions;
+        for (const AssetTemplate& t : project_.templates)
+            if (t.base == "faction") factions.push_back(t.name);
+        if (!factions.empty()) {
+            std::string camp; // the faction this point is the camp of (the name decides, without case)
+            for (const std::string& f : factions)
+                if (std::ranges::equal(f, e->name, [](char a, char b) { return std::tolower((unsigned char)a) ==
+                                                                               std::tolower((unsigned char)b); }))
+                    camp = f;
+            if (pickName(tr("Camp of"), camp, factions, tr("(no side)").c_str(), x, y, w)) {
+                e->name = camp.empty() ? std::string("Spawn point") : camp;
+                changed_ = true;
+            }
+        }
+    }
     if (def && def->kind == AssetKind::ModelFile) { // which file of the project it shows
         const bool loaded = projectModelIndex(e->model) >= 0;
         overlay_->text(x, y, fitText(trf("Model file: {}", e->model), w, S), loaded ? th().textDim : th().error, S);
