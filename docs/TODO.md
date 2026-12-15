@@ -40,10 +40,12 @@ background. Still there in such a world:
   change, otherwise 4 times a second, the server snapshots 4 times a second (NetClient::sendInput sparse,
   kScreenSnapshotInterval). TicTacToe with one player: 4 instead of 60 packets a second to the server (0.3
   instead of about 3.6 KB/s), 4 instead of 30 snapshots back (0.5 instead of about 3.6 KB/s; the numbers before are
-  those of the former free play, which sent at the same rates, its snapshots a bit larger). Left: the messages a world
-  has every second (forest, resources, structures, match: together about 0.4 KB/s) and the figure itself on
-  the server (a world of screens could have players without one: health, faction and bag only where a
-  project uses them). Not tried: the keys of a character's actions in such a world (they go with the
+  those of the former free play, which sent at the same rates, its snapshots a bit larger). Done (2026-12-15): no
+  forest message in a world without trees, no resources message without gathering spots, no structures message
+  while no structure ever existed (Server::structuresEver_). Left: the match message (1/s), the inventory (1/s per
+  player) and the figure itself on the server (a world of screens could have players without one: health, faction
+  and bag only where a project uses them) - a large change (Client::state is read by the API, the saves, the
+  logic and the snapshots), not begun. Not tried: the keys of a character's actions in such a world (they go with the
   commands where the keys change - a press and its release are each sent at once and three ticks long).
 - **A world without a landscape still has the flat World of the rules** on server and client (heights, positions
   of the figures; made in 5 ms). The game builds and uploads no ground for it (Game::finishWorldLoad; it is never

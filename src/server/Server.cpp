@@ -1050,7 +1050,8 @@ void Server::tick(double now) {
         saveMatch();
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
-    if (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4) sendForest(now);
+    // (a world without trees - a game of screens, a map without any - has nothing to tell of a forest)
+    if (forest_.size() > 0 && (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4)) sendForest(now);
     sendGround();
     // Trunks: moving ones 20/s, all lying ones 2/s (packets can get lost; a sleeping one does not change)
     if (!logPhysics_.empty()) {

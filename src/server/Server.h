@@ -565,6 +565,7 @@ private:
     double               nextSpawnAt_ = 0;
     WaveValues           wave_{};
     bool                 monstersShown_ = false; // last sent MonstersMsg was not empty
+    bool                 structuresEver_ = false; // a structure existed since the start: their list is sent
     bool                 monstersQuiet_ = false; // all enemies are resting guards: MonstersMsg only twice per s
     std::vector<PlacedEnemy> mapGuards_;         // enemies the map places (at most kMaxGuards)
     std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in match.txt

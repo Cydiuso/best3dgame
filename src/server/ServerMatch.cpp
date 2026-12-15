@@ -1155,9 +1155,12 @@ void Server::updateMatch(double now) {
     }
     runLogic(now);
     if (tick_ % kTickRate == 0 && resourceField_.update(now)) resourcesDirty_ = true; // regrowth
-    if (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3) sendResources(now);
+    // (no gathering spots, no structure ever: nothing to send - a game of screens has neither; once there was a
+    // structure the list goes on being sent, also empty, so a client that missed its end learns it)
+    if (!resources_.empty() && (resourcesDirty_ || tick_ % kTickRate == kTickRate / 3)) sendResources(now);
     if (matchDirty_ || tick_ % kMatchInterval == 0) sendMatch();
-    if (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4) sendStructures();
+    if (!structures_.empty()) structuresEver_ = true;
+    if (structuresEver_ && (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4)) sendStructures();
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();
