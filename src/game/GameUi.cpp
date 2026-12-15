@@ -2106,7 +2106,8 @@ void Game::drawHud(const Camera& camera) {
         screenAimName_ = target.name;
         screenAimHint_ = target.hint;
         frame.aim = {.shown = aiming, .kind = target.kind, .share = target.share, .problem = target.problem,
-                     .hit = time_ - hitAt_ < 0.25f, .name = screenAimName_, .hint = screenAimHint_};
+                     .hit = time_ - hitAt_ < 0.25f, .tree = target.treeInReach, .name = screenAimName_,
+                     .hint = screenAimHint_};
         if (seen) {
             screenGraph_.draw(frame, o);
         } else {
@@ -2162,6 +2163,7 @@ Game::AimTarget Game::aimTarget() const {
     const bool axe = canChop(inventory_.view().slots[kSlotTool]);
     const int target = enemy < 0 && axe ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
     a.kind = enemy >= 0 ? AimTarget::Enemy : target >= 0 ? AimTarget::Tree : AimTarget::Nothing;
+    a.treeInReach = target >= 0;
 
     // Billet in front of you (pick up) or lying trunk (chop up)
     if (enemy < 0) {
@@ -2233,7 +2235,7 @@ void Game::drawChopTarget(float s, const AimTarget& a) {
     Overlay& o = overlay_;
     const float cx = (float)viewWidth() * 0.5f, cy = (float)viewHeight() * 0.5f;
     const float lh = Overlay::lineHeight(s);
-    const uint32_t color = a.kind == AimTarget::Enemy ? 0xFF6A58F0 : a.kind == AimTarget::Tree ? 0xFFFFFFE0 : 0xFFFFFF70;
+    const uint32_t color = a.kind == AimTarget::Enemy ? 0xFF6A58F0 : a.treeInReach ? 0xFFFFFFE0 : 0xFFFFFF70;
     o.rect(cx - 1 * s, cy - 5 * s, 2 * s, 10 * s, color);
     o.rect(cx - 5 * s, cy - 1 * s, 10 * s, 2 * s, color);
     if (time_ - hitAt_ < 0.25f) { // four small corners around the cross
@@ -2305,7 +2307,7 @@ float Game::drawVitalsAndHotbar(float s) {
         o.outline(x, y, slot, slot, t, border);
         const ItemDef* item = findItem(inv.slots[(size_t)invSlot]);
         if (!item) return;
-        drawItemIcon(o, *item, x + 5 * s, y + 5 * s, px);
+        drawItemIcon(o, *item, std::round(x + 5 * s), std::round(y + 5 * s), px); // (whole pixels: sharp)
         if (const int count = inv.count(invSlot); count > 1) {
             const std::string text = std::format("{}", count);
             o.text(x + slot - 4 * s - Overlay::textWidth(text, 0.8f * s), y + slot - Overlay::lineHeight(0.8f * s) - 2 * s,
@@ -2358,7 +2360,8 @@ void Game::fillVitalsFrame(ScreenGraph::Frame& frame, float s) {
         }
     frame.slots = screenSlots_;
 
-    const PouchLayout p = pouchLayout(s);
+    PouchLayout p = pouchLayout(s);
+    if (sideView()) p.shown.clear(); // (a side view has no pouch)
     const std::array<ItemId, kPouchSlots>& pouch = items().pouch;
     screenPouch_.clear();
     screenPouchTextY_.clear();

@@ -303,7 +303,8 @@ enum class LogicFn : uint16_t {
     ScreenQuickSlot,          // place (0 = the hand) -> item, count, x, y, size
     ScreenPouch,              // -> count, x, y, width, height: the pouch of resources
     ScreenPouchSlot,          // place -> item, amount, x, y, text x, text y
-    ScreenAim,                // -> shown, kind, share, problem, hit: what the cross in the middle aims at
+    ScreenAim,                // -> shown, kind, share, problem, hit, tree: what the cross in the middle aims at
+    ScreenTextWidth,          // text, number, size, font, second number -> width (units): as "Draw text" would write it
     // Factions of the project (rules/Faction.h)
     SetPlayerFaction,         // player, faction (1 = the first template) - to its camp
     PlayerFaction,            // player -> its faction (1 = the first; 0 = the project has none)

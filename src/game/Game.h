@@ -417,6 +417,8 @@ private:
         std::string name, hint; // its name and what the player can do with it (empty: no hint)
         bool        problem = false; // the hint says what is missing (a tool)
         float       share = 0;       // a tree: how far it is felled (0..1)
+        bool        treeInReach = false; // a tree the axe in the hand reaches (the cross is bright; the words may
+                                         // be of firewood or a gathering spot in front of it)
     };
     AimTarget aimTarget() const;
     void      drawChopTarget(float s, const AimTarget& aim);

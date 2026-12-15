@@ -478,6 +478,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[2] = f.aim.share;
         out[3] = f.aim.problem ? 1 : 0;
         out[4] = f.aim.hit ? 1 : 0;
+        out[5] = f.aim.tree ? 1 : 0;
         break;
     case LogicFn::ScreenVitals:
         ownVitals_ = true;
@@ -694,6 +695,16 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
         break;
+    case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
+        out[0] = 0;
+        if (in[0] < 0 || (size_t)in[0] >= texts.size()) break;
+        const double numbers[2] = {in[1], in[4]};
+        const float size = number(in[2], 0.4, 6.0) * f.scale;
+        const int font = (int)number(in[3], 0.0, 2.0);
+        const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
+        out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f), size, style) / f.scale;
+        break;
+    }
     case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};

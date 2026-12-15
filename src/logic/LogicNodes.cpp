@@ -926,6 +926,12 @@ std::vector<NodeDef> buildCatalog() {
                "interface. Anchor like the number pad: 7 = top left, 8 = top center, 9 = top right, 5 = center, 1 = "
                "bottom left, 3 = bottom right. Width: at most so wide (units), a longer text is cut and ends with "
                "\"...\" (0 = as long as it is)."),
+        value("screen.text_width", "Width of a text", "Screen", LogicFn::ScreenTextWidth,
+              {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"size", "Size", T::Number, 1},
+               {"font", "Font", T::Number}, {"number2", "Second number", T::Number}},
+              {{"width", "Width", T::Number}},
+              "How wide \"Draw text\" would write this text (units of the interface), translated and with its "
+              "placeholders filled: a button or a box as wide as its words, in every language and at every size."),
         action("screen.bar", "Draw bar", "Screen", LogicFn::ScreenBar,
                {{"share", "Share", T::Number, 1}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16}, {"width", "Width", T::Number, 160},
                 {"height", "Height", T::Number, 12}, {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "d04040"}},
@@ -1217,12 +1223,13 @@ std::vector<NodeDef> buildCatalog() {
               "2, units from the top left) and where its amount is written."),
         value("screen.aim", "Target ahead", "Screen", LogicFn::ScreenAim, {},
               {{"shown", "Shown", T::Bool}, {"kind", "Kind", T::Number}, {"share", "Share", T::Number},
-               {"problem", "Missing", T::Bool}, {"hit", "Hit", T::Bool}},
+               {"problem", "Missing", T::Bool}, {"hit", "Hit", T::Bool}, {"tree", "Tree in reach", T::Bool}},
               "What the cross in the middle of the picture aims at. Shown: there is a cross now (a world in 3D, the own "
               "figure lives). Kind: 0 nothing, 1 a thing to gather or pick up, 2 an enemy, 3 a tree to fell (Share: how "
               "far it is felled). {target} in a text names it, {target_hint} says what the player can do with it; "
-              "Missing: the hint says what is missing (a tool). Hit: the own blow hit just now (a quarter of a second). "
-              "A rune that reads this node draws the cross itself: the game leaves its own out (part 11 keeps the names "
+              "Missing: the hint says what is missing (a tool). Hit: the own blow hit just now (a quarter of a second). Tree in "
+              "reach: the axe in the hand reaches a tree (also when firewood or a gathering spot in front of it is "
+              "named). A rune that reads this node draws the cross itself: the game leaves its own out (part 11 keeps the names "
               "and damage numbers)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},

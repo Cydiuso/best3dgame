@@ -247,6 +247,7 @@ public:
             int              kind = 0;
             float            share = 0;
             bool             problem = false, hit = false;
+            bool             tree = false; // a tree within the reach of the axe in the hand (even when kind is 1)
             std::string_view name, hint;
         } aim;
         // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template
