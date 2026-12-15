@@ -84,8 +84,8 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Pictures**: the editor cannot draw a pixel picture; an object's picture has one frame; there is no asset
   "decoration" (trees are shapes without collision); a tile knows nothing of its neighbours; the editor's start shows
   the built-in figure; things without a picture are left out of the game; an image over 1024 pixels is halved.
-- **Animation**: no state for an action of a character or for the wind-up of an enemy (enemies only patrol; a state
-  "act" needs the moment in the snapshot); a blow hits enemies only, the damage is a rule of the character, not a
+- **Animation**: no state for an action of a character (a state "act" needs the moment in the snapshot); the wind-up
+  of an enemy's blow in 2D is fixed at 0.95 s (kMonsterStrikeAt), a template cannot make it longer or shorter; a blow hits enemies only, the damage is a rule of the character, not a
   weapon; things of a map play only idle (no touched/opened/taken, no wind); only players on a map in 2D fall apart
   (fixed blood colours and pieces, remains gone when the figure is back); no editor page for the states of a picture;
   "Draw figure" of a screen rune shows the first cell of "stand" only.

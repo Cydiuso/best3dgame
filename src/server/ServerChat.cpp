@@ -652,17 +652,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"players\":[{}]", list));
          }},
         {"monsters", "",
-         "A match: all enemies with template, health, position, whether they walk and whether they are a guard of the map",
+         "A match: all enemies with template, health, position, whether they walk, whether they are a guard of the map, "
+         "whether a blow of theirs is winding up and how many blows they began",
          [](Server& s, std::string&, double) {
              static const char* const kOrders[] = {"usual", "goto", "pursue", "flee", "attack", "hold"}; // Monster::Order
              std::string list;
              for (const Monster& m : s.monsters_)
                  list += std::format("{}{{\"id\":{},\"template\":{},\"health\":{},\"max_health\":{},\"alive\":{},"
-                                     "\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{},\"order\":{}}}",
+                                     "\"x\":{:.1f},\"y\":{:.1f},\"z\":{:.1f},\"moving\":{},\"damage\":{},\"guard\":{},\"order\":{},"
+                                     "\"striking\":{},\"blows\":{}}}",
                                      list.empty() ? "" : ",", m.id, jsonString(s.defOf(m).name), m.life.health,
                                      m.maxHealth, m.life.alive() ? "true" : "false", m.state.feet.x, m.state.feet.y, m.state.feet.z,
                                      m.moving ? "true" : "false", m.damage, m.guard ? "true" : "false",
-                                     jsonString(kOrders[(size_t)m.order]));
+                                     jsonString(kOrders[(size_t)m.order]), m.strikeIn >= 0 ? "true" : "false",
+                                     m.swings);
              return ok(std::format("\"enemies\":[{}]", list));
          }},
         {"guards", "[reset]",

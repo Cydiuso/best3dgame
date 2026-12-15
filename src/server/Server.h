@@ -499,7 +499,10 @@ private:
     void        takePower(Client& c, int power); // 0 = all
     void        updateVolumes();                 // volumes of the map: who walked in or out (events of the logic)
     bool        inVolume(const Client& c, const SceneVolume& v) const;
-    void        updateSideMonster(Monster& m, double now); // patrol
+    void        updateSideMonster(Monster& m, double now); // patrol, and the blow of one that strikes
+    bool        sideStrikeStart(Monster& m) const;           // a player ahead within reach: wind up now
+    void        sideStrikeLand(Monster& m, double now);      // end of the wind-up: hit who is still ahead
+    void        sideHitPlayer(Client& c, size_t id, const Monster& m, double now); // damage and knockback
     // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleHitMonster(Client& client, int id, double now);

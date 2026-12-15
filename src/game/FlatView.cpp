@@ -930,14 +930,15 @@ uint32_t FlatView::hurtTint(float hurt) {
 }
 
 void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, FlatMotion& motion, float time,
-                     float hurt, float death) const {
+                     float hurt, float death, float attack) const {
     if (death >= kDeathSeconds) return; // (gone; the server still keeps it a moment)
     const std::string name = has(def.style.picture) ? def.style.picture : std::string("look:enemy");
     const ScreenSprites::Sprite* s = sprites_.find(name);
     if (!s) return;
     const PictureCells fallback = s->cells.states.empty() ? classicEnemy(s->frames) : PictureCells{};
     const PictureCells& cells = s->cells.states.empty() ? fallback : s->cells;
-    // The state: defeated, hit, walking, resting
+    // The state: defeated, hit, its blow (the wind-up and the strike, from its start: the server's kMonsterStrikeAt
+    // is the moment of the hit), walking, resting
     const PictureState* state = nullptr;
     float elapsed = 0;
     bool  byClock = true;
@@ -950,6 +951,8 @@ void FlatView::enemy(const Vec3& feet, const MonsterDef& def, float facing, bool
     if (death >= 0) state = defeat, elapsed = held, byClock = false;
     else if (const PictureState* h = cells.find("hurt"); h && hurt >= 0 && held < h->length())
         state = h, elapsed = held, byClock = false;
+    else if (const PictureState* a = cells.find("attack"); a && attack >= 0 && attack < a->length())
+        state = a, elapsed = attack, byClock = false;
     else if (moving) state = firstOf(cells, {"move", "idle"});
     if (!state && !(death >= 0)) state = cells.find("idle");
     int frame = 0;

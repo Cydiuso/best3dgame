@@ -213,7 +213,7 @@ public:
     // The spark where a hit lands (the look "hit.spark", state "burst", unlit), at, its middle; age: s since the hit
     void hitSpark(const Vec3& at, float age) const;
     void enemy(const Vec3& feet, const MonsterDef& def, float facing, bool moving, FlatMotion& motion, float time,
-               float hurt = -1, float death = -1) const;
+               float hurt = -1, float death = -1, float attack = -1) const; // (attack: s since its blow began)
     // The tint of a figure hit hurt s ago: red blinking for kHurtSeconds, otherwise white (no change)
     static uint32_t hurtTint(float hurt);
     // Where a figure standing on the ground of pixels is drawn. Its rules stand it on the highest pixel under its whole

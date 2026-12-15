@@ -505,17 +505,94 @@ void Server::updateSideMonster(Monster& m, double now) {
                 crate.top - 0.8f < m.state.feet.y + def.height)
                 turn();
     }
+    // A blow (template "Strikes in 2D"): it stands still while it winds up (the clients see it from the counter of
+    // blows), the hit lands after kMonsterStrikeAt - who steps back or jumps over it meanwhile is missed
+    m.brain.swingCooldown = std::max(0.0f, m.brain.swingCooldown - kTickDt);
+    if (m.strikeIn >= 0) {
+        m.strikeIn -= kTickDt;
+        if (m.strikeIn < 0) sideStrikeLand(m, now);
+    } else if (def.strikesSide && m.brain.swingCooldown <= 0 && m.state.onGround && sideStrikeStart(m)) {
+        m.strikeIn = kMonsterStrikeAt;
+        m.brain.swingCooldown = def.swingSeconds;
+        m.missed = false;
+        ++m.swings;
+        // (turned to the one it strikes: the speed it has keeps its direction on the ground - velForward counts in the
+        // view direction)
+        const float before = m.state.yaw >= 0 ? 1.0f : -1.0f;
+        m.state.velForward *= before * m.patrolDir;
+        m.state.yaw = m.strikeYaw;
+    }
+    const bool striking = m.strikeIn >= 0;
     // (pushed back by a blow: no keys, the movement brakes the push; it does not turn at an edge meanwhile - a blow
     // may push it into a pit)
     const bool pushed = now < m.pushedUntil;
     PlayerCommand command;
     command.sequence = ++m.brain.sequence;
-    command.buttons = pushed ? 0 : m.patrolDir > 0 ? kButtonRight : kButtonLeft;
+    command.buttons = pushed || striking ? 0 : m.patrolDir > 0 ? kButtonRight : kButtonLeft;
     simulatePlayer(m.state, command, world_, Race::Human,
                    {.boxes = boxes_, .ground = &ground_, .throughDoors = false, .roamFree = true, .speedFactor = m.speed,
                     .side = &side});
-    if (!pushed && m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: the movement stopped it
+    if (!pushed && !striking && m.state.onGround && std::abs(m.state.velForward) < 0.05f) turn(); // wall: stopped it
     m.moving = std::abs(m.state.velForward) > 0.2f;
+}
+
+// Is a player in front of it within reach, at the height of its body? Then it turns to that one and fixes the
+// direction of the blow (patrolDir, strikeYaw: +pi/2 to the right, -pi/2 to the left in the side view)
+bool Server::sideStrikeStart(Monster& m) const {
+    const MonsterDef& def = defOf(m);
+    const Vec3& mf = m.state.feet;
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        const Client& c = clients_[id];
+        const SideRules* side = sideOf(c);
+        if (!c.active || !c.life.alive() || !side) continue;
+        const float dx = c.state.feet.x - mf.x;
+        if (std::abs(dx) > def.reach || c.state.feet.y > mf.y + def.height ||
+            c.state.feet.y + sideBodyHeight(c.state, *side) < mf.y)
+            continue;
+        m.patrolDir = dx >= 0 ? 1.0f : -1.0f;
+        m.strikeYaw = m.patrolDir * kPi * 0.5f;
+        m.strikePlayer = (int)id;
+        return true;
+    }
+    return false;
+}
+
+// End of the wind-up: every player still in front within reach (not behind it) and at the height of its body is hit;
+// one that jumped over it or stepped back is missed
+void Server::sideStrikeLand(Monster& m, double now) {
+    m.strikeIn = -1;
+    m.missed = true;
+    const MonsterDef& def = defOf(m);
+    const Vec3& mf = m.state.feet;
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        Client& c = clients_[id];
+        const SideRules* side = sideOf(c);
+        if (!c.active || !c.life.alive() || !side) continue;
+        const float ahead = (c.state.feet.x - mf.x) * m.patrolDir; // m in the direction of the blow
+        if (ahead < -kPlayerRadius || ahead > def.reach + 0.3f || c.state.feet.y > mf.y + def.height ||
+            c.state.feet.y + sideBodyHeight(c.state, *side) < mf.y)
+            continue;
+        m.missed = false;
+        if (c.life.vulnerable(now)) sideHitPlayer(c, id, m, now);
+    }
+}
+
+// An enemy hurts a player in the side view (a touch or its blow): thrown back away from it, then briefly protected
+void Server::sideHitPlayer(Client& c, size_t id, const Monster& m, double now) {
+    const MonsterDef& def = defOf(m);
+    const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
+    const float away = c.state.feet.x >= m.state.feet.x ? 1.0f : -1.0f;
+    c.state.velForward = away * 6.0f * facing; // knockback away from the enemy (velForward counts in the view direction)
+    c.state.velY = 7.0f;
+    c.state.onGround = false;
+    c.state.sideFlags &= (uint8_t)~kSideRising;
+    if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
+        c.life.respawnAt = now + kMatchRespawnSeconds;
+        serverLog("{} was defeated by a {}", c.name, def.name);
+        fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+    } else {
+        c.life.protectedUntil = now + kTouchProtectSeconds;
+    }
 }
 
 // Side view, per tick: what the players touch. The rules themselves (what happens after falling, goal or pickup) are in
@@ -633,7 +710,6 @@ void Server::updateSideGame(double now) {
         const float before = std::clamp(c.sideFeetY, feet.y, feet.y + 2.0f);
         c.sideFeetY = feet.y;
         // Touching enemies: from above you defeat them and bounce off, otherwise they hit
-        const float facing = c.state.yaw >= 0 ? 1.0f : -1.0f;
         const float tall = sideBodyHeight(c.state, side); // m (lower while it crouches: it ducks under what is above)
         for (Monster& m : monsters_) {
             if (!m.life.alive()) continue;
@@ -652,18 +728,7 @@ void Server::updateSideGame(double now) {
                 serverLog("{} jumped on a {}", c.name, def.name);
                 fireEnemyLogic(LogicEvent::EnemyDefeated, m, {(double)m.id, (double)id, (double)m.kind});
             } else if (c.life.vulnerable(now)) {
-                const float away = feet.x >= mf.x ? 1.0f : -1.0f;
-                c.state.velForward = away * 6.0f * facing; // knockback away from the enemy (velForward counts in the view direction)
-                c.state.velY = 7.0f;
-                c.state.onGround = false;
-                c.state.sideFlags &= (uint8_t)~kSideRising;
-                if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
-                    c.life.respawnAt = now + kMatchRespawnSeconds;
-                    serverLog("{} was defeated by a {}", c.name, def.name);
-                    fireLogic(LogicEvent::PlayerDefeated, {(double)id});
-                } else {
-                    c.life.protectedUntil = now + kTouchProtectSeconds;
-                }
+                sideHitPlayer(c, id, m, now);
                 break;
             }
         }

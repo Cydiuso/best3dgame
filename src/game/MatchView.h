@@ -29,6 +29,7 @@ public:
         float       yaw;
         int         health, maxHealth;
         float       hurt = -1, death = -1; // s since the last hit and since it was defeated (-1 = not); a map in 2D
+        float       attack = -1;           // s since its blow began (the wind-up; -1 = none); a map in 2D
         bool        moving = false;        // it walks (the server says so)
         bool        alive() const { return health > 0; }
     };

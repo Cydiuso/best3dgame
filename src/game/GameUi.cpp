@@ -2053,7 +2053,8 @@ void Game::drawFlatMap(float dt) {
         motion.update(m.feet, true, 0, 0, time);
         const MonsterDef& def = monsterDefOf(m.kind);
         view.enemy(m.feet, def, std::sin(m.yaw) >= 0 ? 1.0f : -1.0f, m.alive() && m.moving, motion,
-                   time, m.hurt, m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death); // (-1: came defeated)
+                   time, m.hurt, m.alive() ? -1.0f : m.death < 0 ? FlatView::kDeathSeconds : m.death, // (-1: came defeated)
+                   m.attack);
         // A spark where the hit landed: on the side of the nearest figure (who struck - every client finds the same
         // one closely enough), on its top when that one came from above (a jump on it)
         if (const float age = m.alive() ? m.hurt : m.death; age >= 0 && age < 0.3f) {

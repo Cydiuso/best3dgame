@@ -432,7 +432,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                spots (GatherDef::model) and items held in the hand (ItemDef::model: models/PlayerModel addTool puts
                an instance at the hand, ModelInstance::turn); icons of items and what figures wear are the built-in
                looks. Open: skeleton animation
-               for custom models (rigid so far), behavior in the side view (enemies only patrol there), sounds and
+               for custom models (rigid so far), behavior in the side view (enemies patrol there, and strike when their template says so), sounds and
                music of a project, switching the HUD per player; items are named in the logic by the name of their template.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
@@ -503,7 +503,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                carry you from above, other figures do not push. Counters and flags for it are in PlayerState
                (airTicks, jumpBuffer, sideFlags, powers – they go with the snapshot, otherwise the prediction would
                deviate). Server (ServerMatch.cpp updateSideGame/updateSideMonster): enemies patrol (turn around at
-               edges and walls), from above you defeat them and bounce off (falling, with the feet above its lower half at the last check -
+               edges and walls; a template with "Strikes in 2D" stops, turns to a player ahead within its reach and
+               winds up - kMonsterStrikeAt later every player still ahead within reach is hit, sideStrikeStart/Land),
+               from above you defeat them and bounce off (falling, with the feet above its lower half at the last check -
                Client::sideFeetY: a fast fall crosses the top of an enemy between two ticks), otherwise they hit on
                contact; pickups
                (Scene::pickups, MatchState::pickupsTaken, come back after kPickupSeconds); the goal of a level is a

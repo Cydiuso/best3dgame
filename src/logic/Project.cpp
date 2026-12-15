@@ -621,6 +621,10 @@ std::span<const BaseTypeDef> baseTypes() {
              {"attention", trKey("Attention"), 9.0, 0, 200, "m", trKey("Players this close distract it from what it does")},
              {"body_radius", trKey("Body radius"), 0.45, 0.2, 3, "m", trKey("Collision and hits")},
              {"height", trKey("Height"), 2.1, 0.5, 10, "m", trKey("for the health bar and name tag")},
+             {"strikes_2d", trKey("Strikes in 2D"), 0, 0, 1, "",
+              trKey("on a map in 2D: it winds up for 0.95 s and then strikes a player ahead within its reach "
+                    "(state \"attack\" of its picture). Off: it only hurts by touch"),
+              PropertyKind::Flag},
              {"behavior", trKey("Behavior"), 0, 0, 0, "",
               trKey("a rune with the rules of these enemies (events \"Enemy thinks\", \"Enemy notices a player\" and orders); "
                     "it only hears of the enemies of templates that name it. Empty = as usual: it guards the spot it appeared at"),
@@ -2082,6 +2086,7 @@ std::vector<MonsterDef> Project::monsterDefsOf(std::span<const AssetTemplate> te
                         .swingSeconds = (float)t.value("swing_pause", 2.0),
                         .reach = (float)t.value("reach", 2.0),
                         .aggroRange = (float)t.value("attention", 9.0),
+                        .strikesSide = t.value("strikes_2d", 0.0) > 0.5,
                         .style = {.scale = size,
                                   .width = std::clamp((float)t.value("width", 1.0), 0.6f, 1.8f),
                                   .antlers = std::clamp((float)t.value("antlers", 1.0), 0.0f, 2.0f),

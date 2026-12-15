@@ -107,6 +107,7 @@ struct MonsterDef {
     float       swingSeconds = 2.0f; // s between two blows
     float       reach = 2.0f;        // m between the body centers from which it hits
     float       aggroRange = 9.0f;   // m: players this close divert it from its way
+    bool        strikesSide = false; // map in 2D: winds up and strikes a player ahead (otherwise it hurts by touch only)
     MonsterStyle style;              // look (only the client draws)
 };
 // Blow of an enemy: it visibly winds up over its head and strikes from above forwards; the hit only lands when the hand

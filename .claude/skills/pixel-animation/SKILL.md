@@ -116,6 +116,9 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 
 - **The state:** **defeat** from the defeat (0.8 s later it is gone, fading over the last 0.4 s; without the state
   the engine squashes its cell of rest to 0.35 of the height), **hurt** after a hit as long as its cells last once,
+  **attack** from the start of its blow as long as its cells last once (only a template with "Strikes in 2D": the
+  server's hit lands 0.95 s after the start - kMonsterStrikeAt -, so the wind-up fills those 0.95 s and the strike
+  cell comes at that moment; it stands still meanwhile; keep the state under 1.45 s, the client forgets a blow then),
   **move** while it walks (else idle), **idle**.
 - **Idle and move loop at a phase of their own per enemy** (by its number), so a group does not pulse in step. A
   `move` with `m` follows the way it went - its body keeps pace with its speed.
@@ -126,10 +129,13 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   1.0 m). Keep every cell inside it - and let it be a little lower than the body: a stomp then sinks the feet
   into the slime instead of leaving a gap above it.
 - **The built-in slime** is two pictures with the same cells: `enemy` (greys, tinted with the colour of the
-  template) and `enemy.eyes` (not tinted) - 16 x 16, 8 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
+  template) and `enemy.eyes` (not tinted) - 16 x 16, 11 cells: idle 1 2 (600 and 450 ms), move 3 4 1 (0.25 m each:
   stretch, squash, rest), hurt 5 (300 ms), defeat 6 7 8 (100, 150 and 550 ms: flattened with the eyes shut, a
-  splat, a puddle). Every cell keeps its dark outline on both sides: a body one pixel too wide loses it there.
-- On a map in 2D enemies only patrol (the server, ServerMatch): they never wind up or attack there.
+  splat, a puddle), attack 9 10 11 4 (450, 500, 150, 200 ms: it gathers back and up with a brow over its eyes - the
+  warning, its own sign and not the red of a hit -, lunges ahead low and wide on the hit, settles). Every cell keeps
+  its dark outline on both sides: a body one pixel too wide loses it there.
+- On a map in 2D enemies patrol (the server, ServerMatch); only a template with "Strikes in 2D" winds up and strikes
+  (Server::sideStrikeStart / sideStrikeLand), the others hurt by touch only.
 - **Pixelsprung puts a defeated figure back at the start at once** (its rune GameMode: "Player was defeated" -> "Put player at
   the start"): its defeat cells do not show there - test them in a project whose figure stays down.
 
