@@ -98,7 +98,7 @@ draws the choice (the rune "FigureChoice" of the package "Standard", which "Basi
 map in 2D in a row with the pictures). Test runs skip it and take `--figure NAME` - the name of a template ("Elfe") or a
 look (`human|elf|orc|mossling|sprout`, a driving character `car|kart-human|...|kart-sprout`; or --race); with `--ui` it
 stays open (`--ui "wait 60; key right"` shows the second one, `key space` confirms; W/Space confirm too, so `--hold w`
-closes it at once). The output names "Figure chosen: NAME (DESCRIPTION)", the server "... now plays as NAME"; the
+closes it at once; `click-at 640 505` chooses the third card of Sprunglauf at 1280 x 720). The output names "Figure chosen: NAME (DESCRIPTION)", the server "... now plays as NAME"; the
 server API `figure ID [NUMBER]` names or sets it (1 = the first one the character offers), the match node "Set the
 figure of a player" sets it too.
 Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the

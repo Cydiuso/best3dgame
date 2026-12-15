@@ -542,9 +542,11 @@ private:
     bool                   screenView() const {
         return screen_ == Screen::Playing && (worldSettings_.empty || ownCamera().view == CameraView::Screen);
     }
-    // The mouse is a pointer for the buttons of the screen rune while playing (ScreenStyle::pointer)
+    // The mouse is a pointer for the buttons of the screen rune while playing (ScreenStyle::pointer), and while the
+    // choice of a figure is open (its cards are buttons)
     bool                   pointerMode() const {
-        return screen_ == Screen::Playing && playStyles_.screen.pointer && screenGraph_.active() && !character_.isOpen();
+        return screen_ == Screen::Playing && (playStyles_.screen.pointer || choosing_) && screenGraph_.active() &&
+               !character_.isOpen();
     }
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt, double serverTime,
                             const Wind& wind, bool bedModel);

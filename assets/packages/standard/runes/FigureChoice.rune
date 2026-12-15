@@ -117,54 +117,77 @@ value 30 "b" 2
 data 26 "result" 30 "a"
 data 30 "result" 29 "y"
 flow 28 "true" 29
-node 31 screen.box 2470 60
+node 31 screen.button 2470 60
+value 31 "text" ""
 value 31 "height" 72
 value 31 "anchor" 8
 value 31 "color" "#14100C"
-value 31 "opacity" 0.92
 data 16 "result" 31 "width"
 data 23 "result" 31 "x"
 data 26 "result" 31 "y"
 flow 28 "false" 31
 flow 29 "out" 31
-node 32 math.add 2470 300
-value 32 "b" 8
-data 26 "result" 32 "a"
-node 33 screen.text 2740 60
-value 33 "text" "{}  {figure}"
-value 33 "anchor" 8
-value 33 "size" 1.15
-value 33 "color" "#F2EBDD"
-data 10 "index" 33 "number"
-data 10 "index" 33 "number2"
-data 23 "result" 33 "x"
-data 32 "result" 33 "y"
-flow 31 "out" 33
-node 34 math.add 2740 300
-value 34 "b" 34.4
-data 26 "result" 34 "a"
-node 35 screen.text 3010 60
-value 35 "text" "{figure_text}"
-value 35 "anchor" 8
-value 35 "size" 0.85
-value 35 "color" "#B5AA96"
-data 10 "index" 35 "number"
-data 23 "result" 35 "x"
-data 34 "result" 35 "y"
-flow 33 "out" 35
-node 36 flow.branch 3280 60
-data 11 "seen" 36 "condition"
-flow 35 "out" 36
-node 37 math.sub 3280 300
-value 37 "b" -4
-data 3 "height" 37 "a"
-node 38 math.sub 3550 300
-data 37 "result" 38 "a"
-data 26 "result" 38 "b"
-node 39 screen.draw_figure 3550 60
-value 39 "size" 4
-value 39 "anchor" 2
-data 10 "index" 39 "place"
-data 23 "result" 39 "x"
-data 38 "result" 39 "y"
-flow 36 "false" 39
+node 32 flow.branch 2470 -200
+data 31 "pressed" 32 "condition"
+flow 31 "out" 32
+node 33 screen.choose_figure 2740 -320
+data 10 "index" 33 "place"
+flow 32 "true" 33
+node 34 flow.branch 2740 -200
+data 31 "hovered" 34 "condition"
+flow 32 "false" 34
+node 35 screen.show_figure 3010 -320
+data 10 "index" 35 "place"
+flow 34 "true" 35
+node 36 math.add 2470 300
+value 36 "b" 8
+data 26 "result" 36 "a"
+node 37 screen.text 2740 60
+value 37 "text" "{}  {figure}"
+value 37 "anchor" 8
+value 37 "size" 1.15
+value 37 "color" "#F2EBDD"
+data 10 "index" 37 "number"
+data 10 "index" 37 "number2"
+data 23 "result" 37 "x"
+data 36 "result" 37 "y"
+node 38 screen.box 3010 -60
+value 38 "height" 72
+value 38 "anchor" 8
+value 38 "color" "#14100C"
+value 38 "opacity" 0.92
+data 16 "result" 38 "width"
+data 23 "result" 38 "x"
+data 26 "result" 38 "y"
+flow 33 "out" 38
+flow 34 "false" 38
+flow 35 "out" 38
+flow 38 "out" 37
+node 39 math.add 2740 300
+value 39 "b" 34.4
+data 26 "result" 39 "a"
+node 40 screen.text 3010 60
+value 40 "text" "{figure_text}"
+value 40 "anchor" 8
+value 40 "size" 0.85
+value 40 "color" "#B5AA96"
+data 10 "index" 40 "number"
+data 23 "result" 40 "x"
+data 39 "result" 40 "y"
+flow 37 "out" 40
+node 41 flow.branch 3280 60
+data 11 "seen" 41 "condition"
+flow 40 "out" 41
+node 42 math.sub 3280 300
+value 42 "b" -4
+data 3 "height" 42 "a"
+node 43 math.sub 3550 300
+data 42 "result" 43 "a"
+data 26 "result" 43 "b"
+node 44 screen.draw_figure 3550 60
+value 44 "size" 4
+value 44 "anchor" 2
+data 10 "index" 44 "place"
+data 23 "result" 44 "x"
+data 43 "result" 44 "y"
+flow 41 "false" 44
