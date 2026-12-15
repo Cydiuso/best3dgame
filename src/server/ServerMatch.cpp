@@ -1075,9 +1075,9 @@ void Server::finishStrike(Monster& m, double now) {
     } else if (m.strikeBlocker != 0) {
         // A structure in its way (wood and stone hold out more than players: one and a half times the damage per blow)
         Structure* s = structureById(m.strikeBlocker);
-        if (!s || s->maxHealth == 0 || hitStructure(*s, m.damage + m.damage / 2, m)) m.stuckFor = 0;
+        if (!s || s->maxHealth == 0 || hitStructure(*s, m.damage + m.damage / 2, m.id)) m.stuckFor = 0;
     } else if (Structure* s = m.strikeStructure != 0 ? structureById(m.strikeStructure) : nullptr) {
-        hitStructure(*s, m.structureDamage, m);
+        hitStructure(*s, m.structureDamage, m.id);
     }
 }
 

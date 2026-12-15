@@ -244,13 +244,13 @@ void Server::setStructureHealth(Structure& s, int health) {
     structuresDirty_ = true;
 }
 
-bool Server::hitStructure(Structure& s, int damage, const Monster& by) {
+bool Server::hitStructure(Structure& s, int damage, uint16_t enemy) {
     if (s.maxHealth <= 0 || s.health <= 0 || damage <= 0) return false;
     s.health = (uint16_t)std::max(0, (int)s.health - damage);
     structuresDirty_ = true; // only the health: send, save later (collision and paths stay until it is gone)
     // What follows from it (a message, defeat) is up to the rules – they run after the loop over the enemies (runLogic)
     const double name = logicTextOf(s.name);
-    fireLogic(LogicEvent::StructureHit, {name, (double)s.health, (double)by.id});
+    fireLogic(LogicEvent::StructureHit, {name, (double)s.health, (double)enemy});
     if (s.health == 0) fireLogic(LogicEvent::StructureDestroyed, {name, (double)s.position.x, (double)s.position.z});
     return s.health == 0;
 }

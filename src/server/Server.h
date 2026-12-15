@@ -449,7 +449,8 @@ private:
     int         lookTemplate(std::string_view lookKey) const; // the first structure template with this look, -1 = none
     void        removeStructure(uint16_t id);
     void        setStructureHealth(Structure& s, int health);
-    bool        hitStructure(Structure& s, int damage, const Monster& by); // events "is hit", "is destroyed"; true: destroyed
+    // Events "is hit", "is destroyed" (enemy: the id of the enemy that struck, 0 = a computer player); true: destroyed
+    bool        hitStructure(Structure& s, int damage, uint16_t enemy);
     void        sweepStructures();               // after the rules: what has no health left is gone
     void        placeMapStructures();            // those the map places (new match)
     void        structuresChanged();             // send, save, paths anew

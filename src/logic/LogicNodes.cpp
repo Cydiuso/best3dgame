@@ -237,7 +237,8 @@ std::vector<NodeDef> buildCatalog() {
               "Of a started wave nobody is alive any more and nobody else follows."),
         event("event.structure_hit", "Structure is hit", LogicEvent::StructureHit, {{"name", "Name", T::Text}},
               {{"name", "Name", T::Text}, {"health", "Health", T::Number}, {"enemy", "Enemy", T::Enemy}},
-              "An enemy hit a structure (name empty = any); health = what it has left."),
+              "An enemy or a computer player hit a structure (name empty = any); health = what it has left; enemy: "
+              "the enemy that struck (none: a computer player)."),
         event("event.structure_destroyed", "Structure is destroyed", LogicEvent::StructureDestroyed, {{"name", "Name", T::Text}},
               {{"name", "Name", T::Text}, {"place", "Place", T::Place}},
               "A structure has no health left (name empty = any). After this rule it disappears - unless the rule "

@@ -54,14 +54,18 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     const Vec3 to{goal.x - self.feet.x, 0, goal.z - self.feet.z};
     const float distance = length(to);
     float targetYaw = std::atan2(to.x, -to.z); // view direction (sin yaw, -cos yaw) points at the target
-    // Around walls and buildings: towards the next cell of the way, until the goal is near (then straight at it)
+    // Around walls and buildings: towards the next cell of the way, until the goal is near (then straight at it). A
+    // way that leads through a structure (no other one, or a much longer one) names it: that one is struck down
+    uint16_t blocking = 0;
+    float    toNext = 0;
     if (way && distance > 2.0f * kFightDistance && way->covers(self.feet.x, self.feet.z)) {
         Vec3 next = goal;
-        uint16_t blocking = 0;
         way->steer(self.feet, next, blocking);
-        if (const Vec3 step{next.x - self.feet.x, 0, next.z - self.feet.z}; length(step) > 0.01f)
-            targetYaw = std::atan2(step.x, -step.z);
+        const Vec3 step{next.x - self.feet.x, 0, next.z - self.feet.z};
+        toNext = length(step);
+        if (toNext > 0.01f) targetYaw = std::atan2(step.x, -step.z);
     }
+    action.nearTarget = target && distance < 3.0f * kAttackReach;
 
     // Stuck (e.g. at a trunk)? Then sideways past it for a while, the other way round next time
     // Account for the braking distance, otherwise it runs into its target when stopping
@@ -99,6 +103,9 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     const float aimError = std::abs(std::remainder(targetYaw - action.command.yaw, 2.0f * kPi));
     if (target && brain.swingCooldown <= 0 && distance <= kAttackReach * 0.95f && aimError < kAttackAim * 0.8f) {
         action.attackTarget = target->id;
+        brain.swingCooldown = swingSeconds;
+    } else if (blocking != 0 && brain.swingCooldown <= 0 && toNext <= kAttackReach * 1.5f && aimError < kAttackAim) {
+        action.attackStructure = blocking; // (the next cell lies behind it: the structure stands right in front)
         brain.swingCooldown = swingSeconds;
     }
     return action;
