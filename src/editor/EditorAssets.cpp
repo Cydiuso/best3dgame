@@ -454,6 +454,7 @@ bool Editor::moveFolder(const std::string& folder, const std::string& renamed) {
 }
 
 bool Editor::moveRune(const std::string& path, const std::string& renamed) {
+    if (path.starts_with(kPackageMark) || renamed.starts_with(kPackageMark)) return false; // (a package's stay in it)
     Rune* rune = project_.findRune(path);
     AssetEntry taken;
     if (!rune || renamed == path || findEntry(renamed, taken)) return false;

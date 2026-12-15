@@ -240,12 +240,13 @@ float Editor::drawTranslations(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S;
     overlay_->text(x, y, tr("Translations"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
+    // Every language of the game, English too: a project written in another language (the examples are German)
+    // is translated into English the same way (lang/en.txt)
     const std::vector<Language>& all = languages();
-    if (all.size() < 2) return y; // (only English: nothing to translate into)
-    translationLanguage_ = std::clamp(translationLanguage_, 1, (int)all.size() - 1);
+    translationLanguage_ = std::clamp(translationLanguage_, 0, (int)all.size() - 1);
     if (const int d = ui_->choice(tr("Language"), all[(size_t)translationLanguage_].name, x, y, w, rowH,
-                                  translationLanguage_ - 1, (int)all.size() - 1))
-        translationLanguage_ = std::clamp(translationLanguage_ + d, 1, (int)all.size() - 1);
+                                  translationLanguage_, (int)all.size()))
+        translationLanguage_ = std::clamp(translationLanguage_ + d, 0, (int)all.size() - 1);
     y += rowH + gap;
     const std::string& code = all[(size_t)translationLanguage_].code;
 
@@ -287,11 +288,11 @@ float Editor::drawTranslations(float x, float y, float w) {
         std::string value = own ? *own : std::string();
         ui_->textField({}, value, 200, x, y, w, rowH);
         if (value != (own ? *own : std::string())) {
-            setTranslation(code, english, value);
+            setTranslation(code, english, value); // (may move or erase what `own` pointed at)
             language = std::ranges::find(project_.languages, code, &Project::Language::code);
         }
         y += rowH;
-        if (!own || own->empty()) // a package's word for it, if it has one
+        if (value.empty()) // a package's word for it, if it has one
             if (const std::string* theirs = translated(english, false)) {
                 overlay_->text(x, y + 2 * S, fitText(trf("From a package: {}", *theirs), w, S * 0.85f), th().textDim, S * 0.85f);
                 y += 16 * S;

@@ -132,6 +132,7 @@ bool Editor::createRuneFolder(const std::string& folder, const std::string& name
 }
 
 void Editor::deleteRune(const std::string& path) {
+    if (path.starts_with(kPackageMark)) return; // (a rune of a package is not the project's: it stays, and what uses it)
     std::erase_if(project_.runes, [&](const Rune& r) { return r.path == path; });
     std::erase(project_.projectRunes, path);
     closeTabsOf(Workspace::Logic, path);

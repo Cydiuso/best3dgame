@@ -788,7 +788,7 @@ private:
     float drawPackages(float x, float y, float w);        // project page: the packages and their runes
     float drawTranslations(float x, float y, float w);    // project page: the texts its screen runes draw, translated
     void  setTranslation(const std::string& code, const std::string& english, const std::string& text); // "" = none
-    int   translationLanguage_ = 1;                       // the language shown there (index in languages(); 0 = English)
+    int   translationLanguage_ = 1;                       // the language shown there (index in languages(): 0 English, 1 the next)
     std::string newPackageName_, newPackageFolder_;       // ... "New package": its name, the folder of runes it takes
     std::vector<std::string> packageChoices_;             // the packages there are (Project::installedPackages) ...
     double      packageChoicesAt_ = -10;                  // ... and when they were listed last

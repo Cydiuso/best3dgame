@@ -159,8 +159,8 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
 1. **The engine picks a state for it** - a stride that reads, a jump, a landing, a hit, a slime that crawls, a
    livelier flame, a tile of water that flows: draw the cells and name them in lines `anim` (the sections below).
 2. **The engine picks no state for it** - an attack or a wind-up of a figure or an enemy, a climb, a thing of a map
-   that answers a touch or the wind: say so before drawing a frame, name the engine work (docs/TODO.md, "Animation
-   of the pictures of a map in 2D") and what the existing states can do meanwhile. Engine work follows CLAUDE.md: a
+   that answers a touch or the wind: say so before drawing a frame, name the engine work (docs/TODO.md, "Games
+   in 2D") and what the existing states can do meanwhile. Engine work follows CLAUDE.md: a
    building block every project can use (the picture or the project says which states it has, how many cells, their
    pace), the same for all players, never a case for one example.
 3. **It plays in a screen rune** - any sheet: references/longer-animations.md.
