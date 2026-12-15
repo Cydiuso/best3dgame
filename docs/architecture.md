@@ -569,7 +569,9 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                #RRGGBB", "row ...", "image FILE" for the pixels of a PNG strip; the
                built-in looks assets/pixel/looks.txt as "look:NAME" in the sprite atlas, ScreenSprites::build(pack,
                true)) drawn with FlatLayer::picture (flat.frag: texelFetch - sharp squares). Animation: the lines
-               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]" and "hand [CELL] X Y [turn DEGREES] [hold STATE]"
+               "anim NAME CELLS [ms T...] [m WAY] [below SPEED] [once]", "hand [CELL] X Y [turn DEGREES] [hold STATE]"
+               and "sink N" (its lowest N rows below the foot point: the built-in slime sits 2 pixels deep, so on an
+               uneven ground of pixels - it stands on the highest pixel within 0.35 m of its middle - it still touches it)
                of a picture (the turn: the held torch turned about the hand, FlatMotion::handTurn; hold: the state the
                held picture plays in that cell, e.g. "swing" of "torch.held" - its trail behind the flame; FlatView::torch)
                (PictureState, PictureCells in renderer/image/ImageFile.h; kept in ScreenSprites::Sprite::cells) say

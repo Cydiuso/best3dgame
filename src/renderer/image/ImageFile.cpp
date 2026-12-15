@@ -163,6 +163,10 @@ ImageFile decodePixelPicture(std::string_view text) {
                 hand.x = numbers[at], hand.y = numbers[at + 1];
                 cells.hands.push_back(hand);
             }
+        } else if (line.starts_with("sink ")) {
+            int sink = 0;
+            std::from_chars(line.data() + 5, line.data() + line.size(), sink);
+            cells.sink = std::clamp(sink, 0, 8);
         } else if (line.starts_with("image ")) {
             source = line.substr(6);
             while (!source.empty() && source.back() == ' ') source.pop_back();

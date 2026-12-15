@@ -36,6 +36,7 @@ struct PictureHand {
 struct PictureCells {
     std::vector<PictureState> states;
     std::vector<PictureHand>  hands;
+    int                       sink = 0; // pixels its bottom reaches below the foot point (line "sink")
     const PictureState* find(std::string_view name) const; // nullptr = it has no such state
     const PictureHand*  hand(int cell) const;              // nullptr = none said for this cell
 };
@@ -74,6 +75,8 @@ ImageFile decodeImageFile(std::span<const uint8_t> encoded, int channels);
 //                         from 0 at the top left of the cell; a carried torch is held there, turned clockwise by DEGREES
 //                         about the hand (90: pointing ahead; mirrored with the figure), showing its state STATE (the
 //                         torch.held of the engine has "swing": its smear of flame)
+//   sink N                its lowest N rows reach below the foot point, into the ground (a soft body that sits in the
+//                         grass and still touches an uneven ground where it stands a little higher; at most 8)
 // Other lines are left out (# comments). RGBA; empty if "pixels" is missing or the size is out of 1..1024 (with "image":
 // no pixels, only the size, the cells and the name of the image - the caller takes the pixels from it).
 ImageFile decodePixelPicture(std::string_view text);

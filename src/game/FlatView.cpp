@@ -438,7 +438,9 @@ void FlatView::picture(const std::string& name, const Vec3& feet, int frame, boo
     const float frameWidth = (float)(s->width / frames);
     const float w = frameWidth * camera_.pixels;
     const float h = std::max(1.0f, std::round((float)s->height * heightScale)) * camera_.pixels; // (whole pixels)
-    const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels, top = screenY(feet.y) - h;
+    // (its bottom on the foot point, or its line "sink" lower: into the ground)
+    const float left = screenX(feet.x) - std::floor(frameWidth * 0.5f) * camera_.pixels;
+    const float top = screenY(feet.y) - h + (float)s->cells.sink * camera_.pixels;
     const float du = (s->u1 - s->u0) / (float)frames;
     float u0 = s->u0 + du * (float)std::clamp(frame, 0, frames - 1), u1 = u0 + du;
     // (the shadow of its first cell: one that changes with every cell would flicker on the ground)
@@ -669,7 +671,7 @@ std::optional<Vec3> FlatView::figure(const Vec3& feet, uint8_t figure, float fac
         motion.handTurn = hand->turn;
         motion.handHold = hand->hold;
         return Vec3{feet.x + (float)(col - cellWidth / 2) / kPixelsPerMeter,
-                    feet.y + (float)(s->height - hand->y - 2) / kPixelsPerMeter, 0};
+                    feet.y + (float)(s->height - hand->y - 2 - s->cells.sink) / kPixelsPerMeter, 0};
     }
     return Vec3{feet.x + 0.4f * facing, feet.y + 0.55f, 0};
 }

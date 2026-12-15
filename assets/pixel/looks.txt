@@ -8,6 +8,7 @@
 #                         in 2D plays: game/FlatView.h)
 #   hand CELL X Y [turn DEGREES] [hold STATE]   where the hand of a figure is in that cell (pixel from the top left,
 #                         from 0): a torch there, turned clockwise, playing that state of the held picture
+#   sink N                its lowest N rows reach below the foot point, into the ground (the slime sits in the grass)
 # In this file "picture NAME" begins a picture, "picture NAME like OTHER" takes OTHER and changes its colors.
 
 picture block.grass
@@ -196,6 +197,7 @@ anim idle 1 2 ms 600 450
 anim move 3 4 1 m 0.25
 anim hurt 5 ms 300 once
 anim defeat 6 7 8 ms 100 150 550 once
+sink 2
 row ................................................................................................................................
 row ................................................................................................................................
 row ................................................................................................................................
@@ -208,15 +210,16 @@ row ..owllllllllmo.....owwwwllllo.......owlllllllmo...owwwwlllllo.........oooo..
 row .owllllllllllmo...owllllllllmo.....olllllllllmo..owlllllllllmo.....ooowwwwooo.........oooo......................................
 row .olllllllllllmo..owllllllllllmo...ollllllllllmo.owlllllllllllmo..oowwwwlllllloo....ooowwwwooo.........oooo......................
 row olllllllllllllmoolllllllllllllmo..ollllllllllmo.ollllllllllllmo.owllllllllllllmo.oowwwwlllllloo...oooowwwwoooo..................
-row olllllllllllllmoolllllllllllllmo..ollllllllllmo.olllllllllllllmoowllllllllllllmoowllllllllllllmo.owwwwllllllllo.......oooo......
-row olllllllllllllmoolllllllllllllmo.olllllllllllmo.olllllllllllllmoolllllllllllllmoowllllllllllllmoowllllllllllllmo.ooooowwwwooooo.
-row ommmmmmmmmmmmmmoommmmmmmmmmmmmmo.ommmmmmmmmmmmo.ommmmmmmmmmmmmmoommmmmmmmmmmmmmoommmmmmmmmmmmmmoowmmmmmmmmmmmmmoowwwwmmmmmmmmmmo
-row .oooooooooooooo..oooooooooooooo...oooooooooooo...oooooooooooooo..oooooooooooooo..oooooooooooooo..oooooooooooooo..oooooooooooooo.
+row .olllllllllllmo.olllllllllllllmo..ollllllllllmo.ollllllllllllmo.owllllllllllllmoowllllllllllllmo.owwwwllllllllo.......oooo......
+row .olllllllllllmo..olllllllllllmo...olllllllllmo..ollllllllllllmo.olllllllllllllmoowllllllllllllmoowllllllllllllmo.ooooowwwwooooo.
+row ..ommmmmmmmmmo...ommmmmmmmmmmmo....ommmmmmmmo...ommmmmmmmmmmmo...ommmmmmmmmmmmo..ommmmmmmmmmmmo..owmmmmmmmmmmmo.owwwwmmmmmmmmmmo
+row ...oooooooooo.....oooooooooooo......oooooooo.....oooooooooooo.....oooooooooooo....oooooooooooo....oooooooooooo...oooooooooooooo.
 
 picture enemy.eyes
 pixels 16 16 8
 color w #FFFFFF
 color o #1E1A24
+sink 2
 row ................................................................................................................................
 row ................................................................................................................................
 row ................................................................................................................................
