@@ -72,6 +72,10 @@ CONNECTION_HEIGHT = 130  # units the building block "Connection" needs
 #   ("setting", key)                 one row "Draw a setting" ("world:NAME" on a title: a setting of the project)
 #   ("saves", count)                 a title: a button for each of the first `count` saved worlds of the project (last
 #                                    played first), a click plays it on ("Saved worlds", "Continue a world")
+#   ("choose", "race"|"side", count, color)
+#                                    a button for each of the first `count` races (or sides) the project offers, a click
+#                                    chooses it ("Races to choose", "Choose a race"), and below a line in `color` which
+#                                    one the player has now
 #   ("gap", units)
 
 # The texts of the building block "Connection" (the package is English; its language file says them in German)
@@ -210,6 +214,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 return STEP
             if kind == "saves":
                 return row[1] * (height + gap)
+            if kind == "choose":
+                return row[2] * (height + gap) + LINE + 6
             return row[1]
         buttons = [r for r in rows if r[0] == "button"]
         total = sum(tall(r) for r in rows if not (in_row and r[0] == "button")) + (height if in_row else 0)
@@ -281,11 +287,49 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
                 data(drawn, "index", go, "place")
                 flow(entry, go, "exit:Clicked")
                 at_x += COL
+            elif kind == "choose":  # a button per race or side: "Entry" with {race} / {side} and its place
+                race = row[1] == "race"
+                offered = node("screen.races" if race else "screen.sides", at_x, block_y + ROW)
+                fewer = node("math.min", at_x, block_y + 2 * ROW, b=row[2])
+                data(offered, "count", fewer, "a")
+                drawn = node("flow.repeat", at_x, block_y)
+                data(fewer, "result", drawn, "count")
+                step = height + gap
+                by = node("math.mul", at_x + COL, block_y + ROW, b=step)
+                data(drawn, "index", by, "a")
+                y_of = node("math.add", at_x + COL, block_y + 2 * ROW, b=down(t, height) - step)
+                data(by, "result", y_of, "a")
+                entry = node("flow.run_rune", at_x + COL, block_y, param=package + "Entry",
+                             Text="{race}" if race else "{side}", X=ax, Width=width, Height=height, Anchor=p_anchor,
+                             Color=button)
+                data(drawn, "index", entry, "Number")
+                data(y_of, "result", entry, "Y")
+                flow(drawn, entry, "loop")
+                go = node("screen.choose_race" if race else "screen.choose_side", at_x + COL, block_y + DROP)
+                data(drawn, "index", go, "place")
+                flow(entry, go, "exit:Clicked")
+                at_x += COL
+                # below the buttons: which one the player has now
+                own = node("screen.text", at_x + COL, block_y, text="You play as {race}." if race else
+                           "You fight for {side}.", x=ax, y=down(t + row[2] * step, LINE), anchor=p_anchor, size=1,
+                           color=row[3])
+                data(offered, "own", own, "number")
+                then = node("flow.sequence", at_x, block_y + DROP)  # (the line only while there is one: own > 0)
+                flow(drawn, then, "done")
+                some = node("compare.greater", at_x + COL, block_y + DROP + ROW, b=0)
+                data(offered, "own", some, "a")
+                shows = node("flow.branch", at_x + COL, block_y + DROP)
+                data(some, "result", shows, "condition")
+                flow(then, shows, "then1")
+                flow(shows, own, "true")
+                at_x += COL
             else:  # the connection
                 drawn = node("flow.run_rune", at_x, block_y, param=package + "Connection", X=ax, Y=down(t, LINE),
                              Width=setting_width, Anchor=p_anchor, Color=row[1], Dim=row[2])
             last = flow(last, drawn, after) if last else drawn
             after = "done" if kind == "saves" else "out"
+            if kind == "choose":  # (the chain goes on after the buttons and the line below them)
+                last, after = then, "then2"
             first = first or drawn
             at_x += COL
             if not (in_row and kind == "button"):
@@ -1314,9 +1358,9 @@ def main():
         return [dict(x=0, y=0, width=width + 4, height=height + 4, anchor=5, color="#5A4426", opacity=1),
                 dict(x=0, y=0, width=width, height=height, anchor=5, color="#1C150E", opacity=1)]
     menu("verteidigung", "a dark wooden board in the middle, the title in gold", [
-        dict(title="Verteidigung", title_color=gold, title_size=2.4, boxes=board(344, 464), rows=[
+        dict(title="Verteidigung", title_color=gold, title_size=2.4, boxes=board(344, 508), rows=[
             ("text", "{world}", dim, 1), ("gap", 10),
-            ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER),
+            ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER), ("button", "Race", page(5)),
             ("button", "Options", page(1)), ("button", "Connection", page(3)), ("button", "Debug", page(4)),
             ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
         *options_pages(dict(title_color=gold), lambda i: board(480, 480 if i else 520), 0, 2),
@@ -1326,6 +1370,9 @@ def main():
             ("press", "Next phase", "debug", 1), ("press", "Defeat all enemies", "debug", 2),
             ("press", "Restart the match", "debug", 3), ("press", "Give resources (50 each)", "debug", 4),
             ("gap", 8), ("button", "Debug panel", DEBUG), ("button", "Back", page(0))]),
+        # page 5: the races of the project (its templates "Race"); the server checks the choice
+        dict(title="Race", title_color=gold, boxes=board(344, 340), rows=[
+            ("choose", "race", 4, dim), ("gap", 8), ("button", "Back", page(0))]),
     ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 344), board(480, 300),
                          board(480, 520), board(480, 480), board(480, 380), board(480, 400)][i], dim, 2, 2.4,
                          settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet")),
@@ -1472,6 +1519,8 @@ def main():
     german = {"Continue": "Weiterspielen", "Character": "Charakter", "Options": "Optionen", "Graphics": "Grafik",
               "Controls": "Steuerung", "Connection": "Verbindung", "Debug panel": "Debug-Leiste", "Leave": "Verlassen",
               "Quit the game": "Spiel beenden", "Quit": "Beenden", "Back": "Zurück",
+              "Race": "Rasse", "Side": "Seite", "You play as {race}.": "Du spielst als {race}.",
+              "You fight for {side}.": "Du kämpfst für {side}.",
               # (a title screen)
               "Play": "Spielen", "Play with friends": "Mit Freunden spielen", "Join a game": "Spiel beitreten",
               "New game": "Neues Spiel", "Saved games": "Gespeicherte Spiele",

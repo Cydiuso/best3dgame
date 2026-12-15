@@ -134,6 +134,12 @@ The figure a test run plays is `race=KEY` in its settings.txt (or `--race KEY`);
 API `players` its figure ("race":"orc"). Test: a project whose only race is an orc with `speed 1.5`, a client with
 `race=elf` - the server makes it that orc, and `--bot --realtime` reports a prediction correction of 0 m (client and
 server compute with the same speed).
+Choosing a race or a side in a world: the nodes "Races to choose" / "Choose a race" and "Sides to choose" / "Choose a
+side" of a screen rune (Verteidigung: page "Race" of its menu - `--connect ... --menu --page pause --ui "click Race;
+click Elf"`, the server logs "NAME plays as Elf now"); the API `race ID human|elf|orc|mossling` and `faction ID N`
+do the same. A test project with sides: a copy of Verteidigung with the line `sides factions` (it gets the three
+former factions) - a row ("choose", "side", ...) of its menu, the server logs "NAME fights for ... now" and moves the
+player to the camp.
 Model files: a gathering spot and an item can name a .glb of the project (`property Fels model golem.glb`, `property
 Steinaxt model golem.glb; property Steinaxt size 0.3`): the spot is drawn with it in its size (smaller while mined;
 what blocks stays what its look says), the item with it in the hand of every figure (+y along the handle, -z where

@@ -385,6 +385,8 @@ private:
     Overlay      unseenScreen_;       // what the screen rune draws while it is not seen (behind the bag): thrown away
     std::string leaveMessage() const;
     ScreenGraph::Frame screenFrame(std::vector<std::string>& actionKeys);
+    void fillRaceSideFrame(ScreenGraph::Frame& frame);
+    void applyRaceSideWishes(ScreenGraph& graph);
     void        runScreenCommands(ScreenGraph& graph);
     // The settings of the program for the menu of a project (ScreenSettings; node "Draw a setting"): one place says
     // per key what a setting shows and what a step does (GameUi.cpp)
@@ -464,7 +466,6 @@ private:
     void        runUiScript(int frame);
     void        logUiWidgets() const;
     std::string lightShaftsValue() const;
-    void chooseRace(Race race); // race for new characters
     void toggleScreenShake();
     void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
 
@@ -718,6 +719,7 @@ private:
     void fillScreenChat(); // screenChat_: the chat lines, newest first, as drawChat shows them (GameChat.cpp)
     std::vector<ScreenGraph::Frame::Figure> screenFigures_; // the figure choice (pictures: screenFigurePictures_)
     std::vector<ScreenGraph::Frame::Mark> screenMarks_;     // health bars of a match (fillMarksFrame)
+    std::vector<ScreenGraph::Frame::Choice> screenRaces_, screenSides_; // races and sides to choose (screenFrame)
     std::vector<ScreenGraph::Frame::Recipe> screenRecipes_; // the recipes in the character view (fillCraftFrame)
     std::string            screenBuildName_, screenBuildCost_, screenBuildProblem_; // the build mode (screenFrame)
     float                  pouchLeft_ = 0;                  // units: left edge of the resource pouch (0 = none)

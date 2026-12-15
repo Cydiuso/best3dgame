@@ -37,6 +37,8 @@ bool PlayerActions::swing() { return send({.kind = Kind::Swing}); }
 bool PlayerActions::lieDown(uint16_t structure) { return send({.kind = Kind::LieDown, .index = structure}); }
 bool PlayerActions::useObject(uint16_t object) { return send({.kind = Kind::UseObject, .index = object}); }
 bool PlayerActions::chooseFigure(uint8_t figure) { return send({.kind = Kind::ChooseFigure, .to = figure}); }
+bool PlayerActions::chooseRace(uint8_t race) { return send({.kind = Kind::ChooseRace, .to = race}); }
+bool PlayerActions::chooseSide(uint8_t faction) { return send({.kind = Kind::ChooseSide, .to = faction}); }
 bool PlayerActions::craftRecipe(uint8_t index) { return send({.kind = Kind::Craft, .to = index}); }
 bool PlayerActions::removeStructure(uint16_t id) { return send({.kind = Kind::RemoveStructure, .index = id}); }
 bool PlayerActions::gather(uint16_t node, bool mine) { return send({.kind = mine ? Kind::Mine : Kind::Gather, .index = node}); }

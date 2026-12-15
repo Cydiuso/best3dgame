@@ -92,6 +92,13 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const ScreenGraph::Frame::Figure& who = f.figures[(size_t)place - 1];
                 out += what == "figure" ? who.name : who.description;
             }
+        } else if (what == "race" || what == "race_text" || what == "side" || what == "side_text") {
+            const double place = numbers[std::min(used++, 1)];
+            const std::span<const ScreenGraph::Frame::Choice> list = what[0] == 'r' ? f.races : f.sides;
+            if (std::isfinite(place) && place >= 1 && place < (double)list.size() + 1) {
+                const ScreenGraph::Frame::Choice& c = list[(size_t)place - 1];
+                out += what.ends_with("_text") ? c.text : c.name;
+            }
         } else if (what == "recipe" || what == "recipe_needs" || what == "recipe_missing") {
             const double place = numbers[std::min(used++, 1)];
             if (std::isfinite(place) && place >= 1 && place < (double)f.recipes.size() + 1) {
@@ -151,7 +158,7 @@ void ScreenGraph::clear() {
     imageOfText_.clear();
     disc_ = {};
     sprites_ = nullptr;
-    chosenFigure_ = shownFigure_ = std::nullopt;
+    chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
     ownActions_ = ownBuild_ = false;
     presses_.clear();
     commands_.clear();
@@ -492,6 +499,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = who ? who->y : -1;
         break;
     }
+    case LogicFn::ScreenRaces:
+        out[0] = (double)f.races.size();
+        out[1] = f.ownRace;
+        break;
+    case LogicFn::ScreenSides:
+        out[0] = (double)f.sides.size();
+        out[1] = f.ownSide;
+        break;
+    case LogicFn::ScreenChooseRace:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.races.size() + 1) chosenRace_ = (int)in[0];
+        break;
+    case LogicFn::ScreenChooseSide:
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)f.sides.size() + 1) chosenSide_ = (int)in[0];
+        break;
     case LogicFn::ScreenRecipes:
         out[0] = (double)f.recipes.size();
         out[1] = f.craftRoom;

@@ -122,8 +122,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                in the snapshot. Also: which project the world plays (1 = the one the world names - every new world; 0 = none:
                the bare valley, Project::bareValley - older worlds, a server or a test run without a project;
                logic/Project.h projectOfWorld - the server treats both alike: it loads the project, runs its rules,
-               saves match.txt, takes every action and API command; Project::factions - the players choose a
-               faction, start and come back at its camp - and Project::opponents - the computer opponent of
+               saves match.txt, takes every action and API command; Project::factions - the players have a
+               faction (the server puts a new one on the smallest side; ChooseSide or the API "faction" move it), start
+               and come back at its camp - and Project::opponents - the computer opponent of
                rules/NpcAi - are properties any project may name; WorldSettings::factions carries the first to the
                clients for the camps and the messages), the size of the area of
                a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the

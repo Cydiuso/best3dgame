@@ -266,14 +266,10 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
         y += itemH + 2 * s;
     }
 
-    // At the bottom: which character you would currently be playing
+    // At the bottom: the name you play with (figure, race and side are the project's: chosen in a world)
     const float lh = Overlay::lineHeight(s);
-    const float footY = H - pad - 2 * lh - 4 * s;
-    if (footY > y + 16 * s) {
-        o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
-        o.text(x, footY + lh + 4 * s, fitText(raceName(race_), w, s),
-               UiColor::kTextDim, s);
-    }
+    const float footY = H - pad - lh;
+    if (footY > y + 16 * s) o.text(x, footY, fitText(nameInput_, w, s), UiColor::kText, s, true, FontStyle::Bold);
 
     // Page area on the right; room for a message stays at the bottom (e.g. "Disconnected.")
     const float areaX = sidebarW + 48 * s;
@@ -526,39 +522,12 @@ void Game::drawCharacterPage(const MenuArea& a) {
 
     ui_.textField(tr("Name"), nameInput_, kMaxNameBytes, x, cy, w, bh);
     cy += bh + 24 * s;
-
-    // The four figures as cards, two by two: name and what it looks like, the chosen one framed in gold (what a race
-    // can do and which factions there are, the project of a world says)
-    const float colGap = 16 * s, colW = (w - colGap) * 0.5f;
-    const float nameScale = 1.15f * s, lh = Overlay::lineHeight(s);
-    const float cardH = Overlay::lineHeight(nameScale) + lh + 26 * s;
-    auto drawCard = [&](float cx, float top, bool selected, std::string_view name, std::string_view text, uint32_t swatch) {
-        const bool clicked = ui_.card(cx, top, colW, cardH, selected);
-        float tx = cx + 14 * s;
-        if (swatch) { // color field of the faction
-            o.rect(cx + 1 * s, top + 1 * s, std::max(3.0f, 5 * s), cardH - 2 * s, rgbToRgba(swatch));
-            tx += 4 * s;
-        }
-        o.text(tx, top + 10 * s, name, selected ? UiColor::kAccent : UiColor::kText, nameScale, true, FontStyle::Bold);
-        o.text(tx, top + 10 * s + Overlay::lineHeight(nameScale) + 5 * s, fitText(std::string(text), colW - (tx - cx) - 10 * s, s),
-               UiColor::kTextDim, s);
-        return clicked;
-    };
-    sectionTitle(o, x, cy, tr("Figure"), s);
-    cy += lh + 8 * s;
-    const int rows = (kRaceCount + 1) / 2;
-    for (int i = 0; i < kRaceCount; ++i) {
-        const float top = cy + (float)(i / 2) * (cardH + 6 * s), left = x + (float)(i % 2) * (colW + colGap);
-        const Race race = raceFromIndex(i);
-        if (drawCard(left, top, race == race_, raceName(race), raceAdvantage(race), 0)) chooseRace(race);
-    }
-    cy += (float)rows * (cardH + 6 * s) + 10 * s;
-    // The hint below the cards - left out where it would run over the panel (large interface: the cards matter more)
-    const std::string_view hint = tr("The figure belongs to the save state of a world. What its race can do and "
-                                     "whether there are factions, the project of the world says: where it has some, "
-                                     "the server puts you on the smallest side.");
-    const float lines = std::ceil(Overlay::textWidth(hint, s) / w) + 1; // one in reserve: words wrap early
-    if (cy + lines * lh * 1.3f <= a.y + a.h - m) wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
+    // Figure, race and side are things of a project (its templates): its menu or its screen runes offer them in a
+    // world (nodes "Figure choice", "Races to choose", "Sides to choose") - the engine has no choice of its own here
+    const std::string_view hint = tr("Your name is the same in every world. Which figure, race and side you play "
+                                     "with, the project of a world says: where it offers a choice, its menu or its "
+                                     "screen shows it, and the save state of the world keeps it.");
+    wrappedText(o, x, cy, w, hint, UiColor::kTextDim, s);
 }
 
 void Game::drawOptionsPage(const MenuArea& a) {
@@ -1133,6 +1102,7 @@ void Game::drawProjectMenu() {
     // (a button with a name is one of the rules also in the menu: e.g. "new round" - only the project's own menu)
     if (&menu == &screenGraph_)
         for (const ScreenGraph::Press& press : menu.takePresses()) actions_.pressButton(press.button, press.number);
+    applyRaceSideWishes(menu);
     runScreenCommands(menu);
 }
 
@@ -1332,7 +1302,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     }
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
-    return {.health = ownHealth_,
+    ScreenGraph::Frame frame{.health = ownHealth_,
             .maxHealth = maxHealth(inventory_.view().equipment()),
             .stamina = (float)player_.state().stamina / (float)kMaxStamina,
             .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
@@ -1387,6 +1357,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .typing = chatOpen_,
             .messagesBottom = screenMessagesBottom_,
             .server = serverName_};
+    fillRaceSideFrame(frame);
+    return frame;
 }
 
 // A part of the built-in HUD drawn into another overlay (a screen rune places it: ScreenGraph, node "Draw a part of the
@@ -1813,6 +1785,41 @@ void Game::fillMarksFrame(ScreenGraph::Frame& frame, const Camera& camera) {
 }
 
 // What the screen rune asked of the choice: show a figure (the mouse over its card), choose one (a click)
+// The races and sides a screen rune may offer (nodes "Races to choose", "Sides to choose"): those of the project
+void Game::fillRaceSideFrame(ScreenGraph::Frame& frame) {
+    screenRaces_.clear();
+    frame.ownRace = 0;
+    if (racesOffered())
+        for (int i = 0; i < kRaceCount; ++i) {
+            const Race race = raceFromIndex(i);
+            if (offeredRace(race) != race) continue;
+            if (race == player_.race()) frame.ownRace = (int)screenRaces_.size() + 1;
+            screenRaces_.push_back({.name = raceName(race), .text = raceAdvantage(race), .index = i});
+        }
+    screenSides_.clear();
+    frame.ownSide = 0;
+    if (worldSettings_.factions)
+        for (int i = 0; i < factionCount(); ++i) {
+            const FactionDef& def = factionDef((Faction)i);
+            if ((Faction)i == ownFaction()) frame.ownSide = i + 1;
+            screenSides_.push_back({.name = def.name, .text = def.description, .index = i});
+        }
+    frame.races = screenRaces_;
+    frame.sides = screenSides_;
+}
+
+// A race or side the screen rune chose goes to the server (it checks and tells everyone in the player list); alone
+// (no server) the race changes at once and there are no sides
+void Game::applyRaceSideWishes(ScreenGraph& graph) {
+    if (const std::optional<int> race = graph.takeChosenRace(); race && *race <= (int)screenRaces_.size()) {
+        const int index = screenRaces_[(size_t)*race - 1].index;
+        if (mode_ == Mode::Online) actions_.chooseRace((uint8_t)index);
+        else player_.setRace(raceFromIndex(index));
+    }
+    if (const std::optional<int> side = graph.takeChosenSide(); side && *side <= (int)screenSides_.size())
+        if (mode_ == Mode::Online) actions_.chooseSide((uint8_t)screenSides_[(size_t)*side - 1].index);
+}
+
 void Game::applyChoiceWishes(ScreenGraph& graph) {
     const int count = (int)choiceFigures().size();
     if (const std::optional<int> shown = graph.takeShownFigure(); shown && choosing_ && *shown <= count && *shown - 1 != choice_) {
@@ -2072,6 +2079,7 @@ void Game::drawHud(const Camera& camera) {
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)
         applyChoiceWishes(screenGraph_);
+        applyRaceSideWishes(screenGraph_);
     }
     // bottom right: resource pouch, left of it (a match) the action bar
     float noticesBottom = H - 70 * s;

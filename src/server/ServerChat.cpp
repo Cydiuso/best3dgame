@@ -440,6 +440,18 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  return fail(std::format("The project has {} factions.", factionCount()));
              return ok(std::format("\"faction\":{}", jsonString(factionDef(s.clients_[(size_t)player].faction).name)));
          }},
+        {"race", "PLAYER_ID LOOK", "The race a player plays with: the race template of the project with this look "
+                                   "(human, elf, orc, mossling)",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             if (!number(args, player)) return fail("Specify PLAYER_ID and LOOK.");
+             if (player < 0 || (size_t)player >= s.clients_.size() || !s.clients_[(size_t)player].active)
+                 return fail("No such player.");
+             const std::optional<Race> race = raceFromKey(nextWord(args));
+             if (!race) return fail("LOOK is human, elf, orc or mossling.");
+             if (!s.setRace(s.clients_[(size_t)player], *race)) return fail("The project has no race of this look.");
+             return ok(std::format("\"race\":{}", jsonString(raceName(*race))));
+         }},
         {"figure", "PLAYER_ID [NUMBER]", "The figure a player plays with: one of those its character offers (1 = the "
                                           "first figure template it offers); without NUMBER: which one and how many",
          [](Server& s, std::string& args, double) {

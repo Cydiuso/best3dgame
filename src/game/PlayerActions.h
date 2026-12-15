@@ -43,6 +43,8 @@ public:
     bool removeStructure(uint16_t id);          // tear it down
     bool lieDown(uint16_t structure);           // lie down in this structure (getting up: just start walking)
     bool chooseFigure(uint8_t figure);          // side view: play with this figure
+    bool chooseRace(uint8_t race);              // play as this race of the project (Race)
+    bool chooseSide(uint8_t faction);           // fight for this side of the project (Faction)
     bool useObject(uint16_t object);            // "use" at a live object of the map (scene/LiveObjects.h)
     bool pressButton(uint8_t button, int16_t number); // a button of the screen rune (game/ScreenGraph.h)
     // Debug switches (they apply to all players)

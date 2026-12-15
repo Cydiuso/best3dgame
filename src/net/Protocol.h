@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 78; // 78: GroundMsg chunks carry cracked pixels too
+constexpr uint16_t kProtocolVersion = 79; // 79: actions ChooseRace and ChooseSide
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -141,6 +141,8 @@ struct ConnectMsg {
 //   Button: a click on a button of the screen rune - target = the number of its name (screenButtonNames), posX = the
 //           number of the button; the rules get the event "Player pressed a button"
 //   Swing: side view - a blow ahead (SideRules::attackDamage); the server hits the enemies within reach
+//   ChooseRace: to = the race (a look the project has a template "race" for); ChooseSide: to = the faction (a project
+//           with sides) - a screen rune asks for them (nodes "Choose a race", "Choose a side")
 struct PlayerAction {
     enum class Kind : uint8_t {
         Move = 0, Chop = 1, Attack = 2, DebugNpcs = 3, DebugTime = 4, DebugMoon = 5, DebugClockStop = 6,
@@ -148,9 +150,9 @@ struct PlayerAction {
         /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
-        Button = 24, Swing = 25
+        Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27
     };
-    static constexpr uint8_t kLastKind = 25;
+    static constexpr uint8_t kLastKind = 27;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;

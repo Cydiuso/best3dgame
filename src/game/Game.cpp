@@ -2116,11 +2116,14 @@ void Game::updateNetwork(double now) {
         } else if (auto* list = std::get_if<PlayerListMsg>(&message)) {
             std::vector<std::string> events;
             npcsPaused_ = list->npcsPaused;
-            for (const PlayerInfo& p : list->players) // (the rules may put the own player on another side)
-                if (p.id == net_.playerId() && p.faction != onlineFaction_ && worldSettings_.factions) {
+            for (const PlayerInfo& p : list->players) { // (the rules may put the own player on another side)
+                if (p.id != net_.playerId()) continue;
+                if (p.faction != onlineFaction_ && worldSettings_.factions) {
                     onlineFaction_ = p.faction;
                     events.push_back(trf("You fight for {}.", factionDef(p.faction).name));
                 }
+                if (p.race != player_.race()) player_.setRace(p.race); // (chosen anew: it moves with its values)
+            }
             remotes_.onPlayerList(*list, events);
             for (std::string& e : events) notify(std::move(e));
         } else if (auto* inventory = std::get_if<InventoryMsg>(&message)) {
@@ -3408,11 +3411,6 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::Volume: return {volume_ / 10, 11};
     }
     return {};
-}
-
-void Game::chooseRace(Race race) {
-    race_ = race;
-    saveSettings();
 }
 
 void Game::toggleScreenShake() {

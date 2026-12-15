@@ -275,6 +275,10 @@ enum class LogicFn : uint16_t {
     ScreenRecipe,             // place -> exists, item, can, here: a recipe
     ScreenCraft,              // place: make it (the server checks)
     ScreenItemIcon,           // item, x, y, size, anchor, faded: the icon of an item
+    ScreenRaces,              // -> count, own: the races the project offers (the own one's place)
+    ScreenChooseRace,         // place: play with that race (the server checks)
+    ScreenSides,              // -> count, own: the sides of the match (the own one's place)
+    ScreenChooseSide,         // place: fight for that side (the server checks)
     ScreenMark,               // place -> exists, x, y, share, kind: a health bar above an enemy or a structure
     ScreenChooseFigure,       // place: choose it (closes the choice)
     ScreenShowFigure,         // place: show it (the one the keys move from)

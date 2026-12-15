@@ -328,6 +328,14 @@ bool Server::setFaction(Client& c, int index) {
     return true;
 }
 
+bool Server::setRace(Client& c, Race race) {
+    if (!racesOffered() || offeredRace(race) != race) return false;
+    c.race = race;
+    playerListDirty_ = true; // (everyone sees the look, the player predicts with its values; the save state keeps it)
+    serverLog("{} plays as {} now", c.name, raceName(race));
+    return true;
+}
+
 bool Server::setFigure(Client& c, uint8_t pick) {
     const std::span<const uint8_t> offered = figureChoices(styles_.character(c.character));
     if (std::ranges::find(offered, pick) == offered.end()) return false;
@@ -588,6 +596,14 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
                 client.chosen = true; // (the same figure again counts too: it is confirmed)
                 fireLogic(LogicEvent::FigureChosen, {(double)(&client - clients_.data())});
             }
+            continue;
+        }
+        if (a.kind == PlayerAction::Kind::ChooseRace) {
+            if (client.race != raceFromIndex(a.to)) setRace(client, raceFromIndex(a.to));
+            continue;
+        }
+        if (a.kind == PlayerAction::Kind::ChooseSide) {
+            if (client.faction != (Faction)a.to) setFaction(client, a.to);
             continue;
         }
         if (a.kind == PlayerAction::Kind::Gather || a.kind == PlayerAction::Kind::Mine) {

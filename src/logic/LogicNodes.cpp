@@ -1202,6 +1202,24 @@ std::vector<NodeDef> buildCatalog() {
                {{"place", "Place", T::Number, 1}}, {},
                "The player plays with the figure at this place of the choice (e.g. a click on its card); closes the "
                "choice. The server checks that the character offers it."),
+        value("screen.races", "Races to choose", "Screen", LogicFn::ScreenRaces, {},
+              {{"count", "Count", T::Number}, {"own", "Own", T::Number}},
+              "The races of the project (templates \"Race\") the player can play with: how many there are (0 = the "
+              "project has none) and which one the own figure is (place from 1). {race} and {race_text} in a text name "
+              "one and what sets it apart (the number is the place)."),
+        action("screen.choose_race", "Choose a race", "Screen", LogicFn::ScreenChooseRace,
+               {{"place", "Place", T::Number, 1}}, {},
+               "The player plays with the race at this place of \"Races to choose\" from now on (e.g. a click on its "
+               "button in the menu). The server checks that the project offers it."),
+        value("screen.sides", "Sides to choose", "Screen", LogicFn::ScreenSides, {},
+              {{"count", "Count", T::Number}, {"own", "Own", T::Number}},
+              "The sides of the match (templates \"Faction\", when the project names \"sides factions\"): how many "
+              "there are (0 = none) and on which one the player fights (place from 1). {side} and {side_text} in a "
+              "text name one and its description (the number is the place)."),
+        action("screen.choose_side", "Choose a side", "Screen", LogicFn::ScreenChooseSide,
+               {{"place", "Place", T::Number, 1}}, {},
+               "The player fights for the side at this place of \"Sides to choose\" from now on: the server moves "
+               "them to its camp (as \"Put player on a side\" of the rules)."),
         action("screen.show_figure", "Show a figure", "Screen", LogicFn::ScreenShowFigure,
                {{"place", "Place", T::Number, 1}}, {},
                "Shows the figure at this place of the choice (e.g. the mouse over its card): the one jump chooses."),

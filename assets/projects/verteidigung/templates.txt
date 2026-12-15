@@ -18,7 +18,7 @@ property "body_color" #4A3626
 property "growth_color" #4E6A2A
 property "eye_color" #F2B83E
 property "Gold" 2
-# The races the players choose from (main menu, rules/Race.h): one per built-in figure, each with a small advantage
+# The races the players choose from (page "Race" of the menu, rules/Race.h): one per built-in figure, each with a small advantage
 template "Mensch" race
 property "look" human
 property "bonus_wood" 1

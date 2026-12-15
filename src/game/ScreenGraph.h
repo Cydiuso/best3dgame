@@ -227,6 +227,14 @@ public:
         bool  building = false;
         std::string_view buildName, buildCost, buildProblem;
         int  figureShown = 0, figureOwn = 0; // places from 1 (0 = none)
+        // The races and sides a player may choose (nodes "Races to choose", "Sides to choose"; {race}, {race_text},
+        // {side}, {side_text} of a text): name and a few words, in order; index: the race or faction it stands for
+        struct Choice {
+            std::string name, text;
+            int         index = 0;
+        };
+        std::span<const Choice> races, sides;
+        int ownRace = 0, ownSide = 0; // places from 1 (0 = none)
         // The settings of the program (node "Draw a setting"; only read while the graph runs)
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
@@ -335,6 +343,9 @@ public:
     // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
     std::optional<int> takeChosenFigure() { return std::exchange(chosenFigure_, std::nullopt); }
     std::optional<int> takeShownFigure() { return std::exchange(shownFigure_, std::nullopt); }
+    // A race or side the player chose with "Choose a race" / "Choose a side" (place from 1)
+    std::optional<int> takeChosenRace() { return std::exchange(chosenRace_, std::nullopt); }
+    std::optional<int> takeChosenSide() { return std::exchange(chosenSide_, std::nullopt); }
 
     void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
 
@@ -344,7 +355,7 @@ private:
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)
     const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
-    std::optional<int>         chosenFigure_, shownFigure_, craft_;
+    std::optional<int>         chosenFigure_, shownFigure_, craft_, chosenRace_, chosenSide_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
     std::vector<int>           buttonOfText_; // per text of the program: the number of the button of that name, -1
     // The texts as the player reads them: those the project says in the language of the player (ScreenStyle::

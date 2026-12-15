@@ -380,6 +380,7 @@ private:
     PlayerState campSpawn(Faction faction);
     Faction     smallestFaction() const; // the side of the project with the fewest players (a new one joins it)
     bool        setFaction(Client& c, int index); // to this faction of the project (0 = the first) and its camp
+    bool        setRace(Client& c, Race race);    // only a race the project has (its templates "race")
     // The player plays with this figure template (FigureCatalog place) - only one its character offers
     bool        setFigure(Client& c, uint8_t pick);
     int         figurePlace(const Client& c) const; // place of its figure among those offered, from 1 (0 = none)

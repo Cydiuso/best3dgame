@@ -124,13 +124,13 @@ Left:
      carry engine code of one game - 4 gives the pouch, 5 walls in the first structure with the first wall
      template, 6 brings enemies close, 7 halves the health, 8 summons enemies (Server::handleDebugMatch); a test
      could reach most of it by the server API or by a rune of the project.
-   - **The main menu still has the character page** with the figure (MenuPage::Character), and the model viewer
-     shows figures without equipment now (there are no items without a project) - see 4. Races and factions are the
-     project's (done 2026-12-11: templates "race" and "faction"); the menu chooses only one of the four built-in
-     figures, a project cannot show its races before a world is entered (its title screen has no node for the race,
-     the template tab of the editor no picture of the figure), and a player chooses no faction: the server puts a
-     new one on the smallest side, the rules may move it (node "Put player on a side") - a screen rune that lets
-     the player choose needs an action of the client for it.
+   - **The main menu's page "Character"** has only the name now (done 2026-12-15: the four cards of the built-in
+     figures are gone); races and factions are the project's (templates "race" and "faction", 2026-12-11) and a
+     screen rune lets the player choose them in a world (nodes "Races to choose", "Choose a race", "Sides to choose",
+     "Choose a side"; actions ChooseRace and ChooseSide, the server checks; API `race ID LOOK`; Verteidigung: page
+     "Race" of its menu, the row ("choose", ...) of tools/menu_rules.py). Left: a project cannot show its races
+     before a world is entered (its title screen has no list of them - the races are known only with the content
+     of a server), and the model viewer shows figures without equipment (there are no items without a project).
    - Tests in docs/testing that equipped the items of free play alone (--equip 28 for a torch, --chop) need a world
      of a project with such items now (--world W --match --project Verteidigung).
 2. **The built-in HUD as building blocks, further.** Done: everything the game draws into the picture is a part a
@@ -185,9 +185,9 @@ Left:
    icon"; {recipe}, {recipe_needs}, {recipe_missing}; "Draw text" has a width at which it is cut); a rune with the
    event draws them itself (older runes keep Game::drawCrafting). Still the engine's look: drawActionBar +
    drawBuildHud + drawCrafting for older runes, drawPlayerList, the notices. The character screen (ui/CharacterScreen) opens only where the project
-   has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
-   menu page "Character" of the engine's launcher still offers one of the four figures for every project; which
-   races and factions there are a project says (templates "race" and "faction").
+   has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); which
+   races and factions there are a project says (templates "race" and "faction"), and its screen rune lets the player
+   choose them (nodes "Races to choose", "Sides to choose").
 5. **A title screen of a project** for a game started alone (`--project X`, later an exported game) - built:
    the event "Draw the title screen" (ScreenGraph::drawTitle, drawn like the menu with its pages, colors, buttons and
    settings), the nodes "Start a world", "Join a server" and "Draw a text field", Game::loadTitle /
