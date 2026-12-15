@@ -746,7 +746,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
                the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
                settings of the project the title chose ("Draw a setting" with the key "world:NAME":
-               Game::setting, titleSettings_/titleOptions_). A project
+               Game::setting, titleSettings_/titleOptions_). Behind the title stands the project's map in 3D
+               (Game::titleMap_, loadMenuWorld: as --scene loads it; pickMenuSpot looks from its first start
+               point, from the side for a jump and run: titleSide_), a map in 2D has nothing behind it. A project
                without a world (Project::hasWorld) then never loads the valley (Game::bareTitle). The engine only
                keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the

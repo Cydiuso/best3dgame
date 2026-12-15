@@ -585,6 +585,16 @@ private:
     std::vector<ScreenGraph::Frame::Save> titleSaves_;
     bool                                  titleSavesRead_ = false;
     void readTitleSaves();
+    // The map of the project in 3D: what stands behind its title (at its first start point) instead of the valley.
+    // A map in 2D stands nowhere behind it (bareTitle): its screen rune draws the whole picture
+    std::optional<Scene> titleMap_;
+    // ... played from the side (its character jumps and runs): seen as its camera would, onto the play plane
+    struct TitleSide {
+        float laneZ = 0, distance = 26, height = 1, fov = 30;
+    };
+    std::optional<TitleSide> titleSide_;
+    // The picture behind the menus: the map of the title, otherwise the valley (the main menu of the engine)
+    void loadMenuWorld();
     bool bareTitle() const { return title_ && !titleWorld_; }
     void loadTitle(const std::string& project);
     void drawTitleScreen();

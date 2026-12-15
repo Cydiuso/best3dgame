@@ -168,7 +168,12 @@ Left:
    from the folder "images" of the project (titleSprites_) and puts them back into the renderer when a match is
    left (the match brought those of its content). The main menu of the engine stays its launcher. Missing:
    - A title screen for a world chosen in the engine's menu ("New world" of a project with one still plays at
-     once); a world behind the title other than the valley (the project's map).
+     once).
+   - Done (2026-12-15): behind the title stands the project's map in 3D, seen from its first start point (from the
+     side as its camera when its character jumps and runs: Game::titleMap_, titleSide_, loadMenuWorld); a map in 2D
+     has nothing behind it (its screen rune draws the picture). Missing: the map in 2D drawn behind its title
+     (FlatView without a figure, as the editor draws it), and a node with which a rune chooses where the camera of
+     its title stands.
    - Done (2026-12-11): "Draw a setting" with the key "world:NAME" shows a setting of the project on the title
      (Game::setting, titleSettings_/titleOptions_), "Start a world" plays what was chosen (the title of
      "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)).

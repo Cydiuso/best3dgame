@@ -309,7 +309,8 @@ bool Game::begin(const GameOptions& options) {
         // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
         if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
-        loadWorld(kLocalSeed, background, options.testWorld);
+        if (titleMap_ && !background.empty) loadMenuWorld();
+        else loadWorld(kLocalSeed, background, options.testWorld);
     } else if (embedded_) {
         engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
     } else {
@@ -449,7 +450,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // The menus show the valley behind them. After a world without a landscape (or a start straight into a world that
     // did not come about) the renderer holds none: load it now
     if (!embedded_ && worldSettings_.empty && screen_ != Screen::Playing && screen_ != Screen::Connecting && !bareTitle())
-        loadWorld(kLocalSeed, {}, options_.testWorld);
+        loadMenuWorld();
     if (screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld ||
         screen_ == Screen::Connecting)
         updateMenuSpot(); // before the menus: the fade lies below the UI
@@ -885,6 +886,23 @@ void Game::loadTitle(const std::string& name) {
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     titleProject_ = project.name;
     titleWorld_ = project.hasWorld();
+    titleMap_.reset();
+    if (title_ && !project.map.empty()) { // (read here: the map's text is small, the world is made with the background)
+        std::string error;
+        std::optional<Scene> map = loadSceneNamed(project.map, error, project.name);
+        if (map && map->flat) titleWorld_ = false;
+        else if (map) titleMap_ = std::move(map);
+    }
+    titleSide_.reset();
+    if (titleMap_) {
+        const PlayStyles styles = project.playStyles(titleMap_->character, titleMap_->camera);
+        if (const SideRules* side = styles.character(0).sideRules()) {
+            const CameraStyle& view = styles.camera(0);
+            titleSide_ = TitleSide{side->laneZ};
+            if (view.view == CameraView::Side)
+                titleSide_ = TitleSide{side->laneZ, view.distance, view.height, view.fov > 0 ? view.fov : 30.0f};
+        }
+    }
     titleSettings_ = project.settings;
     titleOptions_.clear();
     for (const ProjectSetting& setting : titleSettings_) titleOptions_.push_back(setting.standard);
@@ -941,6 +959,22 @@ void Game::readTitleSaves() {
     for (const WorldInfo& info : worlds)
         if (info.projectNamed && info.project == titleProject_) // (an older world without one is no save of it)
             titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
+}
+
+void Game::loadMenuWorld() {
+    if (!titleMap_) {
+        loadWorld(kLocalSeed, {}, options_.testWorld);
+        return;
+    }
+    // As --scene plays a map alone: its weather, no player area, its time of day (a still picture at its start)
+    WorldSettings alone;
+    if (titleMap_->terrainMode == Scene::TerrainMode::Seed) alone.weather = titleMap_->settings.weather;
+    alone.areaMeters = 0;
+    const float hours = titleMap_->hours;
+    loadScene(*titleMap_, alone);
+    loadSceneModels();
+    localClock_ = clockAtHours(hours, 0.5f);
+    applyClockOptions(localClock_);
 }
 
 void Game::useEngineModels() {
@@ -1767,7 +1801,7 @@ void Game::startOnline(const std::string& address) {
         host_.stop();
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
-        if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld); // (the menu's picture)
+        if (worldSettings_.empty && !embedded_ && !bareTitle()) loadMenuWorld(); // (the menu's picture)
         return;
     }
     screen_ = Screen::Connecting;
@@ -1892,7 +1926,7 @@ void Game::leaveSession(std::string message, bool isError) {
     useFactions(nullptr);
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
-    if (worldSettings_.empty && !embedded_ && !bareTitle()) loadWorld(kLocalSeed, {}, options_.testWorld);
+    if (worldSettings_.empty && !embedded_ && !bareTitle()) loadMenuWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     // ... with its images: the match put those of its content into the renderer
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());

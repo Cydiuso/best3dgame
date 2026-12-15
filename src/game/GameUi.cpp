@@ -140,6 +140,25 @@ void Game::pickMenuSpot() {
     constexpr float kGoodSight = 250.0f;   // m, from here on the view is good enough
     const Terrain& terrain = world_->terrain();
     Camera best;
+    if (scene_ && !world_->places().spawns.empty()) { // a map (behind a title): from its first start point, a little
+        const MapPlaces::Spawn& at = world_->places().spawns.front(); // behind and above it, looking along it
+        if (titleSide_) { // played from the side: as its camera, in front of the play plane (looking along -z)
+            best.position = {at.x + 3.0f, std::max(terrain.heightAt(at.x, at.z), at.y) + 2.5f + titleSide_->height,
+                             titleSide_->laneZ + titleSide_->distance};
+            best.yaw = 0;
+            best.pitch = radians(-2.0f);
+            best.fovYDegrees = titleSide_->fov;
+            menuSpot_ = best;
+            return;
+        }
+        const Vec3 ahead = forwardFromYawPitch(at.yaw, 0);
+        const float x = at.x - ahead.x * 6.0f, z = at.z - ahead.z * 6.0f;
+        best.position = {x, std::max(terrain.heightAt(x, z), at.y) + kPlayerEyeHeight + 2.5f, z};
+        best.yaw = at.yaw;
+        best.pitch = -0.18f;
+        menuSpot_ = best;
+        return;
+    }
     float bestSight = -1;
     for (int attempt = 0; attempt < 40 && bestSight < kGoodSight; ++attempt) {
         const Vec3 feet{menuRandom_.range(-kRange, kRange), 0, menuRandom_.range(-kRange, kRange)};
@@ -189,12 +208,13 @@ void Game::updateMenuSpot() {
         menuSpotWorld_ = world_.get();
         pickMenuSpot();
         menuSpotSince_ = time_ - kFade;
-    } else if (time_ - menuSpotSince_ >= kMenuSpotSeconds) {
+    } else if (time_ - menuSpotSince_ >= kMenuSpotSeconds && !scene_) { // (a map: always its start)
         pickMenuSpot();
         menuSpotSince_ = time_;
     }
     const float t = time_ - menuSpotSince_;
-    const float dark = std::clamp(std::max(1.0f - t / kFade, 1.0f - (kMenuSpotSeconds - t) / kFade), 0.0f, 1.0f);
+    const float out = scene_ ? 0.0f : 1.0f - (kMenuSpotSeconds - t) / kFade; // (a map stays: no fade to the next)
+    const float dark = std::clamp(std::max(1.0f - t / kFade, out), 0.0f, 1.0f);
     if (dark > 0) {
         const float W = (float)viewWidth(), H = (float)viewHeight();
         overlay_.rect(0, 0, W, H, (uint32_t)std::lround(dark * 255.0f)); // black with opacity dark
