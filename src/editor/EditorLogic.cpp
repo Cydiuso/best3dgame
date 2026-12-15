@@ -19,6 +19,7 @@
 #include <format>
 #include <sstream>
 
+#include "audio/SoundBank.h"
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
@@ -994,6 +995,19 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
             const std::string before = value.text;
             pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w,
                      std::format("node {} {}", node.id, pin.key));
+            if (value.text != before) projectChanged();
+        } else if (pin.type == PinType::Text && std::string_view(pin.key) == "sound" &&
+                   std::string_view(def->key).starts_with("sound.")) {
+            // A sound of the project (WAV of its folder "sounds") first, then those of the game: chosen from the list
+            std::vector<std::string> names;
+            for (const std::string& file : projectSoundNames(project_)) // (the node names it without ".wav")
+                names.push_back(file.substr(0, file.rfind('.')));
+            for (int i = 0; i < (int)Sound::Count; ++i)
+                if (std::string name = soundDef((Sound)i).file; std::ranges::find(names, name) == names.end())
+                    names.push_back(std::move(name));
+            if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
+            const std::string before = value.text;
+            pickName(tr(pin.name), value.text, names, nullptr, x, y, w, std::format("node {} {}", node.id, pin.key));
             if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "setting" &&
                    std::string_view(def->key).starts_with("screen.")) {

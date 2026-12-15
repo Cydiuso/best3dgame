@@ -32,7 +32,8 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **A world without a landscape** still has a figure per player on the server, the match message (1/s) and the
   inventory (1/s per player) - small (about 0.24 KB/s per player); worth removing only together with a project's own
   statement that it has no figure (the character rune runs in the movement step, health/bag/sides may be used).
-- **Sounds of a project**: the editor lists none (no tab, preview or choice in the pin "Sound"), a built-in example
+- **Sounds of a project**: the pin "Sound" of "Play sound" is a list (the project's WAV files, then the game's); the
+  editor has no tab of sounds and cannot play one to hear it (it has no audio output), a built-in example
   cannot bring one, a screen rune plays none (the title has none), no OGG/MP3 (a new library: ask first); a sound
   "Play sound" names first in a game without a world is missed once.
 
