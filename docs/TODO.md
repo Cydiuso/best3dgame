@@ -118,9 +118,10 @@ Left:
    - **WorldSettings::mode** stays (0 = no project) - it could become "the world names no project".
    - **The computer opponent** is a computer player now (done 2026-12-15: the NPC of its own is gone - its fixed
      name "... warrior" and its race by faction too; "opponents N" keeps N computer players of the rules, and a
-     computer player on foot goes for the players it may hurt, Server::fightAsBot). Left: it fights only by the
-     simple steering of rules/NpcAi (no flow field, no actions of its character), and it takes the first character
-     of the project. Factions are (done 2026-12-11: templates "faction" with name,
+     computer player on foot goes for the players it may hurt, Server::fightAsBot; done 2026-12-15: around
+     structures in the grid it walks the way of a flow field to its goal, rules/Pathing.h, built anew each second or
+     when the goal moved 4 m). Left: it uses no actions of its character in a fight, does not attack a wall that
+     closes the way, and it takes the first character of the project. Factions are (done 2026-12-11: templates "faction" with name,
      color and camp by direction and distance, rules/Faction.h); a spawn point of the map named like a faction is its
      camp (done 2026-12-15: Project::factionCatalogOf with the map, Scene::spawnNamed - the editor has no choice
      "camp of" for it, the name is the link), and no built-in project uses factions or an opponent any more. (Done 2026-12-15: decoration

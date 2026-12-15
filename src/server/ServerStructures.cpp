@@ -321,6 +321,7 @@ void Server::structuresChanged() {
     matchSave_ = true;
     ++structuresRevision_;
     flows_.clear(); // (the paths to them: anew when an enemy next asks)
+    for (Client& c : clients_) c.wayAt = -1; // (and the ways of the computer players)
     mergeBoxes();   // their collision
 }
 

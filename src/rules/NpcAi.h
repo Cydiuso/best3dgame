@@ -5,6 +5,7 @@
 #include <string>
 
 #include "rules/Faction.h"
+#include "rules/Pathing.h"
 #include "rules/PlayerMovement.h"
 #include "math/Math.h"
 
@@ -14,7 +15,8 @@
 // and collision) and attacks with the same combat rules (Combat.h). This file only decides which keys it "presses" in a
 // simulation step and whom it wants to attack.
 //
-// The behavior is deliberately simple: run towards the nearest enemy (far away: sprint), strike within reach. Without
+// The behavior is deliberately simple: run towards the nearest enemy (far away: sprint; around structures in the grid
+// by the way of a flow field the server gives it), strike within reach. Without
 // an enemy it goes back home (the camp of its side, or the start). If it gets stuck at a tree trunk, it evades sideways
 // for a while.
 
@@ -47,6 +49,9 @@ NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target,
 
 // One tick (kTickDt). home = camp of its faction. enemies: only attackable enemies (alive, not protected). swingSeconds
 // = duration of a blow with its equipment (swingSeconds() in Combat.h).
-// paused: debug switch "stop NPCs" – it stands still and does not attack.
+// paused: debug switch "stop NPCs" – it stands still and does not attack. way: a flow field to the goal it chooses
+// (nearestNpcTarget, else home) around the structures in the grid - nullptr: straight towards it
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
-                   float swingSeconds, bool paused);
+                   float swingSeconds, bool paused, const FlowField* way = nullptr);
+// The enemy thinkNpc goes for: the nearest one, measured horizontally (nullptr = none)
+const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTarget> enemies);

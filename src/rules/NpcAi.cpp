@@ -20,8 +20,21 @@ constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts fo
 // (a project with a single faction: the opponent is of a second one without a template - neutral, at the north)
 Faction npcFactionAgainst(Faction player) { return factionFromIndex(((int)player + 1) % std::max(2, factionCount())); }
 
+const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTarget> enemies) {
+    const NpcTarget* target = nullptr;
+    float distance = 1e9f;
+    for (const NpcTarget& e : enemies) {
+        const float d = length(Vec3{e.feet.x - self.feet.x, 0, e.feet.z - self.feet.z});
+        if (d < distance) {
+            distance = d;
+            target = &e;
+        }
+    }
+    return target;
+}
+
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
-                   float swingSeconds, bool paused) {
+                   float swingSeconds, bool paused, const FlowField* way) {
     NpcAction action;
     action.command.sequence = ++brain.sequence;
     action.command.yaw = self.yaw;
@@ -36,19 +49,19 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     }
 
     // Target: the nearest enemy (measured horizontally), otherwise the own camp
-    const NpcTarget* target = nullptr;
-    float distance = 1e9f;
-    for (const NpcTarget& e : enemies) {
-        const float d = length(Vec3{e.feet.x - self.feet.x, 0, e.feet.z - self.feet.z});
-        if (d < distance) {
-            distance = d;
-            target = &e;
-        }
-    }
+    const NpcTarget* target = nearestNpcTarget(self, enemies);
     const Vec3 goal = target ? target->feet : home;
     const Vec3 to{goal.x - self.feet.x, 0, goal.z - self.feet.z};
-    if (!target) distance = length(to);
-    const float targetYaw = std::atan2(to.x, -to.z); // view direction (sin yaw, -cos yaw) points at the target
+    const float distance = length(to);
+    float targetYaw = std::atan2(to.x, -to.z); // view direction (sin yaw, -cos yaw) points at the target
+    // Around walls and buildings: towards the next cell of the way, until the goal is near (then straight at it)
+    if (way && distance > 2.0f * kFightDistance && way->covers(self.feet.x, self.feet.z)) {
+        Vec3 next = goal;
+        uint16_t blocking = 0;
+        way->steer(self.feet, next, blocking);
+        if (const Vec3 step{next.x - self.feet.x, 0, next.z - self.feet.z}; length(step) > 0.01f)
+            targetYaw = std::atan2(step.x, -step.z);
+    }
 
     // Stuck (e.g. at a trunk)? Then sideways past it for a while, the other way round next time
     // Account for the braking distance, otherwise it runs into its target when stopping

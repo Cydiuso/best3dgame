@@ -26,6 +26,8 @@ constexpr float  kMaxCredit = 12.0f;    // at most this many commands in stock (
 constexpr int    kScreenSnapshotInterval = 15;
 constexpr int    kPlayerListInterval = kTickRate; // every second
 constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
+constexpr double kBotWaySeconds = 1.0;   // s: a computer player on foot plans its way around structures anew
+constexpr float  kBotWayMeters = 4.0f;   // m: ... or when its goal has moved this far
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
@@ -928,8 +930,22 @@ NpcAction Server::fightAsBot(Client& c, double now) {
     }
     if (enemies.empty() && !project_.hasFactions()) return {};
     const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
+    // Where structures stand in the grid (walls, buildings), the way around them: a flow field to its goal, built anew
+    // when the goal has moved a few meters or a second has passed (one Dijkstra over the grid near the structures)
+    const FlowField* way = nullptr;
+    if (!structures_.empty()) {
+        const NpcTarget* target = nearestNpcTarget(c.state, enemies);
+        const Vec3 goal = target ? target->feet : home;
+        const Vec3 moved{goal.x - c.wayGoal.x, 0, goal.z - c.wayGoal.z};
+        if (c.wayAt < 0 || now - c.wayAt > kBotWaySeconds || length(moved) > kBotWayMeters) {
+            c.way.build(world_, structureViews(), structureDefs_, goal, 1.0f);
+            c.wayGoal = goal;
+            c.wayAt = now;
+        }
+        way = &c.way;
+    }
     NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment()),
-                                npcsPaused_ || !c.life.alive());
+                                npcsPaused_ || !c.life.alive(), way);
     if (!c.life.alive()) action.command.buttons = 0, action.attackTarget = -1;
     return action;
 }

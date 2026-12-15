@@ -559,7 +559,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
                none = neutral values; offeredRace: the server gives a player whose figure the project does not
                offer its first race),
-               NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt;
+               NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt, around structures by a flow field of Pathing;
                "opponents N" of a project keeps N computer players while humans are there),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself

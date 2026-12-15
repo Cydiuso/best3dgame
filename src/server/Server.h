@@ -78,6 +78,9 @@ private:
         bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
         NpcBrain    brain;              // bot on foot that goes for the players it may hurt (rules/NpcAi.h)
+        FlowField   way;                // ... its way there around the structures in the grid (Server::fightAsBot)
+        Vec3        wayGoal;
+        double      wayAt = -1;         // when the way was built (-1 = not yet / the structures changed)
         double      botActionAt = 0;    // bot: from then on it presses an action of its character again
         bool connected() const { return active && !bot; } // a human: packets go there, a save state exists
         NetAddress  address;
