@@ -58,7 +58,12 @@ Own pictures: copy the project into a test folder, put .pix files into its folde
 without them four cells - standing, two steps, in the air), in the scene
 `picture ID FILE` for any object (block, crate, pickup, a shape without collision as a decoration) and up to three
 lines `backdrop FILE` (far to near); the editor's steps `picture ID FILE|-` and `backdrop FILE|-` (one more layer; `-`
-removes all) do the same. The server log says "Content for the clients: ... N
+removes all) do the same. Haze and light of the map: a scene line `air HAZE TOP BOTTOM TINT VOID SKY SUN` (e.g.
+`air 1.8 6 -10 E0A070 3A1C14 0.7 1.3`; missing = the built-in values), in the editor's inspector of the scene "Haze",
+"Haze from (m)", "Darkest at (m)", "Haze tint", "Below the level", "Sky light", "Sunlight" and a button back to the
+built-in. Enemies that strike: the template value `strikes_2d 1` (`property Schleimling strikes_2d 1` in the editor);
+the API query `monsters` then names `striking` (the wind-up runs) and `blows` (strikes so far) - put a player 2 m in
+front of a slime, it winds up and hits 0.95 s later unless the player steps back; a block between them stops it. The server log says "Content for the clients: ... N
 images" (they travel with the content), the screenshot shows them instead of the built-in looks; in the editor the
 inspector of an object of a map in 2D has "Picture in 2D", "Faces left", "Light" and "Light color" (no Z, no
 "On the ground", no size). Light and shadows: `time 8` over the API at x -60 (the hill casts a shadow on the meadow

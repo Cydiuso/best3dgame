@@ -503,6 +503,7 @@ private:
     bool        sideStrikeStart(Monster& m) const;           // a player ahead within reach: wind up now
     void        sideStrikeLand(Monster& m, double now);      // end of the wind-up: hit who is still ahead
     void        sideHitPlayer(Client& c, size_t id, const Monster& m, double now); // damage and knockback
+    bool        sideBlowBlocked(const Monster& m, const Client& c, float tall) const; // a wall between them
     // Top edge of the blocks at x in the play plane z (default: that of the match) – for start, enemies, goal
     float       sideStandHeight(float x, float maxY, const SideRules* side = nullptr) const;
     void        handleHitMonster(Client& client, int id, double now);

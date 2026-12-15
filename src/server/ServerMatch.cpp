@@ -546,8 +546,9 @@ bool Server::sideStrikeStart(Monster& m) const {
         const SideRules* side = sideOf(c);
         if (!c.active || !c.life.alive() || !side) continue;
         const float dx = c.state.feet.x - mf.x;
-        if (std::abs(dx) > def.reach || c.state.feet.y > mf.y + def.height ||
-            c.state.feet.y + sideBodyHeight(c.state, *side) < mf.y)
+        const float tall = sideBodyHeight(c.state, *side);
+        if (std::abs(dx) > def.reach || c.state.feet.y > mf.y + def.height || c.state.feet.y + tall < mf.y ||
+            sideBlowBlocked(m, c, tall))
             continue;
         m.patrolDir = dx >= 0 ? 1.0f : -1.0f;
         m.strikeYaw = m.patrolDir * kPi * 0.5f;
@@ -569,12 +570,32 @@ void Server::sideStrikeLand(Monster& m, double now) {
         const SideRules* side = sideOf(c);
         if (!c.active || !c.life.alive() || !side) continue;
         const float ahead = (c.state.feet.x - mf.x) * m.patrolDir; // m in the direction of the blow
+        const float tall = sideBodyHeight(c.state, *side);
         if (ahead < -kPlayerRadius || ahead > def.reach + 0.3f || c.state.feet.y > mf.y + def.height ||
-            c.state.feet.y + sideBodyHeight(c.state, *side) < mf.y)
+            c.state.feet.y + tall < mf.y || sideBlowBlocked(m, c, tall))
             continue;
         m.missed = false;
         if (c.life.vulnerable(now)) sideHitPlayer(c, id, m, now);
     }
+}
+
+// Does something solid stand between the enemy and the player - a block, a fixed crate, a wall of the ground of pixels -
+// in the middle of the height both bodies share? Then its blow neither starts nor lands (not through walls). Walked in
+// steps of a picture pixel (0.125 m) along the few metres of its reach
+bool Server::sideBlowBlocked(const Monster& m, const Client& c, float tall) const {
+    const MonsterDef& def = defOf(m);
+    const Vec3& mf = m.state.feet;
+    const float low = std::max(mf.y, c.state.feet.y), high = std::min(mf.y + def.height, c.state.feet.y + tall);
+    const float y = (low + high) * 0.5f, laneZ = sideRules() ? sideRules()->laneZ : 0.0f;
+    const float from = std::min(mf.x, c.state.feet.x), to = std::max(mf.x, c.state.feet.x);
+    for (float x = from; x <= to; x += 0.125f) {
+        if (!ground_.empty() && ground_.solidAt(x, y)) return true;
+        for (const BoxCollider& box : boxes_)
+            if (!box.door && x >= box.minX && x <= box.maxX && laneZ >= box.minZ && laneZ <= box.maxZ && y >= box.bottom &&
+                y <= box.top)
+                return true;
+    }
+    return false;
 }
 
 // An enemy hurts a player in the side view (a touch or its blow): thrown back away from it, then briefly protected
