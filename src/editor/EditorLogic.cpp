@@ -993,6 +993,16 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
             pickName(tr(pin.name), value.text, names, filter ? tr("(any / this object)").c_str() : tr("(this object)").c_str(), x, y, w,
                      std::format("node {} {}", node.id, pin.key));
             if (value.text != before) projectChanged();
+        } else if (pin.type == PinType::Text && std::string_view(pin.key) == "setting" &&
+                   std::string_view(def->key).starts_with("screen.")) {
+            // Key of a setting of the program ("Draw a setting" ...): chosen from the list, or one of the project
+            // for a new world ("world:NAME", on its title screen)
+            std::vector<std::string> names(std::begin(ScreenSettings::kKeys), std::end(ScreenSettings::kKeys));
+            for (const ProjectSetting& setting : project_.settings) names.push_back("world:" + setting.name);
+            if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
+            const std::string before = value.text;
+            pickName(tr(pin.name), value.text, names, nullptr, x, y, w, std::format("node {} {}", node.id, pin.key));
+            if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
             // Name of a volume of the map: chosen from the list instead of typed
             if (volumePicker(node.id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();

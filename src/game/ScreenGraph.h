@@ -40,6 +40,12 @@ protected:
 // chooses the ones its game needs: a game on the screen has no shadows to set.
 class ScreenSettings {
 public:
+    // The keys of the settings of the program (Game::setting knows each; the editor offers them in a list), besides
+    // "world:NAME" for a setting of the project on its title screen
+    static constexpr const char* kKeys[] = {
+        "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake",
+        "minimap_turns", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
+        "light_shafts", "bloom", "occlusion", "color_grading", "ai_chat"};
     struct Shown {
         std::string label, value; // translated: the name of the setting and what is chosen
         bool        isSwitch = false, on = false; // a switch (checkbox) instead of levels
