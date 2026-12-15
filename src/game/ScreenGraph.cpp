@@ -369,6 +369,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenMatch:
         out[0] = f.secondsLeft;
         out[1] = f.enemies;
+        out[2] = f.won ? 1 : 0;
+        out[3] = f.lost ? 1 : 0;
         break;
     case LogicFn::ScreenItemCount: out[0] = f.inventory && findItem((ItemId)in[0]) ? countItem(*f.inventory, (ItemId)in[0]) : 0; break;
     case LogicFn::ScreenSession:

@@ -895,8 +895,10 @@ std::vector<NodeDef> buildCatalog() {
               "A value of the own player (\"Set value of the player\") or a variable of the rules that is shown \"for a "
               "screen rune\", by its name."),
         value("screen.match", "State of the match", "Screen", LogicFn::ScreenMatch, {},
-              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}},
-              "Time left of the phase (-1 = no limit), enemies left."),
+              {{"seconds", "Seconds left", T::Number}, {"enemies", "Enemies", T::Number}, {"won", "Won", T::Bool},
+               {"lost", "Lost", T::Bool}},
+              "Time left of the phase (-1 = no limit), enemies left, and whether the match is won or lost (its rules "
+              "changed to a phase of that kind)."),
         value("screen.motion", "Own movement", "Screen", LogicFn::OwnMotion, {},
               {{"speed", "Speed", T::Number}, {"forward", "Forward", T::Number}, {"on_ground", "On the ground", T::Bool}},
               "How fast the own figure moves in m/s (forward: negative when it rolls backwards) - e.g. a speedometer."),

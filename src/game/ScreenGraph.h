@@ -120,6 +120,7 @@ public:
         float  stamina = 1;        // 0..1
         float  secondsLeft = -1;   // of the phase
         int    enemies = 0;
+        bool   won = false, lost = false; // the match has ended so (node "State of the match")
         const Inventory* inventory = nullptr;
         float  width = 1280, height = 720; // screen in pixels
         float  scale = 1;                  // pixels per unit of the interface

@@ -829,6 +829,29 @@ def standard_parts():
           "high\nrune 2 screen\n")
 
 
+def jump_marks(source, out, x, y, accent):
+    """What a jump and run shows at the top: a badge while the figure has the double jump (power 1) and a large
+    "Ziel erreicht!" once the match is won - once drawn by the engine in every side view. Hangs at the flow pin OUT of
+    SOURCE; returns the node whose "then3" goes on."""
+    both = flow(source, node("flow.sequence", x, y), out)
+    has = node("screen.power", x, y + 240, power=1)
+    double = flow(both, node("flow.branch", x + COL, y), "then1")
+    data(has, "result", double, "condition")
+    edge = flow(double, node("screen.box", x + 2 * COL, y, x=0, y=10, width=150, height=26, anchor=8, color="#6FD8E8",
+                             opacity=1), "true")
+    inner = flow(edge, node("screen.box", x + 3 * COL, y, x=0, y=11, width=148, height=24, anchor=8, color="#14100C",
+                            opacity=0.92))
+    flow(inner, node("screen.text", x + 4 * COL, y, text="Doppelsprung", x=0, y=15, anchor=8, color="#9FE8F4"))
+    state = node("screen.match", x + COL, y + 420)
+    won = flow(both, node("flow.branch", x + 2 * COL, y + 240), "then2")
+    data(state, "won", won, "condition")
+    flow(won, node("screen.text", x + 3 * COL, y + 240, text="Ziel erreicht!", x=0, y=90, anchor=8, size=2.2, font=2,
+                   color=accent), "true")
+    frame("Oben: das Abzeichen, solange die Figur den Doppelsprung hat (Kraft 1), und \"Ziel erreicht!\", wenn die "
+          "Partie gewonnen ist", x - 20, y - 60, 5 * COL, 560, 4)
+    return both
+
+
 def menu(project, about, pages, title=None, **look):
     """The rune "Menu" of a project: a screen rune with nothing but the menu. The screen rune of the project uses it.
     title: the pages of its title screen (the first screen of the game started alone), in the same look."""
@@ -1006,9 +1029,10 @@ def main():
     ], title=title_pages("Sprunglauf", dict(title_color="#F2C84A"), lambda _: blue, sky, 0, 2.6),
        colors=dict(text=white, accent="#F2C84A", field="#0A1E32", border="#3C6E9C"), button="#2C5E8A", anchor=5,
          ground="#0C1C30", dim=0.5, size=(240, 36), gap=8, frame_color=4)
+    jump_marks(node("screen.frame", 40, 100), "out", 40 + COL, 100, "#F2C84A")
     write("sprunglauf", "Hud", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
-          "# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune \"Menu\", which\n"
-          "# this one uses\n"
+          "# Written by tools/menu_rules.py. The game draws its built-in HUD, this rune the double jump and the goal; the\n"
+          "# menu (Esc) is the rune \"Menu\", which this one uses\n"
           "rune 2 screen\nuse \"Menu\"\nuse \"@Standard/Hud\"\n")
 
     # --- Pixelsprung: hard-edged boxes like an old console game - a night-blue board with a thick lime frame in the
@@ -1034,10 +1058,11 @@ def main():
     start = node("screen.frame", 40, 40)
     clear = flow(start, node("flow.branch", 40 + COL, 40))
     last = clear
-    for i, part in enumerate([1, 2, 3, 4, 6, 7, 8, 9, 11]):
+    for i, part in enumerate([1, 2, 3, 6, 7, 8, 9, 11]):
         last = flow(last, node("screen.show_part", 40 + (i + 2) * COL, 40, part=part), "true" if i == 0 else "out")
-    dark = flow(last, node("screen.box", 40 + 11 * COL, 40, x=0, y=0, width=4000, height=4000, anchor=5,
-                           color="#05040A", opacity=0))
+    marks = jump_marks(last, "out", 40 + 10 * COL, 560, lime)
+    dark = flow(marks, node("screen.box", 40 + 11 * COL, 40, x=0, y=0, width=4000, height=4000, anchor=5,
+                            color="#05040A", opacity=0), "then3")
     flow(clear, dark, "false")
     defeat = node("screen.defeat", 40, 200)
     # (dark = clamp((defeated for - 0.5) / 0.6); fading in = clamp(1 - back for / 0.35); the larger of the two)

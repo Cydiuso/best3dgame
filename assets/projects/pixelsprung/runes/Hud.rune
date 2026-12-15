@@ -4,6 +4,7 @@
 rune 2 screen
 use "Menu"
 comment 1 20 0 3010 420 2 "Jedes Bild: das eingebaute HUD ohne Todesbildschirm - nur wenn das Bild nicht dunkel ist -, und nach einer Niederlage wird es dunkel"
+comment 2 2720 500 1350 560 4 "Oben: das Abzeichen, solange die Figur den Doppelsprung hat (Kraft 1), und \"Ziel erreicht!\", wenn die Partie gewonnen ist"
 node 1 screen.frame 40 40
 node 2 flow.branch 310 40
 flow 1 "out" 2
@@ -17,59 +18,101 @@ node 5 screen.show_part 1120 40
 value 5 "part" 3
 flow 4 "out" 5
 node 6 screen.show_part 1390 40
-value 6 "part" 4
+value 6 "part" 6
 flow 5 "out" 6
 node 7 screen.show_part 1660 40
-value 7 "part" 6
+value 7 "part" 7
 flow 6 "out" 7
 node 8 screen.show_part 1930 40
-value 8 "part" 7
+value 8 "part" 8
 flow 7 "out" 8
 node 9 screen.show_part 2200 40
-value 9 "part" 8
+value 9 "part" 9
 flow 8 "out" 9
 node 10 screen.show_part 2470 40
-value 10 "part" 9
+value 10 "part" 11
 flow 9 "out" 10
-node 11 screen.show_part 2740 40
-value 11 "part" 11
+node 11 flow.sequence 2740 560
 flow 10 "out" 11
-node 12 screen.box 3010 40
-value 12 "x" 0
-value 12 "y" 0
-value 12 "width" 4000
-value 12 "height" 4000
-value 12 "anchor" 5
-value 12 "color" "#05040A"
-value 12 "opacity" 0
-flow 11 "out" 12
-flow 2 "false" 12
-node 13 screen.defeat 40 200
-node 14 math.sub 310 200
-value 14 "b" 0.5
-data 13 "since" 14 "a"
-node 15 math.div 580 200
-value 15 "b" 0.6
-data 14 "result" 15 "a"
-node 16 math.clamp 850 200
-value 16 "from" 0
-value 16 "to" 1
-data 15 "result" 16 "number"
-node 17 math.div 310 300
-value 17 "b" 0.35
-data 13 "back" 17 "a"
-node 18 math.sub 580 300
-value 18 "a" 1
-data 17 "result" 18 "b"
-node 19 math.clamp 850 300
-value 19 "from" 0
-value 19 "to" 1
-data 18 "result" 19 "number"
-node 20 math.max 1120 250
-data 16 "result" 20 "a"
-data 19 "result" 20 "b"
-data 20 "result" 12 "opacity"
-node 21 compare.less 1390 250
-value 21 "b" 0.01
-data 20 "result" 21 "a"
-data 21 "result" 2 "condition"
+node 12 screen.power 2740 800
+value 12 "power" 1
+node 13 flow.branch 3010 560
+flow 11 "then1" 13
+data 12 "result" 13 "condition"
+node 14 screen.box 3280 560
+value 14 "x" 0
+value 14 "y" 10
+value 14 "width" 150
+value 14 "height" 26
+value 14 "anchor" 8
+value 14 "color" "#6FD8E8"
+value 14 "opacity" 1
+flow 13 "true" 14
+node 15 screen.box 3550 560
+value 15 "x" 0
+value 15 "y" 11
+value 15 "width" 148
+value 15 "height" 24
+value 15 "anchor" 8
+value 15 "color" "#14100C"
+value 15 "opacity" 0.92
+flow 14 "out" 15
+node 16 screen.text 3820 560
+value 16 "text" "Doppelsprung"
+value 16 "x" 0
+value 16 "y" 15
+value 16 "anchor" 8
+value 16 "color" "#9FE8F4"
+flow 15 "out" 16
+node 17 screen.match 3010 980
+node 18 flow.branch 3280 800
+flow 11 "then2" 18
+data 17 "won" 18 "condition"
+node 19 screen.text 3550 800
+value 19 "text" "Ziel erreicht!"
+value 19 "x" 0
+value 19 "y" 90
+value 19 "anchor" 8
+value 19 "size" 2.2
+value 19 "font" 2
+value 19 "color" "#B8E05A"
+flow 18 "true" 19
+node 20 screen.box 3010 40
+value 20 "x" 0
+value 20 "y" 0
+value 20 "width" 4000
+value 20 "height" 4000
+value 20 "anchor" 5
+value 20 "color" "#05040A"
+value 20 "opacity" 0
+flow 11 "then3" 20
+flow 2 "false" 20
+node 21 screen.defeat 40 200
+node 22 math.sub 310 200
+value 22 "b" 0.5
+data 21 "since" 22 "a"
+node 23 math.div 580 200
+value 23 "b" 0.6
+data 22 "result" 23 "a"
+node 24 math.clamp 850 200
+value 24 "from" 0
+value 24 "to" 1
+data 23 "result" 24 "number"
+node 25 math.div 310 300
+value 25 "b" 0.35
+data 21 "back" 25 "a"
+node 26 math.sub 580 300
+value 26 "a" 1
+data 25 "result" 26 "b"
+node 27 math.clamp 850 300
+value 27 "from" 0
+value 27 "to" 1
+data 26 "result" 27 "number"
+node 28 math.max 1120 250
+data 24 "result" 28 "a"
+data 27 "result" 28 "b"
+data 28 "result" 20 "opacity"
+node 29 compare.less 1390 250
+value 29 "b" 0.01
+data 28 "result" 29 "a"
+data 29 "result" 2 "condition"

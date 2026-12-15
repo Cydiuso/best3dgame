@@ -164,8 +164,10 @@ Left:
    "Set the figure of a player" set the figure but leave the player's own choice open (it is not "chosen"). Done
    (2026-12-15): the death screen is the rune "Defeat" of the package "Standard" ("Own defeat" says where the figure
    comes back and whether someone defeated it, {camp} names the side, "Draw text" has a font; part 5 stays for older
-   runes; the HUD of a figure stays bright above its darkened picture, the engine's darkened it too). Still the
-   engine's look: drawSideHud, drawMatchHud, drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
+   runes; the HUD of a figure stays bright above its darkened picture, the engine's darkened it too). Done
+   (2026-12-15): a side view has no marks of the engine any more - the badge of the double jump and "Ziel erreicht!"
+   are nodes of the runes "Hud" of Sprunglauf and Pixelsprung ("Own power", "State of the match": Won/Lost). Still
+   the engine's look: drawMatchHud, drawActionBar + drawBuildHud + drawCrafting, drawPlayerList, the
    notices. The character screen (ui/CharacterScreen) opens only where the project
    has items (Game::openCharacter) and names the faction only where it has sides (WorldSettings::factions); the main
    menu page "Character" of the engine's launcher still offers one of the four figures for every project; which

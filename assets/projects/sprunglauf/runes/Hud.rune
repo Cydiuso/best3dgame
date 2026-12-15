@@ -1,6 +1,53 @@
 # best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
-# Written by tools/menu_rules.py. The game draws its built-in HUD; the menu (Esc) is the rune "Menu", which
-# this one uses
+# Written by tools/menu_rules.py. The game draws its built-in HUD, this rune the double jump and the goal; the
+# menu (Esc) is the rune "Menu", which this one uses
 rune 2 screen
 use "Menu"
 use "@Standard/Hud"
+comment 1 290 40 1350 560 4 "Oben: das Abzeichen, solange die Figur den Doppelsprung hat (Kraft 1), und \"Ziel erreicht!\", wenn die Partie gewonnen ist"
+node 1 screen.frame 40 100
+node 2 flow.sequence 310 100
+flow 1 "out" 2
+node 3 screen.power 310 340
+value 3 "power" 1
+node 4 flow.branch 580 100
+flow 2 "then1" 4
+data 3 "result" 4 "condition"
+node 5 screen.box 850 100
+value 5 "x" 0
+value 5 "y" 10
+value 5 "width" 150
+value 5 "height" 26
+value 5 "anchor" 8
+value 5 "color" "#6FD8E8"
+value 5 "opacity" 1
+flow 4 "true" 5
+node 6 screen.box 1120 100
+value 6 "x" 0
+value 6 "y" 11
+value 6 "width" 148
+value 6 "height" 24
+value 6 "anchor" 8
+value 6 "color" "#14100C"
+value 6 "opacity" 0.92
+flow 5 "out" 6
+node 7 screen.text 1390 100
+value 7 "text" "Doppelsprung"
+value 7 "x" 0
+value 7 "y" 15
+value 7 "anchor" 8
+value 7 "color" "#9FE8F4"
+flow 6 "out" 7
+node 8 screen.match 580 520
+node 9 flow.branch 850 340
+flow 2 "then2" 9
+data 8 "won" 9 "condition"
+node 10 screen.text 1120 340
+value 10 "text" "Ziel erreicht!"
+value 10 "x" 0
+value 10 "y" 90
+value 10 "anchor" 8
+value 10 "size" 2.2
+value 10 "font" 2
+value 10 "color" "#F2C84A"
+flow 9 "true" 10

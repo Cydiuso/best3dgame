@@ -1329,6 +1329,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .stamina = (float)player_.state().stamina / (float)kMaxStamina,
             .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
             .enemies = match.enemiesLeft,
+            .won = match_.active() && match_.state().phase == PhaseKind::Won,
+            .lost = match_.active() && match_.state().phase == PhaseKind::Lost,
             .inventory = &inventory_.view(),
             .width = (float)viewWidth(),
             .height = (float)viewHeight(),
@@ -1735,21 +1737,6 @@ void Game::applyChoiceWishes(ScreenGraph& graph) {
     }
 }
 
-// HUD of the side view: only what a jump-and-run needs – the power you currently have, and the goal
-void Game::drawSideHud(float s) {
-    Overlay& o = overlay_;
-    const float W = (float)viewWidth();
-    if (player_.state().powers & kPowerDoubleJump) {
-        const std::string text = tr("Double jump");
-        const float w = Overlay::textWidth(text, s, FontStyle::Bold) + 24 * s;
-        o.rect((W - w) * 0.5f, 10 * s, w, 26 * s, 0x14100CE0);
-        o.outline((W - w) * 0.5f, 10 * s, w, 26 * s, std::max(1.0f, s), 0x6FD8E8FF);
-        o.textCentered(W * 0.5f, 10 * s + (26 * s - Overlay::lineHeight(s)) * 0.5f, text, 0x9FE8F4FF, s, true, FontStyle::Bold);
-    }
-    if (match_.active() && match_.state().phase == PhaseKind::Won)
-        o.textCentered(W * 0.5f, 90 * s, tr("Goal reached!"), UiColor::kAccent, 2.2f * s, true, FontStyle::Title);
-}
-
 // Top left: performance (FPS, 1 % low = slowest frames, frame, CPU and GPU time, GPU load by our frames) - on top of
 // everything else, also of a game on the screen and of the menus
 void Game::drawPerformance() {
@@ -2004,9 +1991,9 @@ void Game::drawHud(const Camera& camera) {
     }
     if (screenGraph_.part(Part::Vitals) && character_.blend() < 0.5f && !choosing_) noticesBottom = drawVitalsAndHotbar(s);
     else if (screenGraph_.placedAsUsual(Part::Vitals) && partNoticesBottom_ > 0) noticesBottom = partNoticesBottom_;
-    if (choosing_ || !screenGraph_.part(Part::Marks)) {} // (the screen rune draws what the project wants to show)
-    else if (sideView()) drawSideHud(s);
-    else if (match_.active() && character_.blend() < 0.5f) drawMatchHud(s, camera);
+    // (a side view has no marks of its own: its double jump and goal are what its screen rune draws)
+    if (!choosing_ && screenGraph_.part(Part::Marks) && !sideView() && match_.active() && character_.blend() < 0.5f)
+        drawMatchHud(s, camera);
     if (screenGraph_.part(Part::Map) && character_.blend() < 0.5f && !ownDead() && !sideView()) drawMinimap(s);
     if (ownDead() && screenGraph_.part(Part::Death)) drawDeathScreen(uiScale()); // large hint, like a menu
 

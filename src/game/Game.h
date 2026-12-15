@@ -616,7 +616,6 @@ private:
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none
     // Projectiles of the logic (ProjectilesMsg): fly on with their velocity between two messages
     std::vector<ProjectilesMsg::Projectile> projectiles_;
-    void                   drawSideHud(float s);
     // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
     // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still
     bool                   choosing_ = false;
