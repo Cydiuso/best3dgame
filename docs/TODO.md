@@ -240,8 +240,9 @@ Left:
      with a small world of its own for the heights; the title's images are then all pictures of the project), and the
      node "Camera of the title" puts the camera elsewhere (x, y, z, turn, pitch; on a map in 2D x and y). Done (2026-12-15):
      the map in 2D behind the title shows its pickups and its enemies standing at their places (their idle pictures,
-     looks of their templates: Game::titleEnemies_). Open: they do not walk, the hour of the map stays, and the camera
-     node in 3D was only tried on a map in 2D.
+     looks of their templates: Game::titleEnemies_). The camera node was tried in 3D too (2026-12-15, a copy of
+     Sprunglauf: place, turn and pitch move the picture). Open: the enemies behind a title do not walk, and the hour
+     of the map stays.
    - Done (2026-12-11): "Draw a setting" with the key "world:NAME" shows a setting of the project on the title
      (Game::setting, titleSettings_/titleOptions_), "Start a world" plays what was chosen (the title of
      "Verteidigung" has a page "New game" for it: menu_rules.py title_pages(settings=...)).
