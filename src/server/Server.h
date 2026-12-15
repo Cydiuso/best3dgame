@@ -540,6 +540,7 @@ private:
     UdpSocket           socket_;
     std::vector<Client> clients_; // index = player ID
     uint32_t            tick_ = 0;
+    uint32_t            botWayTick_ = ~0u; // the tick a computer player last planned its way (one per tick)
     bool                playerListDirty_ = false;
     Forest              forest_;
     bool                forestDirty_ = true;

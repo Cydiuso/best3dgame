@@ -28,6 +28,9 @@ constexpr int    kPlayerListInterval = kTickRate; // every second
 constexpr int    kAutosaveInterval = 60 * kTickRate; // every minute
 constexpr double kBotWaySeconds = 1.0;   // s: a computer player on foot plans its way around structures anew
 constexpr float  kBotWayMeters = 4.0f;   // m: ... or when its goal has moved this far
+constexpr float  kBotWayNear = 25.0f;    // m: ... only with a structure this close to it and its goal this close
+constexpr float  kBotWayGoal = 60.0f;    //    (farther it walks straight: a field that wide costs several ms)
+constexpr float  kBotWayMargin = 10.0f;  // m of grid around goal and structures (the enemies' fields have 50)
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
@@ -930,19 +933,27 @@ NpcAction Server::fightAsBot(Client& c, double now) {
     }
     if (enemies.empty() && !project_.hasFactions()) return {};
     const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
-    // Where structures stand in the grid (walls, buildings), the way around them: a flow field to its goal, built anew
-    // when the goal has moved a few meters or a second has passed (one Dijkstra over the grid near the structures)
+    // Near structures (walls, buildings) the way around them: a flow field to its goal (one Dijkstra over the grid
+    // around them, about 0.5 ms), built anew when the goal has moved a few meters or a second has passed - for one
+    // computer player per tick at most, and only while structures and the goal are near (farther: straight on)
     const FlowField* way = nullptr;
-    if (!structures_.empty()) {
-        const NpcTarget* target = nearestNpcTarget(c.state, enemies);
-        const Vec3 goal = target ? target->feet : home;
+    const NpcTarget* target = nearestNpcTarget(c.state, enemies);
+    const Vec3 goal = target ? target->feet : home;
+    const auto near = [&](const Vec3& a, float meters) {
+        return std::abs(a.x - c.state.feet.x) < meters && std::abs(a.z - c.state.feet.z) < meters;
+    };
+    if (near(goal, kBotWayGoal) && std::ranges::any_of(structures_, [&](const Structure& s) {
+            return near(s.position, kBotWayNear);
+        })) {
         const Vec3 moved{goal.x - c.wayGoal.x, 0, goal.z - c.wayGoal.z};
-        if (c.wayAt < 0 || now - c.wayAt > kBotWaySeconds || length(moved) > kBotWayMeters) {
-            c.way.build(world_, structureViews(), structureDefs_, goal, 1.0f);
+        const bool stale = c.wayAt < 0 || now - c.wayAt > kBotWaySeconds || length(moved) > kBotWayMeters;
+        if (stale && botWayTick_ != tick_) {
+            c.way.build(world_, structureViews(), structureDefs_, goal, 1.0f, 0, kBotWayMargin);
             c.wayGoal = goal;
             c.wayAt = now;
+            botWayTick_ = tick_;
         }
-        way = &c.way;
+        if (c.wayAt >= 0) way = &c.way;
     }
     NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment()),
                                 npcsPaused_ || !c.life.alive(), way);

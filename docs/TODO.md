@@ -120,7 +120,7 @@ Left:
      name "... warrior" and its race by faction too; "opponents N" keeps N computer players of the rules, and a
      computer player on foot goes for the players it may hurt, Server::fightAsBot; done 2026-12-15: around
      structures in the grid it walks the way of a flow field to its goal, rules/Pathing.h, built anew each second or
-     when the goal moved 4 m). Left: it uses no actions of its character in a fight, does not attack a wall that
+     when the goal moved 4 m, only near structures - about 0.5 ms, one computer player per tick). Left: it uses no actions of its character in a fight, does not attack a wall that
      closes the way, and it takes the first character of the project. Factions are (done 2026-12-11: templates "faction" with name,
      color and camp by direction and distance, rules/Faction.h); a spawn point of the map named like a faction is its
      camp (done 2026-12-15: Project::factionCatalogOf with the map, Scene::spawnNamed - the editor has no choice
