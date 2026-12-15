@@ -633,10 +633,24 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     Overlay& o = overlay_;
     bindShown_ = true;
     const std::span<const Bindings::Row> rows = bindings_.rows();
+    // While a world is played only the sections its project uses: building only with structures players place, the
+    // quick bar only with items, walking only where there is a figure on a map (not in a game that is only a screen
+    // rune). In the main menu every section: the keys are for whatever project comes.
+    auto used = [&](BindSection section) {
+        if (screen_ != Screen::Playing) return true;
+        switch (section) {
+        case BindSection::Build: return !buildKinds().empty();
+        case BindSection::QuickBar: return items_ && !items_->items.empty();
+        case BindSection::Movement: return !(worldSettings_.empty && !flatMap());
+        default: return true;
+        }
+    };
     // The sections that have rows (the character's only while one with actions of its own is played)
     std::vector<int> sections;
     for (int i = 0; i < (int)BindSection::Count; ++i)
-        if (std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; })) sections.push_back(i);
+        if (used((BindSection)i) && std::ranges::any_of(rows, [&](const Bindings::Row& r) { return (int)r.section == i; }))
+            sections.push_back(i);
+    if (sections.empty()) sections.push_back((int)BindSection::Actions); // (never empty: the rows below need one)
     bindSection_ = std::clamp(bindSection_, 0, (int)sections.size() - 1);
     // One row: the section on the left, "back to the standard" on the right (sized by its label)
     const std::string resetLabel = tr("Standard keys");

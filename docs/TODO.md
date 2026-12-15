@@ -291,8 +291,10 @@ removes the picked one (EditorScreen.cpp). Missing:
   there, its language files are not copied by "New package", packages of packages are not loaded (one level), no
   version. Undo does not reach a package (its runes are no part of the project's history).
 - **The key bindings are still a page of the engine** (drawn in the colors of the menu). As a building block: "Draw
-  a key binding" (a row per command or action). The page also lists commands a project may not have (chop, build):
-  show only what its character and templates use.
+  a key binding" (a row per command or action). Done (2026-12-15): while a world is played the page shows only the
+  sections its project uses (building only with structures players place, the quick bar only with items, walking
+  not in a game that is only a screen rune); in the main menu all. Left: single commands inside a section (the row
+  "attack, fell a tree, build" names all three in every project).
 - **Menus**: done (2026-12-15): the key of "Draw a setting" (and of "Value of a setting", "Change a setting") is
   chosen from a list in the editor - the keys of the program (ScreenSettings::kKeys) and "world:NAME" of the
   project's settings. (There now: a box with a border, the serif font of "Draw text", text that wraps with its height as output, a text field, "Value of
