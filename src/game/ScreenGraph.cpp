@@ -741,7 +741,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenChangeSetting: // setting, step: changed after the graph, like a row of "Draw a setting"
-        if (in[0] >= 0 && (size_t)in[0] < texts.size() && std::isfinite(in[1]) && in[1] != 0)
+        if (f.settings && in[0] >= 0 && (size_t)in[0] < texts.size() && std::isfinite(in[1]) && in[1] != 0)
             settingSteps_.push_back({texts[(size_t)in[0]], in[1] > 0 ? 1 : -1});
         break;
     case LogicFn::ScreenTextField: { // name, text, x, y, width, height, anchor -> Enter was pressed

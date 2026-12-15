@@ -1099,7 +1099,7 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.change_setting", "Change a setting", "Menu", LogicFn::ScreenChangeSetting,
                {{"setting", "Setting", T::Text, 0, "volume"}, {"step", "Step", T::Number, 1}},
                {}, "Moves a setting of the program one level up (step 1) or down (-1); a switch flips. With a button "
-               "of its own the rune builds the control it wants."),
+               "of its own the rune builds the control it wants. Only in \"Draw the menu\" and on the title screen."),
         action("screen.setting", "Draw a setting", "Menu", LogicFn::ScreenSetting,
                {{"setting", "Setting", T::Text, 0, "volume"}, {"text", "Text", T::Text}, {"x", "x", T::Number},
                 {"y", "y", T::Number}, {"width", "Width", T::Number, 420}, {"height", "Height", T::Number, 30},
