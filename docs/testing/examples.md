@@ -303,7 +303,10 @@ The [editable tenement](wohnhaus-editor.jpg) west of the road is a closed exteri
 roof and use Floors (3–20), Width (12–48 m) and Length (9–48 m) in the inspector. Each step is 3 m at scale 1.
 The solid box follows the building body. The fire escape and rooftop equipment are decorative. Rebuild the self-contained model and its three maps
 with `python tools/wohnhaus.py` (NumPy and Pillow, only for regeneration). Rebuild the binaries to embed the GLB.
-[Preview](wohnhaus.jpg) with `--project Funkstille --scene Funkstille --cam 6 22 -10 -59 -24 --time 15 --clouds 0.18 --rain 0 --mist 0`.
+[Preview](wohnhaus.jpg) with `--project Funkstille --scene Funkstille --cam 6 22 -10 -59 -24 --time 9 --clouds 0.18 --rain 0 --mist 0`.
+Inspect the [entrance](wohnhaus-door.jpg) with `--cam -3 1.7 -21 -79 -2` and the [roof](wohnhaus-roof.jpg) with
+`--cam -2 25 -17 -67 -29`. The GLB imports into Blender for inspection. Keep the generator as the source because
+the grid ranges refer to the exact vertex and index order, which can change during export.
 An editor copy (`new-project Probe survival`) should contain an identical `models/Wohnhaus.glb`.
 Test from a fresh data folder with `best3dgame_editor --hidden --frames 55 --novsync --cam 5 17 -16 -72 -17
 --script "new-project Probe survival; asset-place Wohnhaus -14 -46; rotate 204 90; grid 204 4 3 3; grid 93 7 9 5; undo; redo; save-all"`.
