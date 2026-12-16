@@ -312,6 +312,7 @@ set(EMBED_FILES
   "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
   "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
   "scenes/pixelsprung_hoehlen/scene.txt|pixelsprung-hoehlen-scene.txt"
+  "projects/funkstille/models/Wohnhaus.glb|funkstille-wohnhaus.glb"
   "projects/funkstille/project.txt|funkstille-project.txt"
   "projects/funkstille/templates.txt|funkstille-templates.txt"
   "projects/funkstille/runes/GameMode.rune|funkstille-gamemode.rune"

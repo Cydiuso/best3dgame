@@ -288,7 +288,7 @@ $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp
 # Two clients: button 1 Feld 5 while X is to move does nothing; a full board without a line: "Sieger" 3
 ```
 
-Survival (seventh built-in example "Funkstille", assets/projects/funkstille + assets/scenes/funkstille, all of it written
+Survival (seventh built-in example "Funkstille", assets/projects/funkstille + assets/scenes/funkstille, scene and rules
 by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in the valley from the seed (seed
 4711, few trees), houses of shapes (plaster, brick, wood; roofs of slanted boxes), infected that guard it and a radio
 tower on the ridge. Find three batteries (store, greenhouse, barn: usable objects), give the breaker box at the tower
@@ -299,6 +299,12 @@ GameMode count the bullets as values of the player (Magazin 9, Reserve 18; node 
 in the hand), boxes of ammunition (rune Objects/Munition) give 12, back after 120 s. Its title screen is a picture
 (images/titel.jpg; `--image FILE --hide X,Y,W,H` of the generator blurs parts of a picture). The words of the game are
 German data, the menu those of the package "Standard".
+The six-storey tenement west of the road is a closed exterior, 15 × 12 m. Its collision box is a child in the
+scene, so move both together. The fire escape is decorative. Rebuild the self-contained model and its three maps
+with `python tools/wohnhaus.py` (NumPy and Pillow, only for regeneration). Rebuild the binaries to embed the GLB.
+[Preview](wohnhaus.jpg) with `--project Funkstille --scene Funkstille --cam 6 22 -10 -59 -24 --time 15 --clouds 0.18 --rain 0 --mist 0`.
+An editor copy (`new-project Probe survival`) should contain an identical `models/Wohnhaus.glb`.
+
 Checks: the log of a match names `Game mode "Funkstille": 3 phases, 6 runes, 9 templates (7 items ...)`,
 `Map: 9 live objects (5 with a rune, 9 usable)` and `Equipment: Mütze, Jacke, Hose, Stiefel, Pistole`; the HUD shows
 "9 / 18" at the bottom right and "Batterien: 0 von 3" at the top. Do not test it with `--bot`: the bot swaps the

@@ -8,6 +8,7 @@ map "Funkstille"
 character "Überlebender"
 camera "Schulter"
 screen "Hud"
+asset "Wohnhaus" model.file "Wohnhaus.glb"
 mode "Funkstille"
 features
 area 300

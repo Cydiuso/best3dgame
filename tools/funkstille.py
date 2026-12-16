@@ -407,6 +407,7 @@ def project_files():
                 "# The pistol shoots with the left click (rune Überlebender, rules GameMode: bullets of the magazine), R\n"
                 "# reloads from the reserve, boxes of ammunition lie in the houses; its lamp lights where one looks.\n"
                 "name \"Funkstille\"\nmap \"Funkstille\"\ncharacter \"Überlebender\"\ncamera \"Schulter\"\nscreen \"Hud\"\n"
+                'asset "Wohnhaus" model.file "Wohnhaus.glb"\n'
                 "mode \"Funkstille\"\nfeatures\narea 300\n"
                 "phase \"Suche\" attack\nphase \"Funkspruch\" attack\nphase \"Gerettet\" won\n"
                 "rune \"GameMode\"\nuse \"Standard\"\n")
@@ -572,9 +573,13 @@ def scene():
     m.add("light.torch", 0, 0.5, parent=barn, name="Lampe")
 
     # 5. Two more houses, shut (no door to the inside: walls only), a fence, cars of crates and cones on the road
-    for name, hx, hz, yaw, look in (("Haus der Bergers", -14, -22, 75, BRICK), ("Altes Haus", 16, 18, -95, PLASTER)):
-        h = m.house(name, hx, hz, yaw, 9, 7, 3.0, look, WOOD)
-        m.box(h, 0, 0.1, 0, 7, 2.6, 5, look, "Inneres")  # (closed: nobody walks in)
+    # The closed tenement has a single solid core just behind the recessed glass.
+    block = m.add("model.file", -14, -22, yaw=90, name="Wohnhaus")
+    m.extra.append(f"model {block} Wohnhaus.glb")
+    m.box(block, 0, -1.95, 0, 14.56, 19.9, 11.56, BRICK, "Inneres", floating=True)
+    m.next = 110  # Preserve the later scene IDs after retiring the old house parts (95 through 109).
+    h = m.house("Altes Haus", 16, 18, -95, 9, 7, 3.0, PLASTER, WOOD)
+    m.box(h, 0, 0.1, 0, 7, 2.6, 5, PLASTER, "Inneres")
     for i in range(8):
         m.box(0, -6 + i * 2.1, 0, -36, 0.12, 1.1, 0.12, WOOD, "Zaunpfahl")
     m.box(0, 1.35, 0.6, -36, 14.8, 0.1, 0.06, WOOD, "Zaunlatte")

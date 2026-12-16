@@ -94,23 +94,8 @@ object 89 87 shape.box 0.09 0.24 0 0.0 1.0 0.5 Pol
 object 90 74 shape.box -1.2 0.1 2.8 15 1.0 0.5 Munitionskiste
 object 91 90 shape.box 0 0.3 0 0.0 1.0 0.5 Deckel
 object 92 74 light.torch 0 0.0 0.5 0.0 1.0 0.5 Lampe
-object 93 0 group -14 0.0 -22 75 1.0 0.5 Haus der Bergers
-object 94 93 shape.box 0 -0.45 0 0.0 1.0 0.5 Boden
-object 95 93 shape.box 0 -0.5 3.375 0.0 1.0 0.5 Wand hinten
-object 96 93 shape.box -2.575 -0.5 -3.375 0.0 1.0 0.5 Wand vorn
-object 97 93 shape.box 2.575 -0.5 -3.375 0.0 1.0 0.5 Wand vorn
-object 98 93 shape.box 0.0 2.2 -3.375 0.0 1.0 0.5 Sturz
-object 99 93 shape.box -4.375 -0.5 -2.05 0.0 1.0 0.5 Wand
-object 100 93 shape.box -4.375 -0.5 2.05 0.0 1.0 0.5 Wand
-object 101 93 shape.box -4.375 -0.5 0 0.0 1.0 0.5 Brüstung
-object 102 93 shape.box -4.375 1.9 0 0.0 1.0 0.5 Wand über dem Fenster
-object 103 93 shape.box 4.375 -0.5 -2.05 0.0 1.0 0.5 Wand
-object 104 93 shape.box 4.375 -0.5 2.05 0.0 1.0 0.5 Wand
-object 105 93 shape.box 4.375 -0.5 0 0.0 1.0 0.5 Brüstung
-object 106 93 shape.box 4.375 1.9 0 0.0 1.0 0.5 Wand über dem Fenster
-object 107 93 shape.box 0 3.0 -1.95 0.0 1.0 0.5 Dach
-object 108 93 shape.box 0 3.0 1.95 0.0 1.0 0.5 Dach
-object 109 93 shape.box 0 0.1 0 0.0 1.0 0.5 Inneres
+object 93 0 model.file -14 0.0 -22 90 1.0 0.5 Wohnhaus
+object 94 93 shape.box 0 -1.95 0 0.0 1.0 0.5 Inneres
 object 110 0 group 16 0.0 18 -95 1.0 0.5 Altes Haus
 object 111 110 shape.box 0 -0.45 0 0.0 1.0 0.5 Boden
 object 112 110 shape.box 0 -0.5 3.375 0.0 1.0 0.5 Wand hinten
@@ -424,38 +409,10 @@ live 90
 usable 90
 hint 90 Munition: nehmen
 logic 90 Objects/Munition
-box 94 9 0.55 7
-shape 94 1 8 1 1 1 1
-box 95 9 3.5 0.25
-shape 95 6 8 1 1 1 1
-box 96 3.85 3.5 0.25
-shape 96 6 8 1 1 1 1
-box 97 3.85 3.5 0.25
-shape 97 6 8 1 1 1 1
-box 98 1.3 0.8 0.25
-shape 98 6 8 1 1 1 1
-box 99 0.25 3.5 2.9
-shape 99 6 8 1 1 1 1
-box 100 0.25 3.5 2.9
-shape 100 6 8 1 1 1 1
-box 101 0.25 1.5 1.2
-shape 101 6 8 1 1 1 1
-box 102 0.25 1.1 1.2
-shape 102 6 8 1 1 1 1
-box 103 0.25 3.5 2.9
-shape 103 6 8 1 1 1 1
-box 104 0.25 3.5 2.9
-shape 104 6 8 1 1 1 1
-box 105 0.25 1.5 1.2
-shape 105 6 8 1 1 1 1
-box 106 0.25 1.1 1.2
-shape 106 6 8 1 1 1 1
-box 107 9.6 1.6 3.9
-shape 107 1 8 0 0 1 1
-box 108 9.6 1.6 3.9
-shape 108 1 8 1 1 0 0
-box 109 7 2.6 5
-shape 109 6 8 1 1 1 1
+model 93 Wohnhaus.glb
+floating 94
+box 94 14.56 19.9 11.56
+shape 94 6 8 1 1 1 1
 box 111 9 0.55 7
 shape 111 1 8 1 1 1 1
 box 112 9 3.5 0.25

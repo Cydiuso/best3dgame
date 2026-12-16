@@ -242,6 +242,9 @@ struct EmbeddedImage {
 };
 #include "pixelsprung-images.inc" // kPixelImages: the files of assets/projects/pixelsprung/images (CMakeLists.txt)
 // Seventh example (assets/projects/funkstille, tools/funkstille.py): survival in the rain at a dead radio tower
+const unsigned char kWohnhaus[] = {
+#include "funkstille-wohnhaus.glb.inc"
+};
 const unsigned char kFunkstilleProject_[] = {
 #include "funkstille-project.txt.inc"
 };
@@ -1054,6 +1057,7 @@ Project Project::builtinFunkstille() {
                               {"Objects/Logbuch", text(kFunkstilleLogbook, sizeof(kFunkstilleLogbook))}},
                              kFunkstilleProject);
     p.runeFolders = {"Objects"};
+    p.embeddedModels.emplace_back("Wohnhaus.glb", embedded(kWohnhaus, sizeof(kWohnhaus)));
     for (const EmbeddedImage& image : kFunkstilleImages) // its folder "images": the title picture
         p.images.emplace_back(image.name, std::string(embedded(image.bytes, image.size)));
     return p;
