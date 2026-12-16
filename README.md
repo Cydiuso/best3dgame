@@ -3,6 +3,8 @@
 An own game engine in C++20 with **Vulkan 1.3**: a game, an editor and a dedicated server for **Windows** and
 **Linux** (X11 and Wayland); the game also runs on [Android](android/README.md).
 
+![The editor: a scene in the valley from the seed, with inspector and asset browser](docs/editor.jpg)
+
 A game is a **project**: its rules, figures, cameras, HUD and menus are made in the editor from nodes ("runes") and
 templates, without C++. Every project plays alone and online – the server decides, the client predicts. Six examples
 are built in:
@@ -102,8 +104,6 @@ The debug panel (F2) sets time of day, moon, clouds and wind – online for all 
 | Own ground textures     | `textures/terrain/` next to the program (list: `assets/terrain/SOURCES.txt`)  |
 
 ## Making a game: the editor
-
-![The editor: a scene in the valley from the seed, with inspector and asset browser](docs/editor.jpg)
 
 ```sh
 ./build/linux-Release/best3dgame_editor
