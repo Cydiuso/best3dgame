@@ -62,6 +62,9 @@ public:
         widgets_.clear();
     }
     const std::vector<WidgetInfo>& lastWidgets() const { return lastWidgets_; } // from the last frame
+    // The widget drawn last in this frame (where the arrows of a choice row lie: a caller that makes its value
+    // clickable); nullptr before the first one
+    const WidgetInfo* lastDrawn() const { return widgets_.empty() ? nullptr : &widgets_.back(); }
 
     void           setTheme(const UiTheme& theme) { theme_ = theme; }
     // Only a picture: its widgets are drawn but take neither mouse nor keys (the editor's preview of a menu)

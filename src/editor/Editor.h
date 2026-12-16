@@ -364,6 +364,12 @@ private:
     bool                      newSceneAsMap_ = true;
     // labelWidth: width of the label in UI units
     bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // A choice row whose value can be typed too: the arrows step as in every choice row (returns -1, +1, 0), a click on
+    // the value between them turns the row into a text field - Enter or leaving it takes the number into typed (true
+    // then; it stays untouched otherwise). number: what is typed over at first (the value without its unit)
+    int  typedChoice(std::string_view label, std::string_view shown, float number, float x, float y, float w, float h,
+                     int position, int count, float& typed, bool& wasTyped);
+    uint64_t typedSince_ = 0; // frame in which a click on its value began typing in a typedChoice
     // A colour 0xRRGGBB as "#RRGGBB" in a text field (taken like numberField) with its swatch beside it
     bool colorField(std::string_view label, uint32_t& rgb, float x, float y, float w, float h, float labelWidth = 70);
     // Dragging on the label of a number field changes its value (numberField); vectorRow: count of them (3: x, y, z)

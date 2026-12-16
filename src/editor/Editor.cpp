@@ -1129,6 +1129,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
 //   wait N (N steps in which nothing happens, e.g. until a game started with "play" runs),
+//   click-at X Y, type TEXT, press enter|esc|tab (mouse and keys of the editor's interface),
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
 //   copy, cut, paste (the selection; pasted 2 m next to where it was copied),
 //   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
@@ -1143,6 +1144,32 @@ void Editor::runScript(int frame) {
     in >> cmd;
     if (cmd == "wait") return; // (one of the steps of "wait N")
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
+    // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
+    // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
+    // press enter|esc|tab (one key)
+    if (cmd == "click-at" || cmd == "type" || cmd == "press") {
+        Input& input = window_->input();
+        if (cmd == "click-at") {
+            float x = 0, y = 0;
+            in >> x >> y;
+            input.onCursor(x, y);
+            input.onClick(x, y);
+            input.onRelease(x, y);
+        } else if (cmd == "type") {
+            std::string text;
+            std::getline(in >> std::ws, text);
+            for (size_t pos = 0; pos < text.size();) input.onChar(nextCodepoint(text, pos));
+        } else {
+            std::string key;
+            in >> key;
+            const int code = key == "enter" ? VK_RETURN : key == "esc" ? VK_ESCAPE : key == "tab" ? VK_TAB : 0;
+            if (code) {
+                input.onKey(code, true);
+                input.onKey(code, false);
+            }
+        }
+        return;
+    }
     if (runProjectScript(scriptSteps_[(size_t)index])) return; // logic and templates (EditorLogic.cpp)
     if (cmd == "open") {
         std::string name;

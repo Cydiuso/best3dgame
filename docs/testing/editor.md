@@ -43,7 +43,7 @@ Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
 with spaces in quotes),
 `asset-template FOLDER|- [BASE_TYPE]`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
-folder "models" of the project becomes an asset), `asset-import FILE.glb`, `grid ID X Y Z` (cell counts for grid models), `pick-center` (select by a ray from the centre of the viewport), `asset-place PATH X Z` (place an asset,
+folder "models" of the project becomes an asset), `asset-import FILE.glb`, `grid ID X Y Z` (cell counts for grid models; in the inspector the rows Floors, Width and Length step with the arrows, and a click on the value between them makes the row a text field - Enter or a click on another row takes the number, metres to the nearest whole cell, held within what the model allows: Editor::typedChoice), `pick-center` (select by a ray from the centre of the viewport), `asset-place PATH X Z` (place an asset,
 template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
 all|scenes|runes|templates|prefabs|models`, and to
 look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the
@@ -91,6 +91,6 @@ the screen", or - while a page of the menu is shown - behind the branch of that 
 menu; the log says "added to the screen: node N of the rune ... behind node M"; it is picked), `screen-value PIN
 VALUE` sets a fixed value of the picked node (the rows of the panel: `screen-value text "Hallo"`, `screen-value size
 2`), `screen-delete` removes the picked thing (Del: the flow closes around it; the nodes that only computed its values
-and what hung at the exits of a building block go with it). `game-key
+and what hung at the exits of a building block go with it). `click-at X Y`, `type TEXT` and `press enter|esc|tab` use the mouse and the keys of the editor's own interface as a person would (a click at that pixel of the window, characters into the field with focus, one key; e.g. `select 93; wait 2; click-at 1520 158; wait 2; type 4; press enter` types the floors of the apartment building of a copy of Funkstille - the inspector at 1600 x 900). `game-key
 esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).

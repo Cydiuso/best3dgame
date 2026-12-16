@@ -304,6 +304,47 @@ bool Editor::numberField(std::string_view label, float& value, float x, float y,
     return false;
 }
 
+int Editor::typedChoice(std::string_view label, std::string_view shown, float number, float x, float y, float w,
+                        float h, int position, int count, float& typed, bool& wasTyped) {
+    wasTyped = false;
+    const std::string key = editKey(label, std::to_string(selected_)) + "#typed";
+    if (editLabel_ == key && editSeen_ + 1 < frameNo_) editLabel_.clear(); // not shown meanwhile: typing is over
+    if (editLabel_ == key) {
+        editSeen_ = frameNo_;
+        // The first frame puts the keyboard into the field with all selected (typing replaces it); from the second
+        // on, leaving the field (a click elsewhere, Tab, Esc) takes what is there like Enter
+        const bool first = frameNo_ <= typedSince_ + 1;
+        if (first) ui_->focusNextText(true);
+        const bool enter = ui_->textField(label, editText_, 16, x, y, w, h);
+        if (enter || (!first && !ui_->typing())) {
+            std::string normalized = editText_; // (a comma like a dot, spaces around it do not count)
+            std::replace(normalized.begin(), normalized.end(), ',', '.');
+            std::erase(normalized, ' ');
+            float parsed = 0;
+            const auto [end, ec] = std::from_chars(normalized.data(), normalized.data() + normalized.size(), parsed);
+            (void)end;
+            if (ec == std::errc{} && std::isfinite(parsed)) {
+                typed = parsed;
+                wasTyped = true;
+            }
+            editLabel_.clear();
+        }
+        return 0;
+    }
+    const int step = ui_->choice(label, shown, x, y, w, h, position, count);
+    // A click on the value (between the two arrow buttons, which keep stepping) begins typing
+    const Ui::WidgetInfo* row = ui_->lastDrawn();
+    const Input& in = window_->input();
+    const float half = ui_->choiceArrowWidth() * 0.5f;
+    if (row && row->backX >= 0 && in.wasMouseClicked() && !dividerBusy() && in.mouseY() >= y && in.mouseY() < y + h &&
+        in.mouseX() > row->backX + half && in.mouseX() < row->nextX - half) {
+        editLabel_ = key;
+        editText_ = formatNumber(number);
+        editSeen_ = typedSince_ = frameNo_;
+    }
+    return step;
+}
+
 // Three numbers in one row, each with a letter in front of its field (dragging on the letter changes the value).
 // Returns the index of the field that changed, -1 if none
 int Editor::vectorRow(const char* const labels[], float* const values[], float x, float y, float w, float h, int count) {
@@ -532,10 +573,16 @@ void Editor::drawInspector() {
     if (const auto* grid = e->model.empty() ? nullptr : gridLayout(*e)) {
         auto cells = e->gridModel() ? e->grid.cells : grid->original.cells;
         const auto pitch = grid->original.pitch;
+        // Floors as a count, width and length in m (whole cells of the pitch): stepped with the arrows or typed
         const auto axisRow = [&](size_t axis, const std::string& label) {
             const int lo = grid->minimum[axis], hi = grid->maximum[axis];
-            const std::string value = axis == 1 ? std::to_string(cells[axis]) : formatNumber((float)cells[axis] * pitch) + " m";
-            cells[axis] += ui_->choice(label, value, x, y, w, rowH, cells[axis] - lo, hi - lo + 1);
+            const float meters = (float)cells[axis] * (axis == 1 ? 1.0f : pitch);
+            const std::string value = axis == 1 ? std::to_string(cells[axis]) : formatNumber(meters) + " m";
+            float typed = 0;
+            bool wasTyped = false;
+            cells[axis] += typedChoice(label, value, meters, x, y, w, rowH, cells[axis] - lo, hi - lo + 1, typed, wasTyped);
+            if (wasTyped) // (metres to the nearest whole cell)
+                cells[axis] = std::clamp((int)std::lround(axis == 1 ? typed : typed / pitch), lo, hi);
             y += rowH + gap;
         };
         axisRow(1, tr("Floors"));
