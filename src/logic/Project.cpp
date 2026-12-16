@@ -241,6 +241,35 @@ struct EmbeddedImage {
     size_t               size; // (with the null EmbedText.cmake appends)
 };
 #include "pixelsprung-images.inc" // kPixelImages: the files of assets/projects/pixelsprung/images (CMakeLists.txt)
+// Seventh example (assets/projects/funkstille, tools/funkstille.py): survival in the rain at a dead radio tower
+const unsigned char kFunkstilleProject_[] = {
+#include "funkstille-project.txt.inc"
+};
+const unsigned char kFunkstilleTemplates[] = {
+#include "funkstille-templates.txt.inc"
+};
+const unsigned char kFunkstilleGameMode[] = {
+#include "funkstille-gamemode.rune.inc"
+};
+const unsigned char kFunkstilleCharacter[] = { // runes/Überlebender.rune: on foot, the actions shoot and reload
+#include "funkstille-character.rune.inc"
+};
+const unsigned char kFunkstilleCamera[] = { // runes/Schulter.rune: close behind the right shoulder
+#include "funkstille-camera.rune.inc"
+};
+const unsigned char kFunkstilleHud[] = {
+#include "funkstille-hud.rune.inc"
+};
+const unsigned char kFunkstilleMenu[] = {
+#include "funkstille-menu.rune.inc"
+};
+const unsigned char kFunkstilleAmmo[] = {
+#include "funkstille-ammo.rune.inc"
+};
+const unsigned char kFunkstilleLogbook[] = {
+#include "funkstille-logbook.rune.inc"
+};
+#include "funkstille-images.inc" // kFunkstilleImages: its title picture (CMakeLists.txt)
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -646,7 +675,7 @@ std::span<const BaseTypeDef> baseTypes() {
         // project
         {"item", trKey("Item"),
          {
-             {"look", trKey("Look"), 17, 0, 20, "",
+             {"look", trKey("Look"), 17, 0, 24, "", // (the last of itemLooks)
               trKey("The built-in model and icon. It also decides where the item is worn: on the head, as a ring, in "
                     "the hand as a tool - or nowhere (a material)"),
               PropertyKind::Choice, true, itemLookOptions()},
@@ -670,7 +699,7 @@ std::span<const BaseTypeDef> baseTypes() {
              {"chops", trKey("Fells trees"), 0, 0, 1, "", trKey("in the hand: its blows fell trees"), PropertyKind::Flag},
              {"mine", trKey("Mining"), 0, 0, 100, "",
               trKey("in the hand: its blows mine gathering spots that need a tool - this much per blow; 0 = it cannot")},
-             {"light", trKey("Light"), 0, 0, 1, "", trKey("in the hand: it burns and gives light (a torch)"), PropertyKind::Flag},
+             {"light", trKey("Light"), 0, 0, 1, "", trKey("in the hand: it gives light - a torch burns, a flashlight or a gun (a lamp under its barrel) shines where its holder looks"), PropertyKind::Flag},
              {"from_trees", trKey("From trees"), 0, 0, 1, "",
               trKey("Felling a tree and picking up its billets gives this item (the first such item of the project)"),
               PropertyKind::Flag},
@@ -1006,6 +1035,24 @@ Project Project::builtinPixelJump() {
     return p;
 }
 
+Project Project::builtinFunkstille() {
+    auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
+    Project p = parseExample(text(kFunkstilleProject_, sizeof(kFunkstilleProject_)),
+                             text(kFunkstilleTemplates, sizeof(kFunkstilleTemplates)),
+                             {{kExampleRune, text(kFunkstilleGameMode, sizeof(kFunkstilleGameMode))},
+                              {"Überlebender", text(kFunkstilleCharacter, sizeof(kFunkstilleCharacter))},
+                              {"Schulter", text(kFunkstilleCamera, sizeof(kFunkstilleCamera))},
+                              {"Hud", text(kFunkstilleHud, sizeof(kFunkstilleHud))},
+                              {"Menu", text(kFunkstilleMenu, sizeof(kFunkstilleMenu))},
+                              {"Objects/Munition", text(kFunkstilleAmmo, sizeof(kFunkstilleAmmo))},
+                              {"Objects/Logbuch", text(kFunkstilleLogbook, sizeof(kFunkstilleLogbook))}},
+                             kFunkstilleProject);
+    p.runeFolders = {"Objects"};
+    for (const EmbeddedImage& image : kFunkstilleImages) // its folder "images": the title picture
+        p.images.emplace_back(image.name, std::string(embedded(image.bytes, image.size)));
+    return p;
+}
+
 // The package "Standard": no game, only runes projects build with - "Menu" (a plain menu with options, graphics and
 // connection: what a project gets that draws none), "Hud" and "Basics" (they show the parts of the built-in HUD: all
 // of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
@@ -1094,6 +1141,9 @@ Project Project::forName(std::string_view name, std::string& note) {
     } else if (name == kPixelProject) {
         note = "Project \"Pixelsprung\" (built-in)";
         return builtinPixelJump();
+    } else if (name == kFunkstilleProject) {
+        note = "Project \"Funkstille\" (built-in)";
+        return builtinFunkstille();
     } else if (name == kDefaultProject) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();

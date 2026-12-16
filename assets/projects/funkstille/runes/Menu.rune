@@ -1,0 +1,808 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/menu_rules.py. The menu of the project (Esc): a dark strip at the left with a rust-red line, the title over the picture of the tower.
+# The screen rune of the project uses this rune (its line "use"): the event "Draw the menu" here runs with it.
+# Buttons, settings and the connection are building blocks of the package "Standard" (nodes "Run a rune")
+rune 2 screen
+comment 1 20 0 1350 360 1 "Menü (Esc): Farben und Grund, dann die Seite"
+comment 2 20 440 3280 330 1 "Menü, Seite 0: FUNKSTILLE"
+comment 3 20 850 2470 330 1 "Menü, Seite 1: Options"
+comment 4 20 1260 1930 330 1 "Menü, Seite 2: Graphics"
+comment 5 20 1670 1930 330 1 "Menü, Seite 3: Connection"
+comment 6 20 2080 1930 330 1 "Menü, Seite 50: Controls"
+comment 7 20 2570 1350 360 5 "Titelbildschirm: Farben und Grund, dann die Seite"
+comment 8 20 3010 3010 330 5 "Titel, Seite 0: FUNKSTILLE"
+comment 9 20 3420 2740 330 5 "Titel, Seite 1: Join a game"
+comment 10 20 3830 2740 330 5 "Titel, Seite 2: Options"
+comment 11 20 4240 2200 330 5 "Titel, Seite 3: Graphics"
+comment 12 20 4650 2200 330 5 "Titel, Seite 50: Controls"
+node 1 screen.menu 40 40
+node 2 screen.colors 580 40
+value 2 "text" "#E8E4DA"
+value 2 "accent" "#E07A5A"
+value 2 "field" "#0C0E10"
+value 2 "border" "#4A4E52"
+node 3 screen.size 850 160
+node 4 screen.box 850 40
+value 4 "x" 0
+value 4 "y" 0
+value 4 "anchor" 7
+value 4 "color" "#000000"
+value 4 "opacity" 0.35
+data 3 "width" 4 "width"
+data 3 "height" 4 "height"
+flow 2 "out" 4
+node 5 screen.menu_page 40 280
+node 6 compare.equal 310 600
+value 6 "b" 0
+data 5 "page" 6 "a"
+node 7 flow.branch 310 480
+data 6 "result" 7 "condition"
+node 8 screen.box 580 480
+value 8 "x" 0
+value 8 "y" 0
+value 8 "width" 330
+value 8 "height" 10
+value 8 "anchor" 7
+value 8 "color" "#101214"
+value 8 "opacity" 0.92
+data 3 "height" 8 "height"
+node 9 screen.box 850 480
+value 9 "x" 330
+value 9 "y" 0
+value 9 "width" 4
+value 9 "height" 10
+value 9 "anchor" 7
+value 9 "color" "#C0503A"
+value 9 "opacity" 1
+data 3 "height" 9 "height"
+flow 8 "out" 9
+node 10 screen.text 1120 480
+value 10 "text" "FUNKSTILLE"
+value 10 "x" 40
+value 10 "y" -155
+value 10 "anchor" 4
+value 10 "size" 2.4
+value 10 "color" "#E8E4DA"
+flow 9 "out" 10
+node 11 screen.text 1390 480
+value 11 "text" "{world}"
+value 11 "x" 40
+value 11 "y" -114
+value 11 "anchor" 4
+value 11 "size" 1
+value 11 "color" "#9A968C"
+flow 10 "out" 11
+node 12 flow.run_rune 1660 480 "@Standard/Entry"
+value 12 "Text" "Continue"
+value 12 "X" 40
+value 12 "Y" -72
+value 12 "Width" 250
+value 12 "Height" 36
+value 12 "Anchor" 4
+value 12 "Color" "#262A2E"
+node 13 screen.close_menu 1660 670
+flow 12 "exit:Clicked" 13
+flow 11 "out" 12
+node 14 flow.run_rune 1930 480 "@Standard/Entry"
+value 14 "Text" "Character"
+value 14 "X" 40
+value 14 "Y" -28
+value 14 "Width" 250
+value 14 "Height" 36
+value 14 "Anchor" 4
+value 14 "Color" "#262A2E"
+node 15 screen.open_page 1930 670
+value 15 "page" 3
+flow 14 "exit:Clicked" 15
+flow 12 "out" 14
+node 16 flow.run_rune 2200 480 "@Standard/Entry"
+value 16 "Text" "Options"
+value 16 "X" 40
+value 16 "Y" 16
+value 16 "Width" 250
+value 16 "Height" 36
+value 16 "Anchor" 4
+value 16 "Color" "#262A2E"
+node 17 screen.show_menu_page 2200 670
+value 17 "page" 1
+flow 16 "exit:Clicked" 17
+flow 14 "out" 16
+node 18 flow.run_rune 2470 480 "@Standard/Entry"
+value 18 "Text" "Connection"
+value 18 "X" 40
+value 18 "Y" 60
+value 18 "Width" 250
+value 18 "Height" 36
+value 18 "Anchor" 4
+value 18 "Color" "#262A2E"
+node 19 screen.show_menu_page 2470 670
+value 19 "page" 3
+flow 18 "exit:Clicked" 19
+flow 16 "out" 18
+node 20 flow.run_rune 2740 480 "@Standard/Entry"
+value 20 "Text" "Leave"
+value 20 "X" 40
+value 20 "Y" 104
+value 20 "Width" 250
+value 20 "Height" 36
+value 20 "Anchor" 4
+value 20 "Color" "#262A2E"
+node 21 screen.leave 2740 670
+flow 20 "exit:Clicked" 21
+flow 18 "out" 20
+node 22 flow.run_rune 3010 480 "@Standard/Entry"
+value 22 "Text" "Quit the game"
+value 22 "X" 40
+value 22 "Y" 148
+value 22 "Width" 250
+value 22 "Height" 36
+value 22 "Anchor" 4
+value 22 "Color" "#262A2E"
+node 23 screen.quit 3010 670
+flow 22 "exit:Clicked" 23
+flow 20 "out" 22
+flow 7 "true" 8
+node 24 compare.equal 310 1010
+value 24 "b" 1
+data 5 "page" 24 "a"
+node 25 flow.branch 310 890
+data 24 "result" 25 "condition"
+node 26 screen.box 580 890
+value 26 "x" 0
+value 26 "y" 0
+value 26 "width" 500
+value 26 "height" 10
+value 26 "anchor" 7
+value 26 "color" "#101214"
+value 26 "opacity" 0.92
+data 3 "height" 26 "height"
+node 27 screen.box 850 890
+value 27 "x" 500
+value 27 "y" 0
+value 27 "width" 4
+value 27 "height" 10
+value 27 "anchor" 7
+value 27 "color" "#C0503A"
+value 27 "opacity" 1
+data 3 "height" 27 "height"
+flow 26 "out" 27
+node 28 screen.text 1120 890
+value 28 "text" "Options"
+value 28 "x" 40
+value 28 "y" -230
+value 28 "anchor" 4
+value 28 "size" 2.2
+value 28 "color" "#E8E4DA"
+flow 27 "out" 28
+node 29 flow.run_rune 1390 890 "@Standard/DisplayOptions"
+value 29 "X" 40
+value 29 "Y" -183
+value 29 "Width" 420
+value 29 "Anchor" 4
+value 29 "Extras" 2
+flow 28 "out" 29
+node 30 flow.run_rune 1660 890 "@Standard/Entry"
+value 30 "Text" "Graphics"
+value 30 "X" 40
+value 30 "Y" 134
+value 30 "Width" 250
+value 30 "Height" 36
+value 30 "Anchor" 4
+value 30 "Color" "#262A2E"
+node 31 screen.show_menu_page 1660 1080
+value 31 "page" 2
+flow 30 "exit:Clicked" 31
+flow 29 "out" 30
+node 32 flow.run_rune 1930 890 "@Standard/Entry"
+value 32 "Text" "Controls"
+value 32 "X" 40
+value 32 "Y" 178
+value 32 "Width" 250
+value 32 "Height" 36
+value 32 "Anchor" 4
+value 32 "Color" "#262A2E"
+node 33 screen.show_menu_page 1930 1080
+value 33 "page" 50
+flow 32 "exit:Clicked" 33
+flow 30 "out" 32
+node 34 flow.run_rune 2200 890 "@Standard/Entry"
+value 34 "Text" "Back"
+value 34 "X" 40
+value 34 "Y" 222
+value 34 "Width" 250
+value 34 "Height" 36
+value 34 "Anchor" 4
+value 34 "Color" "#262A2E"
+node 35 screen.show_menu_page 2200 1080
+value 35 "page" 0
+flow 34 "exit:Clicked" 35
+flow 32 "out" 34
+flow 25 "true" 26
+node 36 compare.equal 310 1420
+value 36 "b" 2
+data 5 "page" 36 "a"
+node 37 flow.branch 310 1300
+data 36 "result" 37 "condition"
+node 38 screen.box 580 1300
+value 38 "x" 0
+value 38 "y" 0
+value 38 "width" 500
+value 38 "height" 10
+value 38 "anchor" 7
+value 38 "color" "#101214"
+value 38 "opacity" 0.92
+data 3 "height" 38 "height"
+node 39 screen.box 850 1300
+value 39 "x" 500
+value 39 "y" 0
+value 39 "width" 4
+value 39 "height" 10
+value 39 "anchor" 7
+value 39 "color" "#C0503A"
+value 39 "opacity" 1
+data 3 "height" 39 "height"
+flow 38 "out" 39
+node 40 screen.text 1120 1300
+value 40 "text" "Graphics"
+value 40 "x" 40
+value 40 "y" -203
+value 40 "anchor" 4
+value 40 "size" 2.2
+value 40 "color" "#E8E4DA"
+flow 39 "out" 40
+node 41 flow.run_rune 1390 1300 "@Standard/GraphicsOptions"
+value 41 "X" 40
+value 41 "Y" -156
+value 41 "Width" 420
+value 41 "Anchor" 4
+flow 40 "out" 41
+node 42 flow.run_rune 1660 1300 "@Standard/Entry"
+value 42 "Text" "Back"
+value 42 "X" 40
+value 42 "Y" 195
+value 42 "Width" 250
+value 42 "Height" 36
+value 42 "Anchor" 4
+value 42 "Color" "#262A2E"
+node 43 screen.show_menu_page 1660 1490
+value 43 "page" 1
+flow 42 "exit:Clicked" 43
+flow 41 "out" 42
+flow 37 "true" 38
+node 44 compare.equal 310 1830
+value 44 "b" 3
+data 5 "page" 44 "a"
+node 45 flow.branch 310 1710
+data 44 "result" 45 "condition"
+node 46 screen.box 580 1710
+value 46 "x" 0
+value 46 "y" 0
+value 46 "width" 500
+value 46 "height" 10
+value 46 "anchor" 7
+value 46 "color" "#101214"
+value 46 "opacity" 0.92
+data 3 "height" 46 "height"
+node 47 screen.box 850 1710
+value 47 "x" 500
+value 47 "y" 0
+value 47 "width" 4
+value 47 "height" 10
+value 47 "anchor" 7
+value 47 "color" "#C0503A"
+value 47 "opacity" 1
+data 3 "height" 47 "height"
+flow 46 "out" 47
+node 48 screen.text 1120 1710
+value 48 "text" "Connection"
+value 48 "x" 40
+value 48 "y" -98
+value 48 "anchor" 4
+value 48 "size" 2.2
+value 48 "color" "#E8E4DA"
+flow 47 "out" 48
+node 49 flow.run_rune 1390 1710 "@Standard/Connection"
+value 49 "X" 40
+value 49 "Y" -58
+value 49 "Width" 420
+value 49 "Anchor" 4
+value 49 "Color" "#E8E4DA"
+value 49 "Dim" "#9A968C"
+flow 48 "out" 49
+node 50 flow.run_rune 1660 1710 "@Standard/Entry"
+value 50 "Text" "Back"
+value 50 "X" 40
+value 50 "Y" 90
+value 50 "Width" 250
+value 50 "Height" 36
+value 50 "Anchor" 4
+value 50 "Color" "#262A2E"
+node 51 screen.show_menu_page 1660 1900
+value 51 "page" 0
+flow 50 "exit:Clicked" 51
+flow 49 "out" 50
+flow 45 "true" 46
+node 52 compare.equal 310 2240
+value 52 "b" 50
+data 5 "page" 52 "a"
+node 53 flow.branch 310 2120
+data 52 "result" 53 "condition"
+node 54 screen.box 580 2120
+value 54 "x" 0
+value 54 "y" 0
+value 54 "width" 500
+value 54 "height" 10
+value 54 "anchor" 7
+value 54 "color" "#101214"
+value 54 "opacity" 0.92
+data 3 "height" 54 "height"
+node 55 screen.box 850 2120
+value 55 "x" 500
+value 55 "y" 0
+value 55 "width" 4
+value 55 "height" 10
+value 55 "anchor" 7
+value 55 "color" "#C0503A"
+value 55 "opacity" 1
+data 3 "height" 55 "height"
+flow 54 "out" 55
+node 56 screen.text 1120 2120
+value 56 "text" "Controls"
+value 56 "x" 40
+value 56 "y" -198
+value 56 "anchor" 4
+value 56 "size" 2.2
+value 56 "color" "#E8E4DA"
+flow 55 "out" 56
+node 57 flow.run_rune 1390 2120 "@Standard/Keys"
+value 57 "X" 40
+value 57 "Y" -152
+value 57 "Width" 420
+value 57 "Anchor" 4
+value 57 "Color" "#262A2E"
+value 57 "Text" "#E8E4DA"
+value 57 "Dim" "#A2A099"
+value 57 "Accent" "#E07A5A"
+flow 56 "out" 57
+node 58 flow.run_rune 1660 2120 "@Standard/Entry"
+value 58 "Text" "Back"
+value 58 "X" 40
+value 58 "Y" 190
+value 58 "Width" 250
+value 58 "Height" 36
+value 58 "Anchor" 4
+value 58 "Color" "#262A2E"
+node 59 screen.show_menu_page 1660 2310
+value 59 "page" 1
+flow 58 "exit:Clicked" 59
+flow 57 "out" 58
+flow 53 "true" 54
+node 60 flow.sequence 310 40
+flow 1 "out" 60
+flow 60 "then1" 2
+flow 60 "then2" 7
+node 61 flow.sequence 310 890
+flow 60 "then3" 61
+flow 61 "then1" 25
+flow 61 "then2" 37
+node 62 flow.sequence 310 1710
+flow 61 "then3" 62
+flow 62 "then1" 45
+flow 62 "then2" 53
+node 63 screen.title 40 2610
+node 64 screen.colors 580 2610
+value 64 "text" "#E8E4DA"
+value 64 "accent" "#E07A5A"
+value 64 "field" "#0C0E10"
+value 64 "border" "#4A4E52"
+node 65 screen.size 850 2730
+node 66 screen.box 850 2610
+value 66 "x" 0
+value 66 "y" 0
+value 66 "anchor" 7
+value 66 "color" "#000000"
+value 66 "opacity" 0.35
+data 65 "width" 66 "width"
+data 65 "height" 66 "height"
+flow 64 "out" 66
+node 67 screen.menu_page 40 2850
+node 68 compare.equal 310 3170
+value 68 "b" 0
+data 67 "page" 68 "a"
+node 69 flow.branch 310 3050
+data 68 "result" 69 "condition"
+node 70 screen.image 580 3050
+value 70 "image" "titel.jpg"
+value 70 "x" 0
+value 70 "y" 0
+value 70 "height" 0
+value 70 "anchor" 5
+data 65 "width" 70 "width"
+node 71 screen.box 850 3050
+value 71 "x" 0
+value 71 "y" 0
+value 71 "width" 330
+value 71 "height" 10
+value 71 "anchor" 7
+value 71 "color" "#101214"
+value 71 "opacity" 0.92
+data 65 "height" 71 "height"
+flow 70 "out" 71
+node 72 screen.box 1120 3050
+value 72 "x" 330
+value 72 "y" 0
+value 72 "width" 4
+value 72 "height" 10
+value 72 "anchor" 7
+value 72 "color" "#C0503A"
+value 72 "opacity" 1
+data 65 "height" 72 "height"
+flow 71 "out" 72
+node 73 screen.text 1390 3050
+value 73 "text" "FUNKSTILLE"
+value 73 "x" 40
+value 73 "y" -124
+value 73 "anchor" 4
+value 73 "size" 2.6
+value 73 "color" "#E8E4DA"
+flow 72 "out" 73
+node 74 flow.run_rune 1660 3050 "@Standard/Entry"
+value 74 "Text" "Play"
+value 74 "X" 40
+value 74 "Y" -57
+value 74 "Width" 250
+value 74 "Height" 36
+value 74 "Anchor" 4
+value 74 "Color" "#262A2E"
+node 75 screen.start_world 1660 3240
+value 75 "open" 0
+flow 74 "exit:Clicked" 75
+flow 73 "out" 74
+node 76 flow.run_rune 1930 3050 "@Standard/Entry"
+value 76 "Text" "Play with friends"
+value 76 "X" 40
+value 76 "Y" -13
+value 76 "Width" 250
+value 76 "Height" 36
+value 76 "Anchor" 4
+value 76 "Color" "#262A2E"
+node 77 screen.start_world 1930 3240
+value 77 "open" 1
+flow 76 "exit:Clicked" 77
+flow 74 "out" 76
+node 78 flow.run_rune 2200 3050 "@Standard/Entry"
+value 78 "Text" "Join a game"
+value 78 "X" 40
+value 78 "Y" 31
+value 78 "Width" 250
+value 78 "Height" 36
+value 78 "Anchor" 4
+value 78 "Color" "#262A2E"
+node 79 screen.show_menu_page 2200 3240
+value 79 "page" 1
+flow 78 "exit:Clicked" 79
+flow 76 "out" 78
+node 80 flow.run_rune 2470 3050 "@Standard/Entry"
+value 80 "Text" "Options"
+value 80 "X" 40
+value 80 "Y" 75
+value 80 "Width" 250
+value 80 "Height" 36
+value 80 "Anchor" 4
+value 80 "Color" "#262A2E"
+node 81 screen.show_menu_page 2470 3240
+value 81 "page" 2
+flow 80 "exit:Clicked" 81
+flow 78 "out" 80
+node 82 flow.run_rune 2740 3050 "@Standard/Entry"
+value 82 "Text" "Quit the game"
+value 82 "X" 40
+value 82 "Y" 119
+value 82 "Width" 250
+value 82 "Height" 36
+value 82 "Anchor" 4
+value 82 "Color" "#262A2E"
+node 83 screen.quit 2740 3240
+flow 82 "exit:Clicked" 83
+flow 80 "out" 82
+flow 69 "true" 70
+node 84 compare.equal 310 3580
+value 84 "b" 1
+data 67 "page" 84 "a"
+node 85 flow.branch 310 3460
+data 84 "result" 85 "condition"
+node 86 screen.image 580 3460
+value 86 "image" "titel.jpg"
+value 86 "x" 0
+value 86 "y" 0
+value 86 "height" 0
+value 86 "anchor" 5
+data 65 "width" 86 "width"
+node 87 screen.box 850 3460
+value 87 "x" 0
+value 87 "y" 0
+value 87 "width" 500
+value 87 "height" 10
+value 87 "anchor" 7
+value 87 "color" "#101214"
+value 87 "opacity" 0.92
+data 65 "height" 87 "height"
+flow 86 "out" 87
+node 88 screen.box 1120 3460
+value 88 "x" 500
+value 88 "y" 0
+value 88 "width" 4
+value 88 "height" 10
+value 88 "anchor" 7
+value 88 "color" "#C0503A"
+value 88 "opacity" 1
+data 65 "height" 88 "height"
+flow 87 "out" 88
+node 89 screen.text 1390 3460
+value 89 "text" "Join a game"
+value 89 "x" 40
+value 89 "y" -88
+value 89 "anchor" 4
+value 89 "size" 2.2
+value 89 "color" "#E8E4DA"
+flow 88 "out" 89
+node 90 screen.text 1660 3460
+value 90 "text" "The address your friend sees under \"Connection\""
+value 90 "x" 40
+value 90 "y" -48
+value 90 "anchor" 4
+value 90 "size" 1
+value 90 "color" "#9A968C"
+flow 89 "out" 90
+node 91 screen.text_field 1930 3460
+value 91 "name" "address"
+value 91 "text" "Address"
+value 91 "x" 40
+value 91 "y" -9
+value 91 "width" 420
+value 91 "height" 30
+value 91 "anchor" 4
+flow 90 "out" 91
+node 92 flow.run_rune 2200 3460 "@Standard/Entry"
+value 92 "Text" "Connect"
+value 92 "X" 40
+value 92 "Y" 36
+value 92 "Width" 250
+value 92 "Height" 36
+value 92 "Anchor" 4
+value 92 "Color" "#262A2E"
+node 93 screen.join_server 2200 3650
+value 93 "field" "address"
+flow 92 "exit:Clicked" 93
+flow 91 "out" 92
+node 94 flow.run_rune 2470 3460 "@Standard/Entry"
+value 94 "Text" "Back"
+value 94 "X" 40
+value 94 "Y" 80
+value 94 "Width" 250
+value 94 "Height" 36
+value 94 "Anchor" 4
+value 94 "Color" "#262A2E"
+node 95 screen.show_menu_page 2470 3650
+value 95 "page" 0
+flow 94 "exit:Clicked" 95
+flow 92 "out" 94
+flow 85 "true" 86
+node 96 compare.equal 310 3990
+value 96 "b" 2
+data 67 "page" 96 "a"
+node 97 flow.branch 310 3870
+data 96 "result" 97 "condition"
+node 98 screen.image 580 3870
+value 98 "image" "titel.jpg"
+value 98 "x" 0
+value 98 "y" 0
+value 98 "height" 0
+value 98 "anchor" 5
+data 65 "width" 98 "width"
+node 99 screen.box 850 3870
+value 99 "x" 0
+value 99 "y" 0
+value 99 "width" 500
+value 99 "height" 10
+value 99 "anchor" 7
+value 99 "color" "#101214"
+value 99 "opacity" 0.92
+data 65 "height" 99 "height"
+flow 98 "out" 99
+node 100 screen.box 1120 3870
+value 100 "x" 500
+value 100 "y" 0
+value 100 "width" 4
+value 100 "height" 10
+value 100 "anchor" 7
+value 100 "color" "#C0503A"
+value 100 "opacity" 1
+data 65 "height" 100 "height"
+flow 99 "out" 100
+node 101 screen.text 1390 3870
+value 101 "text" "Options"
+value 101 "x" 40
+value 101 "y" -230
+value 101 "anchor" 4
+value 101 "size" 2.2
+value 101 "color" "#E8E4DA"
+flow 100 "out" 101
+node 102 flow.run_rune 1660 3870 "@Standard/DisplayOptions"
+value 102 "X" 40
+value 102 "Y" -183
+value 102 "Width" 420
+value 102 "Anchor" 4
+value 102 "Extras" 2
+flow 101 "out" 102
+node 103 flow.run_rune 1930 3870 "@Standard/Entry"
+value 103 "Text" "Graphics"
+value 103 "X" 40
+value 103 "Y" 134
+value 103 "Width" 250
+value 103 "Height" 36
+value 103 "Anchor" 4
+value 103 "Color" "#262A2E"
+node 104 screen.show_menu_page 1930 4060
+value 104 "page" 3
+flow 103 "exit:Clicked" 104
+flow 102 "out" 103
+node 105 flow.run_rune 2200 3870 "@Standard/Entry"
+value 105 "Text" "Controls"
+value 105 "X" 40
+value 105 "Y" 178
+value 105 "Width" 250
+value 105 "Height" 36
+value 105 "Anchor" 4
+value 105 "Color" "#262A2E"
+node 106 screen.show_menu_page 2200 4060
+value 106 "page" 50
+flow 105 "exit:Clicked" 106
+flow 103 "out" 105
+node 107 flow.run_rune 2470 3870 "@Standard/Entry"
+value 107 "Text" "Back"
+value 107 "X" 40
+value 107 "Y" 222
+value 107 "Width" 250
+value 107 "Height" 36
+value 107 "Anchor" 4
+value 107 "Color" "#262A2E"
+node 108 screen.show_menu_page 2470 4060
+value 108 "page" 0
+flow 107 "exit:Clicked" 108
+flow 105 "out" 107
+flow 97 "true" 98
+node 109 compare.equal 310 4400
+value 109 "b" 3
+data 67 "page" 109 "a"
+node 110 flow.branch 310 4280
+data 109 "result" 110 "condition"
+node 111 screen.image 580 4280
+value 111 "image" "titel.jpg"
+value 111 "x" 0
+value 111 "y" 0
+value 111 "height" 0
+value 111 "anchor" 5
+data 65 "width" 111 "width"
+node 112 screen.box 850 4280
+value 112 "x" 0
+value 112 "y" 0
+value 112 "width" 500
+value 112 "height" 10
+value 112 "anchor" 7
+value 112 "color" "#101214"
+value 112 "opacity" 0.92
+data 65 "height" 112 "height"
+flow 111 "out" 112
+node 113 screen.box 1120 4280
+value 113 "x" 500
+value 113 "y" 0
+value 113 "width" 4
+value 113 "height" 10
+value 113 "anchor" 7
+value 113 "color" "#C0503A"
+value 113 "opacity" 1
+data 65 "height" 113 "height"
+flow 112 "out" 113
+node 114 screen.text 1390 4280
+value 114 "text" "Graphics"
+value 114 "x" 40
+value 114 "y" -203
+value 114 "anchor" 4
+value 114 "size" 2.2
+value 114 "color" "#E8E4DA"
+flow 113 "out" 114
+node 115 flow.run_rune 1660 4280 "@Standard/GraphicsOptions"
+value 115 "X" 40
+value 115 "Y" -156
+value 115 "Width" 420
+value 115 "Anchor" 4
+flow 114 "out" 115
+node 116 flow.run_rune 1930 4280 "@Standard/Entry"
+value 116 "Text" "Back"
+value 116 "X" 40
+value 116 "Y" 195
+value 116 "Width" 250
+value 116 "Height" 36
+value 116 "Anchor" 4
+value 116 "Color" "#262A2E"
+node 117 screen.show_menu_page 1930 4470
+value 117 "page" 2
+flow 116 "exit:Clicked" 117
+flow 115 "out" 116
+flow 110 "true" 111
+node 118 compare.equal 310 4810
+value 118 "b" 50
+data 67 "page" 118 "a"
+node 119 flow.branch 310 4690
+data 118 "result" 119 "condition"
+node 120 screen.image 580 4690
+value 120 "image" "titel.jpg"
+value 120 "x" 0
+value 120 "y" 0
+value 120 "height" 0
+value 120 "anchor" 5
+data 65 "width" 120 "width"
+node 121 screen.box 850 4690
+value 121 "x" 0
+value 121 "y" 0
+value 121 "width" 500
+value 121 "height" 10
+value 121 "anchor" 7
+value 121 "color" "#101214"
+value 121 "opacity" 0.92
+data 65 "height" 121 "height"
+flow 120 "out" 121
+node 122 screen.box 1120 4690
+value 122 "x" 500
+value 122 "y" 0
+value 122 "width" 4
+value 122 "height" 10
+value 122 "anchor" 7
+value 122 "color" "#C0503A"
+value 122 "opacity" 1
+data 65 "height" 122 "height"
+flow 121 "out" 122
+node 123 screen.text 1390 4690
+value 123 "text" "Controls"
+value 123 "x" 40
+value 123 "y" -198
+value 123 "anchor" 4
+value 123 "size" 2.2
+value 123 "color" "#E8E4DA"
+flow 122 "out" 123
+node 124 flow.run_rune 1660 4690 "@Standard/Keys"
+value 124 "X" 40
+value 124 "Y" -152
+value 124 "Width" 420
+value 124 "Anchor" 4
+value 124 "Color" "#262A2E"
+value 124 "Text" "#E8E4DA"
+value 124 "Dim" "#A2A099"
+value 124 "Accent" "#E07A5A"
+flow 123 "out" 124
+node 125 flow.run_rune 1930 4690 "@Standard/Entry"
+value 125 "Text" "Back"
+value 125 "X" 40
+value 125 "Y" 190
+value 125 "Width" 250
+value 125 "Height" 36
+value 125 "Anchor" 4
+value 125 "Color" "#262A2E"
+node 126 screen.show_menu_page 1930 4880
+value 126 "page" 2
+flow 125 "exit:Clicked" 126
+flow 124 "out" 125
+flow 119 "true" 120
+node 127 flow.sequence 310 2610
+flow 63 "out" 127
+flow 127 "then1" 64
+flow 127 "then2" 69
+node 128 flow.sequence 310 3460
+flow 127 "then3" 128
+flow 128 "then1" 85
+flow 128 "then2" 97
+node 129 flow.sequence 310 4280
+flow 128 "then3" 129
+flow 129 "then1" 110
+flow 129 "then2" 119

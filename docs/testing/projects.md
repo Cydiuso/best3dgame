@@ -113,7 +113,9 @@ XDG_DATA_HOME=/tmp/e $B/best3dgame --world wLeer --match --project Leer --frames
 
 Items, recipes and gathering spots (templates of the base types "item", "recipe", "gather"; the example "Verteidigung"
 has 16 items, 12 recipes and 4 kinds of spots): an item says where it is worn and how it looks (`look`), its values,
-what it can do in the hand (`chops`, `mine`, `light`), whether it is a resource in the pouch (`resource`, the first
+what it can do in the hand (`chops`, `mine`, `light`: a torch burns; the looks `flashlight`, `pistol` and `rifle`
+with light shine where one looks - "Point lights: N" of the game counts the lamp, it stops at walls; `crowbar` is held
+forward like them; the example "Funkstille" has a pistol with a lamp), whether it is a resource in the pouch (`resource`, the first
 six) and whether felling trees gives it (`from_trees`); its number in a match is its place among the item templates,
 save states name items by their names. A recipe names its result, what it needs ("Holz 3, Stein 2") and the station
 (a structure nearby whose template has that `station`; empty = by hand); the list in the character window shows the

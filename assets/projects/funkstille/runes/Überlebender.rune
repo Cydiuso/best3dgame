@@ -1,0 +1,10 @@
+# best3dgame rune (character; edit it in the editor: asset browser, tab Runes)
+# Written by tools/funkstille.py. On foot with stamina for sprinting; the left click shoots, R reloads
+# (the rules GameMode do it: only with the pistol in the hand)
+rune 1 character
+movement free
+figure race
+speed 1
+jump 1
+action "Schießen" mouse-left - pad-rt
+action "Nachladen" r - pad-b

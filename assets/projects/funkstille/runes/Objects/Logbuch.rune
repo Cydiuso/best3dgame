@@ -1,0 +1,8 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# Written by tools/funkstille.py. The logbook on the table: what happened, and where the batteries are
+rune 1
+node 1 event.object_used 40 40
+node 2 match.announce_player 310 40
+value 2 "text" "{name} liest: \"Tag 41. Seit die Leitung am Turm gerissen ist, schweigt der Sender. Batterien gibt es noch im Laden, im Gewächshaus und in der Scheune. Nachts kommen sie näher.\""
+data 1 "player" 2 "player"
+flow 1 "out" 2

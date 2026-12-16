@@ -1,0 +1,18 @@
+# best3dgame project (example): survival in the rain, written by tools/funkstille.py. An abandoned village
+# in the valley, infected that roam it and a dead radio tower on the ridge: find three batteries (store,
+# greenhouse, barn), give the breaker box at the tower power and hold out until the call is sent.
+# The pistol shoots with the left click (rune Überlebender, rules GameMode: bullets of the magazine), R
+# reloads from the reserve, boxes of ammunition lie in the houses; its lamp lights where one looks.
+name "Funkstille"
+map "Funkstille"
+character "Überlebender"
+camera "Schulter"
+screen "Hud"
+mode "Funkstille"
+features
+area 300
+phase "Suche" attack
+phase "Funkspruch" attack
+phase "Gerettet" won
+rune "GameMode"
+use "Standard"

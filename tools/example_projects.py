@@ -27,6 +27,7 @@ EXAMPLES = [
     ("runes", "Runen"),
     ("race", "Rennen"),
     ("tictactoe", "TicTacToe"),
+    ("survival", "Funkstille"),
 ]
 MARK = " (wird ersetzt)"  # what makes these projects recognizable: the next run replaces them
 

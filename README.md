@@ -6,7 +6,7 @@ An own game engine in C++20 with **Vulkan 1.3**: a game, an editor and a dedicat
 ![The editor: a scene in the valley from the seed, with inspector and asset browser](docs/editor.jpg)
 
 A game is a **project**: its rules, figures, cameras, HUD and menus are made in the editor from nodes ("runes") and
-templates, without C++. Every project plays alone and online – the server decides, the client predicts. Six examples
+templates, without C++. Every project plays alone and online – the server decides, the client predicts. Seven examples
 are built in:
 
 | Project          | What it is                                                                                     |
@@ -17,6 +17,7 @@ are built in:
 | **Rennen**       | an arcade race over three laps against five computer players: car or kart, drifting, items     |
 | **Runen**        | a small map that shows what runes can do: a door, a lift, a trap, an archer, a dash, a fireball |
 | **TicTacToe**    | a game on the screen only, without a world                                                     |
+| **Funkstille**   | survival in the rain: find batteries in an abandoned village, power the radio tower, hold out against the infected |
 
 The landscape of a world comes from its seed (a forested valley of about 2 x 2 km between mountains, with lakes and
 rivers), with day and night, weather and wind that are the same for all players. Sun shadows come from ray tracing

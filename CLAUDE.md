@@ -163,7 +163,8 @@ Where the details are (read the file of the topic before testing it):
   world, an empty project, items/recipes/gathering spots, structures, the look of enemies, guards, a map in the project.
 - [docs/testing/examples.md](docs/testing/examples.md) – the built-in examples "Sprunglauf" (jump and run), "Pixelsprung"
   (a jump and run in 2D: a map in 2D, game/FlatView), "Runen"
-  (**use it for tests of runes and the editor**), "Rennen" (racing) and "TicTacToe" (2D: a screen rune of buttons and circles, lists).
+  (**use it for tests of runes and the editor**), "Rennen" (racing), "TicTacToe" (2D: a screen rune of buttons and circles, lists)
+  and "Funkstille" (survival in the rain: a village of shapes, a pistol with a lamp, a title picture).
 - [docs/CONCEPT.md](docs/CONCEPT.md) – the concept of the defense.
 - [docs/TODO.md](docs/TODO.md) – open work towards a generic engine (what of a game still sits in the engine, how
   projects could share building blocks) and other things left open; add to it what a task leaves undone.
@@ -202,7 +203,8 @@ src/server/    Server (60 Hz tick; ServerMatch, ServerStructures, ServerLogic, S
                WorldStore (saving), HostedServer (server thread in the game), AiRunner
 shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded .inc files
 tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py,
-               race_rules.py, jump_level.py, pixel_art.py, example_projects.py, defense_rules.py, tictactoe_rules.py, menu_rules.py, test_model.py)
+               race_rules.py, jump_level.py, pixel_art.py, example_projects.py, defense_rules.py, tictactoe_rules.py, menu_rules.py,
+               funkstille.py, test_model.py)
 assets/        lang, the built-in example projects and scenes (embedded), icons (SVG), models (glTF), terrain textures
 ```
 

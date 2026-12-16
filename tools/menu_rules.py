@@ -158,7 +158,8 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
     at:      (x, y) in units of the interface: x = distance from the edge of the anchor (center: offset to the right),
              y = a column moves down by it, a row stands that far above the lower edge.
     ground:  color of the box over the whole picture, dim its opacity. boxes: more boxes behind the menu, each the pins
-             of "Draw box"; "full_height": True makes one as high as the screen (a strip at the side), "full_width" as wide.
+             of "Draw box" (or of "Draw image", with "image"); "full_height": True makes one as high as the screen (a
+             strip at the side), "full_width" as wide.
     package: where the building blocks are: "@Standard/" for a project that uses the package, "" inside the package.
     event:   "screen.menu" (Esc in a match) or "screen.title" (the first screen of a game started alone).
     """
@@ -179,8 +180,9 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
     def draw_boxes(some, bx, by, screen):
         """A chain of "Draw box". Returns (first, last, the x after it)."""
         first = last = None
-        for pins in some:
-            box = node("screen.box", bx, by, **{k: v for k, v in pins.items() if not k.startswith("full_")})
+        for pins in some:  # (a dict with "image": a picture of the project instead of a box, e.g. behind a title)
+            box = node("screen.image" if "image" in pins else "screen.box", bx, by,
+                       **{k: v for k, v in pins.items() if not k.startswith("full_")})
             if pins.get("full_height"):
                 data(screen, "height", box, "height")
             if pins.get("full_width"):
@@ -2215,6 +2217,25 @@ def main():
           "# Written by tools/menu_rules.py. The built-in HUD without its death screen, and the picture darkens after a\n"
           "# defeat until the figure is back; the menu (Esc) is the rune \"Menu\", which this one uses\n"
           "rune 2 screen\nuse \"Menu\"\n")
+
+    # --- Funkstille: a dark strip at the left with a rust-red line like a warning sign; the title over its picture
+    paper, ash, rust = "#E8E4DA", "#9A968C", "#C0503A"
+
+    def band(width):
+        return [dict(x=0, y=0, width=width, height=10, anchor=7, color="#101214", opacity=0.92, full_height=True),
+                dict(x=width, y=0, width=4, height=10, anchor=7, color=rust, opacity=1, full_height=True)]
+    picture = dict(image="titel.jpg", x=0, y=0, height=0, anchor=5, full_width=True)
+    menu("funkstille", "a dark strip at the left with a rust-red line, the title over the picture of the tower", [
+        dict(title="FUNKSTILLE", title_color=paper, title_size=2.4, boxes=band(330), rows=[
+            ("text", "{world}", ash, 1), ("gap", 10),
+            ("button", "Continue", CONTINUE), ("button", "Character", CHARACTER), ("button", "Options", page(1)),
+            ("button", "Connection", page(3)), ("button", "Leave", LEAVE), ("button", "Quit the game", QUIT)]),
+        *options_pages(dict(title_color=paper), lambda _: band(500), 0, 2),
+        dict(title="Connection", title_color=paper, boxes=band(500), rows=connection_rows(paper, ash)),
+    ], title=title_pages("FUNKSTILLE", dict(title_color=paper), lambda i: [picture, *band(500 if i else 330)], ash, 2,
+                         2.6),
+       colors=dict(text=paper, accent="#E07A5A", field="#0C0E10", border="#4A4E52"), button="#262A2E", anchor=4,
+         at=(40, 0), ground="#000000", dim=0.35, size=(250, 36), gap=8, frame_color=1)
 
     # --- The package "Standard": the look of the engine (dark panel, gold), English with a German language file.
     # "Menu" = what a project gets that draws no menu

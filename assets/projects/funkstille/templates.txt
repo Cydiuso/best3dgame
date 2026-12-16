@@ -1,0 +1,103 @@
+# best3dgame templates of the example "Funkstille" (tools/funkstille.py): the infected - pale, thin, slow
+# but hard to stop, and a few fast ones - and what the players carry
+template "Befallener" enemy
+property "health" 70
+property "damage" 9
+property "structure_damage" 0
+property "speed" 0.42
+property "attention" 14
+property "size" 1.0
+property "width" 0.72
+property "antlers" 0
+property "body_color" #8C8478
+property "growth_color" #5A3A32
+property "eye_color" #E6DEC0
+template "Läufer" enemy
+property "health" 40
+property "damage" 7
+property "structure_damage" 0
+property "speed" 0.85
+property "attention" 22
+property "size" 0.92
+property "width" 0.66
+property "antlers" 0
+property "body_color" #9A9284
+property "growth_color" #6A3028
+property "eye_color" #F0D890
+template "Pistole" item
+property "look" pistol
+property "color" #3A3C40
+property "accent_color" #5A4030
+property "surface" metal
+property "rarity" common
+property "stack" 1
+property "damage" 8
+property "light" 1
+property "start" worn
+property "description" "9 Schuss im Magazin, eine Lampe unter dem Lauf. Linke Maustaste: schießen, R: nachladen."
+template "Brecheisen" item
+property "look" crowbar
+property "color" #8E2E24
+property "accent_color" #A8ACB0
+property "surface" metal
+property "rarity" common
+property "stack" 1
+property "damage" 18
+property "light" 0
+property "start" quick
+property "description" "Schwer und leise - für alles, was zu nahe kommt."
+template "Taschenlampe" item
+property "look" flashlight
+property "color" #2E3236
+property "accent_color" #4A4E52
+property "surface" metal
+property "rarity" common
+property "stack" 1
+property "damage" 4
+property "light" 1
+property "start" quick
+property "description" "Leuchtet, wohin man schaut."
+template "Jacke" item
+property "look" tunic
+property "color" #2E3A34
+property "accent_color" #4A3C2E
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "damage" 0
+property "light" 0
+property "start" worn
+property "description" "Wachsjacke, längst nicht mehr dicht."
+template "Mütze" item
+property "look" cap
+property "color" #2A2C2E
+property "accent_color" #3A3C3E
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "damage" 0
+property "light" 0
+property "start" worn
+property "description" "Hält den Regen aus den Augen."
+template "Hose" item
+property "look" trousers
+property "color" #3A3E46
+property "accent_color" #2A2622
+property "surface" cloth
+property "rarity" common
+property "stack" 1
+property "damage" 0
+property "light" 0
+property "start" worn
+property "description" "Arbeitshose mit Flicken."
+template "Stiefel" item
+property "look" boots
+property "color" #3A2E24
+property "accent_color" #2A2420
+property "surface" leather
+property "rarity" common
+property "stack" 1
+property "damage" 0
+property "light" 0
+property "start" worn
+property "description" "Eingelaufen, aber trocken."

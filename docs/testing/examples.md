@@ -1,7 +1,7 @@
 # Testing the built-in examples
 
 The example projects "Sprunglauf" (jump and run), "Pixelsprung" (a jump and run in 2D, with crates), "Runen" (runes beyond the rules – use it for tests of runes and the
-editor), "Rennen" (racing) and "TicTacToe" (a game in 2D). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
+editor), "Rennen" (racing), "TicTacToe" (a game in 2D) and "Funkstille" (survival in the rain). The example "Verteidigung" is tested with the match flags in [game.md](game.md) and the
 recipes in [projects.md](projects.md).
 
 After a change to an example run `python tools/example_projects.py` (after the build; `--build DIR` for another build
@@ -286,4 +286,32 @@ $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp
 # B3DAI 1 button 0 Feld 1, button 0 Feld 4, button 0 Feld 2, button 0 Feld 5, button 0 Feld 3 (alone: X wins on the
 # top row), logic (variables "Brett[1]".., "Sieger" 1), value 0 ("Zeichen", "Siege"), button 0 Neu (next round: O begins)
 # Two clients: button 1 Feld 5 while X is to move does nothing; a full board without a line: "Sieger" 3
+```
+
+Survival (seventh built-in example "Funkstille", assets/projects/funkstille + assets/scenes/funkstille, all of it written
+by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in the valley from the seed (seed
+4711, few trees), houses of shapes (plaster, brick, wood; roofs of slanted boxes), infected that guard it and a radio
+tower on the ridge. Find three batteries (store, greenhouse, barn: usable objects), give the breaker box at the tower
+power, then the transmitter needs 90 s while waves come from the edge of the forest (the enemy village "Waldrand": the
+rules place it at the start, node "Place enemy village"); then "Gerettet" and after 40 s a new match. The pistol (worn,
+with a lamp: item property `light`, it shines where one looks) shoots with the left click and R reloads - the rules
+GameMode count the bullets as values of the player (Magazin 9, Reserve 18; node "Item in the hand": only with the pistol
+in the hand), boxes of ammunition (rune Objects/Munition) give 12, back after 120 s. Its title screen is a picture
+(images/titel.jpg; `--image FILE --hide X,Y,W,H` of the generator blurs parts of a picture). The words of the game are
+German data, the menu those of the package "Standard".
+Checks: the log of a match names `Game mode "Funkstille": 3 phases, 6 runes, 9 templates (7 items ...)`,
+`Map: 9 live objects (5 with a rune, 9 usable)` and `Equipment: Mütze, Jacke, Hose, Stiefel, Pistole`; the HUD shows
+"9 / 18" at the bottom right and "Batterien: 0 von 3" at the top. Do not test it with `--bot`: the bot swaps the
+equipment, then the pistol is not in the hand and the rules do not shoot.
+```sh
+$B/best3dgame --project Funkstille --frames 60 --screenshot /tmp/title.bmp              # the title picture
+$B/best3dgame --world /tmp/f --match --project Funkstille --frames 240 --novsync --screenshot /tmp/f.bmp
+$B/best3dgame --world /tmp/f --match --project Funkstille --frames 120 --novsync --stop-npcs --cam 40 15 -130 -30 -5 \
+  --screenshot /tmp/tower.bmp                                                            # the tower on the ridge
+$B/best3dgame_server --world /tmp/fs --port 8186 --mode 1 --project Funkstille &
+$B/best3dgame --connect 127.0.0.1:8186 --frames 3000 &   # then e.g.:
+# B3DAI 1 action 0 Schießen (three times: value 0 says Magazin 6; shoot lists the bullet), action 0 Nachladen
+# (Magazin 9, Reserve 15), object 7 use 0 (the breaker box: "es fehlen noch 3 Batterien"), object 2 use 0,
+# object 4 use 0, object 5 use 0 ("Batterien: 3 von 3"), object 7 use 0 (phase Funkspruch, "Wave: 8 Befallener appear
+# at the village at (-40, -150)"; after 25 s three Läufer and five more, monsters: order pursue), phase (Gerettet)
 ```

@@ -45,6 +45,12 @@ const unsigned char kBuiltinCaveMap[] = {
 #include "pixelsprung-hoehlen-scene.txt.inc"
 };
 constexpr std::string_view kBuiltinCaveMapName = "Pixelsprung Höhlen";
+// The map of the example project "Funkstille" (assets/scenes/funkstille, tools/funkstille.py): a village of shapes and
+// a radio tower in the valley from the seed
+const unsigned char kBuiltinFunkstilleMap[] = {
+#include "funkstille-scene.txt.inc"
+};
+constexpr std::string_view kBuiltinFunkstilleMapName = "Funkstille";
 
 // Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
@@ -1241,7 +1247,8 @@ std::vector<std::string> listScenes(std::string_view project, std::string_view m
     // The built-in examples belong to their projects: only the maps of the example whose map the project plays
     // (Pixelsprung has two levels), none for any other project - an empty one is offered no scene of an example
     const std::vector<std::vector<std::string_view>> examples = {
-        {kBuiltinSideLevelName}, {kBuiltinRunesMapName}, {kBuiltinRaceMapName}, {kBuiltinPixelMapName, kBuiltinCaveMapName}};
+        {kBuiltinSideLevelName}, {kBuiltinRunesMapName}, {kBuiltinRaceMapName}, {kBuiltinPixelMapName, kBuiltinCaveMapName},
+        {kBuiltinFunkstilleMapName}};
     for (const std::vector<std::string_view>& maps : examples) {
         if (map.empty() || std::find(maps.begin(), maps.end(), map) == maps.end()) continue;
         for (std::string_view builtin : maps)
@@ -1279,6 +1286,8 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
     if (name == kBuiltinRaceMapName) return Scene::parse({(const char*)kBuiltinRaceMap, sizeof(kBuiltinRaceMap) - 1}, {}, error);
     if (name == kBuiltinPixelMapName) return Scene::parse({(const char*)kBuiltinPixelMap, sizeof(kBuiltinPixelMap) - 1}, {}, error);
     if (name == kBuiltinCaveMapName) return Scene::parse({(const char*)kBuiltinCaveMap, sizeof(kBuiltinCaveMap) - 1}, {}, error);
+    if (name == kBuiltinFunkstilleMapName)
+        return Scene::parse({(const char*)kBuiltinFunkstilleMap, sizeof(kBuiltinFunkstilleMap) - 1}, {}, error);
     // Named without its project: the first project folder that has a scene of this name (also one whose project
     // itself was never saved – the editor saves the scene of a built-in example there)
     std::vector<fs::path> folders;

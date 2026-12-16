@@ -338,6 +338,7 @@ void Editor::createProject() {
                 : newProjectBase_ == 4 ? Project::builtinRace()
                 : newProjectBase_ == 5 ? Project::builtinTicTacToe()
                 : newProjectBase_ == 6 ? Project::builtinPixelJump()
+                : newProjectBase_ == 7 ? Project::builtinFunkstille()
                                        : Project::empty(name);
     p.name = name;
     if (newProjectBase_ == 0) { // an empty project says where its menu comes from: a screen rune of its own that
@@ -510,7 +511,8 @@ void Editor::drawProjectsPage() {
         cy += rh + rg;
         // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
         static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
-                                       trKey("Race##game"), trKey("Tic Tac Toe"), trKey("Pixel jump and run")};
+                                       trKey("Race##game"), trKey("Tic Tac Toe"), trKey("Pixel jump and run"),
+                                       trKey("Survival")};
         constexpr int kBaseCount = (int)std::size(kBases);
         if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);

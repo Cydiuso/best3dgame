@@ -330,7 +330,12 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                of systems a project switches on – what a match has follows from its templates). Items (rules/
                Equipment.h): Project::itemCatalogOf builds the ItemCatalog of a match – ItemId = place among the
                item templates + 1; an ItemDef has the look (ItemLook: one of the built-in models and icons, which
-               also decides where it is worn), colors, values, what it can do in the hand (chops, mine, light),
+               also decides where it is worn), colors, values, what it can do in the hand (chops, mine, light; the
+               looks crowbar, pistol, rifle and flashlight are held forward - models/PlayerModel heldForward, a gun
+               aims level and kicks on a blow -, and one of them with light shines where its holder looks instead of
+               burning: shinesAhead, a point light along the view that Game::lampReach stops at the first wall or
+               the ground, effects/TorchFire addLampLight; the beam reaches the others through the view of a remote
+               player),
                whether it is a resource (it lies in the pouch: the first kPouchSlots such items) and whether trees
                give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
                the server the one of its project (Server::items_, set in loadProject and at the start of run – the
@@ -476,7 +481,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "Set camera" (Server::setCharacter: into the play plane, a jump for the others), server API
                `character`, `camera`. Client: Game::ownCharacter/ownCamera, Player::setStyle; camera by
                CameraView: first person, Game::thirdPersonCamera (behind along the view, above the terrain, `shoulder` m to
-               the side; stops 0.3 m before walls, shapes and free structures: firstObstacleAlong in PlayerMovement),
+               the side; stops 0.3 m before walls, shapes and free structures: firstObstacleAlong in PlayerMovement;
+               with a shoulder the view turns in a little, so the crosshair and the eyes of the figure meet 25 m ahead -
+               kAimMeets -, and what the figure shoots along its view lands under the crosshair),
                Game::sideCamera; the own figure is drawn as soon as the camera is not first person or the graph moved
                it away from the eyes (ownBodyShown). The camera is free beyond these views: CameraStyle::graph (the
                graph of the camera rune, sent with the content) runs before every picture – game/CameraGraph.h
@@ -687,7 +694,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
-               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client),
+               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client;
+               "Item in the hand" (player.holds, server: LogicFn::HoldsItem - a gun of the rules shoots only while it
+               is held) and "Own item in the hand" (screen.holds: the ammunition shown only with the gun)),
                TouchControls (phone: stick on the left, swiping on the right, buttons -> hold commands of the
                bindings (Bindings::force); fingers come via WindowSdl, android/README.md),
                SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
@@ -894,7 +903,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                no grass under roads, shapes and blocks on the ground: Scene::grassBare. Editor: "Add point" in the
                inspector of the road (Editor::addRoadPoint), the points as posts in the picture, moved like objects),
                shapes (AssetKind::Shape, folder "Shapes" of the asset browser: shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
-               any size: SceneEntity::size, look (ShapeLook), steps, corners = height of the top face at its four corners
+               any size: SceneEntity::size, look (ShapeLook: stone, wood, grass, sand, metal, plaster, brick, asphalt,
+               red paint - paints of game/SceneObjects), steps, corners = height of the top face at its four corners
                as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK
                STEPS C0..C3", "ghost ID" = without collision, also for blocks and loose objects ("fixed ID": a loose object
                standing like a block). sceneShape gives the parts (stairs one per

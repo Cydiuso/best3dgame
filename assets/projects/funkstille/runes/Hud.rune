@@ -1,0 +1,94 @@
+# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)
+# Written by tools/funkstille.py. Over the built-in HUD: at the bottom right the pistol with magazine and
+# reserve (only while it is held), at the top what is to be done. The menu (Esc) is the rune "Menu"
+rune 2 screen
+use "Menu"
+use "@Standard/Hud"
+comment 1 20 10 1660 320 2 "Jedes Bild: unten rechts die Pistole mit Magazin und Reserve, solange sie in der Hand ist"
+comment 2 20 410 1660 320 2 "Oben: die Batterien während der Suche, die Sekunden, solange der Sender läuft"
+node 1 screen.frame 40 60
+node 2 flow.sequence 310 60
+flow 1 "out" 2
+node 3 screen.holds 310 190
+value 3 "item" "Pistole"
+node 4 flow.branch 580 60
+data 3 "result" 4 "condition"
+flow 2 "then1" 4
+node 5 screen.box 850 60
+value 5 "x" 16
+value 5 "y" 16
+value 5 "width" 170
+value 5 "height" 58
+value 5 "anchor" 3
+value 5 "color" "#0E1012"
+value 5 "opacity" 0.6
+node 6 screen.item_icon 1120 60
+value 6 "item" "Pistole"
+value 6 "x" 150
+value 6 "y" 27
+value 6 "size" 3
+value 6 "anchor" 3
+node 7 screen.text 1390 60
+value 7 "text" "{} / {}"
+value 7 "x" 30
+value 7 "y" 30
+value 7 "anchor" 3
+value 7 "size" 1.6
+value 7 "color" "#E8E4DA"
+node 8 screen.value 1390 190
+value 8 "name" "Magazin"
+node 9 screen.value 1390 320
+value 9 "name" "Reserve"
+data 8 "value" 7 "number"
+data 9 "value" 7 "number2"
+flow 4 "true" 5
+flow 5 "out" 6
+flow 6 "out" 7
+node 10 screen.match 310 580
+node 11 compare.greater 580 580
+value 11 "b" 0
+data 10 "seconds" 11 "a"
+node 12 flow.branch 580 450
+data 11 "result" 12 "condition"
+flow 2 "then2" 12
+node 13 screen.box 850 450
+value 13 "x" 0
+value 13 "y" 14
+value 13 "width" 300
+value 13 "height" 30
+value 13 "anchor" 8
+value 13 "color" "#0E1012"
+value 13 "opacity" 0.55
+node 14 screen.text 1120 450
+value 14 "text" "Sender: noch {} s"
+value 14 "x" 0
+value 14 "y" 20
+value 14 "anchor" 8
+value 14 "size" 1.2
+value 14 "color" "#F0C060"
+data 10 "seconds" 14 "number"
+flow 12 "true" 13
+flow 13 "out" 14
+node 15 flow.branch 850 710
+data 10 "won" 15 "condition"
+flow 12 "false" 15
+node 16 screen.box 1120 710
+value 16 "x" 0
+value 16 "y" 14
+value 16 "width" 300
+value 16 "height" 30
+value 16 "anchor" 8
+value 16 "color" "#0E1012"
+value 16 "opacity" 0.55
+node 17 screen.text 1390 710
+value 17 "text" "Batterien: {} von 3"
+value 17 "x" 0
+value 17 "y" 20
+value 17 "anchor" 8
+value 17 "size" 1.2
+value 17 "color" "#E8E4DA"
+node 18 screen.value 1390 840
+value 18 "name" "Batterien"
+data 18 "value" 17 "number"
+flow 15 "false" 16
+flow 16 "out" 17

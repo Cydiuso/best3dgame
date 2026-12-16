@@ -1,0 +1,365 @@
+# best3dgame rune: a graph of visual logic (edit it in the editor: double click in the asset browser, tab Runes)
+# Written by tools/funkstille.py. The rules of "Funkstille": the weather, the ammunition of the players, the
+# batteries, the breaker box at the tower and the 90 seconds the transmitter needs
+rune 1
+variable "Batterien" number 0 show=screen
+variable "Nehmen" number 0
+comment 1 20 10 3240 300 2 "Neue Partie: Phase, Wachen, Dorf am Waldrand, Abend im Regen, volle Magazine"
+comment 2 20 400 2160 430 2 "Schießen: nur mit der Pistole in der Hand und Patronen im Magazin - sonst klickt es leer"
+comment 3 20 830 2160 430 2 "Nachladen: so viele, wie ins Magazin passen und die Reserve hat"
+comment 4 20 1260 1620 170 2 "Batterie im Laden: genommen ist sie weg, dann wird gezählt"
+comment 5 20 1430 1620 170 2 "Batterie im Gewächshaus: genommen ist sie weg, dann wird gezählt"
+comment 6 20 1600 1620 170 2 "Batterie in der Scheune: genommen ist sie weg, dann wird gezählt"
+comment 7 20 1790 1620 300 2 "Batterie gefunden: zählen, und bei dreien zum Turm schicken"
+comment 8 20 2090 2700 430 2 "Sicherungskasten: mit drei Batterien läuft der Sender an - die Befallenen kommen"
+comment 9 20 2520 1620 300 2 "Solange der Sender läuft: alle 25 s mehr von ihnen, drei schnelle gleich am Dorf"
+comment 10 20 2690 1350 300 2 "Wer aus dem Wald kommt, sucht sich den nächsten Spieler"
+comment 11 20 2990 2160 300 2 "Gesendet: gewonnen - nach 40 s beginnt es von vorn"
+comment 12 20 3290 810 170 2 "Erwischt: nach 4 s wieder am Start"
+node 1 event.match_start 40 40
+node 2 flow.for_each_player 2470 40
+node 3 match.set_phase 310 40
+value 3 "phase" "Suche"
+node 4 enemy.reset_guards 580 40
+node 5 enemy.place_village 580 170
+value 5 "index" 1
+node 6 world.set_time 850 40
+value 6 "hours" 17.5
+node 7 world.set_clouds 1120 40
+value 7 "cover" 0.95
+node 8 world.set_rain 1390 40
+value 8 "amount" 0.55
+node 9 world.set_mist 1660 40
+value 9 "amount" 0.3
+node 10 match.announce 1930 40
+value 10 "text" "Seit 41 Tagen Funkstille. Der Sender auf dem Kamm braucht Strom: drei Batterien liegen noch im Dorf."
+flow 1 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
+flow 6 "out" 7
+flow 7 "out" 8
+flow 8 "out" 9
+flow 9 "out" 10
+flow 10 "out" 2
+node 11 player.set_value 2740 40
+value 11 "name" "Magazin"
+value 11 "value" 9
+node 12 player.set_value 3010 40
+value 12 "name" "Reserve"
+value 12 "value" 18
+data 2 "player" 11 "player"
+data 2 "player" 12 "player"
+flow 2 "loop" 11
+flow 11 "out" 12
+node 13 event.player_joined 40 170
+node 14 player.set_value 310 170
+value 14 "name" "Magazin"
+value 14 "value" 9
+node 15 player.set_value 580 170
+value 15 "name" "Reserve"
+value 15 "value" 18
+data 13 "player" 14 "player"
+data 13 "player" 15 "player"
+flow 13 "out" 14
+flow 14 "out" 15
+node 16 event.player_action 40 430
+value 16 "name" "Schießen"
+node 17 player.holds 40 560
+value 17 "item" "Pistole"
+data 16 "player" 17 "player"
+node 18 player.value 40 690
+value 18 "name" "Magazin"
+data 16 "player" 18 "player"
+node 19 compare.greater 310 690
+value 19 "b" 0
+data 18 "value" 19 "a"
+node 20 compare.and 580 560
+data 17 "result" 20 "a"
+data 19 "result" 20 "b"
+node 21 flow.branch 310 430
+data 20 "result" 21 "condition"
+flow 16 "out" 21
+node 22 player.shoot 580 430
+value 22 "name" "kugel"
+value 22 "speed" 90
+value 22 "damage" 30
+value 22 "range" 70
+node 23 player.change_value 850 430
+value 23 "name" "Magazin"
+value 23 "amount" -1
+node 24 sound.play 1120 430
+value 24 "sound" "strike_stone"
+value 24 "loudness" 1
+data 16 "player" 22 "player"
+data 16 "player" 23 "player"
+data 16 "player" 24 "player"
+flow 21 "true" 22
+flow 22 "out" 23
+flow 23 "out" 24
+node 25 flow.branch 850 560
+data 17 "result" 25 "condition"
+flow 21 "false" 25
+node 26 sound.play 1120 560
+value 26 "sound" "ui_click"
+value 26 "loudness" 0.8
+data 16 "player" 26 "player"
+flow 25 "true" 26
+node 27 event.player_action 40 860
+value 27 "name" "Nachladen"
+node 28 player.value 40 990
+value 28 "name" "Magazin"
+node 29 player.value 40 1120
+value 29 "name" "Reserve"
+data 27 "player" 28 "player"
+data 27 "player" 29 "player"
+node 30 math.sub 310 990
+value 30 "a" 9
+data 28 "value" 30 "b"
+node 31 math.min 580 990
+data 30 "result" 31 "a"
+data 29 "value" 31 "b"
+node 32 variable.set 310 860 "Nehmen"
+data 31 "result" 32 "value"
+node 33 variable.get 850 1120 "Nehmen"
+node 34 compare.greater 1120 1120
+value 34 "b" 0
+data 33 "value" 34 "a"
+node 35 player.holds 850 990
+value 35 "item" "Pistole"
+data 27 "player" 35 "player"
+node 36 compare.and 1120 990
+data 35 "result" 36 "a"
+data 34 "result" 36 "b"
+node 37 flow.branch 580 860
+data 36 "result" 37 "condition"
+node 38 player.change_value 850 860
+value 38 "name" "Magazin"
+data 33 "value" 38 "amount"
+node 39 math.sub 1390 990
+value 39 "a" 0
+data 33 "value" 39 "b"
+node 40 player.change_value 1120 860
+value 40 "name" "Reserve"
+data 39 "result" 40 "amount"
+node 41 sound.play 1390 860
+value 41 "sound" "ui_click"
+value 41 "loudness" 1
+data 27 "player" 38 "player"
+data 27 "player" 40 "player"
+data 27 "player" 41 "player"
+flow 27 "out" 32
+flow 32 "out" 37
+flow 37 "true" 38
+flow 38 "out" 40
+flow 40 "out" 41
+node 42 event.object_used 40 1290
+value 42 "object" "Batterie im Laden"
+node 43 object.position 310 1355
+value 43 "object" "Batterie im Laden"
+node 44 flow.branch 310 1290
+data 43 "visible" 44 "condition"
+node 45 match.announce_player 850 1290
+value 45 "text" "{name} hat eine Batterie gefunden."
+node 46 sound.play 1120 1290
+value 46 "sound" "ui_click"
+value 46 "loudness" 1
+data 42 "player" 45 "player"
+data 42 "player" 46 "player"
+node 47 object.show 580 1290
+value 47 "object" "Batterie im Laden"
+value 47 "visible" 0
+node 48 flow.trigger 1390 1290
+value 48 "name" "Batterie"
+flow 42 "out" 44
+flow 44 "true" 47
+flow 47 "out" 45
+flow 45 "out" 46
+flow 46 "out" 48
+node 49 event.object_used 40 1460
+value 49 "object" "Batterie im Gewächshaus"
+node 50 object.position 310 1525
+value 50 "object" "Batterie im Gewächshaus"
+node 51 flow.branch 310 1460
+data 50 "visible" 51 "condition"
+node 52 match.announce_player 850 1460
+value 52 "text" "{name} hat eine Batterie gefunden."
+node 53 sound.play 1120 1460
+value 53 "sound" "ui_click"
+value 53 "loudness" 1
+data 49 "player" 52 "player"
+data 49 "player" 53 "player"
+node 54 object.show 580 1460
+value 54 "object" "Batterie im Gewächshaus"
+value 54 "visible" 0
+node 55 flow.trigger 1390 1460
+value 55 "name" "Batterie"
+flow 49 "out" 51
+flow 51 "true" 54
+flow 54 "out" 52
+flow 52 "out" 53
+flow 53 "out" 55
+node 56 event.object_used 40 1630
+value 56 "object" "Batterie in der Scheune"
+node 57 object.position 310 1695
+value 57 "object" "Batterie in der Scheune"
+node 58 flow.branch 310 1630
+data 57 "visible" 58 "condition"
+node 59 match.announce_player 850 1630
+value 59 "text" "{name} hat eine Batterie gefunden."
+node 60 sound.play 1120 1630
+value 60 "sound" "ui_click"
+value 60 "loudness" 1
+data 56 "player" 59 "player"
+data 56 "player" 60 "player"
+node 61 object.show 580 1630
+value 61 "object" "Batterie in der Scheune"
+value 61 "visible" 0
+node 62 flow.trigger 1390 1630
+value 62 "name" "Batterie"
+flow 56 "out" 58
+flow 58 "true" 61
+flow 61 "out" 59
+flow 59 "out" 60
+flow 60 "out" 62
+node 63 event.custom 40 1820
+value 63 "name" "Batterie"
+node 64 variable.change 310 1820 "Batterien"
+value 64 "by" 1
+node 65 variable.get 310 1950 "Batterien"
+node 66 match.announce 580 1820
+value 66 "text" "Batterien: {} von 3"
+data 65 "value" 66 "number"
+node 67 compare.greater_equal 580 1950
+value 67 "b" 3
+data 65 "value" 67 "a"
+node 68 flow.branch 850 1820
+data 67 "result" 68 "condition"
+node 69 match.announce 1120 1820
+value 69 "text" "Alle drei Batterien beisammen. Zum Funkturm auf dem Kamm!"
+flow 63 "out" 64
+flow 64 "out" 66
+flow 66 "out" 68
+flow 68 "true" 69
+node 70 event.object_used 40 2120
+value 70 "object" "Sicherungskasten"
+node 71 match.phase 40 2250
+node 72 match.phase_is 310 2250
+value 72 "is" "Suche"
+data 71 "phase" 72 "phase"
+node 73 flow.branch 310 2120
+data 72 "result" 73 "condition"
+node 74 variable.get 580 2380 "Batterien"
+node 75 compare.greater_equal 850 2380
+value 75 "b" 3
+data 74 "value" 75 "a"
+node 76 flow.branch 580 2120
+data 75 "result" 76 "condition"
+flow 70 "out" 73
+flow 73 "true" 76
+node 77 sound.play_at 2200 2120
+value 77 "sound" "tree_creak"
+value 77 "loudness" 1
+node 78 player.place 1930 2250
+data 70 "player" 78 "player"
+data 78 "place" 77 "place"
+node 79 match.set_phase 850 2120
+value 79 "phase" "Funkspruch"
+value 79 "duration" 90
+node 80 match.announce 1120 2120
+value 80 "text" "Strom! Der Sender läuft an - haltet die Befallenen 90 Sekunden vom Turm fern."
+node 81 enemy.start_wave 1390 2120
+value 81 "template" "Befallener"
+value 81 "count" 8
+value 81 "spacing" 2
+node 82 flow.start_timer 1660 2120
+value 82 "name" "Welle"
+value 82 "seconds" 25
+value 82 "repeat" 1
+node 83 world.set_rain 1930 2120
+value 83 "amount" 0.9
+flow 76 "true" 79
+flow 79 "out" 80
+flow 80 "out" 81
+flow 81 "out" 82
+flow 82 "out" 83
+flow 83 "out" 77
+node 84 math.sub 850 2250
+value 84 "a" 3
+data 74 "value" 84 "b"
+node 85 match.announce_player 850 2315
+value 85 "text" "{name}: Der Kasten ist tot - es fehlen noch {} Batterien."
+data 70 "player" 85 "player"
+data 84 "result" 85 "number"
+flow 76 "false" 85
+node 86 event.timer 40 2550
+value 86 "name" "Welle"
+node 87 enemy.place_village 310 2680
+value 87 "index" 1
+node 88 enemy.start_wave 310 2550
+value 88 "template" "Befallener"
+value 88 "count" 5
+value 88 "spacing" 2
+node 89 enemy.spawn 580 2550
+value 89 "template" "Läufer"
+data 87 "place" 89 "place"
+node 90 enemy.spawn 850 2550
+value 90 "template" "Läufer"
+data 87 "place" 90 "place"
+node 91 enemy.spawn 1120 2550
+value 91 "template" "Läufer"
+data 87 "place" 91 "place"
+flow 86 "out" 87
+flow 87 "out" 88
+flow 88 "out" 89
+flow 89 "out" 90
+flow 90 "out" 91
+node 92 event.enemy_spawned 40 2720
+node 93 flow.branch 310 2720
+data 92 "guard" 93 "condition"
+node 94 enemy.place 310 2850
+data 92 "enemy" 94 "enemy"
+node 95 player.nearest 580 2850
+value 95 "radius" 500
+data 94 "place" 95 "place"
+node 96 enemy.pursue 850 2720
+data 92 "enemy" 96 "enemy"
+data 95 "player" 96 "player"
+flow 92 "out" 93
+flow 93 "false" 96
+node 97 event.phase_time_up 40 3020
+value 97 "phase" "Funkspruch"
+node 98 match.set_phase 310 3020
+value 98 "phase" "Gerettet"
+node 99 flow.stop_timer 580 3020
+value 99 "name" "Welle"
+node 100 enemy.remove_all 850 3020
+node 101 world.set_rain 1120 3020
+value 101 "amount" 0.15
+node 102 world.set_mist 1390 3020
+value 102 "amount" 0.1
+node 103 match.announce 1660 3020
+value 103 "text" "Funkspruch gesendet. Eine Stimme antwortet: \"Wir hören euch. Haltet durch - wir kommen.\""
+node 104 flow.start_timer 1930 3020
+value 104 "name" "Neu"
+value 104 "seconds" 40
+flow 97 "out" 98
+flow 98 "out" 99
+flow 99 "out" 100
+flow 100 "out" 101
+flow 101 "out" 102
+flow 102 "out" 103
+flow 103 "out" 104
+node 105 event.timer 40 3150
+value 105 "name" "Neu"
+node 106 match.restart 310 3150
+flow 105 "out" 106
+node 107 event.player_defeated 40 3320
+node 108 player.back_after 310 3320
+value 108 "seconds" 4
+node 109 match.announce_player 580 3320
+value 109 "text" "{name} wurde von den Befallenen erwischt."
+data 107 "player" 108 "player"
+data 107 "player" 109 "player"
+flow 107 "out" 108
+flow 108 "out" 109

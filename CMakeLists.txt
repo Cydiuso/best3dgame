@@ -255,7 +255,7 @@ set(EMBED_OUT ${CMAKE_BINARY_DIR}/embedded)
 file(MAKE_DIRECTORY ${EMBED_OUT})
 set(EMBED_INCS)
 # Source under assets | name of the embedded file: example "Verteidigung", example "Sprunglauf" with its map, "Runen",
-# "Rennen", "TicTacToe", "Pixelsprung" with its map, German
+# "Rennen", "TicTacToe", "Pixelsprung" with its map, "Funkstille" with its map, German
 set(EMBED_FILES
   "projects/verteidigung/project.txt|project.txt"
   "projects/verteidigung/templates.txt|templates.txt"
@@ -312,6 +312,16 @@ set(EMBED_FILES
   "projects/pixelsprung/runes/Menu.rune|pixelsprung-menu.rune"
   "scenes/pixelsprung/scene.txt|pixelsprung-scene.txt"
   "scenes/pixelsprung_hoehlen/scene.txt|pixelsprung-hoehlen-scene.txt"
+  "projects/funkstille/project.txt|funkstille-project.txt"
+  "projects/funkstille/templates.txt|funkstille-templates.txt"
+  "projects/funkstille/runes/GameMode.rune|funkstille-gamemode.rune"
+  "projects/funkstille/runes/Überlebender.rune|funkstille-character.rune"
+  "projects/funkstille/runes/Schulter.rune|funkstille-camera.rune"
+  "projects/funkstille/runes/Hud.rune|funkstille-hud.rune"
+  "projects/funkstille/runes/Menu.rune|funkstille-menu.rune"
+  "projects/funkstille/runes/Objects/Munition.rune|funkstille-ammo.rune"
+  "projects/funkstille/runes/Objects/Logbuch.rune|funkstille-logbook.rune"
+  "scenes/funkstille/scene.txt|funkstille-scene.txt"
   "pixel/looks.txt|pixel-looks.txt"
   "packages/standard/runes/Menu.rune|standard-menu.rune"
   "packages/standard/runes/Hud.rune|standard-hud.rune"
@@ -347,27 +357,35 @@ foreach(entry ${EMBED_FILES})
   list(APPEND EMBED_INCS ${out})
 endforeach()
 
-# The images of "Pixelsprung" (assets/projects/pixelsprung/images, written by tools/pixel_art.py) the same way, every
-# file of the folder; pixelsprung-images.inc lists them for logic/Project.cpp (kPixelImages)
-file(GLOB PIXEL_IMAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/projects/pixelsprung/images/*.png)
-list(SORT PIXEL_IMAGES)
-set(PIXEL_IMAGE_ARRAYS "")
-set(PIXEL_IMAGE_TABLE "")
-foreach(src ${PIXEL_IMAGES})
-  get_filename_component(name ${src} NAME)
-  string(MAKE_C_IDENTIFIER ${name} id)
-  set(out ${EMBED_OUT}/pixelsprung-image-${name}.inc)
-  add_custom_command(
-    OUTPUT ${out}
-    COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-    DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
-    COMMENT "Embedding image: ${name}")
-  list(APPEND EMBED_INCS ${out})
-  string(APPEND PIXEL_IMAGE_ARRAYS "const unsigned char kPixelImage_${id}[] = {\n#include \"pixelsprung-image-${name}.inc\"\n};\n")
-  string(APPEND PIXEL_IMAGE_TABLE "    {\"${name}\", kPixelImage_${id}, sizeof(kPixelImage_${id})},\n")
-endforeach()
-file(CONFIGURE OUTPUT ${EMBED_OUT}/pixelsprung-images.inc
-     CONTENT "${PIXEL_IMAGE_ARRAYS}constexpr EmbeddedImage kPixelImages[] = {\n${PIXEL_IMAGE_TABLE}};\n")
+# The images of an example (assets/projects/FOLDER/images: PNG and JPEG) the same way, every file of the folder;
+# FOLDER-images.inc lists them for logic/Project.cpp as TABLE (EmbeddedImage: name, bytes, size). "Pixelsprung" (written
+# by tools/pixel_art.py) and "Funkstille" (its title picture, tools/funkstille.py)
+function(embed_project_images folder table)
+  file(GLOB images CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/images/*.png
+       ${CMAKE_SOURCE_DIR}/assets/projects/${folder}/images/*.jpg)
+  list(SORT images)
+  set(arrays "")
+  set(rows "")
+  set(incs ${EMBED_INCS})
+  foreach(src ${images})
+    get_filename_component(name ${src} NAME)
+    string(MAKE_C_IDENTIFIER ${name} id)
+    set(out ${EMBED_OUT}/${folder}-image-${name}.inc)
+    add_custom_command(
+      OUTPUT ${out}
+      COMMAND ${CMAKE_COMMAND} -DIN=${src} -DOUT=${out} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+      DEPENDS ${src} ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+      COMMENT "Embedding image: ${folder}/${name}")
+    list(APPEND incs ${out})
+    string(APPEND arrays "const unsigned char k${table}_${id}[] = {\n#include \"${folder}-image-${name}.inc\"\n};\n")
+    string(APPEND rows "    {\"${name}\", k${table}_${id}, sizeof(k${table}_${id})},\n")
+  endforeach()
+  file(CONFIGURE OUTPUT ${EMBED_OUT}/${folder}-images.inc
+       CONTENT "${arrays}constexpr EmbeddedImage k${table}[] = {\n${rows}};\n")
+  set(EMBED_INCS ${incs} PARENT_SCOPE)
+endfunction()
+embed_project_images(pixelsprung PixelImages)
+embed_project_images(funkstille FunkstilleImages)
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
