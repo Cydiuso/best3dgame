@@ -21,6 +21,8 @@ namespace {
 // Larger textures are halved when loading until they fit: a model like the bed is only ~2 m large, even 1024² over the
 // whole atlas is ~2 mm per pixel – 2048² with three textures would cost ~64 MB instead of ~16 MB of video memory
 constexpr int kMaxTextureSize = 1024;
+// A modular mesh shares a single atlas across all sizes. Keep finer colour and surface detail there.
+constexpr int kGridDetailSize = 2048;
 
 struct ModelSource {
     ModelId          id;
@@ -47,9 +49,9 @@ std::vector<Vec3> computeNormals(const GltfPrimitive& p) {
     return normals;
 }
 
-// Halves the image (averaging each 2x2 pixels) until it is at most kMaxTextureSize. srgb: colors are stored as sRGB –
+// Halves the image (averaging each 2x2 pixels) until it fits the map limit. srgb: colors are stored as sRGB –
 // then average linearly (otherwise fine light/dark patterns would get too dark when shrinking)
-void shrinkToFit(ModelTexture& t, bool srgb) {
+void shrinkToFit(ModelTexture& t, bool srgb, int limit) {
     static const std::array<float, 256> toLinear = [] {
         std::array<float, 256> table{};
         for (int i = 0; i < 256; ++i) {
@@ -62,7 +64,7 @@ void shrinkToFit(ModelTexture& t, bool srgb) {
         if (srgb && channel < 3) v = v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
         return (uint8_t)std::clamp((int)std::lround(v * 255.0f), 0, 255);
     };
-    while (std::max(t.width, t.height) > kMaxTextureSize && t.width >= 2 && t.height >= 2) {
+    while (std::max(t.width, t.height) > limit && t.width >= 2 && t.height >= 2) {
         const int w = t.width / 2, h = t.height / 2;
         std::vector<uint8_t> out((size_t)w * h * 4);
         for (int y = 0; y < h; ++y)
@@ -82,7 +84,7 @@ void shrinkToFit(ModelTexture& t, bool srgb) {
     }
 }
 
-ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, bool srgb) {
+ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, bool srgb, int limit = kMaxTextureSize) {
     ModelTexture t;
     if (image < 0 || image >= (int)scene.images.size()) return t;
     ImageFile decoded = decodeImageFile(scene.images[(size_t)image].encoded, 4);
@@ -93,7 +95,7 @@ ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, 
     t.width = decoded.width;
     t.height = decoded.height;
     t.pixels = std::move(decoded.pixels);
-    shrinkToFit(t, srgb);
+    shrinkToFit(t, srgb, limit);
     return t;
 }
 
@@ -147,13 +149,18 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     struct Decoding {
         std::future<ModelTexture> baseColor, normal, orm;
     };
+    const int detail = scene.grid.ranges.empty() ? kMaxTextureSize : kGridDetailSize;
     std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
         if (!used(material)) continue;
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
         Decoding& d = decoding[(size_t)(material + 1)];
-        d.baseColor = std::async(std::launch::async, [&scene, mat, file] { return decodeTexture(scene, mat->baseColorImage, file, true); });
-        d.normal = std::async(std::launch::async, [&scene, mat, file] { return decodeTexture(scene, mat->normalImage, file, false); });
+        d.baseColor = std::async(std::launch::async, [&scene, mat, file, detail] {
+            return decodeTexture(scene, mat->baseColorImage, file, true, detail);
+        });
+        d.normal = std::async(std::launch::async, [&scene, mat, file, detail] {
+            return decodeTexture(scene, mat->normalImage, file, false, detail);
+        });
         d.orm = std::async(std::launch::async, [&scene, mat, file] { return makeOrm(scene, *mat, file); });
     }
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
