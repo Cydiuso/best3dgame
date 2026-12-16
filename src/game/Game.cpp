@@ -1126,6 +1126,43 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     uploadBuildingMesh();
 }
 
+std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map) {
+    std::string note;
+    const Project project = Project::forName(pack.project, note);
+    if (!project.problem.empty()) {
+        logInfo("Content of the server: the project \"{}\" is not here ({})", pack.project, note);
+        return trf("This server plays the project {}. Every player needs it in their projects folder.", pack.project);
+    }
+    auto differs = [&](std::string_view what) {
+        logInfo("Content of the server: \"{}\" of the project \"{}\" differs from the own copy", what, pack.project);
+        return trf("Your copy of the project {} differs from that of the server ({}).", pack.project, what);
+    };
+    auto same = [](const ContentPack::Check& check, std::span<const uint8_t> bytes) {
+        return check.size == bytes.size() && check.hash == contentHash(bytes);
+    };
+    for (const ContentPack::Check& check : pack.checks) {
+        if (check.name == kMapCheck || check.name == kHeightsCheck) continue;
+        std::vector<uint8_t> bytes = projectFile(project, check.name);
+        if (!same(check, bytes)) return differs(check.name);
+        pack.files.push_back({check.name, std::move(bytes)});
+    }
+    if (pack.map.empty()) return {};
+    std::string error;
+    map = loadSceneNamed(pack.map, error, project.name);
+    if (!map) {
+        logInfo("Content of the server: the map \"{}\" cannot be loaded: {}", pack.map, error);
+        return differs(pack.map);
+    }
+    const std::string text = map->text();
+    for (const ContentPack::Check& check : pack.checks)
+        if ((check.name == kMapCheck && !same(check, {(const uint8_t*)text.data(), text.size()})) ||
+            (check.name == kHeightsCheck && !same(check, map->heightBytes())))
+            return differs(pack.map);
+    logInfo("Content of the server: map and {} files of the project \"{}\" from the own copy, all the same",
+            pack.checks.size() - 2, pack.project);
+    return {};
+}
+
 void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     // Which files the templates name, then those of the objects of the map (the same order as the server packs them);
     // their content comes from the server and is put into a separate folder for loading (the glTF reader reads files).
@@ -2066,7 +2103,12 @@ void Game::updateNetwork(double now) {
             std::optional<Scene> map;
             std::string problem;
             if (!net_.content().empty() && !unpackContent(net_.content(), pack)) problem = tr("unknown format");
-            if (problem.empty() && !pack.scene.empty()) {
+            if (problem.empty() && pack.installed()) { // (a project every player has: map and files are ours)
+                if (const std::string wrong = takeInstalledContent(pack, map); !wrong.empty()) {
+                    leaveSession(wrong, true);
+                    return;
+                }
+            } else if (problem.empty() && !pack.scene.empty()) {
                 map = Scene::parse(pack.scene, pack.heights, problem);
                 if (!map && problem.empty()) problem = tr("the map is unreadable");
             }
@@ -2132,7 +2174,8 @@ void Game::updateNetwork(double now) {
             choiceSince_ = time_;
             choicePending_ = false;
             if (map) {
-                logInfo("Map \"{}\" loaded from the server ({:.1f} KB in {:.1f} s)", map->name,
+                logInfo("Map \"{}\" loaded {} ({:.1f} KB from the server in {:.1f} s)", map->name,
+                        pack.installed() ? "from the own copy of the project" : "from the server",
                         (double)net_.content().size() / 1024.0, net_.contentSeconds());
                 loadScene(std::move(*map), welcome->world);
             } else {

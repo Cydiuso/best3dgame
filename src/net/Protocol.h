@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 81; // 81: rain and mist in the snapshot, actions DebugRain/DebugMist
+constexpr uint16_t kProtocolVersion = 82; // 82: content of a project the players have (checks instead of files)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8

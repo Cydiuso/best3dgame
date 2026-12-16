@@ -224,6 +224,8 @@ When hosted the server runs in a second thread: server code must not share globa
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
 - The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `ForestMsg`).
   Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
+  A project with "content installed" (project.txt) sends none of its map and files: every player has the project, the
+  server only sends checksums to compare (no download limit then).
 
 ### Renderer (details: docs/architecture.md "Renderer" and src/renderer)
 

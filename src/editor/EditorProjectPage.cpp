@@ -134,6 +134,21 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                             "larger than it is). With a setting, whoever creates a world chooses its radius in m."),
                          th().textDim, S * 0.9f) + 3 * gap;
     }
+    // Who brings map and files to a player who joins: the server, or the player's own copy of the project
+    if (ui_->checkbox(tr("Every player has the project"), !project_.sendContent, x, y, w, rowH)) {
+        project_.sendContent = !project_.sendContent;
+        projectChanged();
+    }
+    y += rowH + gap;
+    y += wrappedText(*overlay_, x, y, w,
+                     project_.sendContent
+                         ? tr("Whoever joins a server gets map, models, images and sounds from it - nobody needs the "
+                              "project, but what is sent is limited (a model 6 MB, an image or a sound 2 MB, all "
+                              "together 16 MB).")
+                         : tr("Nothing of map, models, images and sounds is sent: every player needs the project in "
+                              "their projects folder, exactly as the server has it (whoever has another copy is told "
+                              "so). The files may be as large as they like."),
+                     th().textDim, S * 0.9f) + 3 * gap;
 
     // Sides: all together, or the factions the players choose - with a computer opponent if wanted
     heading(tr("Sides"));

@@ -449,6 +449,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 p.landscapeSaid = true;
             }
             else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
+            else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
                 if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, 1.0);
@@ -1748,6 +1749,9 @@ static std::string projectFileText(const Project& p) {
     if (p.opponents > 0)
         projectText += "# Computer opponents of a faction opposed to the first player hunt the players (opponents N)\n";
     if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
+    if (!p.sendContent)
+        projectText += "# Map, models, images and sounds: every player has the project, the server sends none of them\n"
+                       "content installed\n";
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));
@@ -2332,6 +2336,16 @@ std::vector<uint8_t> projectImage(const Project& project, std::string_view name)
     for (const auto& [file, bytes] : project.images)
         if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
     std::ifstream in(projectDirFor(project.name) / "images" / pathOf(name), std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+std::vector<uint8_t> projectFile(const Project& project, std::string_view name) {
+    if (isImageFileName(name)) return projectImage(project, name);
+    const char* folder = isModelFileName(name) ? "models" : isSoundFileName(name) ? "sounds" : nullptr;
+    if (!folder) return {};
+    if (const std::string_view embedded = project.embeddedModel(name); !embedded.empty())
+        return std::vector<uint8_t>(embedded.begin(), embedded.end());
+    std::ifstream in(projectDirFor(project.name) / folder / pathOf(name), std::ios::binary);
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 

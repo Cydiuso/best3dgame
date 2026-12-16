@@ -3,7 +3,7 @@
 #include <cstring>
 
 namespace {
-constexpr char kMagic[] = "B3DCONTENT4"; // identifier and version of the block
+constexpr char kMagic[] = "B3DCONTENT5"; // identifier and version of the block (5: a project the players have)
 
 void putU32(std::vector<uint8_t>& out, uint32_t v) {
     for (int shift = 0; shift < 32; shift += 8) out.push_back((uint8_t)(v >> shift)); // little endian
@@ -13,6 +13,14 @@ template <typename Bytes>
 void putPart(std::vector<uint8_t>& out, const Bytes& part) {
     putU32(out, (uint32_t)part.size());
     out.insert(out.end(), part.begin(), part.end());
+}
+
+bool takeU32(std::span<const uint8_t> bytes, size_t& pos, uint32_t& v) {
+    if (pos + 4 > bytes.size()) return false;
+    v = 0;
+    for (int i = 0; i < 4; ++i) v |= (uint32_t)bytes[pos + (size_t)i] << (8 * i);
+    pos += 4;
+    return true;
 }
 
 // Reads one part (length + bytes) at pos; false if the block is too short
@@ -39,6 +47,14 @@ std::vector<uint8_t> packContent(const ContentPack& pack) {
         putPart(out, file.bytes);
     }
     putPart(out, pack.rules);
+    putPart(out, pack.project);
+    putPart(out, pack.map);
+    putU32(out, (uint32_t)pack.checks.size());
+    for (const ContentPack::Check& check : pack.checks) {
+        putPart(out, check.name);
+        putU32(out, check.size);
+        putU32(out, check.hash);
+    }
     return out;
 }
 
@@ -61,9 +77,21 @@ bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
         if (!takePart(bytes, pos, name) || !takePart(bytes, pos, content)) return false;
         pack.files.push_back({std::string(name.begin(), name.end()), {content.begin(), content.end()}});
     }
-    std::span<const uint8_t> rules;
-    if (!takePart(bytes, pos, rules)) return false;
+    std::span<const uint8_t> rules, project, map;
+    if (!takePart(bytes, pos, rules) || !takePart(bytes, pos, project) || !takePart(bytes, pos, map)) return false;
     pack.rules.assign(rules.begin(), rules.end());
+    pack.project.assign(project.begin(), project.end());
+    pack.map.assign(map.begin(), map.end());
+    pack.checks.clear();
+    uint32_t checks = 0;
+    if (!takeU32(bytes, pos, checks)) return false;
+    for (uint32_t i = 0; i < checks; ++i) {
+        std::span<const uint8_t> name;
+        ContentPack::Check check;
+        if (!takePart(bytes, pos, name) || !takeU32(bytes, pos, check.size) || !takeU32(bytes, pos, check.hash)) return false;
+        check.name.assign(name.begin(), name.end());
+        pack.checks.push_back(std::move(check));
+    }
     return true;
 }
 

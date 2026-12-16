@@ -241,6 +241,13 @@ struct Project {
     // Computer opponents: figures of a faction opposed to the first player that hunt the players while one is
     // there (rules/NpcAi.h; they take a player slot). project.txt "opponents N" - so far at most one
     int                        opponents = 0;
+    // Who brings the map and the files of the project (models, images, sounds) to a player who joins a server: the
+    // server sends them (true, the standard - nobody needs the project, but a download is limited: kMaxContentBytes,
+    // kMaxModelFileBytes ...), or every player has the project in their projects folder (false): nothing of them is
+    // sent, only what the server has (name, size, checksum - net/Content.h ContentPack::checks), and a player whose
+    // copy is missing or differs is told so. Without a download the files may be as large as they like.
+    // project.txt "content send|installed"
+    bool                       sendContent = true;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
     // What a match plays in when the project names no map: the valley the engine makes from the seed of the world
@@ -490,6 +497,9 @@ std::vector<std::string> projectSoundNames(const Project& project); // the WAV f
 // An image of the project: one the project brings (a built-in example: Project::images) or a file of its folder
 // "images"; empty if there is none. And the names of all of them (sorted)
 std::vector<uint8_t>     projectImage(const Project& project, std::string_view name);
+// A model (.glb), image or sound (.wav) of the project by its file name: what a built-in example brings, otherwise the
+// file of its folder "models", "images" or "sounds" (empty = missing or not such a name). What the server sends of them
+std::vector<uint8_t>     projectFile(const Project& project, std::string_view name);
 std::vector<std::string> projectImageNames(const Project& project);
 // The normal map of a picture of a map in 2D: "NAME_n.png" beside "NAME.png" (x right, y up, z towards the viewer as
 // colours; game/FlatView lights the picture with it). A picture without one is lit as if flat

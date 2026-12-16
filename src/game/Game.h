@@ -235,6 +235,9 @@ private:
     // (MonsterStyle::modelIndex)
     // Model files of a match: those the templates name, then those the objects of the map name (map: may be null)
     void loadProjectModels(const struct ContentPack& pack, const Scene* map);
+    // A project every player has: its map and files from the own copy (into pack.files and map), each compared with
+    // what the server has. Returns what is wrong, for the player (translated); empty = all there and the same
+    std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
     std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count

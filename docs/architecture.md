@@ -41,7 +41,14 @@ src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), 
                does not come from the seed: templates of the project, their model files and the map as one block –
                ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it
                passes the Welcome on: ContentRequest/Content, window of 32 pieces, missing ones again after 0.4 s;
-               largest map ±1200 m = 3.6 MB, locally ~1.6 s)
+               largest map ±1200 m = 3.6 MB, locally ~1.6 s). A project every player has (Project::sendContent false,
+               project.txt "content installed", editor: "Every player has the project") sends none of the map and
+               its files: the block names the project and its map and only checks (ContentPack::checks: name, size,
+               contentHash of Scene::text, the heights and every file the server would send - Project.h projectFile);
+               Game::takeInstalledContent takes them from the own copy (Project::forName, loadSceneNamed) and leaves
+               the session with a message if the project is missing or a file differs. No download limit applies
+               to such a project (kMaxModelFileBytes, kMaxImageFileBytes, kMaxSoundFileBytes, kMaxContentBytes are
+               only for what is sent); the server API `logic` names "content": send|installed
 --- shared (b3d_common, also in the server) ---
 src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap, Forest (felling trees in chop points,
                chopping up a lying trunk with kLogChops blows -> firewood billets (up to 10 per tree: 0..7 from
@@ -433,7 +440,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                – sky, weather, water, picture, flying in a valley in 3D; NPCs, coordinates, collision in any world).
                World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
                brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
-               files: everyone loads templates and map from the server when connecting (net/Content,
+               files (unless the project says "content installed"): everyone loads templates and map from the server
+               when connecting (net/Content,
                Game::monsterDefs_); the rules stay on the server. Model files of a project also serve gathering
                spots (GatherDef::model) and items held in the hand (ItemDef::model: models/PlayerModel addTool puts
                an instance at the hand, ModelInstance::turn); icons of items and what figures wear are the built-in
@@ -1465,6 +1473,8 @@ When hosted the server runs in a second thread: server code must not share globa
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
 - The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `ForestMsg`).
   Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
+  A project with "content installed" (project.txt) sends none of its map and files: every player has the project, the
+  server only sends checksums to compare (no download limit then).
 
 ### Renderer
 

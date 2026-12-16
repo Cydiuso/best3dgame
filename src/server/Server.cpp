@@ -401,41 +401,60 @@ void Server::buildContent() {
     ContentPack pack;
     pack.templates = project_.templatesText();
     pack.rules = playStylesText(styles_); // characters and cameras of the match
-    if (scene_) {
+    // A project every player has ("content installed"): the map and the files stay where they are - the block names
+    // what the server has of them, the clients compare with their own copy. Otherwise everything goes in the block
+    const bool installed = !project_.sendContent && !store_.project().empty();
+    auto check = [&](std::string name, std::span<const uint8_t> bytes) {
+        pack.checks.push_back({std::move(name), (uint32_t)bytes.size(), contentHash(bytes)});
+    };
+    if (installed) {
+        pack.project = store_.project();
+        if (scene_) {
+            pack.map = scene_->name;
+            const std::string text = scene_->text();
+            check(std::string(kMapCheck), {(const uint8_t*)text.data(), text.size()});
+            check(std::string(kHeightsCheck), scene_->heightBytes());
+        }
+    } else if (scene_) {
         pack.scene = scene_->text();
         const std::span<const uint8_t> heights = scene_->heightBytes();
         pack.heights.assign(heights.begin(), heights.end());
     }
-    // Custom models of the templates (folder "models" of the project). Ones that are too large or missing are left out
-    // – the clients then draw the built-in model
-    const std::filesystem::path modelDir = projectDirFor(store_.project()) / "models";
     size_t room = kMaxContentBytes - std::min<size_t>(kMaxContentBytes, pack.heights.size() + pack.scene.size() + (1u << 20));
-    // ... and the model files the objects of the map name (the clients load them in this order: templates, then map)
+    const std::string dir = pathToUtf8(projectDirFor(store_.project()));
+    // One file for the clients: in the block if it fits (at most `limit` and what is left of the block), or only named
+    // for a project the players have (no limit: nothing is sent). False = left out (the log says why and what follows)
+    auto offer = [&](const std::string& name, std::vector<uint8_t> bytes, size_t limit, std::string_view instead) {
+        if (bytes.empty()) {
+            serverLog("ERROR: \"{}\" missing in {} - {}", name, dir, instead);
+            return false;
+        }
+        if (installed) {
+            check(name, bytes);
+            return true;
+        }
+        if (bytes.size() > limit || bytes.size() > room) {
+            serverLog("ERROR: \"{}\" is too large at {:.1f} MB to be sent (at most {} MB; \"content installed\" in "
+                      "project.txt sends nothing) - {}", name, (double)bytes.size() / (1024.0 * 1024.0), limit >> 20, instead);
+            return false;
+        }
+        room -= bytes.size();
+        pack.files.push_back({name, std::move(bytes)});
+        return true;
+    };
+    // Custom models of the templates (folder "models" of the project) and the model files the objects of the map name
+    // (the clients load them in this order: templates, then map). Ones that are too large or missing are left out –
+    // the clients then draw the built-in model
     std::vector<std::string> modelFiles = Project::modelFilesOf(project_.templates);
     if (scene_)
         for (const std::string& file : scene_->modelFiles())
             if (isModelFileName(file) && std::find(modelFiles.begin(), modelFiles.end(), file) == modelFiles.end())
                 modelFiles.push_back(file);
-    for (const std::string& name : modelFiles) {
-        const std::string_view embedded = project_.embeddedModel(name);
-        std::vector<uint8_t> bytes(embedded.begin(), embedded.end());
-        if (bytes.empty()) {
-            std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
-            if (in) bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        }
-        if (bytes.empty()) {
-            serverLog("ERROR: model \"{}\" missing in {} - the built-in model applies", name, pathToUtf8(modelDir));
-        } else if (bytes.size() > kMaxModelFileBytes || bytes.size() > room) {
-            serverLog("ERROR: model \"{}\" is too large at {:.1f} MB (at most {} MB) - the built-in model applies",
-                      name, (double)bytes.size() / (1024.0 * 1024.0), kMaxModelFileBytes >> 20);
-        } else {
-            room -= bytes.size();
-            pack.files.push_back({name, std::move(bytes)});
-        }
-    }
+    size_t models = 0;
+    for (const std::string& name : modelFiles)
+        models += offer(name, projectFile(project_, name), kMaxModelFileBytes, "the built-in model applies");
     // The image files the screen rune draws (folder "images" of the project), the same way - and, a map in 2D, the
     // pictures it is drawn of (game/FlatView.h): its objects and backdrop, its enemies, the figures of the characters
-    const std::filesystem::path imageDir = projectDirFor(store_.project()) / "images";
     size_t images = 0;
     std::vector<std::string> imageNames = screenImageNames(styles_.screen.graph);
     const size_t drawnByScreen = imageNames.size();
@@ -472,45 +491,33 @@ void Server::buildContent() {
                 serverLog("ERROR: the map in 2D names the picture \"{}\", which is not the name of an image file", name);
             continue;
         }
-        std::vector<uint8_t> bytes = projectImage(project_, name); // (a built-in example brings its own)
-        if (bytes.empty()) {
-            serverLog("ERROR: image \"{}\" missing in {} - nothing is drawn for it", name, pathToUtf8(imageDir));
-        } else if (bytes.size() > kMaxImageFileBytes || bytes.size() > room) {
-            serverLog("ERROR: image \"{}\" is too large at {:.1f} MB (at most {} MB) - nothing is drawn for it",
-                      name, (double)bytes.size() / (1024.0 * 1024.0), kMaxImageFileBytes >> 20);
-        } else {
-            room -= bytes.size();
-            pack.files.push_back({name, std::move(bytes)});
-            ++images;
-        }
+        // (a built-in example brings its own)
+        images += offer(name, projectImage(project_, name), kMaxImageFileBytes, "nothing is drawn for it");
     }
     // The sounds of the project (folder "sounds", WAV): every one, the node "Play sound" names them by text (so
     // the server cannot tell which a rule will play) - limited, every client downloads them when it joins
-    const std::filesystem::path soundDir = projectDirFor(store_.project()) / "sounds";
     size_t sounds = 0, soundBytes = 0;
     for (const std::string& name : projectSoundNames(project_)) {
-        std::ifstream in(soundDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::vector<uint8_t> bytes = projectFile(project_, name);
+        const size_t size = bytes.size();
         if (bytes.empty()) continue;
-        if (bytes.size() > kMaxSoundFileBytes || bytes.size() > room || soundBytes + bytes.size() > kMaxSoundBytes) {
-            serverLog("ERROR: sound \"{}\" is too large at {:.1f} MB (at most {} MB, all sounds {} MB) - it is not "
-                      "played", name, (double)bytes.size() / (1024.0 * 1024.0), kMaxSoundFileBytes >> 20,
-                      kMaxSoundBytes >> 20);
-            continue;
+        // (all of them together are limited too when sent: whatever is left of kMaxSoundBytes)
+        const size_t limit = std::min(kMaxSoundFileBytes, kMaxSoundBytes - std::min(kMaxSoundBytes, soundBytes));
+        if (offer(name, std::move(bytes), limit, "it is not played")) {
+            soundBytes += size;
+            ++sounds;
         }
-        room -= bytes.size();
-        soundBytes += bytes.size();
-        pack.files.push_back({name, std::move(bytes)});
-        ++sounds;
     }
     content_ = packContent(pack);
     contentHash_ = contentHash(content_);
-    serverLog("Content for the clients: {} templates{}{}{}{}, {:.1f} KB", project_.templates.size(),
-              pack.files.size() == images + sounds ? std::string()
-                                                   : std::format(", {} models", pack.files.size() - images - sounds),
+    serverLog("Content for the clients: {} templates{}{}{}{}, {:.1f} KB{}", project_.templates.size(),
+              models == 0 ? std::string() : std::format(", {} models", models),
               images == 0 ? std::string() : std::format(", {} images", images),
               sounds == 0 ? std::string() : std::format(", {} sounds ({:.0f} KB)", sounds, (double)soundBytes / 1024.0),
-              scene_ ? std::format(" and the map \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0);
+              scene_ ? std::format(" and the map \"{}\"", scene_->name) : std::string(), (double)content_.size() / 1024.0,
+              installed ? std::format(" - the players have the project: map and files are only checked ({} of them)",
+                                      pack.checks.size())
+                        : std::string());
 }
 
 void Server::sendContent(const Client& client, const ContentRequestMsg& request) const {

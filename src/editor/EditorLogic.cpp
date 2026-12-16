@@ -420,6 +420,9 @@ bool Editor::runProjectScript(const std::string& step) {
             project_.areaMeters = number(1) < 1 ? 0 : std::clamp((int)number(1), WorldSettings::kMinArea, WorldSettings::kMaxArea);
         }
         projectChanged();
+    } else if (w[0] == "content" && w.size() > 1) { // content send|installed: who brings map and files to a player
+        project_.sendContent = w[1] != "installed";
+        projectChanged();
     } else if (w[0] == "project-scroll" && w.size() > 1) { // project-scroll UNITS: the page Project, this far down
         projectPageScroll_ = (float)number(1) * s();
     } else if (w[0] == "delete-setting" && w.size() > 1) {

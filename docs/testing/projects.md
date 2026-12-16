@@ -76,7 +76,10 @@ them: page "Project" of the editor, section "Settings of a world"; project.txt `
 ..."`, at most 8 with at most 8 options each): script steps `setting NAME "Easy = 0.75, Normal = 1" [STANDARD]`
 (create or change; an option without "=" is a number that is its own text), `rename-setting NAME NEW_NAME` (the nodes
 follow), `delete-setting NAME`, `area METRES|SETTING` (the player area of the project: a fixed radius, 0 = no border,
-or the setting whose number is the radius – the example: "Gebiet"; the server API `match` names "area_radius_m"), `project-scroll UNITS` (the page Project scrolled down, to look at the section). The
+or the setting whose number is the radius – the example: "Gebiet"; the server API `match` names "area_radius_m"), `project-scroll UNITS` (the page Project scrolled down, to look at the section), `content send|installed` (who brings
+map, models, images and sounds to a player who joins: the server - limited, a model 6 MB, an image or a sound 2 MB,
+all 16 MB - or every player's own copy of the project: nothing is sent, project.txt "content installed"; save with
+`save-project`). The
 rules read them with the node "Setting of the world" (`node match.setting X Y`, `value NO setting NAME`; a name the
 project lacks is an error of the rune). The game shows the settings of the chosen project on the page "New world"
 (more than fit beside game mode, project and area: the button "Settings of the match (N) ..." shows them in place of
@@ -233,7 +236,12 @@ $B/best3dgame --world /tmp/w --match --project Wacht --frames 5000 --novsync --p
 Map in the project (scene as the world of the match): build and save a scene, set it as the map in the project, create
 a world with the project. The server names "Map: scene ... N trees, spawn points, enemy villages, structures", "Content for
 the clients: ... KB" and "N structures placed from the map"; the client "Map ... loaded from the server (KB in s)" – it does
-not need the files (test: a client with another data folder). Under Windows `LOCALAPPDATA=FOLDER` replaces the
+not need the files (test: a client with another data folder). A project with "content installed": the server says "...
+- the players have the project: map and files are only checked (N of them)", the client "Content of the server: map and
+N files of the project ... from the own copy, all the same" and "Map ... loaded from the own copy of the project"; a client
+whose data folder lacks the project leaves with "This server plays the project ...", one with a changed file (append a
+byte to a copy of the project in its data folder) with "Your copy of the project ... differs from that of the server
+(FILE)". Under Windows `LOCALAPPDATA=FOLDER` replaces the
 XDG_DATA_HOME of the examples (only set it for the game, server and editor, not for the whole shell – otherwise other
 programs set themselves up there too).
 ```sh

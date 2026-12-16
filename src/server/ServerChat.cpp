@@ -974,7 +974,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "kinds of gathering spots its templates give, what is "
          "wrong with the project (problems: missing, runes with errors that do not run), the settings of the world "
          "(those of the project with the number this world has for each), variables of all runes with values, effort "
-         "so far",
+         "so far, and who brings map and files to a joining player (content: send = the server, installed = every "
+         "player has the project)",
          [](Server& s, std::string&, double) {
              std::string variables, phases;
              for (LogicVm& vm : s.logics_) // (a list: one value per entry, "NAME[1]", ...)
@@ -1002,10 +1003,11 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  stats.instructions += vm.stats().instructions;
                  stats.seconds += vm.stats().seconds;
              }
-             return ok(std::format("\"project\":{},\"map\":{},\"landscape\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
+             return ok(std::format("\"project\":{},\"content\":{},\"map\":{},\"landscape\":{},\"runes\":[{}],\"map_rune\":{},\"play\":{},\"game_mode\":{},"
                                    "\"phase\":{},\"phases\":[{}],{},\"problems\":[{}],\"settings\":{{{}}},"
                                    "\"variables\":{{{}}},\"events\":{},\"instructions\":{},\"milliseconds\":{:.3f}",
-                                   jsonString(s.project_.name), jsonString(s.scene_ ? s.scene_->name : std::string()),
+                                   jsonString(s.project_.name), jsonString(s.project_.sendContent ? "send" : "installed"),
+                                   jsonString(s.scene_ ? s.scene_->name : std::string()),
                                    s.world_.settings().empty ? "false" : "true",
                                    runes, jsonString(s.mapRune_), jsonString(s.sideRules() ? "side" : "standard"),
                                    jsonString(s.project_.mode.name),

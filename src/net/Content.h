@@ -10,6 +10,11 @@
 // startup; the client downloads it in chunks when connecting (ContentRequestMsg/ContentMsg, see Protocol.h) and builds
 // the same world from it. So no fellow player needs the project's files – and everyone has exactly the server's state.
 //
+// A project every player has (Project::sendContent false, "content installed") sends none of the map and the files:
+// the block then names the project and its map and, for each of them, what the server has (checks: name, size,
+// checksum). The client takes them from its own copy of the project and compares (Game::takeInstalledContent) - so
+// they may be as large as they like, nothing of them goes over the network.
+//
 // The rules (the graph) are not included: the logic runs only on the server.
 struct ContentPack {
     std::string          templates; // templates (text as in templates.txt)
@@ -22,7 +27,20 @@ struct ContentPack {
     };
     std::vector<File>    files;
     std::string          rules;     // characters and cameras of the match (rules/PlayStyle.h playStylesText)
+    // A project the players have (see above): its name (empty = everything is in this block), its map, and what the
+    // server has of the map (kMapCheck: Scene::text, kHeightsCheck: its heights) and of every file it would send
+    std::string          project;
+    std::string          map;
+    struct Check {
+        std::string name;
+        uint32_t    size = 0;
+        uint32_t    hash = 0; // contentHash
+    };
+    std::vector<Check>   checks;
+    bool installed() const { return !project.empty(); }
 };
+// Names of the checks of the map (a file name always has an extension and never begins with "*")
+inline constexpr std::string_view kMapCheck = "*map", kHeightsCheck = "*heights";
 
 constexpr uint32_t kMaxContentBytes = 16u << 20; // largest map: ±1200 m = 3.7 MB of heights
 

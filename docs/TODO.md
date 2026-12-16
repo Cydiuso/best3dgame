@@ -128,3 +128,7 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   enemy); the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
   the map cannot switch on and off by itself). Two waves cannot run at the same time ("Start wave" replaces the one
   running: the example spawns its runners with "Spawn enemy").
+- **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
+  downloaded once (it loads everything again on every join), no download of only the files a client lacks, no
+  "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,
+  no protection against a deliberately forged one).
