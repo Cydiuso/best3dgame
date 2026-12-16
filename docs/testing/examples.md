@@ -304,6 +304,10 @@ roof and use Floors (3–20), Width (12–48 m) and Length (9–48 m) in the ins
 The solid box follows the building body. The fire escape and rooftop equipment are decorative. Rebuild the self-contained model and its three maps
 with `python tools/wohnhaus.py` (NumPy and Pillow, only for regeneration). Rebuild the binaries to embed the GLB.
 [Preview](wohnhaus.jpg) with `--project Funkstille --scene Funkstille --cam 6 22 -10 -59 -24 --time 9 --clouds 0.18 --rain 0 --mist 0`.
+For a project with `content installed`, use `python tools/wohnhaus.py --installed /path/to/project/models/Wohnhaus.glb`
+to also write a lossless version with 2048² color and normals and 1024² ORM. All players need the same GLB.
+The downloadable example uses the same geometry with quantized directions, JPEG maps and 1024² normals.
+Inspect the [ivy and mortar](wohnhaus-ivy.jpg) with `--cam -3 16 -29 -106 4`.
 Inspect the [entrance](wohnhaus-door.jpg) with `--cam -3 1.7 -21 -79 -2` and the [roof](wohnhaus-roof.jpg) with
 `--cam -2 25 -17 -67 -29`. The GLB imports into Blender for inspection. Keep the generator as the source because
 the grid ranges refer to the exact vertex and index order, which can change during export.

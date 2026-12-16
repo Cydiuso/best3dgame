@@ -1,4 +1,5 @@
 """Rebuild Funkstille's tenement GLB with Python, Pillow and NumPy. Metres, Y up, street at -Z."""
+import argparse
 import io
 import json
 import math
@@ -12,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter
 out = Path(__file__).resolve().parents[1] / "assets/projects/funkstille/models/Wohnhaus.glb"
 rng = random.Random(4711)
 noise = np.random.default_rng(4711)
-size = 1024
+size = 2048
 tiles = {"brick": (2, 2, 508, 508)}
 palette = {
     "stone": (174, 158, 133), "iron": (58, 55, 51), "roof": (88, 87, 77), "wood": (120, 87, 60),
@@ -26,12 +27,58 @@ def field(w, h):
     return np.asarray(Image.fromarray(grid).resize((size, size), Image.Resampling.BICUBIC))
 
 
+class AtlasDraw:
+    """Rasterize paths at 2x while keeping the UV layout in 1024 design units."""
+    def __init__(self, sheet):
+        self.draw = ImageDraw.Draw(sheet)
+
+    @staticmethod
+    def box(rect):
+        x, y, right, bottom = rect
+        return 2*x, 2*y, 2*right+1, 2*bottom+1
+
+    def rectangle(self, rect, color):
+        self.draw.rectangle(self.box(rect), color)
+
+    def rounded_rectangle(self, rect, radius, color, outline=None, width=1):
+        self.draw.rounded_rectangle(self.box(rect), 2*radius, color, outline, 2*width)
+
+    def ellipse(self, rect, fill=None, outline=None, width=1):
+        self.draw.ellipse(self.box(rect), fill, outline, 2*width)
+
+    def polygon(self, path, color):
+        self.draw.polygon([(2*x, 2*y) for x, y in path], color)
+
+    def line(self, path, color, width=1):
+        coords = [(2*x, 2*y) for x, y in path] if isinstance(path[0], tuple) else [2*v for v in path]
+        self.draw.line(coords, color, 2*width)
+
+
+def leaf_detail(base, height, orm):
+    # The central rib and radiating veins follow the lobes in the mesh.
+    for name in ("ivy", "moss", "sage"):
+        x, y, w, h = (2*v for v in tiles[name])
+        ink = tuple(v+36 for v in palette[name])
+        for sheet, color, width in [(base, ink, 4), (height, 142, 6), (orm, (250, 150, 0), 5)]:
+            draw = ImageDraw.Draw(sheet)
+            def vein(u, v, s, t, weight):
+                draw.line((x+u*w, y+v*h, x+s*w, y+t*h), color, weight)
+            vein(.5, .08, .5, .97, width)
+            for sign in (-1, 1):
+                vein(.5, .19, .5+.48*sign, .32, width)
+                vein(.5, .26, .5+.39*sign, .61, width-1)
+                for k in range(6):
+                    v = .34 + .088*k
+                    vein(.5, v, .5+(.29-.045*k)*sign, v+.16, width-2)
+
+
 def textures():
     # Mortar relief, chipped edges, soot below the sill and long rain marks.
     base = Image.new("RGB", (size, size), (123, 108, 92))
     height = Image.new("L", base.size, 110)
     orm = Image.new("RGB", base.size, (212, 224, 0))
-    paint, bump, mask = map(ImageDraw.Draw, (base, height, orm))
+    paint, bump, mask = map(AtlasDraw, (base, height, orm))
+    chips = random.Random(1906)
     for j in range(32):
         for i in range(-1, 13):
             x, y = round((i + .5 * (j % 2)) * 512 / 12), j * 16
@@ -41,6 +88,15 @@ def textures():
             paint.rounded_rectangle(rect, 2, color)
             bump.rounded_rectangle(rect, 2, rng.randint(132, 152))
             mask.rounded_rectangle(rect, 2, (252, 206, 0))
+            # Broken arrises expose the mortar in chips of one to six millimetres.
+            for _ in range(chips.randrange(3, 10)):
+                u = chips.uniform(x+2, x+39)
+                v = chips.choice([rect[1], rect[3]])
+                chip = [(u, v), (u+chips.uniform(.5, 3), v), (u+1, v+(1 if v == rect[1] else -1)*chips.random()*2)]
+                paint.polygon(chip, (102, 83, 69))
+                bump.polygon(chip, 115)
+            if chips.random() < .28:
+                paint.line((x+4, y+3, x+chips.randrange(8,36), y+3), tuple(c+17 for c in color))
     for i, (name, color) in enumerate(palette.items()):
         x, y = i % 4 * 256, 512 + i // 4 * 170
         tiles[name] = x + 5, y + 5, 246, 160
@@ -83,8 +139,8 @@ def textures():
                 bump.rectangle(glass, 113)
     for y in (0, 256):
         for sheet in (base, height, orm):
-            strip = sheet.crop((512, y, 1024, y+256)).resize((384, 256), Image.Resampling.LANCZOS)
-            sheet.paste(strip, (512, y))
+            strip = sheet.crop((1024, 2*y, 2048, 2*y+512)).resize((768, 512), Image.Resampling.LANCZOS)
+            sheet.paste(strip, (1024, 2*y))
     for i in range(4):
         tiles[str(i)] = 514 + i % 2 * 192, 2 + i // 2 * 256, 188, 252
     # Reserve the last column for painted details. Hand-drawn masks avoid a system font dependency.
@@ -119,15 +175,20 @@ def textures():
     for j in range(10):
         paint.line((903, 424+j*8, 1016, 424+j*8), (117, 128, 120), 4)
         bump.line((903, 424+j*8, 1016, 424+j*8), 143, 4)
-    grain = field(1024, 1024)
+    leaf_detail(base, height, orm)
+    grain = field(size, size)
     grime = field(18, 18) * 7 + field(92, 95) * 6 + field(320, 8) * 5 + grain * 5
-    y, x = np.mgrid[:512, :512]
-    grime[:512, :512] -= 29 * np.exp(-((x - 256) / 140)**6 - ((y - 396) / 55)**2)
+    y, x = np.mgrid[:1024, :1024].astype("f") / 2
+    grime[:1024, :1024] -= 29 * np.exp(-((x - 256) / 140)**6 - ((y - 396) / 55)**2)
     # Water runs down from the ends of the lintel. Pale mineral blooms break up the red courses.
     streaks = np.exp(-((abs(x-256)-120) / 30)**2) * np.exp(-abs(y-96)/135)
-    grime[:512, :512] -= streaks * (32 + field(155, 7)[:512, :512] * 11)
-    grime[:512, :512] += np.maximum(field(28, 26)[:512, :512] - .85, 0) * 15
-    grime[:512, 512:896] *= .48
+    grime[:1024, :1024] -= streaks * (32 + field(155, 7)[:1024, :1024] * 11)
+    grime[:1024, :1024] += np.maximum(field(28, 26)[:1024, :1024] - .85, 0) * 15
+    grime[:1024, 1024:1792] *= .48
+    # Rough clay mottling and pinholes at the native resolution.
+    pits = np.maximum(0, -grain[:1024, :1024] - 1.65)
+    grime[:1024, :1024] += field(605, 468)[:1024, :1024]*6 - pits*20
+    x0, y0, w, h = 2*x0, 2*y0, 2*w, 2*h
     rgb = np.asarray(base) + grime[:, :, None]
     surface = rgb[y0:y0+h, x0:x0+w]
     ry, rx = np.mgrid[:h, :w]
@@ -140,11 +201,14 @@ def textures():
     material = np.array(orm)
     material[y0:y0+h, x0:x0+w, 1][wet] = 62
     h = np.asarray(height.filter(ImageFilter.GaussianBlur(1.1))) + grain * 1.5
+    h[:1024, :1024] -= pits*5
     dy, dx = np.gradient(h)
     normal = np.stack((-dx, dy, np.full_like(h, 23)), axis=2)
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-    return [Image.fromarray(np.clip(a, 0, 255).astype('uint8')) for a in
-            (rgb, 127.5 + normal * 127.5, material)]
+    albedo = Image.fromarray(np.clip(rgb, 0, 255).astype('uint8'))
+    normal_image = Image.fromarray(np.clip(127.5 + normal * 127.5, 0, 255).astype('uint8'))
+    orm_image = Image.fromarray(material.astype('uint8')).resize((1024, 1024), Image.Resampling.LANCZOS)
+    return [albedo, normal_image, orm_image]
 
 
 vertices, indices = [], []
@@ -167,7 +231,7 @@ def face(tile, points, uv=None):
     u, v, w, h = tiles[tile]
     start = len(vertices)
     for p, (s, t) in zip(points, uv or [(0, 1), (1, 1), (1, 0), (0, 0)]):
-        vertices.append((*rotate(p), *rotate(normal), *rotate(tangent), -1, (u + s*w)/size, (v + t*h)/size))
+        vertices.append((*rotate(p), *rotate(normal), *rotate(tangent), -1, (u + s*w)/1024, (v + t*h)/1024))
     indices.extend([start, start+1, start+2])
     if len(points) == 4:
         indices.extend([start, start+2, start+3])
@@ -339,18 +403,68 @@ def escape():
         facade(LOW, floor)
 
 
+def leaf(x, y, z, width, angle, tilt, tile):
+    """Fold a lobed silhouette along its rib. Tilt it towards the sky over the parapet."""
+    outline = [(0, .13), (.23, .04), (.42, .12), (.36, .24), (.5, .47),
+               (.21, .46), (0, 1), (-.21, .46), (-.5, .47), (-.36, .24),
+               (-.42, .12), (-.23, .04)]
+    c, s = math.cos(angle), math.sin(angle)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    across = (c, s*ct, -s*st)
+    down = (s, -c*ct, c*st)
+    start = len(vertices)
+    u, v, w, h = tiles[tile]
+    for a, b in [(0, .33), *outline]:
+        fold = .14 * abs(a)
+        pos = (x + width*(a*c + b*s), y + width*(a*across[1]+b*down[1]-fold*st),
+               z + width*(a*across[2]+b*down[2]-fold*ct))
+        # V increases down the leaf. The normals and tangents follow the fold.
+        slope = .55*a
+        norm = math.sqrt(1+slope*slope)
+        normal = tuple((n+slope*t)/norm for n,t in zip((0,st,ct), across))
+        tangent = tuple((t-slope*n)/norm for n,t in zip((0,st,ct), across))
+        vertices.append((*rotate(pos), *rotate(normal), *rotate(tangent), -1,
+                         (u+(.5+a)*w)/1024, (v+b*h)/1024))
+    for i in range(len(outline)):
+        indices.extend((start, start+1+(i+1)%len(outline), start+1+i))
+
+
+def foliage():
+    return rng.choice(("ivy", "ivy", "ivy", "moss", "moss", "sage"))
+
+
 def vines(center, z, length):
+    """Wandering leaders wrap the coping and taper to loose tips."""
     for branch in range(-4, 5):
-        x = center + branch*.26
-        for i in range(int(length*rng.uniform(.36, 1)/(1+.42*abs(branch))*9)):
-            x += rng.uniform(-.09, .09)
-            y = 18.73-i*.11
-            d = z+(.26 if i < 9 else .10)+rng.random()*.09
-            r = rng.uniform(.09,.21)
-            for sign in (-1, 1):
-                a = x+sign*r*.7
-                face(rng.choice(["ivy", "moss", "ivy", "sage"]),
-                     [(a,y-r,d), (a+r,y+.03,d+.033), (a,y+r*.73,d-.04), (a-r,y+.06,d)])
+        x = center + branch*.205 + rng.uniform(-.085, .085)
+        fall = length*rng.uniform(.39, 1.05)/(1+.18*abs(branch))
+        steps = max(6, int(fall*8))
+        phase = rng.random()*math.tau
+        knots = []
+        for i in range(steps+1):
+            t = i/steps
+            x += rng.uniform(-.055, .055) + math.sin(i*.62+phase)*.042
+            y = 18.78-fall*t
+            d = z + (.29 if y > 17.93 else .105) + .04*math.sin(phase+i*.29)
+            knots.append((x, y, d))
+        for i in range(0, steps, 2):
+            a, b, d = knots[i]
+            e, f, g = knots[min(i+2, steps)]
+            face("ivy", [(a-.009,b,d), (e-.009,f,g), (e+.009,f,g), (a+.009,b,d)])
+        for i, (x, y, d) in enumerate(knots):
+            t = i/steps
+            sign = (-1)**i
+            for k in range(1 + int(rng.random() < .9-t)):
+                angle = sign*rng.uniform(.35, 1.45)
+                width = rng.uniform(.175, .315)*(1-.42*t*t)
+                leaf(x, y, d+rng.uniform(.01, .07), width, angle, rng.uniform(-.28,.6), foliage())
+                sign = -sign
+
+
+def overgrowth(x, z):
+    for _ in range(45):
+        leaf(x+rng.uniform(-1.08,1.08), 18.72+rng.uniform(0,.12), z+rng.uniform(-.19,.18),
+             rng.uniform(.18,.33), rng.uniform(-2.2,2.2), rng.uniform(.65,1.95), foliage())
 
 
 def stack(x, y, z, radius, height, tile="rust"):
@@ -416,17 +530,6 @@ def roof_details():
         beam("rust", wheel(i), wheel(i+1), .035)
     for i in (0,2):
         beam("rust", wheel(i), wheel(i+4), .028)
-
-
-def overgrowth(x, z):
-    # Low patches bridging the coping and the hanging vines. Keep each clump inside its own bay.
-    for i in range(15):
-        u, v = x+rng.uniform(-.88,.88), z+rng.uniform(-.15,.18)
-        r = rng.uniform(.14,.31)
-        face(rng.choice(["ivy", "moss", "sage"]), [(u-r,18.69,v), (u,18.72,v+r),
-                                                  (u+r,18.7,v), (u,18.82,v-r)])
-        for sign in (-1, 1):
-            face("moss", [(u-.05,18.68,v), (u+.05,18.68,v), (u+sign*r,18.73+r,v-.08)])
 
 
 def tank():
@@ -524,7 +627,7 @@ def building():
     piece(FIXED, HIGH, FIXED)
 
 
-def save(images):
+def save(images, path, installed):
     data = bytearray()
     views, accessors = [], []
 
@@ -542,34 +645,60 @@ def save(images):
     verts = np.array(vertices, dtype='<f4')
     assert np.isfinite(verts).all()
     pos = verts[:, :3]
+    # Download version uses normalized directions and UVs. VEC3 bytes need a 4-byte stride.
+    def direction(values, kind):
+        if installed:
+            return attribute(values, kind)
+        packed = np.rint(values*127).astype("i1")
+        if kind == "VEC3":
+            packed = np.pad(packed, ((0,0), (0,1)))
+        index = attribute(packed, kind, 5120, normalized=True)
+        views[-1]["byteStride"] = 4
+        return index
+
+    uv = verts[:,10:]
     attrs = dict(POSITION=attribute(pos, "VEC3", min=pos.min(0).tolist(), max=pos.max(0).tolist()),
-                 NORMAL=attribute(verts[:,3:6], "VEC3"), TANGENT=attribute(verts[:,6:10], "VEC4"),
-                 TEXCOORD_0=attribute(verts[:,10:], "VEC2"))
+                 NORMAL=direction(verts[:,3:6], "VEC3"), TANGENT=direction(verts[:,6:10], "VEC4"),
+                 TEXCOORD_0=attribute(uv, "VEC2") if installed else
+                 attribute(np.rint(uv*65535).astype("<u2"), "VEC2", 5123, normalized=True))
     primitive = dict(attributes=attrs, material=0, indices=attribute(np.array(indices, dtype='<u4'), "SCALAR", 5125))
     maps = []
-    for im in images:
+    for i, im in enumerate(images):
         buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=94, subsampling=0)
-        maps.append(dict(bufferView=view(buf.getvalue()), mimeType="image/jpeg"))
+        if installed:
+            im.save(buf, "PNG")
+        else:
+            if i == 1:
+                im = im.resize((1024, 1024), Image.Resampling.LANCZOS)
+            im.save(buf, "JPEG", quality=(89, 84, 90)[i], subsampling=0)
+        maps.append(dict(bufferView=view(buf.getvalue()), mimeType="image/png" if installed else "image/jpeg"))
     data.extend(bytes(-len(data) % 4))
     mat = dict(name="Courtyard", normalTexture=dict(index=1), occlusionTexture=dict(index=2),
                pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=2)))
     doc = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="Wohnhaus")],
                meshes=[dict(primitives=[primitive])], materials=[mat], textures=[dict(source=i) for i in range(3)],
                images=maps, buffers=[dict(byteLength=len(data))], bufferViews=views, accessors=accessors)
+    if not installed:
+        doc["extensionsUsed"] = doc["extensionsRequired"] = ["KHR_mesh_quantization"]
     doc["extras"] = dict(b3dGrid=dict(pitch=3, cells=[5, 6, 4], begin=[1, 1, 1], end=[2, 5, 2],
                                        min=[4, 3, 3], max=[16, 20, 16], ranges=ranges))
     meta = json.dumps(doc).encode()
     meta += b' ' * (-len(meta) % 4)
     header = struct.pack("<4s4I", b"glTF", 2, 28+len(meta)+len(data), len(meta), 0x4e4f534a)
     glb = header + meta + struct.pack("<I4s", len(data), b"BIN\0") + data
-    assert len(glb) <= 6 << 20
-    out.parent.mkdir(exist_ok=True)
-    out.write_bytes(glb)
+    if not installed and len(glb) > 6 << 20:
+        raise ValueError(f"Download model exceeds 6 MiB ({len(glb)} bytes)")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(glb)
     print(len(vertices), "vertices,", len(indices)//3, "triangles,", len(glb), "bytes")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", type=Path, metavar="FILE", help="also export a lossless GLB for installed projects")
+    args = parser.parse_args()
     images = textures()
     building()
-    save(images)
+    if args.installed:
+        save(images, args.installed, True)
+    save(images, out, False)
