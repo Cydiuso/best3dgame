@@ -322,6 +322,8 @@ enum class LogicFn : uint16_t {
     ScreenKeyChange,          // place, slot: wait for the key of this place
     ScreenKeySection,         // step: show another section
     ScreenKeysStandard,       // all keys back to the standard
+    HoldsItem,                // player, item -> whether it is in their hand (server)
+    ScreenHoldsItem,          // item -> whether it is in the own hand (screen rune)
     Count,
 };
 

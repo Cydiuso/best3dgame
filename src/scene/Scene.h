@@ -79,7 +79,7 @@ enum class AssetKind : uint8_t {
 // the same body – every box can be slanted by its corners
 enum class ShapeKind : uint8_t { Box, Wedge, Stairs, Sphere };
 // Looks of a shape (SceneEntity::look)
-enum class ShapeLook : uint8_t { Stone, Wood, Grass, Sand, Count };
+enum class ShapeLook : uint8_t { Stone, Wood, Grass, Sand, Metal, Plaster, Brick, Asphalt, RedPaint, Count };
 constexpr int kMinSteps = 2, kMaxSteps = 40; // stairs
 
 // Entry in the asset browser

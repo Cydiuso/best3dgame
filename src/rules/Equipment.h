@@ -132,6 +132,8 @@ constexpr uint8_t kCloth = 0, kPlated = 1;         // legs
 constexpr uint8_t kShoes = 0, kBoots = 1;          // shoes
 constexpr uint8_t kWoodAxe = 0, kDoubleAxe = 1, kTorch = 2; // tool: lumberjack axe, battle axe, torch
 constexpr uint8_t kStoneAxe = 3, kPickaxe = 4;              // stone axe, pickaxe (stone or iron)
+constexpr uint8_t kCrowbar = 5;                             // swung like the axe
+constexpr uint8_t kPistol = 6, kRifle = 7, kFlashlight = 8; // held forwards along the forearm
 constexpr uint8_t kLogs = 0, kStones = 1, kOre = 2, kNuggets = 3; // material: wood, stone, ore, gold
 } // namespace ItemStyle
 
@@ -173,7 +175,8 @@ bool     isEquipable(ItemKind kind); // belongs on an equipment slot (wood e.g. 
 bool     isBagSlot(int slot);
 bool     canChop(ItemId tool); // fells trees (ItemDef::chops)
 int      minePower(ItemId tool); // mines rocks and ore: 0 = not possible, otherwise yield per blow (ItemDef::mine)
-bool     givesLight(ItemId tool); // burns in the hand (ItemDef::light)
+bool     givesLight(ItemId tool); // burns or shines in the hand (ItemDef::light)
+bool     shinesAhead(ItemId tool); // gives light as a lamp along the gaze (flashlight, gun with a lamp), not as a flame
 ItemKind slotKind(int equipSlot); // which kind belongs on an equipment slot
 // May item lie in this slot? (empty is allowed everywhere, the bag takes everything)
 bool slotAccepts(int slot, ItemId item);

@@ -62,6 +62,11 @@ constexpr ShapePaint kShapePaints[(int)ShapeLook::Count] = {
     {0x7E5A38, 0x92683F, 0},      // wood (material "cloth" like the planks of the building pieces)
     {0xA06C40, 0x4F8A2C, kStone}, // earth with grass on top, like the blocks
     {0xC2AE84, 0xD3C298, kStone}, // sand
+    {0x5A5E62, 0x6A6E70, kMetal}, // metal: dark weathered steel
+    {0xB4AC9C, 0xA8A090, kStone}, // plaster: an old white wall gone grey
+    {0x8A4E3A, 0x7E5444, kStone}, // brick
+    {0x3E4042, 0x46484A, kStone}, // asphalt, concrete in the rain
+    {0xA4382A, 0xB04434, kMetal}, // red paint on steel (masts, signs)
 };
 
 // One flat triangle, wound so that its normal points away from inside (degenerate ones of a wedge are left out:

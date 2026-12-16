@@ -685,8 +685,11 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
     // Torches: flames (particles) and light, from the server time – the same for everyone
     addTestTorches();
-    for (const TorchFlame& torch : torchFlames_)
-        addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+    for (const TorchFlame& torch : torchFlames_) {
+        if (torch.beam.x == 0 && torch.beam.y == 0 && torch.beam.z == 0)
+            addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
+        else addLampLight(torch, lampReach(torch.position, torch.beam), lights_);
+    }
     // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
     for (const ProjectilesMsg::Projectile& p : projectiles_)
         addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
@@ -893,6 +896,10 @@ void Game::loadTitle(const std::string& name) {
         if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
     }
     titleSprites_.build(images, flat.has_value()); // (with the built-in looks of a map in 2D)
+    // Its items too: the screen rune may name them (an icon, what is in the hand) - a match replaces them with those
+    // the server sends
+    items_ = Project::itemCatalogOf(project.templates);
+    useItems(items_);
     titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
@@ -1605,7 +1612,26 @@ Camera Game::thirdPersonCamera(const Camera& firstPerson, const CameraStyle& sty
     Camera c = firstPerson;
     c.position = reach(shoulder, shoulder - forward * style.distance);
     c.position.y = std::max(c.position.y, world_->terrain().heightAt(c.position.x, c.position.z) + 0.4f);
+    if (style.shoulder != 0) {
+        // Turned in a little: the middle of the picture (the cross) meets the gaze of the figure 25 m ahead, so what
+        // is aimed at there is what a shot from the eyes hits
+        constexpr float kAimMeets = 25.0f; // m
+        const Vec3 to = firstPerson.position + forward * kAimMeets - c.position;
+        c.yaw = std::atan2(to.x, -to.z);
+        c.pitch = std::atan2(to.y, std::hypot(to.x, to.z));
+    }
     return c;
+}
+
+float Game::lampReach(const Vec3& from, const Vec3& beam) const {
+    // the walls and roofs near the own figure, then the ground in steps of 0.5 m (a beam lands on a slope)
+    float reach = firstObstacleAlong(player_.obstacles(), from, from + beam * kLampRange) * kLampRange;
+    const Terrain& terrain = world_->terrain();
+    for (float s = 0.5f; s < reach; s += 0.5f) {
+        const Vec3 p = from + beam * s;
+        if (p.y < terrain.heightAt(p.x, p.z)) return s;
+    }
+    return reach;
 }
 
 void Game::uploadBuildingMesh() {

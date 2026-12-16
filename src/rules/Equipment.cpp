@@ -37,6 +37,11 @@ std::span<const ItemLook> itemLooks() {
         {"stones", trKey("Stones"), K::Material, kStones},
         {"ore", trKey("Ore"), K::Material, kOre},
         {"nuggets", trKey("Nuggets"), K::Material, kNuggets},
+        // (new looks only at the end: the property "look" of a template is the place in this list)
+        {"crowbar", trKey("Crowbar"), K::Tool, kCrowbar},
+        {"pistol", trKey("Pistol"), K::Tool, kPistol},
+        {"rifle", trKey("Rifle"), K::Tool, kRifle},
+        {"flashlight", trKey("Flashlight"), K::Tool, kFlashlight},
     };
     return looks;
 }
@@ -81,6 +86,12 @@ int minePower(ItemId tool) {
 bool givesLight(ItemId tool) {
     const ItemDef* def = findItem(tool);
     return def && def->light;
+}
+bool shinesAhead(ItemId tool) {
+    const ItemDef* def = findItem(tool);
+    if (!def || !def->light || def->kind != ItemKind::Tool) return false;
+    // (a gun with light carries a lamp under its barrel)
+    return def->style == ItemStyle::kFlashlight || def->style == ItemStyle::kPistol || def->style == ItemStyle::kRifle;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

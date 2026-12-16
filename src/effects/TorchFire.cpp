@@ -1,5 +1,6 @@
 #include "effects/TorchFire.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -49,4 +50,14 @@ void addTorchFire(const TorchFlame& torch, double time, const Vec3& lean, std::v
         particles.push_back({.position = pos, .size = 0.012f, .color = {1.0f, 0.45f, 0.1f}, .alpha = (1.0f - p) * 0.9f,
                              .kind = (float)ParticleKind::Firefly, .angle = 0, .phase = 0, .seed = torch.seed});
     }
+}
+
+void addLampLight(const TorchFlame& lamp, float reach, std::vector<PointLight>& lights) {
+    constexpr Vec3 kLampColor{1.0f, 0.95f, 0.84f}; // a warm white bulb, a little cooler than the fire
+    lights.push_back({.position = lamp.position + lamp.beam * 0.15f, .radius = 1.6f, .color = kLampColor * 1.2f});
+    // the pool stops half a metre before what it hits, so it lights that surface and not its back
+    const float d = std::clamp(reach - 0.5f, 0.4f, kLampRange);
+    const float near = 1.0f - d / kLampRange;
+    lights.push_back({.position = lamp.position + lamp.beam * d, .radius = 2.5f + 0.22f * d,
+                      .color = kLampColor * (3.0f + 9.0f * near * near)});
 }

@@ -83,6 +83,24 @@ constexpr Bitmap kPickaxe = {
     "....#.......", "...#........", "..#.........", ".#..........", "#...........", "............",
 };
 
+constexpr Bitmap kCrowbar = {
+    "............", "........###.", ".......#-..#", "......#-...x", ".....#-.....", "....#-......",
+    "...#-.......", "..#-........", ".#-.........", "#x..........", "xx..........", "............",
+};
+// pistol and rifle: the barrel to the left; the second color is the grip or the stock
+constexpr Bitmap kPistol = {
+    "............", "............", ".##########.", ".#--------#.", ".##########.", "....x.++*...",
+    "....xx++*...", "......++*...", "......+++...", "......+++...", "............", "............",
+};
+constexpr Bitmap kRifle = {
+    "............", "............", "............", "..x.........", "############", "#--------###",
+    "x#####++++++", ".....x.+++++", ".....x...+++", "..........++", "............", "............",
+};
+constexpr Bitmap kFlashlight = {
+    "............", ".........**.", "........*++*", ".......#++*.", "......#-#+..", ".....#-##...",
+    "....#-##....", "...#-##.....", "..#-##......", "..x##.......", "..xx........", "............",
+};
+
 constexpr Bitmap kStonePile = {
     "............", "............", "............", "....###.....", "...#-##x....", "...####x###.",
     "..##xx#-##x.", ".#-####xxxx.", ".######xxx..", "..xxxxxxx...", "............", "............",
@@ -120,8 +138,16 @@ const Bitmap& bitmapFor(ItemKind kind, uint8_t style) {
     case ItemKind::Ring: return kRing;
     case ItemKind::Necklace: return kNecklace;
     case ItemKind::Tool:
-        return style == ItemStyle::kDoubleAxe ? kDoubleAxe : style == ItemStyle::kTorch ? kTorch
-             : style == ItemStyle::kPickaxe ? kPickaxe : kAxe;
+        switch (style) {
+        case ItemStyle::kDoubleAxe: return kDoubleAxe;
+        case ItemStyle::kTorch: return kTorch;
+        case ItemStyle::kPickaxe: return kPickaxe;
+        case ItemStyle::kCrowbar: return kCrowbar;
+        case ItemStyle::kPistol: return kPistol;
+        case ItemStyle::kRifle: return kRifle;
+        case ItemStyle::kFlashlight: return kFlashlight;
+        default: return kAxe;
+        }
     case ItemKind::Material:
         return style == ItemStyle::kStones ? kStonePile : style == ItemStyle::kOre ? kOrePile
              : style == ItemStyle::kNuggets ? kNuggetPile : kLogs;

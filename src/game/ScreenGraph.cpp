@@ -469,6 +469,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = f.lost ? 1 : 0;
         break;
     case LogicFn::ScreenItemCount: out[0] = f.inventory && findItem((ItemId)in[0]) ? countItem(*f.inventory, (ItemId)in[0]) : 0; break;
+    case LogicFn::ScreenHoldsItem:
+        out[0] = f.inventory && findItem((ItemId)in[0]) && f.inventory->slots[kSlotTool] == (ItemId)in[0] ? 1 : 0;
+        break;
     case LogicFn::ScreenSession:
         out[0] = f.online ? 1 : 0;
         out[1] = f.hosting ? 1 : 0;

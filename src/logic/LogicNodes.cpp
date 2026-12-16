@@ -632,6 +632,10 @@ std::vector<NodeDef> buildCatalog() {
         value("player.item_count", "Number of items", "Players", LogicFn::ItemCount,
               {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}}, {{"count", "Count", T::Number}},
               "How many of this item the player carries."),
+        value("player.holds", "Item in the hand", "Players", LogicFn::HoldsItem,
+              {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}}, {{"result", "Result", T::Bool}},
+              "Whether the player holds this item in the hand right now (the slot of the tool) - a gun shoots only "
+              "while it is held."),
         action("player.take_item", "Take item", "Players", LogicFn::TakeItem,
                {{"player", "Player", T::Player}, {"item", "Item", T::Item, 0, "Gold"}, {"count", "Count", T::Number, 1}},
                {{"taken", "Taken", T::Bool}},
@@ -914,6 +918,10 @@ std::vector<NodeDef> buildCatalog() {
               "Whether the own figure has this power right now (numbers as in \"Give power\")."),
         value("screen.item_count", "Own items", "Screen", LogicFn::ScreenItemCount, {{"item", "Item", T::Item, 0, "Gold"}},
               {{"count", "Count", T::Number}}, "How many of this item the own player carries."),
+        value("screen.holds", "Own item in the hand", "Screen", LogicFn::ScreenHoldsItem,
+              {{"item", "Item", T::Item, 0, "Gold"}}, {{"result", "Result", T::Bool}},
+              "Whether the own player holds this item in the hand (the slot of the tool) - e.g. the ammunition shown "
+              "only with the gun."),
         value("screen.action_held", "Action is held", "Screen", LogicFn::OwnActionHeld, {{"name", "Name", T::Text}},
               {{"result", "Result", T::Bool}},
               "Whether the player holds the key of this action of their character right now (a map or a list that "

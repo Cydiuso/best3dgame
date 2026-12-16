@@ -498,6 +498,11 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         out[0] = 0;
         if (const Client* c = player(in[0]); c && findItem((ItemId)in[1])) out[0] = countItem(c->inventory, (ItemId)in[1]);
         break;
+    case LogicFn::HoldsItem:
+        out[0] = 0;
+        if (const Client* c = player(in[0]); c && findItem((ItemId)in[1]))
+            out[0] = c->inventory.slots[kSlotTool] == (ItemId)in[1] ? 1 : 0;
+        break;
     case LogicFn::TakeItem:
         out[0] = 0;
         if (Client* c = player(in[0]); c && findItem((ItemId)in[1]) && in[2] >= 1) {

@@ -593,6 +593,7 @@ private:
     bool                   cameraAway_ = false;
     Camera                 sideCamera(const Camera& firstPerson, const CameraStyle& style, float dt);
     Camera                 thirdPersonCamera(const Camera& firstPerson, const CameraStyle& style) const;
+    float                  lampReach(const Vec3& from, const Vec3& beam) const; // m to where a lamp's beam lands
     // Graphs of the camera runes (game/CameraGraph.h): the one of the own camera runs before every picture and may
     // set the camera itself; signals of the rules arrive via SignalMsg (each number once)
     CameraGraphs           cameraGraphs_;

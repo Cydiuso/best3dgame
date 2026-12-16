@@ -192,23 +192,106 @@ void addPickaxe(MeshData& mesh, const Xform& t, const ItemDef& pick) {
     }
 }
 
-// Tool in the hand: axe, pickaxe or torch (then flame returns the position of the flame)
+// Crowbar like the axe: grip at the origin, the bar along +y, at the top the hook bent towards -z, at the bottom the
+// flat claw towards +z. Painted in the main color, worn to bare steel (second color) at both ends
+void addCrowbar(MeshData& mesh, const Xform& t, const ItemDef& bar) {
+    const Vec3 paintColor = paint(bar.color, kMetal, 0.85f), steel = paint(bar.accent, kMetal, 0.8f);
+    constexpr Ring kBar[] = {{-0.17f, 0.011f, 0.011f}, {0.6f, 0.011f, 0.011f}};
+    addLoft(mesh, t, kBar, paintColor, 6);
+    addBox(mesh, t, {-0.011f, 0.6f, -0.011f}, {0.011f, 0.67f, 0.011f}, steel);  // bend
+    addBox(mesh, t, {-0.011f, 0.645f, -0.085f}, {0.011f, 0.67f, -0.011f}, steel); // hook over the top
+    addBox(mesh, t, {-0.012f, 0.6f, -0.1f}, {0.012f, 0.66f, -0.075f}, steel);   // its split tip
+    const Vec3 claw[8] = {{-0.011f, -0.17f, -0.011f}, {0.011f, -0.17f, -0.011f}, {-0.011f, -0.14f, -0.011f},
+                          {0.011f, -0.14f, -0.011f},  {-0.017f, -0.215f, 0.03f}, {0.017f, -0.215f, 0.03f},
+                          {-0.017f, -0.2f, 0.035f},   {0.017f, -0.2f, 0.035f}};
+    addHexa(mesh, t, claw, steel);
+}
+
+// Guns and the flashlight in their own system: the grip in the fist at the origin, up along +y, the barrel (the beam)
+// towards -z; held along the forearm (heldForward). Main color = the metal, second color = grip, stock and handguard
+void addPistol(MeshData& mesh, const Xform& t, const ItemDef& gun) {
+    const Vec3 metal = paint(gun.color, kMetal, 0.7f), grip = paint(gun.accent, kLeather, 0.9f);
+    addBox(mesh, t, {-0.014f, 0.035f, -0.16f}, {0.014f, 0.078f, 0.04f}, metal); // slide
+    addBox(mesh, t, {-0.012f, 0.02f, -0.13f}, {0.012f, 0.036f, 0.03f}, metal);  // frame under it
+    const Vec3 handle[8] = {{-0.015f, -0.075f, 0.01f}, {0.015f, -0.075f, 0.01f}, {-0.015f, 0.025f, -0.015f},
+                            {0.015f, 0.025f, -0.015f}, {-0.015f, -0.075f, 0.055f}, {0.015f, -0.075f, 0.055f},
+                            {-0.015f, 0.025f, 0.035f}, {0.015f, 0.025f, 0.035f}};
+    addHexa(mesh, t, handle, grip);
+    addBox(mesh, t, {-0.004f, -0.012f, -0.05f}, {0.004f, 0.02f, -0.042f}, metal); // trigger guard
+    addBox(mesh, t, {-0.004f, -0.014f, -0.05f}, {0.004f, -0.006f, -0.012f}, metal);
+    addBox(mesh, t, {-0.003f, 0.078f, -0.155f}, {0.003f, 0.088f, -0.145f}, metal); // front sight
+}
+
+void addRifle(MeshData& mesh, const Xform& t, const ItemDef& gun) {
+    const Vec3 metal = paint(gun.color, kMetal, 0.65f), wood = paint(gun.accent, kLeather, 0.9f);
+    addBox(mesh, t, {-0.02f, 0.02f, -0.24f}, {0.02f, 0.08f, 0.04f}, metal); // receiver
+    constexpr Ring kBarrel[] = {{0.0f, 0.011f, 0.011f}, {0.42f, 0.009f, 0.009f}};
+    addLoft(mesh, t.child({0, 0.06f, -0.24f}, rotX(-kPi * 0.5f)), kBarrel, metal, 8); // along -z
+    addBox(mesh, t, {-0.018f, 0.015f, -0.46f}, {0.018f, 0.055f, -0.24f}, wood);  // handguard
+    addBox(mesh, t, {-0.003f, 0.07f, -0.64f}, {0.003f, 0.085f, -0.63f}, metal);   // front sight
+    addBox(mesh, t, {-0.014f, -0.07f, -0.17f}, {0.014f, 0.02f, -0.11f}, metal);  // magazine
+    const Vec3 handle[8] = {{-0.016f, -0.07f, 0.02f}, {0.016f, -0.07f, 0.02f}, {-0.016f, 0.02f, -0.005f},
+                            {0.016f, 0.02f, -0.005f}, {-0.016f, -0.07f, 0.06f}, {0.016f, -0.07f, 0.06f},
+                            {-0.016f, 0.02f, 0.045f}, {0.016f, 0.02f, 0.045f}};
+    addHexa(mesh, t, handle, wood);
+    // stock: from the receiver backwards, deeper at the shoulder
+    const Vec3 stock[8] = {{-0.02f, 0.0f, 0.04f},   {0.02f, 0.0f, 0.04f},   {-0.02f, 0.075f, 0.04f},
+                           {0.02f, 0.075f, 0.04f},  {-0.022f, -0.07f, 0.32f}, {0.022f, -0.07f, 0.32f},
+                           {-0.022f, 0.07f, 0.32f}, {0.022f, 0.07f, 0.32f}};
+    addHexa(mesh, t, stock, wood);
+    addBox(mesh, t, {-0.023f, -0.072f, 0.32f}, {0.023f, 0.072f, 0.335f}, metal); // butt plate
+}
+
+constexpr Vec3 kLampLens{0, 0.03f, -0.17f}; // where the light of a flashlight comes out (Game: the lamp's light)
+void addFlashlight(MeshData& mesh, const Xform& t, const ItemDef& lamp) {
+    constexpr Ring kTube[] = {{-0.07f, 0.0f, 0.0f},  {-0.068f, 0.017f, 0.017f}, {0.08f, 0.018f, 0.018f},
+                              {0.12f, 0.026f, 0.026f}, {0.16f, 0.027f, 0.027f},   {0.161f, 0.0f, 0.0f}};
+    const Xform tube = t.child({0, 0.03f, 0.07f}, rotX(-kPi * 0.5f)); // y of the tube along -z
+    addLoft(mesh, tube, kTube, paint(lamp.color, kMetal, 0.7f), 10);
+    constexpr Ring kGrip[] = {{0.0f, 0.0195f, 0.0195f}, {0.07f, 0.0195f, 0.0195f}};
+    addLoft(mesh, tube, kGrip, paint(lamp.accent, kLeather, 0.8f), 10);
+    addEllipsoid(mesh, tube, {0, 0.161f, 0}, {0.022f, 0.004f, 0.022f}, paint(0xFFF4D6, kGlossy), 10, 3); // lens
+    addBox(mesh, t, {-0.005f, 0.045f, 0.0f}, {0.005f, 0.053f, 0.02f}, paint(lamp.accent, kGlossy)); // switch
+}
+
+// Held along the forearm and pointed forwards instead of swung: torch, guns, flashlight
+bool heldForward(const ItemDef& tool) {
+    return tool.style == ItemStyle::kTorch || tool.style == ItemStyle::kPistol || tool.style == ItemStyle::kRifle ||
+           tool.style == ItemStyle::kFlashlight;
+}
+bool aimed(const ItemDef& tool) { return heldForward(tool) && tool.style != ItemStyle::kTorch; }
+
+// Tool in the hand: axe, pickaxe, crowbar, torch, gun or flashlight (flame returns where a torch burns or a lamp
+// shines)
 void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame, std::vector<ModelInstance>* held) {
     if (tool.modelIndex >= 0 && held) { // its own model file: an instance that follows the hand
         held->push_back({.model = (ModelId)tool.modelIndex, .position = t.o, .scale = tool.modelScale, .turn = quatOf(t.r)});
         if (flame && tool.light) *flame = t.point({0, 0.45f * tool.modelScale, 0});
         return;
     }
-    if (tool.style == ItemStyle::kPickaxe) {
-        addPickaxe(mesh, t, tool);
+    switch (tool.style) {
+    case ItemStyle::kPickaxe: addPickaxe(mesh, t, tool); return;
+    case ItemStyle::kCrowbar: addCrowbar(mesh, t, tool); return;
+    case ItemStyle::kPistol: // (with light: a lamp under the barrel)
+        addPistol(mesh, t, tool);
+        if (tool.light) addBox(mesh, t, {-0.012f, -0.004f, -0.15f}, {0.012f, 0.02f, -0.07f}, paint(0x2A2C2E, kMetal));
+        if (flame) *flame = t.point({0, 0.008f, -0.152f});
         return;
-    }
-    if (tool.style != ItemStyle::kTorch) {
-        addAxe(mesh, t, tool);
+    case ItemStyle::kRifle:
+        addRifle(mesh, t, tool);
+        if (tool.light) addBox(mesh, t, {-0.014f, -0.012f, -0.5f}, {0.014f, 0.016f, -0.4f}, paint(0x2A2C2E, kMetal));
+        if (flame) *flame = t.point({0, 0.002f, -0.502f});
         return;
+    case ItemStyle::kFlashlight:
+        addFlashlight(mesh, t, tool);
+        if (flame) *flame = t.point(kLampLens);
+        return;
+    case ItemStyle::kTorch:
+        addTorch(mesh, t, tool);
+        if (flame) *flame = t.point(kTorchFlame);
+        return;
+    default: addAxe(mesh, t, tool); return;
     }
-    addTorch(mesh, t, tool);
-    if (flame) *flame = t.point(kTorchFlame);
 }
 
 // ---------------------------------------------------------------------------
@@ -511,16 +594,21 @@ BodyPose solvePose(const PlayerPose& pose) {
     b.axeTilt = 0.75f; // slanted forwards, otherwise the head drags on the ground
     // Torch: forearm bent forwards, the flame in front of the shoulder above head height of the arm; when walking it
     // sways only a little (it is carried calmly)
+    // Guns and the flashlight the same way, pointing straight along the forearm
     const ItemDef* held = findItem(pose.equipment[kSlotTool]);
-    const bool torch = held && held->style == ItemStyle::kTorch;
-    b.torchTilt = -kPi * 0.5f - 0.25f;
-    if (torch) {
+    const bool forward = held && heldForward(*held), aiming = held && aimed(*held);
+    b.torchTilt = aiming ? -kPi * 0.5f : -kPi * 0.5f - 0.25f;
+    if (forward) {
         b.arms[1].swing = 0.3f + 0.25f * (b.arms[1].swing - 0.3f) * (1.0f - a.air);
         b.arms[1].elbow = 1.3f;
         b.arms[1].roll = 0.12f;
     }
     const ChopPhase c = chopPhase(a.chop, a.chopConnected);
-    if (c.weight > 0) {
+    if (c.weight > 0 && aiming) { // a shot (or a blow with a gun): only a kick back of the forearm
+        const float kick = c.weight * std::sin(kPi * c.strike);
+        b.arms[1].elbow -= 0.35f * kick;
+        b.torchTilt -= 0.25f * kick;
+    } else if (c.weight > 0) {
         const float w = c.weight, s = c.strike;
         b.arms[1] = mix(b.arms[1], mix(ArmPose{2.75f, 0.42f, 1.15f}, ArmPose{1.25f, -0.32f, 0.12f}, s), w);
         b.arms[0] = mix(b.arms[0], ArmPose{mix(0.5f, 0.75f, s), -0.22f, 1.0f}, w);
@@ -772,8 +860,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         // Axe in the right hand: the handle continues the arm (head down), edge forwards first.
         // Torch: across the hand upwards (torchTilt)
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
-            const bool torch = tool->style == ItemStyle::kTorch;
-            const Mat3 hold = torch ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
+            const Mat3 hold = heldForward(*tool) ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
             addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame, held);
         }
     }
@@ -845,6 +932,21 @@ constexpr ViewAxe kViewStruck{{-0.02f, -0.2f, -0.5f}, {0.08f, 0.35f, -0.93f}, {-
 // Torch at rest: bottom right, almost upright and tilted slightly forwards, the flame at the right edge of the picture
 // below the center (does not dazzle but lights the way ahead)
 constexpr ViewAxe kViewTorch{{0.3f, -0.42f, -0.5f}, {-0.08f, 0.93f, -0.36f}, {-0.2f, 0.0f, -1.0f}};
+// Guns and the flashlight: bottom right, upright, pointing ahead a little towards the middle (the rifle farther out, so
+// its stock stays in front of the camera); a shot kicks the grip back and the muzzle up (kViewKick, added)
+constexpr ViewAxe kViewPistol{{0.2f, -0.25f, -0.45f}, {0.0f, 1.0f, 0.0f}, {-0.08f, 0.02f, -1.0f}};
+constexpr ViewAxe kViewRifle{{0.17f, -0.22f, -0.62f}, {0.0f, 1.0f, 0.0f}, {-0.05f, 0.02f, -1.0f}};
+constexpr ViewAxe kViewLamp{{0.25f, -0.3f, -0.48f}, {0.0f, 1.0f, 0.0f}, {-0.1f, 0.0f, -1.0f}};
+constexpr ViewAxe kViewKick{{0.0f, 0.02f, 0.06f}, {0.0f, 0.0f, 0.3f}, {0.0f, 0.3f, 0.0f}};
+ViewAxe viewRestOf(const ItemDef& tool) {
+    switch (tool.style) {
+    case ItemStyle::kTorch: return kViewTorch;
+    case ItemStyle::kPistol: return kViewPistol;
+    case ItemStyle::kRifle: return kViewRifle;
+    case ItemStyle::kFlashlight: return kViewLamp;
+    default: return kViewRest;
+    }
+}
 } // namespace
 
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame,
@@ -860,10 +962,15 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Xform cam{{right, up, -forward}, camera.position};
 
     // Blow: wind up, then from top right to bottom left through the center of the picture; bob slightly when walking
-    const ViewAxe rest = tool->style == ItemStyle::kTorch ? kViewTorch : kViewRest;
+    const ViewAxe rest = viewRestOf(*tool);
     ViewAxe v = rest;
     const ChopPhase c = chopPhase(a.chop, a.chopConnected);
-    if (c.weight > 0) v = mix(rest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
+    if (c.weight > 0 && aimed(*tool)) {
+        const float kick = c.weight * std::sin(kPi * c.strike);
+        v = {rest.grip + kViewKick.grip * kick, rest.handle + kViewKick.handle * kick, rest.blade + kViewKick.blade * kick};
+    } else if (c.weight > 0) {
+        v = mix(rest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
+    }
     const float walk = a.move * (1.0f - a.air);
     v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
              Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};

@@ -7,13 +7,20 @@
 #include "renderer/LightData.h"
 #include "renderer/ParticleData.h"
 
-// Fire of a torch: a few licking flames, rising sparks and the flickering light (point light).
-// Visuals only, computed only from position, server time and a random value per torch – the same for all players,
-// without network. Who carries a torch is in the equipment (kSlotTool), and every client knows that.
+// Light held in the hand: the fire of a torch (a few licking flames, rising sparks and the flickering light) or the beam
+// of a lamp (a flashlight).
+// Visuals only, computed only from position, gaze, server time and a random value per torch – the same for all
+// players, without network. Who carries a light is in the equipment (kSlotTool), and every client knows that.
 struct TorchFlame {
-    Vec3  position; // center of the flame (world coordinates, from the figure model)
+    Vec3  position; // center of the flame or the lens of the lamp (world coordinates, from the figure model)
     float seed;     // 0..1, fixed per torch (e.g. from the player number): torches do not flicker in sync
+    Vec3  beam{};   // a lamp: where it shines (unit vector, the gaze of its holder); zero = a flame
 };
+
+// Appends the light of a lamp: a faint glow at the lens and a pool of light where the beam lands, reach m ahead
+// (the caller finds it: ground, wall) - point lights, there is no spot light. Cool white, smaller and brighter near
+void addLampLight(const TorchFlame& lamp, float reach, std::vector<PointLight>& lights);
+constexpr float kLampRange = 22.0f; // m, the beam reaches no farther
 
 // Appends particles and light of a torch. time = server time (s), lean = wind (direction x strength, horizontal): tilts
 // the flames.

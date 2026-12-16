@@ -255,6 +255,9 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
         }, torch ? &flame : nullptr, held);
         if (r.flash > 0) modelkit::flashVertices(mesh, first);
-        if (torch && torches) torches->push_back({flame, torchSeed(s.id)});
+        if (torch && torches)
+            torches->push_back({flame, torchSeed(s.id),
+                                shinesAhead(info->equipment[kSlotTool]) ? forwardFromYawPitch(r.current.yaw, r.current.pitch)
+                                                                        : Vec3{}});
     }
 }

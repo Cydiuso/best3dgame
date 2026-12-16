@@ -776,7 +776,9 @@ void Editor::drawInspector() {
         }
     }
     if (shape) {
-        static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand")};
+        static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand"),
+                                                            trKey("Metal"), trKey("Plaster"), trKey("Brick"),
+                                                            trKey("Asphalt"), trKey("Red paint")};
         const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
         if (const int lookStep = ui_->choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
             e->look = (uint8_t)std::clamp(look + lookStep, 0, (int)ShapeLook::Count - 1);

@@ -1809,7 +1809,9 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
         appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr, &modelInstances_);
     }
-    if (torch) torchFlames_.push_back({flame, torchSeed(ownId())});
+    if (torch) // a lamp shines where the figure looks
+        torchFlames_.push_back({flame, torchSeed(ownId()),
+                                shinesAhead(pose.equipment[kSlotTool]) ? forwardFromYawPitch(pose.yaw, pose.pitch) : Vec3{}});
 }
 
 // Test torches (--lights N): on poles in a grid with 7 m spacing around the start point, flame at 1.8 m height.
