@@ -10,6 +10,7 @@
 #include "core/Text.h"
 #include "editor/ui/EditorLayout.h"
 #include "net/Content.h"
+#include "platform/Keys.h"
 #include "renderer/image/ImageFile.h" // isImageFileName
 
 namespace {

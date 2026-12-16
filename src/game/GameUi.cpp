@@ -1430,14 +1430,6 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .defeatedFor = ownDead() ? time_ - deadSince_ : 0.0f,
             .backFor = time_ - backSince_,
             .killer = killedBy_,
-            .gatherLook = actionLook(0),
-            .craftLook = actionLook(1),
-            .buildLook = actionLook(2),
-            .pouchLeft = pouchLeft_,
-            .building = buildMode_ && inGameView(),
-            .buildName = screenBuildName_,
-            .buildCost = screenBuildCost_,
-            .buildProblem = screenBuildProblem_,
             .reviveWhere = worldSettings_.factions ? 2 : match_.spawnOf(ownId(), structureDefs_) ? 1 : 0,
             .camp = worldSettings_.factions ? std::string_view(factionDef(ownFaction()).name) : std::string_view(),
             .hour = clock_.hours(),
@@ -1449,7 +1441,15 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .playerList = online && bindings_.held(Command::Players) && !buildMode_,
             .typing = chatOpen_,
             .messagesBottom = screenMessagesBottom_,
-            .server = serverName_};
+            .server = serverName_,
+            .gatherLook = actionLook(0),
+            .craftLook = actionLook(1),
+            .buildLook = actionLook(2),
+            .pouchLeft = pouchLeft_,
+            .building = buildMode_ && inGameView(),
+            .buildName = screenBuildName_,
+            .buildCost = screenBuildCost_,
+            .buildProblem = screenBuildProblem_};
     fillRaceSideFrame(frame);
     return frame;
 }
