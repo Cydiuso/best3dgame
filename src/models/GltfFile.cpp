@@ -314,8 +314,8 @@ class GltfReader {
 public:
     GltfReader(const std::filesystem::path& path) : path_(path) {}
 
-    GltfScene read() {
-        loadDocument();
+    GltfScene read(std::string_view bytes) {
+        loadDocument(bytes);
         for (const Json& e : doc_["extensionsUsed"].items) scene_.warnings.push_back("extension " + e.str() + " is ignored");
         if (doc_["animations"].size() > 0) scene_.warnings.push_back("animations are ignored");
         if (doc_["skins"].size() > 0) scene_.warnings.push_back("skinning is ignored");
@@ -341,8 +341,8 @@ public:
     }
 
 private:
-    void loadDocument() {
-        std::vector<uint8_t> file = readFile(path_);
+    void loadDocument(std::string_view bytes) {
+        const auto file = bytes.empty() ? readFile(path_) : std::vector<uint8_t>(bytes.begin(), bytes.end());
         std::string json;
         // .glb: header (12 bytes), then chunks of length, type and content – first JSON, then optionally the binary
         // data
@@ -557,9 +557,9 @@ private:
 
 } // namespace
 
-std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error) {
+std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error, std::string_view bytes) {
     try {
-        return GltfReader(path).read();
+        return GltfReader(path).read(bytes);
     } catch (const std::exception& e) { // GltfError, but also e.g. std::bad_alloc for nonsensical sizes
         error = e.what();
         return std::nullopt;

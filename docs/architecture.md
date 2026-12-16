@@ -1288,7 +1288,10 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                library; if the file is missing, the game draws the fallback model, e.g. appendBed). Models of a project
                (custom enemies): loadProjectModels, uploaded behind the fixed ones (Renderer::uploadModels(models,
                ModelId::Count) – the ones before stay), index = ModelId::Count + number; at most 6 MB per .glb, at the
-               client from the content of the server (Game::loadProjectModels). Bed: models/bed, blanket (material
+               client from the content of the server (Game::loadProjectModels). Built-in examples can supply GLB
+               bytes in Project::embeddedModels (static storage). The editor and standalone scene reader load them
+               directly, Server::buildContent sends them like disk files and Project::save copies them into models/
+               without overwriting existing files. Bed: models/bed, blanket (material
                whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
                in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
                part) with textures base color, normal map and ORM (Blender bake; factors of the material included),

@@ -417,9 +417,13 @@ void Server::buildContent() {
             if (isModelFileName(file) && std::find(modelFiles.begin(), modelFiles.end(), file) == modelFiles.end())
                 modelFiles.push_back(file);
     for (const std::string& name : modelFiles) {
-        std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (!in || bytes.empty()) {
+        const std::string_view embedded = project_.embeddedModel(name);
+        std::vector<uint8_t> bytes(embedded.begin(), embedded.end());
+        if (bytes.empty()) {
+            std::ifstream in(modelDir / std::filesystem::path(std::u8string(name.begin(), name.end())), std::ios::binary);
+            if (in) bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (bytes.empty()) {
             serverLog("ERROR: model \"{}\" missing in {} - the built-in model applies", name, pathToUtf8(modelDir));
         } else if (bytes.size() > kMaxModelFileBytes || bytes.size() > room) {
             serverLog("ERROR: model \"{}\" is too large at {:.1f} MB (at most {} MB) - the built-in model applies",

@@ -13,6 +13,7 @@
 #include "core/System.h"
 #include "models/GltfFile.h"
 #include "renderer/image/ImageFile.h"
+#include "logic/Project.h"
 
 namespace {
 
@@ -213,10 +214,11 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
 }
 
 // Load and convert one file; empty on error (with message)
-ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label) {
+ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label,
+                    std::string_view bytes = {}) {
     const auto start = std::chrono::steady_clock::now();
     std::string error;
-    const std::optional<GltfScene> scene = loadGltf(path, error);
+    const std::optional<GltfScene> scene = loadGltf(path, error, bytes);
     if (!scene) {
         logInfo("Model {} not loaded ({}) - fallback model", label, error);
         return {};
@@ -252,9 +254,11 @@ void preloadImportedModels() {
 
 std::vector<ModelData> loadImportedModels() { return earlyModels.valid() ? earlyModels.get() : readImportedModels(); }
 
-std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files) {
+std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
+                                         const Project* project) {
     std::vector<ModelData> models;
     for (const std::string& file : files)
-        models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str()));
+        models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
+                                   project ? project->embeddedModel(file) : std::string_view{}));
     return models;
 }

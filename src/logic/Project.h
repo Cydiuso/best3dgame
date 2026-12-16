@@ -292,6 +292,9 @@ struct Project {
     // Image files a built-in example brings (name, bytes): a project on disk has them in its folder "images" -
     // projectImage reads both; saving writes these into that folder (a file that is there already stays)
     std::vector<std::pair<std::string, std::string>> images;
+    // Views into static GLB data of built-in examples. Disk projects use their own files in models/.
+    std::vector<std::pair<std::string, std::string_view>> embeddedModels;
+    std::string_view embeddedModel(std::string_view file) const;
     void loadPackages(); // fills packageRunes and adds the languages of the packages
     // After its runes were read: the screen rune of an older project gets what its switch "built-in HUD" meant as a
     // rune of the package "Standard" it uses (Rune::oldHud), and a package its runes name is one the project uses

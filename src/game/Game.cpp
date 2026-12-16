@@ -1182,7 +1182,9 @@ void Game::loadSceneModels() {
     for (const std::string& file : scene_->modelFiles())
         if (isModelFileName(file)) projectModelFiles_.push_back(file);
     if (projectModelFiles_.empty() && projectModelCount_ == 0) return;
-    const std::vector<ModelData> models = ::loadProjectModels(projectDirFor(options_.project) / "models", projectModelFiles_);
+    std::string note;
+    const Project project = Project::forName(options_.project, note);
+    const auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", projectModelFiles_, &project);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
     projectModelCount_ = models.size();
 }

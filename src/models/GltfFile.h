@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "math/Math.h"
@@ -55,4 +56,4 @@ struct GltfScene {
 };
 
 // Reads .gltf or .glb including buffers and images. Empty on error; error then says what is wrong.
-std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error);
+std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error, std::string_view bytes = {});

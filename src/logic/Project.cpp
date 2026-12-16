@@ -1035,6 +1035,12 @@ Project Project::builtinPixelJump() {
     return p;
 }
 
+std::string_view Project::embeddedModel(std::string_view file) const {
+    for (const auto& [name, bytes] : embeddedModels)
+        if (name == file) return bytes;
+    return {};
+}
+
 Project Project::builtinFunkstille() {
     auto text = [](const unsigned char* data, size_t size) { return embedded(data, size); };
     Project p = parseExample(text(kFunkstilleProject_, sizeof(kFunkstilleProject_)),
@@ -1800,6 +1806,12 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, asset.data, error)) return false;
         written.push_back(file.lexically_normal());
+    }
+    for (const auto& [name, bytes] : embeddedModels) {
+        if (!isModelFileName(name)) continue;
+        fs::create_directories(dir / "models", ec);
+        const fs::path file = dir / "models" / pathOf(name);
+        if (!fs::exists(file, ec) && !writeAtomic(file, std::string(bytes), error)) return false;
     }
     // The images it brings (a project made from a built-in example): a file that is there already stays the user's
     for (const auto& [name, bytes] : images) {

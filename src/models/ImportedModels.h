@@ -25,7 +25,9 @@ std::vector<ModelData> loadImportedModels();
 // is going to be shown: the next loadImportedModels() then takes what was read instead of reading itself.
 void preloadImportedModels();
 
+struct Project;
 // Models of a project (custom enemies, logic/Project.h property "Modell"): the files files in the folder dir, each a
 // .glb from Blender as above. Result in the same order; what is missing or broken stays empty (the output names the
 // reason) – then the game draws the built-in model. Upload with Renderer::uploadModels(models, (size_t)ModelId::Count)
-std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files);
+std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
+                                         const Project* project = nullptr);

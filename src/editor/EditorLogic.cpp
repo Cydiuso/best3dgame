@@ -99,7 +99,7 @@ void Editor::reloadProjectModels(bool force) {
     if (!force && files == projectModelFiles_) return;
     if (files.empty() && projectModelFiles_.empty()) return; // nothing uploaded, nothing to load
     projectModelFiles_ = files;
-    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "models", files), (size_t)ModelId::Count);
+    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "models", files, &project_), (size_t)ModelId::Count);
 }
 
 int Editor::projectModelIndex(const std::string& file) const {

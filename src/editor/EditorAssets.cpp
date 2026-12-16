@@ -904,7 +904,9 @@ void Editor::entryTip(const AssetEntry& entry) {
             add(trf("Model file: {}", asset.data));
             std::error_code ec;
             const std::u8string file(asset.data.begin(), asset.data.end());
-            const auto bytes = std::filesystem::file_size(projectDirFor(project_.name) / "models" / file, ec);
+            const auto embedded = project_.embeddedModel(asset.data);
+            const auto bytes = embedded.empty() ? std::filesystem::file_size(projectDirFor(project_.name) / "models" / file, ec)
+                                                : embedded.size();
             if (ec) add(tr("The file is missing in the folder \"models\" of the project"), th().error);
             else add(trf("{} KB", (bytes + 1023) / 1024));
         }
