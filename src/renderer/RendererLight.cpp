@@ -24,7 +24,7 @@ struct FrameLightData {
     float cloudQuality[4];  // x full samples per ray, y steps of the light path, z factor fine step size
     float shafts[4];        // x light shafts 0 off / 1 screen space / 2 + volumetric, y cloud image valid, z strength
     float wind[4];          // xy direction (x, z of the world), z strength 0..1, w offset of the gust pattern x (m)
-    float windGust[4];      // x offset of the gust pattern z (m), y ground fog 0..1
+    float windGust[4];      // x offset of the gust pattern z (m), y ground fog 0..1, z mist 0..1, w rain 0..1
     float pond[4];          // x, z center of the pond, y water level (m), w radius (0 = no pond)
     float debug[4];         // x water view (setWaterView), y image view (setPostView), z/w: ssaoapply.frag
     float mirror[4];        // planar reflection: x height of the water surface (m), y 1 = mirror image of this frame valid
@@ -166,6 +166,8 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     d.wind[3] = env.windGustX;
     d.windGust[0] = env.windGustZ;
     d.windGust[1] = env.groundFog;
+    d.windGust[2] = env.mist;
+    d.windGust[3] = env.rain;
     // Pond: for the wet shore strip in the terrain (terrain.frag)
     const WaterSurface pond = world_.pond();
     d.pond[0] = pond.center.x;

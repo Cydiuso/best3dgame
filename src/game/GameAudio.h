@@ -40,7 +40,7 @@ public:
 
     // Every frame: listener (camera), delayed sounds, ambience. world = nullptr: no world loaded
     // hours: time of day (0..24) for the ambience – birds during the day, crickets, owl and frogs at night
-    void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours);
+    void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain = 0);
     // Footsteps, jumps and landings of the own figure or of the others (from movement and ground contact)
     void trackOwn(const PlayerState& state, bool alive, float dt);
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
@@ -117,7 +117,7 @@ private:
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
     // Ambience
-    Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0;
+    Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0, rainVoice_ = 0;
     bool                 worldSoundsAsked_ = false;
     float                night_ = 0;               // 0 day .. 1 night (from the time of day)
     float                nextOwl_ = 6, nextFrog_ = 1;

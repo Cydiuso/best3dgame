@@ -213,7 +213,7 @@ enum class LogicFn : uint16_t {
     SetCameraPose,    // position, yaw, pitch, roll, view angle
     // Rules of a match, continued (server/ServerLogic.cpp):
     MatchTime,        // -> seconds the server runs
-    SetTimeOfDay, TimeOfDay, SetClouds, SetWind, StopClock,
+    SetTimeOfDay, TimeOfDay, SetClouds, SetWind, SetRain, SetMist, StopClock,
     PlaySound,        // player, name, volume
     PlaySoundAt,      // place, name, volume (everyone hears it from there)
     PlayerValue, SetPlayerValue, ChangePlayerValue, // values of a player by name (resources, cooldowns, score)

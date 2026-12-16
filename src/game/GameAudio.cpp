@@ -18,6 +18,7 @@ constexpr float kWindGain = 0.22f;   // in a breeze (strength 0.3)
 constexpr float kStormGain = 0.28f;  // howling in a storm
 constexpr float kRustleGain = 0.16f; // rustling leaves under many broadleaf trees
 constexpr float kCricketGain = 0.13f; // crickets on a still night
+constexpr float kRainGain = 0.3f;     // rain at full strength
 
 constexpr float kWalkStride = 1.45f;    // m between two steps when walking
 constexpr float kSprintStride = 1.95f;  // m when sprinting (longer steps, not just faster ones)
@@ -34,7 +35,7 @@ void GameAudio::init(bool useDevice, std::filesystem::path recordPath, float vol
     if (!recordPath_.empty()) ready_ = true; // update() takes over the mixing in the game thread
     else if (useDevice)
         ready_ = device_.open([this](float* out, int frames) { mixer_.render(out, frames); });
-    windVoice_ = stormVoice_ = rustleVoice_ = cricketVoice_ = 0;
+    windVoice_ = stormVoice_ = rustleVoice_ = cricketVoice_ = rainVoice_ = 0;
     worldSoundsAsked_ = false;
     windLevel_ = -1;
     if (!ready_) return;
@@ -50,12 +51,14 @@ void GameAudio::startAmbience() {
         worldSoundsAsked_ = true;
     }
     // The loops of the ambience, silent at first, as soon as they are made
-    if (!bank_.ready(Sound::Wind) || !bank_.ready(Sound::Storm) || !bank_.ready(Sound::Rustle) || !bank_.ready(Sound::Crickets))
+    if (!bank_.ready(Sound::Wind) || !bank_.ready(Sound::Storm) || !bank_.ready(Sound::Rustle) || !bank_.ready(Sound::Crickets) ||
+        !bank_.ready(Sound::Rain))
         return;
     windVoice_ = mixer_.play(bank_.get(Sound::Wind), {.gain = 0, .loop = true});
     stormVoice_ = mixer_.play(bank_.get(Sound::Storm), {.gain = 0, .loop = true});
     rustleVoice_ = mixer_.play(bank_.get(Sound::Rustle), {.gain = 0, .loop = true});
     cricketVoice_ = mixer_.play(bank_.get(Sound::Crickets), {.gain = 0, .loop = true});
+    rainVoice_ = mixer_.play(bank_.get(Sound::Rain), {.gain = 0, .loop = true});
 }
 
 void GameAudio::shutdown() {
@@ -90,7 +93,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
     mixer_.play(bank_.get(sound, pick(rng_)), params);
 }
 
-void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours) {
+void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain) {
     if (!ready_) return;
     listener_ = listener.position;
     world_ = world;
@@ -105,6 +108,9 @@ void GameAudio::update(float dt, const Camera& listener, const World* world, con
     if (world) startAmbience();
     updateWind(dt, world, wind);
     updateAmbience(dt, world, hours);
+    // Rain: louder than linear at first (a light drizzle is heard already); crickets fall silent in it
+    mixer_.setGain(rainVoice_, world ? kRainGain * std::sqrt(std::clamp(rain, 0.0f, 1.0f)) : 0.0f);
+    if (rain > 0.05f) mixer_.setGain(cricketVoice_, 0.0f);
 
     // Test recording: mix as much as time has passed since the last frame
     if (!recordPath_.empty()) {

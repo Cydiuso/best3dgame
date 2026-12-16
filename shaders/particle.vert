@@ -54,9 +54,11 @@ void main() {
         // turned towards the camera
         vec3 right = abs(forward.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, forward);
-        if (kind == kBird || kind == kButterfly) {
-            // long axis = flight direction as it appears in the picture (the wings stand across it)
-            vec3 dir = vec3(sin(angle), 0.0, cos(angle));
+        if (kind == kBird || kind == kButterfly || kind == kRain) {
+            // long axis = flight direction as it appears in the picture (the wings stand across it); rain: its fall,
+            // slanted by phase towards angle
+            vec3 dir = kind == kRain ? vec3(sin(angle) * phase, -1.0, cos(angle) * phase)
+                                     : vec3(sin(angle), 0.0, cos(angle));
             vec2 d = vec2(dot(dir, right), dot(dir, up));
             d = length(d) > 0.05 ? normalize(d) : vec2(0.0, 1.0);
             axisY = right * d.x + up * d.y;
@@ -72,6 +74,15 @@ void main() {
     if (kind == kFog) q.x *= 1.8;                                  // banks are wide and flat
     if (kind == kLeaf) q.x *= max(abs(cos(phase * 6.2831853)), 0.15); // tumbles: tips about the long axis
     if (kind == kButterfly) q.x *= mix(0.2, 1.0, abs(cos(phase * 6.2831853))); // wings flap
+    if (kind == kRain) {
+        // a streak 1 cm wide, but at least about 1.5 pixels (paler instead, like the midges)
+        float width = 0.01, minWidth = dist * 0.0016;
+        if (width < minWidth) {
+            alpha *= width / minWidth;
+            width = minWidth;
+        }
+        q.x *= width / size;
+    }
     vec3 world = center + (axisX * q.x + axisY * q.y) * size;
 
     // Light once per particle (at the center): sun with shadows, sky, with fog a bit more ambient light
@@ -86,7 +97,7 @@ void main() {
              + sunVisibilitySoft(center - vec3(r, 0.0, 0.0), vec3(0.0, 1.0, 0.0), 0.15)
              + sunVisibilitySoft(center + vec3(0.0, 0.0, r), vec3(0.0, 1.0, 0.0), 0.15)
              + sunVisibilitySoft(center - vec3(0.0, 0.0, r), vec3(0.0, 1.0, 0.0), 0.15)) * 0.2;
-    } else if (kSunShadows) {
+    } else if (kSunShadows && kind != kRain) { // rain falls from clouds: no sun lookup for a thousand drops
         sun = sunVisibility(center, vec3(0.0, 1.0, 0.0), 0.15);
     }
     vec3 base = inColorAlpha.rgb;

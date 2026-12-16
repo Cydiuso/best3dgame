@@ -253,7 +253,8 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                                a.kind == PlayerAction::Kind::DebugClockStop ||
                                a.kind == PlayerAction::Kind::DebugClouds ||
                                a.kind == PlayerAction::Kind::DebugCirrus ||
-                               a.kind == PlayerAction::Kind::DebugWind ||
+                               a.kind == PlayerAction::Kind::DebugWind || a.kind == PlayerAction::Kind::DebugRain ||
+                               a.kind == PlayerAction::Kind::DebugMist ||
                                a.kind == PlayerAction::Kind::DebugMatch) {
                         w.u8(a.to);
                     } else if (a.kind == PlayerAction::Kind::DebugTime || a.kind == PlayerAction::Kind::HitMonster ||
@@ -353,6 +354,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             } else if (a.kind == PlayerAction::Kind::DebugNpcs || a.kind == PlayerAction::Kind::DebugMoon ||
                        a.kind == PlayerAction::Kind::DebugClockStop || a.kind == PlayerAction::Kind::DebugClouds ||
                        a.kind == PlayerAction::Kind::DebugCirrus || a.kind == PlayerAction::Kind::DebugWind ||
+                       a.kind == PlayerAction::Kind::DebugRain || a.kind == PlayerAction::Kind::DebugMist ||
                        a.kind == PlayerAction::Kind::DebugMatch) {
                 a.to = r.u8();
             } else if (a.kind == PlayerAction::Kind::DebugTime || a.kind == PlayerAction::Kind::HitMonster ||
@@ -457,6 +459,8 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 w.u8(m.clock.clouds < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.clouds, 1.0f) * 254.0f));
                 w.u8(m.clock.cirrus < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.cirrus, 1.0f) * 254.0f));
                 w.u8(m.clock.wind < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.wind, 1.0f) * 254.0f));
+                w.u8(m.clock.rain < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.rain, 1.0f) * 254.0f));
+                w.u8(m.clock.mist < 0 ? 255 : (uint8_t)std::lround(std::min(m.clock.mist, 1.0f) * 254.0f));
                 w.u8(m.clock.weather);
                 w.u16(m.clock.dayMinutes);
                 w.u16(m.clock.nightMinutes);
@@ -803,6 +807,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.clock.cirrus = cirrus == 255 ? -1.0f : (float)cirrus / 254.0f;
         const uint8_t wind = r.u8();
         m.clock.wind = wind == 255 ? -1.0f : (float)wind / 254.0f;
+        const uint8_t rain = r.u8(), mist = r.u8();
+        m.clock.rain = rain == 255 ? -1.0f : (float)rain / 254.0f;
+        m.clock.mist = mist == 255 ? -1.0f : (float)mist / 254.0f;
         WorldSettings world; // only the clock parts: weather type, day and night length
         world.weather = r.u8();
         world.dayMinutes = r.u16();

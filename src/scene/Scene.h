@@ -142,6 +142,9 @@ struct SceneEntity {
     bool        live = false;
     bool        usable = false;
     std::string rune;
+    // What the key "use" does at it, shown to the player who stands at it ("Inspect breaker box": "E: Inspect breaker
+    // box"; file line "hint ID TEXT"). Content of the scene, not translated. Empty = "use"
+    std::string hint;
     // A map in 2D (Scene::flat): the image of the project (folder "images", PNG or pixel picture .pix) it is drawn as
     // instead of its built-in look (game/FlatView.h) - its bottom middle at the foot point, mirrored when it faces left
     // (yaw). Empty = the built-in look; a kind without one (a model, a shape, a tree ...) shows only with a picture
@@ -346,6 +349,10 @@ public:
     // Ground covered by shapes and blocks that stand on it (also those without collision: a road slab): no grass
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
+    // Where the forest of the valley leaves room (seed mode, World::clearTrees): what stands on the ground of the map -
+    // shapes and blocks, structures, models, banners, lights, spawn points, enemy villages and roads. A house of boxes
+    // stands on a clearing instead of among trunks. Trees placed by hand stay where they are
+    std::vector<GrassBare> treeClearings(const class Terrain& terrain) const;
     std::vector<ScenePickup>  pickups(const class Terrain& terrain) const;   // pickups (at most kMaxPickups)
     // Loose objects the physics moves (at most PropPhysics::kMaxProps; not the fixed ones and the decorations)
     std::vector<LooseSpot>    looseProps(const class Terrain& terrain) const;

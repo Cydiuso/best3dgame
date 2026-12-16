@@ -98,6 +98,8 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
     static const StyleField<CameraStyle> third[] = {
         {"distance", trKey("Distance"), &CameraStyle::distance, 1.0f, 30.0f, "m", trKey("How far behind the figure the camera is.")},
         {"height", trKey("Height##camera"), &CameraStyle::height, -1.0f, 10.0f, "m", trKey("How far above the head.")},
+        {"shoulder", trKey("Over the shoulder"), &CameraStyle::shoulder, -3.0f, 3.0f, "m",
+         trKey("How far to the right of the figure (negative: to the left): the figure stands beside the middle of the picture, the cross aims past it.")},
         {"fov", trKey("View angle"), &CameraStyle::fov, 0.0f, 110.0f, "°", trKey("Vertical, in degrees; 0 = as in the options of the game.")},
         {"pixels", trKey("Pixel look"), &CameraStyle::pixels, 0.0f, 16.0f, "",
          trKey("Window pixels per pixel of the picture: 4 shows the world in large, sharp pixels like an old game; 0 or 1 = smooth.")},
@@ -268,6 +270,7 @@ void appendCameraText(const CameraStyle& style, std::string& out) {
     for (const auto& f : cameraFields(CameraView::Side)) // all values (the side view uses every one of them)
         if (f.member != &CameraStyle::pixels || style.pixels > 0) // (no pixel look: no line, as before it existed)
             out += std::format("{} {}\n", f.key, numberText(style.*f.member));
+    if (style.shoulder != 0) out += std::format("shoulder {}\n", numberText(style.shoulder)); // (third person only)
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
@@ -334,8 +337,9 @@ bool parseCameraLine(const std::vector<std::string>& w, CameraStyle& style) {
                                         : CameraView::FirstPerson;
         return true;
     }
-    for (const auto& f : cameraFields(CameraView::Side))
-        if (w[0] == f.key) return parseNumber(w[1], style.*f.member, f.min, f.max), true;
+    for (CameraView view : {CameraView::Side, CameraView::ThirdPerson})
+        for (const auto& f : cameraFields(view))
+            if (w[0] == f.key) return parseNumber(w[1], style.*f.member, f.min, f.max), true;
     std::string problem; // a line of the graph ("variable", "node", "value", "flow", "data")
     return style.graph.parseLine(w, problem);
 }

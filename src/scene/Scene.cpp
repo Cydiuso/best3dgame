@@ -446,6 +446,7 @@ std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match) const {
     std::unique_ptr<World> world = terrainMode == TerrainMode::Custom && grid
                                        ? std::make_unique<World>(seed, grid, std::span<const Tree>{}, w)
                                        : std::make_unique<World>(seed, w);
+    if (terrainMode == TerrainMode::Seed) world->clearTrees(treeClearings(world->terrain())); // room for the map's things
     world->addTrees(trees(world->terrain())); // the hand-placed ones (seed mode: in addition to the forest)
     world->setPlaces(places(world->terrain()));
     return world;
@@ -755,6 +756,45 @@ std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
+    constexpr float kOnGround = 3.0f; // m: the bottom at most this far above the terrain stands on it (not a bridge)
+    constexpr float kMargin = 2.0f;   // m beyond the edge: the crown of a tree beside it does not reach into a wall
+    constexpr float kSpot = 2.5f;     // m around something without a size: a structure, a model, a spawn point ...
+    std::vector<GrassBare> out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def) continue;
+        const WorldPlacement p = placement(e, terrain);
+        if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
+        switch (def->kind) {
+        case AssetKind::Shape:
+            out.push_back({p.position.x, p.position.z, e.size.x * 0.5f * p.scale + kMargin,
+                           e.size.z * 0.5f * p.scale + kMargin, p.yaw});
+            break;
+        case AssetKind::Block: out.push_back({p.position.x, p.position.z, 1.0f + kMargin, 1.0f + kMargin, p.yaw}); break;
+        case AssetKind::Structure:
+        case AssetKind::Model:
+        case AssetKind::ModelFile:
+        case AssetKind::Banner:
+        case AssetKind::Nexus:
+        case AssetKind::Light:
+        case AssetKind::Spawn:
+        case AssetKind::Village: {
+            const float r = kSpot * std::max(p.scale, 1.0f);
+            out.push_back({p.position.x, p.position.z, r, r, p.yaw});
+            break;
+        }
+        default: break;
+        }
+    }
+    for (const RoadSegment& s : roadSegments(terrain)) { // a rectangle along every piece of a road, with its curbs
+        const float dx = s.bx - s.ax, dz = s.bz - s.az, length = std::hypot(dx, dz);
+        out.push_back({(s.ax + s.bx) * 0.5f, (s.az + s.bz) * 0.5f, s.halfWidth + kRoadCurb + kMargin,
+                       length * 0.5f + kMargin, std::atan2(dx, -dz)});
+    }
+    return out;
+}
+
 bool SceneVolume::contains(const Vec3& point) const {
     float x = point.x - center.x, z = point.z - center.z;
     rotateYaw(-yaw, x, z); // into the axes of the box
@@ -857,6 +897,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   road ID WIDTH CLOSED              (road: width of its surface in m, 1 = its last point leads back to the first;
 //                                     its points are the objects "road.point" below it in the tree, in their order)
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
+//   hint ID TEXT...                   (what using it does, shown at it: SceneEntity::hint)
 //   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
 //   picture ID FILE...                (a map in 2D: an image of the project it is drawn as, SceneEntity::picture)
@@ -905,6 +946,7 @@ std::string Scene::text() const {
         if (e.live || !e.rune.empty()) out << std::format("live {}\n", e.id);
         if (e.usable) out << std::format("usable {}\n", e.id);
         if (!e.rune.empty()) out << std::format("logic {} {}\n", e.id, e.rune);
+        if (e.usable && !e.hint.empty()) out << std::format("hint {} {}\n", e.id, e.hint);
     }
     for (const SceneEntity& e : entities)
         if (!e.templateName.empty()) out << std::format("template {} {}\n", e.id, e.templateName);
@@ -1136,6 +1178,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             uint32_t id = 0;
             ls >> id;
             if (SceneEntity* e = s.find(id)) (key == "live" ? e->live : e->usable) = true;
+        } else if (key == "hint") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->hint);
         } else if (key == "logic") {
             uint32_t id = 0;
             ls >> id;

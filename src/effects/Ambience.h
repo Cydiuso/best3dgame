@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include "math/Math.h"
@@ -10,6 +11,7 @@
 
 class World;
 struct WorldClock;
+struct MoveObstacles;
 
 // Ambience (visuals only, client only): fog banks, falling leaves, birds, butterflies, midges, beetles and fireflies at
 // night.
@@ -31,6 +33,8 @@ struct WorldClock;
 //  - Insects: during the day butterflies over the meadow and (rarely) beetles on the ground; midge swarms mainly at the
 //  pond.
 //  - Fireflies: at night, more at the pond.
+//  - Rain (rainAmount in DayCycle.h: the weather or what the server set): streaks around the camera, slanted by the
+//  wind; none falls under a roof (shelter: the boxes, shapes and free structures near the camera).
 //
 // Performance: per frame a few hundred particles on the CPU (cells in the surroundings, broadleaf trees within 40 m),
 // sorted and drawn in one draw. At most the fog is expensive (large translucent surfaces = overdraw); it is therefore
@@ -43,9 +47,10 @@ public:
 
     // Particles for this frame, sorted back to front. time = shared time in s (server time), wind = wind of the world
     // (also at earlier times: a leaf flies with the wind that blew when it took off), motions = trees that are being or
-    // have been felled (they drop no leaves)
+    // have been felled (they drop no leaves), rain = 0..1, shelter = what keeps the rain off (nullptr = nothing)
     void build(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
-               std::span<const TreeMotion> motions, std::vector<ParticleInstance>& out);
+               std::span<const TreeMotion> motions, float rain, const MoveObstacles* shelter,
+               std::vector<ParticleInstance>& out);
 
 private:
     void addFog(const Vec3& camera, float strength, double time);
@@ -54,7 +59,10 @@ private:
     void addWhirls(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind);
     void addBirds(const Vec3& camera, float day, double time);
     void addFireflies(const Vec3& camera, float amount, double time);
-    void addInsects(const Vec3& camera, float hours, float day, double time);
+    void addInsects(const Vec3& camera, float hours, float day, float dry, double time); // dry: 0 in rain
+    void addRain(const Vec3& camera, float amount, float windStrength, double time, const MoveObstacles* shelter);
+    // Height of the roof over the 1 m cell of (x, z), -1e9 = open sky; asked of shelter once a second per cell
+    float roofAt(float x, float z, float top, const MoveObstacles& shelter);
 
     // Ground below (x, z): terrain, above the pond the water surface
     float groundAt(float x, float z) const;
@@ -69,4 +77,6 @@ private:
     std::vector<uint8_t>          treeMoving_; // per tree: currently in TreeMotion (no leaves)
     std::vector<Vec3>             nearTrees_;  // trees near the camera (x, z; y = 1 broadleaf, 0.4 conifer)
     Vec3                          windDir_{0.85f, 0.0f, 0.53f}; // wind of this frame (without the short sway)
+    std::unordered_map<int64_t, float> roofs_; // rain: roofAt per cell, forgotten once a second (doors, new walls)
+    double                        roofsTime_ = -1.0;
 };

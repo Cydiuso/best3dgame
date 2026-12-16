@@ -146,6 +146,10 @@ void main() {
         float head = 1.0 - length(vec2(uv.x / 0.3, (uv.y - 0.75) / 0.22));
         a = cover(max(shell, head));
         col *= mix(0.6, 1.3, smoothstep(0.0, 0.5, shell)) * (abs(uv.x) < 0.03 && shell > 0.0 ? 0.5 : 1.0);
+    } else if (vKind == kRain) {
+        // streak: brightest in the middle across; y runs with the fall, so +1 is the drop and -1 the end of its
+        // trail, which fades out long
+        a = (1.0 - abs(uv.x)) * smoothstep(-1.0, 0.6, uv.y) * (1.0 - smoothstep(0.75, 1.0, uv.y));
     }
     a *= vAlpha;
     if (a < 0.003) discard;

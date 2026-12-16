@@ -372,9 +372,22 @@ void Editor::noteTerrainChange(float x0, float z0, float x1, float z1) {
     terrainDirty_ = true;
 }
 
+bool Editor::clearingsChanged() {
+    std::vector<GrassBare> now;
+    if (scene_ && world_ && scene_->terrainMode == Scene::TerrainMode::Seed) now = shownScene().treeClearings(world_->terrain());
+    if (now == treeClearings_) return false;
+    treeClearings_ = std::move(now);
+    return true;
+}
+
 void Editor::uploadTrees() {
     const Terrain& terrain = world_->terrain();
-    std::vector<Tree> trees(world_->trees().begin(), world_->trees().end());
+    clearingsChanged();
+    std::vector<Tree> trees;
+    trees.reserve(world_->trees().size());
+    for (const Tree& t : world_->trees())
+        if (!World::inClearing(t.x, t.z, treeClearings_)) trees.push_back(t);
+    valleyTrees_ = (uint32_t)trees.size();
     for (const Tree& t : shownScene().trees(terrain)) // (without what the list of the objects hides)
     {
         trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
@@ -392,7 +405,7 @@ void Editor::uploadTrees() {
 
 void Editor::markChanged(bool trees) {
     changed_ = true;
-    if (trees) uploadTrees();
+    if (trees || clearingsChanged()) uploadTrees(); // (a house moved: the forest of the valley makes room elsewhere)
     if (world_) grass_.setBare(shownScene().grassBare(world_->terrain())); // (a slab moved: the grass follows)
 }
 
@@ -1023,7 +1036,7 @@ void Editor::buildOutline() {
         if (chosen(t.entity)) outlineRanges_.push_back({t.firstIndex, t.indexCount});
     for (const SceneParts::Model& m : sceneParts_.models)
         if (chosen(m.entity) && m.instance < models_.size()) outlineModels_.push_back(models_[m.instance]);
-    uint32_t tree = (uint32_t)world_->trees().size(); // scene trees follow those of the world (uploadTrees)
+    uint32_t tree = valleyTrees_; // scene trees follow those of the world (uploadTrees)
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Tree) continue;
@@ -1310,6 +1323,15 @@ void Editor::runScript(int frame) {
         if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
             if (cmd == "live") e->live = on != 0;
             else e->usable = on != 0, e->live |= on != 0;
+            markChanged(false);
+        }
+    } else if (cmd == "hint") { // hint ID TEXT|- (what using the object does, shown at it)
+        uint32_t id = 0;
+        std::string text;
+        in >> id;
+        std::getline(in >> std::ws, text);
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            e->hint = text == "-" ? std::string() : text;
             markChanged(false);
         }
     } else if (cmd == "object-rune") { // object-rune ID PATH|- (its own rune; makes it live)

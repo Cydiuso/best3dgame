@@ -83,5 +83,7 @@ bool PlayerActions::debugMoon(uint8_t phase) { return send({.kind = Kind::DebugM
 bool PlayerActions::debugClouds(uint8_t clouds) { return send({.kind = Kind::DebugClouds, .to = clouds}); }
 bool PlayerActions::debugCirrus(uint8_t cirrus) { return send({.kind = Kind::DebugCirrus, .to = cirrus}); }
 bool PlayerActions::debugWind(uint8_t wind) { return send({.kind = Kind::DebugWind, .to = wind}); }
+bool PlayerActions::debugRain(uint8_t rain) { return send({.kind = Kind::DebugRain, .to = rain}); }
+bool PlayerActions::debugMist(uint8_t mist) { return send({.kind = Kind::DebugMist, .to = mist}); }
 bool PlayerActions::debugClockStop(bool stopped) { return send({.kind = Kind::DebugClockStop, .to = (uint8_t)stopped}); }
 bool PlayerActions::debugMatch(uint8_t what) { return send({.kind = Kind::DebugMatch, .to = what}); }

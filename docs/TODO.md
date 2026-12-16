@@ -118,3 +118,6 @@ pipeline cache on disk brought nothing here (worth a look on phones).
 
 - The menus with a real gamepad and mouse (Esc, stick + A, a click on every entry; all examples, alone and hosting).
 - "Max. FPS" in a menu steps through usual limits; only the engine's options page takes any number.
+- **Weather**: rain has no splashes on the ground, no wet look of surfaces or puddles, and its sound is the same under a
+  roof; the screen rune cannot read rain or mist (screen.sky has no outputs for them, only the API `time` says them).
+  Rain stops only at the roofs of the own figure's obstacles (boxes, shapes, free structures near it), not at trees.

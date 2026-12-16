@@ -142,6 +142,8 @@ struct GameOptions {
     float       clouds = -2;       // --clouds: cloud cover 0..1 fixed, -1 = weather changes; -2 = not given
     float       cirrus = -2;       // --cirrus: cirrus 0..1 fixed, -1 = change by themselves; -2 = not given
     float       wind = -2;         // --wind: wind strength 0..1 fixed, -1 = changes with the weather; -2 = not given
+    float       rain = -2;         // --rain: rain 0..1 fixed, -1 = with the weather; -2 = not given
+    float       mist = -2;         // --mist: mist 0..1 fixed, -1 = none; -2 = not given
     std::optional<std::string> viewer; // --viewer [MODEL]: start with the model viewer (empty = as last time)
     std::string animation;          // --anim: animation in the model viewer (idle, walk, run, ...)
     bool        studio = false;     // --studio: model viewer in front of a white background, without control panels
@@ -331,6 +333,8 @@ private:
     void setClouds(float clouds); // 0..1 fixed, < 0 = weather changes (online: at the server)
     void setCirrus(float cirrus); // cirrus 0..1 fixed, < 0 = change by themselves (online: at the server)
     void setWind(float wind);     // wind strength 0..1 fixed, < 0 = changes with the weather (online: at the server)
+    void setRain(float rain);     // rain 0..1 fixed, < 0 = with the weather (online: at the server)
+    void setMist(float mist);     // mist 0..1 fixed, < 0 = none
     void toggleClockStopped();
     void sendClockDebug(); // collected changes of the sliders to the server (at most 10/s)
     // F3: camera as a test command (--cam X Y Z YAW PITCH), so a spot can be reproduced exactly
@@ -422,8 +426,8 @@ private:
                                          // be of firewood or a gathering spot in front of it)
         // What its key does there, for a rune that words the hint itself: 0 nothing, 1 pick up (key use), 2 chop a
         // trunk into firewood, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
-        // (a trunk), blows left (a tree), what one picks up (firewood)
-        enum Doing { None = 0, PickUp = 1, ChopTrunk = 2, Mine = 3, Attack = 4, Fell = 5 };
+        // (a trunk), blows left (a tree), what one picks up (firewood); 6 use an object of the map (key use)
+        enum Doing { None = 0, PickUp = 1, ChopTrunk = 2, Mine = 3, Attack = 4, Fell = 5, Use = 6 };
         int         doing = None, count = 0, of = 0;
     };
     AimTarget aimTarget() const;
@@ -792,6 +796,7 @@ private:
     float               pendingClouds_ = -2;                  // < -1: nothing to send
     float               pendingCirrus_ = -2;                  // likewise
     float               pendingWind_ = -2;                    // likewise
+    float               pendingRain_ = -2, pendingMist_ = -2; // likewise
     int                 pendingStop_ = -1;                     // ... stop time (1) / let it run (0)
     double              lastClockSend_ = 0;
     bool                clockPending_ = false; // --time/--moon still to be sent to the server online

@@ -17,3 +17,9 @@ Environment environmentAt(const WorldClock& clock);
 // trees and grass (Wind.h, from the server time, so the same for everyone). An overcast sky mutes the sun and makes sky
 // and light grayer.
 void applyClouds(Environment& env, float cover, const Wind& wind);
+
+// Enter rain and mist (rainAmount, mistAmount in DayCycle.h; after applyClouds): rain dims the light and greys the sky,
+// mist veils sky and land in the color of the haze (common.glsl fogAmount). Rain needs clouds: under rain the cover is at
+// least dense (call with the cover before applyClouds: cloudsUnderRain)
+void applyRainAndMist(Environment& env, float rain, float mist);
+inline float cloudsUnderRain(float cover, float rain) { return std::max(cover, 0.9f * std::min(rain * 4.0f, 1.0f)); }

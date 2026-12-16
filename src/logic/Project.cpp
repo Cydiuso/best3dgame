@@ -346,7 +346,7 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
                 if (w[0] == key) return parseCharacterLine(w, rune.character) || true;
         }
         if (rune.kind == RuneKind::Camera) {
-            for (const char* key : {"view", "distance", "height", "lead", "fov", "pixels"})
+            for (const char* key : {"view", "distance", "height", "lead", "shoulder", "fov", "pixels"})
                 if (w[0] == key) return parseCameraLine(w, rune.camera) || true;
         }
         if (rune.kind == RuneKind::Screen && w[0] == "pointer") return parseScreenLine(w, rune.screen) || true;

@@ -694,6 +694,27 @@ std::vector<float> wind(Rng& rng) {
     return finish(seamlessLoop(raw, loop, overlap), 0.5f);
 }
 
+// Rain: a soft hiss of many far drops (noise between 500 Hz and 6 kHz, swelling slowly) and the ticks of near ones
+// (a few hundred per second, each a bright click of a few ms), 8 s long, seamless
+std::vector<float> rain(Rng& rng) {
+    const float loop = 8.0f, overlap = 1.0f;
+    auto raw = silence(loop + overlap);
+    Biquad high = Biquad::make(Kind::Highpass, 500, 0.6f), top = Biquad::make(Kind::Lowpass, 6000, 0.6f);
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const float t = timeOf(i);
+        const float swell = 0.8f + 0.12f * std::sin(t * 0.7f + 0.4f) + 0.08f * std::sin(t * 1.9f);
+        raw[i] = top(high(rng.noise())) * swell;
+    }
+    // (each tick only over its own few ms: addNoise would run every one to the end of the loop)
+    for (float t = 0; t < loop + overlap; t += rng.range(0.0005f, 0.006f)) {
+        Biquad tick = Biquad::make(Kind::Bandpass, rng.range(2500, 7000), 2.0f);
+        const float amp = rng.range(0.3f, 1.4f), decay = rng.range(0.002f, 0.006f);
+        const size_t start = (size_t)(t * kRate), end = std::min(raw.size(), start + (size_t)(decay * 8.0f * kRate));
+        for (size_t i = start; i < end; ++i) raw[i] += amp * tick(rng.noise()) * envelope(timeOf(i) - t, 0.0003f, decay);
+    }
+    return finish(seamlessLoop(raw, loop, overlap), 0.45f);
+}
+
 } // namespace
 
 std::vector<float> synthesizeSound(Sound sound, int variant) {
@@ -730,6 +751,7 @@ std::vector<float> synthesizeSound(Sound sound, int variant) {
     case Sound::Skid: return skid(rng);
     case Sound::StrikeStone: return strikeStone(rng);
     case Sound::DigEarth: return digEarth(rng);
+    case Sound::Rain: return rain(rng);
     case Sound::Count: break;
     }
     return {};

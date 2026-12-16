@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 80; // 80: PlayerInfo::chosen
+constexpr uint16_t kProtocolVersion = 81; // 81: rain and mist in the snapshot, actions DebugRain/DebugMist
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -126,6 +126,7 @@ struct ConnectMsg {
 //   DebugClouds: fix the cloud cover, to = 0..254 (0 clear .. 254 overcast), 255 = weather changes by itself
 //   DebugCirrus: fix the amount of cirrus clouds, to as with DebugClouds
 //   DebugWind: fix the wind strength, to = 0..254 (0 calm .. 254 storm), 255 = changes with the weather
+//   DebugRain, DebugMist: fix the rain (0 dry .. 254 downpour) or the mist (0 clear .. 254 thick), 255 = with the weather
 //   HitMonster: blow against the enemy index (MonsterView::id)
 //   DebugMatch: debug, to = 1 next phase immediately, 2 defeat all enemies, 3 restart the match, 4 give resources,
 //                 7 halve own health (tests; 5, 6 and 8 once walled in and brought enemies: now the server API)
@@ -150,9 +151,9 @@ struct PlayerAction {
         /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
-        Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27
+        Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27, DebugRain = 28, DebugMist = 29
     };
-    static constexpr uint8_t kLastKind = 27;
+    static constexpr uint8_t kLastKind = 29;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;

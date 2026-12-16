@@ -36,6 +36,7 @@ enum class Sound : uint8_t {
     Skid,      // loop: tires sliding sideways
     StrikeStone, // a blow on stone: a hard clack, a short ring, grit falling
     DigEarth,    // a blow into earth: a dull thud, crumbs
+    Rain,        // loop: rain falling around, volume by its strength
     Count
 };
 

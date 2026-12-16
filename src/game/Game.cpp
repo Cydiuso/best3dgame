@@ -341,7 +341,7 @@ bool Game::begin(const GameOptions& options) {
     applyClockOptions(clock_);
     localClock_ = clock_;
     clockPending_ = options.timeHours >= 0 || options.moonPhase >= 0 || options.clouds >= -1 || options.cirrus >= -1 ||
-                    options.wind >= -1;
+                    options.wind >= -1 || options.rain >= -1 || options.mist >= -1;
     // play locally, pause menu or debug panel open (with --menu)
     const bool pausePage = options.menuPage.starts_with("pause") || options.menuPage == "debug";
 
@@ -582,13 +582,16 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
-    audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours());
+    audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
+                  rainAmount(clock_, serverTime, worldSeed_));
 
     const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
     if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
     Environment environment = environmentAt(clock_);
-    applyClouds(environment, cloudCover(clock_, serverTime, worldSeed_), wind);
-    environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
+    const float rain = rainAmount(clock_, serverTime, worldSeed_);
+    applyClouds(environment, cloudsUnderRain(cloudCover(clock_, serverTime, worldSeed_), rain), wind);
+    applyRainAndMist(environment, rain, mistAmount(clock_));
+    environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_) * (1.0f - std::min(rain * 2.0f, 1.0f));
     draw = true;
     out = FrameData{
         .camera = camera,
@@ -671,9 +674,11 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
         appendCollisionDebug(dynamicObjects_, *world_, camera.position, player_.obstacles(), figures);
     }
     // Ambience from the server time (everyone sees the same)
-    if (showAmbience_)
-        ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(), particles_);
-    else particles_.clear();
+    if (showAmbience_) { // rain stops at the roofs the own figure collides with
+        const MoveObstacles shelter = player_.obstacles();
+        ambience_.build(camera.position, clock_, serverTime, wind_, treeFx_.motions(),
+                        rainAmount(clock_, serverTime, worldSeed_), &shelter, particles_);
+    } else particles_.clear();
     combatFx_.appendParticles(particles_); // impact: flash and sparks
     vehicleFx_.appendParticles(particles_); // vehicles: tire smoke, dust, sparks of a boost
     if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
@@ -1581,13 +1586,24 @@ int Game::usableObject() const {
     return best;
 }
 
-// Third person: behind the figure along the view direction, a bit above the head; the figure stays in the middle of the
-// picture (aiming like in first person). Never below the terrain (it does not avoid trees and buildings yet)
+// Third person: behind the figure along the view direction, a bit above the head and over the shoulder if the camera
+// says so; the cross in the middle aims along the view like in first person. Never below the terrain, and in a room it
+// stops in front of the walls (boxes, shapes and structures of the map; trees not)
 Camera Game::thirdPersonCamera(const Camera& firstPerson, const CameraStyle& style) const {
+    constexpr float kWallGap = 0.3f; // m the camera keeps from a wall it would be behind
     const Vec3 forward = forwardFromYawPitch(firstPerson.yaw, firstPerson.pitch);
+    const Vec3 right{std::cos(firstPerson.yaw), 0, std::sin(firstPerson.yaw)};
+    const MoveObstacles obstacles = player_.obstacles();
+    // From the head out to the shoulder, then backwards: each part only as far as nothing stands in its way
+    auto reach = [&](const Vec3& from, const Vec3& to) {
+        const float length = std::max(::length(to - from), 1e-3f);
+        const float t = firstObstacleAlong(obstacles, from, to);
+        return t >= 1.0f ? to : from + (to - from) * std::max(0.0f, t - kWallGap / length);
+    };
     const Vec3 pivot = firstPerson.position + Vec3{0, style.height, 0};
+    const Vec3 shoulder = style.shoulder != 0 ? reach(pivot, pivot + right * style.shoulder) : pivot;
     Camera c = firstPerson;
-    c.position = pivot - forward * style.distance;
+    c.position = reach(shoulder, shoulder - forward * style.distance);
     c.position.y = std::max(c.position.y, world_->terrain().heightAt(c.position.x, c.position.z) + 0.4f);
     return c;
 }
@@ -1810,6 +1826,8 @@ void Game::applyClockOptions(WorldClock& clock) const {
     if (o.clouds >= -1) clock.clouds = o.clouds < 0 ? -1.0f : std::min(o.clouds, 1.0f);
     if (o.cirrus >= -1) clock.cirrus = o.cirrus < 0 ? -1.0f : std::min(o.cirrus, 1.0f);
     if (o.wind >= -1) clock.wind = o.wind < 0 ? -1.0f : std::min(o.wind, 1.0f);
+    if (o.rain >= -1) clock.rain = o.rain < 0 ? -1.0f : std::min(o.rain, 1.0f);
+    if (o.mist >= -1) clock.mist = o.mist < 0 ? -1.0f : std::min(o.mist, 1.0f);
 }
 
 void Game::saveLocal() {
@@ -2276,6 +2294,8 @@ void Game::updatePlaying(float dt, double now) {
         if (options_.clouds >= -1) setClouds(options_.clouds);
         if (options_.cirrus >= -1) setCirrus(options_.cirrus);
         if (options_.wind >= -1) setWind(options_.wind);
+        if (options_.rain >= -1) setRain(options_.rain);
+        if (options_.mist >= -1) setMist(options_.mist);
     }
     if (npcsPending_ >= 0 && actions_.hasServerState() && hasCombatState_) { // --stop-npcs, --run-npcs
         if (npcsPaused_ != (npcsPending_ == 1)) toggleNpcs();
@@ -2968,6 +2988,26 @@ void Game::setWind(float wind) {
     clockHoldUntil_ = now_ + 1.0;
 }
 
+void Game::setRain(float rain) {
+    clock_.rain = rain < 0 ? -1.0f : std::clamp(rain, 0.0f, 1.0f);
+    if (mode_ == Mode::Local) {
+        localClock_.rain = clock_.rain;
+        return;
+    }
+    pendingRain_ = clock_.rain;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
+void Game::setMist(float mist) {
+    clock_.mist = mist < 0 ? -1.0f : std::clamp(mist, 0.0f, 1.0f);
+    if (mode_ == Mode::Local) {
+        localClock_.mist = clock_.mist;
+        return;
+    }
+    pendingMist_ = clock_.mist;
+    clockHoldUntil_ = now_ + 1.0;
+}
+
 void Game::toggleClockStopped() {
     clock_.stopped = !clock_.stopped;
     if (mode_ == Mode::Local) {
@@ -3002,6 +3042,14 @@ void Game::sendClockDebug() {
     }
     if (pendingWind_ >= -1 && actions_.debugWind(pendingWind_ < 0 ? 255 : (uint8_t)std::lround(pendingWind_ * 254.0f))) {
         pendingWind_ = -2;
+        lastClockSend_ = now_;
+    }
+    if (pendingRain_ >= -1 && actions_.debugRain(pendingRain_ < 0 ? 255 : (uint8_t)std::lround(pendingRain_ * 254.0f))) {
+        pendingRain_ = -2;
+        lastClockSend_ = now_;
+    }
+    if (pendingMist_ >= -1 && actions_.debugMist(pendingMist_ < 0 ? 255 : (uint8_t)std::lround(pendingMist_ * 254.0f))) {
+        pendingMist_ = -2;
         lastClockSend_ = now_;
     }
 }

@@ -1252,6 +1252,11 @@ private:
     TreeData      treeData_;      // models once per seed, placements per change
     uint32_t      treeSeed_ = 0;
     bool          hasTreeData_ = false;
+    // Seed mode: where the forest of the valley leaves room for the things of the scene (Scene::treeClearings, as in a
+    // match) and how many of the valley's trees stand - the scene's own trees follow them in the uploaded list
+    std::vector<GrassBare> treeClearings_;
+    uint32_t               valleyTrees_ = 0;
+    bool                   clearingsChanged(); // computes them anew; true if they differ from those shown
     bool          treeModelsUploaded_ = false; // the renderer has the models of treeData_ (afterwards only placements)
 
     Camera        camera_;

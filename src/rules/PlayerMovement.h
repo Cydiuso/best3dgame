@@ -215,6 +215,12 @@ struct MoveObstacles {
     MoveScript* script = nullptr;
 };
 
+// How far along the segment from a to b (0..1) it first meets a box, a shape or a structure that stands free - where a
+// camera behind the figure has to stop in a room, where the light of a lamp lands. 1 = nothing in between. Shapes count
+// as boxes up to their highest corner; trees, trunks and figures do not count
+float firstObstacleAlong(const MoveObstacles& obstacles, const Vec3& a, const Vec3& b);
+
+
 // Input for exactly one simulation step (kTickDt)
 struct PlayerCommand {
     uint32_t sequence = 0; // sequential per connection, 0 = invalid

@@ -66,6 +66,12 @@ float weatherCirrus(double serverSeconds, uint32_t seed, int weather) {
     return std::clamp((w + bias - 0.35f) / 0.6f, 0.0f, 1.0f);
 }
 
+float weatherRain(double serverSeconds, uint32_t seed, int weather) {
+    if (weather < 2) return 0.0f; // changeable and mostly sunny: dry (the rules or the debug panel may still let it rain)
+    const float clouds = weatherClouds(serverSeconds, seed, weather);
+    return weather == 3 ? smoothstep(0.78f, 0.95f, clouds) : 0.4f * smoothstep(0.9f, 1.0f, clouds);
+}
+
 float weatherClouds(double serverSeconds, uint32_t seed, int weather) {
     // Smooth noise over time: a new random value every 15 min, crossfaded smoothly in between
     constexpr double kPeriod = 15.0 * 60.0;

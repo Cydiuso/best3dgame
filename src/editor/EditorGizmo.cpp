@@ -531,7 +531,7 @@ void Editor::buildDragMotions() {
     treeMotions_.clear();
     if ((gizmoDrag_ == Handle::None && !treesPending_) || !scene_ || !world_) return;
     const Terrain& terrain = world_->terrain();
-    uint32_t index = (uint32_t)world_->trees().size(); // scene trees follow those of the world (uploadTrees)
+    uint32_t index = valleyTrees_; // scene trees follow those of the world (uploadTrees)
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Tree) continue;

@@ -8,6 +8,7 @@
 #include "world/OcclusionMap.h"
 #include "world/Terrain.h"
 #include "world/Trees.h"
+#include "world/Grass.h"
 #include "renderer/GrassData.h"
 
 struct TerrainData;
@@ -47,6 +48,11 @@ public:
     // Add trees (scene in seed mode: hand-placed ones in addition to the forest from the seed); height as given, trunk
     // and darkening are fitted anew. Only while building – the numbers of the trees (Forest, network) depend on it
     void addTrees(std::span<const Tree> trees);
+    // Takes away the trees whose trunk stands in one of these rectangles (a map in seed mode: Scene::treeClearings).
+    // Only while building, before addTrees - like it, it changes the numbers of the trees
+    void clearTrees(std::span<const GrassBare> areas);
+    // Whether a trunk at (x, z) stands in one of the rectangles (the editor shows the same forest)
+    static bool inClearing(float x, float z, std::span<const GrassBare> areas);
 
     // Pushes a circle (player) out of obstacles
     // Push out of tree trunks. felled (per tree 1 = felled, Forest::felledFlags; empty = all standing): only the stump

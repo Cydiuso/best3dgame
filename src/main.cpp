@@ -304,6 +304,10 @@ int runGame(const std::vector<std::string>& args) {
             options.moonPhase = (float)atof(arg(++i));
         } else if (strcmp(a, "--wind") == 0) {
             options.wind = (float)atof(arg(++i));
+        } else if (strcmp(a, "--rain") == 0) {
+            options.rain = (float)atof(arg(++i));
+        } else if (strcmp(a, "--mist") == 0) {
+            options.mist = (float)atof(arg(++i));
         } else if (strcmp(a, "--cirrus") == 0) {
             options.cirrus = (float)atof(arg(++i));
         } else if (strcmp(a, "--clouds") == 0) {

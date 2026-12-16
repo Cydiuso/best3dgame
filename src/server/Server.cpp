@@ -664,6 +664,14 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             else serverLog("{} sets the wind to {:.0f} %", client.name, clock_.wind * 100.0f);
             continue;
         }
+        if (a.kind == PlayerAction::Kind::DebugRain || a.kind == PlayerAction::Kind::DebugMist) {
+            const bool rain = a.kind == PlayerAction::Kind::DebugRain;
+            float& value = rain ? clock_.rain : clock_.mist;
+            value = a.to == 255 ? -1.0f : (float)a.to / 254.0f;
+            if (value < 0) serverLog("{} lets the {} come with the weather again", client.name, rain ? "rain" : "mist");
+            else serverLog("{} sets the {} to {:.0f} %", client.name, rain ? "rain" : "mist", value * 100.0f);
+            continue;
+        }
         if (a.kind == PlayerAction::Kind::DebugMoon) {
             clock_.moonPhase = std::min((float)a.to / 255.0f, 0.999f);
             serverLog("{} sets the moon to {}", client.name, moonPhaseName(clock_.moonPhase));

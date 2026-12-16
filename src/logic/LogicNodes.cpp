@@ -589,6 +589,12 @@ std::vector<NodeDef> buildCatalog() {
                "0 = clear .. 1 = overcast; -1 = the weather changes by itself again."),
         action("world.set_wind", "Set wind", "World", LogicFn::SetWind, {{"strength", "Strength", T::Number, 0.5}}, {},
                "0 = calm .. 1 = storm; -1 = with the weather."),
+        action("world.set_rain", "Set rain", "World", LogicFn::SetRain, {{"amount", "Amount", T::Number, 0.6}}, {},
+               "0 = dry .. 1 = downpour, the same for all players (with the sound of it); -1 = with the weather "
+               "(stormy weather rains under dense clouds). Set the clouds dense with it."),
+        action("world.set_mist", "Set mist", "World", LogicFn::SetMist, {{"amount", "Amount", T::Number, 0.5}}, {},
+               "Mist over the land: 0 = clear .. 1 = one sees about a hundred metres (0.4: a few hundred). -1 = only "
+               "the ground fog of the morning again."),
         action("sound.play", "Play sound", "World", LogicFn::PlaySound,
                {{"player", "Player", T::Player}, {"sound", "Sound", T::Text, 0, "hit"}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Only this player hears it. Sound = its file name without the ending: a WAV file of the folder "
@@ -1281,7 +1287,7 @@ std::vector<NodeDef> buildCatalog() {
               "What a key of the player does at the target of the cross, to word the hint of \"Target ahead\" oneself "
               "({key use}, {key attack} name the keys): 0 nothing, 1 pick up (Count: how much it gives), 2 chop a "
               "trunk into firewood (Count: blows), 3 mine (Count of Of: blows done), 4 attack, 5 fell a tree (Count: "
-              "blows left)."),
+              "blows left), 6 use an object of the map (its hint in the inspector)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},
               "Whether the player is in the build mode, whether the structure cannot stand where it would and whether "

@@ -35,8 +35,11 @@ $B/best3dgame --world /tmp/t --match --project Rennen --menu --page pause --fram
   --ui "click Options; next Volume; click GRAPHICS" --screenshot /tmp/m.bmp  # also: Connection, Controls; with
                                                            # --lang de the entries are Optionen, Verbindung ...
 # Time of day: --time HOURS (e.g. 22.5), --moon PHASE (0..1), --clouds B (0..1 fixed, -1 = weather changes),
-# --cirrus M (cirrus clouds 0..1 fixed, -1 = change), --wind S (wind strength 0..1 fixed, 1 = storm, -1 = weather); with
-# --connect the server sets it for everyone
+# --cirrus M (cirrus clouds 0..1 fixed, -1 = change), --wind S (wind strength 0..1 fixed, 1 = storm, -1 = weather),
+# --rain R (0..1 fixed: drops around the camera, darker light, its sound; -1 = weather), --mist N (0..1: one sees about
+# 100 m at 1; -1 = only the morning fog); with --connect the server sets it for everyone (API rain, mist; node
+# "Set rain", "Set mist"). Under a roof (boxes, shapes, free structures over the figure) no rain falls
+$B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --rain 1 --mist 0.5 --screenshot /tmp/rain.bmp
 # Mountains and far view: free camera above the valley, e.g. view across the forest to the mountains or at the foot
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp

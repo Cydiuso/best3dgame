@@ -1105,3 +1105,65 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     if (s.onGround) s.airTicks = 0;
     else if (s.airTicks < 255) ++s.airTicks;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rays against the map
+namespace {
+// Where the segment o + d t (t 0..1) enters the box lo..hi (slab method); 1 = it misses or starts inside it (a camera
+// whose figure stands in a box must not snap to it)
+float enterBox(const Vec3& o, const Vec3& d, const Vec3& lo, const Vec3& hi) {
+    float enter = 0.0f, leave = 1.0f;
+    const float os[3] = {o.x, o.y, o.z}, ds[3] = {d.x, d.y, d.z}, los[3] = {lo.x, lo.y, lo.z}, his[3] = {hi.x, hi.y, hi.z};
+    for (int k = 0; k < 3; ++k) {
+        if (std::abs(ds[k]) < 1e-7f) {
+            if (os[k] < los[k] || os[k] > his[k]) return 1.0f;
+            continue;
+        }
+        float t0 = (los[k] - os[k]) / ds[k], t1 = (his[k] - os[k]) / ds[k];
+        if (t0 > t1) std::swap(t0, t1);
+        enter = std::max(enter, t0);
+        leave = std::min(leave, t1);
+        if (enter > leave) return 1.0f;
+    }
+    return enter > 0.0f ? enter : 1.0f;
+}
+// ... a box turned about the vertical axis: the segment into its axes (as toBox)
+float enterTurned(const Vec3& a, const Vec3& b, float x, float z, float yaw, float halfWidth, float halfLength,
+                  float bottom, float top) {
+    const float c = std::cos(yaw), s = std::sin(yaw);
+    auto local = [&](const Vec3& p) {
+        const float dx = p.x - x, dz = p.z - z;
+        return Vec3{c * dx + s * dz, p.y, -s * dx + c * dz};
+    };
+    const Vec3 la = local(a), lb = local(b);
+    return enterBox(la, lb - la, {-halfWidth, bottom, -halfLength}, {halfWidth, top, halfLength});
+}
+} // namespace
+
+float firstObstacleAlong(const MoveObstacles& obstacles, const Vec3& a, const Vec3& b) {
+    const Vec3 d = b - a;
+    // (a quick test first: only what lies near the segment at all)
+    const float minX = std::min(a.x, b.x), maxX = std::max(a.x, b.x), minZ = std::min(a.z, b.z), maxZ = std::max(a.z, b.z);
+    float hit = 1.0f;
+    for (const BoxCollider& box : obstacles.boxes) {
+        if (box.door || box.maxX < minX || box.minX > maxX || box.maxZ < minZ || box.minZ > maxZ) continue;
+        hit = std::min(hit, enterBox(a, d, {box.minX, box.bottom, box.minZ}, {box.maxX, box.top, box.maxZ}));
+    }
+    for (const TurnedBox& box : obstacles.furniture) {
+        const float reach = box.halfWidth + box.halfLength;
+        if (box.x + reach < minX || box.x - reach > maxX || box.z + reach < minZ || box.z - reach > maxZ) continue;
+        hit = std::min(hit, enterTurned(a, b, box.x, box.z, box.yaw, box.halfWidth, box.halfLength, box.bottom, box.top));
+    }
+    for (const ShapeCollider& shape : obstacles.shapes) {
+        const float reach = shape.radius > 0 ? shape.radius : shape.halfWidth + shape.halfLength;
+        if (shape.x + reach < minX || shape.x - reach > maxX || shape.z + reach < minZ || shape.z - reach > maxZ) continue;
+        if (shape.radius > 0) { // a sphere: as the box around it (a camera only needs to stop before it)
+            const Vec3 c{shape.x, shape.bottom + shape.radius, shape.z}, r{shape.radius, shape.radius, shape.radius};
+            hit = std::min(hit, enterBox(a, d, c - r, c + r));
+            continue;
+        }
+        const float top = std::max({shape.top[0], shape.top[1], shape.top[2], shape.top[3]});
+        hit = std::min(hit, enterTurned(a, b, shape.x, shape.z, shape.yaw, shape.halfWidth, shape.halfLength, shape.bottom, top));
+    }
+    return hit;
+}

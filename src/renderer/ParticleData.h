@@ -16,6 +16,7 @@ enum class ParticleKind : uint8_t {
     Butterfly,  // butterfly, wing beat (phase), flies in direction angle
     Beetle,     // beetle, crawls flat on the ground in direction angle
     Flame,      // flame tongue (torch): glows (additive), wide at the bottom, pointed at the top; phase = flicker
+    Rain,       // rain drop: thin streak along its fall, slanted towards angle (as Bird) by phase (m sideways per m down)
 };
 
 // Must match the inputs of shaders/particle.vert (48 bytes)
@@ -27,7 +28,7 @@ struct ParticleInstance {
     float kind;      // ParticleKind
     float angle;     // radians: leaf = rotation in the picture; bird/butterfly/beetle/lying leaf = direction about
                      // the vertical axis (0 = +z)
-    float phase;     // animation 0..1 (wing beat, tumbling)
+    float phase;     // animation 0..1 (wing beat, tumbling); rain: lean (m sideways per m down)
     float seed;      // random value 0..1 per particle (pattern)
 };
 static_assert(sizeof(ParticleInstance) == 48);

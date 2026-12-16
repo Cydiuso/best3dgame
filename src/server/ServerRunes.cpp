@@ -427,6 +427,8 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         break;
     case LogicFn::StopClock: clock_.stopped = in[0] != 0; break;
     case LogicFn::SetClouds: clock_.clouds = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
+    case LogicFn::SetRain: clock_.rain = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
+    case LogicFn::SetMist: clock_.mist = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
     case LogicFn::SetWind: clock_.wind = in[0] < 0 ? -1.0f : finite(in[0], 0.0, 1.0); break;
     case LogicFn::PlaySound:
         if (Client* c = player(in[0])) sendSound(*c, text(in[1]), finite(in[2], 0.0, 2.0), nullptr);

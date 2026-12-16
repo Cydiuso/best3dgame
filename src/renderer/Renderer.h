@@ -77,6 +77,8 @@ struct Environment {
     float windStrength = 0.3f;
     float windGustX = 0, windGustZ = 0;
     float groundFog = 0.12f; // ground fog in the valley 0 (clear) .. 1 (dense morning fog), common.glsl fogAmount
+    float mist = 0;          // mist over the land 0 (clear) .. 1 (about 100 m of sight), common.glsl fogAmount
+    float rain = 0;          // rain 0 (dry) .. 1 (downpour): darker, wetter ground (the drops are particles: Ambience)
 };
 
 // Water reflection, staggered by cost

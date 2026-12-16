@@ -138,6 +138,7 @@ struct CameraStyle {
     float       height = 1.0f;   // m above the head (third person) or above the feet of the figure (side: + 2.5 m)
     float       fov = 0;         // degrees of the vertical view angle; 0 = as in the options of the game
     float       lead = 3.0f;     // m ahead in the running direction (side)
+    float       shoulder = 0;    // m to the right of the figure (third person: over the shoulder; negative = left)
     float       pixels = 0;      // pixel look: window pixels per pixel of the picture (0/1 = off; Renderer::setPixelSize)
     // Graph of the camera rune (nodes of NodeDomain::Camera): runs per frame on the client and may set the camera
     // itself; empty = the view above alone

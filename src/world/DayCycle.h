@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include <cstdint>
 
 #include <string>
@@ -19,6 +21,10 @@ struct WorldClock {
     float clouds = -1.0f;    // debug: fixed cloud cover 0..1; < 0 = the weather changes by itself (weatherClouds)
     float cirrus = -1.0f;    // debug: fixed amount of cirrus 0..1; < 0 = changes by itself (weatherCirrus)
     float wind = -1.0f;      // debug: fixed wind strength 0..1; < 0 = changes with the weather (weatherWind in Wind.h)
+    // Rain 0 (dry) .. 1 (downpour) and mist 0 (clear) .. 1 (you see a hundred metres) fixed by the rules, the server
+    // API or the debug panel; < 0 = with the weather (weatherRain; mist comes only when set - the valley has its ground
+    // fog of the morning anyway)
+    float rain = -1.0f, mist = -1.0f;
     // How far the wind has carried the clouds (m, horizontally). Run by the server (advanceClouds in Wind.h): the speed
     // depends on the wind strength, and not every client knows a fixed one from the start
     double cloudX = 0, cloudZ = 0;
@@ -60,6 +66,13 @@ float       weatherClouds(double serverSeconds, uint32_t seed, int weather = 0);
 inline float cloudCover(const WorldClock& clock, double serverSeconds, uint32_t seed) {
     return clock.clouds >= 0.0f ? clock.clouds : weatherClouds(serverSeconds, seed, clock.weather);
 }
+// Rain 0 .. 1 at server time: only where the weather brings it - stormy (WorldSettings::weather 3) when the clouds are
+// dense, mostly overcast (2) a drizzle under the densest ones, never in the other two
+float       weatherRain(double serverSeconds, uint32_t seed, int weather = 0);
+inline float rainAmount(const WorldClock& clock, double serverSeconds, uint32_t seed) {
+    return clock.rain >= 0.0f ? clock.rain : weatherRain(serverSeconds, seed, clock.weather);
+}
+inline float mistAmount(const WorldClock& clock) { return std::max(clock.mist, 0.0f); }
 // Cirrus clouds (high, thin) 0 (none) .. 1 (many), independent of the cloud cover: change in phases of about 20 min,
 // about a third of the time the sky is clear up there
 float       weatherCirrus(double serverSeconds, uint32_t seed, int weather = 0);

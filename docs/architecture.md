@@ -139,8 +139,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                world that can show one) and, started straight into such a world, no valley for the menu either;
                the menu "New world" offers no landscape, weather or time). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
-               DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength; the server keeps it;
-               weather from the server time), Wind (strength, direction, gust pattern from server time + seed; the
+               DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; the server
+               keeps it, sky.txt; weather from the server time: stormy weather rains under dense clouds, weatherRain;
+               rain and mist darken and grey the light, SkyLight applyRainAndMist, the mist thickens fogAmount), Wind (strength, direction, gust pattern from server time + seed; the
                server keeps the cloud shift in the clock; windGust the same in common.glsl – tree.vert/grass.vert,
                water.vert/water.frag (waterwaves.glsl), Ambience, GameAudio and clouds use the same wind)
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
@@ -474,7 +475,8 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                default character: Server::sideRules(); per player sideOf, startSpawn(&client). Logic: "Set character",
                "Set camera" (Server::setCharacter: into the play plane, a jump for the others), server API
                `character`, `camera`. Client: Game::ownCharacter/ownCamera, Player::setStyle; camera by
-               CameraView: first person, Game::thirdPersonCamera (behind along the view, above the terrain),
+               CameraView: first person, Game::thirdPersonCamera (behind along the view, above the terrain, `shoulder` m to
+               the side; stops 0.3 m before walls, shapes and free structures: firstObstacleAlong in PlayerMovement),
                Game::sideCamera; the own figure is drawn as soon as the camera is not first person or the graph moved
                it away from the eyes (ownBodyShown). The camera is free beyond these views: CameraStyle::graph (the
                graph of the camera rune, sent with the content) runs before every picture – game/CameraGraph.h
@@ -833,7 +835,8 @@ src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected
                clipboard, mouse, scrolling, drawing – Ui::textField uses it, and so does a field that must read the
                keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen, ItemIcons
 src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
-               "live ID", "usable ID", "logic ID PATH"; an object takes everything below it in the tree along. Shared:
+               "live ID", "usable ID", "hint ID TEXT" (what using it does, at the cross: GameUi aimTarget, Doing::Use),
+               "logic ID PATH"; an object takes everything below it in the tree along. Shared:
                the server decides the state – offset from the place in the scene, turn, hidden – and sends it
                (ObjectsMsg: 20/s while one moves, otherwise 1/s and on a change), both apply it to their copy of the
                scene and collide with the same boxes/shapes (LiveObjects::boxes/shapes with their velocity:
@@ -910,7 +913,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                "Play (F5)" saves and starts the game like that (output in editor/play.log).
                Map of a match: if the project of the world names a scene (Project::map), the server builds
                the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
-               trees; settings of the match from world.txt, area at most as large as the map) and reads what it
+               trees; in the valley the trees of the seed give way to what the map places - Scene::treeClearings,
+               World::clearTrees, the editor shows the same; settings of the match from world.txt, area at most as large as the map) and reads what it
                prescribes for the match: spawn points, enemy villages (World::places = MapPlaces –
                defaultStart/villageFor in rules/Match, round 1 the first village, then in turn; startSpawn), structures
                (Scene::structures -> Server::placeMapStructures), guards
@@ -1284,7 +1288,7 @@ src/effects/   TorchFire (flame, sparks and point light of a torch from position
                stands in the equipment), CombatEffects, TreeEffects, VehicleEffects (smoke from the rear tires of a
                vehicle that slides, dust off the road, sparks of a boost – from the states of all vehicles), GrassTrail (grass gives way to all figures: trail,
                straightens up in ~3.5 s; FrameLight.grassBenders -> grass.vert), Ambience (fog, leaves, birds, insects,
-               fireflies: particles from world cells + server time, therefore the same for everyone without network) –
+               fireflies, rain - streaks in a box around the camera, not under the roofs of Player::obstacles: particles from world cells + server time, therefore the same for everyone without network) –
                purely visual, client-side
 src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settings, RendererFrame.cpp flow of a frame,
                RendererLight.cpp FrameLight, RendererViews.cpp shadow maps/probe/mirror, RendererScreenshot.cpp;

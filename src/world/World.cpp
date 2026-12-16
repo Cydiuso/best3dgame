@@ -55,6 +55,28 @@ void World::addTrees(std::span<const Tree> trees) {
     buildTreeGrid();
 }
 
+bool World::inClearing(float x, float z, std::span<const GrassBare> areas) {
+    for (const GrassBare& a : areas) {
+        float dx = x - a.x, dz = z - a.z;
+        const float reach = a.halfWidth + a.halfLength; // (a quick test first: farther than both halves is outside)
+        if (std::abs(dx) > reach || std::abs(dz) > reach) continue;
+        const float c = std::cos(a.yaw), s = std::sin(a.yaw); // into the axes of the rectangle (as the grass does)
+        const float lx = c * dx + s * dz, lz = -s * dx + c * dz;
+        if (std::abs(lx) <= a.halfWidth && std::abs(lz) <= a.halfLength) return true;
+    }
+    return false;
+}
+
+void World::clearTrees(std::span<const GrassBare> areas) {
+    if (areas.empty()) return;
+    const size_t before = trees_.size();
+    std::erase_if(trees_, [&](const Tree& t) { return inClearing(t.x, t.z, areas); });
+    if (trees_.size() == before) return;
+    logInfo("World: {} trees of the valley give way to the map", before - trees_.size());
+    occlusion_ = OcclusionMap(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_));
+    buildTreeGrid();
+}
+
 // Collision at the real trunk of the model (center and thickness including the root flare, rotated and scaled as in the
 // shader tree.vert); branches and crown have none
 void World::fitTrunks() {

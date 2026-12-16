@@ -1111,10 +1111,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  const uint32_t seed = s.world_.seed();
                  return ok(std::format(
                      "\"clock\":{},\"hours\":{:.2f},\"night\":{},\"moon\":{},\"cloud_cover\":{:.2f},"
-                     "\"cirrus\":{:.2f},\"wind\":{:.2f},\"clock_stopped\":{},\"weather_fixed\":{}",
+                     "\"cirrus\":{:.2f},\"wind\":{:.2f},\"rain\":{:.2f},\"mist\":{:.2f},\"clock_stopped\":{},"
+                     "\"weather_fixed\":{}",
                      jsonString(clockText(s.clock_)), s.clock_.hours(), s.clock_.isNight() ? "true" : "false",
                      jsonString(moonPhaseName(s.clock_.moonPhase)), cloudCover(s.clock_, serverSeconds, seed),
                      cirrusAmount(s.clock_, serverSeconds, seed), windStrength(s.clock_, serverSeconds, seed),
+                     rainAmount(s.clock_, serverSeconds, seed), mistAmount(s.clock_),
                      s.clock_.stopped ? "true" : "false", s.clock_.clouds >= 0 ? "true" : "false"));
              }
              float hours = 0;
@@ -1137,6 +1139,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              float v = 0;
              if (!number(args, v)) return fail("Specify a number.");
              s.clock_.wind = v < 0 ? -1.0f : std::min(v, 1.0f);
+             return ok();
+         }},
+        {"rain", "0..1|-1", "Fixed rain (0 dry .. 1 downpour) or -1 = with the weather (stormy weather rains under dense clouds)",
+         [](Server& s, std::string& args, double) {
+             float v = 0;
+             if (!number(args, v)) return fail("Specify a number.");
+             s.clock_.rain = v < 0 ? -1.0f : std::min(v, 1.0f);
+             return ok();
+         }},
+        {"mist", "0..1|-1", "Mist over the land (0 clear .. 1 you see about a hundred metres) or -1 = none but the ground fog",
+         [](Server& s, std::string& args, double) {
+             float v = 0;
+             if (!number(args, v)) return fail("Specify a number.");
+             s.clock_.mist = v < 0 ? -1.0f : std::min(v, 1.0f);
              return ok();
          }},
         {"moon", "0..1", "Moon phase (0 new moon, 0.5 full moon)", [](Server& s, std::string& args, double) {

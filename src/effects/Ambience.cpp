@@ -6,6 +6,7 @@
 #include <numeric>
 
 #include "math/Noise.h"
+#include "rules/PlayerMovement.h"
 #include "world/DayCycle.h"
 #include "world/World.h"
 
@@ -64,7 +65,8 @@ void Ambience::add(ParticleKind kind, const Vec3& pos, float size, const Vec3& c
 }
 
 void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind,
-                     std::span<const TreeMotion> motions, std::vector<ParticleInstance>& out) {
+                     std::span<const TreeMotion> motions, float rain, const MoveObstacles* shelter,
+                     std::vector<ParticleInstance>& out) {
     out.clear();
     particles_.clear();
     if (!world_) return;
@@ -83,9 +85,12 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
     addLeaves(camera, clock, time, wind, motions);
     addWhirls(camera, clock, time, wind);
-    addBirds(camera, day, time);
-    addFireflies(camera, dark, time);
-    addInsects(camera, h, day, time);
+    // birds, fireflies and insects keep out of the rain
+    const float dry = 1.0f - smoothstep(0.05f, 0.4f, rain);
+    addBirds(camera, day * dry, time);
+    addFireflies(camera, dark * dry, time);
+    addInsects(camera, h, day * dry, dry, time);
+    addRain(camera, rain, windStrength(clock, time, wind.seed()), time, shelter);
 
     // Back to front: translucent particles overlap correctly this way
     std::vector<float> dist(particles_.size());
@@ -410,12 +415,12 @@ void Ambience::addFireflies(const Vec3& camera, float amount, double time) {
 // Insects (rather rare): butterflies over the meadow during the day, swarms of midges (mainly at the pond, into the
 // evening), beetles crawling back and forth on the ground.
 // ---------------------------------------------------------------------------
-void Ambience::addInsects(const Vec3& camera, float hours, float day, double time) {
+void Ambience::addInsects(const Vec3& camera, float hours, float day, float dry, double time) {
     const Terrain& terrain = world_->terrain();
 
     // Butterflies: 9 am - 6 pm, in 12 m cells with 18 % probability; flutter along a looping path just above the grass
     // tips (below them you would not see them)
-    const float butterflies = smoothstep(8.0f, 9.5f, hours) * (1.0f - smoothstep(17.0f, 18.5f, hours));
+    const float butterflies = smoothstep(8.0f, 9.5f, hours) * (1.0f - smoothstep(17.0f, 18.5f, hours)) * dry;
     if (butterflies > 0.02f) {
         forCells(camera, 35.0f, 12.0f, [&](int ix, int iz) {
             if (rnd(ix, iz, 501) > 0.18f * butterflies) return;
@@ -440,7 +445,7 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, double tim
 
     // Midge swarms: 7 am - 10 pm; frequent at the pond, rare elsewhere. About 20 midges dance around a point at head
     // height.
-    const float gnats = smoothstep(7.0f, 9.0f, hours) * (1.0f - smoothstep(21.0f, 22.5f, hours));
+    const float gnats = smoothstep(7.0f, 9.0f, hours) * (1.0f - smoothstep(21.0f, 22.5f, hours)) * dry;
     if (gnats > 0.02f) {
         forCells(camera, 30.0f, 9.0f, [&](int ix, int iz) {
             const float bx = ((float)ix + rnd(ix, iz, 602)) * 9.0f, bz = ((float)iz + rnd(ix, iz, 603)) * 9.0f;
@@ -474,4 +479,58 @@ void Ambience::addInsects(const Vec3& camera, float hours, float day, double tim
             add(ParticleKind::Beetle, {x, terrain.heightAt(x, z) + 0.012f, z}, 0.018f, color, day, yaw);
         });
     }
+}
+
+// ---------------------------------------------------------------------------
+// Rain: drops fixed in the world (a random spot per drop, falling at 9 m/s, drifting with the wind), wrapped into a box
+// of 44 x 16 x 44 m around the camera - so everyone sees the same drops at the same place and walking does not leave
+// them behind. At most 1400 streaks (one draw with the rest); the box keeps the overdraw small (thin, half transparent).
+// No drop below the ground or under a roof (roofAt).
+// ---------------------------------------------------------------------------
+void Ambience::addRain(const Vec3& camera, float amount, float windStrength, double time, const MoveObstacles* shelter) {
+    if (amount < 0.01f) return;
+    constexpr int   kMaxDrops = 1400;
+    constexpr float kSide = 44.0f, kHeight = 16.0f, kBelow = 5.0f; // box around the camera (m)
+    constexpr float kFall = 9.0f;                                  // m/s
+    const float lean = 0.08f + 0.6f * windStrength;                // horizontal per vertical m
+    const Vec3  drift = windDir_ * (kFall * lean);
+    const float angle = std::atan2(windDir_.x, windDir_.z);
+    const int   count = (int)(kMaxDrops * std::min(amount, 1.0f));
+    // the box starts at the camera minus half a side; mod puts every drop into it
+    const float x0 = camera.x - kSide * 0.5f, z0 = camera.z - kSide * 0.5f, y0 = camera.y - kBelow;
+    auto wrap = [](double v, float start, float size) {
+        return (float)(v - (double)size * std::floor((v - start) / size));
+    };
+    if (time - roofsTime_ > 1.0 || time < roofsTime_) {
+        roofs_.clear();
+        roofsTime_ = time;
+    }
+    const Vec3 color{0.85f, 0.9f, 0.95f};
+    for (int i = 0; i < count; ++i) {
+        const double fall = time * kFall + (double)(rnd(i, 7, 0x51a1u) * kHeight);
+        const float  x = wrap(rnd(i, 1, 0x51a2u) * kSide + time * drift.x, x0, kSide);
+        const float  z = wrap(rnd(i, 2, 0x51a3u) * kSide + time * drift.z, z0, kSide);
+        const float  y = wrap(-fall, y0, kHeight);
+        if (y < groundAt(x, z)) continue;
+        if (shelter && y < roofAt(x, z, y0 + kHeight, *shelter)) continue;
+        // near drops paler, none right at the eye: large in the picture they would sweep across it
+        const float near = smoothstep(0.8f, 5.0f, length(Vec3{x, y, z} - camera));
+        if (near <= 0.0f) continue;
+        add(ParticleKind::Rain, {x, y, z}, 0.45f, color, (0.3f + 0.3f * amount) * (0.15f + 0.85f * near), angle, lean,
+            rnd(i, 3, 0x51a4u));
+    }
+}
+
+float Ambience::roofAt(float x, float z, float top, const MoveObstacles& shelter) {
+    const int ix = (int)std::floor(x), iz = (int)std::floor(z);
+    const int64_t key = ((int64_t)ix << 32) ^ (int64_t)(uint32_t)iz;
+    if (auto it = roofs_.find(key); it != roofs_.end()) return it->second;
+    const float cx = ix + 0.5f, cz = iz + 0.5f, bottom = groundAt(cx, cz);
+    float roof = -1e9f;
+    if (top > bottom) {
+        const float t = firstObstacleAlong(shelter, {cx, top, cz}, {cx, bottom, cz});
+        if (t < 1.0f) roof = top - t * (top - bottom);
+    }
+    roofs_.emplace(key, roof);
+    return roof;
 }

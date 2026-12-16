@@ -11,5 +11,6 @@ const int kGnat = 5;
 const int kButterfly = 6;
 const int kBeetle = 7;
 const int kFlame = 8;
+const int kRain = 9;
 
 #endif

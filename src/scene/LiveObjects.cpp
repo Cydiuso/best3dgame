@@ -24,7 +24,7 @@ void LiveObjects::load(Scene& scene, const Terrain& terrain) {
         const SceneEntity& e = scene.entities[i];
         if (!e.live && e.rune.empty()) continue;
         liveOf[e.id] = (int)objects_.size();
-        objects_.push_back({.entity = e.id, .at = i, .name = e.name, .rune = e.rune, .usable = e.usable,
+        objects_.push_back({.entity = e.id, .at = i, .name = e.name, .rune = e.rune, .hint = e.hint, .usable = e.usable,
                             .basePosition = e.position, .baseYaw = e.yaw});
     }
     if (objects_.empty()) return;

@@ -80,6 +80,27 @@ Environment environmentAt(const WorldClock& clock) {
     return env;
 }
 
+void applyRainAndMist(Environment& env, float rain, float mist) {
+    env.rain = std::clamp(rain, 0.0f, 1.0f);
+    env.mist = std::clamp(mist, 0.0f, 1.0f);
+    auto grey = [](const Vec3& c) {
+        const float luma = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+        return Vec3{luma, luma, luma};
+    };
+    // Rain: a darker, flatter day - less sun, a sky of wet grey (a little blue-green kept: the palette's shadows)
+    const float r = smoothstep(0.0f, 1.0f, env.rain);
+    env.lightColor = env.lightColor * (1.0f - 0.45f * r);
+    env.ambientSky = env.ambientSky * (1.0f - 0.2f * r);
+    const Vec3 wet = grey(env.horizonColor);
+    env.horizonColor = mix(env.horizonColor, Vec3{wet.x * 0.92f, wet.y * 0.98f, wet.z}, 0.6f * r) * (1.0f - 0.15f * r);
+    env.zenithColor = mix(env.zenithColor, env.horizonColor * 0.8f, 0.5f * r);
+    // Mist: the sky becomes the haze it is seen through; the sun reaches the ground weaker
+    const float m = smoothstep(0.0f, 1.0f, env.mist);
+    env.zenithColor = mix(env.zenithColor, env.horizonColor, 0.75f * m);
+    env.lightColor = env.lightColor * (1.0f - 0.35f * m);
+    env.ambientSky = env.ambientSky * (1.0f + 0.15f * m); // scattered light from all sides
+}
+
 void applyClouds(Environment& env, float cover, const Wind& wind) {
     env.cloudCover = cover;
     // Clouds move with the wind (kWindCloudSpeed in its slowly turning direction)

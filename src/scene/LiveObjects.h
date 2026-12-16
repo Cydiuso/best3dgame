@@ -28,6 +28,7 @@ struct LiveObject {
     uint32_t    entity = 0;  // number of the object in the scene
     size_t      at = 0;      // its index in Scene::entities
     std::string name, rune;  // SceneEntity::name, ::rune
+    std::string hint;        // SceneEntity::hint: what using it does
     bool        usable = false;
     int         parent = -1; // live object above it in the tree (it moves along with that one), -1 = none
     Vec3        basePosition; // SceneEntity::position and ::yaw as built

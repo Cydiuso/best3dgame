@@ -752,6 +752,17 @@ void Editor::drawInspector() {
                 moved = true;
             }
             y += rowH + gap;
+            if (e->usable) { // what the player is told at it: "E: Open the door"
+                std::string hint = e->hint;
+                ui_->textField(tr("Hint"), hint, 60, x, y, w, rowH, 70 * S);
+                if (hint != e->hint) {
+                    e->hint = hint;
+                    changed_ = true;
+                }
+                y += rowH + gap;
+                y += wrappedText(*overlay_, x, y, w, tr("What using it does, shown to who stands at it (empty: \"use\")."),
+                                 th().textDim, S * 0.9f) + gap;
+            }
             const std::string before = e->rune;
             runeChoice(tr("Rune"), e->rune, RuneKind::Logic, tr("(none)").c_str(), x, y, w);
             if (e->rune != before) moved = true;

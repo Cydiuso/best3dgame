@@ -37,7 +37,8 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 cloudQuality;  // detail level of the clouds: x = full samples per ray, y = steps of the light path, z = factor fine step size
     vec4 shafts;        // light shafts: x = 0 off / 1 screen space / 2 + volumetric, y = 1: cloud image valid, z = strength
     vec4 wind;          // xy = direction it blows to (x, z of the world), z = strength 0..1, w = gust pattern offset x (m)
-    vec4 windGust;      // x = gust pattern offset z (m), y = ground fog 0..1 (dense in the morning, SkyLight.cpp)
+    vec4 windGust;      // x = gust pattern offset z (m), y = ground fog 0..1 (dense in the morning, SkyLight.cpp),
+                        // z = mist 0..1 (weather: about 100 m of sight at 1), w = rain 0..1
     vec4 pond;          // xz = center of the pond, y = water level (m), w = radius (0 = no pond)
     vec4 debug;         // x = water view: 0 normal, 1 Fresnel, 2 normals, 3 only reflection, 4 SSR confidence;
                         // y = image view (Renderer::setPostView): 1 = only ambient occlusion;
@@ -257,7 +258,11 @@ float fogAmount(vec3 worldPos) {
     float patches = mix(0.3, 1.7, latticeNoise(worldPos.xz / 350.0 + 17.0));
     float groundDensity = mix(1.0 / 9000.0, 1.0 / 1800.0, light.windGust.y) * patches;
     float ground = layerDepth(cam, worldPos, groundDensity, 1.0 / 40.0);
-    return clamp(1.0 - exp(-haze - min(ground, 3.0)), 0.0, 1.0);
+    // Mist of the weather (light.windGust.z): one dense layer over the whole land, thinning over a few hundred metres
+    // of height - at 1 the forest fades out after about a hundred metres, the peaks above the valley stay grey shapes
+    float mist = light.windGust.z;
+    float mistDepth = mist > 0.0 ? layerDepth(cam, worldPos, mist * sqrt(mist) / 40.0, 1.0 / 220.0) : 0.0;
+    return clamp(1.0 - exp(-haze - min(ground, 3.0) - mistDepth), 0.0, 1.0);
 }
 
 // Color of the haze in the view direction: lighter and warmer towards the sun (light is scattered forwards in the haze)

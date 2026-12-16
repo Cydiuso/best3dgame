@@ -1529,13 +1529,14 @@ void Game::drawDebugPanel() {
 
     bool timeChanged = false, stop = false, moonChanged = false, cloudsChanged = false, cirrusChanged = false;
     bool windChanged = false, weather = false, npcs = false, camera = false, fly = false, ambience = false;
-    bool collision = false;
+    bool collision = false, rainChanged = false, mistChanged = false;
     int water = 0, picture = 0;
     float time = clock_.time, moon = clock_.moonPhase;
     const double serverTime = remotes_.serverSeconds().value_or(time_);
     float clouds = cloudCover(clock_, serverTime, worldSeed_);
     float cirrus = cirrusAmount(clock_, serverTime, worldSeed_);
     float wind = windStrength(clock_, serverTime, worldSeed_);
+    float rain = rainAmount(clock_, serverTime, worldSeed_), mist = mistAmount(clock_);
     const bool weatherRuns = clock_.clouds < 0 && clock_.cirrus < 0 && clock_.wind < 0;
     if (world) {
         timeChanged = ui_.slider(tr("Time of day"), time, 0.0f, clock_.cycleSeconds(),
@@ -1561,6 +1562,12 @@ void Game::drawDebugPanel() {
                                  std::format("{:.0f} % · {:.0f} m/s{}", wind * 100.0f, windSpeed(wind),
                                              clock_.wind < 0 ? tr(" (weather)") : ""),
                                  x, cy, w, sliderH);
+        cy += sliderH + gap;
+        rainChanged = ui_.slider(tr("Rain"), rain, 0.0f, 1.0f,
+                                 std::format("{:.0f} %{}", rain * 100.0f, clock_.rain < 0 ? tr(" (weather)") : ""), x, cy,
+                                 w, sliderH);
+        cy += sliderH + gap;
+        mistChanged = ui_.slider(tr("Mist"), mist, 0.0f, 1.0f, std::format("{:.0f} %", mist * 100.0f), x, cy, w, sliderH);
         cy += sliderH + gap;
         // Weather: clouds and wind change by themselves or stay fixed as they are right now
         weather = ui_.checkbox(tr("Weather changes"), weatherRuns, x, cy, w, rowH);
@@ -1608,6 +1615,8 @@ void Game::drawDebugPanel() {
     if (cloudsChanged) setClouds(clouds);
     if (cirrusChanged) setCirrus(cirrus);
     if (windChanged) setWind(wind);
+    if (rainChanged) setRain(rain);
+    if (mistChanged) setMist(mist);
     if (weather) {
         setClouds(weatherRuns ? cloudCover(clock_, serverTime, worldSeed_) : -1.0f);
         setCirrus(weatherRuns ? cirrusAmount(clock_, serverTime, worldSeed_) : -1.0f);
@@ -2315,6 +2324,19 @@ Game::AimTarget Game::aimTarget() const {
             a.problem = mining && !pick;
             a.doing = !mining ? AimTarget::PickUp : pick ? AimTarget::Mine : AimTarget::None;
             if (mining) a.count = resourceField_.hits(rock), a.of = n.hits;
+            return a;
+        }
+    }
+    // An object of the map that can be used (a door, a lever, a breaker box): its name and what the key does there - the
+    // hint the scene gives it ("Inspect breaker box"), as the key "use" does it when nothing is to be picked up
+    if (enemy < 0) {
+        if (const int object = usableObject(); object >= 0) {
+            const LiveObject& o = live_.objects()[(size_t)object];
+            a.kind = AimTarget::Thing;
+            a.name = o.name; // (content of the scene: not translated)
+            a.hint = o.hint.empty() ? trf("{}: use", bindings_.label(Command::Use))
+                                    : std::format("{}: {}", bindings_.label(Command::Use), o.hint);
+            a.doing = AimTarget::Use;
             return a;
         }
     }

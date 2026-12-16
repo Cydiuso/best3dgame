@@ -54,6 +54,8 @@ public:
     bool debugClouds(uint8_t clouds);  // cloud cover in 1/254, 255 = weather changes
     bool debugCirrus(uint8_t cirrus);  // cirrus in 1/254, 255 = change by themselves
     bool debugWind(uint8_t wind);      // wind strength in 1/254, 255 = changes with the weather
+    bool debugRain(uint8_t rain);      // rain in 1/254, 255 = with the weather
+    bool debugMist(uint8_t mist);      // mist in 1/254, 255 = none
     bool debugClockStop(bool stopped);
     bool debugMatch(uint8_t what);     // 1 next phase, 2 defeat all, 3 restart ... (PlayerAction::Kind::DebugMatch)
 
