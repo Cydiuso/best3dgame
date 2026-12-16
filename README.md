@@ -103,6 +103,8 @@ The debug panel (F2) sets time of day, moon, clouds and wind – online for all 
 
 ## Making a game: the editor
 
+![The editor: a scene in the valley from the seed, with inspector and asset browser](docs/editor.jpg)
+
 ```sh
 ./build/linux-Release/best3dgame_editor
 ```
