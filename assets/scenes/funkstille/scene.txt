@@ -95,7 +95,6 @@ object 90 74 shape.box -1.2 0.1 2.8 15 1.0 0.5 Munitionskiste
 object 91 90 shape.box 0 0.3 0 0.0 1.0 0.5 Deckel
 object 92 74 light.torch 0 0.0 0.5 0.0 1.0 0.5 Lampe
 object 93 0 model.file -14 0.0 -22 90 1.0 0.5 Wohnhaus
-object 94 93 shape.box 0 -1.95 0 0.0 1.0 0.5 Inneres
 object 110 0 group 16 0.0 18 -95 1.0 0.5 Altes Haus
 object 111 110 shape.box 0 -0.45 0 0.0 1.0 0.5 Boden
 object 112 110 shape.box 0 -0.5 3.375 0.0 1.0 0.5 Wand hinten
@@ -410,9 +409,7 @@ usable 90
 hint 90 Munition: nehmen
 logic 90 Objects/Munition
 model 93 Wohnhaus.glb
-floating 94
-box 94 14.56 19.9 11.56
-shape 94 6 8 1 1 1 1
+grid 93 5 6 4 3
 box 111 9 0.55 7
 shape 111 1 8 1 1 1 1
 box 112 9 3.5 0.25

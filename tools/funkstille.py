@@ -573,11 +573,11 @@ def scene():
     m.add("light.torch", 0, 0.5, parent=barn, name="Lampe")
 
     # 5. Two more houses, shut (no door to the inside: walls only), a fence, cars of crates and cones on the road
-    # The closed tenement has a single solid core just behind the recessed glass.
+    # One selectable grid model, including its collision. Counts along X/Y/Z and pitch in metres.
     block = m.add("model.file", -14, -22, yaw=90, name="Wohnhaus")
     m.extra.append(f"model {block} Wohnhaus.glb")
-    m.box(block, 0, -1.95, 0, 14.56, 19.9, 11.56, BRICK, "Inneres", floating=True)
-    m.next = 110  # Preserve the later scene IDs after retiring the old house parts (95 through 109).
+    m.extra.append(f"grid {block} 5 6 4 3")
+    m.next = 110  # Preserve the later scene IDs after retiring the old house parts (94 through 109).
     h = m.house("Altes Haus", 16, 18, -95, 9, 7, 3.0, PLASTER, WOOD)
     m.box(h, 0, 0.1, 0, 7, 2.6, 5, PLASTER, "Inneres")
     for i in range(8):

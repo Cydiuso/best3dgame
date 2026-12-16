@@ -181,6 +181,27 @@ def entrance(z):
     slab("stone", 0, .01, z+.28, 2.48, .17, .7)
 
 
+# Per-axis attachment of each piece to the source grid. Positive indices and zero
+# are cells. Rotate local bay indices and edge anchors with the four facades.
+LOW, HIGH, FIXED, STRETCH = -1, -2, -3, -4
+ranges = []
+
+
+def piece(x, y, z):
+    ranges.append([len(vertices), len(indices), x, y, z])
+
+
+def facade(slot, floor):
+    bays = 5 if side % 2 == 0 else 4
+    if side in (0, 1):
+        if slot >= 0:
+            slot = bays-1-slot
+        elif slot in (LOW, HIGH):
+            slot = HIGH if slot == LOW else LOW
+    piece(*[(slot, floor, LOW), (HIGH, floor, slot),
+            (slot, floor, HIGH), (LOW, floor, slot)][side])
+
+
 def escape():
     # Landings flank the ladder opening. Alternate the steep flights.
     for floor in range(1, 6):
@@ -203,6 +224,7 @@ def escape():
                 beam("rust", (-4.5-1.25*sign,y,z), (-4.5+1.25*sign,y+3,z), .11, .065)
             for i in range(1, 13):
                 slab("iron", -4.5+sign*2.5*(i/13-.5), y+3*i/13, 7, .23, .055, .62)
+        facade(LOW, floor)
 
 
 def vines(center, z, length):
@@ -251,23 +273,33 @@ def building():
                     entrance(z)
                 else:
                     window(x, 3*floor, z, floor == 5)
+                facade(i, floor)
             panel("stone", x-1.5, -2, z, 3, 2)
+            facade(i, LOW)
             slab("rust", x, 18, z-.12, 3, .53, .24)
+            facade(i, HIGH)
         for y, h, d, tile in [(0,.34,.1,"stone"), (2.91,.16,.17,"stone"), (14.91,.12,.17,"stone"),
                               (17.99,.1,.25,"stone"), (18.09,.21,.33,"iron"), (18.3,.12,.46,"stone"),
                               (18.53,.14,.41,"stone")]:
             slab(tile, 0, y, z-.025, 3*bays+d-.05, h, d)
+            facade(STRETCH, LOW if y < 3 else HIGH)
         for i in range(5*bays):
             slab("stone", i*.6-1.5*bays+.3, 18.09, z+.14, .19, .17, .17)
+            facade(i // 5, HIGH)
         if side == 0:
             escape()
         slab("rust", 1.5*bays-.32, 0, z+.08, .11, 18, .13)
+        facade(HIGH, STRETCH)
         vines(1.5*bays-1, z, 8)
+        facade(HIGH, HIGH)
         vines(-1.5*bays+1, z, 4)
+        facade(LOW, HIGH)
         vines(.54, z, 2.4)
+        facade(FIXED, HIGH)
 
     side = 0
     slab("roof", 0, 17.86, 0, 14.96, .14, 11.96)
+    piece(STRETCH, HIGH, STRETCH)
     tank()
     slab("rust", -4, 18, -2, 3.2, 2.45, 3.2)
     slab("stone", -4, 20.45, -2, 3.46, .16, 3.46)
@@ -278,6 +310,7 @@ def building():
             panel("iron", x-.7, 18.12+i*.092, z+.64, 1.07, .047)
         for i in range(2):
             slab("iron", x-.38+i*.76, 19, z, .61, .055, .66)
+    piece(FIXED, HIGH, FIXED)
 
 
 def save(images):
@@ -313,6 +346,8 @@ def save(images):
     doc = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="Wohnhaus")],
                meshes=[dict(primitives=[primitive])], materials=[mat], textures=[dict(source=i) for i in range(3)],
                images=maps, buffers=[dict(byteLength=len(data))], bufferViews=views, accessors=accessors)
+    doc["extras"] = dict(b3dGrid=dict(pitch=3, cells=[5, 6, 4], begin=[1, 1, 1], end=[2, 5, 2],
+                                       min=[4, 3, 3], max=[16, 20, 16], ranges=ranges))
     meta = json.dumps(doc).encode()
     meta += b' ' * (-len(meta) % 4)
     header = struct.pack("<4s4I", b"glTF", 2, 28+len(meta)+len(data), len(meta), 0x4e4f534a)
