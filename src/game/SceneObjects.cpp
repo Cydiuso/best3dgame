@@ -386,7 +386,7 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match,
-                        SceneParts* parts, std::span<const std::string> modelFiles) {
+                        SceneParts* parts, std::span<const ModelSpec> modelFiles) {
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.hidden) continue;
@@ -405,7 +405,9 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
             break;
         case AssetKind::ModelFile: { // a model file of the project, in its own colors
             const WorldPlacement p = scene.placement(e, terrain);
-            const auto file = std::find(modelFiles.begin(), modelFiles.end(), e.model);
+            const auto file = std::ranges::find_if(modelFiles, [&](const ModelSpec& spec) {
+                return spec.matches(e.model, e.grid.cells);
+            });
             const ModelId id = (ModelId)((size_t)ModelId::Count + (size_t)(file - modelFiles.begin()));
             if (file != modelFiles.end() && renderer.hasModel(id)) models.push_back({id, p.position, p.yaw, {1, 1, 1}, p.scale});
             else appendPole(mesh, p.position, 1.6f * p.scale, 0.06f * p.scale, linearColorFromHex(0x8A8A90));

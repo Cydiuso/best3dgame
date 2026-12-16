@@ -122,8 +122,15 @@ void surfaceRing(MeshData& mesh, const Vec3& center, const Vec3& n, float radius
 } // namespace
 
 // Approximate size of an object for selection and marker: center above the foot point and radius (m)
-void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius) {
+void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius) const {
     const AssetDef* def = findAsset(e.asset);
+    if (!e.model.empty()) {
+        if (const auto* mesh = placedMesh(e)) {
+            center = p.position + rotate(quatFromAxisAngle({0, 1, 0}, -p.yaw), mesh->center) * p.scale;
+            radius = mesh->radius * p.scale;
+            return;
+        }
+    }
     const float variant = e.variant;
     float height = 1.6f;
     radius = 0.9f;
@@ -476,6 +483,55 @@ Vec3 Editor::surfaceBelow(const Vec3& from, bool skipSelection, Vec3* n) const {
     return {from.x, ground, from.z};
 }
 
+namespace {
+template<class Mesh>
+bool rayMesh(const Mesh& mesh, uint32_t first, uint32_t last, const Vec3& o, const Vec3& d, float& t, Vec3& normal) {
+    bool hit = false;
+    for (uint32_t i = first; i + 2 < last; i += 3) {
+        const Vec3& a = mesh.vertices[mesh.indices[i]].position;
+        const Vec3 e1 = mesh.vertices[mesh.indices[i + 1]].position - a;
+        const Vec3 e2 = mesh.vertices[mesh.indices[i + 2]].position - a;
+        // Möller–Trumbore, both sides
+        const Vec3 p = cross(d, e2);
+        const float det = dot(e1, p);
+        if (std::abs(det) < 1e-9f) continue;
+        const float inv = 1.0f / det;
+        const Vec3 s = o - a;
+        const float u = dot(s, p) * inv;
+        if (u < 0 || u > 1) continue;
+        const Vec3 q = cross(s, e1);
+        const float v = dot(d, q) * inv;
+        if (v < 0 || u + v > 1) continue;
+        const float at = dot(e2, q) * inv;
+        if (at <= 1e-4f || at >= t) continue;
+        Vec3 nn = cross(e1, e2);
+        if (length(nn) < 1e-9f) continue;
+        nn = normalize(nn);
+        if (dot(nn, d) > 0) nn = -nn; // towards the viewer
+        t = at;
+        normal = nn;
+        hit = true;
+    }
+    return hit;
+}
+
+// Transform the ray once, leaving the triangle data shared by all placements.
+bool rayModel(const ModelData& mesh, const WorldPlacement& pose, Vec3 o, Vec3 d, float& t, Vec3& normal) {
+    if (pose.scale <= 0) return false;
+    const Quat inverse = quatFromAxisAngle({0, 1, 0}, pose.yaw);
+    o = rotate(inverse, o - pose.position) * (1 / pose.scale);
+    d = rotate(inverse, d);
+    const Vec3 offset = o - mesh.center;
+    const float b = dot(offset, d), c = dot(offset, offset) - mesh.radius * mesh.radius;
+    if (c > 0 && (b > 0 || b * b < c)) return false;
+    float distance = t / pose.scale;
+    if (!rayMesh(mesh, 0, (uint32_t)mesh.indices.size(), o, d, distance, normal)) return false;
+    t = distance * pose.scale;
+    normal = rotate(quatFromAxisAngle({0, 1, 0}, -pose.yaw), normal);
+    return true;
+}
+} // namespace
+
 // Nearest hit of the ray o + d * t (t < maxT) with the triangles of the objects of the scene – meshes_ as the last frame
 // built it, by object (sceneParts_; markers of the editor are not among them). skipSelection: not the selected objects
 // and what is below them (when dragging them). Objects whose bounds the ray misses are skipped
@@ -496,31 +552,14 @@ bool Editor::sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelecti
             if (cc > 0 && (b > 0 || b * b < cc)) continue; // misses the sphere
         }
         const uint32_t last = std::min<uint32_t>(part.firstIndex + part.indexCount, (uint32_t)meshes_.indices.size());
-        for (uint32_t i = part.firstIndex; i + 2 < last; i += 3) {
-            const Vec3& a = meshes_.vertices[meshes_.indices[i]].position;
-            const Vec3 e1 = meshes_.vertices[meshes_.indices[i + 1]].position - a;
-            const Vec3 e2 = meshes_.vertices[meshes_.indices[i + 2]].position - a;
-            // Möller–Trumbore, both sides
-            const Vec3 p = cross(d, e2);
-            const float det = dot(e1, p);
-            if (std::abs(det) < 1e-9f) continue;
-            const float inv = 1.0f / det;
-            const Vec3 s = o - a;
-            const float u = dot(s, p) * inv;
-            if (u < 0 || u > 1) continue;
-            const Vec3 q = cross(s, e1);
-            const float v = dot(d, q) * inv;
-            if (v < 0 || u + v > 1) continue;
-            const float at = dot(e2, q) * inv;
-            if (at <= 1e-4f || at >= t) continue;
-            Vec3 nn = cross(e1, e2);
-            if (length(nn) < 1e-9f) continue;
-            nn = normalize(nn);
-            if (dot(nn, d) > 0) nn = -nn; // towards the viewer
-            t = at;
-            normal = nn;
-            hit = true;
-        }
+        hit |= rayMesh(meshes_, part.firstIndex, last, o, d, t, normal);
+    }
+    for (const auto& part : sceneParts_.models) {
+        if (skipSelection && selectionCovers(part.entity)) continue;
+        const auto* e = scene_->find(part.entity);
+        if (!e || e->model.empty()) continue;
+        if (const auto* mesh = placedMesh(*e))
+            hit |= rayModel(*mesh, scene_->placement(*e, terrain), o, d, t, normal);
     }
     return hit;
 }
@@ -558,6 +597,10 @@ uint32_t Editor::pickEntity(bool volumesOnly) const {
     if (flatScene()) return flatPick(volumesOnly); // (by the pictures of a map in 2D: EditorFlat.cpp)
     Vec3 o, d;
     if (!scene_ || !cursorRay(o, d)) return 0;
+    return pickRay(o, d, volumesOnly);
+}
+
+uint32_t Editor::pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const {
     uint32_t best = 0;
     float bestT = 1e9f;
     // Volumes: where the ray enters the box. They only count if nothing else is hit – a large volume would otherwise
@@ -579,6 +622,13 @@ uint32_t Editor::pickEntity(bool volumesOnly) const {
         const AssetDef* def = findAsset(e.asset);
         if ((def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
+        if (!e.model.empty()) {
+            if (const auto* mesh = placedMesh(e)) {
+                Vec3 normal;
+                if (rayModel(*mesh, p, o, d, bestT, normal)) best = e.id;
+                continue;
+            }
+        }
         if (def && def->kind == AssetKind::Shape) { // a body of any size: its box instead of a sphere around it
             Vec3 center, half;
             sizedBox(e, p, center, half);
@@ -691,7 +741,11 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
     }
-    if (placed && placed->kind == AssetKind::ModelFile) e->model = placingData_; // its file in the project
+    if (placed && placed->kind == AssetKind::ModelFile) {
+        e->model = placingData_;
+        reloadProjectModels();
+        if (const auto* mesh = placedMesh(*e)) e->grid = mesh->grid.original;
+    }
     if (placed && placed->kind == AssetKind::Light && scene_->flat) e->glow = kTorchGlow; // (a torch shines; 0 = out)
     select(id);
     const AssetDef* def = findAsset(key);
@@ -1011,7 +1065,7 @@ void Editor::buildSceneMeshes() {
     }
     // Brush or spot to place under the mouse
     Vec3 ground, surface;
-    if (!thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground, &surface)) {
+    if ((tool_ == Tool::Sculpt || !placing_.empty()) && !thumbnails() && !looking_ && overViewport() && groundUnderCursor(ground, &surface)) {
         if (tool_ == Tool::Sculpt) {
             groundCircle(meshes_, terrain, ground, brushRadius_, glow(0xE8BE6A));
             groundCircle(meshes_, terrain, ground, brushRadius_ * 0.5f, glow(0x8C7A62));
@@ -1308,6 +1362,15 @@ void Editor::runScript(int frame) {
             else scene_->setGrounded(*e, v != 0, world_->terrain());
             markChanged(true);
         }
+    } else if (cmd == "pick-center") {
+        select(pickRay(camera_.position, forwardFromYawPitch(camera_.yaw, camera_.pitch), false));
+        logInfo("Picked object {}", selected_);
+    } else if (cmd == "grid") { // grid ID X Y Z: counts of cells, as in the inspector
+        uint32_t id = 0;
+        CellCounts cells{};
+        in >> id >> cells[0] >> cells[1] >> cells[2];
+        reloadProjectModels();
+        if (SceneEntity* e = scene_->find(id); e && !in.fail() && resizeGridModel(*e, cells)) markChanged(false);
     } else if (cmd == "box") { // box ID WIDTH HEIGHT DEPTH: size of a volume (m)
         uint32_t id = 0;
         Vec3 size{};

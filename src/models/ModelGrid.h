@@ -1,0 +1,39 @@
+#pragma once
+
+#include <cstddef>
+#include <array>
+#include <string>
+#include <vector>
+
+#include "math/Math.h"
+
+using CellCounts = std::array<int, 3>;
+
+// Scene data, also available on the server without reading meshes. Y starts at the foot, X and Z are centred.
+struct ModelGrid {
+    CellCounts cells{};
+    float pitch = 0;
+    Vec3 size() const { return Vec3{(float)cells[0], (float)cells[1], (float)cells[2]} * pitch; }
+};
+
+struct ModelSpec {
+    std::string file;
+    CellCounts cells{};
+    bool operator==(const ModelSpec&) const = default;
+    // Unconfigured instances use the first mesh of the file (its authored size).
+    bool matches(const std::string& name, CellCounts requested) const {
+        return file == name && (requested == CellCounts{} || cells == requested);
+    }
+};
+
+// Optional glTF extras.b3dGrid. Each consecutive range owns its vertices and indices. A nonnegative
+// slot follows one cell, -1/-2 follow the low/high edge, -3 stays put, -4 stretches across that axis.
+struct GridLayout {
+    struct Range {
+        size_t vertexEnd, indexEnd;
+        CellCounts slot;
+    };
+    ModelGrid original;
+    CellCounts begin{}, end{}, minimum{}, maximum{};
+    std::vector<Range> ranges;
+};

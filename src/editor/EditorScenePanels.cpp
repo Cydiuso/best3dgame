@@ -519,6 +519,7 @@ void Editor::drawInspector() {
             }
         }
     }
+    bool moved = false;
     if (def && def->kind == AssetKind::ModelFile) { // which file of the project it shows
         const bool loaded = projectModelIndex(e->model) >= 0;
         overlay_->text(x, y, fitText(trf("Model file: {}", e->model), w, S), loaded ? th().textDim : th().error, S);
@@ -527,6 +528,21 @@ void Editor::drawInspector() {
             y += wrappedText(*overlay_, x, y, w, tr("The file is missing in the folder \"models\" of the project, or cannot be read."),
                              th().error, S * 0.9f) + gap;
         }
+    }
+    if (const auto* grid = e->model.empty() ? nullptr : gridLayout(*e)) {
+        auto cells = e->gridModel() ? e->grid.cells : grid->original.cells;
+        const auto pitch = grid->original.pitch;
+        const auto axisRow = [&](size_t axis, const std::string& label) {
+            const int lo = grid->minimum[axis], hi = grid->maximum[axis];
+            const std::string value = axis == 1 ? std::to_string(cells[axis]) : formatNumber((float)cells[axis] * pitch) + " m";
+            cells[axis] += ui_->choice(label, value, x, y, w, rowH, cells[axis] - lo, hi - lo + 1);
+            y += rowH + gap;
+        };
+        axisRow(1, tr("Floors"));
+        axisRow(0, tr("Width"));
+        axisRow(2, tr("Length"));
+        if (cells != (e->gridModel() ? e->grid.cells : grid->original.cells))
+            moved |= resizeGridModel(*e, cells);
     }
     const std::string_view templateBase = def ? baseOf(def->kind) : std::string_view();
     const bool enemy = def && (def->kind == AssetKind::Enemy || def->kind == AssetKind::Structure); // (no size of its own)
@@ -588,7 +604,6 @@ void Editor::drawInspector() {
     y += rowH + gap;
 
     const bool tree = def && def->kind == AssetKind::Tree;
-    bool moved = false;
     {
         // Position in one row: x and z relative to the parent, y = the height (above the ground or fixed, see below);
         // a map in 2D has only its plane (x and the height)
@@ -692,7 +707,7 @@ void Editor::drawInspector() {
                                           "them in the list like objects. Driving beside the road is slower.", points),
                          th().textDim, S * 0.9f) + gap;
     }
-    if (shape || (def && def->kind == AssetKind::Block)) {
+    if (shape || e->gridModel() || (def && def->kind == AssetKind::Block)) {
         // Collision: players stand on it and cannot walk through it – off, it is only to look at
         if (ui_->checkbox(tr("Collision"), e->solid, x, y, w, rowH, e->solid ? tr("solid") : tr("walk through"))) {
             e->solid = !e->solid;

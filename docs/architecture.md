@@ -1085,7 +1085,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                takeDroppedFiles, Editor::importModelFile copies it there – or "+ New" -> "Model files of the project";
                placed as an object of the kind ModelFile with SceneEntity::model; drawn by appendSceneDynamic with the
                list of loaded model files (templates first, then the scene's: Editor::reloadProjectModels, Game::
-               loadProjectModels/loadSceneModels, Server::buildContent sends them to the clients); without collision).
+               loadProjectModels/loadSceneModels, Server::buildContent sends them to the clients). The editor
+               tests the actual triangles in model space after a bounding sphere check for selection and placement.
+               Ordinary models are decorative. Grid models have a box for collision (switchable), tree clearings
+               and grass. The scene stores `grid ID X Y Z PITCH` with integer counts and pitch in metres, so the
+               server knows the dimensions without reading glTF. The origin is at the centre of the base.
                The scenes of the project are cards too (EntryKind::Scene: open, use as the map, move to a folder –
                Project::sceneFolders; "+ New" -> "Scene ..." leads to the page with the form).
                Drop-down lists (ui/EditorDropList.cpp, Editor::dropField + DropItem): the building block for choosing one
@@ -1291,7 +1295,16 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                client from the content of the server (Game::loadProjectModels). Built-in examples can supply GLB
                bytes in Project::embeddedModels (static storage). The editor and standalone scene reader load them
                directly, Server::buildContent sends them like disk files and Project::save copies them into models/
-               without overwriting existing files. Bed: models/bed, blanket (material
+               without overwriting existing files.
+               Optional glTF root extras.b3dGrid (models/ModelGrid.h, example tools/wohnhaus.py) makes a model
+               editable in cells. One indexed primitive, one material. pitch is the cell size in metres. cells, min,
+               max, begin and end are triples in XYZ order. On each axis [begin,end) repeats or shortens to fit
+               between fixed edge cells. Each row of ranges gives exclusive vertex and index ends followed by
+               three slots. Each piece must reference only its own vertices. A slot >= 0 names its source cell,
+               -1/-2 attach to the low/high edge, -3 holds position and -4 stretches around the origin. Counts
+               are limited to 1..32 and generated geometry to 128 MiB per load. Identical sizes share one mesh.
+               Variants follow source files in the model list and share the source texture set.
+               Bed: models/bed, blanket (material
                whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
                in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
                part) with textures base color, normal map and ORM (Blender bake; factors of the material included),

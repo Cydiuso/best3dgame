@@ -96,15 +96,66 @@ void Editor::reloadProjectModels(bool force) {
     if (scene_ && !thumbnails())
         for (const std::string& file : scene_->modelFiles())
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
-    if (!force && files == projectModelFiles_) return;
-    if (files.empty() && projectModelFiles_.empty()) return; // nothing uploaded, nothing to load
-    projectModelFiles_ = files;
-    renderer_.uploadModels(loadProjectModels(projectDirFor(project_.name) / "models", files, &project_), (size_t)ModelId::Count);
+    if (files.empty() && projectModelFiles_.empty()) {
+        projectMeshes_.clear();
+        sourceFiles_.clear();
+        return;
+    }
+    const bool reuse = !force && sourceFiles_ == files;
+    if (!reuse) {
+        sourceFiles_ = files;
+        projectMeshes_ = loadProjectModels(projectDirFor(project_.name) / "models", files, &project_);
+    }
+    auto specs = modelSpecs(files, scene_ && !thumbnails() ? &*scene_ : nullptr, projectMeshes_);
+    if (reuse && specs == projectModelFiles_) return;
+    // Keep source textures and any unchanged prefix of generated meshes on the GPU.
+    size_t first = 0;
+    if (reuse) {
+        first = files.size();
+        while (first < specs.size() && first < projectModelFiles_.size() && specs[first] == projectModelFiles_[first]) ++first;
+        projectMeshes_.resize(first);
+    }
+    projectModelFiles_ = std::move(specs);
+    appendGridModels(projectMeshes_, projectModelFiles_);
+    renderer_.uploadModels(std::span(projectMeshes_).subspan(first), (size_t)ModelId::Count + first);
+    for (auto& mesh : projectMeshes_) mesh.parts.clear();
+}
+
+const ModelData* Editor::placedMesh(const SceneEntity& e) const {
+    for (size_t i = 0; i < projectModelFiles_.size(); ++i)
+        if (projectModelFiles_[i].matches(e.model, e.grid.cells) && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+            return &projectMeshes_[i];
+    return nullptr;
+}
+
+const GridLayout* Editor::gridLayout(const SceneEntity& e) const {
+    const int id = projectModelIndex(e.model);
+    if (id < 0) return nullptr;
+    const auto& layout = projectMeshes_[(size_t)id - (size_t)ModelId::Count].grid;
+    return layout.ranges.empty() ? nullptr : &layout;
+}
+
+bool Editor::resizeGridModel(SceneEntity& e, CellCounts cells) {
+    const auto* grid = gridLayout(e);
+    if (!grid) return false;
+    for (size_t axis = 0; axis < 3; ++axis)
+        cells[axis] = std::clamp(cells[axis], grid->minimum[axis], grid->maximum[axis]);
+    if (cells == e.grid.cells) return false;
+    const auto previous = e.grid;
+    e.grid = {cells, grid->original.pitch};
+    reloadProjectModels();
+    if (!placedMesh(e)) {
+        e.grid = previous;
+        reloadProjectModels();
+        say(tr("Cannot create this model size. The scene may have too many different models."));
+        return false;
+    }
+    return true;
 }
 
 int Editor::projectModelIndex(const std::string& file) const {
     for (size_t i = 0; i < projectModelFiles_.size(); ++i)
-        if (projectModelFiles_[i] == file && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
+        if (projectModelFiles_[i].file == file && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
             return (int)((size_t)ModelId::Count + i);
     return -1;
 }

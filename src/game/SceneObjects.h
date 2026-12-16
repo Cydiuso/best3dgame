@@ -52,7 +52,7 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false,
-                        SceneParts* parts = nullptr, std::span<const std::string> modelFiles = {});
+                        SceneParts* parts = nullptr, std::span<const ModelSpec> modelFiles = {});
 
 // Shape (AssetKind::Shape): box with a slanting top, wedge, stairs or sphere in its look – the same parts as its
 // collision (sceneShape)

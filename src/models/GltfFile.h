@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "models/ModelGrid.h"
 #include "math/Math.h"
 
 // Reads models in glTF 2.0 format (export from Blender: "glTF Separate" = .gltf + .bin + images, "glTF Embedded" =
@@ -49,6 +50,7 @@ struct GltfPrimitive {
 };
 
 struct GltfScene {
+    GridLayout grid;
     std::vector<GltfPrimitive> primitives;
     std::vector<GltfMaterial>  materials;
     std::vector<GltfImage>     images;

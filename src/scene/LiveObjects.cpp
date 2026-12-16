@@ -111,9 +111,9 @@ void LiveObjects::rebuild(const Scene& scene, const Terrain& terrain) {
                 box.velocity = velocity;
                 grow({(box.minX + box.maxX) * 0.5f, box.bottom, (box.minZ + box.maxZ) * 0.5f}, kBlockSize * 0.5f, box.top - box.bottom);
                 if (e.solid && !hidden) boxes.push_back(box);
-            } else if (def->kind == AssetKind::Shape) {
+            } else if (def->kind == AssetKind::Shape || e.gridModel()) {
                 const size_t first = shapes.size();
-                const Vec3 size = e.size * p.scale;
+                const Vec3 size = e.bodySize() * p.scale;
                 grow(p.position, std::max(size.x, size.z) * 0.5f, size.y);
                 if (!e.solid || hidden) continue;
                 sceneShape(e, (ShapeKind)def->sub, p, shapes);

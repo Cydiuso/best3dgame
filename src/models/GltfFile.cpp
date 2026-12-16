@@ -337,10 +337,56 @@ public:
         }
         for (size_t root : roots) visitNode(root, identity(), 0);
         if (scene_.primitives.empty()) throw GltfError("no triangles in the model");
+        readGrid(doc_["extras"]["b3dGrid"]);
         return std::move(scene_);
     }
 
 private:
+    // The grid describes contiguous pieces of one indexed primitive, after node transforms.
+    void readGrid(const Json& json) {
+        if (!json.has("ranges")) return;
+        auto& grid = scene_.grid;
+        auto require = [](bool valid) {
+            if (!valid) throw GltfError("invalid b3dGrid");
+        };
+        require(scene_.primitives.size() == 1);
+        const auto& mesh = scene_.primitives.front();
+        auto counts = [&](const Json& list, size_t offset = 0) {
+            CellCounts result{};
+            for (size_t a = 0; a < 3; ++a) {
+                double n = list[a + offset].num(-99);
+                require(n >= -4 && n <= 32 && n == std::floor(n));
+                result[a] = (int)n;
+            }
+            return result;
+        };
+        grid.original.pitch = (float)json["pitch"].num(0);
+        require(grid.original.pitch > 0 && grid.original.pitch <= 100);
+        grid.original.cells = counts(json["cells"]);
+        grid.begin = counts(json["begin"]);
+        grid.end = counts(json["end"]);
+        grid.minimum = counts(json["min"]);
+        grid.maximum = counts(json["max"]);
+        for (size_t a = 0; a < 3; ++a) {
+            const int n = grid.original.cells[a];
+            require(grid.begin[a] >= 0 && grid.begin[a] < grid.end[a] && grid.end[a] <= n &&
+                    grid.minimum[a] >= std::max(1, n - grid.end[a] + grid.begin[a]) &&
+                    grid.minimum[a] <= n && n <= grid.maximum[a]);
+        }
+        size_t v = 0, i = 0;
+        for (const Json& row : json["ranges"].items) {
+            const double lastV = row[0].num(-1), lastI = row[1].num(-1);
+            require(lastV > v && lastV <= mesh.positions.size() && lastI > i && lastI <= mesh.indices.size() &&
+                    lastV == std::floor(lastV) && std::fmod(lastI, 3) == 0);
+            const auto slot = counts(row, 2);
+            for (size_t a = 0; a < 3; ++a) require(slot[a] < grid.original.cells[a]);
+            for (; i < (size_t)lastI; ++i) require(mesh.indices[i] >= v && mesh.indices[i] < lastV);
+            v = (size_t)lastV;
+            grid.ranges.push_back({v, i, slot});
+        }
+        require(v == mesh.positions.size() && i == mesh.indices.size());
+    }
+
     void loadDocument(std::string_view bytes) {
         const auto file = bytes.empty() ? readFile(path_) : std::vector<uint8_t>(bytes.begin(), bytes.end());
         std::string json;

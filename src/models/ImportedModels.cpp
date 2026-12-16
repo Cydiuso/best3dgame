@@ -13,6 +13,7 @@
 #include "core/System.h"
 #include "models/GltfFile.h"
 #include "renderer/image/ImageFile.h"
+#include "scene/Scene.h"
 #include "logic/Project.h"
 
 namespace {
@@ -131,6 +132,7 @@ std::string textureSize(const ModelTexture& t) {
 // One part per material (own textures, one draw); primitives without a material form a part with default values
 ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file) {
     ModelData model;
+    model.grid = scene.grid;
     auto materialOf = [&](const GltfPrimitive& p) {
         return p.material >= 0 && p.material < (int)scene.materials.size() ? p.material : -1;
     };
@@ -213,6 +215,82 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     return model;
 }
 
+// Fixed cells outside [begin,end) follow their respective edges. Tile the interval in between,
+// truncating the last repetition. This also handles alternating patterns such as staircase flights.
+struct GridAxis {
+    int copies = 1;
+    float offset = 0, step = 0, scale = 1;
+};
+
+GridAxis gridAxis(const GridLayout& grid, CellCounts cells, size_t axis, int slot) {
+    const int n = grid.original.cells[axis], delta = cells[axis] - n;
+    const int begin = grid.begin[axis], end = grid.end[axis], period = end - begin;
+    const float pitch = grid.original.pitch;
+    GridAxis result;
+    if (slot == -4) result.scale = (float)cells[axis] / (float)n;
+    if (slot == -3 || slot == -4) return result;
+    if (axis != 1) result.offset = -0.5f * pitch * (float)delta;
+    if (slot == -2 || slot >= end) result.offset += pitch * (float)delta;
+    if (slot >= begin && slot < end) {
+        result.copies = (end + delta - slot + period - 1) / period;
+        result.step = pitch * (float)period;
+    }
+    return result;
+}
+
+ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material, size_t& budget) {
+    const auto& grid = source.grid;
+    ModelData model;
+    for (size_t a = 0; a < 3; ++a)
+        if (cells[a] < grid.minimum[a] || cells[a] > grid.maximum[a]) return {};
+    Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    size_t v = 0, i = 0;
+    const size_t available = budget;
+    for (const auto& range : grid.ranges) {
+        const auto x = gridAxis(grid, cells, 0, range.slot[0]);
+        const auto y = gridAxis(grid, cells, 1, range.slot[1]);
+        const auto z = gridAxis(grid, cells, 2, range.slot[2]);
+        const Vec3 scale{x.scale, y.scale, z.scale};
+        const size_t copies = (size_t)x.copies * y.copies * z.copies;
+        const size_t cost = copies * ((range.vertexEnd - v) * sizeof(ModelVertex) + (range.indexEnd - i) * sizeof(uint32_t));
+        if (cost > budget) {
+            budget = available;
+            logInfo("Model grid exceeds the mesh budget");
+            return {};
+        }
+        budget -= cost;
+        for (int a = 0; a < x.copies; ++a)
+            for (int b = 0; b < y.copies; ++b)
+                for (int c = 0; c < z.copies; ++c) {
+                    const Vec3 shift{x.offset + x.step * (float)a, y.offset + y.step * (float)b, z.offset + z.step * (float)c};
+                    const auto base = (uint32_t)model.vertices.size();
+                    for (size_t j = v; j < range.vertexEnd; ++j) {
+                        auto vert = source.vertices[j];
+                        const Vec3 p = vert.position * scale + shift;
+                        vert.position = p;
+                        vert.normal = normalize(vert.normal * Vec3{1 / x.scale, 1 / y.scale, 1 / z.scale});
+                        auto& t = vert.tangent;
+                        const Vec3 tangent = normalize(Vec3{t[0], t[1], t[2]} * scale);
+                        t[0] = tangent.x;
+                        t[1] = tangent.y;
+                        t[2] = tangent.z;
+                        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+                        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+                        model.vertices.push_back(vert);
+                    }
+                    for (size_t j = i; j < range.indexEnd; ++j)
+                        model.indices.push_back(base + (source.indices[j] - (uint32_t)v));
+                }
+        v = range.vertexEnd;
+        i = range.indexEnd;
+    }
+    model.center = (lo + hi) * 0.5f;
+    model.radius = length(hi - lo) * 0.5f;
+    model.parts.push_back({.indexCount = (uint32_t)model.indices.size()});
+    model.sharedMaterial = (int)material;
+    return model;
+}
+
 // Load and convert one file; empty on error (with message)
 ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label,
                     std::string_view bytes = {}) {
@@ -261,4 +339,35 @@ std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::
         models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
                                    project ? project->embeddedModel(file) : std::string_view{}));
     return models;
+}
+
+std::vector<ModelSpec> modelSpecs(std::span<const std::string> files, const Scene* scene,
+                                  std::span<const ModelData> sources) {
+    std::vector<ModelSpec> specs;
+    for (size_t i = 0; i < files.size(); ++i) specs.push_back({files[i], sources[i].grid.original.cells});
+    if (scene)
+        for (const auto& e : scene->entities) {
+            if (!e.gridModel()) continue;
+            if (std::ranges::find(files, e.model) == files.end()) continue;
+            ModelSpec spec{e.model, e.grid.cells};
+            if (std::ranges::find(specs, spec) == specs.end()) specs.push_back(std::move(spec));
+        }
+    return specs;
+}
+
+void appendGridModels(std::vector<ModelData>& models, std::span<const ModelSpec> specs) {
+    // Limit expansion of models from network content, including repeated scene variants.
+    size_t budget = 128u << 20;
+    const size_t first = models.size();
+    for (const auto& mesh : models)
+        if (mesh.sharedMaterial >= 0)
+            budget -= mesh.vertices.size() * sizeof(ModelVertex) + mesh.indices.size() * sizeof(uint32_t);
+    models.reserve(specs.size());
+    for (size_t i = first; i < specs.size(); ++i) {
+        const auto& spec = specs[i];
+        const size_t source = (size_t)(std::ranges::find(specs, spec.file, &ModelSpec::file) - specs.begin());
+        if (source < first && !models[source].grid.ranges.empty())
+            models.push_back(resizeGrid(models[source], spec.cells, source, budget));
+        else models.emplace_back();
+    }
 }

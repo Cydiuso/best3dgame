@@ -391,6 +391,7 @@ private:
     Vec3     surfaceBelow(const Vec3& from, bool skipSelection, Vec3* normal = nullptr) const;
     bool     sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelection, float& t, Vec3& normal) const;
     bool     terrainUnderCursor(Vec3& out, float& distance) const;
+    uint32_t pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const;
     uint32_t pickEntity(bool volumesOnly = false) const; // volumesOnly: only a volume counts
     void     addRoadPoint(uint32_t road);                 // "Add point" at a road (scene/Scene.h SceneRoad)
     // templateName: template of an enemy or a structure (assets "enemy", "structure")
@@ -400,7 +401,7 @@ private:
     void     drawTemplateIcon(float x, float y, float size, const MonsterStyle& style); // card in the asset browser
     void     focusSelected();
     // Approximate size of an object for selection and marker: center above the foot point and radius (m)
-    static void entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius);
+    void entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& center, float& radius) const;
     // Outline of the selection in the picture (renderer/OutlineData.h): built with the meshes of the frame
     void     buildOutline();
     SceneParts                      sceneParts_;    // which object produced which part of meshes_/models_
@@ -1188,7 +1189,12 @@ private:
     std::vector<ModelInstance> previewModels_;     // if the template has its own model: this one instead of previewMesh_
     // Custom models of the templates (project folder "models"): loaded files in the order of their indices from
     // ModelId::Count, and the files to choose from (reread every few seconds)
-    std::vector<std::string> projectModelFiles_;
+    std::vector<std::string> sourceFiles_;
+    std::vector<ModelData> projectMeshes_; // CPU geometry for picking and resizing, texture pixels discarded
+    bool resizeGridModel(SceneEntity& e, CellCounts cells);
+    const GridLayout* gridLayout(const SceneEntity& e) const;
+    const ModelData* placedMesh(const SceneEntity& e) const;
+    std::vector<ModelSpec> projectModelFiles_;
     std::vector<std::string> modelChoices_;
     double                  modelChoicesAt_ = -100;
     void reloadProjectModels(bool force = false);  // after changes to "Modell": load and upload the files

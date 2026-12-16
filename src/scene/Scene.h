@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "models/ModelGrid.h"
 #include "math/Math.h"
 #include "renderer/ModelData.h" // ModelId
 #include "rules/Structure.h"
@@ -66,7 +67,7 @@ struct MapPlaces;
 // building levels without models, like the blockout brushes of other editors; collision for players
 // (rules/PlayerMovement.h ShapeCollider, Scene::shapes)
 // ModelFile: a model file of the project (SceneEntity::model names it, folder "models" of the project, glTF binary) –
-// only to look at, without collision
+// decorative unless configured with a grid, which supplies a solid box by default
 enum class AssetKind : uint8_t {
     Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
@@ -115,6 +116,9 @@ struct SceneEntity {
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
     std::string model;
+    ModelGrid grid;
+    bool gridModel() const { return grid.pitch > 0 && asset == "model.file"; }
+    Vec3 bodySize() const { return gridModel() ? grid.size() : size; }
     // Instance of a prefab (scene/Prefabs.h): the path of the prefab in the project – what lies below this object are
     // its objects – and the stamp of the state of the prefab they are (another one: syncPrefabs fills them anew)
     std::string prefab;

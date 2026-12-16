@@ -503,7 +503,7 @@ std::vector<BoxCollider> Scene::blocks(const Terrain& terrain, bool solidOnly) c
 }
 
 void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& p, std::vector<ShapeCollider>& out) {
-    const Vec3 size = e.size * p.scale;
+    const Vec3 size = e.bodySize() * p.scale;
     ShapeCollider base;
     base.x = p.position.x;
     base.z = p.position.z;
@@ -545,7 +545,7 @@ void sceneShape(const SceneEntity& e, ShapeKind kind, const WorldPlacement& p, s
 std::vector<ShapeCollider> Scene::shapes(const Terrain& terrain) const {
     std::vector<ShapeCollider> out;
     for (const SceneEntity& e : entities)
-        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Shape && e.solid && !e.moves)
+        if (const AssetDef* def = findAsset(e.asset); def && (def->kind == AssetKind::Shape || e.gridModel()) && e.solid && !e.moves)
             sceneShape(e, (ShapeKind)def->sub, placement(e, terrain), out);
     return out;
 }
@@ -747,12 +747,12 @@ std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
     std::vector<GrassBare> out;
     for (const SceneEntity& e : entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def || e.moves || (def->kind != AssetKind::Shape && def->kind != AssetKind::Block)) continue;
+        if (!def || e.moves || (def->kind != AssetKind::Shape && !e.gridModel() && def->kind != AssetKind::Block)) continue;
         const WorldPlacement p = placement(e, terrain);
         if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
         const float half = def->kind == AssetKind::Block ? 1.0f : 0.0f; // a block: 2 m in the grid
-        out.push_back({p.position.x, p.position.z, (half > 0 ? half : e.size.x * 0.5f) * p.scale,
-                       (half > 0 ? half : e.size.z * 0.5f) * p.scale, p.yaw});
+        out.push_back({p.position.x, p.position.z, (half > 0 ? half : e.bodySize().x * 0.5f) * p.scale,
+                       (half > 0 ? half : e.bodySize().z * 0.5f) * p.scale, p.yaw});
     }
     for (const RoadSegment& s : roadSegments(terrain)) { // roads: a rectangle along every piece
         const float dx = s.bx - s.ax, dz = s.bz - s.az, length = std::hypot(dx, dz);
@@ -773,14 +773,20 @@ std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
         const WorldPlacement p = placement(e, terrain);
         if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
         switch (def->kind) {
+        case AssetKind::ModelFile:
+            if (!e.gridModel()) {
+                out.push_back({p.position.x, p.position.z, kSpot * std::max(p.scale, 1.0f),
+                               kSpot * std::max(p.scale, 1.0f), p.yaw});
+                break;
+            }
+            [[fallthrough]];
         case AssetKind::Shape:
-            out.push_back({p.position.x, p.position.z, e.size.x * 0.5f * p.scale + kMargin,
-                           e.size.z * 0.5f * p.scale + kMargin, p.yaw});
+            out.push_back({p.position.x, p.position.z, e.bodySize().x * 0.5f * p.scale + kMargin,
+                           e.bodySize().z * 0.5f * p.scale + kMargin, p.yaw});
             break;
         case AssetKind::Block: out.push_back({p.position.x, p.position.z, 1.0f + kMargin, 1.0f + kMargin, p.yaw}); break;
         case AssetKind::Structure:
         case AssetKind::Model:
-        case AssetKind::ModelFile:
         case AssetKind::Banner:
         case AssetKind::Nexus:
         case AssetKind::Light:
@@ -905,6 +911,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   live ID, usable ID, logic ID PATH (live object: the logic moves it; players can use it; its own rune)
 //   hint ID TEXT...                   (what using it does, shown at it: SceneEntity::hint)
 //   color ID N                        (editor: color of its row in the list of the objects, SceneEntity::color)
+//   grid ID X Y Z PITCH              (model cell counts and cell size in metres)
 //   model ID FILE...                  (a model file of the project, SceneEntity::model)
 //   picture ID FILE...                (a map in 2D: an image of the project it is drawn as, SceneEntity::picture)
 std::string Scene::text() const {
@@ -960,6 +967,9 @@ std::string Scene::text() const {
         if (e.color != 0) out << std::format("color {} {}\n", e.id, (int)e.color);
     for (const SceneEntity& e : entities)
         if (!e.model.empty()) out << std::format("model {} {}\n", e.id, e.model);
+    for (const SceneEntity& e : entities)
+        if (e.gridModel()) out << std::format("grid {} {} {} {} {}\n", e.id, e.grid.cells[0], e.grid.cells[1],
+                                             e.grid.cells[2], e.grid.pitch);
     for (const SceneEntity& e : entities)
         if (!e.picture.empty()) out << std::format("picture {} {}\n", e.id, e.picture);
     for (const SceneEntity& e : entities)
@@ -1119,6 +1129,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 e->steps = std::clamp(steps, kMinSteps, kMaxSteps);
                 for (int i = 0; i < 4; ++i) e->corners[i] = std::isfinite(c[i]) ? std::clamp(c[i], 0.0f, 1.0f) : 1.0f;
             }
+        } else if (key == "grid") {
+            uint32_t id = 0;
+            ModelGrid grid;
+            auto& [x, y, z] = grid.cells;
+            if (ls >> id >> x >> y >> z >> grid.pitch && grid.pitch > 0 && grid.pitch <= 100 &&
+                std::min({x, y, z}) >= 1 && std::max({x, y, z}) <= 32)
+                if (SceneEntity* e = s.find(id)) e->grid = grid;
         } else if (key == "model") {
             uint32_t id = 0;
             ls >> id;

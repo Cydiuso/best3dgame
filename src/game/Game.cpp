@@ -1135,7 +1135,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     if (map)
         for (const std::string& file : map->modelFiles())
             if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
-    projectModelFiles_ = files;
+    projectModelFiles_.clear();
     if (files.empty() && projectModelCount_ == 0) return; // nothing to do (uploading waits for the GPU)
     const std::filesystem::path dir = userDataDir() / "best3dgame" / "cache" / "models";
     std::error_code ec;
@@ -1147,7 +1147,9 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
                                   std::ios::binary | std::ios::trunc);
                 out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
             }
-    const std::vector<ModelData> models = ::loadProjectModels(dir, files);
+    auto models = ::loadProjectModels(dir, files);
+    projectModelFiles_ = modelSpecs(files, map, models);
+    appendGridModels(models, projectModelFiles_);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
     projectModelCount_ = models.size();
     for (MonsterDef& def : monsterDefs_)
@@ -1179,12 +1181,15 @@ void Game::loadSceneModels() {
     // A scene played alone has no server that sends its models: they lie in the folder of the project it belongs to
     projectModelFiles_.clear();
     if (!scene_ || options_.project.empty()) return;
+    std::vector<std::string> files;
     for (const std::string& file : scene_->modelFiles())
-        if (isModelFileName(file)) projectModelFiles_.push_back(file);
-    if (projectModelFiles_.empty() && projectModelCount_ == 0) return;
+        if (isModelFileName(file)) files.push_back(file);
+    if (files.empty() && projectModelCount_ == 0) return;
     std::string note;
     const Project project = Project::forName(options_.project, note);
-    const auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", projectModelFiles_, &project);
+    auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", files, &project);
+    projectModelFiles_ = modelSpecs(files, &*scene_, models);
+    appendGridModels(models, projectModelFiles_);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
     projectModelCount_ = models.size();
 }

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "models/ModelGrid.h"
 #include "math/Math.h"
 
 // Finished models from files (glTF from Blender, see models/ImportedModels.h) with textures: loaded onto the GPU once
@@ -42,6 +43,8 @@ struct ModelPart {
 };
 
 struct ModelData {
+    GridLayout grid;
+    int sharedMaterial = -1; // grid variants reuse the source model's single material in the same upload
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;
     std::vector<ModelPart>   parts;

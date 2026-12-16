@@ -61,6 +61,7 @@ private:
     static constexpr int kTextures = 3; // base color, normal map, ORM (bindings 0, 1, 2 in model.frag)
     struct GpuPart {                    // ModelPart: triangles from firstIndex with their own textures
         uint32_t        firstIndex = 0, indexCount = 0;
+        int             sharedMaterial = -1; // index of a preceding GPU model, or own textures
         GpuTexture      textures[kTextures];
         VkDescriptorSet set = VK_NULL_HANDLE;
     };

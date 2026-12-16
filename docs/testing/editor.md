@@ -43,7 +43,7 @@ Asset browser: `asset-folder PATH`, `asset-choose PATH` (folder with '/' at
 the end; an asset of the engine by its key), `asset-rename PATH NAME`, `asset-move PATH FOLDER|-`, `asset-delete PATH`, `asset-duplicate PATH` (a scene; names
 with spaces in quotes),
 `asset-template FOLDER|- [BASE_TYPE]`, `asset-prefab` (the selection becomes a prefab in the folder shown), `asset-models` (every .glb in the
-folder "models" of the project becomes an asset), `asset-import FILE.glb`, `asset-place PATH X Z` (place an asset,
+folder "models" of the project becomes an asset), `asset-import FILE.glb`, `grid ID X Y Z` (cell counts for grid models), `pick-center` (select by a ray from the centre of the viewport), `asset-place PATH X Z` (place an asset,
 template or prefab; an asset of the engine by its key, e.g. tree.oak), `asset-search [TEXT]`, `asset-filter
 all|scenes|runes|templates|prefabs|models`, and to
 look at them `asset-menu [PATH]`, `asset-rename-field PATH`, `asset-tip [PATH]` (the explanation of a card as under the

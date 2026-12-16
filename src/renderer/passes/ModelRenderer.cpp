@@ -24,7 +24,7 @@ const uint32_t kModelFragSmSpv[] = {
 #include "model.frag.sm.inc"
 };
 
-constexpr uint32_t kMaxModels = 16; // models
+constexpr uint32_t kMaxModels = 64; // models
 constexpr uint32_t kMaxParts = 64;  // parts of all models together = descriptor sets in the pool
 
 // Instance for model.vert (binding 1, per instance)
@@ -179,7 +179,9 @@ void ModelRenderer::destroyModels(VkDevice device, size_t first) {
     models_.resize(std::min(first, models_.size()));
     if (pool_) vkResetDescriptorPool(device, pool_, 0); // frees all sets
     for (GpuModel& m : models_) // recreate those of the remaining models (their textures still stand)
-        for (GpuPart& part : m.parts) part.set = createSet(device, part.textures);
+        for (GpuPart& part : m.parts)
+            part.set = part.sharedMaterial < 0 ? createSet(device, part.textures)
+                                               : models_[(size_t)part.sharedMaterial].parts.front().set;
 }
 
 void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
@@ -194,6 +196,10 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
         const ModelData& data = models[i - first];
         GpuModel& m = models_[i];
         if (data.empty()) continue;
+        if (data.sharedMaterial >= 0) {
+            const size_t source = (size_t)ModelId::Count + (size_t)data.sharedMaterial;
+            if (source >= i || models_[source].parts.empty()) continue;
+        }
         if (data.parts.size() > partsLeft) {
             logInfo("Models: more than {} parts in total - model {} is not drawn", kMaxParts, i);
             continue;
@@ -210,6 +216,11 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
             GpuPart& part = m.parts[p];
             part.firstIndex = source.firstIndex;
             part.indexCount = source.indexCount;
+            if (data.sharedMaterial >= 0) {
+                part.sharedMaterial = (int)ModelId::Count + data.sharedMaterial;
+                part.set = models_[(size_t)part.sharedMaterial].parts.front().set;
+                continue;
+            }
             // Base color sRGB (read linearly), normals and ORM are numbers, not colors: UNORM.
             // Fallback without an image: white, flat normal (0, 0, 1), no occlusion / fully rough / no metal
             static const uint8_t kWhite[4] = {255, 255, 255, 255}, kFlat[4] = {128, 128, 255, 255},

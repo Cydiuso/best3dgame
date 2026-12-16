@@ -31,3 +31,9 @@ struct Project;
 // reason) – then the game draws the built-in model. Upload with Renderer::uploadModels(models, (size_t)ModelId::Count)
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
                                          const Project* project = nullptr);
+
+class Scene;
+// Keep file indices stable for templates. Unique grid sizes follow the source meshes.
+std::vector<ModelSpec> modelSpecs(std::span<const std::string> files, const Scene* scene,
+                                  std::span<const ModelData> sources);
+void appendGridModels(std::vector<ModelData>& models, std::span<const ModelSpec> specs);
