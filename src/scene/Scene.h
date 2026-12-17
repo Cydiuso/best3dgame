@@ -130,6 +130,8 @@ struct SceneEntity {
     // decoration (no physics, nobody touches it); on and fixed = it stands like a block (a wall from the side, you stand
     // on it, nothing moves it); on and not fixed = a physics object figures shove (and stand on, on a map in 2D)
     bool        solid = true;
+    bool        collisionOnly = false; // shape: keep the collider, omit the visible surface
+    bool        sky = false; // file model centered on the camera
     bool        fixed = false;
     // Shapes: look (ShapeLook), number of steps (stairs) and the height of the top face at its corners as a share of the
     // height 0..1 – corners (-x,-z), (+x,-z), (+x,+z), (-x,+z), local -z = front (a wedge: 0 0 1 1)
@@ -153,7 +155,7 @@ struct SceneEntity {
     // instead of its built-in look (game/FlatView.h) - its bottom middle at the foot point, mirrored when it faces left
     // (yaw). Empty = the built-in look; a kind without one (a model, a shape, a tree ...) shows only with a picture
     std::string picture;
-    // A map in 2D: the light it gives - reach in m (0 = none) and colour 0xRRGGBB (a lantern, a glowing crystal). It
+    // A point light in 3D or an object in 2D: the light it gives - reach in m (0 = none) and colour 0xRRGGBB (a lantern, a glowing crystal). It
     // shines from three quarters of the height of its picture; a torch of the scene (AssetKind::Light) from its flame
     // (the editor places one with kTorchGlow). What a map in 2D draws where it stands: not pickups, enemies and crates
     // of the physics (they move or go)

@@ -164,10 +164,12 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Studio: no clouds (also no cloud shadow on the figure), clearing with the background color
     const bool studio = frame.studioBackground.has_value();
     Environment studioEnv = frame.environment;
-    if (studio) {
+    // A camera-relative backdrop supplies its own clouds and sun.
+    const bool customSky = std::ranges::any_of(frame.models, [](const ModelInstance& m) { return m.sky; });
+    if (studio || customSky) {
         studioEnv.cloudCover = 0;
         studioEnv.cirrus = 0;
-        studioEnv.horizonColor = *frame.studioBackground;
+        if (studio) studioEnv.horizonColor = *frame.studioBackground;
     }
     const Environment& env = studioEnv;
 
@@ -191,7 +193,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Clouds need the depth as well (the ray ends at the terrain)
     const bool clouds = !studio && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
     // Light shafts read the depth (and the cloud image); only with a visible sun
-    const bool shafts = !studio && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
+    const bool shafts = !studio && !customSky && shafts_ != LightShafts::Off && env.sunVisible > 0.01f;
     // Ambient occlusion reads the depth of the opaque things
     const bool occlusion = !studio && ambientOcclusion_;
     const bool reflections = !studio && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||

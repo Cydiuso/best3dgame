@@ -111,6 +111,7 @@ private:
     std::string              projectImagesOf_;
     double                   projectImagesAt_ = -1;
     // The rows of an object of a map in 2D in the inspector: its picture, which way it faces (EditorFlat.cpp)
+    bool       lightRows(SceneEntity& e, float x, float& y, float w);
     bool       flatObjectRows(SceneEntity& e, const AssetDef* def, float x, float& y, float w);
     // The ground of pixels (Scene::ground) with the tool "Paint ground" (tool_ Sculpt in a map in 2D): the left button
     // paints the chosen material in a circle, Shift erases; the inspector has its place, size and materials

@@ -23,7 +23,7 @@ layout(set = 2, binding = 2) uniform sampler2D uOrm;       // R occlusion, G rou
 
 layout(location = 0) out vec4 outColor;
 
-const int kMapBaseColor = 1, kMapNormal = 2, kMapOrm = 4;
+const int kMapBaseColor = 1, kMapNormal = 2, kMapOrm = 4, kMapUnlit = 8;
 
 void main() {
     int maps = int(vUvFlags.z + 0.5);
@@ -31,6 +31,11 @@ void main() {
     int material = int(floor(vColor.r * 0.5));
     vec3 albedo = vec3(vColor.r - 2.0 * float(material), vColor.g, vColor.b);
     if ((maps & kMapBaseColor) != 0) albedo *= texture(uBaseColor, uv).rgb;
+
+    if ((maps & kMapUnlit) != 0) {
+        outColor = vec4(albedo, 1.0);
+        return;
+    }
 
     // Back sides (double-sided surfaces): flip the normal before the normal map bends it
     vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);

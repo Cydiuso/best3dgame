@@ -72,7 +72,7 @@ private:
         Vec3                 center;
         std::vector<GpuPart> parts;
         // Instances of this frame: from firstInstance, the first visibleCount of them in the picture
-        uint32_t             firstInstance = 0, visibleCount = 0, instanceCount = 0;
+        uint32_t             firstInstance = 0, visibleCount = 0, instanceCount = 0, skyCount = 0;
     };
 
     // Texture with all mipmaps; empty image: one pixel in fallback (RGBA), so the shader can always read something

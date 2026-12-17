@@ -673,9 +673,19 @@ void Editor::drawInspector() {
         moved |= vectorRow(kAxes, values, x, y, w, rowH, flatScene() ? 2 : 3) >= 0;
         y += rowH + gap;
     }
+    const bool shape = def && def->kind == AssetKind::Shape;
     if (flatScene()) { // (no ground to follow, no turn, no size in 2D: its picture and which way it looks instead)
         moved |= flatObjectRows(*e, def, x, y, w);
     } else {
+        if (def && def->kind == AssetKind::Light && def->sub == 1) moved |= lightRows(*e, x, y, w);
+        if (shape || (def && def->kind == AssetKind::ModelFile)) {
+            bool& flag = shape ? e->collisionOnly : e->sky;
+            if (ui_->checkbox(shape ? tr("Collision only") : tr("Sky model"), flag, x, y, w, rowH, flag ? tr("on") : tr("off"))) {
+                flag = !flag;
+                moved = true;
+            }
+            y += rowH + gap;
+        }
         // On the ground: height above the terrain, follows when shaping; off: fixed height, free in the air. Applies to
         // everything below the object in the tree as well (a group passes it on, like position, rotation and size)
         if (ui_->checkbox(tr("On the ground"), e->grounded, x, y, w, rowH, e->grounded ? tr("follows the terrain") : tr("fixed height"))) {
@@ -709,7 +719,6 @@ void Editor::drawInspector() {
             y += 20 * S + gap;
         }
     } // (not a map in 2D)
-    const bool shape = def && def->kind == AssetKind::Shape;
     const ShapeKind shapeKind = shape ? (ShapeKind)def->sub : ShapeKind::Box;
     if (e->hasSize()) {
         // Box of the volume or shape: width (x), height, depth (z) in m – it stands on its foot point, "Size" scales all
@@ -901,7 +910,7 @@ void Editor::drawInspector() {
                                      : tr("Click the selected object once more: that side or corner lights up and gets "
                                           "arrows to move it. Esc: the whole object again."),
                          th().textDim, S * 0.9f) + gap;
-    if (tree || (def && def->kind == AssetKind::Light)) {
+    if (tree || (def && def->kind == AssetKind::Light && def->sub == 0)) {
         if (ui_->slider(tree ? tr("Growth") : tr("Flicker"), e->variant, 0.0f, 1.0f, std::format("{:.2f}", e->variant), x, y, w,
                        40 * S, 0.01f))
             moved = true;

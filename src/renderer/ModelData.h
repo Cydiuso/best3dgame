@@ -9,6 +9,7 @@
 // Finished models from files (glTF from Blender, see models/ImportedModels.h) with textures: loaded onto the GPU once
 // and drawn as an instance per placement (ModelRenderer). Pure CPU data without Vulkan.
 // Which textures a vertex uses (ModelVertex::maps, bits; model.frag)
+constexpr uint32_t kMapUnlit = 8; // KHR_materials_unlit
 constexpr uint32_t kMapBaseColor = 1; // base color times texture
 constexpr uint32_t kMapNormal = 2;    // normal map (needs the tangent)
 constexpr uint32_t kMapOrm = 4;       // occlusion (R), roughness (G), metal (B)
@@ -68,6 +69,7 @@ struct ModelInstance {
     Vec3    tint{1, 1, 1}; // color (linear) for vertices with tinted = 1
     float   scale = 1;     // size (factor around the foot point)
     Quat    turn;          // turned freely before the yaw (a thing held in a hand); most stand upright: none
+    bool    sky = false;  // follows the camera and never casts shadows
 };
 // The whole rotation of an instance: first its turn, then the yaw – about y like rotY in models/ModelKit.h
 // (x' = c x - s z, z' = s x + c z). model.vert and the ray-tracing scene turn by it

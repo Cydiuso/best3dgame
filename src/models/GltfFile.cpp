@@ -316,7 +316,8 @@ public:
 
     GltfScene read(std::string_view bytes) {
         loadDocument(bytes);
-        for (const Json& e : doc_["extensionsUsed"].items) scene_.warnings.push_back("extension " + e.str() + " is ignored");
+        for (const Json& e : doc_["extensionsUsed"].items)
+            if (e.str() != "KHR_materials_unlit") scene_.warnings.push_back("extension " + e.str() + " is ignored");
         if (doc_["animations"].size() > 0) scene_.warnings.push_back("animations are ignored");
         if (doc_["skins"].size() > 0) scene_.warnings.push_back("skinning is ignored");
         readMaterials();
@@ -486,6 +487,7 @@ private:
         for (const Json& m : doc_["materials"].items) {
             GltfMaterial mat;
             mat.name = m["name"].str();
+            mat.unlit = m["extensions"]["KHR_materials_unlit"].type == Json::Type::Object;
             const Json& pbr = m["pbrMetallicRoughness"];
             const Json& c = pbr["baseColorFactor"];
             mat.baseColor = {(float)c[0].num(1), (float)c[1].num(1), (float)c[2].num(1)};

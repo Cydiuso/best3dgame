@@ -447,6 +447,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     }
     if (withDynamic) add(identity, 0, s.dynamicBlas.address);
     for (const ModelInstance& inst : models) {
+        if (inst.sky) continue;
         const size_t id = (size_t)inst.model;
         if (id >= models_.size() || !models_[id].blas.handle) continue;
         const float dx = inst.position.x - camera.x, dz = inst.position.z - camera.z;

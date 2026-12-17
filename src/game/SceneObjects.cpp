@@ -360,7 +360,9 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             appendBlock(mesh, box, def->sub, open);
             break;
         }
-        case AssetKind::Shape: appendShape(mesh, e, (ShapeKind)def->sub, p); break;
+        case AssetKind::Shape:
+            if (!e.collisionOnly) appendShape(mesh, e, (ShapeKind)def->sub, p);
+            break;
         case AssetKind::Road:
             for (const SceneRoad& road : roads)
                 if (road.entity == e.id) appendRoad(mesh, road, terrain);
@@ -380,7 +382,7 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
             if (!match) appendVillage(mesh, terrain, p.position, scene.seed + e.id);
             break;
         case AssetKind::Light:
-            appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
+            if (def->sub == 0) appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
             break;
         case AssetKind::Loose: // in the match the physics moves it: the game draws it (Game::drawProps) - unless it
                                // stands fixed or is a decoration
@@ -400,13 +402,15 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
         const WorldPlacement p = scene.placement(e, terrain);
         switch (def->kind) {
         case AssetKind::Block: appendBlock(mesh, sceneBlock(p), def->sub, true); break;
-        case AssetKind::Shape: appendShape(mesh, e, (ShapeKind)def->sub, p); break;
+        case AssetKind::Shape:
+            if (!e.collisionOnly) appendShape(mesh, e, (ShapeKind)def->sub, p);
+            break;
         case AssetKind::Model:
             if (!renderer.hasModel(def->model)) appendBed(mesh, p.position, p.yaw, 0x8E2E22);
             break;
         case AssetKind::Banner: appendCampBanner(mesh, p.position, p.yaw, 0xB8402C); break;
         case AssetKind::Light:
-            appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
+            if (def->sub == 0) appendPole(mesh, p.position, kTorchHeight * p.scale, 0.05f * p.scale, linearColorFromHex(0x4A3220));
             break;
         default: break; // models, torches, pickups: appendSceneDynamic draws them where they are now
         }
@@ -439,7 +443,8 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                 return spec.matches(e.model, e.grid.cells);
             });
             const ModelId id = (ModelId)((size_t)ModelId::Count + (size_t)(file - modelFiles.begin()));
-            if (file != modelFiles.end() && renderer.hasModel(id)) models.push_back({id, p.position, p.yaw, {1, 1, 1}, p.scale});
+            if (file != modelFiles.end() && renderer.hasModel(id))
+                models.push_back({.model = id, .position = p.position, .yaw = p.yaw, .scale = p.scale, .sky = e.sky});
             else appendPole(mesh, p.position, 1.6f * p.scale, 0.06f * p.scale, linearColorFromHex(0x8A8A90));
             break;
         }
@@ -448,6 +453,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
             break;
         case AssetKind::Light: { // flame and light like a carried torch
             const WorldPlacement p = scene.placement(e, terrain);
+            if (def->sub == 1) {
+                if (e.glow > 0) lights.push_back({p.position, e.glow, linearColorFromHex(e.glowColor) * 5.0f});
+                break;
+            }
             const Vec3 flame = p.position + Vec3{0, kTorchHeight * p.scale + 0.12f, 0};
             addTorchFire({flame, std::fmod(e.variant * 7.3f, 1.0f)}, time, wind, particles, lights);
             break;

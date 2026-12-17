@@ -592,7 +592,7 @@ bool Editor::sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelecti
     for (const auto& part : sceneParts_.models) {
         if (skipSelection && selectionCovers(part.entity)) continue;
         const auto* e = scene_->find(part.entity);
-        if (!e || e->model.empty()) continue;
+        if (!e || e->sky || e->model.empty()) continue;
         if (const auto* mesh = placedMesh(*e))
             hit |= rayModel(*mesh, scene_->placement(*e, terrain), o, d, t, normal);
     }
@@ -661,7 +661,7 @@ uint32_t Editor::pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const {
     if (volumesOnly) return bestVolume;
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if ((def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
+        if (e.sky || e.collisionOnly || (def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
         if (!e.model.empty()) {
             if (const auto* mesh = placedMesh(e)) {
@@ -787,7 +787,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         reloadProjectModels();
         if (const auto* mesh = placedMesh(*e)) e->grid = mesh->grid.original;
     }
-    if (placed && placed->kind == AssetKind::Light && scene_->flat) e->glow = kTorchGlow; // (a torch shines; 0 = out)
+    if (placed && placed->kind == AssetKind::Light && (scene_->flat || placed->sub == 1)) e->glow = kTorchGlow; // (a torch shines; 0 = out)
     select(id);
     const AssetDef* def = findAsset(key);
     if (const std::string_view base = def ? baseOf(def->kind) : std::string_view(); !base.empty()) {

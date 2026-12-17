@@ -23,6 +23,8 @@ namespace {
 constexpr int kMaxTextureSize = 1024;
 // A modular mesh shares a single atlas across all sizes. Keep finer colour and surface detail there.
 constexpr int kGridDetailSize = 2048;
+// Unlit backgrounds may fill the entire view. Keep the extra resolution for their colour map only.
+constexpr int kUnlitDetailSize = 2048;
 
 struct ModelSource {
     ModelId          id;
@@ -156,7 +158,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
         Decoding& d = decoding[(size_t)(material + 1)];
         d.baseColor = std::async(std::launch::async, [&scene, mat, file, detail] {
-            return decodeTexture(scene, mat->baseColorImage, file, true, detail);
+            return decodeTexture(scene, mat->baseColorImage, file, true, mat->unlit ? kUnlitDetailSize : detail);
         });
         d.normal = std::async(std::launch::async, [&scene, mat, file, detail] {
             return decodeTexture(scene, mat->normalImage, file, false, detail);
@@ -181,7 +183,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         for (const GltfPrimitive& p : scene.primitives) {
             if (materialOf(p) != material) continue;
             const bool uvs = !p.uvs.empty();
-            uint32_t maps = 0;
+            uint32_t maps = mat.unlit ? kMapUnlit : 0;
             if (uvs && !part.baseColor.empty()) maps |= kMapBaseColor;
             if (uvs && !part.normal.empty()) {
                 if (!p.tangents.empty()) maps |= kMapNormal;

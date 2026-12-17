@@ -73,6 +73,7 @@ constexpr AssetDef kAssets[] = {
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
     // (only a model: something with health that enemies attack is a structure of a template)
     {"model.nexus", trKey("Crystal on a base"), trKey("Models"), AssetKind::Nexus},
+    {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
     {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
     {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
@@ -918,6 +919,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   template ID NAME...               (enemy, structure: name of its template in the project, SceneEntity::templateName)
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
+//   collision-only ID                 (shape without a rendered surface)
+//   sky ID                            (camera-relative file model without shadows)
 //   ghost ID                          (shape, block or loose object without collision, SceneEntity::solid)
 //   fixed ID                          (loose object that stands like a block, SceneEntity::fixed)
 //   road ID WIDTH CLOSED              (road: width of its surface in m, 1 = its last point leads back to the first;
@@ -970,8 +973,11 @@ std::string Scene::text() const {
     for (const SceneEntity& e : entities)
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Road)
             out << std::format("road {} {} {}\n", e.id, e.roadWidth, e.roadClosed ? 1 : 0);
-    for (const SceneEntity& e : entities)
+    for (const SceneEntity& e : entities) {
+        if (e.collisionOnly) out << std::format("collision-only {}\n", e.id);
+        if (e.sky) out << std::format("sky {}\n", e.id);
         if (!e.solid) out << std::format("ghost {}\n", e.id);
+    }
     for (const SceneEntity& e : entities)
         if (e.fixed) out << std::format("fixed {}\n", e.id);
     for (const SceneEntity& e : entities) {
@@ -1221,6 +1227,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             if (SceneEntity* e = s.find(id); e && !ls.fail()) {
                 e->roadWidth = std::isfinite(width) ? std::clamp(width, 1.0f, 60.0f) : 10.0f;
                 e->roadClosed = closed != 0;
+            }
+        } else if (key == "collision-only" || key == "sky") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) {
+                if (key == "sky") e->sky = true;
+                else e->collisionOnly = true;
             }
         } else if (key == "ghost") {
             uint32_t id = 0;

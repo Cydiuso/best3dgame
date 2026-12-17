@@ -17,8 +17,7 @@ parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in
 color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
 tree-search [TEXT]; copy; cut; paste (the selection; pasted 2 m next to where it was copied); undo; redo; rotate ID DEG; scale ID F; height ID M; ground ID 0|1; select ID [ID ...]; focus (key F: the view to the selection); hours H (time of day of the scene); group; duplicate; delete;
 picture ID FILE|- and backdrop FILE|- (a map in 2D: an image of the project an object is drawn as; one more image
-behind the level, up to three far to near, - removes them); glow ID REACH [RRGGBB] (a map in 2D: the light an object
-gives, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touches this box of the plane, as a frame drawn
+behind the level, up to three far to near, - removes them); glow ID REACH [RRGGBB] (light from a 2D object or a 3D light.point, m, 0 = none); flat-frame X0 Y0 X1 Y1 [add] (a map in 2D: select what touches this box of the plane, as a frame drawn
 from an empty spot; the log says how many); ground-tool (the tool "Paint ground" of a map in 2D, its rows in the
 inspector), ground-add (as its button: 64 x 16 m where the view is, the bottom 4 m solid), ground-size LEFT BOTTOM WIDTH HEIGHT
 (m; what overlaps stays), ground-material N FILL|- [TOP|-] (pictures of material N; N = one more adds one), ground-hard N
@@ -96,3 +95,16 @@ VALUE` sets a fixed value of the picked node (the rows of the panel: `screen-val
 and what hung at the exits of a building block go with it). `click-at X Y`, `type TEXT` and `press enter|esc|tab` use the mouse and the keys of the editor's own interface as a person would (a click at that pixel of the window, characters into the field with focus, one key; e.g. `select 93; wait 2; click-at 1520 158; wait 2; type 4; press enter` types the floors of the apartment building of a copy of Funkstille - the inspector at 1600 x 900). `game-key
 esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).
+
+## Separate a 3D level's collision, surface and sky
+
+In the inspector enable **Collision only** on a solid shape. Save and reopen the scene. The file should
+contain `collision-only ID`. The shape still supports players, but clicks pass through to the visible
+model. Select the shape in the object list to edit it. Check both stationary and moving shapes.
+
+Place a large enclosing GLB with a `KHR_materials_unlit` material and enable **Sky model** (`sky ID`).
+Keep its radius inside the camera's far plane. Move the camera across the level and turn it. The model
+follows the camera without parallax, casts no shadows, and replaces the weather clouds and sun shafts.
+Check that a second ordinary instance of the same file stays in place. Add a **Point light** near an
+ordinary surface, change its reach and color and save. On reload, check the `glow ID REACH RRGGBB`
+line and confirm that the surface is lit without a torch mesh or flame.

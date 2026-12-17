@@ -21,6 +21,7 @@
 
 struct GltfMaterial {
     std::string name;
+    bool        unlit = false; // KHR_materials_unlit
     Vec3        baseColor{1, 1, 1}; // linear (glTF stores base colors linearly)
     float       roughness = 1;      // 0 smooth .. 1 rough
     float       metallic = 0;       // 0 .. 1

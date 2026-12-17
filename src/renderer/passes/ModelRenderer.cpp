@@ -358,11 +358,20 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
     for (size_t id = 0; id < models_.size(); ++id) {
         GpuModel& m = models_[id];
         m.firstInstance = (uint32_t)gpu.size();
-        m.visibleCount = m.instanceCount = 0;
+        m.visibleCount = m.instanceCount = m.skyCount = 0;
         if (m.indexCount == 0) continue;
+        // Sky instances form a prefix excluded from the shadow draw.
+        for (const ModelInstance& inst : instances) {
+            if ((size_t)inst.model != id || !inst.sky) continue;
+            ModelInstance sky = inst;
+            sky.position = camera;
+            gpu.push_back(gpuInstance(sky));
+            ++m.skyCount;
+        }
+        m.visibleCount = m.skyCount;
         std::vector<GpuModelInstance> hidden;
         for (const ModelInstance& inst : instances) {
-            if ((size_t)inst.model != id) continue;
+            if ((size_t)inst.model != id || inst.sky) continue;
             // Sphere around the rotated model: rotate the center along (as in model.vert)
             const Vec3 center = inst.position + rotate(modelRotation(inst), m.center) * inst.scale;
             if (length(center - camera) > kMaxDistance + m.radius * inst.scale) continue;
@@ -405,9 +414,9 @@ void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
     if (!instanceBuffer_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
     for (const GpuModel& m : models_) {
-        if (m.instanceCount == 0) continue;
+        if (m.instanceCount == m.skyCount) continue;
         bindBuffers(cmd, m);
-        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount, 0, 0, m.firstInstance); // depth needs no textures
+        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount - m.skyCount, 0, 0, m.firstInstance + m.skyCount); // depth needs no textures
     }
 }
 
