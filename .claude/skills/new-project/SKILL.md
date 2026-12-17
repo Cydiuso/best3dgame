@@ -50,6 +50,7 @@ features
 phase "Kampf" attack      # phases: setup, prepare, attack, won, lost
 area 0                    # player area radius (0 = none)
 opponents 1               # computer opponents while humans play (on a side against the first human)
+spawn far                 # start and come back at the spawn point farthest from opponents (else: random)
 rune "GameMode"           # runes every match runs
 use "Standard"            # the built-in package: menu, HUD parts
 assets 1

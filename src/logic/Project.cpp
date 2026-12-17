@@ -454,6 +454,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 double count = 0;
                 if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, 1.0);
             }
+            else if (w[0] == "spawn" && w.size() > 1) p.spawnFar = w[1] == "far"; // (else: random)
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
             else if (w[0] == "use" && w.size() > 1) p.packages.push_back(w[1]); // a project whose runes this one uses
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
@@ -1749,6 +1750,9 @@ static std::string projectFileText(const Project& p) {
     if (p.opponents > 0)
         projectText += "# Computer opponents of a faction opposed to the first player hunt the players (opponents N)\n";
     if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
+    if (p.spawnFar)
+        projectText += "# Players start and come back at the spawn point farthest from their opponents (spawn far)\n"
+                       "spawn far\n";
     if (!p.sendContent)
         projectText += "# Map, models, images and sounds: every player has the project, the server sends none of them\n"
                        "content installed\n";

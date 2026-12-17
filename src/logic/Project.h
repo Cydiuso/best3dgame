@@ -241,6 +241,10 @@ struct Project {
     // Computer opponents: figures of a faction opposed to the first player that hunt the players while one is
     // there (rules/NpcAi.h; they take a player slot). project.txt "opponents N" - so far at most one
     int                        opponents = 0;
+    // Where a player starts and comes back among the spawn points of the map: at random (the standard), or at the one
+    // farthest from their opponents - the other players (of other factions, if it has them) and the living enemies,
+    // the nearest of them counts (an arena: nobody comes back in front of a gun). project.txt "spawn far"
+    bool                       spawnFar = false;
     // Who brings the map and the files of the project (models, images, sounds) to a player who joins a server: the
     // server sends them (true, the standard - nobody needs the project, but a download is limited: kMaxContentBytes,
     // kMaxModelFileBytes ...), or every player has the project in their projects folder (false): nothing of them is

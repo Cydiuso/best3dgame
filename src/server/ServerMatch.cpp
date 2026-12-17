@@ -16,6 +16,31 @@ constexpr int   kMatchInterval = 30;  // ticks between two MatchMsg without a ch
 constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as with attacks on players)
 } // namespace
 
+// The spawn point farthest from the opponents of who (Project::spawnFar): for every point the distance to the
+// nearest one counts - a living player (of another faction, if the project has them; without who: every player) or a
+// living enemy. Among the points about as far as the best one (85 %) by chance, so the start is not always the same;
+// without any opponent all are equal. Spawn points x opponents: a few dozen times 16 + the enemies, only at a start
+size_t Server::farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who) {
+    std::vector<Vec3> opponents;
+    for (const Client& o : clients_)
+        if (o.active && &o != who && o.life.alive() &&
+            (!who || !project_.hasFactions() || canDamage(who->faction, o.faction)))
+            opponents.push_back(o.state.feet);
+    for (const Monster& m : monsters_)
+        if (m.life.alive()) opponents.push_back(m.state.feet);
+    std::vector<float> nearest(spawns.size(), 1e9f);
+    float best = 0;
+    for (size_t i = 0; i < spawns.size(); ++i) {
+        const Vec3 at{spawns[i].x, spawns[i].y, spawns[i].z};
+        for (const Vec3& o : opponents) nearest[i] = std::min(nearest[i], length(o - at));
+        best = std::max(best, nearest[i]);
+    }
+    std::vector<size_t> far;
+    for (size_t i = 0; i < spawns.size(); ++i)
+        if (nearest[i] >= best * 0.85f) far.push_back(i);
+    return far[std::min((size_t)(rng_.uniform() * (float)far.size()), far.size() - 1)];
+}
+
 PlayerState Server::startSpawn(const Client* who) {
     // Map with spawn points: at one of them (random, somewhat spread), view as placed
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; !spawns.empty()) {
@@ -29,7 +54,8 @@ PlayerState Server::startSpawn(const Client* who) {
             state.feet.y = std::max(state.feet.y, s.y); // (a spawn point on a floor of the map: on it, not below)
             return state;
         }
-        const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
+        const MapPlaces::Spawn& s = spawns[project_.spawnFar ? farSpawn(spawns, who)
+                                                             : std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
         if (const SideRules* side = who ? sideOf(*who) : sideRules()) { // side view: there, on the block below, view right
             PlayerState state = spawnPlayerState(world_, s.x, side->laneZ, kPi * 0.5f);
             state.feet.y = sideStandHeight(s.x, s.y + 1.0f, side);

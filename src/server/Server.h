@@ -542,6 +542,7 @@ private:
     // the start place; who: the player's own character decides (jump and run: in its plane on the blocks), without
     // one the default of the match
     PlayerState startSpawn(const Client* who = nullptr);
+    size_t      farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who);
     void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
     void        sendResources(double now);

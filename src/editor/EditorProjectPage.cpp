@@ -174,6 +174,18 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                         "player on the smallest side, everyone starts and comes back at its camp, and the factions can "
                         "hurt each other. The computer opponent belongs to another faction than the first player and "
                         "hunts the players."),
+                     th().textDim, S * 0.9f) + 2 * gap;
+    if (ui_->checkbox(tr("Start far from opponents"), project_.spawnFar, x, y, w, rowH)) {
+        project_.spawnFar = !project_.spawnFar;
+        projectChanged();
+    }
+    y += rowH + gap;
+    y += wrappedText(*overlay_, x, y, w,
+                     project_.spawnFar
+                         ? tr("Players start and come back at the spawn point of the map farthest from their opponents: "
+                              "the other players (with factions those of the others) and the enemies, the nearest of "
+                              "them counts. Among those about as far as the best one by chance.")
+                         : tr("Players start and come back at a spawn point of the map chosen by chance."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
     // Character and camera of every match (runes of these kinds; a map can name its own, the logic switches them)
