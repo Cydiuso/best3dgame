@@ -15,6 +15,10 @@ constexpr float kHomeRadius = 4.0f;      // m: this close to the banner it count
 constexpr float kFightDistance = 1.6f;   // m: distance it keeps in combat (within reach)
 constexpr float kTooClose = 1.1f;        // m: even closer -> back off a bit
 constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts for when stopping (braking distance)
+constexpr float kAimSpeed = 9.0f;        // radians/s: how fast it turns its aim onto a target in sight
+constexpr float kAimSpread = 0.035f;     // radians: its aim is off by up to this much (about 0.7 m at 20 m)
+constexpr float kAimReady = 0.05f;       // radians: this close to its aim it presses
+constexpr float kStrafeSeconds = 1.2f;   // s: so long it steps to one side (a little more or less each time)
 } // namespace
 
 // (a project with a single faction: the opponent is of a second one without a template - neutral, at the north)
@@ -34,7 +38,7 @@ const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTa
 }
 
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
-                   float swingSeconds, bool paused, const FlowField* way) {
+                   float swingSeconds, bool paused, const FlowField* way, const Vec3* waypoint) {
     NpcAction action;
     action.command.sequence = ++brain.sequence;
     action.command.yaw = self.yaw;
@@ -50,6 +54,7 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
 
     // Target: the nearest enemy (measured horizontally), otherwise the own camp
     const NpcTarget* target = nearestNpcTarget(self, enemies);
+    if (target) action.chasing = target->id;
     const Vec3 goal = target ? target->feet : home;
     const Vec3 to{goal.x - self.feet.x, 0, goal.z - self.feet.z};
     const float distance = length(to);
@@ -64,6 +69,9 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
         const Vec3 step{next.x - self.feet.x, 0, next.z - self.feet.z};
         toNext = length(step);
         if (toNext > 0.01f) targetYaw = std::atan2(step.x, -step.z);
+    } else if (waypoint && distance > 2.0f * kFightDistance) { // along a way over the map (halls, stairs, doors)
+        const Vec3 step{waypoint->x - self.feet.x, 0, waypoint->z - self.feet.z};
+        if (length(step) > 0.01f) targetYaw = std::atan2(step.x, -step.z);
     }
 
     // Stuck (e.g. at a trunk)? Then sideways past it for a while, the other way round next time
@@ -140,4 +148,52 @@ NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target,
     action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
     action.command.buttons |= kButtonForward;
     return action;
+}
+
+bool aimNpc(NpcBrain& brain, const PlayerState& self, const Vec3& eyes, const Vec3& target, bool sees, float range,
+            float pressSeconds, float randomA, float randomB, bool leftFree, bool rightFree, NpcAction& action) {
+    brain.shotCooldown = std::max(0.0f, brain.shotCooldown - kTickDt);
+    action.attackTarget = -1; // (no blows: it fights with the action)
+    const Vec3 to = target - eyes;
+    const float flat = std::hypot(to.x, to.z);
+    if (!sees || flat > range) return false; // (walking towards it as thinkNpc decided)
+    // Turn the view and the pitch onto the target, with the error of this shot (where thinkNpc wanted to walk stays
+    // its way: walkYaw)
+    const float walkYaw = action.command.yaw;
+    const float wantYaw = std::atan2(to.x, -to.z) + brain.aimOffYaw;
+    const float wantPitch = std::atan2(to.y, std::max(flat, 0.1f)) + brain.aimOffPitch;
+    const float step = kAimSpeed * kTickDt;
+    const float turn = std::remainder(wantYaw - self.yaw, 2.0f * kPi);
+    action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
+    action.command.pitch = self.pitch + std::clamp(wantPitch - self.pitch, -step, step);
+    // Close enough on its level: it stops and steps to one side now and then (to the other one at an edge or a wall).
+    // Farther, or the target above or below it (a gallery, stairs): it keeps walking its way while it looks at the
+    // target - the keys that move it along walkYaw seen from its view (forward, back and the sides)
+    const bool level = std::abs(to.y) < 2.0f;
+    if (level && flat < range * 0.6f) {
+        action.command.buttons &= ~(kButtonForward | kButtonBack | kButtonSprint | kButtonJump);
+        brain.strafeSeconds -= kTickDt;
+        if (brain.strafeSeconds <= 0) {
+            brain.strafeSide = randomA < 0.5f ? -1.0f : 1.0f;
+            brain.strafeSeconds = kStrafeSeconds * (0.5f + randomB);
+        }
+        if (brain.strafeSide > 0 && !rightFree) brain.strafeSide = -1.0f;
+        else if (brain.strafeSide < 0 && !leftFree) brain.strafeSide = 1.0f;
+        if (brain.strafeSide > 0 ? rightFree : leftFree) action.command.buttons |= brain.strafeSide > 0 ? kButtonRight : kButtonLeft;
+    } else if (action.command.buttons & kButtonForward) {
+        const float delta = std::remainder(walkYaw - action.command.yaw, 2.0f * kPi); // > 0: the way lies to the right
+        action.command.buttons &= ~(kButtonForward | kButtonBack | kButtonLeft | kButtonRight | kButtonSprint);
+        constexpr float kKey = 0.38f; // (sin 22.5 degrees: eight directions)
+        if (std::cos(delta) > kKey) action.command.buttons |= kButtonForward;
+        else if (std::cos(delta) < -kKey) action.command.buttons |= kButtonBack;
+        if (std::sin(delta) > kKey) action.command.buttons |= kButtonRight;
+        else if (std::sin(delta) < -kKey) action.command.buttons |= kButtonLeft;
+    }
+    // Press when the aim is there; the next shot gets a new error
+    const float off = std::abs(std::remainder(wantYaw - action.command.yaw, 2.0f * kPi)) + std::abs(wantPitch - action.command.pitch);
+    if (brain.shotCooldown > 0 || off > kAimReady) return false;
+    brain.shotCooldown = pressSeconds;
+    brain.aimOffYaw = (randomA * 2.0f - 1.0f) * kAimSpread;
+    brain.aimOffPitch = (randomB * 2.0f - 1.0f) * kAimSpread * 0.5f;
+    return true;
 }

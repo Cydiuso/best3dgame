@@ -114,6 +114,11 @@ struct CharacterStyle {
     SideRules   side;                // rules of the jump and run (movement Side)
     DriveRules  drive;               // rules of the vehicle (movement Drive)
     std::vector<CharacterAction> actions; // own keys of this character (at most kMaxCharacterActions)
+    // Computer players with this character (Server::fightAsBot) attack from afar with this action (line "bot NAME
+    // RANGE"): within the range they aim at the target and press it while they see it (closer than about half of it
+    // they stop and step aside) - what it does is up to the rules (a shot: "Player triggers an action" -> "Shoot projectile"). Empty: they go close and strike
+    std::string botAction;
+    float       botRange = 30.0f; // m
     // Graph of the character rune (nodes of NodeDomain::Character): runs for every simulation step of a player with
     // this character, on the server and in the prediction (rules/CharacterGraph.h); empty = the values above alone
     LogicGraph  graph;

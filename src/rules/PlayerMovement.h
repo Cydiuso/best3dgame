@@ -67,6 +67,7 @@ public:
 // Moving obstacles of a simulation step (in addition to the terrain and tree trunks of the world).
 // Server and prediction must pass the same ones, otherwise the prediction deviates: the server takes the current
 // positions, the client the displayed ones – so there can be small corrections at other figures.
+constexpr float kStepUp = 0.4f;       // m: edges this high are walked onto (steps, trunks; higher: jump)
 constexpr float kPlayerRadius = 0.35f; // m, collision radius of a figure (player, NPC)
 
 struct LogCollider {        // lying (or obliquely lying) tree trunk or its crown as a capsule

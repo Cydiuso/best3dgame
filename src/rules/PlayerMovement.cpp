@@ -19,7 +19,6 @@ constexpr float kGravity     = 20.0f;  // m/s² (a bit more than real, feels sna
 constexpr float kJumpSpeed   = 7.0f;   // m/s -> jump height v²/2g ≈ 1.2 m
 constexpr float kGroundSnap  = 0.4f;   // stay on the ground downhill as long as the distance is smaller
 constexpr float kBodyHeight  = kFigureHeight; // m, for overlap with other figures and trunks
-constexpr float kStepUp      = 0.4f;   // m: trunks this high are simply stepped over (thicker ones: jump)
 constexpr float kSteepNormalY = 0.74f; // normal flatter than this (slope steeper than ~42°): not walkable
 constexpr float kSlideSpeed  = 4.0f;   // m/s, this fast you slide down a very steep slope
 // Swimming: from chest depth (share of the eye height) on the figure floats at the surface, feet this deep below it

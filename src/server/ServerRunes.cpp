@@ -9,6 +9,7 @@
 #include "server/Server.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "server/ServerLog.h"
@@ -57,6 +58,16 @@ void Server::loadObjects() {
         crateTops_.clear();
         props_.standTops(crateTops_);
         if (!loose.empty()) serverLog("Map: {} loose objects (physics)", loose.size());
+    }
+    // Where computer players on foot can walk: over the fixed shapes and blocks (a map of halls and stairs; a map in 2D
+    // or one without shapes has none - there they go straight)
+    walkGrid_ = WalkGrid{};
+    if (scene_ && !scene_->flat && !fixedShapes_.empty()) {
+        const auto began = std::chrono::steady_clock::now();
+        walkGrid_.build(world_.terrain(), fixedShapes_, blockBoxes_);
+        serverLog("Map: ways of the computer players over {} cells, {} places to stand ({:.0f} ms)", walkGrid_.cellCount(),
+                  walkGrid_.placeCount(),
+                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
     }
     motions_.assign(live_.objects().size(), ObjectMotion());
     shapes_ = fixedShapes_;

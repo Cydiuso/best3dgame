@@ -31,6 +31,12 @@ constexpr float  kBotWayMeters = 4.0f;   // m: ... or when its goal has moved th
 constexpr float  kBotWayNear = 25.0f;    // m: ... only with a structure this close to it and its goal this close
 constexpr float  kBotWayGoal = 60.0f;    //    (farther it walks straight: a field that wide costs several ms)
 constexpr float  kBotWayMargin = 10.0f;  // m of grid around goal and structures (the enemies' fields have 50)
+constexpr double kBotWalkSeconds = 0.8;  // s: a computer player plans its way over the map (WalkGrid) anew
+constexpr float  kBotWalkMeters = 2.0f;  // m: ... or when its goal has moved this far
+constexpr float  kBotWalkReached = 0.6f; // m: this close to a corner of its way it heads for the next
+constexpr float  kBotAimHeight = 1.2f;   // m above the feet: where a computer player that shoots aims
+constexpr float  kBotPressSeconds = 0.6f; // s: it presses the action it fights with at most this often
+constexpr float  kBotStrafeLook = 1.2f;  // m: it steps to a side only if it can stand this far there
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
@@ -928,10 +934,27 @@ void Server::updateBots(double now) {
                 cmd.actions = (uint8_t)(1u << which);
                 c.botActionAt = now + rng_.range(4.0f, 8.0f);
             }
-        } else if (const NpcAction fight = fightAsBot(c, now);
-                   fight.attackTarget >= 0 || fight.attackStructure || fight.command.buttons) {
+        } else if (NpcAction fight = fightAsBot(c, now);
+                   fight.attackTarget >= 0 || fight.attackStructure || fight.command.buttons || fight.chasing >= 0) {
+            // A character that fights from afar (its line "bot"): aim at the one it goes for and press the action
+            // while it sees them - the same action a human presses, so the same rules decide what it does
+            if (const int shot = style.botAction.empty() ? -1 : style.actionIndex(style.botAction);
+                shot >= 0 && fight.chasing >= 0 && c.life.alive()) {
+                const Client& target = clients_[(size_t)fight.chasing];
+                const Vec3 eyes = c.state.feet + Vec3{0, raceDef(c.race).eyeHeight - 0.15f, 0};
+                const Vec3 chest = target.state.feet + Vec3{0, kBotAimHeight, 0};
+                const bool sees = firstObstacleAlong(obstacles, eyes, chest) >= 0.999f;
+                // A step to the side only where it can stand (not over the edge of a gallery or into an abyss)
+                const Vec3 right{std::cos(c.state.yaw) * kBotStrafeLook, 0, std::sin(c.state.yaw) * kBotStrafeLook};
+                const bool rightFree = walkGrid_.canStand(c.state.feet + right);
+                const bool leftFree = walkGrid_.canStand(c.state.feet - right);
+                if (aimNpc(c.brain, c.state, eyes, chest, sees, style.botRange, kBotPressSeconds, rng_.uniform(),
+                           rng_.uniform(), leftFree, rightFree, fight))
+                    cmd.actions = (uint8_t)(1u << shot);
+            }
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;
+            cmd.pitch = fight.command.pitch;
             applyKnockback(c.state.feet, c.knock, kTickDt);
             stepClient(c, cmd, obstacles);
             if (fight.attackTarget >= 0) handleAttack(c, fight.attackTarget, now); // the same rules as for players
@@ -982,8 +1005,26 @@ NpcAction Server::fightAsBot(Client& c, double now) {
         }
         if (c.wayAt >= 0) way = &c.way;
     }
+    // On a map of shapes (halls, stairs, galleries): its way over the places to stand, planned anew now and then -
+    // for one computer player per tick at most (like the flow field above)
+    const Vec3* waypoint = nullptr;
+    if (!walkGrid_.empty() && !way) {
+        const Vec3 moved{goal.x - c.walkGoal.x, goal.y - c.walkGoal.y, goal.z - c.walkGoal.z};
+        const bool stale = c.walkPlannedAt < 0 || now - c.walkPlannedAt > kBotWalkSeconds || length(moved) > kBotWalkMeters;
+        if (stale && botWayTick_ != tick_) {
+            if (!walkGrid_.findWay(c.state.feet, goal, c.walk)) c.walk.clear(); // (none: straight on, as before)
+            c.walkAt = 0;
+            c.walkGoal = goal;
+            c.walkPlannedAt = now;
+            botWayTick_ = tick_;
+        }
+        while (c.walkAt < c.walk.size() && std::hypot(c.walk[c.walkAt].x - c.state.feet.x, c.walk[c.walkAt].z - c.state.feet.z) <
+                                               kBotWalkReached)
+            ++c.walkAt;
+        if (c.walkAt < c.walk.size()) waypoint = &c.walk[c.walkAt];
+    }
     NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment()),
-                                npcsPaused_ || !c.life.alive(), way);
+                                npcsPaused_ || !c.life.alive(), way, waypoint);
     if (!c.life.alive()) action.command.buttons = 0, action.attackTarget = -1;
     return action;
 }

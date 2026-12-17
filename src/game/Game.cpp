@@ -1827,8 +1827,10 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : spawnPlayerState(*world_, start.x, start.z - 4, 0);
     Vec3 sceneFeet;
     float sceneYaw = 0;
-    if (scene_ && sceneSpawn(*scene_, world_->terrain(), sceneFeet, sceneYaw))
+    if (scene_ && sceneSpawn(*scene_, world_->terrain(), sceneFeet, sceneYaw)) {
         spawn = spawnPlayerState(*world_, sceneFeet.x, sceneFeet.z, sceneYaw);
+        spawn.feet.y = std::max(spawn.feet.y, sceneFeet.y); // (a spawn point on a floor of the map: on it)
+    }
     if (options_.hasSpawn)
         spawn = spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                  radians(options_.pitchDegrees));
@@ -1836,6 +1838,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         Vec3 p = record->feet;
         world_->resolveCollision(p, 0.5f);
         spawn = spawnPlayerState(*world_, p.x, p.z, record->yaw);
+        spawn.feet.y = std::max(spawn.feet.y, p.y); // (it stood on a floor of the map)
     }
     player_.reset(spawn, false);
     // The race belongs to the save state (as online): whoever has been in this world before stays what they were

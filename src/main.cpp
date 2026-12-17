@@ -46,8 +46,8 @@
 //   --water-view N        debug: water shows 0 normal, 1 only Fresnel, 2 normals, 3 only reflection,
 //                         4 SSR confidence (green SSR, red probe/sky)
 //   --no-grass            without grass (check ground textures)
-//   --stop-npcs           turn on the debug switch "stop NPCs" at the start (default, e.g. if it is off online)
-//   --run-npcs            let the NPC run at the start (otherwise it stands still; like F9)
+//   --stop-npcs           turn on the debug switch "stop NPCs" at the start (computer players on foot stand still)
+//   --run-npcs            turn the switch off at the start (the default; like F9)
 //   --walk                walk stubbornly straight ahead (collision tests)
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //                         the example "Verteidigung"

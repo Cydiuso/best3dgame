@@ -219,6 +219,7 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
     for (const CharacterAction& a : style.actions)
         out += std::format("action {} {} {} {}\n", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
                            inputCodeKey(a.keys[2]));
+    if (!style.botAction.empty()) out += std::format("bot {} {}\n", quoteText(style.botAction), numberText(style.botRange));
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
@@ -320,6 +321,11 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
             }
             style.actions.push_back(std::move(action));
         }
+        return true;
+    }
+    if (w[0] == "bot") { // bot ACTION RANGE: how its computer players attack
+        style.botAction = w[1];
+        if (w.size() >= 3) parseNumber(w[2], style.botRange, 2.0f, 200.0f);
         return true;
     }
     for (const auto& f : characterFields())

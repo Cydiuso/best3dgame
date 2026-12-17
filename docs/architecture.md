@@ -565,7 +565,12 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                Pathing (FlowField: Dijkstra from a goal – a structure under attack – on the 2 m grid, the structures
                there with a box cost by their health instead of blocking – around them or through the weakest spot;
                server: steerNpc follows the field, a structure in the next step or after 4 s without progress towards
-               the goal gets attacked; attackBlocked in rules/Structure: no blow through a box),
+               the goal gets attacked; attackBlocked in rules/Structure: no blow through a box; WalkGrid: the ways of
+               computer players on foot over a map of shapes and blocks - cells of 0.5 m, in each the places to stand
+               (tops with headroom, several floors above each other), linked to the neighbors up a step, down a drop of
+               at most 4.5 m and with no wall halfway; built once with the map from its fixed shapes and blocks
+               (Server::loadObjects, ~10 ms for 80 x 80 m), A* per way, places at walls and edges cost more so the way
+               keeps off them; live objects that move are not in it),
                PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
                server decides), Equipment (items: ItemDef, ItemCatalog – the items of the project or the standard ones –,
                inventory, the pouch of the resources), Faction (the FactionCatalog of the project: templates
@@ -578,8 +583,14 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
                none = neutral values; offeredRace: the server gives a player whose figure the project does not
                offer its first race),
-               NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt, around structures by a flow field of Pathing;
-               "opponents N" of a project keeps N computer players while humans are there),
+               NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt, around structures by a flow field of Pathing,
+               on a map of shapes along a way of the WalkGrid (planned anew every 0.8 s, one per tick); a character with
+               the line "bot ACTION RANGE" (CharacterStyle::botAction) fights from afar: aimNpc turns view and pitch onto
+               the chest of the target with a new small error per press, presses the action while it sees the target
+               (firstObstacleAlong) at most every 0.6 s, keeps walking its way while the target is far or on another
+               level and steps aside only where the WalkGrid has ground; the rules decide what the action does;
+               "opponents N" of a project keeps N computer players while humans are there; the debug switch F9 /
+               --stop-npcs makes them stand),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –
                driveAlongRoad follows the pieces of the roads from the one it is on (so a road that crosses itself
                stays the right pass), steers at a point ahead beside the middle by its own line (pure pursuit: the

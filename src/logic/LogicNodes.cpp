@@ -343,9 +343,10 @@ std::vector<NodeDef> buildCatalog() {
                {{"count", "Count", T::Number, 3}, {"character", "Character", T::Text}, {"strength", "Strength", T::Number, 1}}, {},
                "Makes sure this many computer players are in the match (they join or leave; 0 = none). They are players "
                "like the humans for the rules: they have values, enter volumes, pick things up and press the actions "
-               "of their character now and then. Character = the rune they play (empty = the one of the project). So "
-               "far they can drive - a vehicle follows the roads of the map; with any other character they stand. "
-               "Strength = how fast they drive (1 = nearly all their vehicle has, 0.8 = leisurely). They leave when "
+               "of their character now and then. Character = the rune they play (empty = the one of the project). A "
+               "vehicle follows the roads of the map; on foot they go for the players they may hurt (on another side) "
+               "along the ways of the map - with a blow, or with the action their character names for computer players "
+               "(a shot) - and else stand. Strength = how fast they drive (1 = nearly all their vehicle has, 0.8 = leisurely). They leave when "
                "the last human does."),
         value("match.bots", "Number of computer players", "Match", LogicFn::BotCount, {}, {{"count", "Count", T::Number}}, ""),
         action("match.log", "Into the server log", "Match", LogicFn::LogLine,

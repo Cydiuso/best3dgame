@@ -128,6 +128,13 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   enemy); the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
   the map cannot switch on and off by itself). Two waves cannot run at the same time ("Start wave" replaces the one
   running: the example spawns its runners with "Spawn enemy").
+- **Arena shooter (left from the user project "qmatch", a blockout)**: lights of a map are only torches (no colored or
+  hidden light: the red glow of its abyss is paint); a shot has no muzzle flash, no impact and no sound of its own (see
+  above); no pickups of weapons, ammunition, health or armor that come back after a time (pickups of the map are taken
+  once per match); no jump pads or teleporters as building blocks of a map (a rune can push and teleport, the map has
+  no look for them); computer players are all on one side against the first human (several of them never fight each
+  other: free for all needs a side per player); the WalkGrid of their ways leaves out live objects that move (a lift, a
+  door) and knows no jumps across gaps; they do not pick things up on purpose.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no
   "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,

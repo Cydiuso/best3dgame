@@ -106,8 +106,8 @@ $B/best3dgame_server --world /tmp/vworld --port 27999 --mode 1 &   # dedicated s
 # Chat and AI (tools/mcp): --chat TEXT sends a chat line after connecting, received ones stand as "Chat: ..." in the
 # output. Admin commands directly: printf 'B3DAI 1 state' | nc -u -w1 127.0.0.1 27999 (also spawn/killall/say ...)
 $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" --frames 900
-# NPC: only in a project that names "opponents 1" (no built-in one does); it stands still at first (debug switch, F9),
-# --run-npcs lets it walk, then it comes out of the enemy camp after ~20 s. The output at the end names its health
+# NPC: only in a project that names "opponents 1" (no built-in one does; the user project qmatch does); it goes for
+# the players at once - the debug switch F9 or --stop-npcs makes it stand, --run-npcs lets it walk again; it comes out of the enemy camp after ~20 s. The output at the end names its health
 # Test world with known positions (local only): trees fixed around the pond (table placeTestTrees in Trees.cpp),
 # pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:

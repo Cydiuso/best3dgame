@@ -271,7 +271,10 @@ void Editor::drawStyleWorkspace() {
             CharacterAction& action = c.actions[i];
             const std::string before = action.name;
             ui_->textField("", action.name, 24, x0, y, nameW, rowH, 0);
-            if (action.name != before) projectChanged();
+            if (action.name != before) {
+                if (c.botAction == before) c.botAction = action.name; // (its computer players keep using it)
+                projectChanged();
+            }
             for (int k = 0; k < kActionKeys; ++k) {
                 if (!keyButton(std::format("action {} {} {}", rune->path, i, k), action.keys[(size_t)k], k == 2,
                                x0 + nameW + keyGap + (float)k * (keyW + keyGap), y, keyW, rowH))
@@ -285,6 +288,7 @@ void Editor::drawStyleWorkspace() {
             y += rowH + 4 * S;
         }
         if (removeAction >= 0) {
+            if (c.botAction == c.actions[(size_t)removeAction].name) c.botAction.clear();
             c.actions.erase(c.actions.begin() + removeAction);
             projectChanged();
         }
@@ -299,6 +303,28 @@ void Editor::drawStyleWorkspace() {
                        "the standard keys, every player can change them in the options of the game. The graph of the "
                        "character reacts to an action at once (\"Action pressed\": a dash, a double jump), the rules of "
                        "the match hear it as \"Player triggers an action\" (heal, shoot)."));
+        // How its computer players fight: close with a blow, or from afar with one of the actions (a shot)
+        heading(x0, y, tr("Computer players"));
+        std::vector<DropItem> attacks{{.value = "", .label = tr("Close: a blow")}};
+        for (const CharacterAction& a : c.actions) attacks.push_back({.value = a.name, .label = a.name});
+        std::string attack;
+        if (dropRow("bot action", tr("Attack with"), c.botAction.empty() ? tr("Close: a blow") : c.botAction,
+                    c.botAction, std::move(attacks), x0, y, colW, rowH, attack) &&
+            attack != c.botAction) {
+            c.botAction = attack;
+            projectChanged();
+        }
+        y += rowH + rowGap;
+        if (!c.botAction.empty()) {
+            static const StyleField<CharacterStyle> kBotRange[] = {
+                {"bot_range", trKey("Range"), &CharacterStyle::botRange, 2.0f, 200.0f, "m",
+                 trKey("From this far computer players attack with the action; closer than about half of it they stop and step aside.")}};
+            fields(std::span(kBotRange), c);
+        }
+        note(x0, y, c.botAction.empty()
+                        ? tr("Computer players with this character run to the nearest player they may hurt and strike.")
+                        : tr("Computer players with this character go for the nearest player they may hurt, aim and press "
+                             "the action while they see them - what it does is up to the rules."));
         heading(x0, y, tr("Graph"));
         if (ui_->button(rune->graph.nodes.empty() ? tr("Open the graph") : trn("Open the graph ({} node)", "Open the graph ({} nodes)",
                                                                               (int)rune->graph.nodes.size()),

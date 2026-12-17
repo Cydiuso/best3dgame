@@ -82,6 +82,10 @@ private:
         Vec3        wayGoal;
         double      wayAt = -1;         // when the way was built (-1 = not yet / the structures changed)
         double      botActionAt = 0;    // bot: from then on it presses an action of its character again
+        std::vector<Vec3> walk;         // bot on foot: its way over the map (Server::walkGrid_), corner points
+        size_t      walkAt = 0;         // ... the next of them
+        Vec3        walkGoal;           // ... where it leads
+        double      walkPlannedAt = -1; // ... when it was planned (-1 = not yet)
         bool connected() const { return active && !bot; } // a human: packets go there, a save state exists
         NetAddress  address;
         NetAddress  localAddress;       // own address the client writes to (sender of the answers)
@@ -253,6 +257,7 @@ private:
     void        mergeBoxes();                       // boxes_ = structures in the grid + blocks of the map + live blocks; furniture_
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
+    WalkGrid                   walkGrid_;         // where computer players on foot walk on the map (its fixed shapes and blocks)
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
     std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
     PropPhysics                props_;              // loose objects of the map (cones, crates) with Jolt
@@ -550,7 +555,7 @@ private:
     Forest              forest_;
     bool                forestDirty_ = true;
     Random              rng_;
-    bool                npcsPaused_ = true; // debug switch: computer players on foot stand still (initially on, F9)
+    bool                npcsPaused_ = false; // debug switch: computer players on foot stand still (F9, --stop-npcs)
     WorldClock          clock_;             // time of day and moon phase (saved in sky.txt)
     std::vector<LogCollider> logs_;          // lying trunks, once per tick from forest_ (plus the rocks)
     std::vector<LogCollider> rocks_;         // rocks and ore veins (capsules), once per tick

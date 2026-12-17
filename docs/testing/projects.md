@@ -30,7 +30,8 @@ every match of the project or not), `rune-folder PATH`, `scene-rune PATH|-` (run
 (asset browser: this folder), `rune-choose PATH` (folder with '/' at the end), `rune-new folder|rune`, `rune-rename PATH
 NAME`; characters and cameras (rules/PlayStyle.h): `character-rune PATH` / `camera-rune PATH` (create if new, open its
 tab), `style PATH LINE` (a line as in the rune file: `style Lauf movement side`, `style Lauf figure sprout`, `style Lauf
-rule jump_height 4`, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
+rule jump_height 4`, `style Schütze bot "Schießen" 28` - its computer players attack from 28 m with that action, the
+editor: section "Computer players" of the character -, `style Cam view third|side|first`, `style Cam distance 6`), `project-character PATH|-`,
 `project-camera PATH|-`, `scene-character PATH|-`, `scene-camera PATH|-`; `style PATH action NAME KEY [KEY2 [PAD]]` (an action of a
 character with its standard keys: key, alternative key, gamepad button – names as in core/InputCode.cpp, e.g. `q`,
 `space`, `mouse-right`, `pad-rb`, `-` = none), `style-graph 0|1` (the tab of a character shows

@@ -25,7 +25,9 @@ PlayerState Server::startSpawn(const Client* who) {
             size_t place = 0;
             for (const Client* c = clients_.data(); c < who; ++c) place += c->active ? 1 : 0;
             const MapPlaces::Spawn& s = spawns[place % spawns.size()];
-            return spawnPlayerState(world_, s.x, s.z, s.yaw);
+            PlayerState state = spawnPlayerState(world_, s.x, s.z, s.yaw);
+            state.feet.y = std::max(state.feet.y, s.y); // (a spawn point on a floor of the map: on it, not below)
+            return state;
         }
         const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
         if (const SideRules* side = who ? sideOf(*who) : sideRules()) { // side view: there, on the block below, view right
@@ -37,7 +39,11 @@ PlayerState Server::startSpawn(const Client* who) {
         Vec3 p{s.x + std::sin(around) * away, 0, s.z + std::cos(around) * away};
         world_.resolveCollision(p, 0.5f);
         clampToArea(world_.settings(), p.x, p.z);
-        return spawnPlayerState(world_, p.x, p.z, s.yaw);
+        PlayerState state = spawnPlayerState(world_, p.x, p.z, s.yaw);
+        // A spawn point on a floor of the map (a hall above the ground, a gallery): the figure starts on it, not on the
+        // ground below - it lands on the floor from the height of the point
+        state.feet.y = std::max(state.feet.y, s.y);
+        return state;
     }
     const float angle = rng_.range(0.0f, 2.0f * kPi), radius = rng_.range(3.0f, 5.0f);
     Vec3 p{start_.x + std::sin(angle) * radius, 0, start_.z - std::cos(angle) * radius};
