@@ -214,7 +214,7 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             back_word = [r for r in spec["rows"] if r[0] == "button"][-1][1]
             keys_page = {k: v for k, v in spec.items() if k not in ("rows", "title")}
             pages.append(dict(keys_page, number=KEYS_PAGE, title=controls[1],
-                              rows=[("setting", "mouse_horizontal"), ("setting", "mouse_vertical"), ("gap", 4),
+                              rows=[("setting", "mouse_sensitivity"), ("setting", "mouse_vertical"), ("gap", 4),
                                     ("keys",), ("gap", 8), ("button", back_word, page(number))]))
             break
     starts = [(look, y)]

@@ -933,9 +933,14 @@ private:
     CombatEffects       combatFx_;               // blood and damage numbers
     float               shake_ = 0;              // shake 0..1, decays
     bool                screenShake_ = true;     // setting (some people cannot stand it)
-    // Settings: how fast the mouse turns the view, horizontally and vertically (percent of the standard speed)
-    int                 mouseSpeedX_ = 100, mouseSpeedY_ = 100;
-    static constexpr int kMinMouseSpeed = 10, kMaxMouseSpeed = 400, kMouseSpeedStep = 5;
+    // Settings: how fast the mouse turns the view - a sensitivity as in shooters (1 = the standard speed, the same on
+    // both axes) and a factor on it for the vertical axis; the input fields of the options type them exactly
+    float               mouseSensitivity_ = 1.0f, mouseVertical_ = 1.0f;
+    std::string         mouseSensitivityInput_, mouseVerticalInput_;
+    static constexpr float kMinMouseSensitivity = 0.1f, kMaxMouseSensitivity = 10.0f;
+    static constexpr float kMinMouseVertical = 0.5f, kMaxMouseVertical = 2.0f, kMouseStep = 0.05f; // (arrows, sliders)
+    // A number as typed ("1.25", also "1,25"); nullopt if it is none
+    static std::optional<float> parseMouseValue(std::string_view text);
     bool                minimapTurns_ = false;   // setting: the minimap rotates along (otherwise north up)
     bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
     int                 volume_ = 70;            // master volume in percent

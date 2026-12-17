@@ -2487,7 +2487,7 @@ void Game::updatePlaying(float dt, double now) {
     }
 
     // Keep simulating while paused too (without input): online the world keeps running after all
-    player_.setMouseSpeed((float)mouseSpeedX_ / 100.0f, (float)mouseSpeedY_ / 100.0f); // (the options may change them)
+    player_.setMouseSpeed(mouseSensitivity_, mouseSensitivity_ * mouseVertical_); // (the options may change them)
     int steps = player_.update(input, bindings_, *world_, dt);
     // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
     if (mode_ == Mode::Online && steps > 0)
@@ -3494,8 +3494,10 @@ void Game::loadSettings() {
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
-        else if (line.starts_with("mousex=")) mouseSpeedX_ = std::clamp(atoi(line.c_str() + 7), kMinMouseSpeed, kMaxMouseSpeed);
-        else if (line.starts_with("mousey=")) mouseSpeedY_ = std::clamp(atoi(line.c_str() + 7), kMinMouseSpeed, kMaxMouseSpeed);
+        else if (line.starts_with("mousesens="))
+            mouseSensitivity_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseSensitivity, kMaxMouseSensitivity);
+        else if (line.starts_with("mousevert="))
+            mouseVertical_ = std::clamp(parseMouseValue(line.substr(10)).value_or(1.0f), kMinMouseVertical, kMaxMouseVertical);
         else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
         else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
@@ -3531,7 +3533,8 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
-        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousex=" << mouseSpeedX_ << "\nmousey=" << mouseSpeedY_
+        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
+        << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
@@ -3592,6 +3595,16 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::Volume: return {volume_ / 10, 11};
     }
     return {};
+}
+
+std::optional<float> Game::parseMouseValue(std::string_view text) {
+    std::string clean;
+    for (const char c : text)
+        if (c != ' ') clean += c == ',' ? '.' : c; // (a German decimal comma too)
+    float value = 0;
+    const auto [end, error] = std::from_chars(clean.data(), clean.data() + clean.size(), value);
+    if (error != std::errc{} || end != clean.data() + clean.size() || clean.empty() || !std::isfinite(value)) return std::nullopt;
+    return value;
 }
 
 void Game::toggleScreenShake() {

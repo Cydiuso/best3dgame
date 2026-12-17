@@ -328,7 +328,7 @@ value 54 "size" 2.2
 value 54 "color" "#F2EBDD"
 flow 53 "out" 54
 node 55 screen.setting 1390 2120
-value 55 "setting" "mouse_horizontal"
+value 55 "setting" "mouse_sensitivity"
 value 55 "x" 0
 value 55 "y" -185
 value 55 "width" 420

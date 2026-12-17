@@ -632,20 +632,30 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     float rh = 28 * s; // height of a row of keys
     Overlay& o = overlay_;
     bindShown_ = true;
-    // How fast the mouse turns the view: horizontally and vertically, side by side (sliders in steps of 5 %)
+    // How fast the mouse turns the view: the sensitivity and the factor of the vertical axis, side by side - each a
+    // slider and a field to type the number exactly (a value taken over from another game)
     {
-        const float half = (w - gap * 2) * 0.5f, sh = 38 * s;
-        auto speed = [&](std::string_view label, int& percent, float sx) {
-            float value = (float)percent;
-            if (ui_.slider(label, value, (float)kMinMouseSpeed, (float)kMaxMouseSpeed, std::format("{} %", percent), sx, cy,
-                           half, sh, (float)kMouseSpeedStep) &&
-                (int)value != percent) {
-                percent = (int)value;
+        const float half = (w - gap * 2) * 0.5f, sh = 38 * s, fieldW = std::floor(64 * s);
+        auto number = [&](std::string_view label, float& value, std::string& input, float lo, float hi, float sx) {
+            if (ui_.slider(label, value, lo, hi, "", sx, cy, half - fieldW - gap, sh, kMouseStep)) {
+                input = std::format("{:.2f}", value);
                 saveSettings();
             }
+            const std::string before = input;
+            ui_.textField("", input, 6, sx + half - fieldW, cy + (sh - bh) * 0.5f, fieldW, bh);
+            if (input != before) { // typed: a number within the range takes at once
+                if (const std::optional<float> typed = parseMouseValue(input); typed && *typed >= lo && *typed <= hi) {
+                    value = *typed;
+                    saveSettings();
+                }
+            } else if (!ui_.typing() && input != std::format("{:.2f}", value)) {
+                input = std::format("{:.2f}", value); // (not typing: the field shows what holds)
+            }
         };
-        speed(tr("Mouse horizontal"), mouseSpeedX_, x);
-        speed(tr("Mouse vertical"), mouseSpeedY_, x + half + gap * 2);
+        number(tr("Mouse sensitivity"), mouseSensitivity_, mouseSensitivityInput_, kMinMouseSensitivity,
+               kMaxMouseSensitivity, x);
+        number(tr("Vertical multiplier"), mouseVertical_, mouseVerticalInput_, kMinMouseVertical, kMaxMouseVertical,
+               x + half + gap * 2);
         cy += sh + 10 * s;
     }
     const std::span<const Bindings::Row> rows = bindings_.rows();
@@ -1333,11 +1343,15 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step)
     if (key == "volume")
         return levels(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
                       optionSteps(Option::Volume), [&](int d) { cycleVolume(d); });
-    if (key == "mouse_horizontal" || key == "mouse_vertical") { // (in steps of 10 % for the arrows of a menu row)
-        int& percent = key == "mouse_horizontal" ? mouseSpeedX_ : mouseSpeedY_;
-        return levels(key == "mouse_horizontal" ? tr("Mouse horizontal") : tr("Mouse vertical"), std::format("{} %", percent),
-                      {(percent - kMinMouseSpeed) / 10, (kMaxMouseSpeed - kMinMouseSpeed) / 10 + 1}, [&](int d) {
-                          percent = std::clamp((percent / 10 + d) * 10, kMinMouseSpeed, kMaxMouseSpeed);
+    if (key == "mouse_sensitivity" || key == "mouse_vertical") { // (the arrows of a menu row: steps of 0.05)
+        const bool vertical = key == "mouse_vertical";
+        float& value = vertical ? mouseVertical_ : mouseSensitivity_;
+        const float lo = vertical ? kMinMouseVertical : kMinMouseSensitivity;
+        const float hi = vertical ? kMaxMouseVertical : kMaxMouseSensitivity;
+        const int at = (int)std::lround((value - lo) / kMouseStep), count = (int)std::lround((hi - lo) / kMouseStep) + 1;
+        return levels(vertical ? tr("Vertical multiplier") : tr("Mouse sensitivity"), std::format("{:.2f}", value),
+                      {at, count}, [&](int d) {
+                          value = std::clamp(lo + (float)std::clamp(at + d, 0, count - 1) * kMouseStep, lo, hi);
                           saveSettings();
                       });
     }

@@ -343,7 +343,7 @@ value 54 "size" 2.2
 value 54 "color" "#F4F0E6"
 flow 53 "out" 54
 node 55 screen.setting 1390 2120
-value 55 "setting" "mouse_horizontal"
+value 55 "setting" "mouse_sensitivity"
 value 55 "x" 36
 value 55 "y" -190
 value 55 "width" 420
@@ -736,7 +736,7 @@ value 118 "size" 2.2
 value 118 "color" "#F4F0E6"
 flow 117 "out" 118
 node 119 screen.setting 1390 4690
-value 119 "setting" "mouse_horizontal"
+value 119 "setting" "mouse_sensitivity"
 value 119 "x" 36
 value 119 "y" -190
 value 119 "width" 420

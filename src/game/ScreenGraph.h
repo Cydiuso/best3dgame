@@ -44,7 +44,7 @@ public:
     // "world:NAME" for a setting of the project on its title screen
     static constexpr const char* kKeys[] = {
         "language", "display_mode", "vsync", "max_fps", "background_fps", "interface_size", "volume", "screen_shake",
-        "mouse_horizontal", "mouse_vertical",
+        "mouse_sensitivity", "mouse_vertical",
         "minimap_turns", "render_scale", "shader_detail", "antialiasing", "shadows", "water_reflection", "clouds",
         "light_shafts", "bloom", "occlusion", "color_grading", "ai_chat"};
     struct Shown {
