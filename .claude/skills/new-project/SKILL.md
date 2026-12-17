@@ -77,8 +77,9 @@ player starts with in the hand: `property "start" worn`. Gun looks: `pistol`, `r
 ```
 scene 1
 name Arena
-terrain custom 80 flat -30 hidden   # flat custom map ±80 m without heights.bin, ground at y = -30, not drawn
-                                    # ("hidden": a level hanging in the air; the ground still catches who falls)
+terrain custom 80 none       # a custom map ±80 m without any ground: the level hangs in the air, whoever falls 10 m
+                             # below its lowest part has fallen off ("Player fell off") and is defeated; heights of
+                             # objects "on the ground" count from y = 0 (with a ground: `terrain custom 80 flat H`)
 time 15
 object ID PARENT ASSET X Y Z YAW SCALE VARIANT NAME   # YAW in degrees
 floating ID                  # Y is absolute (above y = 0 / the parent), not above the ground

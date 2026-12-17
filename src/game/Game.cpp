@@ -1733,7 +1733,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     if (waterSurfaces.size() > 1) logInfo("Water: {} triangles", water.triangleCount());
     if (drawn) {
         renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
-        renderer_.showGround(!(scene_ && scene_->groundHidden));
+        renderer_.showGround(!(scene_ && scene_->noGround));
         renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
         renderer_.uploadTrees(trees);
     }
@@ -1742,7 +1742,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
-    if (worldSettings_.empty || (scene_ && scene_->groundHidden)) // (no landscape, or one not seen: bare everywhere)
+    if (worldSettings_.empty || (scene_ && scene_->noGround)) // (no landscape, or none at all: bare everywhere)
         grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
     else
         grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)

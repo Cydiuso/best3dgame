@@ -258,6 +258,10 @@ private:
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
     WalkGrid                   walkGrid_;         // where computer players on foot walk on the map (its fixed shapes and blocks)
+    // A map without a ground (Scene::noGround): whoever falls below this height (m; 10 m below the lowest thing of the
+    // map) has fallen off - the event "Player fell off", and defeated (updateFalls). -1e9: a map with a ground
+    float                      fallDepth_ = -1e9f;
+    void                       updateFalls(double now);
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
     std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
     PropPhysics                props_;              // loose objects of the map (cones, crates) with Jolt

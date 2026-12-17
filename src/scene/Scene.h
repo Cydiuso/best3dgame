@@ -264,11 +264,17 @@ public:
     uint32_t      seed = 1337;          // seed mode: the valley; custom map: tree models and grass
     WorldSettings settings;             // seed mode
     std::shared_ptr<HeightGrid> grid;   // custom map
-    // A custom map without a visible ground (file: "hidden" at the end of the terrain line): a level only of what is
-    // placed, hanging in the air - no ground, grass or water is drawn. The ground is still there, unseen, as the
-    // bottom of the abyss (figures stand on it, heights count from it), as under a map in 2D: whoever falls is caught
-    // by a volume of the logic above it, or stands down there
-    bool          groundHidden = false;
+    // A custom map without a ground (file: "terrain custom EDGE none"): a level only of what is placed, hanging in the
+    // air. Nothing is drawn below it and nothing catches a fall - whoever falls below the map has fallen off (event
+    // "Player fell off") and is defeated (Server::fallDepth_). Heights of objects on the "ground" count from y = 0,
+    // the editor places on that plane. The heights of the terrain stay in the scene (switched on again, it is back);
+    // the world gets none of them: its ground lies kNoGroundHeight deep, where nothing ever comes
+    bool          noGround = false;
+    static constexpr float kNoGroundHeight = -1000.0f; // m
+    // The terrain below a spot as the objects of the scene see it (0 on a map without a ground)
+    float         groundAt(const Terrain& terrain, float x, float z) const;
+    // The heights the world of this map is made of (custom map): the grid, or none on a map without a ground
+    std::shared_ptr<HeightGrid> worldGrid() const;
     float         hours = 13.0f;        // time of day the scene starts with (editor: light)
     // Rune of the scene (logic/Project.h Rune::path in the project that uses the scene as its map; empty = none): the
     // server runs it next to the game mode

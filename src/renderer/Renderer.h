@@ -174,7 +174,7 @@ public:
     // terrainShadowMesh: coarse mesh for ray tracing (hills cast shadows), drawing is done from terrain
     void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                      std::span<const WaterSurface> waterSurfaces);
-    // Whether the terrain is drawn (false: a map without a visible ground, Scene::groundHidden; every uploadWorld
+    // Whether the terrain is drawn (false: a map without a ground, Scene::noGround; every uploadWorld
     // shows it again)
     void showGround(bool shown) { groundVisible_ = shown; }
     // Heights of a part have changed (editor: the brush; World::updateTerrainData): load only its rows anew. The mesh

@@ -69,6 +69,18 @@ void Server::loadObjects() {
                   walkGrid_.placeCount(),
                   std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
     }
+    // A map without a ground: falling below it ends at 10 m under its lowest shape, block, volume or spawn point
+    fallDepth_ = -1e9f;
+    if (scene_ && scene_->noGround) {
+        constexpr float kBelowTheMap = 10.0f; // m
+        float lowest = 0;
+        for (const ShapeCollider& s : fixedShapes_) lowest = std::min(lowest, s.bottom);
+        for (const BoxCollider& b : blockBoxes_) lowest = std::min(lowest, b.bottom);
+        for (const SceneVolume& v : volumes_) lowest = std::min(lowest, v.center.y - v.half.y);
+        for (const Vec3& spawn : scene_->spawns(world_.terrain())) lowest = std::min(lowest, spawn.y);
+        fallDepth_ = lowest - kBelowTheMap;
+        serverLog("Map: no ground - whoever falls below {:.1f} m has fallen off", fallDepth_);
+    }
     motions_.assign(live_.objects().size(), ObjectMotion());
     shapes_ = fixedShapes_;
     shapes_.insert(shapes_.end(), live_.shapes.begin(), live_.shapes.end());

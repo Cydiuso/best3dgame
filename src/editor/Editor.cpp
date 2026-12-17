@@ -298,7 +298,7 @@ void Editor::loadSceneWorld(bool fresh) {
         treeSearch_.clear();
     }
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
-        world_ = std::make_unique<World>(scene_->seed, scene_->grid, std::span<const Tree>{});
+        world_ = std::make_unique<World>(scene_->seed, scene_->worldGrid(), std::span<const Tree>{});
     else
         world_ = std::make_unique<World>(scene_->seed, scene_->settings);
     wind_.reset(scene_->seed);
@@ -307,7 +307,7 @@ void Editor::loadSceneWorld(bool fresh) {
     // (a custom map keeps its terrain data: the brush then only computes the part it changed anew)
     terrainData_ = world_->buildTerrainData();
     renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
-    renderer_.showGround(!scene_->groundHidden);
+    renderer_.showGround(!scene_->noGround);
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
@@ -343,7 +343,7 @@ void Editor::uploadTerrain(bool finished) {
         const MeshData water = world_->buildWaterMesh(surfaces);
         terrainData_ = world_->buildTerrainData();
         renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
-        renderer_.showGround(!scene_->groundHidden);
+        renderer_.showGround(!scene_->noGround);
     }
     // (built as a whole and waits for the GPU: only when ray-traced shadows are on – setGfxLevel catches up otherwise)
     if (part && finished && renderer_.shadowMode() == ShadowMode::Ray)
@@ -419,7 +419,7 @@ void Editor::markChanged(bool trees) {
 }
 
 void Editor::setGrassBare() {
-    if (scene_->groundHidden) // (no ground in the picture: no grass on it either)
+    if (scene_->noGround) // (no ground: no grass either)
         grass_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
     else
         grass_.setBare(shownScene().grassBare(world_->terrain())); // no grass under roads, floors and blocks
@@ -481,7 +481,7 @@ bool Editor::groundUnderCursor(Vec3& out, Vec3* normal, bool skipSelection) cons
 // The surface straight below a point: an object of the scene or the terrain (n: its normal)
 Vec3 Editor::surfaceBelow(const Vec3& from, bool skipSelection, Vec3* n) const {
     const Terrain& terrain = world_->terrain();
-    const float ground = terrain.heightAt(from.x, from.z);
+    const float ground = scene_->groundAt(terrain, from.x, from.z); // (no ground: the plane y = 0)
     float t = 0;
     Vec3 surface;
     if (from.y > ground && sceneHit(from, {0, -1, 0}, from.y - ground, skipSelection, t, surface)) {
@@ -576,6 +576,12 @@ bool Editor::sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelecti
 bool Editor::terrainUnderCursor(Vec3& out, float& distance) const {
     Vec3 o, d;
     if (!world_ || !cursorRay(o, d)) return false;
+    if (scene_ && scene_->noGround) { // a map without a ground: things are placed on the plane y = 0
+        if (std::abs(d.y) < 1e-4f || -o.y / d.y <= 0) return false;
+        distance = -o.y / d.y;
+        out = o + d * distance;
+        return true;
+    }
     const Terrain& terrain = world_->terrain();
     // Steps along the ray until it changes the side of the ground, then halve the transition. The camera may be below
     // the ground (it has no collision): then the hit is where the ray comes out of it

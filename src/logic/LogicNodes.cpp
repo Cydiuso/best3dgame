@@ -256,7 +256,8 @@ std::vector<NodeDef> buildCatalog() {
               "A timer set with \"Start timer\" has run out."),
         event("event.player_fell", "Player fell off", LogicEvent::PlayerFell, {},
               {{"player", "Player", T::Player}},
-              "Side view: a player fell below the height \"Abyss\" of the play style."),
+              "Side view: a player fell below the height \"Abyss\" of the play style. A map without a ground: a player "
+              "fell below the map (they are defeated right after)."),
         event("event.picked_up", "Player picks something up", LogicEvent::PickedUp, {{"kind", "Kind", T::Number, -1}},
               {{"player", "Player", T::Player}, {"kind", "Kind", T::Number}},
               "A player touched a pickup of the map (kind 0 = jump spring, 1 = item box; -1 = any). It is gone for a "

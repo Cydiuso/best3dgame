@@ -629,6 +629,23 @@ bool Server::inVolume(const Client& c, const SceneVolume& v) const {
     return v.contains(c.state.feet + Vec3{0, 0.9f, 0});
 }
 
+// A map without a ground: whoever falls below it has fallen off (once per life) and is defeated - there is nothing
+// down there to stand on. What follows (back after a while, a point less) is up to the rules: "Player fell off",
+// "Player was defeated"
+void Server::updateFalls(double now) {
+    for (size_t id = 0; id < clients_.size(); ++id) {
+        Client& c = clients_[id];
+        if (!c.active || !c.life.alive() || c.state.feet.y >= fallDepth_) continue;
+        fireLogic(LogicEvent::PlayerFell, {(double)id});
+        c.life.protectedUntil = 0; // (no attack: the protection after a revival does not hold it off)
+        if (applyHit(c.life, 100000, kNoAttacker, now)) {
+            c.life.respawnAt = now + kMatchRespawnSeconds;
+            fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+            serverLog("{} has fallen off the map", c.name);
+        }
+    }
+}
+
 // Volumes of the map: reports to the logic who walked in or out since the last tick. A few box tests per player –
 // what follows from it (hurt, defeat, put back, count) is up to the graph of the project
 void Server::updateVolumes() {
@@ -1197,6 +1214,7 @@ void Server::updateMatch(double now) {
     if (!pickups_.empty()) updatePickups(now);
     if (styles_.anySide()) updateSideGame(now);
     if (!volumes_.empty()) updateVolumes();
+    if (fallDepth_ > -1e8f) updateFalls(now);
     if (waveActive_ && monstersToSpawn_ == 0 && match_.enemiesLeft == 0) {
         waveActive_ = false;
         fireLogic(LogicEvent::WaveDefeated);

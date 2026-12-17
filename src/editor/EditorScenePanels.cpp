@@ -157,7 +157,7 @@ void Editor::drawViewBar() {
     for (const ToolButton& b : kTools) fullW += width(tr(b.full)) + 3 * S;
     const bool brief = x + fullW > limit;
     for (const ToolButton& b : kTools) {
-        if (b.sculpt && !scene_->grid) continue; // the valley from the seed cannot be shaped
+        if (b.sculpt && (!scene_->grid || scene_->noGround)) continue; // the valley from the seed (and no ground) cannot be shaped
         const std::string& label = tr(brief ? b.brief : b.full);
         const float bw = width(label);
         if (x + bw > limit) break;
@@ -442,18 +442,19 @@ void Editor::drawInspector() {
             changed_ = true;
         }
         y += 40 * S + gap;
-        // A custom map in 3D may hide its ground: a level only of what is placed (Scene::groundHidden)
+        // A custom map in 3D may do without a ground: a level only of what is placed (Scene::noGround)
         if (scene_->terrainMode == Scene::TerrainMode::Custom && !flatScene()) {
-            if (ui_->checkbox(tr("Show the ground"), !scene_->groundHidden, x, y, w, rowH)) {
-                scene_->groundHidden = !scene_->groundHidden;
-                renderer_.showGround(!scene_->groundHidden);
-                setGrassBare();
+            if (ui_->checkbox(tr("Ground##map"), !scene_->noGround, x, y, w, rowH)) {
+                scene_->noGround = !scene_->noGround;
+                if (tool_ == Tool::Sculpt) tool_ = Tool::Select; // (nothing to shape without a ground)
+                loadSceneWorld(false); // (the world gets the heights or none)
                 changed_ = true;
             }
             y += rowH + gap;
-            if (scene_->groundHidden)
-                y += wrappedText(*overlay_, x, y, w, tr("Unseen, it still catches whoever falls: a volume above it can "
-                                                        "defeat them."), th().textDim, S * 0.9f) + gap;
+            if (scene_->noGround)
+                y += wrappedText(*overlay_, x, y, w, tr("No ground: whoever falls below the map has fallen off and is "
+                                                        "defeated. Things are placed on the plane at height 0."),
+                                 th().textDim, S * 0.9f) + gap;
         }
         // A map in 2D: images of the project behind the level instead of the hills, far to near - the rows there are and
         // one empty to add another (choosing nothing removes a row)

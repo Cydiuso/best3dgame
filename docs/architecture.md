@@ -933,8 +933,9 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                kStepUp and gentle slopes are walked onto, you stand on top; Scene::shapes on server (Server::shapes_,
                log "N shape parts with collision", server API `shapes`) and client (Game::sceneShapes_)). Built-in example scene "Sprunglauf"
                (assets/scenes, embedded; loadSceneNamed/listScenes know it as long as none of the same name lies in
-               the folder); "terrain custom EDGE flat H" = flat map without heights.bin, "... hidden" = its ground is not
-               drawn (Scene::groundHidden, Renderer::showGround; still solid: the bottom of the abyss). File:
+               the folder); "terrain custom EDGE flat H" = flat map without heights.bin, "terrain custom EDGE none" = no ground
+               at all (Scene::noGround: the world's grid lies Scene::kNoGroundHeight deep, nothing drawn, objects count
+               from y = 0; the server defeats whoever falls 10 m below the lowest part, Server::fallDepth_). File:
                userDataDir()/best3dgame/projects/PROJECT/scenes/NAME/scene.txt (+ heights.bin; sceneDirFor(name, project),
                loadSceneNamed(name, error, project): the project's own, then the older shared folder userDataDir()/scenes,
                the built-in examples, any other project). Game: best3dgame --scene NAME (locally,

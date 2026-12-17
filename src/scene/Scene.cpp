@@ -303,6 +303,17 @@ std::vector<uint32_t> Scene::treeOrder(std::vector<int>* depths) const {
     return order;
 }
 
+float Scene::groundAt(const Terrain& terrain, float x, float z) const {
+    return noGround ? 0.0f : terrain.heightAt(x, z);
+}
+
+std::shared_ptr<HeightGrid> Scene::worldGrid() const {
+    if (!noGround || !grid) return grid;
+    auto none = std::make_shared<HeightGrid>();
+    none->reset(grid->halfSize, kNoGroundHeight);
+    return none;
+}
+
 WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) const {
     WorldPlacement flat = spotOnMap(e);
     const float x = flat.position.x, z = flat.position.z;
@@ -310,7 +321,7 @@ WorldPlacement Scene::placement(const SceneEntity& e, const Terrain& terrain) co
     if (e.grounded) {
         // On the ground at its own spot – plus the heights of the parents above it that stick to the ground themselves:
         // lifting a group lifts everything in it, and every object still follows the terrain below it
-        y += terrain.heightAt(x, z);
+        y += groundAt(terrain, x, z);
         const SceneEntity* above = e.parent ? find(e.parent) : nullptr;
         for (int guard = 0; above && above->grounded && guard < 64; ++guard) {
             y += above->position.y;
@@ -450,7 +461,7 @@ WorldSettings Scene::worldSettings(const WorldSettings& match) const {
 std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match) const {
     const WorldSettings w = worldSettings(match);
     std::unique_ptr<World> world = terrainMode == TerrainMode::Custom && grid
-                                       ? std::make_unique<World>(seed, grid, std::span<const Tree>{}, w)
+                                       ? std::make_unique<World>(seed, worldGrid(), std::span<const Tree>{}, w)
                                        : std::make_unique<World>(seed, w);
     if (terrainMode == TerrainMode::Seed) world->clearTrees(treeClearings(world->terrain())); // room for the map's things
     world->addTrees(trees(world->terrain())); // the hand-placed ones (seed mode: in addition to the forest)
@@ -466,7 +477,7 @@ MapPlaces Scene::places(const Terrain& terrain) const {
         const WorldPlacement p = placement(e, terrain);
         if (def->kind == AssetKind::Spawn) out.spawns.push_back({p.position.x, p.position.z, p.yaw, p.position.y});
         else if (def->kind == AssetKind::Village)
-            out.villages.push_back({p.position.x, terrain.heightAt(p.position.x, p.position.z), p.position.z});
+            out.villages.push_back({p.position.x, groundAt(terrain, p.position.x, p.position.z), p.position.z});
     }
     return out;
 }
@@ -606,7 +617,7 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
         for (const SceneEntity& e : entities)
             if (e.parent == road.id && findAsset(e.asset) && findAsset(e.asset)->kind == AssetKind::RoadPoint) {
                 Vec3 p = placement(e, terrain).position;
-                p.y = std::max(0.0f, p.y - terrain.heightAt(p.x, p.z));
+                p.y = std::max(0.0f, p.y - groundAt(terrain, p.x, p.z));
                 points.push_back(p);
             }
         if (points.size() < 2) {
@@ -652,7 +663,7 @@ std::vector<SceneRoad> Scene::roads(const Terrain& terrain) const {
                 } else {
                     r.distance.push_back(0);
                 }
-                r.center.push_back({c.x, terrain.heightAt(c.x, c.z), c.z});
+                r.center.push_back({c.x, groundAt(terrain, c.x, c.z), c.z});
             }
         }
         const size_t count = r.center.size();
@@ -749,7 +760,7 @@ std::vector<GrassBare> Scene::grassBare(const Terrain& terrain) const {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.moves || (def->kind != AssetKind::Shape && !e.gridModel() && def->kind != AssetKind::Block)) continue;
         const WorldPlacement p = placement(e, terrain);
-        if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
+        if (p.position.y - groundAt(terrain, p.position.x, p.position.z) > kOnGround) continue;
         const float half = def->kind == AssetKind::Block ? 1.0f : 0.0f; // a block: 2 m in the grid
         out.push_back({p.position.x, p.position.z, (half > 0 ? half : e.bodySize().x * 0.5f) * p.scale,
                        (half > 0 ? half : e.bodySize().z * 0.5f) * p.scale, p.yaw});
@@ -771,7 +782,7 @@ std::vector<GrassBare> Scene::treeClearings(const Terrain& terrain) const {
         const AssetDef* def = findAsset(e.asset);
         if (!def) continue;
         const WorldPlacement p = placement(e, terrain);
-        if (p.position.y - terrain.heightAt(p.position.x, p.position.z) > kOnGround) continue;
+        if (p.position.y - groundAt(terrain, p.position.x, p.position.z) > kOnGround) continue;
         switch (def->kind) {
         case AssetKind::ModelFile:
             if (!e.gridModel()) {
@@ -890,7 +901,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   terrain custom HALF_EDGE          (heights in heights.bin)   or   terrain seed SEED B T S F W W
 //   terrain custom HALF_EDGE flat H   (without heights.bin: height H everywhere – for hand-written or generated
 //                                     scenes)
-//   ... hidden                        (at the end of a custom terrain line: its ground is not drawn, Scene::groundHidden)
+//   terrain custom HALF_EDGE ... none (at the end of a custom terrain line: no ground at all, Scene::noGround)
 //   seed SEED                         (custom map: tree models, grass)
 //   time HOURS
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
@@ -920,7 +931,7 @@ std::string Scene::text() const {
     out << "scene 1\n";
     out << "name " << name << "\n";
     if (terrainMode == TerrainMode::Custom && grid) {
-        out << std::format("terrain custom {}{}\n", grid->halfSize, groundHidden ? " hidden" : "");
+        out << std::format("terrain custom {}{}\n", grid->halfSize, noGround ? " none" : "");
         out << std::format("seed {}\n", seed);
     } else {
         const WorldSettings& w = settings;
@@ -1061,8 +1072,8 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                     if (word == "flat") {
                         flat = true;
                         ls >> flatHeight;
-                    } else if (word == "hidden") {
-                        s.groundHidden = true;
+                    } else if (word == "none" || word == "hidden") { // ("hidden": its first name, a few hours old)
+                        s.noGround = true;
                     }
                 }
             } else {
@@ -1230,7 +1241,7 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
         s.grid = std::make_shared<HeightGrid>();
         s.grid->reset(halfSize > 0 ? halfSize : 256.0f, flat && std::isfinite(flatHeight) ? flatHeight : 0.0f);
         const size_t bytes = s.grid->heights.size() * sizeof(float);
-        if (heights.size() < bytes && !flat) {
+        if (heights.size() < bytes && !flat && !s.noGround) { // (without a ground no heights are needed)
             error = "heights.bin is missing or too short (does not fit the map size)";
             return std::nullopt;
         }

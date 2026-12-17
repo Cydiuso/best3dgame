@@ -142,7 +142,7 @@ enum class LogicEvent : uint8_t {
     StructureBuilt,     // player, template, place: a player placed a structure (build mode, "Let the player place ...")
     StructureTornDown,  // player, template, place: a player tore one down
     Timer,          // name
-    PlayerFell,     // player (side view: fell below the abyss)
+    PlayerFell,     // player (side view: fell below the abyss; a map without a ground: below the map)
     PickedUp,       // player, type (touched a pickup of the map)
     VolumeEntered,  // player, volume (name of a volume of the map, scene/Scene.h SceneVolume)
     VolumeLeft,     // player, volume
