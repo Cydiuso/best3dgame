@@ -202,7 +202,11 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     loadSceneWorld();
     const float h = world_->terrain().heightAt(0, 30);
     camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
-    if (scene_->flat) { // a map in 2D: the view at its start
+    if (const std::optional<Scene::EditorView>& v = scene_->editorView; v && !scene_->flat) // where it was saved
+        camera_ = {.position = {v->x, v->y, v->z}, .yaw = v->yaw, .pitch = v->pitch};
+    if (const std::optional<Scene::EditorView>& v = scene_->editorFlatView; v && scene_->flat)
+        flatCamera_ = {.x = v->x, .y = v->y, .pixels = v->z};
+    else if (scene_->flat) { // a map in 2D: the view at its start
         flatCamera_ = {.x = 0, .y = 6, .pixels = 4};
         for (const SceneEntity& e : scene_->entities)
             if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn) {
@@ -224,8 +228,30 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     return true;
 }
 
+// Where the editor looks now, kept in the scene: it opens there again
+void Editor::keepView() {
+    if (!scene_) return;
+    if (scene_->flat) scene_->editorFlatView = Scene::EditorView{.x = flatCamera_.x, .y = flatCamera_.y, .z = flatCamera_.pixels};
+    else
+        scene_->editorView = Scene::EditorView{.x = camera_.position.x, .y = camera_.position.y, .z = camera_.position.z,
+                                               .yaw = camera_.yaw, .pitch = camera_.pitch};
+}
+
+// Whether the view moved since the scene was saved (saving then keeps it, even with nothing else changed)
+bool Editor::viewMoved() const {
+    if (!scene_) return false;
+    auto differs = [](const std::optional<Scene::EditorView>& kept, Scene::EditorView now) {
+        return !kept || std::abs(kept->x - now.x) + std::abs(kept->y - now.y) + std::abs(kept->z - now.z) > 0.05f ||
+               std::abs(kept->yaw - now.yaw) + std::abs(kept->pitch - now.pitch) > 0.01f;
+    };
+    if (scene_->flat) return differs(scene_->editorFlatView, {.x = flatCamera_.x, .y = flatCamera_.y, .z = flatCamera_.pixels});
+    return differs(scene_->editorView, {.x = camera_.position.x, .y = camera_.position.y, .z = camera_.position.z,
+                                        .yaw = camera_.yaw, .pitch = camera_.pitch});
+}
+
 void Editor::saveScene() {
     if (!scene_) return;
+    keepView();
     std::string error;
     // (into the project: its scenes belong to it – one opened from the shared folder becomes its own copy)
     if (scene_->save(sceneDirFor(scene_->name, project_.name), error)) {

@@ -907,6 +907,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
 //   character PATH, camera PATH       (character and camera of a match on this map: runes of these kinds)
 //   view 2d                           (a map in 2D, Scene::flat)
+//   editor-view X Y Z YAW PITCH       (where the editor looked when it saved; yaw and pitch in degrees)
+//   editor-view-2d X Y PIXELS         (the same on a map in 2D: middle of the view, zoom)
 //   backdrop FILE                     (a map in 2D: an image behind the level, up to three lines far to near,
 //                                      Scene::backdrops)
 //   ground, material, materialtop, groundrow (a map in 2D: its ground of pixels, Scene::ground - world/PixelGround.cpp)
@@ -943,6 +945,11 @@ std::string Scene::text() const {
     if (!character.empty()) out << "character " << character << "\n";
     if (!camera.empty()) out << "camera " << camera << "\n";
     if (flat) out << "view 2d\n";
+    if (editorView)
+        out << std::format("editor-view {:.2f} {:.2f} {:.2f} {:.1f} {:.1f}\n", editorView->x, editorView->y, editorView->z,
+                           editorView->yaw * 180.0f / kPi, editorView->pitch * 180.0f / kPi);
+    if (editorFlatView)
+        out << std::format("editor-view-2d {:.2f} {:.2f} {:.2f}\n", editorFlatView->x, editorFlatView->y, editorFlatView->z);
     for (const std::string& backdrop : backdrops)
         if (!backdrop.empty()) out << "backdrop " << backdrop << "\n";
     if (!air.isDefault())
@@ -1098,6 +1105,16 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             std::getline(ls >> std::ws, s.character);
         } else if (key == "camera") {
             std::getline(ls >> std::ws, s.camera);
+        } else if (key == "editor-view") {
+            EditorView v;
+            if (ls >> v.x >> v.y >> v.z >> v.yaw >> v.pitch && std::isfinite(v.x + v.y + v.z + v.yaw + v.pitch)) {
+                v.yaw *= kPi / 180.0f;
+                v.pitch = std::clamp(v.pitch * kPi / 180.0f, -1.55f, 1.55f);
+                s.editorView = v;
+            }
+        } else if (key == "editor-view-2d") {
+            EditorView v;
+            if (ls >> v.x >> v.y >> v.z && std::isfinite(v.x + v.y + v.z) && v.z > 0) s.editorFlatView = v;
         } else if (key == "view") {
             std::string view;
             ls >> view;

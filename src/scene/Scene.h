@@ -281,6 +281,13 @@ public:
     std::string   rune;
     // Character and camera of a match on this map (runes of these kinds, rules/PlayStyle.h); empty = the project's
     std::string   character, camera;
+    // Where the editor looked when the scene was saved (it opens there again; the game does not read it): in 3D the
+    // camera at x, y, z (m) with yaw and pitch (radians), on a map in 2D its middle x, y and in z its zoom
+    // (FlatCamera::pixels)
+    struct EditorView {
+        float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
+    };
+    std::optional<EditorView> editorView, editorFlatView;
     // A map in 2D (file line "view 2d"): a level seen flat from the side, drawn of pixel pictures instead of a world in
     // 3D (game/FlatView.h). The play plane is x (right) and y (up) at z = 0; blocks are its tiles (2 m), the height of
     // an object is its height above y = 0. Its world has no landscape (WorldSettings::empty: nothing is generated or

@@ -417,7 +417,7 @@ void Editor::drawStatusBar() {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::saveAll() {
     wishPicture(PictureWish::Auto); // the view of the scene as the picture of the project (if it is shown)
-    const bool scene = scene_ && changed_, project = projectDirty_;
+    const bool scene = scene_ && (changed_ || viewMoved()), project = projectDirty_;
     if (!scene && !project) {
         say(tr("Nothing to save - everything is saved"), 3);
         return;

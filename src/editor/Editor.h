@@ -165,6 +165,8 @@ private:
 
     // --- Frame ---
     void updateCamera(float dt);
+    void keepView();       // the view into the scene, saved with it (Scene::editorView)
+    bool viewMoved() const;
     void updateViewport(float dt);
     void sculpt(const Vec3& at, float dt);
     void buildSceneMeshes();        // objects without a dedicated renderer, markers, torches

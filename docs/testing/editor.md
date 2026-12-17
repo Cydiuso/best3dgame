@@ -10,6 +10,8 @@ B=build/linux-Release
 Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
 (`--frames 30 --screenshot F` shows it); --new custom|seed|flat creates a scene (flat: a map in 2D, EditorFlat.cpp), --scene NAME opens one, --project NAME /
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
+Saving a scene keeps the view of the editor in it (`editor-view X Y Z YAW PITCH`, on a map in 2D `editor-view-2d`): it
+opens there again unless `--cam` says otherwise (test: `--cam ... --script "save"`, then open it without `--cam`).
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
 color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
