@@ -108,3 +108,12 @@ follows the camera without parallax, casts no shadows, and replaces the weather 
 Check that a second ordinary instance of the same file stays in place. Add a **Point light** near an
 ordinary surface, change its reach and color and save. On reload, check the `glow ID REACH RRGGBB`
 line and confirm that the surface is lit without a torch mesh or flame.
+
+## Volumetric sky
+
+Add `atmosphere 0.695 22 8 1.65 0.176 0.025 0.019 0.048 0.105 2.45 0.44 0.075` after
+`time` in a 3D scene without a sky model. The fields are cover (0–1), X/Z velocity in m/s
+(−200 to 200), then horizon, zenith and cloud scattering colors in linear RGB (0–64 per channel).
+Save in the editor, reopen and compare the line. In two runs of the game with the same camera
+pointed slightly upwards, compare screenshots at frames 30 and 330. Clouds should drift while
+the terrain stays put. Removing the line restores weather-driven cover, wind and colors.

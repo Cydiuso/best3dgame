@@ -68,6 +68,7 @@ struct Environment {
     float moonVisible = 0;
     float night = 0;         // 0..1, for stars
     // Clouds: cover 0 (clear) .. 1 (overcast) and how far the wind has already carried them (m, horizontally)
+    std::optional<Vec3> cloudScattering; // override direct cloud illumination for an authored sky
     float cloudCover = 0;
     float cloudOffsetX = 0, cloudOffsetZ = 0;
     float cirrus = 0;        // cirrus 0 (none) .. 1 (many)

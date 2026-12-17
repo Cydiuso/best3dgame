@@ -31,6 +31,7 @@ layout(set = 0, binding = 0) uniform FrameLight {
     vec4 sunDisc;       // xyz = direction to the sun, w = visibility of the disc
     vec4 moon;          // xyz = direction to the moon, w = phase (0 new moon, 0.5 full moon)
     vec4 moonVisible;   // x = visibility of the moon disc
+    vec4 cloudScattering; // rgb direct light on clouds, w = authored atmosphere
     vec4 clouds;        // x = cover 0..1, yz = offset by the wind (m), w = cirrus 0..1
     mat4 cloudPrevViewProj; // camera of the last frame (clouds.frag: temporal smoothing)
     vec4 cloudHistory;  // x = frame counter 0..63, y = 1: cloud image of the last frame valid, zw = wind since then (m)
@@ -222,6 +223,8 @@ vec3 gradePremultiplied(vec3 col, float coverage) {
 vec3 skyColor(vec3 dir) {
     dir = normalize(dir);
     vec3 col = mix(scene.fogColor.rgb, scene.zenithColor.rgb, pow(clamp(dir.y, 0.0, 1.0), 0.45));
+    if (light.cloudScattering.w > 0.0)
+        col = mix(scene.fogColor.rgb, scene.zenithColor.rgb, smoothstep(0.10, 0.76, dir.y));
     // somewhat darker below the horizon (only seen beyond the terrain, there is fog there anyway)
     col = mix(col, scene.fogColor.rgb * 0.85, clamp(-dir.y * 4.0, 0.0, 1.0));
     // Halo around the sun (larger and warmer in the evening) and a small, cool one around the moon

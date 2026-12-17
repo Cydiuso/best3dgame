@@ -257,6 +257,12 @@ struct FlatAir {
     void     clamp();              // into the ranges above
 };
 
+// Optional art direction for the procedural sky. Linear HDR colors, drift in metres per second.
+struct SceneAtmosphere {
+    float cover = 0, driftX = 0, driftZ = 0;
+    Vec3 horizon, zenith, scattering;
+};
+
 class Scene {
 public:
     enum class TerrainMode : uint8_t { Custom, Seed };
@@ -277,6 +283,7 @@ public:
     float         groundAt(const Terrain& terrain, float x, float z) const;
     // The heights the world of this map is made of (custom map): the grid, or none on a map without a ground
     std::shared_ptr<HeightGrid> worldGrid() const;
+    std::optional<SceneAtmosphere> atmosphere;
     float         hours = 13.0f;        // time of day the scene starts with (editor: light)
     // Rune of the scene (logic/Project.h Rune::path in the project that uses the scene as its map; empty = none): the
     // server runs it next to the game mode

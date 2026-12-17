@@ -944,6 +944,12 @@ std::string Scene::text() const {
                            w.rivers, w.trees, w.weather);
     }
     out << std::format("time {}\n", hours);
+    if (atmosphere) {
+        const auto& a = *atmosphere;
+        out << std::format("atmosphere {} {} {} {} {} {} {} {} {} {} {} {}\n", a.cover, a.driftX, a.driftZ,
+                           a.horizon.x, a.horizon.y, a.horizon.z, a.zenith.x, a.zenith.y, a.zenith.z,
+                           a.scattering.x, a.scattering.y, a.scattering.z);
+    }
     if (!rune.empty()) out << "rune " << rune << "\n";
     if (!character.empty()) out << "character " << character << "\n";
     if (!camera.empty()) out << "camera " << camera << "\n";
@@ -1105,6 +1111,16 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             ls >> s.seed;
         } else if (key == "time") {
             ls >> s.hours;
+        } else if (key == "atmosphere") {
+            SceneAtmosphere a;
+            auto color = [&](Vec3& c) {
+                return (ls >> c.x >> c.y >> c.z) && std::isfinite(c.x + c.y + c.z) &&
+                       std::min({c.x, c.y, c.z}) >= 0 && std::max({c.x, c.y, c.z}) <= 64;
+            };
+            if ((ls >> a.cover >> a.driftX >> a.driftZ) && a.cover >= 0 && a.cover <= 1 &&
+                std::abs(a.driftX) <= 200 && std::abs(a.driftZ) <= 200 &&
+                color(a.horizon) && color(a.zenith) && color(a.scattering))
+                s.atmosphere = a;
         } else if (key == "rune") {
             std::getline(ls >> std::ws, s.rune);
         } else if (key == "character") {

@@ -18,6 +18,7 @@ struct FrameLightData {
     float sunDisc[4];       // xyz direction, w visibility
     float moon[4];          // xyz direction, w phase
     float moonVisible[4];   // x visibility
+    float cloudScattering[4]; // rgb direct light on clouds, w = authored atmosphere
     float clouds[4];        // x cover, yz offset by the wind (m), w cirrus 0..1
     Mat4  cloudPrevViewProj; // camera of the last frame (clouds: temporal smoothing)
     float cloudHistory[4];  // x frame counter 0..63, y 1 = cloud image of the last frame valid, zw wind since then (m)
@@ -139,6 +140,7 @@ void Renderer::writeLight(const FrameData& frame, const Environment& env, const 
     toArray(env.sunDisc, env.sunVisible, d.sunDisc);
     toArray(env.moonDirection, env.moonPhase, d.moon);
     d.moonVisible[0] = env.moonVisible;
+    if (env.cloudScattering) toArray(*env.cloudScattering, 1.0f, d.cloudScattering);
     d.clouds[0] = env.cloudCover;
     d.clouds[1] = env.cloudOffsetX;
     d.clouds[2] = env.cloudOffsetZ;

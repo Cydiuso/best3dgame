@@ -152,6 +152,12 @@ void main() {
         vec3 lit = sunTint * (sun * inScatter * mix(mix(0.6, 0.35, heavy), 1.0, base) * 2.4)
                  + skyLight * ambient * mix(1.35, 0.9, heavy);
 
+        if (light.cloudScattering.w > 0.0) {
+            // Light scattered from the horizon grazes the bases. Dense cores retain the zenith tint.
+            float grazing = 1.0 - smoothstep(0.0, 0.6, h);
+            vec3 direct = light.cloudScattering.rgb * sun * inScatter * (0.65 + grazing) * smoothstep(0.01, 0.18, sun);
+            lit = direct + scene.zenithColor.rgb * (0.24 + ambient * 0.9);
+        }
         float a = 1.0 - exp(-d * fine * kSigma);
         light3 += transmit * a * lit;
         transmit *= 1.0 - a;
@@ -173,6 +179,7 @@ void main() {
 
     // Aerial perspective: distant clouds blur into the haze towards the horizon color
     float haze = fogAmount(cam + dir * min(mix(t0, t1, 0.3), 30000.0));
+    if (light.cloudScattering.w > 0.0) haze *= 1.0 - smoothstep(0.045, 0.32, dir.y);
     light3 = mix(light3, fogColorToward(dir) * (1.0 - transmit), haze);
     outColor = vec4(gradePremultiplied(light3, 1.0 - transmit), transmit); // light3 is premultiplied
 }

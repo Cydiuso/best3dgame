@@ -23,3 +23,6 @@ void applyClouds(Environment& env, float cover, const Wind& wind);
 // least dense (call with the cover before applyClouds: cloudsUnderRain)
 void applyRainAndMist(Environment& env, float rain, float mist);
 inline float cloudsUnderRain(float cover, float rain) { return std::max(cover, 0.9f * std::min(rain * 4.0f, 1.0f)); }
+
+// Apply a scene's palette and synchronized cloud motion after the ordinary weather.
+void applyAtmosphere(Environment& env, const struct SceneAtmosphere& sky, double seconds);

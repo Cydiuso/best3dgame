@@ -589,9 +589,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     if (world_ && grass && grassField_.update(camera.position)) renderer_.uploadGrass(grassField_.data());
     Environment environment = environmentAt(clock_);
     const float rain = rainAmount(clock_, serverTime, worldSeed_);
-    applyClouds(environment, cloudsUnderRain(cloudCover(clock_, serverTime, worldSeed_), rain), wind);
+    const float cover = scene_ && scene_->atmosphere ? scene_->atmosphere->cover
+                                                   : cloudsUnderRain(cloudCover(clock_, serverTime, worldSeed_), rain);
+    applyClouds(environment, cover, wind);
     applyRainAndMist(environment, rain, mistAmount(clock_));
     environment.cirrus = cirrusAmount(clock_, serverTime, worldSeed_) * (1.0f - std::min(rain * 2.0f, 1.0f));
+    if (scene_ && scene_->atmosphere) applyAtmosphere(environment, *scene_->atmosphere, serverTime);
     draw = true;
     out = FrameData{
         .camera = camera,

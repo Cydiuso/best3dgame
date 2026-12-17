@@ -1913,12 +1913,13 @@ int Editor::run(const EditorOptions& options) {
                                        (int)(viewBottom() - viewTop()));
             if (!thumbnails() && grass_.update(camera_.position)) renderer_.uploadGrass(grass_.data());
             WorldClock clockState = clockAtHours(scene_->hours, 0.5f);
-            clockState.clouds = 0.25f; // calm light for building
+            clockState.clouds = scene_->atmosphere ? scene_->atmosphere->cover : 0.25f;
             clockState.wind = 0.3f;
             const Wind wind = wind_.at(clockState, time_);
             Environment env = environmentAt(clockState);
             applyClouds(env, cloudCover(clockState, time_, scene_->seed), wind);
             env.cirrus = cirrusAmount(clockState, time_, scene_->seed);
+            if (scene_->atmosphere) applyAtmosphere(env, *scene_->atmosphere, time_);
             frame.camera = camera_;
             frame.environment = env;
             frame.time = (float)time_;

@@ -1,4 +1,5 @@
 #include "game/SkyLight.h"
+#include "scene/Scene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -122,4 +123,13 @@ void applyClouds(Environment& env, float cover, const Wind& wind) {
     env.horizonColor = grey(env.horizonColor, 0.55f * overcast);
     env.zenithColor = grey(env.zenithColor, 0.6f * overcast) * (1.0f - 0.2f * overcast);
     env.ambientSky = grey(env.ambientSky, 0.4f * overcast) * (1.0f + 0.15f * overcast);
+}
+
+void applyAtmosphere(Environment& env, const SceneAtmosphere& sky, double seconds) {
+    env.cloudOffsetX = (float)(-seconds * sky.driftX);
+    env.cloudOffsetZ = (float)(-seconds * sky.driftZ);
+    env.cirrus = 0;
+    env.horizonColor = sky.horizon;
+    env.zenithColor = sky.zenith;
+    env.cloudScattering = sky.scattering;
 }
