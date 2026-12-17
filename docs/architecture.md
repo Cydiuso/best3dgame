@@ -593,7 +593,12 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                the line "bot ACTION RANGE" (CharacterStyle::botAction) fights from afar: aimNpc turns view and pitch onto
                the chest of the target with a new small error per press, presses the action while it sees the target
                (firstObstacleAlong) at most every 0.6 s, keeps walking its way while the target is far or on another
-               level and steps aside only where the WalkGrid has ground; the rules decide what the action does;
+               level and steps aside only where the WalkGrid has ground; on its level it stops at a share of its range
+               (NpcBrain::keepShare, at random per life) and backs off when much closer; the rules decide what the
+               action does. It goes only for those it perceives (Server::senseAsBot, a few times per second: seen up
+               to NpcTraits::sight with nothing in the way, a shot or blow heard up to hearShot, steps up to hearSteps,
+               the one who hurt it) or remembers (their last place, for NpcTraits::memory s), else it roams from spawn
+               point to spawn point; the node "Behavior of a computer player" / API botbehavior set NpcTraits;
                "opponents N" of a project keeps N computer players while humans are there; the debug switch F9 /
                --stop-npcs makes them stand),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –

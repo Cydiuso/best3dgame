@@ -107,7 +107,10 @@ the screen on the side of the shot, and "Player was defeated" gives `by`/`by_pla
 Who fights whom is a rule, not a setting: `player.set_team` (team -1 = alone, against everyone: hang it at
 `event.player_joined` for free for all; 1, 2, ... = teams) - computer players go for those of other teams.
 Computer players in the match: `opponents N` joins N with the first human; after that the rules decide (`match.set_bots`,
-`match.bots`). qmatch lets the players change it: its screen rune draws, while the key of the list is held (Tab:
+`match.bots`). They go only for those they see or hear (else they roam the spawn points) and shoot from a share of
+their range; how far they see and hear, how long they remember, that distance and how well they aim a rule sets:
+`player.bot_behavior` at `event.player_joined` behind `player.is_bot` (qmatch: rune "Bots" with these numbers as
+variables - the place for a difficulty; API `botbehavior ID [SIGHT HEARING MEMORY FROM TO SPREAD]`). qmatch lets the players change it: its screen rune draws, while the key of the list is held (Tab:
 `screen.lines` output `list`), `screen.pointer` (the mouse is a pointer for this picture) and two `screen.button`s
 named "Bots" with numbers -1/+1; GameMode answers `event.button_pressed` "Bots" with `match.set_bots` and keeps the
 count in a variable `show=screen` for the screen. Test it with the API: `button 0 Bots 1`.

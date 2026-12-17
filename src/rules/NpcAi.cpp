@@ -18,9 +18,9 @@ constexpr float kLevelWeight = 3.0f;     // so many m of the way count per m of 
 constexpr float kTooClose = 1.1f;        // m: even closer -> back off a bit
 constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts for when stopping (braking distance)
 constexpr float kAimSpeed = 9.0f;        // radians/s: how fast it turns its aim onto a target in sight
-constexpr float kAimSpread = 0.035f;     // radians: its aim is off by up to this much (about 0.7 m at 20 m)
 constexpr float kAimReady = 0.05f;       // radians: this close to its aim it presses
 constexpr float kStrafeSeconds = 1.2f;   // s: so long it steps to one side (a little more or less each time)
+constexpr float kBackOffShare = 0.45f;   // closer than this share of its distance: it steps back while it shoots
 // How far away a goal is for the decisions (m): across the ground - and one on another level (a gallery above, the
 // hall below: more than kOtherLevel higher or lower) counts as much farther, the way there leads over stairs
 float npcDistance(const Vec3& from, const Vec3& to) {
@@ -159,7 +159,8 @@ NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target,
 }
 
 bool aimNpc(NpcBrain& brain, const PlayerState& self, const Vec3& eyes, const Vec3& target, bool sees, float range,
-            float pressSeconds, float randomA, float randomB, bool leftFree, bool rightFree, NpcAction& action) {
+            float pressSeconds, float randomA, float randomB, bool leftFree, bool rightFree, bool backFree,
+            NpcAction& action) {
     brain.shotCooldown = std::max(0.0f, brain.shotCooldown - kTickDt);
     action.attackTarget = -1; // (no blows: it fights with the action)
     const Vec3 to = target - eyes;
@@ -174,12 +175,15 @@ bool aimNpc(NpcBrain& brain, const PlayerState& self, const Vec3& eyes, const Ve
     const float turn = std::remainder(wantYaw - self.yaw, 2.0f * kPi);
     action.command.yaw = std::remainder(self.yaw + std::clamp(turn, -step, step), 2.0f * kPi);
     action.command.pitch = self.pitch + std::clamp(wantPitch - self.pitch, -step, step);
-    // Close enough on its level: it stops and steps to one side now and then (to the other one at an edge or a wall).
-    // Farther, or the target above or below it (a gallery, stairs): it keeps walking its way while it looks at the
-    // target - the keys that move it along walkYaw seen from its view (forward, back and the sides)
+    // Close enough on its level (its distance: a share of the range of its own): it stops and steps to one side now
+    // and then (to the other one at an edge or a wall), much closer it backs off. Farther, or the target above or
+    // below it (a gallery, stairs): it keeps walking its way while it looks at the target - the keys that move it
+    // along walkYaw seen from its view (forward, back and the sides)
     const bool level = std::abs(to.y) < 2.0f;
-    if (level && flat < range * 0.6f) {
+    const float keep = range * std::clamp(brain.keepShare, 0.1f, 0.95f);
+    if (level && flat < keep) {
         action.command.buttons &= ~(kButtonForward | kButtonBack | kButtonSprint | kButtonJump);
+        if (flat < keep * kBackOffShare && backFree) action.command.buttons |= kButtonBack;
         brain.strafeSeconds -= kTickDt;
         if (brain.strafeSeconds <= 0) {
             brain.strafeSide = randomA < 0.5f ? -1.0f : 1.0f;
@@ -201,7 +205,7 @@ bool aimNpc(NpcBrain& brain, const PlayerState& self, const Vec3& eyes, const Ve
     const float off = std::abs(std::remainder(wantYaw - action.command.yaw, 2.0f * kPi)) + std::abs(wantPitch - action.command.pitch);
     if (brain.shotCooldown > 0 || off > kAimReady) return false;
     brain.shotCooldown = pressSeconds;
-    brain.aimOffYaw = (randomA * 2.0f - 1.0f) * kAimSpread;
-    brain.aimOffPitch = (randomB * 2.0f - 1.0f) * kAimSpread * 0.5f;
+    brain.aimOffYaw = (randomA * 2.0f - 1.0f) * brain.aimSpread;
+    brain.aimOffPitch = (randomB * 2.0f - 1.0f) * brain.aimSpread * 0.5f;
     return true;
 }

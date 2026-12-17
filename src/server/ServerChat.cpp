@@ -862,6 +862,29 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  s.projectiles_.back().look = (ProjectileLook)std::clamp(look, 0, (int)ProjectileLook::Count - 1);
              return ok(std::format("\"projectiles\":{}", s.projectiles_.size()));
          }},
+        {"botbehavior", "PLAYER_ID [SIGHT HEARING MEMORY DISTANCE_FROM DISTANCE_TO SPREAD]",
+         "How a computer player perceives and fights (like the node \"Behavior of a computer player\": m, m, s, shares "
+         "of its range 0.1-1, degrees); without numbers: what it is",
+         [](Server& s, std::string& args, double) {
+             int player = -1;
+             Client* c = number(args, player) ? s.clientById(player) : nullptr;
+             if (!c || !c->bot) return fail("This computer player does not exist.");
+             NpcTraits& t = c->traits;
+             // Parsed into a copy: a missing number would be read as 0 into the field itself.
+             float sight = t.sight, spread = t.aimSpread * 180.0f / kPi, memory = (float)t.memory;
+             if (number(args, sight)) {
+                 number(args, t.hearShot), number(args, memory), number(args, t.keepFrom), number(args, t.keepTo),
+                     number(args, spread);
+                 t.sight = std::clamp(sight, 0.0f, 1000.0f), t.hearShot = std::clamp(t.hearShot, 0.0f, 1000.0f);
+                 t.memory = std::clamp(memory, 0.0f, 600.0f);
+                 t.keepFrom = std::clamp(t.keepFrom, 0.05f, 1.0f), t.keepTo = std::clamp(t.keepTo, 0.05f, 1.0f);
+                 t.aimSpread = std::clamp(spread, 0.0f, 45.0f) * kPi / 180.0f;
+                 s.newBotLife(*c);
+             }
+             return ok(std::format("\"sight\":{},\"hearing\":{},\"memory\":{},\"distance_from\":{},\"distance_to\":{},"
+                                   "\"spread\":{:.2f},\"distance_now\":{:.2f}", t.sight, t.hearShot, t.memory, t.keepFrom,
+                                   t.keepTo, t.aimSpread * 180.0f / kPi, c->brain.keepShare));
+         }},
         {"team", "PLAYER_ID [TEAM]",
          "The team of a player (like the node \"Set team of the player\": players of different teams fight each other; "
          "0 = its faction, -1 = a team of its own, against everyone); without a team: what it is",

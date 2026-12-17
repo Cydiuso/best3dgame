@@ -603,7 +603,8 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         }
         break;
     case LogicFn::ShootProjectile:
-        if (const Client* c = player(in[0]); c && c->life.alive()) {
+        if (Client* c = player(in[0]); c && c->life.alive()) {
+            c->lastNoiseAt = logicNow_; // (computer players near it hear the shot)
             const size_t before = projectiles_.size();
             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
             const Vec3 direction{sy * cp, sp, -cy * cp};
@@ -646,6 +647,19 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         out[1] = waiting;
         break;
     }
+    case LogicFn::BotBehavior: // player, sight, hearing, memory, distance from, to, aim spread (degrees)
+        if (Client* c = player(in[0]); c && c->bot) {
+            auto value = [&](int i, double low, double high) { return std::isfinite(in[i]) ? std::clamp(in[i], low, high) : low; };
+            NpcTraits& t = c->traits;
+            t.sight = (float)value(1, 0, 1000);
+            t.hearShot = (float)value(2, 0, 1000);
+            t.memory = value(3, 0, 600);
+            t.keepFrom = (float)value(4, 0.05, 1);
+            t.keepTo = (float)value(5, 0.05, 1);
+            t.aimSpread = (float)(value(6, 0, 45) * kPi / 180.0);
+            newBotLife(*c);
+        }
+        break;
     case LogicFn::IsBot:
         out[0] = 0;
         if (const Client* c = player(in[0])) out[0] = c->bot ? 1 : 0;

@@ -449,6 +449,17 @@ std::vector<NodeDef> buildCatalog() {
               "Whether the player has this power right now (numbers as in \"Give power\")."),
         value("player.is_bot", "Player is a computer player", "Players", LogicFn::IsBot, {{"player", "Player", T::Player}},
               {{"result", "Result", T::Bool}}, "True for the computer players of \"Set computer players\"."),
+        action("player.bot_behavior", "Behavior of a computer player", "Players", LogicFn::BotBehavior,
+               {{"player", "Player", T::Player}, {"sight", "Sight", T::Number, 90}, {"hearing", "Hearing", T::Number, 35},
+                {"memory", "Memory", T::Number, 6}, {"distance_from", "Distance from", T::Number, 0.3},
+                {"distance_to", "Distance to", T::Number, 0.85}, {"spread", "Aim spread", T::Number, 2}}, {},
+               "How a computer player perceives and fights (e.g. a difficulty, or kinds of computer players): it goes "
+               "only for opponents it sees (up to Sight m, nothing in the way) or hears (a shot or a blow up to "
+               "Hearing m, steps close by) - else to where it last noticed one for Memory s, else it roams from spawn "
+               "point to spawn point. Shooting (its character names an action for computer players), it stands and "
+               "shoots from a share of its range on, chosen at random between Distance from and to (0.1 to 1) for "
+               "each of its lives; its aim is off by up to Aim spread degrees. Nothing for a human. Hang it at "
+               "\"Player joined\" with \"Player is a computer player\"."),
         value("player.has_chosen", "Player has chosen a figure", "Players", LogicFn::HasChosen,
               {{"player", "Player", T::Player}}, {{"result", "Result", T::Bool}},
               "Whether the player confirmed the choice at the start of their character. True if the character offers "

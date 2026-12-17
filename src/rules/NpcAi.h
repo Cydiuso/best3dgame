@@ -37,7 +37,24 @@ struct NpcBrain {
     float    shotCooldown = 0;
     float    aimOffYaw = 0, aimOffPitch = 0;
     float    strafeSide = 1, strafeSeconds = 0;
+    // The share of its range from which on it stands and shoots instead of coming closer (each computer player and
+    // each of its lives its own, by chance: some keep their distance, others come close)
+    float    keepShare = 0.6f;
+    float    aimSpread = 0.035f; // radians: its aim is off by up to this much (about 0.7 m at 20 m)
     uint32_t sequence = 0;
+};
+
+// How a computer player perceives and fights (Server: node "Behavior of a computer player"; the rules may give each
+// one its own - a difficulty, kinds of computer players): how far it sees and hears, how long it remembers where
+// someone was, from which share of its range on it stands and shoots (a share at random from..to for each of its lives)
+// and how far its aim is off
+struct NpcTraits {
+    float  sight = 90.0f;     // m
+    float  hearShot = 35.0f;  // m: a shot or a blow
+    float  hearSteps = 7.0f;  // m: someone that close it hears anyway
+    double memory = 6.0;      // s
+    float  keepFrom = 0.3f, keepTo = 0.85f;
+    float  aimSpread = 0.035f; // radians
 };
 
 struct NpcAction {
@@ -64,11 +81,13 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
 
 // Fighting from afar (CharacterStyle::botAction), on top of what thinkNpc decided: with the target in sight and within
 // range it aims at it (view and pitch from the eyes to the chest, a little off - a new error for every shot, so not
-// every one hits), and says when to press the action (once per pressSeconds). Close enough and on its level it stops
-// walking and steps to the side now and then (only to a side where it can stand: left/rightFree - not over an edge);
+// every one hits), and says when to press the action (once per pressSeconds). Within its distance (range x
+// brain.keepShare) and on its level it stops walking and steps to the side now and then (only to a side where it can
+// stand: left/rightFree - not over an edge), much closer it backs off (backFree);
 // farther, or on another level (a gallery above), it keeps walking its way while it shoots. Not in sight: thinkNpc's
 // walking stays. True = press the action in this tick
 bool aimNpc(NpcBrain& brain, const PlayerState& self, const Vec3& eyes, const Vec3& target, bool sees, float range,
-            float pressSeconds, float randomA, float randomB, bool leftFree, bool rightFree, NpcAction& action);
+            float pressSeconds, float randomA, float randomB, bool leftFree, bool rightFree, bool backFree,
+            NpcAction& action);
 // The enemy thinkNpc goes for: the nearest one, measured horizontally (nullptr = none)
 const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTarget> enemies);

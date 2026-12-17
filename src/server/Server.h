@@ -78,6 +78,19 @@ private:
         bool        chosen = false; // confirmed the figure choice of the character (action ChooseFigure; a bot: always)
         DriveBrain  driver;             // bot at the wheel (rules/DriveAi.h)
         NpcBrain    brain;              // bot on foot that goes for the players it may hurt (rules/NpcAi.h)
+        // ... what it knows of the others (by player ID): when it last saw or heard each (s) and where it was then.
+        // It goes only for those it knows about, else it roams the map (roamGoal: a spawn point, until roamUntil)
+        struct Sense {
+            double at = -100;
+            Vec3   feet;
+        };
+        std::vector<Sense> senses;
+        NpcTraits   traits;             // how it perceives and fights (node "Behavior of a computer player")
+        Vec3        roamGoal;
+        double      roamUntil = -1;
+        float       roamNearest = 0;    // m: the closest it came to roamGoal so far
+        double      roamCloserAt = 0;   // when it last came closer by a bit (stuck in a corner: another goal)
+        double      lastNoiseAt = -100; // s: its last shot or blow - computer players near it hear it
         FlowField   way;                // ... its way there around the structures in the grid (Server::fightAsBot)
         Vec3        wayGoal;
         double      wayAt = -1;         // when the way was built (-1 = not yet / the structures changed)
@@ -385,7 +398,9 @@ private:
     void handleChop(Client& client, int tree, double now);
     void handleAttack(Client& attacker, int target, double now);
     void updateLife(Client& client, double now); // healing and revival
-    NpcAction fightAsBot(Client& c, double now); // what a computer player on foot does against the players
+    NpcAction fightAsBot(Client& c, const MoveObstacles& obstacles, double now); // a computer player on foot
+    void      senseAsBot(Client& c, const MoveObstacles& obstacles, double now); // whom it sees or hears
+    void      newBotLife(Client& c); // its distance and aim for this life (from its traits)
     // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
     static constexpr int kMaxBots = 12;
     bool opponentsJoined_ = false; // the computer opponents of the project joined with the first human

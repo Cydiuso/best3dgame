@@ -219,6 +219,7 @@ enum class LogicFn : uint16_t {
     PlayerValue, SetPlayerValue, ChangePlayerValue, // values of a player by name (resources, cooldowns, score)
     SetTeam, // player, team: who fights whom (0 = its faction, -1 = a team of its own)
     PlayerNumber, // player -> its number (slot on the server, the same as screen.player gives)
+    BotBehavior,  // computer player: sight, hearing, memory, distance (share of range) from/to, aim spread (degrees)
     PlayerPosition, PlayerView, TeleportPlayer, PushPlayer,
     ItemCount, TakeItem,
     ShootProjectile,  // player, name, speed, damage, range, look (ProjectileLook)

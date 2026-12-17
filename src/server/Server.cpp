@@ -37,6 +37,13 @@ constexpr float  kBotWalkReached = 0.6f; // m: this close to a corner of its way
 constexpr float  kBotAimHeight = 1.2f;   // m above the feet: where a computer player that shoots aims
 constexpr float  kBotPressSeconds = 0.6f; // s: it presses the action it fights with at most this often
 constexpr float  kBotStrafeLook = 1.2f;  // m: it steps to a side only if it can stand this far there
+// What a computer player perceives (Server::senseAsBot): how far it sees and hears, how often it looks, how long it
+// remembers where someone was; when nobody is known it roams from spawn point to spawn point
+// (how far and how long: its NpcTraits)
+constexpr int    kBotSenseTicks = 12;     // ticks between two looks (0.2 s)
+constexpr float  kBotRoamReached = 3.0f;  // m: a spawn point it roams to is reached
+constexpr double kBotRoamSeconds = 25.0;  // s: then it picks another one even if it is not there yet
+constexpr double kBotRoamStuck = 3.0;     // s: ... or when it has not come 0.5 m closer for so long (a corner, a pillar)
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
@@ -777,6 +784,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
     if (attacker.swingCredit < 1.0f) return;
     attacker.swingCredit -= 1.0f;
     ++attacker.chops; // animation for the others
+    attacker.lastNoiseAt = now; // (computer players near it hear the blow)
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
     const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
@@ -795,6 +803,7 @@ void Server::updateLife(Client& c, double now) {
     // the own structure one starts at, or the start
     c.state = project_.hasFactions() ? campSpawn(c.faction) : ownSpawn(c);
     respawn(c.life, maximum, now);
+    if (c.bot) newBotLife(c);
 }
 
 MoveObstacles Server::obstaclesFor(const Client& self) {
@@ -893,6 +902,7 @@ void Server::setBots(int count, std::string_view character, double now, float st
             c.state.figure = figureDef(c.state.figure).look;
         }
         applyStyle(c);
+        newBotLife(c);
         c.driver.line = kLines[number % (int)std::size(kLines)];
         c.driver.skill = kSkills[number % (int)std::size(kSkills)];
         c.lastHeard = c.joinedAt = now;
@@ -935,7 +945,7 @@ void Server::updateBots(double now) {
                 cmd.actions = (uint8_t)(1u << which);
                 c.botActionAt = now + rng_.range(4.0f, 8.0f);
             }
-        } else if (NpcAction fight = fightAsBot(c, now);
+        } else if (NpcAction fight = fightAsBot(c, obstacles, now);
                    fight.attackTarget >= 0 || fight.attackStructure || fight.command.buttons || fight.chasing >= 0) {
             // A character that fights from afar (its line "bot"): aim at the one it goes for and press the action
             // while it sees them - the same action a human presses, so the same rules decide what it does
@@ -949,8 +959,10 @@ void Server::updateBots(double now) {
                 const Vec3 right{std::cos(c.state.yaw) * kBotStrafeLook, 0, std::sin(c.state.yaw) * kBotStrafeLook};
                 const bool rightFree = walkGrid_.canStand(c.state.feet + right);
                 const bool leftFree = walkGrid_.canStand(c.state.feet - right);
+                const Vec3 behind{std::sin(c.state.yaw) * kBotStrafeLook, 0, -std::cos(c.state.yaw) * kBotStrafeLook};
+                const bool backFree = walkGrid_.canStand(c.state.feet - behind);
                 if (aimNpc(c.brain, c.state, eyes, chest, sees, style.botRange, kBotPressSeconds, rng_.uniform(),
-                           rng_.uniform(), leftFree, rightFree, fight))
+                           rng_.uniform(), leftFree, rightFree, backFree, fight))
                     cmd.actions = (uint8_t)(1u << shot);
             }
             cmd.buttons = fight.command.buttons;
@@ -984,15 +996,69 @@ int Server::teamOf(const Client& c) const {
 // Whether a may hurt b with a blow (and counts as b's opponent): another team
 bool Server::mayHurt(const Client& a, const Client& b) const { return &a != &b && teamOf(a) != teamOf(b); }
 
-NpcAction Server::fightAsBot(Client& c, double now) {
-    std::vector<NpcTarget> enemies;
+// What a computer player perceives, a few times per second (staggered over the computer players): the opponents it
+// sees (nothing in the way between its eyes and their chest, up to traits.sight), those it hears (a shot or a blow up
+// to traits.hearShot, steps up to traits.hearSteps) and the one who just hurt it
+void Server::senseAsBot(Client& c, const MoveObstacles& obstacles, double now) {
+    if (c.senses.size() != clients_.size()) c.senses.assign(clients_.size(), {});
+    const size_t self = (size_t)(&c - clients_.data());
+    if ((tick_ + self) % kBotSenseTicks != 0) return;
+    const Vec3 eyes = c.state.feet + Vec3{0, raceDef(c.race).eyeHeight - 0.15f, 0};
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& o = clients_[i];
-        // (anyone of another team: humans, and other computer players if the rules put them apart)
-        if (o.active && mayHurt(c, o) && o.life.vulnerable(now)) enemies.push_back({(uint8_t)i, o.state.feet});
+        if (!o.active || !mayHurt(c, o) || !o.life.alive()) continue;
+        const Vec3 chest = o.state.feet + Vec3{0, kBotAimHeight, 0};
+        const float d = length(chest - eyes);
+        const bool hurtBy = c.life.lastAttacker == i && now - c.life.lastHurtAt < 0.5;
+        const NpcTraits& t = c.traits;
+        const bool hears = d < t.hearSteps || (d < t.hearShot && now - o.lastNoiseAt < 0.5);
+        const bool sees = d < t.sight && firstObstacleAlong(obstacles, eyes, chest) >= 0.999f;
+        if (hurtBy || hears || sees) c.senses[i] = {now, o.state.feet};
     }
-    if (enemies.empty() && !project_.hasFactions()) return {};
-    const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
+}
+
+void Server::newBotLife(Client& c) {
+    const NpcTraits& t = c.traits;
+    c.brain.keepShare = std::min(t.keepFrom, t.keepTo) + rng_.uniform() * std::abs(t.keepTo - t.keepFrom);
+    c.brain.aimSpread = t.aimSpread;
+    c.senses.clear();     // (a new life: it knows nobody yet)
+    c.roamUntil = -1;
+}
+
+NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double now) {
+    // Its opponents: anyone of another team (humans, and other computer players if the rules put them apart) - but
+    // only those it perceives (where they are now) or still remembers (where it saw or heard them last)
+    senseAsBot(c, obstacles, now);
+    std::vector<NpcTarget> enemies;
+    bool anyone = false;
+    for (size_t i = 0; i < clients_.size(); ++i) {
+        const Client& o = clients_[i];
+        if (!o.active || !mayHurt(c, o) || !o.life.vulnerable(now)) continue;
+        anyone = true;
+        const double since = now - c.senses[i].at;
+        if (since < kBotSenseTicks * kTickDt + 0.05) enemies.push_back({(uint8_t)i, o.state.feet}); // (following it)
+        else if (since < c.traits.memory) enemies.push_back({(uint8_t)i, c.senses[i].feet});      // where it was
+    }
+    if (!anyone && !project_.hasFactions()) return {}; // nobody to hurt (no sides): it stands, as before
+    // Nobody known: it roams - from spawn point to spawn point of the map (its camp, without any)
+    Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
+    if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; enemies.empty() && !spawns.empty()) {
+        const float left = std::hypot(c.roamGoal.x - c.state.feet.x, c.roamGoal.z - c.state.feet.z);
+        if (left < c.roamNearest - 0.5f) c.roamNearest = left, c.roamCloserAt = now;
+        if (c.roamUntil < now || left < kBotRoamReached || now - c.roamCloserAt > kBotRoamStuck) {
+            const MapPlaces::Spawn& s = spawns[std::min((size_t)(rng_.uniform() * (float)spawns.size()), spawns.size() - 1)];
+            c.roamGoal = {s.x, s.y, s.z};
+            c.roamUntil = now + kBotRoamSeconds;
+            c.roamNearest = std::hypot(s.x - c.state.feet.x, s.z - c.state.feet.z);
+            c.roamCloserAt = now;
+        }
+        home = c.roamGoal;
+    }
+    // A remembered place reached and nobody there: forgotten
+    for (const NpcTarget& e : enemies)
+        if (Client::Sense& sense = c.senses[e.id]; now - sense.at >= kBotSenseTicks * kTickDt + 0.05 &&
+                                                   std::hypot(sense.feet.x - c.state.feet.x, sense.feet.z - c.state.feet.z) < 2.0f)
+            sense.at = -100;
     // Near structures (walls, buildings) the way around them: a flow field to its goal (one Dijkstra over the grid
     // around them, about 0.5 ms), built anew when the goal has moved a few meters or a second has passed - for one
     // computer player per tick at most, and only while structures and the goal are near (farther: straight on)
