@@ -170,6 +170,7 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
 // Scene
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::newCustomScene(const std::string& name, float halfSize) {
+    rememberSceneView();
     scene_ = Scene::customMap(name, halfSize, 0.0f);
     select(0);
     loadSceneWorld();
@@ -178,6 +179,7 @@ void Editor::newCustomScene(const std::string& name, float halfSize) {
 }
 
 void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings) {
+    rememberSceneView();
     scene_ = Scene::seedMap(name, seed, settings);
     select(0);
     loadSceneWorld();
@@ -186,6 +188,7 @@ void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSet
 }
 
 void Editor::newFlatScene(const std::string& name) {
+    rememberSceneView();
     scene_ = Scene::flatMap(name);
     select(0);
     loadSceneWorld();
@@ -202,16 +205,48 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
         logInfo("Editor: {}", status_);
         return false;
     }
+    rememberSceneView();
     scene_ = std::move(*loaded);
     select(0);
     loadSceneWorld();
-    const float h = world_->terrain().heightAt(0, 30);
-    camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
-    if (const std::optional<Scene::EditorView>& v = scene_->editorView; v && !scene_->flat) // where it was saved
-        camera_ = {.position = {v->x, v->y, v->z}, .yaw = v->yaw, .pitch = v->pitch};
-    if (const std::optional<Scene::EditorView>& v = scene_->editorFlatView; v && scene_->flat)
-        flatCamera_ = {.x = v->x, .y = v->y, .pixels = v->z};
-    else if (scene_->flat) { // a map in 2D: the view at its start
+    changed_ = false;
+    logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
+            scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
+    if (adoptProject) adoptProjectFor(scene_->name);
+    restoreSceneView();
+    // Instances of prefabs that changed since the scene was saved follow them now (scene/Prefabs.h)
+    if (const int filled = syncScenePrefabs(false); filled > 0)
+        say(trn("{} prefab instance follows its changed prefab - save the scene to keep it",
+                "{} prefab instances follow their changed prefab - save the scene to keep it", filled),
+            6);
+    return true;
+}
+
+std::string Editor::sceneViewKey(const std::string& name, bool flat) const {
+    return project_.name + (flat ? "\t2d\t" : "\t3d\t") + name;
+}
+
+Scene::EditorView Editor::currentView() const {
+    if (scene_->flat) return {flatCamera_.x, flatCamera_.y, flatCamera_.pixels};
+    return {camera_.position.x, camera_.position.y, camera_.position.z, camera_.yaw, camera_.pitch};
+}
+
+void Editor::rememberSceneView() {
+    if (scene_ && !thumbnails() && !project_.name.empty())
+        sceneViews_[sceneViewKey(scene_->name, scene_->flat)] = currentView();
+}
+
+void Editor::restoreSceneView() {
+    auto view = scene_->flat ? scene_->editorFlatView : scene_->editorView;
+    const auto found = sceneViews_.find(sceneViewKey(scene_->name, scene_->flat));
+    if (found != sceneViews_.end()) view = found->second;
+    if (!scene_->flat) {
+        const float h = scene_->groundAt(world_->terrain(), 0, 30);
+        camera_ = {.position = {0, h + 20, 30}, .yaw = 0, .pitch = radians(-18)};
+        if (view) camera_ = {.position = {view->x, view->y, view->z}, .yaw = view->yaw, .pitch = view->pitch};
+    } else if (view) {
+        flatCamera_ = {.x = view->x, .y = view->y, .pixels = view->z};
+    } else {
         flatCamera_ = {.x = 0, .y = 6, .pixels = 4};
         for (const SceneEntity& e : scene_->entities)
             if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Spawn) {
@@ -221,25 +256,12 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
                 break;
             }
     }
-    changed_ = false;
-    logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
-            scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
-    if (adoptProject) adoptProjectFor(scene_->name);
-    // Instances of prefabs that changed since the scene was saved follow them now (scene/Prefabs.h)
-    if (const int filled = syncScenePrefabs(false); filled > 0)
-        say(trn("{} prefab instance follows its changed prefab - save the scene to keep it",
-                "{} prefab instances follow their changed prefab - save the scene to keep it", filled),
-            6);
-    return true;
 }
 
-// Where the editor looks now, kept in the scene: it opens there again
+// Explicit save still supplies a starting view for anyone opening the scene for the first time.
 void Editor::keepView() {
     if (!scene_) return;
-    if (scene_->flat) scene_->editorFlatView = Scene::EditorView{.x = flatCamera_.x, .y = flatCamera_.y, .z = flatCamera_.pixels};
-    else
-        scene_->editorView = Scene::EditorView{.x = camera_.position.x, .y = camera_.position.y, .z = camera_.position.z,
-                                               .yaw = camera_.yaw, .pitch = camera_.pitch};
+    (scene_->flat ? scene_->editorFlatView : scene_->editorView) = currentView();
 }
 
 // Whether the view moved since the scene was saved (saving then keeps it, even with nothing else changed)
@@ -249,9 +271,7 @@ bool Editor::viewMoved() const {
         return !kept || std::abs(kept->x - now.x) + std::abs(kept->y - now.y) + std::abs(kept->z - now.z) > 0.05f ||
                std::abs(kept->yaw - now.yaw) + std::abs(kept->pitch - now.pitch) > 0.01f;
     };
-    if (scene_->flat) return differs(scene_->editorFlatView, {.x = flatCamera_.x, .y = flatCamera_.y, .z = flatCamera_.pixels});
-    return differs(scene_->editorView, {.x = camera_.position.x, .y = camera_.position.y, .z = camera_.position.z,
-                                        .yaw = camera_.yaw, .pitch = camera_.pitch});
+    return differs(scene_->flat ? scene_->editorFlatView : scene_->editorView, currentView());
 }
 
 void Editor::saveScene() {
@@ -1993,6 +2013,8 @@ int Editor::run(const EditorOptions& options) {
         if (page_ == Page::Editor) logProjectSummary();
         else logInfo("Project selection: {} projects", projectList_.size());
         if (scene_ && page_ == Page::Editor) {
+            const auto view = currentView();
+            logInfo("Editor view: {} {} {} {} {}", view.x, view.y, view.z, view.yaw, view.pitch);
             logInfo("Scene \"{}\": {} objects, {}", scene_->name, scene_->entities.size(),
                     scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
             for (uint32_t id : scene_->treeOrder()) {
@@ -2011,6 +2033,7 @@ int Editor::run(const EditorOptions& options) {
     // Left in the normal way: the copy of unsaved work is not needed (a test run ends like a crash – what its script
     // step "autosave" wrote stays for the next run; a copy the user has not answered yet stays too)
     if (options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
+    rememberSceneView();
     saveSettings(); // with the window state (maximized, monitor) for the next start
     renderer_.destroy(); // (with the pictures of the tab windows)
     for (auto& tab : tabWindows_) tab->window.destroy();

@@ -165,6 +165,16 @@ void Editor::loadSettings() {
         else if (key == "play-mode") {
             for (int i = 0; i < (int)PlayMode::Count; ++i)
                 if (value == playModeKey((PlayMode)i)) playMode_ = (PlayMode)i;
+        } else if (key == "scene-view") { // PROJECT<tab>2d|3d<tab>SCENE<tab>X Y Z YAW PITCH (radians)
+            const size_t tab = value.rfind('\t');
+            if (tab == std::string::npos) continue;
+            std::istringstream fields(value.substr(tab + 1));
+            Scene::EditorView v;
+            if (!(fields >> v.x >> v.y >> v.z >> v.yaw >> v.pitch) || !std::isfinite(v.x + v.y + v.z + v.yaw + v.pitch))
+                continue;
+            const auto where = value.substr(0, tab);
+            if (where.find("\t2d\t") != std::string::npos && (v.z < 1 || v.z > 12)) continue;
+            sceneViews_[where] = v;
         } else if (key == "rune-view") { // "rune-view PROJECT<tab>RUNE<tab>X Y ZOOM": where a rune was left
             const size_t a = value.find('\t'), b = a == std::string::npos ? a : value.find('\t', a + 1);
             RuneView view;
@@ -219,6 +229,8 @@ void Editor::saveSettings() const {
     for (int i = 0; i < kGfxCount; ++i)
         if (gfx_[i] >= 0) out << std::format("{} {}\n", gfxName((Gfx)i), gfx_[i]);
     for (const std::string& name : recent_) out << "recent " << name << "\n";
+    for (const auto& [where, v] : sceneViews_)
+        out << std::format("scene-view {}\t{} {} {} {} {}\n", where, v.x, v.y, v.z, v.yaw, v.pitch);
     std::map<std::string, RuneView> views = runeViews_;
     keepOpenRuneViews(views);
     for (const auto& [where, view] : views) out << std::format("rune-view {}\t{:.0f} {:.0f} {}\n", where, view.x, view.y, view.zoom);

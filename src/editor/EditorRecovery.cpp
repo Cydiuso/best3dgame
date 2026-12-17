@@ -118,9 +118,11 @@ void Editor::restoreRecovery() {
         any = true;
     }
     if (std::optional<Scene> saved = Scene::load(dir / "scene", error)) {
+        rememberSceneView();
         scene_ = std::move(*saved);
         select(0);
         loadSceneWorld();
+        restoreSceneView();
         scenesOpen_ = false;
         changed_ = true;
         any = true;

@@ -166,6 +166,12 @@ private:
 
     // --- Frame ---
     void updateCamera(float dt);
+    // Personal views live in panels.txt, separate from the starting view shared with the scene.
+    std::map<std::string, Scene::EditorView> sceneViews_;
+    std::string sceneViewKey(const std::string& name, bool flat) const;
+    Scene::EditorView currentView() const;
+    void rememberSceneView();
+    void restoreSceneView();
     void keepView();       // the view into the scene, saved with it (Scene::editorView)
     bool viewMoved() const;
     void updateViewport(float dt);

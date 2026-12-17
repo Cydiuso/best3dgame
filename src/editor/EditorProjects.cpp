@@ -274,6 +274,7 @@ void Editor::openProject(const std::string& name) {
     whenReady([this, name] {
         // (another project straight from the open one: the copy of its unsaved work is not needed, EditorRecovery.cpp)
         if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
+        rememberSceneView();
         loadProject(name);
         project_.name = name; // a name without files: a copy of the example under this name
         checkRecovery();      // (by this name)
@@ -308,6 +309,8 @@ void Editor::closeProject() {
 }
 
 void Editor::leaveProject() {
+    rememberSceneView();
+    saveSettings();
     if (!recoveryFound_) clearRecovery(); // (left in the normal way: the copy of the unsaved work is not needed)
     recoveryFound_ = false;
     scene_.reset();
@@ -409,6 +412,7 @@ void Editor::deleteProject(const std::string& name) {
     if (dir.parent_path() != projectsDir() || !fs::exists(dir / "project.txt", ec)) return;
     fs::remove_all(dir, ec);
     fs::remove(autoPicture(name), ec);
+    std::erase_if(sceneViews_, [&](const auto& entry) { return entry.first.starts_with(name + '\t'); });
     std::erase(recent_, name);
     say(ec ? trf("Cannot delete: {}", ec.message()) : trf("Project {} deleted", name));
     refreshProjects();

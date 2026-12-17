@@ -60,6 +60,11 @@ bool Editor::renameScene(const std::string& before, const std::string& name) {
         say(trf("Cannot rename the scene: {}", ec.message()), 6);
         return false;
     }
+    for (bool flat : {false, true}) {
+        if (auto old = sceneViews_.extract(sceneViewKey(before, flat))) {
+            sceneViews_[sceneViewKey(name, flat)] = old.mapped();
+        }
+    }
     // Its name stands in its file too
     std::string error;
     if (std::optional<Scene> saved = Scene::load(target, error)) {
@@ -131,6 +136,7 @@ bool Editor::deleteScene(const std::string& name, bool asked) {
         say(trf("Cannot delete: {}", ec.message()), 6);
         return false;
     }
+    for (bool flat : {false, true}) sceneViews_.erase(sceneViewKey(name, flat));
     if (!project_.sceneFolder(name).empty()) {
         project_.setSceneFolder(name, {});
         projectChanged();

@@ -10,8 +10,20 @@ B=build/linux-Release
 Editor (scenes into a test folder: XDG_DATA_HOME): without arguments it starts with the project selection
 (`--frames 30 --screenshot F` shows it); --new custom|seed|flat creates a scene (flat: a map in 2D, EditorFlat.cpp), --scene NAME opens one, --project NAME /
 --workspace W / --script go straight into a project (the example "Verteidigung" if none is named).
-Saving a scene keeps the view of the editor in it (`editor-view X Y Z YAW PITCH`, on a map in 2D `editor-view-2d`): it
-opens there again unless `--cam` says otherwise (test: `--cam ... --script "save"`, then open it without `--cam`).
+The editor keeps the last view per project, scene and 2D/3D mode in the user's `editor/panels.txt`.
+Switching scenes or closing the project or editor remembers the view without saving scene edits.
+Explicitly saving a scene also supplies the starting view for users without a local one
+(`editor-view X Y Z YAW PITCH`, or `editor-view-2d` for the center and zoom of a flat map).
+An explicit `--cam` overrides the initial 3D view. Test runs leave the settings file untouched.
+
+To test switching without a save, open a project with two scenes A and B in an isolated data folder.
+Run `--scene A --cam 12 7 -3 25 -15 --script "open B; open A" --frames 10 --hidden`.
+The last `Editor view` log line should report `12 7 -3` and angles near `0.4363 -0.2618` radians.
+Check that A's scene file did not change. With no saved or local view a groundless 3D scene
+should start at `0 20 30`. For a normal session, move the view, close without saving, then reopen
+the same scene and check that the view returns. A different project with the same scene name
+must have its own view.
+
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
 color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);
