@@ -690,9 +690,11 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
             addTorchFire(torch, serverTime, wind.direction * wind.strength, particles_, lights_);
         else addLampLight(torch, lampReach(torch.position, torch.beam), lights_);
     }
-    // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight)
+    // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight), or a
+    // bullet (a small model, no light)
     for (const ProjectilesMsg::Projectile& p : projectiles_)
-        addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
+        if (p.look == ProjectileLook::Bullet) appendBullet(dynamicObjects_, p.position, p.velocity);
+        else addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
     if (scene_) // scene: models, torches (the static things lie fixed in GPU memory)
     {
         appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
@@ -1731,6 +1733,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     if (waterSurfaces.size() > 1) logInfo("Water: {} triangles", water.triangleCount());
     if (drawn) {
         renderer_.uploadWorld(terrain, terrainShadow, water, waterSurfaces);
+        renderer_.showGround(!(scene_ && scene_->groundHidden));
         renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
         renderer_.uploadTrees(trees);
     }
@@ -1739,7 +1742,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
-    if (worldSettings_.empty) // (a world without a landscape: bare everywhere)
+    if (worldSettings_.empty || (scene_ && scene_->groundHidden)) // (no landscape, or one not seen: bare everywhere)
         grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
     else
         grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)
@@ -1831,9 +1834,11 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         spawn = spawnPlayerState(*world_, sceneFeet.x, sceneFeet.z, sceneYaw);
         spawn.feet.y = std::max(spawn.feet.y, sceneFeet.y); // (a spawn point on a floor of the map: on it)
     }
-    if (options_.hasSpawn)
+    if (options_.hasSpawn) {
         spawn = spawnPlayerState(*world_, options_.spawnX, options_.spawnZ, radians(options_.yawDegrees),
                                  radians(options_.pitchDegrees));
+        spawn.feet.y = std::max(spawn.feet.y, options_.spawnY);
+    }
     else if (record && record->hasPosition) {
         Vec3 p = record->feet;
         world_->resolveCollision(p, 0.5f);
@@ -1934,7 +1939,7 @@ void Game::startOnline(const std::string& address) {
     // (the screen comes with the content of the server: that of its project. Until
     // then there is none, and nothing of another project is loaded for a world that does not play it)
     screenGraph_.clear();
-    if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees));
+    if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees), options_.spawnY);
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)

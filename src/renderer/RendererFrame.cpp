@@ -334,7 +334,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     if (!studio) {
         if (drawn(kSkipGrass)) grass_.record(ctx_, cmd, frameIndex_, frame.camera);
         const Frustum frustum(scene.viewProj);
-        if (drawn(kSkipTerrain))
+        if (drawn(kSkipTerrain) && groundVisible_)
             terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Main, frame.camera.position, &frustum,
                             frame.camera.zFar);
         // Sky only into the pixels still free (depth test on the far plane, SkyRenderer). Terrain and water bind their

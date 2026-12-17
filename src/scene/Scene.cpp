@@ -890,6 +890,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   terrain custom HALF_EDGE          (heights in heights.bin)   or   terrain seed SEED B T S F W W
 //   terrain custom HALF_EDGE flat H   (without heights.bin: height H everywhere – for hand-written or generated
 //                                     scenes)
+//   ... hidden                        (at the end of a custom terrain line: its ground is not drawn, Scene::groundHidden)
 //   seed SEED                         (custom map: tree models, grass)
 //   time HOURS
 //   rune PATH                         (rune of the scene in the project: folder/name, logic/Project.h)
@@ -919,7 +920,7 @@ std::string Scene::text() const {
     out << "scene 1\n";
     out << "name " << name << "\n";
     if (terrainMode == TerrainMode::Custom && grid) {
-        out << std::format("terrain custom {}\n", grid->halfSize);
+        out << std::format("terrain custom {}{}\n", grid->halfSize, groundHidden ? " hidden" : "");
         out << std::format("seed {}\n", seed);
     } else {
         const WorldSettings& w = settings;
@@ -1056,9 +1057,13 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             if (mode == "custom") {
                 s.terrainMode = TerrainMode::Custom;
                 ls >> halfSize;
-                if (std::string word; ls >> word && word == "flat") {
-                    flat = true;
-                    ls >> flatHeight;
+                for (std::string word; ls >> word;) {
+                    if (word == "flat") {
+                        flat = true;
+                        ls >> flatHeight;
+                    } else if (word == "hidden") {
+                        s.groundHidden = true;
+                    }
                 }
             } else {
                 s.terrainMode = TerrainMode::Seed;

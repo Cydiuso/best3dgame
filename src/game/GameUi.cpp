@@ -1185,7 +1185,9 @@ void Game::drawProjectMenu() {
     ui_.end();
     if (menu.menuPage() != page) ui_.focus(0); // another page: its first entry
     // Only now what the player changed (the size of the interface or the language must not change within a picture)
-    for (const ScreenGraph::SettingStep& step : menu.takeSettingSteps()) changeSetting(step.key, step.step);
+    for (const ScreenGraph::SettingStep& step : menu.takeSettingSteps())
+        if (step.step != 0) changeSetting(step.key, step.step);
+        else typeSetting(step.key, step.typed);
     // (a button with a name is one of the rules also in the menu: e.g. "new round" - only the project's own menu)
     if (&menu == &screenGraph_)
         for (const ScreenGraph::Press& press : menu.takePresses()) actions_.pressButton(press.button, press.number);
@@ -1234,7 +1236,9 @@ void Game::drawTitleScreen() {
     const float s = uiScale(), mw = std::min((float)viewWidth() - 32 * s, 460 * s);
     drawMenuMessage({((float)viewWidth() - mw) * 0.5f, (float)viewHeight() - (kMessageHeight + 36) * s, mw, 0});
     if (titleGraph_.menuPage() != page) ui_.focus(0); // another page: its first entry
-    for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps()) changeSetting(step.key, step.step);
+    for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps())
+        if (step.step != 0) changeSetting(step.key, step.step);
+        else typeSetting(step.key, step.typed);
     applyKeyRequest(titleGraph_);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
     if (const std::optional<int> race = titleGraph_.takeChosenRace(); race && *race >= 1 && *race <= (int)screenRaces_.size()) {
@@ -1282,9 +1286,9 @@ void Game::drawTitleScreen() {
 }
 
 // The settings of the program by key: what the row of one shows (shown) and what a step of the player does (step
-// -1/+1; a switch flips on any). false = no such setting here. The options page of the engine (drawOptionsPage) shows
+// -1/+1; a switch flips on any) or what they typed (typed: only a setting that shows Shown::typed takes it). false = no such setting here. The options page of the engine (drawOptionsPage) shows
 // the same ones; a project puts those its game needs onto a page of its own menu
-bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step) {
+bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step, const std::string* typed) {
     // A setting with levels: its name, the level as text, where it stands, and how to step
     auto levels = [&](const std::string& name, const std::string& value, Steps steps, auto&& cycle) {
         if (shown) *shown = {.label = name, .value = value, .position = steps.index, .count = steps.count};
@@ -1349,11 +1353,20 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step)
         const float lo = vertical ? kMinMouseVertical : kMinMouseSensitivity;
         const float hi = vertical ? kMaxMouseVertical : kMaxMouseSensitivity;
         const int at = (int)std::lround((value - lo) / kMouseStep), count = (int)std::lround((hi - lo) / kMouseStep) + 1;
-        return levels(vertical ? tr("Vertical multiplier") : tr("Mouse sensitivity"), std::format("{:.2f}", value),
-                      {at, count}, [&](int d) {
-                          value = std::clamp(lo + (float)std::clamp(at + d, 0, count - 1) * kMouseStep, lo, hi);
-                          saveSettings();
-                      });
+        if (typed) { // a number typed into the field of the row: taken if it lies within the range
+            if (const std::optional<float> number = parseMouseValue(*typed); number && *number >= lo && *number <= hi) {
+                value = *number;
+                saveSettings();
+            }
+            return true;
+        }
+        levels(vertical ? tr("Vertical multiplier") : tr("Mouse sensitivity"), std::format("{:.2f}", value), {at, count},
+               [&](int d) {
+                   value = std::clamp(lo + (float)std::clamp(at + d, 0, count - 1) * kMouseStep, lo, hi);
+                   saveSettings();
+               });
+        if (shown) shown->typed = true;
+        return true;
     }
     if (key == "screen_shake") return toggle(tr("Screen shake on hits"), screenShake_, [&] { toggleScreenShake(); });
     if (key == "minimap_turns")

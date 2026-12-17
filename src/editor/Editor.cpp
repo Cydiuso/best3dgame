@@ -307,6 +307,7 @@ void Editor::loadSceneWorld(bool fresh) {
     // (a custom map keeps its terrain data: the brush then only computes the part it changed anew)
     terrainData_ = world_->buildTerrainData();
     renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
+    renderer_.showGround(!scene_->groundHidden);
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
@@ -322,7 +323,7 @@ void Editor::loadSceneWorld(bool fresh) {
     }
     uploadTrees();
     grass_.reset(*world_, scene_->seed);
-    grass_.setBare(shownScene().grassBare(world_->terrain())); // no grass under roads, floors and blocks
+    setGrassBare();
     terrainDirty_ = false;
     logInfo("Editor: world built in {:.0f} ms", clock.tick() * 1000.0f);
 }
@@ -342,6 +343,7 @@ void Editor::uploadTerrain(bool finished) {
         const MeshData water = world_->buildWaterMesh(surfaces);
         terrainData_ = world_->buildTerrainData();
         renderer_.uploadWorld(terrainData_, world_->buildTerrainShadowMesh(), water, surfaces);
+        renderer_.showGround(!scene_->groundHidden);
     }
     // (built as a whole and waits for the GPU: only when ray-traced shadows are on – setGfxLevel catches up otherwise)
     if (part && finished && renderer_.shadowMode() == ShadowMode::Ray)
@@ -351,7 +353,7 @@ void Editor::uploadTerrain(bool finished) {
     // frame), and grass set up anew several times per second would never be there while painting
     if (finished || !part) {
         grass_.reset(*world_, scene_->seed);
-        grass_.setBare(shownScene().grassBare(world_->terrain()));
+        setGrassBare();
         if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset.starts_with("tree."); }) || !part)
             uploadTrees();
     }
@@ -413,7 +415,14 @@ void Editor::uploadTrees() {
 void Editor::markChanged(bool trees) {
     changed_ = true;
     if (trees || clearingsChanged()) uploadTrees(); // (a house moved: the forest of the valley makes room elsewhere)
-    if (world_) grass_.setBare(shownScene().grassBare(world_->terrain())); // (a slab moved: the grass follows)
+    if (world_) setGrassBare(); // (a slab moved: the grass follows)
+}
+
+void Editor::setGrassBare() {
+    if (scene_->groundHidden) // (no ground in the picture: no grass on it either)
+        grass_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
+    else
+        grass_.setBare(shownScene().grassBare(world_->terrain())); // no grass under roads, floors and blocks
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -149,6 +149,7 @@ private:
     // Build and upload world, terrain, trees, grass for scene_; fresh = another scene (its history and the aids of the
     // list begin anew), otherwise only into the renderer again (after playing in the editor)
     void loadSceneWorld(bool fresh = true);
+    void setGrassBare(); // where no grass grows: under roads, floors and blocks; everywhere on a hidden ground
     // The models of the engine (files of several MB, most of a second): loaded before the first thing that can show
     // one - a scene, a thumbnail, the preview of a structure, a game with a world. A project of screens never does
     void useEngineModels();

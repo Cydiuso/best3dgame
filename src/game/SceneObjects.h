@@ -66,6 +66,10 @@ void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const
 // only draws what currently lies there (MatchState::pickupsTaken)
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
 
+// A projectile of the logic with the look "bullet" ("Shoot projectile", ProjectileLook::Bullet): a brass slug pointing
+// along its flight and a thin pale streak behind it - lit like the map around it, it gives no light of its own
+void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity);
+
 // Placed enemies (AssetKind::Enemy) as standing figures – only for viewing (editor, scene alone): in a match the server
 // places them as guards, then they come from there like all enemies. defs: enemy kinds of the project (MonsterDef::name
 // = template; empty = the forest creature). eye: camera – every figure is its own mesh per frame, those farther away

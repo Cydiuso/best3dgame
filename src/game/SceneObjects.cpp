@@ -235,9 +235,21 @@ void appendRoad(MeshData& mesh, const SceneRoad& road, const Terrain& terrain) {
 void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement) {
     std::vector<ShapeCollider> parts;
     sceneShape(entity, kind, placement, parts);
-    // Every shape a touch lighter or darker than its neighbor (from its number): painted rather than uniform
-    const float shade = 0.92f + 0.04f * (float)(entity.id % 4);
-    for (const ShapeCollider& part : parts) appendShapePart(mesh, part, entity.look, shade);
+    // Every shape a touch lighter or darker than its neighbor (from its number): painted rather than uniform. And by
+    // the same number a few millimeters larger in the picture (not for collision): where two shapes overlap with a
+    // face in the same plane (the sides of an octagon in a blockout meet so) the larger one always wins - otherwise
+    // the two shades would fight for the pixels and flicker. Shapes of the same shade are the same size: if they
+    // overlap, both look the same
+    const int   tone = (int)(entity.id % 4);
+    const float shade = 0.92f + 0.04f * (float)tone, grow = 0.001f * (float)tone; // m
+    for (ShapeCollider part : parts) {
+        part.halfWidth += grow;
+        part.halfLength += grow;
+        part.bottom -= grow;
+        for (float& top : part.top) top += grow;
+        if (part.radius > 0) part.radius += grow;
+        appendShapePart(mesh, part, entity.look, shade);
+    }
 }
 
 void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const Quat& rotation) {
@@ -262,6 +274,23 @@ void appendLooseProp(MeshData& mesh, LooseKind kind, const Vec3& position, const
                           {0.461f, 0.082f, 0.082f}, {0.70f, 0.036f, 0.036f}, {0.71f, 0.0f, 0.0f}};
     const Vec3 colors[] = {orange, orange, white, white, orange, orange, orange};
     addLoft(mesh, t, rings, colors, 12);
+}
+
+void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity) {
+    using namespace modelkit;
+    const float speed = length(velocity);
+    if (speed < 1e-3f) return;
+    const Vec3 along = velocity * (1.0f / speed);
+    // Across it: horizontal, or any when it flies straight up or down
+    const Vec3 flat = cross(Vec3{0, 1, 0}, along);
+    const Vec3 side = length(flat) > 1e-3f ? normalize(flat) : Vec3{1, 0, 0};
+    const Vec3 up = cross(along, side);
+    const Xform t{{side, up, along}, position};
+    constexpr float kSlug = 0.018f, kSlugLength = 0.07f; // m: half its thickness, its length
+    addBox(mesh, t, {-kSlug, -kSlug, -kSlugLength}, {kSlug, kSlug, 0}, paint(0xB08A48, kMetal));
+    // The streak: the air it has just passed, as long as about 1/100 s of the flight (at most 1.2 m)
+    const float streak = std::min(1.2f, speed * 0.01f), thin = 0.008f;
+    addBox(mesh, t, {-thin, -thin, -kSlugLength - streak}, {thin, thin, -kSlugLength}, paint(0xD8CDB4, kStone));
 }
 
 void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time) {

@@ -28,7 +28,7 @@ static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 <= kMaxPacketSize);
 static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
-static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4) <= kMaxPacketSize);        // ProjectilesMsg
+static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
 static_assert(5 + 2 + kMaxScreenValues * (1 + kMaxScreenNameBytes + 4) <= kMaxPacketSize); // ScreenMsg (its values alone)
 static_assert(5 + 2 + 1 + kMaxScreenNameBytes + 3 + kMaxScreenListEntries * 4 <= kMaxPacketSize); // ... one whole list
@@ -219,6 +219,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.u8(m.wantsSpawn ? 1 : 0);
                 w.f32(m.spawnX);
                 w.f32(m.spawnZ);
+                w.f32(m.spawnY);
                 w.f32(m.spawnYaw);
                 w.u8((uint8_t)m.race);
                 w.u8((uint8_t)m.faction);
@@ -318,6 +319,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.wantsSpawn = r.u8() != 0;
         m.spawnX = r.f32();
         m.spawnZ = r.f32();
+        m.spawnY = r.f32();
         m.spawnYaw = r.f32();
         m.race = raceFromIndex(r.u8());
         m.faction = (Faction)r.u8(); // (a wish: the server checks it against the factions of its project)
@@ -645,6 +647,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     const ProjectilesMsg::Projectile& p = m.projectiles[i];
                     w.u16(p.id);
                     for (const Vec3& v : {p.position, p.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
+                    w.u8((uint8_t)p.look);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, GroundMsg>) {
@@ -998,6 +1001,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (ProjectilesMsg::Projectile& p : m.projectiles) {
             p.id = r.u16();
             for (Vec3* v : {&p.position, &p.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
+            p.look = (ProjectileLook)std::min<int>(r.u8(), (int)ProjectileLook::Count - 1);
         }
         return finish<ServerMessage>(r, std::move(m));
     }

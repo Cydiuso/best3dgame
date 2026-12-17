@@ -281,6 +281,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
         world_.resolveCollision(p, 0.5f);
         clampToArea(world_.settings(), p.x, p.z); // (no area: nothing happens)
         spawn = spawnPlayerState(world_, p.x, p.z, msg.wantsSpawn ? msg.spawnYaw : record->yaw);
+        if (msg.wantsSpawn && std::isfinite(msg.spawnY)) spawn.feet.y = std::max(spawn.feet.y, std::min(msg.spawnY, 1000.0f));
     } else {
         spawn = project_.hasFactions() ? campSpawn(faction) : startSpawn();
     }

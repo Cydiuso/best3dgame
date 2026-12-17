@@ -442,6 +442,19 @@ void Editor::drawInspector() {
             changed_ = true;
         }
         y += 40 * S + gap;
+        // A custom map in 3D may hide its ground: a level only of what is placed (Scene::groundHidden)
+        if (scene_->terrainMode == Scene::TerrainMode::Custom && !flatScene()) {
+            if (ui_->checkbox(tr("Show the ground"), !scene_->groundHidden, x, y, w, rowH)) {
+                scene_->groundHidden = !scene_->groundHidden;
+                renderer_.showGround(!scene_->groundHidden);
+                setGrassBare();
+                changed_ = true;
+            }
+            y += rowH + gap;
+            if (scene_->groundHidden)
+                y += wrappedText(*overlay_, x, y, w, tr("Unseen, it still catches whoever falls: a volume above it can "
+                                                        "defeat them."), th().textDim, S * 0.9f) + gap;
+        }
         // A map in 2D: images of the project behind the level instead of the hills, far to near - the rows there are and
         // one empty to add another (choosing nothing removes a row)
         if (flatScene()) {

@@ -477,6 +477,7 @@ void Renderer::destroyScene() {
 void Renderer::uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                            std::span<const WaterSurface> waterSurfaces) {
     createScene();
+    groundVisible_ = true;
     world_.upload(ctx_, water, waterSurfaces); // waits for the GPU – after that the probe may change its data
     terrain_.upload(ctx_, terrain);
     terrainShadow_.invalidate(terrain_.maxHeight());

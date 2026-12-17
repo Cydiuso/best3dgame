@@ -219,7 +219,7 @@ enum class LogicFn : uint16_t {
     PlayerValue, SetPlayerValue, ChangePlayerValue, // values of a player by name (resources, cooldowns, score)
     PlayerPosition, PlayerView, TeleportPlayer, PushPlayer,
     ItemCount, TakeItem,
-    ShootProjectile,  // player, name, speed, damage, range
+    ShootProjectile,  // player, name, speed, damage, range, look (ProjectileLook)
     HurtEnemy, HurtEnemiesAround, EnemyHealth, NearestEnemy, NearestPlayer, RemoveEnemy,
     // Orders for an enemy (what it does until the next order; the movement itself stays C++)
     EnemyGoTo, EnemyPursue, EnemyFlee, EnemyAttackStructure, EnemyHold, EnemyAsUsual,

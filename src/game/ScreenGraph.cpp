@@ -769,6 +769,18 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         menu_->setTheme(themeFor(look_.field));
         note(left, top, w, h);
         // (the game changes it after the graph: the size of the interface or the language must not change in between)
+        if (shown.typed && !shown.isSwitch) { // the arrows, and on the right a field to type the value exactly
+            const float gap = 4.0f * f.scale, fieldW = std::floor(std::min(w * 0.3f, 72.0f * f.scale));
+            if (const int step = menu_->choice(shown.label, shown.value, left, top, w - fieldW - gap, h, shown.position,
+                                               shown.count))
+                settingSteps_.push_back({key, step});
+            std::string& input = field("setting " + key);
+            const std::string before = input;
+            menu_->textField("", input, 8, left + w - fieldW, top, fieldW, h);
+            if (input != before) settingSteps_.push_back({key, 0, input}); // (the game takes it if it is a fitting number)
+            else if (!menu_->typing() && input != shown.value) input = shown.value; // not typing: what holds
+            break;
+        }
         const int step = shown.isSwitch ? (menu_->checkbox(shown.label, shown.on, left, top, w, h) ? 1 : 0)
                                         : menu_->choice(shown.label, shown.value, left, top, w, h, shown.position, shown.count);
         if (step != 0) settingSteps_.push_back({key, step});

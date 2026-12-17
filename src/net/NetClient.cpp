@@ -52,8 +52,9 @@ bool NetClient::connect(std::string_view address, std::string_view playerName, s
     return true;
 }
 
-void NetClient::requestSpawn(float x, float z, float yaw) {
+void NetClient::requestSpawn(float x, float z, float yaw, float y) {
     connectMsg_.wantsSpawn = true;
+    connectMsg_.spawnY = y;
     connectMsg_.spawnX = x;
     connectMsg_.spawnZ = z;
     connectMsg_.spawnYaw = yaw;

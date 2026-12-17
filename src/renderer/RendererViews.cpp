@@ -320,7 +320,7 @@ void Renderer::recordProbeFace(VkCommandBuffer cmd, const SceneConstants& frame,
     grass_.record(ctx_, cmd, frameIndex_, grassCamera, probe_.radius() + 10.0f);
     // Terrain up to 3 km: the mountains are reflected in the pond too
     const Frustum faceFrustum(scene.viewProj);
-    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Probe, probe_.center(), &faceFrustum, 3000.0f);
+    if (groundVisible_) terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Probe, probe_.center(), &faceFrustum, 3000.0f);
     vkCmdEndRendering(cmd);
 
     imageBarrier(cmd, probe_.cubeImage(), {
@@ -438,8 +438,9 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
     models_.record(cmd, modelLayout_, false); // all within reach (the view frustum of the mirror camera is a different one)
     grass_.record(ctx_, cmd, frameIndex_, camera, PlanarReflection::kGrassDistance);
     const Frustum frustum(scene.viewProj);
-    terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Mirror, camera.position, &frustum,
-                    camera.zFar);
+    if (groundVisible_)
+        terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Mirror, camera.position, &frustum,
+                        camera.zFar);
     vkCmdEndRendering(cmd);
 
     imageBarrier(cmd, planar_.color().image(), {

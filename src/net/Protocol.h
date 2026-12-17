@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 82; // 82: content of a project the players have (checks instead of files)
+constexpr uint16_t kProtocolVersion = 83; // 83: a height in the spawn wish of --pos, the look of a projectile
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -110,6 +110,7 @@ struct ConnectMsg {
     std::string playerKey;          // 32 hex digits, recognizes the player again (save state on the server)
     bool        wantsSpawn = false; // developer option --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
+    float       spawnY = -1e9f;     // --pos X Z Y: the feet start no lower (a floor of a map)
     Race        race = Race::Human;     // requested race in case the player is new in this world
     Faction     faction = kNoFactionWish; // the side wished for (--faction N; a project with factions: else the smallest)
 };
@@ -363,10 +364,13 @@ struct ObjectsMsg {
 // Projectiles of the logic ("Shoot projectile", "Enemy shoots"): all that fly right now, with every snapshot while
 // there are any (and once more when the last one is gone). The client moves them on with their velocity
 constexpr int kMaxProjectiles = 32;
+// How a projectile of the logic looks ("Shoot projectile", its input "Look")
+enum class ProjectileLook : uint8_t { Fire, Bullet, Count }; // a ball of fire that lights its surroundings; a bullet
 struct ProjectilesMsg {
     struct Projectile {
-        uint16_t id = 0;
-        Vec3     position, velocity;
+        uint16_t       id = 0;
+        Vec3           position, velocity;
+        ProjectileLook look = ProjectileLook::Fire;
     };
     std::vector<Projectile> projectiles;
 };

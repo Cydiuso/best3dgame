@@ -60,6 +60,7 @@ struct GameOptions {
     int         screenshotFrom = 0; // > 0: every frame from this one on (screenshotPath with the number of the frame)
     bool        hasSpawn = false; // --pos given
     float       spawnX = 0, spawnZ = 0;
+    float       spawnY = -1e9f;   // --pos X Z Y: the feet start no lower (a floor of a map; they fall from there)
     float       yawDegrees = 0, pitchDegrees = 0; // view direction at the start
     std::string connectAddress;   // --connect: connect directly to this server
     bool        host = false;     // --host: host a game directly
@@ -406,7 +407,11 @@ private:
     // per key what a setting shows and what a step does (GameUi.cpp)
     bool settingShown(std::string_view key, ScreenSettings::Shown& shown) override { return setting(key, &shown, 0); }
     void changeSetting(std::string_view key, int step) override { setting(key, nullptr, step); }
-    bool setting(std::string_view key, ScreenSettings::Shown* shown, int step);
+    void typeSetting(std::string_view key, std::string_view text) override {
+        const std::string typed(text);
+        setting(key, nullptr, 0, &typed);
+    }
+    bool setting(std::string_view key, ScreenSettings::Shown* shown, int step, const std::string* typed = nullptr);
     // A part of the built-in HUD for a screen rune that places it itself (ScreenParts)
     void drawHudPart(int part, Overlay& into, float scale) override;
     void   drawDebugPanel(); // narrow debug panel at the right edge (F2), the game stays visible

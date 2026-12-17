@@ -289,7 +289,11 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
     // Standing on furniture (jumped up); from the side resolveObstacles pushes out
     for (const TurnedBox& box : obstacles.furniture)
         if (feet.y >= box.top - kStepUp && overBox(box, feet)) ground = std::max(ground, box.top);
-    // Standing on shapes: the top face below the feet (slanted on ramps), the surface of a sphere
+    // Standing on shapes: the top face below the feet (slanted on ramps), the surface of a sphere. A box carries the
+    // feet a little beyond its edge too (kStandReach): stairs whose steps are shallower than the figure is wide would
+    // otherwise stop it - its circle touches the step after the next one (too high, pushed back) before its middle is
+    // over the next one (the one it could walk onto)
+    constexpr float kStandReach = 0.2f; // m beyond the edge of a box
     for (const ShapeCollider& shape : obstacles.shapes) {
         if (!nearShape(shape, feet)) continue;
         float top = -1e9f;
@@ -299,7 +303,9 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
         } else {
             float lx, lz;
             toShape(shape, feet.x, feet.z, lx, lz);
-            if (std::abs(lx) <= shape.halfWidth && std::abs(lz) <= shape.halfLength) top = shapeTopAt(shape, lx, lz);
+            const float cx = std::clamp(lx, -shape.halfWidth, shape.halfWidth);
+            const float cz = std::clamp(lz, -shape.halfLength, shape.halfLength);
+            if ((lx - cx) * (lx - cx) + (lz - cz) * (lz - cz) <= kStandReach * kStandReach) top = shapeTopAt(shape, cx, cz);
         }
         if (feet.y >= top - kStepUp) ground = std::max(ground, top);
     }

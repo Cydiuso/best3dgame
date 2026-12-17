@@ -77,7 +77,8 @@ player starts with in the hand: `property "start" worn`. Gun looks: `pistol`, `r
 ```
 scene 1
 name Arena
-terrain custom 80 flat -30   # a flat custom map ±80 m without heights.bin, ground at y = -30
+terrain custom 80 flat -30 hidden   # flat custom map ±80 m without heights.bin, ground at y = -30, not drawn
+                                    # ("hidden": a level hanging in the air; the ground still catches who falls)
 time 15
 object ID PARENT ASSET X Y Z YAW SCALE VARIANT NAME   # YAW in degrees
 floating ID                  # Y is absolute (above y = 0 / the parent), not above the ground
@@ -92,7 +93,10 @@ Rotation (scene/Scene.cpp rotateYaw): local +x points to world (cos yaw, sin yaw
 So a wall along the side of a ring at polar angle phi (position r·(cos phi, sin phi)) has yaw = phi + 90; stairs
 rising outwards there have yaw = phi - 90; a spawn point looking at the middle has yaw = phi - 90 (the view of a
 figure is (sin yaw, -cos yaw)). An octagon of inradius R as 8 boxes: each side k at phi = 45·k, radial depth from r_in
-to r_out, length 2·r_out·tan 22.5° - their union is exactly the octagonal ring, holes included.
+to r_out, length 2·r_out·tan 22.5° - their union is exactly the octagonal ring, holes included. Neighbors overlap
+in the corners with their tops in one plane; the engine draws every shape 0-3 mm larger by its id (as it shades
+it), so that does not flicker. Stairs: steps of 25 cm rise, at least ~0.2 m deep (a figure is 0.7 m wide).
+A shot of "Shoot projectile" is a ball of fire unless its input `look` is 1 (a bullet: `value N "look" 1`).
 
 ## 4. Write it with a generator when it is large
 
@@ -111,6 +115,8 @@ S=$SCRATCHPAD; mkdir -p $S/t/best3dgame/projects; cp -r PROJECT_DIR $S/t/best3dg
 XDG_DATA_HOME=$S/t XDG_CONFIG_HOME=$S/t/cfg $B/best3dgame --hidden --world w1 --match --project NAME \
   --frames 300 --screenshot $S/a.bmp        # look at it: magick $S/a.bmp $S/a.png
 ... --cam X Y Z YAW PITCH --stop-npcs       # views of the map (top down: --cam 0 75 0 0 -89)
+... --pos X Z Y --view YAW PITCH --walk     # start on a floor at height Y (without Y: on the ground below it) and
+                                            # walk ahead - stairs, ledges; the view is (sin yaw, -cos yaw)
 ```
 The log names what loaded: `Map: scene ... N spawn points`, `Rune "GameMode": N nodes -> ... rules`, `Map: ways of
 the computer players ...`, `Computer player NAME joins`, and an ERROR line for a project that cannot be loaded (an

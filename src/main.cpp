@@ -105,10 +105,12 @@
 //                         frame, so the same commands give the same images
 //   --screenshot-from N   with --screenshot: save every frame from frame N on, FILE with the number of the frame
 //                         before its extension (shot.bmp -> shot_0300.bmp): a motion as a sequence of stills
-//   --pos X Z             start position in meters (online: a request to the server)
+//   --pos X Z [Y]         start position in meters (online: a request to the server); Y: drop from this height
+//                         (a floor of a map above the ground; local only)
 //   --view YAW PITCH      view direction at the start in degrees
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -177,6 +179,8 @@ int runGame(const std::vector<std::string>& args) {
             options.hasSpawn = true;
             options.spawnX = (float)atof(arg(++i));
             options.spawnZ = (float)atof(arg(++i));
+            if (const char* next = arg(i + 1); isdigit((unsigned char)next[0]) || (next[0] == '-' && isdigit((unsigned char)next[1])))
+                options.spawnY = (float)atof(arg(++i)); // (an optional third number: a height)
         } else if (strcmp(a, "--view") == 0) {
             options.yawDegrees = (float)atof(arg(++i));
             options.pitchDegrees = (float)atof(arg(++i));

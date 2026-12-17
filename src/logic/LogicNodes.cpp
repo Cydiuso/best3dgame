@@ -643,11 +643,12 @@ std::vector<NodeDef> buildCatalog() {
                "Removes this many if the player has them (a price, a potion that is used up). Taken tells whether."),
         action("player.shoot", "Shoot projectile", "Players", LogicFn::ShootProjectile,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"speed", "Speed", T::Number, 25},
-                {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}},
+                {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}, {"look", "Look", T::Number, 0}},
                {},
-               "A glowing projectile flies from the eyes of the player along their view (speed in m/s, range in m). It "
+               "A projectile flies from the eyes of the player along their view (speed in m/s up to 80, range in m). It "
                "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name. From a "
-               "vehicle it starts at its front and follows the ground and the roads."),
+               "vehicle it starts at its front and follows the ground and the roads. Look: 0 = a ball of fire that "
+               "lights its surroundings, 1 = a bullet with a thin streak."),
         value("player.nearest", "Nearest player", "Players", LogicFn::NearestPlayer,
               {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 20}},
               {{"player", "Player", T::Player}, {"found", "Found", T::Bool}}, "The living player nearest to the place within the radius (m)."),

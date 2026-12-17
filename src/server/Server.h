@@ -276,6 +276,7 @@ private:
         int      player = -1;    // who shot (hurts enemies); -1: an enemy shot (hurts players)
         int      name = -2;      // number of its name among the texts (event "Projectile lands")
         bool     grounded = false; // shot by a vehicle: it follows the ground and the roads at this height above them
+        ProjectileLook look = ProjectileLook::Fire;
     };
     void        shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name);
     void        updateProjectiles(double now);

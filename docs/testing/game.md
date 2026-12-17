@@ -50,6 +50,8 @@ $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 
 # Post-processing: --bloom 0|1, --ssao 0|1 (ambient occlusion), --grading 0|1 (color grading/LUT); look at them one by
 # one with --post-view 1 (only occlusion) or 2 (only bloom), also debug panel "Image". Bloom at night at test torches:
 $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 0 -5 --lights 16 --screenshot /tmp/b.bmp
+# --pos X Z Y: the feet start at height Y at least (a floor of a map of shapes; also online and with --match), e.g.
+# up a staircase: --pos 4.95 4.95 0.1 --view 135 0 --walk
 # Editing color tables: --grading-export FOLDER writes the built-in ones per mood as strips (1024x32:
 # grading.bmp = day, grading-golden-hour.bmp, grading-night.bmp); tune them in an image editor together with a game
 # image, put them as textures/<same name>.png|.bmp next to the program; the log names at startup which tables apply.

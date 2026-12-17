@@ -312,7 +312,7 @@ void Server::updateProjectiles(double now) {
 
 void Server::sendProjectiles() {
     ProjectilesMsg msg;
-    for (const Projectile& p : projectiles_) msg.projectiles.push_back({p.id, p.position, p.velocity});
+    for (const Projectile& p : projectiles_) msg.projectiles.push_back({p.id, p.position, p.velocity, p.look});
     projectilesShown_ = !projectiles_.empty();
     sendToAll(msg);
 }
@@ -527,6 +527,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         break;
     case LogicFn::ShootProjectile:
         if (const Client* c = player(in[0]); c && c->life.alive()) {
+            const size_t before = projectiles_.size();
             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
             const Vec3 direction{sy * cp, sp, -cy * cp};
             if (const DriveRules* driving = styles_.character(c->character).driveRules()) {
@@ -536,12 +537,14 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 const float nose = std::max(drive.bodyLength * 0.5f, drive.bodyRadius); // m from its middle
                 shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (nose + 0.6f), ahead,
                       finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
-                if (!projectiles_.empty()) projectiles_.back().grounded = true;
-                break;
+                if (projectiles_.size() > before) projectiles_.back().grounded = true;
+            } else {
+                const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
+                shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0),
+                      finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
             }
-            const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
-            shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0),
-                  finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
+            if (projectiles_.size() > before)
+                projectiles_.back().look = (ProjectileLook)(int)finite(in[5], 0.0, (double)ProjectileLook::Count - 1);
         }
         break;
     case LogicFn::TakePower:

@@ -122,8 +122,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   roof; the screen rune cannot read rain or mist (screen.sky has no outputs for them, only the API `time` says them).
   Rain stops only at the roofs of the own figure's obstacles (boxes, shapes, free structures near it), not at trees.
 - **Guns and survival (left from the example "Funkstille")**: a project cannot bring sounds of its own (its shot is the
-  built-in "strike_stone", its empty click "ui_click"); a shot of "Shoot projectile" is a glowing ball, not a fast streak
-  with a muzzle flash; the rifle is held in one hand like the pistol (no two-handed pose, no aiming down the sights);
+  built-in "strike_stone", its empty click "ui_click"); a shot of "Shoot projectile" may be a bullet (input "look"), but has
+  no muzzle flash and flies at most 80 m/s; the rifle is held in one hand like the pistol (no two-handed pose, no aiming down the sights);
   no backpack or bedroll look for the figure; the infected are the forest creatures in pale colors (no look of a human
   enemy); the transmitter cannot be heard (no looping sound at a place) and the tower has no blinking light (a light of
   the map cannot switch on and off by itself). Two waves cannot run at the same time ("Start wave" replaces the one

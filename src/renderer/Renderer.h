@@ -174,6 +174,9 @@ public:
     // terrainShadowMesh: coarse mesh for ray tracing (hills cast shadows), drawing is done from terrain
     void uploadWorld(const TerrainData& terrain, const MeshData& terrainShadowMesh, const MeshData& water,
                      std::span<const WaterSurface> waterSurfaces);
+    // Whether the terrain is drawn (false: a map without a visible ground, Scene::groundHidden; every uploadWorld
+    // shows it again)
+    void showGround(bool shown) { groundVisible_ = shown; }
     // Heights of a part have changed (editor: the brush; World::updateTerrainData): load only its rows anew. The mesh
     // for ray-traced shadows is not touched – uploadTerrainShadowMesh when the change is done
     void updateTerrain(const TerrainData& terrain, const TerrainRows& rows);
@@ -485,6 +488,7 @@ private:
     TerrainRenderer  terrain_;
     CloudRenderer    clouds_;
     bool             sceneReady_ = false;  // createScene() ran: everything a world is drawn with exists
+    bool             groundVisible_ = true; // uploadWorld: the terrain is drawn (not on a map with a hidden ground)
     size_t           emptyModelSlots_ = 0; // places of models asked for before that (uploadModels)
     LightShaftRenderer lightShafts_;
     HudRenderer      hud_;

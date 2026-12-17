@@ -264,6 +264,11 @@ public:
     uint32_t      seed = 1337;          // seed mode: the valley; custom map: tree models and grass
     WorldSettings settings;             // seed mode
     std::shared_ptr<HeightGrid> grid;   // custom map
+    // A custom map without a visible ground (file: "hidden" at the end of the terrain line): a level only of what is
+    // placed, hanging in the air - no ground, grass or water is drawn. The ground is still there, unseen, as the
+    // bottom of the abyss (figures stand on it, heights count from it), as under a map in 2D: whoever falls is caught
+    // by a volume of the logic above it, or stands down there
+    bool          groundHidden = false;
     float         hours = 13.0f;        // time of day the scene starts with (editor: light)
     // Rune of the scene (logic/Project.h Rune::path in the project that uses the scene as its map; empty = none): the
     // server runs it next to the game mode

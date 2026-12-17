@@ -51,10 +51,12 @@ public:
         std::string label, value; // translated: the name of the setting and what is chosen
         bool        isSwitch = false, on = false; // a switch (checkbox) instead of levels
         int         position = -1, count = 0;     // levels: where it stands among how many (-1 = no dots)
+        bool        typed = false; // levels of a number: it may also be typed exactly, in a field beside the arrows
     };
     // false = no setting of that key, or none here (e.g. the host's switch on a client)
     virtual bool settingShown(std::string_view key, Shown& shown) = 0;
     virtual void changeSetting(std::string_view key, int step) = 0; // -1 / +1; a switch flips
+    virtual void typeSetting(std::string_view, std::string_view) {}  // a setting with Shown::typed: what was typed
 protected:
     ~ScreenSettings() = default;
 };
@@ -303,6 +305,7 @@ public:
     struct SettingStep {
         std::string key;
         int         step = 0;
+        std::string typed; // step 0: the value typed into the field of the row (Shown::typed)
     };
 
     // Compiles the graph; errors go into the log and leave the HUD without a graph (the built-in one then applies).

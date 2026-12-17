@@ -26,7 +26,7 @@ public:
     bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
                  Faction faction, double now);
     // Developer option: requested start point (sent along with the connect)
-    void requestSpawn(float x, float z, float yaw);
+    void requestSpawn(float x, float z, float yaw, float y = -1e9f); // (y: the feet no lower - a floor of a map)
     // Signs off from the server
     void disconnect();
 
