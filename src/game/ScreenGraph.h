@@ -343,6 +343,7 @@ public:
     // pouch; its action bar stays where the pouch would be)
     bool drawsVitals() const { return ownVitals_; }
     bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
+    bool asksPointer() const { return pointerAsked_; } // node "Mouse pointer" in the last picture
     bool drawsPouch() const { return ownPouch_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
@@ -434,6 +435,7 @@ private:
     void translate(std::span<const std::string> texts);
     std::vector<Press>         presses_;
     std::vector<Command>       commands_;
+    bool                       pointerAsked_ = false;
     std::vector<SettingStep>   settingSteps_;
     KeyRequest                 keys_;
     bool                       recording_ = false;

@@ -387,6 +387,7 @@ private:
     NpcAction fightAsBot(Client& c, double now); // what a computer player on foot does against the players
     // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
     static constexpr int kMaxBots = 12;
+    bool opponentsJoined_ = false; // the computer opponents of the project joined with the first human
     // Add or remove until there are this many. strength: how fast they drive (1 = nearly all their vehicle has)
     void setBots(int count, std::string_view character, double now, float strength = 1.0f);
     int  botCount() const;
@@ -543,6 +544,7 @@ private:
     // one the default of the match
     PlayerState startSpawn(const Client* who = nullptr);
     size_t      farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who);
+    bool        mayHurt(const Client& a, const Client& b) const;
     void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
     void        sendResources(double now);

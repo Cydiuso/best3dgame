@@ -238,9 +238,14 @@ struct Project {
     // server puts a new player on the smallest side), starts and comes back at its camp, and the factions fight each
     // other. Without (the standard): all belong together and start where the map or the rules say
     bool hasFactions() const;
-    // Computer opponents: figures of a faction opposed to the first player that hunt the players while one is
-    // there (rules/NpcAi.h; they take a player slot). project.txt "opponents N" - so far at most one
+    // Computer opponents: so many computer players join with the first human (rules/NpcAi.h; they take a player
+    // slot, at most 12) - on a faction opposed to the first player, or each for themselves (freeForAll); the rules
+    // may change their number afterwards (node "Set computer players"). project.txt "opponents N"
     int                        opponents = 0;
+    static constexpr int       kMaxOpponents = 12; // (the computer player slots of the server: Server::kMaxBots)
+    // Free for all: every player may hurt every other, computer players go for anyone, humans and computer players
+    // alike, whatever the factions. project.txt "sides free"
+    bool                       freeForAll = false;
     // Where a player starts and comes back among the spawn points of the map: at random (the standard), or at the one
     // farthest from their opponents - the other players (of other factions, if it has them) and the living enemies,
     // the nearest of them counts (an arena: nobody comes back in front of a gun). project.txt "spawn far"

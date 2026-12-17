@@ -17,14 +17,15 @@ constexpr float kHitTolerance = 1.5f;   // m more reach than at the client (as w
 } // namespace
 
 // The spawn point farthest from the opponents of who (Project::spawnFar): for every point the distance to the
-// nearest one counts - a living player (of another faction, if the project has them; without who: every player) or a
+// nearest one counts - a living player (of another faction, if the project has them and is not free for all; without
+// who: every player) or a
 // living enemy. Among the points about as far as the best one (85 %) by chance, so the start is not always the same;
 // without any opponent all are equal. Spawn points x opponents: a few dozen times 16 + the enemies, only at a start
 size_t Server::farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who) {
     std::vector<Vec3> opponents;
     for (const Client& o : clients_)
         if (o.active && &o != who && o.life.alive() &&
-            (!who || !project_.hasFactions() || canDamage(who->faction, o.faction)))
+            (!who || !project_.hasFactions() || mayHurt(*who, o)))
             opponents.push_back(o.state.feet);
     for (const Monster& m : monsters_)
         if (m.life.alive()) opponents.push_back(m.state.feet);

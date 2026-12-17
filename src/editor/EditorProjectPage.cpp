@@ -161,19 +161,24 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         return y;
     }
     y += rowH + gap;
-    if (factions > 0) {
-        if (ui_->checkbox(tr("A computer opponent"), project_.opponents > 0, x, y, w, rowH)) {
-            project_.opponents = project_.opponents > 0 ? 0 : 1;
-            projectChanged();
-        }
-        y += rowH + gap;
+    if (const int step = ui_->choice(tr("Computer opponents"), std::to_string(project_.opponents), x, y, w, rowH,
+                                     project_.opponents, Project::kMaxOpponents + 1)) {
+        project_.opponents = std::clamp(project_.opponents + step, 0, Project::kMaxOpponents);
+        projectChanged();
     }
+    y += rowH + gap;
+    if (ui_->checkbox(tr("Free for all"), project_.freeForAll, x, y, w, rowH)) {
+        project_.freeForAll = !project_.freeForAll;
+        projectChanged();
+    }
+    y += rowH + gap;
     y += wrappedText(*overlay_, x, y, w,
                      tr("Without factions all players belong together and start where the map or the rules say. With "
                         "them (templates \"Faction\": name, color, where the camp lies) the server puts every new "
                         "player on the smallest side, everyone starts and comes back at its camp, and the factions can "
-                        "hurt each other. The computer opponent belongs to another faction than the first player and "
-                        "hunts the players."),
+                        "hurt each other. Computer opponents join with the first human (the rules may change how many: "
+                        "\"Set computer players\") and hunt the players - from a faction opposed to the first player, "
+                        "or free for all: everyone against everyone, computer players too, whatever the factions."),
                      th().textDim, S * 0.9f) + 2 * gap;
     if (ui_->checkbox(tr("Start far from opponents"), project_.spawnFar, x, y, w, rowH)) {
         project_.spawnFar = !project_.spawnFar;

@@ -133,9 +133,10 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   hidden light: the red glow of its abyss is paint); a shot has no sound of its own (see above), its impact is
   the same sparks on everything (no hole or mark that stays, no puff of blood on a player); no pickups of weapons, ammunition, health or armor that come back after a time (pickups of the map are taken
   once per match); no jump pads or teleporters as building blocks of a map (a rune can push and teleport, the map has
-  no look for them); computer players are all on one side against the first human (several of them never fight each
-  other: free for all needs a side per player); the WalkGrid of their ways leaves out live objects that move (a lift, a
-  door) and knows no jumps across gaps; they do not pick things up on purpose.
+  no look for them); computer players are on one side against the first human, or
+  everyone against everyone ("sides free"), nothing between (teams of computer players); the WalkGrid of their ways leaves out live objects that move (a lift, a
+  door) and knows no jumps across gaps; they do not pick things up on purpose. The list of the players (Tab, package
+  Standard) has no frags or columns of its own, and the screen of a defeat lies over it.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no
   "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,

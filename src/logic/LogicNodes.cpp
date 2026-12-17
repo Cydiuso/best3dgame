@@ -1162,6 +1162,10 @@ std::vector<NodeDef> buildCatalog() {
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
                "occlusion, color_grading; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "
                "(empty = the one of the game, translated). Only in \"Draw the menu\"."),
+        action("screen.pointer", "Mouse pointer", "Screen", LogicFn::ScreenPointer, {}, {},
+               "While the screen runs this in every picture, the mouse is a pointer for its buttons instead of turning "
+               "the view - e.g. only while the key of the list is held (\"Lines of the game\"). A screen that always "
+               "wants one says so in its settings (pointer)."),
         action("screen.open_menu", "Open the menu", "Menu", LogicFn::ScreenOpenMenu, {}, {},
                "Opens the menu of the game as Esc does (e.g. a button on the screen of a game played with the pointer)."),
         action("screen.close_menu", "Close the menu", "Menu", LogicFn::ScreenCloseMenu, {}, {},
@@ -1212,7 +1216,7 @@ std::vector<NodeDef> buildCatalog() {
                {"list", "List key held", T::Bool}, {"typing", "Typing", T::Bool}, {"bottom", "Messages end", T::Number}},
               "How many players are in the list of the match (computer players too), messages of the game are shown "
               "and lines of the chat there are (the last eight); whether the player holds the key of the list of the "
-              "players (online, not while building), types in the chat, and where the messages of the game end (units "
+              "players (not while building), types in the chat, and where the messages of the game end (units "
               "from the bottom: above health and stamina). To draw them yourself: \"Draw a line of the game\" in the "
               "look of the game, or \"Draw text\" with {player}, {message} or {chat} in its text - each takes a "
               "number as the place (from 1; messages and chat: 1 = the newest) and writes that name or line; {server} "

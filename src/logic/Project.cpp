@@ -448,11 +448,14 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 p.valley = w[1] == "valley";
                 p.landscapeSaid = true;
             }
-            else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
+            else if (w[0] == "sides" && w.size() > 1) {
+                oldFactions = w[1] == "factions"; // (older: see below)
+                p.freeForAll = w[1] == "free";
+            }
             else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
-                if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, 1.0);
+                if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, (double)Project::kMaxOpponents);
             }
             else if (w[0] == "spawn" && w.size() > 1) p.spawnFar = w[1] == "far"; // (else: random)
             else if (w[0] == "rune" && w.size() > 1) p.projectRunes.push_back(w[1]);
@@ -1748,8 +1751,9 @@ static std::string projectFileText(const Project& p) {
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
     if (p.opponents > 0)
-        projectText += "# Computer opponents of a faction opposed to the first player hunt the players (opponents N)\n";
+        projectText += "# Computer players who join with the first human and hunt the players (opponents N)\n";
     if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
+    if (p.freeForAll) projectText += "# Free for all: every player against every other, computer players too\nsides free\n";
     if (p.spawnFar)
         projectText += "# Players start and come back at the spawn point farthest from their opponents (spawn far)\n"
                        "spawn far\n";

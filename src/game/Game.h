@@ -590,7 +590,8 @@ private:
     // The mouse is a pointer for the buttons of the screen rune while playing (ScreenStyle::pointer), and while the
     // choice of a figure is open (its cards are buttons)
     bool                   pointerMode() const {
-        return screen_ == Screen::Playing && (playStyles_.screen.pointer || choosing_) && screenGraph_.active() &&
+        return screen_ == Screen::Playing && (playStyles_.screen.pointer || choosing_ || screenGraph_.asksPointer()) &&
+               screenGraph_.active() &&
                !character_.isOpen();
     }
     void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt, double serverTime,

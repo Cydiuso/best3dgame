@@ -298,7 +298,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = false;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
@@ -401,6 +401,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     // What an entry of the menu does: the game carries it out after the graph (takeCommands)
     switch (fn) {
     case LogicFn::ScreenOpenMenu: commands_.push_back(Command::OpenMenu); return;
+    case LogicFn::ScreenPointer: pointerAsked_ = true; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)

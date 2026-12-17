@@ -1489,7 +1489,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .roster = screenPlayers_,
             .messages = screenMessages_,
             .chat = screenChat_,
-            .playerList = online && bindings_.held(Command::Players) && !buildMode_,
+            .playerList = bindings_.held(Command::Players) && !buildMode_, // (the built-in list: only online)
             .typing = chatOpen_,
             .messagesBottom = screenMessagesBottom_,
             .server = serverName_,

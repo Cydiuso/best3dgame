@@ -255,6 +255,7 @@ enum class LogicFn : uint16_t {
     // Graph of a screen rune, continued (game/ScreenGraph.cpp): the menu a project draws itself (event ScreenMenu).
     // What these ask for the game does after the graph ran (ScreenGraph::takeCommands)
     ScreenOpenMenu, ScreenCloseMenu,
+    ScreenPointer, // the mouse is a pointer while the screen asks for it in every picture
     ScreenOpenPage,           // page: 1 all options, 3 character, 4 debug panel, 5 key bindings
     ScreenLeave, ScreenQuit,  // leave the match (to the main menu), quit the program
     ScreenSession,            // -> online, hosting, players, ping (ms)

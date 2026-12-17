@@ -771,7 +771,7 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
     if (attacker.life.health <= 0 || targetId < 0 || targetId >= (int)clients_.size()) return;
     Client& target = clients_[(size_t)targetId];
     if (!target.active || &target == &attacker || target.life.health <= 0) return;
-    if (!canDamage(attacker.faction, target.faction)) return;
+    if (!mayHurt(attacker, target)) return;
     // The attacker sees the target somewhat in the past (interpolation, ping): hence some slack
     if (!inAttackRange(attacker.state.feet, target.state.feet, kAttackTolerance)) return;
     if (attacker.swingCredit < 1.0f) return;
@@ -975,12 +975,18 @@ void Server::updateBots(double now) {
 // A computer player on foot goes for the nearest player it may hurt (rules/NpcAi.h: run, sprint when far, strike in
 // reach); with nobody to hurt (no sides: everybody is on one) it does nothing and stands, as before. Home: the camp of
 // its side, without sides the start place
+// Whether a may hurt b with a blow (and counts as b's opponent): free for all anyone else, else another faction
+bool Server::mayHurt(const Client& a, const Client& b) const {
+    return project_.freeForAll ? &a != &b : canDamage(a.faction, b.faction);
+}
+
 NpcAction Server::fightAsBot(Client& c, double now) {
     std::vector<NpcTarget> enemies;
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& o = clients_[i];
-        if (o.connected() && o.life.vulnerable(now) && canDamage(c.faction, o.faction))
-            enemies.push_back({(uint8_t)i, o.state.feet});
+        // (free for all: anyone, computer players too; else the humans of another side)
+        const bool foe = project_.freeForAll ? o.active && &o != &c : o.connected() && canDamage(c.faction, o.faction);
+        if (foe && o.life.vulnerable(now)) enemies.push_back({(uint8_t)i, o.state.feet});
     }
     if (enemies.empty() && !project_.hasFactions()) return {};
     const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
@@ -1112,8 +1118,13 @@ void Server::tick(double now) {
         restartRequested_ = false;
         resetMatch(now);
     }
-    // A project with computer opponents ("opponents N"): so many computer players while humans are there
-    if (project_.opponents > 0 && activeCount() > 0 && botCount() < project_.opponents) setBots(project_.opponents, {}, now);
+    // A project with computer opponents ("opponents N"): so many computer players join with the first human - after
+    // that the rules decide how many there are ("Set computer players"); when the last human leaves they leave too
+    if (activeCount() == 0) opponentsJoined_ = false;
+    else if (project_.opponents > 0 && !opponentsJoined_) {
+        opponentsJoined_ = true;
+        if (botCount() < project_.opponents) setBots(project_.opponents, {}, now);
+    }
     if (props_.size() > 0) updateProps(); // loose objects of the map: after the figures moved
     for (Client& c : clients_) {
         if (!c.active) continue;
