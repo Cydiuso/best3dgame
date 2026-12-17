@@ -4,6 +4,7 @@
 #include <chrono>
 
 #include <filesystem>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -451,7 +452,7 @@ private:
     VitalsLayout vitalsLayout(float s) const;
     void         fillVitalsFrame(ScreenGraph::Frame& frame, float s); // ... and the pouch
     void   drawDeathScreen(float s);
-    void   drawHurtFlash();
+    void   drawHurtFlash(const Camera& camera);
     void   drawDamageNumbers(const Camera& camera);
     // Screen shake: shifts the first-person camera by a few millimeters or tenths of a degree (strength shake_)
     void   applyShake(Camera& camera) const;
@@ -678,6 +679,25 @@ private:
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none
     // Projectiles of the logic (ProjectilesMsg): fly on with their velocity between two messages
     std::vector<ProjectilesMsg::Projectile> projectiles_;
+    // Bullets as they are seen: out of the muzzle of the shooter's gun (its real way starts at the eyes), the two ways
+    // meet where it ends; drawn instead of the Bullet entries of projectiles_
+    struct Tracer {
+        uint16_t id = 0;
+        Vec3     origin, direction; // its real way (m, unit)
+        Vec3     from;              // where it is seen to start: the muzzle
+        float    speed = 0;         // m/s
+        float    length = 300;      // m to its end (the most a projectile flies, until its end is known)
+        float    traveled = 0;      // m
+        bool     ended = false, hit = false;
+    };
+    std::vector<Tracer>     tracers_;
+    std::deque<uint16_t>    seenShots_;  // ids of the shots already shown (every one comes kNoteSends times)
+    std::map<uint8_t, Vec3> muzzles_;    // where the gun of each player ends (own included), from the last picture
+    void onProjectiles(const ProjectilesMsg& msg);
+    void updateTracers(float dt);
+    // Where the last hit came from (an attacker; the red edges of the screen show its side)
+    Vec3 hurtFrom_;
+    bool hurtFromKnown_ = false;
     // Figure choice of the side view: on entering (and with C) the five figures stand next to each other at the start,
     // A/D or arrows or 1-5 choose, Space (or W, arrow up) confirms. Meanwhile the own figure stands still
     bool                   choosing_ = false;

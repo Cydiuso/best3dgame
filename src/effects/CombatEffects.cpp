@@ -12,6 +12,8 @@ constexpr float  kSplatSeconds = 9.0f;  // a stain stays this long
 constexpr size_t kMaxDrops = 420;       // drops and stains together, the oldest drop out
 constexpr size_t kMaxNumbers = 24;
 constexpr float  kHitHeight = 1.25f;    // m above the feet: chest
+constexpr float  kMuzzleLight = 0.06f;  // s a muzzle flash lights its surroundings
+constexpr size_t kMaxGlows = 8;         // muzzle lights at once (every one costs in the lighting)
 
 // Blood: dark, rich red instead of signal red (art design: strong but not garish). Material "glossy" (see
 // character.frag: red channel = base color + 2 * material, kGlossy = 4) – fresh blood shines wet.
@@ -36,6 +38,7 @@ constexpr size_t kMaxSparks = 200;
 } // namespace
 
 void CombatEffects::clear() {
+    glows_.clear();
     drops_.clear();
     sparks_.clear();
     numbers_.clear();
@@ -72,6 +75,31 @@ void CombatEffects::impact(const Vec3& at, const Vec3& direction, Material mater
         });
     }
     if (drops_.size() > kMaxDrops) drops_.erase(drops_.begin(), drops_.begin() + (ptrdiff_t)(drops_.size() - kMaxDrops));
+}
+
+void CombatEffects::muzzle(const Vec3& at, const Vec3& direction) {
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    const Vec3 dir = length(direction) > 1e-3f ? normalize(direction) : Vec3{0, 0, -1};
+    // The flash: a warm core at the mouth and a smaller, paler tongue of fire just ahead of it, only a few frames long
+    sparks_.push_back({.pos = at, .vel = dir * 2.0f, .life = 0.05f, .maxLife = 0.05f, .size = 0.17f,
+                       .color = linearColorFromHex(0xFFB458)});
+    sparks_.push_back({.pos = at + dir * 0.1f, .vel = dir * 4.0f, .life = 0.04f, .maxLife = 0.04f, .size = 0.11f,
+                       .color = linearColorFromHex(0xFFE6B8)});
+    // A few sparks fly on ahead and to the sides
+    for (int i = 0; i < 4; ++i) {
+        const float k = u(rng_) * 0.5f + 0.5f;
+        sparks_.push_back({.pos = at, .vel = dir * (5.0f + 6.0f * k) + Vec3{u(rng_), u(rng_), u(rng_)} * 1.5f,
+                           .life = 0.06f + 0.06f * k, .maxLife = 0.12f, .size = 0.012f + 0.008f * k,
+                           .color = linearColorFromHex(0xFFD08A)});
+    }
+    if (sparks_.size() > kMaxSparks) sparks_.erase(sparks_.begin(), sparks_.begin() + (ptrdiff_t)(sparks_.size() - kMaxSparks));
+    glows_.push_back({at + dir * 0.15f, kMuzzleLight});
+    if (glows_.size() > kMaxGlows) glows_.erase(glows_.begin());
+}
+
+void CombatEffects::appendLights(std::vector<PointLight>& out) const {
+    for (const Glow& g : glows_) // golden, at once full and then gone in the next frames
+        out.push_back({.position = g.pos, .radius = 6.0f, .color = Vec3{1.0f, 0.62f, 0.28f} * (5.0f * g.life / kMuzzleLight)});
 }
 
 void CombatEffects::appendParticles(std::vector<ParticleInstance>& out) const {
@@ -141,6 +169,8 @@ void CombatEffects::update(float dt) {
         s.pos = s.pos + s.vel * dt;
     }
     std::erase_if(sparks_, [](const Spark& s) { return s.life <= 0; });
+    for (Glow& g : glows_) g.life -= dt;
+    std::erase_if(glows_, [](const Glow& g) { return g.life <= 0; });
 
     for (Number& n : numbers_) n.age += dt;
     std::erase_if(numbers_, [](const Number& n) { return n.age >= kNumberSeconds; });

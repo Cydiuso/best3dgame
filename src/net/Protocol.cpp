@@ -28,7 +28,7 @@ static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 <= kMaxPacketSize);
 static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
-static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
+static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) + 2 + kMaxShotNotes * (2 + 2 + 6 * 4 + 2 + 3 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
 static_assert(5 + 2 + kMaxScreenValues * (1 + kMaxScreenNameBytes + 4) <= kMaxPacketSize); // ScreenMsg (its values alone)
 static_assert(5 + 2 + 1 + kMaxScreenNameBytes + 3 + kMaxScreenListEntries * 4 <= kMaxPacketSize); // ... one whole list
@@ -649,6 +649,22 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     for (const Vec3& v : {p.position, p.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
                     w.u8((uint8_t)p.look);
                 }
+                const size_t shots = std::min<size_t>(m.shots.size(), kMaxShotNotes), ends = std::min<size_t>(m.ends.size(), kMaxShotNotes);
+                w.u8((uint8_t)shots);
+                for (size_t i = 0; i < shots; ++i) {
+                    const ProjectilesMsg::Shot& s = m.shots[i];
+                    w.u16(s.id);
+                    w.u8(s.shooter);
+                    w.u8((uint8_t)s.look);
+                    for (const Vec3& v : {s.origin, s.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
+                }
+                w.u8((uint8_t)ends);
+                for (size_t i = 0; i < ends; ++i) {
+                    const ProjectilesMsg::End& e = m.ends[i];
+                    w.u16(e.id);
+                    w.f32(e.position.x), w.f32(e.position.y), w.f32(e.position.z);
+                    w.u8(e.hit ? 1 : 0);
+                }
                 return w.take();
             } else if constexpr (std::is_same_v<T, GroundMsg>) {
                 Writer w(MessageType::Ground);
@@ -1002,6 +1018,23 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             p.id = r.u16();
             for (Vec3* v : {&p.position, &p.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
             p.look = (ProjectileLook)std::min<int>(r.u8(), (int)ProjectileLook::Count - 1);
+        }
+        const int shots = r.u8();
+        if (shots > kMaxShotNotes) return std::nullopt;
+        m.shots.resize((size_t)shots);
+        for (ProjectilesMsg::Shot& s : m.shots) {
+            s.id = r.u16();
+            s.shooter = r.u8();
+            s.look = (ProjectileLook)std::min<int>(r.u8(), (int)ProjectileLook::Count - 1);
+            for (Vec3* v : {&s.origin, &s.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
+        }
+        const int ends = r.u8();
+        if (ends > kMaxShotNotes) return std::nullopt;
+        m.ends.resize((size_t)ends);
+        for (ProjectilesMsg::End& e : m.ends) {
+            e.id = r.u16();
+            e.position.x = r.f32(), e.position.y = r.f32(), e.position.z = r.f32();
+            e.hit = r.u8() != 0;
         }
         return finish<ServerMessage>(r, std::move(m));
     }

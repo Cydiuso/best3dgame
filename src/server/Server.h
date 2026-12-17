@@ -262,6 +262,9 @@ private:
     // map) has fallen off - the event "Player fell off", and defeated (updateFalls). -1e9: a map with a ground
     float                      fallDepth_ = -1e9f;
     void                       updateFalls(double now);
+    // "Player was defeated" with who did it: the player who hurt them last, if another player (a frag)
+    void                       firePlayerDefeated(size_t id);
+    void                       hurtPlayer(Client& c, double damage, const Client* by, double now);
     std::vector<ShapeCollider> fixedShapes_;       // shapes of the map that never move (shapes_ = these + live ones)
     std::vector<RoadSegment>   roads_;              // roads of the map (driving off them is slower)
     PropPhysics                props_;              // loose objects of the map (cones, crates) with Jolt
@@ -281,8 +284,16 @@ private:
         int      name = -2;      // number of its name among the texts (event "Projectile lands")
         bool     grounded = false; // shot by a vehicle: it follows the ground and the roads at this height above them
         ProjectileLook look = ProjectileLook::Fire;
+        Vec3     origin;         // where it started
+        bool     noted = false;  // its shot is among shotNotes_
     };
     void        shoot(const Vec3& from, const Vec3& direction, float speed, int damage, float range, int player, int name);
+    void        noteShot(Projectile& p);
+    // Shots fired and projectiles ended, for the next kNoteSends messages (ProjectilesMsg)
+    struct ShotNote { ProjectilesMsg::Shot shot; int sends = 0; };
+    struct EndNote  { ProjectilesMsg::End end; int sends = 0; };
+    std::vector<ShotNote>     shotNotes_;
+    std::vector<EndNote>      endNotes_;
     void        updateProjectiles(double now);
     void        sendProjectiles();
     std::vector<Projectile>   projectiles_;

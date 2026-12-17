@@ -616,7 +616,7 @@ void Server::sideHitPlayer(Client& c, size_t id, const Monster& m, double now) {
     if (applyHit(c.life, m.damage, kMonsterAttacker, now)) {
         c.life.respawnAt = now + kMatchRespawnSeconds;
         serverLog("{} was defeated by a {}", c.name, def.name);
-        fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+        firePlayerDefeated(id);
     } else {
         c.life.protectedUntil = now + kTouchProtectSeconds;
     }
@@ -627,6 +627,23 @@ void Server::sideHitPlayer(Client& c, size_t id, const Monster& m, double now) {
 // A player is in a volume when the middle of the body is (0.9 m above the feet) – not already with a foot or the head
 bool Server::inVolume(const Client& c, const SceneVolume& v) const {
     return v.contains(c.state.feet + Vec3{0, 0.9f, 0});
+}
+
+// Damage to a player by the rules (a node, the server API); by: the player who caused it (a shot - the one hit sees
+// where it came from, and a defeat counts for them), nullptr = nobody
+void Server::hurtPlayer(Client& c, double damage, const Client* by, double now) {
+    if (!c.life.alive() || !(damage > 0)) return;
+    const uint8_t attacker = by && by != &c ? (uint8_t)(by - clients_.data()) : kNoAttacker;
+    if (applyHit(c.life, (int)std::min(damage, 100000.0), attacker, now)) {
+        c.life.respawnAt = now + kMatchRespawnSeconds;
+        firePlayerDefeated((size_t)(&c - clients_.data()));
+    }
+}
+
+void Server::firePlayerDefeated(size_t id) {
+    const uint8_t by = id < clients_.size() ? clients_[id].life.lastAttacker : kNoAttacker;
+    const bool player = by < clients_.size() && by != id && clients_[by].active;
+    fireLogic(LogicEvent::PlayerDefeated, {(double)id, player ? (double)by : -1.0, player ? 1.0 : 0.0});
 }
 
 // A map without a ground: whoever falls below it has fallen off (once per life) and is defeated - there is nothing
@@ -640,7 +657,7 @@ void Server::updateFalls(double now) {
         c.life.protectedUntil = 0; // (no attack: the protection after a revival does not hold it off)
         if (applyHit(c.life, 100000, kNoAttacker, now)) {
             c.life.respawnAt = now + kMatchRespawnSeconds;
-            fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+            firePlayerDefeated(id);
             serverLog("{} has fallen off the map", c.name);
         }
     }
@@ -1178,7 +1195,7 @@ void Server::finishStrike(Monster& m, double now) {
             if (applyHit(target.life, damageAfterArmor(m.damage, armor), kMonsterAttacker, now)) {
                 target.life.respawnAt = now + kMatchRespawnSeconds;
                 serverLog("{} was defeated by a {}", target.name, def.name);
-                fireLogic(LogicEvent::PlayerDefeated, {(double)m.strikePlayer});
+                firePlayerDefeated((size_t)m.strikePlayer);
             }
         }
     } else if (m.strikeBlocker != 0) {
@@ -1229,7 +1246,8 @@ void Server::updateMatch(double now) {
     if (structuresEver_ && (structuresDirty_ || tick_ % (2 * kTickRate) == kTickRate / 4)) sendStructures();
     // Live objects: 20/s while one moves, at once after a change that is none (hidden), otherwise every second
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
-    if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_)) sendProjectiles();
+    if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_ || !shotNotes_.empty() || !endNotes_.empty()))
+        sendProjectiles();
     for (Client& c : clients_) // values for the screen rune: after a change (at most 10/s) and every 2 s
         if (c.connected() && ((c.screenDirty && now - c.screenSentAt >= 0.1) || now - c.screenSentAt >= 2.0)) sendScreenValues(c, now);
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s

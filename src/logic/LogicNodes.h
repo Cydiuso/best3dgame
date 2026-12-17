@@ -134,7 +134,7 @@ enum class LogicEvent : uint8_t {
     PhaseBegin,     // phase
     PhaseTimeUp,    // phase
     PlayerJoined,   // player
-    PlayerDefeated, // player
+    PlayerDefeated, // player, by (the player who hurt them last, -1 = none), by a player (0/1)
     EnemyDefeated,  // enemy, player (who defeated it), template
     WaveDefeated,   // no enemy is alive anymore and none is still coming
     StructureHit,   // name of the structure, health afterwards, enemy (rules/Structure.h)
@@ -324,6 +324,7 @@ enum class LogicFn : uint16_t {
     ScreenKeysStandard,       // all keys back to the standard
     HoldsItem,                // player, item -> whether it is in their hand (server)
     ScreenHoldsItem,          // item -> whether it is in the own hand (screen rune)
+    HurtPlayerBy,             // player, damage, by (player): hurt, caused by another player
     Count,
 };
 

@@ -601,12 +601,10 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (Client* c = player(in[0])) takePower(*c, 0);
         break;
     case LogicFn::HurtPlayer:
-        if (Client* c = player(in[0]); c && c->life.alive() && in[1] > 0) {
-            if (applyHit(c->life, (int)std::min(in[1], 100000.0), kNoAttacker, now)) {
-                c->life.respawnAt = now + kMatchRespawnSeconds;
-                fireLogic(LogicEvent::PlayerDefeated, {in[0]});
-            }
-        }
+        if (Client* c = player(in[0])) hurtPlayer(*c, in[1], nullptr, now);
+        break;
+    case LogicFn::HurtPlayerBy: // as HurtPlayer, the hit counts for the other player (the client shows where from)
+        if (Client* c = player(in[0])) hurtPlayer(*c, in[1], player(in[2]), now);
         break;
 
     // Structures (ServerStructures.cpp)
@@ -675,7 +673,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
                 c->life.respawnAt = now + kMatchRespawnSeconds;
                 if (in[1] != 0) c->state.sideFlags |= kSideBurst; // (every client sees it: the state goes to all; a
                                                                   // new life starts from a fresh state without it)
-                fireLogic(LogicEvent::PlayerDefeated, {in[0]});
+                firePlayerDefeated((size_t)(c - clients_.data()));
             }
         }
         break;

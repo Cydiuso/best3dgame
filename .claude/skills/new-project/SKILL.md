@@ -97,7 +97,12 @@ figure is (sin yaw, -cos yaw)). An octagon of inradius R as 8 boxes: each side k
 to r_out, length 2·r_out·tan 22.5° - their union is exactly the octagonal ring, holes included. Neighbors overlap
 in the corners with their tops in one plane; the engine draws every shape 0-3 mm larger by its id (as it shades
 it), so that does not flicker. Stairs: steps of 25 cm rise, at least ~0.2 m deep (a figure is 0.7 m wide).
-A shot of "Shoot projectile" is a ball of fire unless its input `look` is 1 (a bullet: `value N "look" 1`).
+A shot of "Shoot projectile" is a ball of fire unless its input `look` is 1 (a bullet: `value N "look" 1`); it comes
+out of the muzzle of the gun in the hand with a flash. A weapon belongs in a logic rune of its own (`rune "NAME"` in
+project.txt beside GameMode) whose numbers are variables (`variable "Tempo" number 400`, read with `variable.get`):
+the user tunes it in the editor without wiring (qmatch: rune "Pistole" - fire pause via `match.time` minus a player
+value). A hit on a player: "Hurt player by" (`player.hurt_by`, by = the shooter) - the one hit sees red on the edge of
+the screen on the side of the shot, and "Player was defeated" gives `by`/`by_player` for counting frags.
 
 ## 4. Write it with a generator when it is large
 
@@ -137,7 +142,8 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1.5)
 s.sendto(b"B3DAI 1 player 1", ("127.0.0.1", 8186))
 print(json.loads(s.recvfrom(65535)[0].decode().split(" ", 2)[2]))   # name, health, x, y, z, deaths, equipment
 ```
-Poll `player 0` / `player 1` every few seconds to watch a fight (health, position, deaths); `grep Chat: srv.log` shows
+`hurt 0 1 1` (player 0 loses 1, caused by player 1) shows the red edge of a hit on the side of player 1 - send it
+every 0.2 s while a client with `--screenshot` runs. Poll `player 0` / `player 1` every few seconds to watch a fight (health, position, deaths); `grep Chat: srv.log` shows
 the messages of the rules. Check UI texts of new engine parts at 50 %/130 % and `--lang de`; `python tools/lang.py`.
 
 ## 6. Lessons that cost time

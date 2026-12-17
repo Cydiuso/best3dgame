@@ -220,13 +220,18 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
     }
 }
 
+namespace {
+constexpr float kNoMuzzle = 1e30f; // (no gun in the hand: appendPlayerModel left the muzzle as it was)
+}
+
 void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon,
-                                 const std::function<bool(const Shown&)>& hide, std::vector<ModelInstance>* held) const {
+                                 const std::function<bool(const Shown&)>& hide, std::vector<ModelInstance>* held,
+                                 std::map<uint8_t, Vec3>* muzzles) const {
     for (const Shown& s : shown_) {
         if (s.health <= 0 || (hide && hide(s))) continue;
         const Remote& r = remotes_.at(s.id);
         const PlayerInfo* info = findInfo(roster_, s.id);
-        Vec3 flame;
+        Vec3 flame, muzzle{kNoMuzzle, 0, 0};
         const bool torch = info && givesLight(info->equipment[kSlotTool]);
         const size_t first = mesh.vertices.size();
         const uint8_t figure = figureOf(r.current.figure, info ? info->race : Race::Human);
@@ -253,7 +258,8 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = (Race)figure, // the figure of the character (otherwise that of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
-        }, torch ? &flame : nullptr, held);
+        }, torch ? &flame : nullptr, held, muzzles ? &muzzle : nullptr);
+        if (muzzles && muzzle.x != kNoMuzzle) (*muzzles)[s.id] = muzzle;
         if (r.flash > 0) modelkit::flashVertices(mesh, first);
         if (torch && torches)
             torches->push_back({flame, torchSeed(s.id),

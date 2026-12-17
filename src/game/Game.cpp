@@ -658,9 +658,10 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     }
     // The choice of a vehicle stands on the grid among the others: they leave the stage while it is open
     const Vec3 stage = choosing_ && choosingVehicle() ? choiceStage() : Vec3{};
+    muzzles_.clear();
     remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
         return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
-    }, &modelInstances_);
+    }, &modelInstances_, &muzzles_);
     treeFx_.appendChips(dynamicObjects_);
     treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                           [&](int tree, int index) { return actions_.pendingBillet(tree, index); });
@@ -692,9 +693,14 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     }
     // Projectiles of the logic: a ball of fire that lights its surroundings (flame leaning against the flight), or a
     // bullet (a small model, no light)
+    combatFx_.appendLights(lights_); // muzzle flashes
+    for (const Tracer& t : tracers_) {
+        // From the muzzle onto the real way: the two meet where it ends
+        const Vec3 at = t.origin + t.direction * t.traveled + (t.from - t.origin) * std::max(0.0f, 1.0f - t.traveled / t.length);
+        appendBullet(dynamicObjects_, at, t.direction * t.speed, std::min(3.0f, t.traveled));
+    }
     for (const ProjectilesMsg::Projectile& p : projectiles_)
-        if (p.look == ProjectileLook::Bullet) appendBullet(dynamicObjects_, p.position, p.velocity);
-        else addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
+        if (p.look != ProjectileLook::Bullet) addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
     if (scene_) // scene: models, torches (the static things lie fixed in GPU memory)
     {
         appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
@@ -1074,6 +1080,8 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     liveTargets_.clear();
     allShapes_.clear();
     projectiles_.clear();
+    tracers_.clear();
+    hurtFromKnown_ = false;
     // (computed beside the start of the program if it is the one that was expected: prepareWorld)
     std::unique_ptr<World> made;
     if (preparedWorld_.valid()) {
@@ -1098,6 +1106,8 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     // Live objects of a match (what the logic moves): found first, the fixed parts below then leave them out
     live_.clear();
     projectiles_.clear();
+    tracers_.clear();
+    hurtFromKnown_ = false;
     if (sceneMatch_) live_.load(*scene_, world_->terrain());
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
@@ -2312,7 +2322,7 @@ void Game::updateNetwork(double now) {
         } else if (auto* ground = std::get_if<GroundMsg>(&message)) {
             if (screen_ == Screen::Playing) onGround(*ground);
         } else if (auto* shots = std::get_if<ProjectilesMsg>(&message)) {
-            if (screen_ == Screen::Playing) projectiles_ = shots->projectiles;
+            if (screen_ == Screen::Playing) onProjectiles(*shots);
         } else if (auto* hud = std::get_if<ScreenMsg>(&message)) {
             if (screen_ == Screen::Playing) screenGraph_.setValues(*hud);
         } else if (auto* res = std::get_if<ResourcesMsg>(&message)) {
@@ -2475,6 +2485,7 @@ void Game::updatePlaying(float dt, double now) {
         updateLiveObjects(dt);
         updateProps(dt);
         for (ProjectilesMsg::Projectile& p : projectiles_) p.position = p.position + p.velocity * dt;
+        updateTracers(dt);
         std::vector<BoxCollider> boxes = gridBoxes_;
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
         player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
@@ -2928,6 +2939,43 @@ std::string Game::playerName(uint8_t id) const {
     return trf("Player {}", id + 1);
 }
 
+void Game::onProjectiles(const ProjectilesMsg& msg) {
+    projectiles_ = msg.projectiles;
+    for (const ProjectilesMsg::Shot& shot : msg.shots) {
+        if (std::find(seenShots_.begin(), seenShots_.end(), shot.id) != seenShots_.end()) continue;
+        seenShots_.push_back(shot.id);
+        if (seenShots_.size() > 64) seenShots_.pop_front();
+        const float speed = length(shot.velocity);
+        if (speed < 1e-3f) continue;
+        const Vec3 direction = shot.velocity * (1.0f / speed);
+        // Out of the gun of the shooter where it is seen, else where it really starts (an enemy, a vehicle)
+        const auto gun = shot.shooter != kNoShooter ? muzzles_.find(shot.shooter) : muzzles_.end();
+        const bool fromGun = gun != muzzles_.end() && length(gun->second - shot.origin) < 2.0f;
+        const Vec3 from = fromGun ? gun->second : shot.origin;
+        if (fromGun) combatFx_.muzzle(from, direction);
+        if (shot.look == ProjectileLook::Bullet) tracers_.push_back({.id = shot.id, .origin = shot.origin, .direction = direction,
+                                                                     .from = from, .speed = speed});
+    }
+    for (const ProjectilesMsg::End& end : msg.ends)
+        for (Tracer& t : tracers_)
+            if (t.id == end.id && !t.ended) {
+                t.ended = true;
+                t.hit = end.hit;
+                t.length = std::max(0.05f, dot(end.position - t.origin, t.direction));
+            }
+}
+
+// Bullets fly on as seen; at their end one that hit something sparks there
+void Game::updateTracers(float dt) {
+    for (Tracer& t : tracers_) {
+        t.traveled = std::min(t.traveled + t.speed * dt, t.length);
+        if (t.traveled < t.length) continue;
+        if (t.hit) combatFx_.impact(t.origin + t.direction * t.length, t.direction, CombatEffects::Material::Stone, 2);
+        t.speed = 0; // done
+    }
+    std::erase_if(tracers_, [](const Tracer& t) { return t.speed == 0; });
+}
+
 void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
     for (const SnapshotPlayer& p : snapshot.players) {
         const auto previous = lastHealth_.find(p.id);
@@ -2951,6 +2999,20 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
             if (died) audio_.death(victimAt, me);
             if (me) {
                 ownAnimation_.startHurt();
+                // Where it came from: the player who hurt them, or the nearest enemy (not in the network which one)
+                hurtFromKnown_ = false;
+                if (const RemotePlayers::Shown* by = p.attacker < kMonsterAttacker ? remotes_.find(p.attacker) : nullptr) {
+                    hurtFrom_ = by->feet;
+                    hurtFromKnown_ = true;
+                } else if (p.attacker == kMonsterAttacker) {
+                    float nearest = 1e9f;
+                    for (const MatchView::Shown& m : match_.shown())
+                        if (const float d = length(m.feet - victimAt); m.alive() && d < nearest) {
+                            nearest = d;
+                            hurtFrom_ = m.feet;
+                            hurtFromKnown_ = true;
+                        }
+                }
                 if (screenShake_) // the more damage relative to the health, the stronger
                     shake_ = std::min(1.0f, shake_ + 0.35f + 1.2f * (float)damage / (float)std::max(1, ownMaxHealth()));
             } else {

@@ -68,7 +68,7 @@ void appendPickup(MeshData& mesh, const Vec3& position, int kind, float time);
 
 // A projectile of the logic with the look "bullet" ("Shoot projectile", ProjectileLook::Bullet): a brass slug pointing
 // along its flight and a thin pale streak behind it - lit like the map around it, it gives no light of its own
-void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity);
+void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity, float maxStreak = 3.0f);
 
 // Placed enemies (AssetKind::Enemy) as standing figures – only for viewing (editor, scene alone): in a match the server
 // places them as guards, then they come from there like all enemies. defs: enemy kinds of the project (MonsterDef::name

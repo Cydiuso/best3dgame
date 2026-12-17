@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 83; // 83: a height in the spawn wish of --pos, the look of a projectile
+constexpr uint16_t kProtocolVersion = 84; // 84: shots and ends of projectiles
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8
@@ -366,12 +366,31 @@ struct ObjectsMsg {
 constexpr int kMaxProjectiles = 32;
 // How a projectile of the logic looks ("Shoot projectile", its input "Look")
 enum class ProjectileLook : uint8_t { Fire, Bullet, Count }; // a ball of fire that lights its surroundings; a bullet
+// Projectiles of the logic in flight, and what happened since the last message: shots fired (the clients show the
+// muzzle flash and draw a bullet from the muzzle of the shooter's gun, its real way starts at the eyes) and projectiles
+// that ended (where: a bullet hits there). Every shot and end is in kNoteSends messages in a row - one lost packet does
+// not lose it (the clients know them by their id)
+constexpr uint8_t kNoShooter = 255; // a shot of an enemy (no player)
+constexpr int     kMaxShotNotes = 8, kNoteSends = 3;
 struct ProjectilesMsg {
     struct Projectile {
         uint16_t       id = 0;
         Vec3           position, velocity;
         ProjectileLook look = ProjectileLook::Fire;
     };
+    struct Shot {
+        uint16_t       id = 0;
+        uint8_t        shooter = kNoShooter; // the player who shot
+        ProjectileLook look = ProjectileLook::Fire;
+        Vec3           origin, velocity;      // where its real way starts (m), m/s
+    };
+    struct End {
+        uint16_t id = 0;
+        Vec3     position; // m
+        bool     hit = false; // it met something (false: its range was over)
+    };
+    std::vector<Shot>       shots; // at most kMaxShotNotes each
+    std::vector<End>        ends;
     std::vector<Projectile> projectiles;
 };
 

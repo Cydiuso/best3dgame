@@ -1838,12 +1838,13 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     };
     // Torch in the hand: its flame glows (others see it the same way via RemotePlayers)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);
-    Vec3 flame;
+    Vec3 flame, muzzle{1e30f, 0, 0}; // (no gun: stays so)
     if (character_.blend() < 0.3f && !ownBodyShown()) {
         // First person: only the axe in the hand, without shadow (you do not see the own figure either); lying nothing
         // (the hands lie next to the body)
         shadowIndices_ = dynamicObjects_.indices.size();
-        if (!ownDead() && !lying) appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr, &modelInstances_);
+        if (!ownDead() && !lying)
+            appendFirstPersonTool(dynamicObjects_, firstPerson, pose, torch ? &flame : nullptr, &modelInstances_, &muzzle);
     } else if (const uint8_t figure = figureOf(player_.state().figure, player_.race()); figure == kFigureSprout) {
         appendSproutFigure(toonObjects_, pose.feet, pose.yaw, ownAnimation_); // sprout: runs and jumps along
     } else if (isVehicleFigure(figure)) { // a vehicle (movement Drive): the car, or a kart with the own figure in it
@@ -1858,8 +1859,9 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     } else {
         PlayerPose shown = pose;
         shown.race = (Race)figure; // the figure of the character (otherwise that of the race)
-        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr, &modelInstances_);
+        appendPlayerModel(dynamicObjects_, shown, torch ? &flame : nullptr, &modelInstances_, &muzzle);
     }
+    if (muzzle.x != 1e30f) muzzles_[ownId()] = muzzle; // (shots of the own gun come out of it)
     if (torch) // a lamp shines where the figure looks
         torchFlames_.push_back({flame, torchSeed(ownId()),
                                 shinesAhead(pose.equipment[kSlotTool]) ? forwardFromYawPitch(pose.yaw, pose.pitch) : Vec3{}});
@@ -2241,7 +2243,7 @@ void Game::drawHud(const Camera& camera) {
     const bool aiming = inGameView() && !ownDead() && !sideView() && !screenView();
     const AimTarget target = aiming ? aimTarget() : AimTarget{};
     if (aim && aiming && !screenGraph_.drawsAim()) drawChopTarget(s, target);
-    if (aim) drawHurtFlash();
+    if (aim) drawHurtFlash(camera);
 
     // The screen of the project (a screen rune): its graph draws texts, bars and boxes and says which parts of the
     // built-in HUD it shows. Also while the mouse is free (the menu lies on top of it; a game in 2D is nothing but
@@ -2595,10 +2597,29 @@ void Game::drawDeathScreen(float s) {
                    UiColor::kTextDim, s);
 }
 
-// Red border after a hit, pale permanent border at low health
-void Game::drawHurtFlash() {
+// Red border after a hit, pale permanent border at low health. A hit whose attacker is known reddens the edge of the
+// screen on its side (ahead: the top, behind: the bottom) and stays a little longer - you see where it came from
+void Game::drawHurtFlash(const Camera& camera) {
     const float W = (float)viewWidth(), H = (float)viewHeight();
-    const float flash = std::clamp(1.0f - (time_ - hurtAt_) / 0.5f, 0.0f, 1.0f);
+    const float since = time_ - hurtAt_;
+    if (hurtFromKnown_ && !ownDead() && since < 1.2f) {
+        const Vec3 to = hurtFrom_ - player_.state().feet;
+        const float distance = std::hypot(to.x, to.z);
+        if (distance > 0.1f) {
+            // In the view: ahead = (sin yaw, -cos yaw), right = (cos yaw, sin yaw) on the ground
+            const float ahead = (to.x * std::sin(camera.yaw) - to.z * std::cos(camera.yaw)) / distance;
+            const float right = (to.x * std::cos(camera.yaw) + to.z * std::sin(camera.yaw)) / distance;
+            const float fade = std::clamp(1.0f - since / 1.2f, 0.0f, 1.0f);
+            auto edge = [&](float weight) { return 0xA0140000u | (uint32_t)(std::clamp(weight, 0.0f, 1.0f) * fade * 190.0f); };
+            const float side = W * 0.14f, band = H * 0.16f;
+            const uint32_t left = edge(-right), rightEdge = edge(right), top = edge(ahead), bottom = edge(-ahead);
+            if ((left & 0xFF) > 2) overlay_.gradientH(0, 0, side, H, left, left & 0xFFFFFF00u, 16);
+            if ((rightEdge & 0xFF) > 2) overlay_.gradientH(W - side, 0, side, H, rightEdge & 0xFFFFFF00u, rightEdge, 16);
+            if ((top & 0xFF) > 2) overlay_.gradientV(0, 0, W, band, top, top & 0xFFFFFF00u, 16);
+            if ((bottom & 0xFF) > 2) overlay_.gradientV(0, H - band, W, band, bottom & 0xFFFFFF00u, bottom, 16);
+        }
+    }
+    const float flash = hurtFromKnown_ ? 0.0f : std::clamp(1.0f - since / 0.5f, 0.0f, 1.0f);
     const float low = ownDead() ? 0.0f
                                 : std::clamp(1.0f - (float)ownHealth_ / (0.3f * (float)std::max(1, ownMaxHealth())),
                                              0.0f, 1.0f) * (0.35f + 0.15f * std::sin(time_ * 4.0f));

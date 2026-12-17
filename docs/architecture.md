@@ -310,8 +310,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                projectiles (Server::Projectile: straight, hurt the first enemy or player, event "Projectile lands";
                one a player shot also ends at the first other player if a rule asks for "Projectile hits a player" –
                wantsProjectileHit_, it does not hurt by itself; from a vehicle it starts at the front and follows the
-               ground and the roads, Projectile::grounded; ProjectilesMsg, the client draws them as flames), hurt
-               enemies (around a place).
+               ground and the roads, Projectile::grounded; ProjectilesMsg, the client draws them as flames or bullets;
+               it also carries the shots fired and the projectiles ended (shotNotes_/endNotes_, each sent kNoteSends
+               times): the client flashes at the muzzle of the shooter's gun (models/PlayerModel muzzle,
+               Game::muzzles_) and draws a bullet from there onto its real way from the eyes (Game::Tracer), sparks
+               where it hit), hurt enemies (around a place), hurt a player caused by another (Server::hurtPlayer:
+               Vitality::lastAttacker - the client reddens the edge of the screen on the side of the attacker, and
+               "Player was defeated" names who did it, firePlayerDefeated).
                Computer players (Server::setBots/updateBots, Client::bot; node "Set computer players" with count,
                character and strength, server API `bots`): they take player slots – Server::clients_ has
                kMaxBots slots beyond the humans allowed, so a game alone has them too –, have no connection and no

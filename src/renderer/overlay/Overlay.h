@@ -47,6 +47,8 @@ public:
         push({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
+    // Vertical gradient from topRgba to bottomRgba, like gradientH
+    void gradientV(float x, float y, float w, float h, uint32_t topRgba, uint32_t bottomRgba, int steps = 32);
 
     // Text in UTF-8 (characters outside Latin-1 become '?'), y = top of the line.
     // Returns the width in pixels.

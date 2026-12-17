@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "math/Math.h"
+#include "renderer/LightData.h"
 #include "renderer/MeshData.h"
 #include "renderer/ParticleData.h"
 
@@ -38,6 +39,8 @@ public:
     // Impact at a spot (axe into wood, pickaxe into stone, own hit on a figure): a short bright flash, sparks (stone:
     // many) and count splinters of the material in the hit direction
     void impact(const Vec3& at, const Vec3& direction, Material material, int count);
+    // A shot: the flash at the mouth of the barrel (at, m) and a few sparks along direction, a short light
+    void muzzle(const Vec3& at, const Vec3& direction);
     // Only the damage number (the blood already came predicted when the own axe hit)
     void number(const Vec3& feet, int damage, bool killed);
 
@@ -45,6 +48,7 @@ public:
 
     void appendBlood(MeshData& mesh) const;
     void appendParticles(std::vector<ParticleInstance>& out) const; // flashes and sparks (additively glowing)
+    void appendLights(std::vector<PointLight>& out) const;          // the light of muzzle flashes
     const std::vector<Number>& numbers() const { return numbers_; }
 
     static constexpr float kNumberSeconds = 1.1f; // a number rises this long
@@ -65,7 +69,13 @@ private:
         Vec3  color;         // linear
     };
 
+    struct Glow {
+        Vec3  pos;
+        float life; // s
+    };
+
     const World*        world_ = nullptr;
+    std::vector<Glow>   glows_;
     std::vector<Drop>   drops_;
     std::vector<Spark>  sparks_;
     std::vector<Number> numbers_;

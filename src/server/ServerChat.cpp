@@ -837,9 +837,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              }
              return ok();
          }},
-        {"shoot", "PLAYER_ID [SPEED DAMAGE RANGE]",
-         "A projectile from the eyes of the player along their view (like the node \"Shoot projectile\"); without a "
-         "player the list of those flying",
+        {"shoot", "PLAYER_ID [SPEED DAMAGE RANGE LOOK]",
+         "A projectile from the eyes of the player along their view (like the node \"Shoot projectile\"; look 0 = a "
+         "ball of fire, 1 = a bullet); without a player the list of those flying",
          [](Server& s, std::string& args, double) {
              int player = -1;
              if (!number(args, player)) {
@@ -852,12 +852,29 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              const Client* c = s.clientById(player);
              if (!c) return fail("This player does not exist.");
              float speed = 25, damage = 20, range = 40;
-             number(args, speed), number(args, damage), number(args, range);
+             int look = 0;
+             number(args, speed), number(args, damage), number(args, range), number(args, look);
              const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
              const Vec3 direction{sy * cp, sp, -cy * cp};
              s.shoot(c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0} + direction * 0.6f, direction, speed, (int)damage,
                      range, player, -2);
+             if (!s.projectiles_.empty() && s.projectiles_.back().player == player)
+                 s.projectiles_.back().look = (ProjectileLook)std::clamp(look, 0, (int)ProjectileLook::Count - 1);
              return ok(std::format("\"projectiles\":{}", s.projectiles_.size()));
+         }},
+        {"hurt", "PLAYER_ID DAMAGE [BY_PLAYER_ID]",
+         "Take health from a player (like the nodes \"Hurt player\" and \"Hurt player by\": caused by another player, "
+         "the one hit sees where it came from and a defeat counts for that one)",
+         [](Server& s, std::string& args, double now) {
+             int player = -1, by = -1;
+             float damage = 0;
+             Client* c = number(args, player) ? s.clientById(player) : nullptr;
+             if (!c) return fail("This player does not exist.");
+             if (!number(args, damage) || damage <= 0) return fail("Specify PLAYER_ID DAMAGE [BY_PLAYER_ID].");
+             const Client* from = number(args, by) ? s.clientById(by) : nullptr;
+             if (by >= 0 && !from) return fail("The player who caused it does not exist.");
+             s.hurtPlayer(*c, damage, from, now);
+             return ok(std::format("\"health\":{}", c->life.health));
          }},
         {"sound", "PLAYER_ID NAME [LOUDNESS]",
          "Play a sound for a player (like the node \"Play sound\": a WAV of the folder \"sounds\" of the project by its "

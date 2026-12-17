@@ -229,7 +229,9 @@ std::vector<NodeDef> buildCatalog() {
         event("event.player_joined", "Player joined", LogicEvent::PlayerJoined, {},
               {{"player", "Player", T::Player}}, "A player is new in the match."),
         event("event.player_defeated", "Player was defeated", LogicEvent::PlayerDefeated, {},
-              {{"player", "Player", T::Player}}, "A player has no health left."),
+              {{"player", "Player", T::Player}, {"by", "By##player", T::Player}, {"by_player", "By a player", T::Bool}},
+              "A player has no health left. By: the player who hurt them last (\"Hurt player by\", a blow), if "
+              "another player did - then \"By a player\" is true (a frag)."),
         event("event.enemy_defeated", "Enemy was defeated", LogicEvent::EnemyDefeated, {{"template", "Template", T::Template}},
               {{"enemy", "Enemy", T::Enemy}, {"player", "Player", T::Player}, {"template", "Template", T::Template}},
               "A player defeated an enemy (template empty = any enemy)."),
@@ -470,6 +472,10 @@ std::vector<NodeDef> buildCatalog() {
         action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
                {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
                "Takes health from the player (armor does not count); at 0 they are defeated."),
+        action("player.hurt_by", "Hurt player by", "Players", LogicFn::HurtPlayerBy,
+               {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}, {"by", "By##player", T::Player}}, {},
+               "Takes health from the player like \"Hurt player\", caused by another player (a shot): the one hit sees "
+               "on the edges of the screen where it came from, and \"Player was defeated\" names who did it."),
         action("player.defeat", "Defeat player", "Players", LogicFn::DefeatPlayer,
                {{"player", "Player", T::Player}, {"burst", "Falls apart", T::Bool}}, {},
                "The player loses all health at once and is defeated (then \"Player was defeated\" runs). Falls apart: on "

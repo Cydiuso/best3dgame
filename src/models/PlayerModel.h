@@ -56,14 +56,15 @@ struct PlayerPose {
 // If it holds a torch, torchFlame contains the position of the flame afterwards (world coordinates), otherwise it stays
 // unchanged.
 // held: a tool whose item has a model file of its own (ItemDef::modelIndex) goes there as an instance at the hand
-// instead of into the mesh; without the list the built-in tool of its look is drawn
+// instead of into the mesh; without the list the built-in tool of its look is drawn.
+// muzzle: if it holds a gun (or a flashlight), the mouth of its barrel afterwards (world coordinates)
 void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame = nullptr,
-                       std::vector<ModelInstance>* held = nullptr);
+                       std::vector<ModelInstance>* held = nullptr, Vec3* muzzle = nullptr);
 
 // First person: right forearm with the axe in front of the camera (blow by pose.animation.chop, bobbing when walking).
 // Sleeve, glove and skin as on the figure. Only if the axe is in the hand.
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame = nullptr,
-                           std::vector<ModelInstance>* held = nullptr);
+                           std::vector<ModelInstance>* held = nullptr, Vec3* muzzle = nullptr);
 
 // How a vehicle stands on the ground and what its wheels do – for the picture only. Every client computes it for
 // every vehicle it shows from the states it has anyway (place, heading, motion, powers) and from the ground under

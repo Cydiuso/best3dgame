@@ -239,6 +239,7 @@ void Server::shoot(const Vec3& from, const Vec3& direction, float speed, int dam
     p.id = nextProjectile_++;
     if (nextProjectile_ == 0) nextProjectile_ = 1;
     p.position = from;
+    p.origin = from;
     p.velocity = direction * (std::clamp(speed, 1.0f, (float)kMaxProjectileSpeed) / len);
     p.left = std::clamp(range, 1.0f, 300.0f);
     p.damage = std::clamp(damage, 0, 100000);
@@ -332,7 +333,7 @@ void Server::updateProjectiles(double now) {
                     const int armor = equipmentStats(c.inventory.equipment()).armor;
                     if (applyHit(c.life, damageAfterArmor(p.damage, armor), kMonsterAttacker, now)) {
                         c.life.respawnAt = now + kMatchRespawnSeconds;
-                        fireLogic(LogicEvent::PlayerDefeated, {(double)id});
+                        firePlayerDefeated(id);
                     }
                     ended = true;
                     break;
@@ -342,16 +343,39 @@ void Server::updateProjectiles(double now) {
         p.left -= path;
         if (ended || p.left <= 0.001f) {
             fireLogic(LogicEvent::ProjectileLanded, {(double)p.player, (double)p.name, p.position.x, p.position.z});
+            noteShot(p); // (gone in the tick it was shot: its shot is still shown)
+            endNotes_.push_back({{p.id, p.position, ended}});
             p.left = -1; // gone
         }
     }
     std::erase_if(projectiles_, [](const Projectile& p) { return p.left < 0; });
 }
 
+void Server::noteShot(Projectile& p) {
+    if (p.noted) return;
+    p.noted = true;
+    const uint8_t shooter = p.player >= 0 && p.player < (int)clients_.size() ? (uint8_t)p.player : kNoShooter;
+    shotNotes_.push_back({{p.id, shooter, p.look, p.origin, p.velocity}});
+}
+
 void Server::sendProjectiles() {
     ProjectilesMsg msg;
-    for (const Projectile& p : projectiles_) msg.projectiles.push_back({p.id, p.position, p.velocity, p.look});
+    for (Projectile& p : projectiles_) {
+        msg.projectiles.push_back({p.id, p.position, p.velocity, p.look});
+        noteShot(p);
+    }
     projectilesShown_ = !projectiles_.empty();
+    // The newest shots and ends (more at once than fit: the oldest go - a flash less)
+    auto take = [](auto& notes, auto& out, auto field) {
+        if (notes.size() > (size_t)kMaxShotNotes) notes.erase(notes.begin(), notes.end() - kMaxShotNotes);
+        for (auto& note : notes) {
+            out.push_back(note.*field);
+            ++note.sends;
+        }
+        std::erase_if(notes, [](const auto& note) { return note.sends >= kNoteSends; });
+    };
+    take(shotNotes_, msg.shots, &ShotNote::shot);
+    take(endNotes_, msg.ends, &EndNote::end);
     sendToAll(msg);
 }
 

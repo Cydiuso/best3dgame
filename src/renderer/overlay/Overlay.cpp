@@ -90,6 +90,20 @@ void Overlay::gradientH(float x, float y, float w, float h, uint32_t leftRgba, u
     }
 }
 
+void Overlay::gradientV(float x, float y, float w, float h, uint32_t topRgba, uint32_t bottomRgba, int steps) {
+    auto channel = [](uint32_t c, int shift) { return (float)((c >> shift) & 0xFF); };
+    const float stripH = h / (float)steps;
+    for (int i = 0; i < steps; ++i) {
+        const float t = ((float)i + 0.5f) / (float)steps;
+        uint32_t c = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+            c |= (uint32_t)std::lround(channel(topRgba, shift) + (channel(bottomRgba, shift) - channel(topRgba, shift)) * t)
+                 << shift;
+        const float y0 = std::round(y + stripH * (float)i), y1 = std::round(y + stripH * (float)(i + 1));
+        rect(x, y0, w, y1 - y0, c);
+    }
+}
+
 std::string Overlay::fitted(std::string_view utf8, float maxWidth, float scale, FontStyle style) {
     std::string shown(utf8);
     if (textWidth(shown, scale, style) <= maxWidth) return shown;

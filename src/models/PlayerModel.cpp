@@ -262,8 +262,14 @@ bool heldForward(const ItemDef& tool) {
 bool aimed(const ItemDef& tool) { return heldForward(tool) && tool.style != ItemStyle::kTorch; }
 
 // Tool in the hand: axe, pickaxe, crowbar, torch, gun or flashlight (flame returns where a torch burns or a lamp
-// shines)
-void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame, std::vector<ModelInstance>* held) {
+// shines, muzzle the mouth of a gun's barrel: there its shots come out and flash)
+void addTool(MeshData& mesh, const Xform& t, const ItemDef& tool, Vec3* flame, std::vector<ModelInstance>* held,
+             Vec3* muzzle) {
+    if (muzzle && aimed(tool)) // (a model file of its own: a guess, 0.25 of its size ahead of the fist)
+        *muzzle = t.point(tool.modelIndex >= 0 && held ? Vec3{0, 0.05f * tool.modelScale, -0.25f * tool.modelScale}
+                          : tool.style == ItemStyle::kRifle ? Vec3{0, 0.06f, -0.67f}
+                          : tool.style == ItemStyle::kPistol ? Vec3{0, 0.055f, -0.165f}
+                                                             : kLampLens);
     if (tool.modelIndex >= 0 && held) { // its own model file: an instance that follows the hand
         held->push_back({.model = (ModelId)tool.modelIndex, .position = t.o, .scale = tool.modelScale, .turn = quatOf(t.r)});
         if (flame && tool.light) *flame = t.point({0, 0.45f * tool.modelScale, 0});
@@ -680,7 +686,8 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // ---------------------------------------------------------------------------
 // Figure
 // ---------------------------------------------------------------------------
-void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame, std::vector<ModelInstance>* held) {
+void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame, std::vector<ModelInstance>* held,
+                       Vec3* muzzle) {
     const RaceLook& look = lookOf(pose.race);
     BodyPose b = solvePose(pose);
     b.lean -= look.hunch;               // upper body forwards (negative = forwards) ...
@@ -861,7 +868,7 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
         // Torch: across the hand upwards (torchTilt)
         if (const ItemDef* tool = worn(pose, kSlotTool); tool && side == 1) {
             const Mat3 hold = heldForward(*tool) ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
-            addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame, held);
+            addTool(mesh, hand.child({-0.004f, -0.085f, -0.004f}, hold), *tool, torchFlame, held, muzzle);
         }
     }
 
@@ -950,7 +957,7 @@ ViewAxe viewRestOf(const ItemDef& tool) {
 } // namespace
 
 void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPose& pose, Vec3* torchFlame,
-                           std::vector<ModelInstance>* held) {
+                           std::vector<ModelInstance>* held, Vec3* muzzle) {
     const ItemDef* tool = worn(pose, kSlotTool);
     if (!tool) return;
     const PlayerAnimation& a = pose.animation;
@@ -980,7 +987,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Vec3 bladeDir = normalize(v.blade - handle * dot(v.blade, handle));
     const Vec3 axeX = cross(handle, -bladeDir);
     const Xform axe{cam.r * Mat3{axeX, handle, -bladeDir}, cam.point(v.grip)};
-    addTool(mesh, axe, *tool, torchFlame, held);
+    addTool(mesh, axe, *tool, torchFlame, held, muzzle);
 
     // Hand around the grip, forearm out of the picture towards the bottom right
     const ItemDef* hands = worn(pose, kSlotHands);
