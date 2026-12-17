@@ -117,3 +117,19 @@ Add `atmosphere 0.695 22 8 1.65 0.176 0.025 0.019 0.048 0.105 2.45 0.44 0.075` a
 Save in the editor, reopen and compare the line. In two runs of the game with the same camera
 pointed slightly upwards, compare screenshots at frames 30 and 330. Clouds should drift while
 the terrain stays put. Removing the line restores weather-driven cover, wind and colors.
+
+## Model-mounted point lights
+
+A project GLB can declare a lamp in the root extras. The offset is a local position in metres.
+The reach in metres (0 exclusive to 16 inclusive) and the packed RGB integer set defaults on placement.
+
+```json
+{"extras":{"b3dLight":{"reach":6,"color":16749118,"offset":[0,0,-0.77]}}}
+```
+
+All unlit materials on that lamp use the instance light color. Orient the housing toward local −Z
+and put its back at the origin. Click a wall or drag from the browser onto it. Check that the front
+faces away from the wall. Move and rotate the instance and verify that the light follows the housing.
+Select the lens by clicking it. Enter a hex color and set the reach to zero to switch off the lamp.
+Save, reopen, restore the reach and check the color. An ordinary point light has a small cross in the
+editor. This marker must be absent in game.

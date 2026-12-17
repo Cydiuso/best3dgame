@@ -40,13 +40,13 @@ constexpr uint32_t kStarColor = 0xE8BE6AFF; // star of a favorite (reads on dark
 std::string renameKeyOf(std::string_view path) { return "card " + std::string(path); }
 
 // What an asset of the engine is for, in one line (explanation of its card)
-const char* assetKindHelp(AssetKind kind) {
-    switch (kind) {
+const char* assetKindHelp(const AssetDef& def) {
+    switch (def.kind) {
     case AssetKind::Group: return trKey("Empty object that holds others together");
     case AssetKind::Tree: return trKey("Tree of the forest - players can fell it");
     case AssetKind::Model:
     case AssetKind::Banner: return trKey("Model of the engine");
-    case AssetKind::Light: return trKey("Point light with a flame");
+    case AssetKind::Light: return def.sub == 1 ? trKey("Point light") : trKey("Point light with a flame");
     case AssetKind::Spawn: return trKey("Where players enter the match");
     case AssetKind::Resource: return trKey("Gathering spot of a template of the project - players get items there");
     case AssetKind::Nexus: return trKey("A crystal above a stone base - only to look at");
@@ -914,7 +914,7 @@ void Editor::entryTip(const AssetEntry& entry) {
     }
     case EntryKind::Engine: {
         const AssetDef& def = assetCatalog()[entry.index];
-        if (const char* help = assetKindHelp(def.kind); help[0]) add(tr(help));
+        if (const char* help = assetKindHelp(def); help[0]) add(tr(help));
         add(trf("Asset of the engine: {}", def.key));
         if (!assetSearch_.empty()) add(trf("Category: {}", tr(def.category))); // (a result of the search)
         break;
@@ -1445,14 +1445,14 @@ void Editor::drawAssets() {
             cardDrag_.clear();
             cardDragging_ = false;
         } else if (!in.isMouseDown()) {
-            Vec3 ground;
+            Vec3 ground, surface;
             if (cardDragging_ && dropHere) {
                 moveEntry(dragged, dropFolder);
-            } else if (cardDragging_ && overViewport() && groundUnderCursor(ground) &&
+            } else if (cardDragging_ && overViewport() && groundUnderCursor(ground, &surface) &&
                        (dragged.kind == EntryKind::Asset || dragged.kind == EntryKind::Template ||
                         dragged.kind == EntryKind::Engine)) {
                 armEntry(dragged);
-                placeAsset(placing_, ground, placingTemplate_);
+                placeAsset(placing_, ground, placingTemplate_, surface);
                 placing_.clear();
             }
             cardDrag_.clear();
@@ -1608,7 +1608,7 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
         y += 20 * S;
         overlay_->text(x, y, fitText(trf("Asset of the engine: {}", def.key), w, S), th().textDim, S);
         y += 26 * S;
-        if (const char* help = assetKindHelp(def.kind); help[0]) y += wrappedText(*overlay_, x, y, w, tr(help), th().text, S) + gap;
+        if (const char* help = assetKindHelp(def); help[0]) y += wrappedText(*overlay_, x, y, w, tr(help), th().text, S) + gap;
         y += wrappedText(*overlay_, x, y, w,
                          tr("Click into the scene to place it (Shift: several in a row), or drag the card there. Objects "
                             "placed from it get its name."),
@@ -1807,7 +1807,7 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         if (entryAt(w[1], entry) && world_) {
             const float px = std::strtof(w[2].c_str(), nullptr), pz = std::strtof(w[3].c_str(), nullptr);
             armEntry(entry);
-            placeAsset(placing_, {px, world_->terrain().heightAt(px, pz), pz}, placingTemplate_);
+            placeAsset(placing_, {px, scene_->groundAt(world_->terrain(), px, pz), pz}, placingTemplate_);
             placing_.clear();
         }
     } else if (w[0] == "asset-menu") { // asset-menu [PATH]: the right click menu of a card, or of empty space

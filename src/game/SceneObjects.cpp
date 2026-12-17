@@ -443,9 +443,16 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                 return spec.matches(e.model, e.grid.cells);
             });
             const ModelId id = (ModelId)((size_t)ModelId::Count + (size_t)(file - modelFiles.begin()));
-            if (file != modelFiles.end() && renderer.hasModel(id))
-                models.push_back({.model = id, .position = p.position, .yaw = p.yaw, .scale = p.scale, .sky = e.sky});
-            else appendPole(mesh, p.position, 1.6f * p.scale, 0.06f * p.scale, linearColorFromHex(0x8A8A90));
+            if (file != modelFiles.end() && renderer.hasModel(id)) {
+                ModelInstance instance{.model = id, .position = p.position, .yaw = p.yaw, .scale = p.scale, .sky = e.sky};
+                if (file->light.reach > 0 && !e.sky) {
+                    const auto& o = file->light.offset;
+                    const Vec3 origin = p.position + rotate(modelRotation(instance), Vec3{o[0], o[1], o[2]} * p.scale);
+                    instance.tint = e.glow > 0 ? linearColorFromHex(e.glowColor) : Vec3{};
+                    if (e.glow > 0) lights.push_back({origin, e.glow, instance.tint * 5.0f});
+                }
+                models.push_back(instance);
+            } else appendPole(mesh, p.position, 1.6f * p.scale, 0.06f * p.scale, linearColorFromHex(0x8A8A90));
             break;
         }
         case AssetKind::Pickup:

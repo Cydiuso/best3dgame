@@ -155,7 +155,7 @@ struct SceneEntity {
     // instead of its built-in look (game/FlatView.h) - its bottom middle at the foot point, mirrored when it faces left
     // (yaw). Empty = the built-in look; a kind without one (a model, a shape, a tree ...) shows only with a picture
     std::string picture;
-    // A point light in 3D or an object in 2D: the light it gives - reach in m (0 = none) and colour 0xRRGGBB (a lantern, a glowing crystal). It
+    // A point light, a lamp model or an object in 2D: the light it gives - reach in m (0 = none) and colour 0xRRGGBB (a lantern, a glowing crystal). It
     // shines from three quarters of the height of its picture; a torch of the scene (AssetKind::Light) from its flame
     // (the editor places one with kTorchGlow). What a map in 2D draws where it stands: not pickups, enemies and crates
     // of the physics (they move or go)

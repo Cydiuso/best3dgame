@@ -496,7 +496,10 @@ bool Editor::lightRows(SceneEntity& e, float x, float& y, float w) {
         changed = true;
     }
     y += 40 * S + gap;
-    if (reach > 0) {
+    if (!flatScene()) {
+        changed |= colorField(tr("Light color"), e.glowColor, x, y, w, rowH, 85);
+        y += rowH + gap;
+    } else if (reach > 0) {
         struct Shade {
             const char* name;
             uint32_t    rgb;

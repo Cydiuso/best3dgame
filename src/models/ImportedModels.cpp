@@ -137,6 +137,7 @@ std::string textureSize(const ModelTexture& t) {
 ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file) {
     ModelData model;
     model.grid = scene.grid;
+    model.light = scene.light;
     auto materialOf = [&](const GltfPrimitive& p) {
         return p.material >= 0 && p.material < (int)scene.materials.size() ? p.material : -1;
     };
@@ -178,7 +179,8 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         // here – whether it is metal is stored per pixel in the ORM (model.frag)
         const Vec3 color{std::clamp(mat.baseColor.x, 0.0f, 0.999f), std::clamp(mat.baseColor.y, 0.0f, 1.0f),
                          std::clamp(mat.baseColor.z, 0.0f, 1.0f)};
-        const bool tinted = !tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial);
+        const bool tinted = (mat.unlit && scene.light.reach > 0) ||
+                            (!tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial));
 
         for (const GltfPrimitive& p : scene.primitives) {
             if (materialOf(p) != material) continue;
@@ -250,6 +252,7 @@ GridAxis gridAxis(const GridLayout& grid, CellCounts cells, size_t axis, int slo
 ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material, size_t& budget) {
     const auto& grid = source.grid;
     ModelData model;
+    model.light = source.light;
     for (size_t a = 0; a < 3; ++a)
         if (cells[a] < grid.minimum[a] || cells[a] > grid.maximum[a]) return {};
     Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
@@ -353,12 +356,13 @@ std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::
 std::vector<ModelSpec> modelSpecs(std::span<const std::string> files, const Scene* scene,
                                   std::span<const ModelData> sources) {
     std::vector<ModelSpec> specs;
-    for (size_t i = 0; i < files.size(); ++i) specs.push_back({files[i], sources[i].grid.original.cells});
+    for (size_t i = 0; i < files.size(); ++i) specs.push_back({files[i], sources[i].grid.original.cells, sources[i].light});
     if (scene)
         for (const auto& e : scene->entities) {
             if (!e.gridModel()) continue;
-            if (std::ranges::find(files, e.model) == files.end()) continue;
-            ModelSpec spec{e.model, e.grid.cells};
+            const auto file = std::ranges::find(files, e.model);
+            if (file == files.end()) continue;
+            ModelSpec spec{e.model, e.grid.cells, sources[(size_t)(file - files.begin())].light};
             if (std::ranges::find(specs, spec) == specs.end()) specs.push_back(std::move(spec));
         }
     return specs;

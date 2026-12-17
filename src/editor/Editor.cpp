@@ -131,6 +131,11 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
             return;
         }
     }
+    if (def && def->kind == AssetKind::Light && def->sub == 1) {
+        center = p.position;
+        radius = 0.19f;
+        return;
+    }
     const float variant = e.variant;
     float height = 1.6f;
     radius = 0.9f;
@@ -733,7 +738,7 @@ bool Editor::pickPart(Handle& kind, int& index) const {
     return true;
 }
 
-void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName) {
+void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName, Vec3 surface) {
     if (key == kPrefabKey) { // a prefab: an instance of it at this spot (EditorPrefabs.cpp)
         placePrefab(placingName_, ground);
         return;
@@ -745,7 +750,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     // Height above the terrain: 0 on the ground; on a block (groundUnderCursor also hits blocks) its top edge
     const Terrain& terrain = world_->terrain();
     const AssetDef* placed = findAsset(key);
-    Vec3 at{ground.x, std::max(0.0f, ground.y - terrain.heightAt(ground.x, ground.z)), ground.z};
+    Vec3 at{ground.x, std::max(0.0f, ground.y - scene_->groundAt(terrain, ground.x, ground.z)), ground.z};
     if (scene_->flat) { // a map in 2D: in the plane where the mouse is (heights above y = 0)
         at = {ground.x, ground.y, 0};
         if (placed && placed->kind == AssetKind::Block) { // into the cell under the mouse
@@ -785,7 +790,21 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     if (placed && placed->kind == AssetKind::ModelFile) {
         e->model = placingData_;
         reloadProjectModels();
-        if (const auto* mesh = placedMesh(*e)) e->grid = mesh->grid.original;
+        if (const auto* mesh = placedMesh(*e)) {
+            e->grid = mesh->grid.original;
+            if (!scene_->flat && mesh->light.reach > 0) {
+                e->glow = mesh->light.reach;
+                e->glowColor = mesh->light.color;
+                // The fixture faces local -Z. Attach to the clicked wall even in groundless scenes.
+                if (std::abs(surface.y) < 0.5f) {
+                    const WorldPlacement p = scene_->placement(*e, terrain);
+                    e->yaw += (std::atan2(surface.x, -surface.z) - p.yaw) * 180.0f / kPi;
+                    scene_->setGrounded(*e, false, terrain);
+                    scene_->setWorldXZ(*e, ground.x, ground.z, terrain);
+                    e->position.y += ground.y - p.position.y;
+                }
+            }
+        }
     }
     if (placed && placed->kind == AssetKind::Light && (scene_->flat || placed->sub == 1)) e->glow = kTorchGlow; // (a torch shines; 0 = out)
     select(id);
@@ -970,7 +989,8 @@ void Editor::updateViewport(float dt) {
         if (!placing_.empty()) {
             // Placing: afterwards the new object is selected (with gizmo) and the mouse selects again;
             // Shift keeps the asset for more
-            if (groundUnderCursor(ground)) placeAsset(placing_, ground, placingTemplate_);
+            Vec3 surface;
+            if (groundUnderCursor(ground, &surface)) placeAsset(placing_, ground, placingTemplate_, surface);
             if (!in.isKeyHeld(VK_SHIFT)) placing_.clear();
         } else if (gizmoHot_ != Handle::None) {
             beginGizmoDrag(gizmoHot_);
@@ -1034,6 +1054,14 @@ void Editor::buildSceneMeshes() {
         for (StructureDef& def : defs) def.modelIndex = def.model.empty() ? -1 : projectModelIndex(def.model);
         appendSceneStructures(shown, terrain, defs, (float)time_, renderer_.hasModel(ModelId::Bed), meshes_, models_,
                               &sceneParts_);
+    }
+    // A standalone point light has no housing. Give it a pickable marker in the editor.
+    for (const SceneEntity& e : shown.entities) {
+        if (e.asset != "light.point") continue;
+        const Vec3 at = shown.placement(e, terrain).position;
+        const Vec3 color = glow(selectionCovers(e.id) ? 0xFFFFFF : e.glow > 0 ? e.glowColor : 0x666666);
+        for (const Vec3 axis : {Vec3{.13f, 0, 0}, Vec3{0, .13f, 0}, Vec3{0, 0, .13f}})
+            line(meshes_, at - axis, at + axis, color, .012f);
     }
     // Only the editor shows spawn points: ring, pole, view direction
     for (const SceneEntity& e : shown.entities) {

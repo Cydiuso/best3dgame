@@ -339,6 +339,20 @@ public:
         for (size_t root : roots) visitNode(root, identity(), 0);
         if (scene_.primitives.empty()) throw GltfError("no triangles in the model");
         readGrid(doc_["extras"]["b3dGrid"]);
+        const auto& lamp = doc_["extras"]["b3dLight"];
+        if (lamp.type == Json::Type::Object) {
+            ModelLight light;
+            light.reach = (float)lamp["reach"].num(0);
+            const double color = lamp["color"].num(-1);
+            if (!(light.reach > 0 && light.reach <= 16 && color >= 0 && color <= 0xFFFFFF))
+                throw GltfError("invalid b3dLight reach or color");
+            light.color = (uint32_t)color;
+            for (size_t i = 0; i < 3; ++i) {
+                light.offset[i] = (float)lamp["offset"][i].num(0);
+                if (!(std::abs(light.offset[i]) <= 100)) throw GltfError("invalid b3dLight offset");
+            }
+            scene_.light = light;
+        }
         return std::move(scene_);
     }
 

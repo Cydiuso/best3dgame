@@ -677,7 +677,9 @@ void Editor::drawInspector() {
     if (flatScene()) { // (no ground to follow, no turn, no size in 2D: its picture and which way it looks instead)
         moved |= flatObjectRows(*e, def, x, y, w);
     } else {
-        if (def && def->kind == AssetKind::Light && def->sub == 1) moved |= lightRows(*e, x, y, w);
+        const ModelData* model = def && def->kind == AssetKind::ModelFile ? placedMesh(*e) : nullptr;
+        if ((def && def->kind == AssetKind::Light && def->sub == 1) || (model && model->light.reach > 0 && !e->sky))
+            moved |= lightRows(*e, x, y, w);
         if (shape || (def && def->kind == AssetKind::ModelFile)) {
             bool& flag = shape ? e->collisionOnly : e->sky;
             if (ui_->checkbox(shape ? tr("Collision only") : tr("Sky model"), flag, x, y, w, rowH, flag ? tr("on") : tr("off"))) {

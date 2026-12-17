@@ -45,6 +45,7 @@ struct ModelPart {
 
 struct ModelData {
     GridLayout grid;
+    ModelLight light;
     int sharedMaterial = -1; // grid variants reuse the source model's single material in the same upload
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;

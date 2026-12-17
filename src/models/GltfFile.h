@@ -52,6 +52,7 @@ struct GltfPrimitive {
 
 struct GltfScene {
     GridLayout grid;
+    ModelLight light;
     std::vector<GltfPrimitive> primitives;
     std::vector<GltfMaterial>  materials;
     std::vector<GltfImage>     images;

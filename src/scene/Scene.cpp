@@ -1004,7 +1004,7 @@ std::string Scene::text() const {
     for (const SceneEntity& e : entities)
         if (!e.picture.empty()) out << std::format("picture {} {}\n", e.id, e.picture);
     for (const SceneEntity& e : entities)
-        if (e.glow > 0) out << std::format("glow {} {} {:06X}\n", e.id, e.glow, e.glowColor & 0xFFFFFF);
+        if (e.glow > 0 || e.glowColor != 0xFFA850) out << std::format("glow {} {} {:06X}\n", e.id, e.glow, e.glowColor & 0xFFFFFF);
     for (const SceneEntity& e : entities)
         if (!e.prefab.empty()) out << std::format("prefab {} {} {}\n", e.id, e.prefabStamp, e.prefab);
     return out.str();

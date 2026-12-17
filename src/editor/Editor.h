@@ -405,7 +405,8 @@ private:
     uint32_t pickEntity(bool volumesOnly = false) const; // volumesOnly: only a volume counts
     void     addRoadPoint(uint32_t road);                 // "Add point" at a road (scene/Scene.h SceneRoad)
     // templateName: template of an enemy or a structure (assets "enemy", "structure")
-    void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {});
+    void     placeAsset(const std::string& key, const Vec3& ground, const std::string& templateName = {},
+                        Vec3 surface = {0, 1, 0});
     // Enemy kinds of the project for drawing in the scene (with the indices of their loaded models)
     std::vector<MonsterDef> sceneEnemyDefs() const;
     void     drawTemplateIcon(float x, float y, float size, const MonsterStyle& style); // card in the asset browser

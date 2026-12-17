@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <array>
 #include <string>
 #include <vector>
@@ -16,9 +17,18 @@ struct ModelGrid {
     Vec3 size() const { return Vec3{(float)cells[0], (float)cells[1], (float)cells[2]} * pitch; }
 };
 
+// Optional glTF extras.b3dLight. Local light position in metres and defaults for new placements.
+struct ModelLight {
+    std::array<float, 3> offset{};
+    float reach = 0;
+    uint32_t color = 0xFFA850;
+    bool operator==(const ModelLight&) const = default;
+};
+
 struct ModelSpec {
     std::string file;
     CellCounts cells{};
+    ModelLight light;
     bool operator==(const ModelSpec&) const = default;
     // Unconfigured instances use the first mesh of the file (its authored size).
     bool matches(const std::string& name, CellCounts requested) const {
