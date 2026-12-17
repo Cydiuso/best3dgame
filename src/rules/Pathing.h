@@ -74,6 +74,9 @@ public:
     // Whether a figure can stand at this spot at about this height (a step to the side: not over an edge). Without a
     // grid (or outside it): true
     bool canStand(const Vec3& feet) const;
+    // Whether a step onto this spot keeps a figure on the grid: a place there no higher than a step and no deeper than
+    // kMaxDrop below the feet (an edge it may jump down; not into an abyss). Without a grid (or outside it): true
+    bool canWalkOnto(const Vec3& feet) const;
 
 private:
     struct Place {
@@ -84,6 +87,9 @@ private:
     };
     int  cellOf(float x, float z) const; // -1 = outside
     int  placeAt(const Vec3& feet) const; // index into places_ (-1 = none): the highest place not above the feet
+    // placeAt, or where that lies far below the feet (a spot inside a block, over an edge, in the air) the nearest place
+    // a few cells around at about the height of the feet
+    int  placeNear(const Vec3& feet) const;
     Vec3 pointOf(int place) const;
 
     float              x0_ = 0, z0_ = 0;  // m: corner of the first cell

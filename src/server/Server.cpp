@@ -37,11 +37,14 @@ constexpr float  kBotWalkReached = 0.6f; // m: this close to a corner of its way
 constexpr float  kBotAimHeight = 1.2f;   // m above the feet: where a computer player that shoots aims
 constexpr float  kBotPressSeconds = 0.6f; // s: it presses the action it fights with at most this often
 constexpr float  kBotStrafeLook = 1.2f;  // m: it steps to a side only if it can stand this far there
+constexpr float  kBotEdgeLook = 0.8f;    // m: it does not walk on where the map ends this far ahead (an abyss)
+constexpr float  kBotForgetReach = 3.0f; // m: this close to where it remembers somebody, and nobody there: forgotten
 // What a computer player perceives (Server::senseAsBot): how far it sees and hears, how often it looks, how long it
 // remembers where someone was; when nobody is known it roams from spawn point to spawn point
 // (how far and how long: its NpcTraits)
 constexpr int    kBotSenseTicks = 12;     // ticks between two looks (0.2 s)
-constexpr float  kBotRoamReached = 3.0f;  // m: a spawn point it roams to is reached
+constexpr float  kBotRoamReached = 4.5f;  // m: a spawn point it roams to is reached (more than kHomeRadius of
+                                          // thinkNpc: there it stops already, and would stand until kBotRoamStuck)
 constexpr double kBotRoamSeconds = 25.0;  // s: then it picks another one even if it is not there yet
 constexpr double kBotRoamStuck = 3.0;     // s: ... or when it has not come 0.5 m closer for so long (a corner, a pillar)
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
@@ -968,6 +971,7 @@ void Server::updateBots(double now) {
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;
             cmd.pitch = fight.command.pitch;
+            keepOffEdges(c, cmd);
             applyKnockback(c.state.feet, c.knock, kTickDt);
             stepClient(c, cmd, obstacles);
             if (fight.attackTarget >= 0) handleAttack(c, fight.attackTarget, now); // the same rules as for players
@@ -985,8 +989,8 @@ void Server::updateBots(double now) {
 }
 
 // A computer player on foot goes for the nearest player it may hurt (rules/NpcAi.h: run, sprint when far, strike in
-// reach); with nobody to hurt (no sides: everybody is on one) it does nothing and stands, as before. Home: the camp of
-// its side, without sides the start place
+// reach); with nobody known it roams the spawn points (Server::fightAsBot). Home: the camp of its side, without sides
+// the start place
 // Who a player fights with and against: the team the rules gave it, else its faction; alone (-1) a team of its own
 int Server::teamOf(const Client& c) const {
     if (c.team < 0) return 2000 + (int)(&c - clients_.data());
@@ -1017,6 +1021,30 @@ void Server::senseAsBot(Client& c, const MoveObstacles& obstacles, double now) {
     }
 }
 
+// A computer player on a map of shapes never walks over an edge into an abyss (its way avoids them; walking straight
+// on - no way found, a target in the air - or keys that point a little past its way, it stops in front of one: first
+// only the keys of one axis - forward/back or the side - that keep it on the map, else none)
+void Server::keepOffEdges(const Client& c, PlayerCommand& cmd) const {
+    constexpr uint8_t kAlong = kButtonForward | kButtonBack, kSide = kButtonLeft | kButtonRight;
+    if (walkGrid_.empty() || !c.state.onGround || !(cmd.buttons & (kAlong | kSide))) return;
+    const float s = std::sin(cmd.yaw), co = std::cos(cmd.yaw);
+    const auto safe = [&](uint8_t keys) { // (forward: sin, -cos; right: cos, sin)
+        const float forward = (keys & kButtonForward ? 1.0f : 0.0f) - (keys & kButtonBack ? 1.0f : 0.0f);
+        const float right = (keys & kButtonRight ? 1.0f : 0.0f) - (keys & kButtonLeft ? 1.0f : 0.0f);
+        const Vec3  step{forward * s + right * co, 0, -forward * co + right * s};
+        const float n = std::hypot(step.x, step.z);
+        return n < 1e-3f || walkGrid_.canWalkOnto(c.state.feet + step * (kBotEdgeLook / n));
+    };
+    const uint8_t moving = cmd.buttons & (kAlong | kSide);
+    if (safe(moving)) return;
+    cmd.buttons &= (uint8_t)~(kAlong | kSide | kButtonSprint | kButtonJump);
+    for (const uint8_t keys : {(uint8_t)(moving & kAlong), (uint8_t)(moving & kSide)})
+        if (keys && keys != moving && safe(keys)) {
+            cmd.buttons |= keys;
+            return;
+        }
+}
+
 void Server::newBotLife(Client& c) {
     const NpcTraits& t = c.traits;
     c.brain.keepShare = std::min(t.keepFrom, t.keepTo) + rng_.uniform() * std::abs(t.keepTo - t.keepFrom);
@@ -1030,17 +1058,15 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
     // only those it perceives (where they are now) or still remembers (where it saw or heard them last)
     senseAsBot(c, obstacles, now);
     std::vector<NpcTarget> enemies;
-    bool anyone = false;
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& o = clients_[i];
         if (!o.active || !mayHurt(c, o) || !o.life.vulnerable(now)) continue;
-        anyone = true;
         const double since = now - c.senses[i].at;
         if (since < kBotSenseTicks * kTickDt + 0.05) enemies.push_back({(uint8_t)i, o.state.feet}); // (following it)
         else if (since < c.traits.memory) enemies.push_back({(uint8_t)i, c.senses[i].feet});      // where it was
     }
-    if (!anyone && !project_.hasFactions()) return {}; // nobody to hurt (no sides): it stands, as before
-    // Nobody known: it roams - from spawn point to spawn point of the map (its camp, without any)
+    // Nobody known: it roams - from spawn point to spawn point of the map (its camp, without any). Also when there is
+    // nobody to hurt at all (everyone dead, waiting to come back, or not there): it cannot know that and searches
     Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;
     if (const std::vector<MapPlaces::Spawn>& spawns = world_.places().spawns; enemies.empty() && !spawns.empty()) {
         const float left = std::hypot(c.roamGoal.x - c.state.feet.x, c.roamGoal.z - c.state.feet.z);
@@ -1057,7 +1083,7 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
     // A remembered place reached and nobody there: forgotten
     for (const NpcTarget& e : enemies)
         if (Client::Sense& sense = c.senses[e.id]; now - sense.at >= kBotSenseTicks * kTickDt + 0.05 &&
-                                                   std::hypot(sense.feet.x - c.state.feet.x, sense.feet.z - c.state.feet.z) < 2.0f)
+                                                   std::hypot(sense.feet.x - c.state.feet.x, sense.feet.z - c.state.feet.z) < kBotForgetReach)
             sense.at = -100;
     // Near structures (walls, buildings) the way around them: a flow field to its goal (one Dijkstra over the grid
     // around them, about 0.5 ms), built anew when the goal has moved a few meters or a second has passed - for one
@@ -1088,7 +1114,12 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
         const Vec3 moved{goal.x - c.walkGoal.x, goal.y - c.walkGoal.y, goal.z - c.walkGoal.z};
         const bool stale = c.walkPlannedAt < 0 || now - c.walkPlannedAt > kBotWalkSeconds || length(moved) > kBotWalkMeters;
         if (stale && botWayTick_ != tick_) {
-            if (!walkGrid_.findWay(c.state.feet, goal, c.walk)) c.walk.clear(); // (none: straight on, as before)
+            // No way there (a spot nobody reaches, the goal in the air): roaming, it picks another spawn point;
+            // going for somebody, it walks straight on - the edge guard in updateBots keeps it out of an abyss
+            if (!walkGrid_.findWay(c.state.feet, goal, c.walk)) {
+                c.walk.clear();
+                if (!target) c.roamUntil = -1;
+            }
             c.walkAt = 0;
             c.walkGoal = goal;
             c.walkPlannedAt = now;

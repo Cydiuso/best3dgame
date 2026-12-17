@@ -311,7 +311,9 @@ void WalkGrid::build(const Terrain& terrain, std::span<const ShapeCollider> shap
     cellStart_[(size_t)n] = (int)places_.size();
 
     // 2. Links to the straight neighbors: up a step, down a drop, and halfway between them no wall (a thin wall
-    //    between two cells: the middle of the edge stands on its top, not on the floors)
+    //    between two cells: the middle of the edge stands on its top, not on the floors). Stairs with steps shallower
+    //    than a cell rise two steps from one cell to the next: that is a way too when the middle of the edge stands on
+    //    the step between them
     std::vector<float> between;
     for (int k = 0; k < n; ++k) {
         const int ci = k % width_, cj = k / width_;
@@ -326,7 +328,7 @@ void WalkGrid::build(const Terrain& terrain, std::span<const ShapeCollider> shap
                 float bestRise = 1e9f;
                 for (int b = cellStart_[(size_t)nk]; b < cellStart_[(size_t)nk + 1]; ++b) {
                     const float rise = places_[(size_t)b].y - places_[(size_t)a].y;
-                    if (rise > kStepUp + kFlat || rise < -kMaxDrop) continue;
+                    if (rise > 2.0f * kStepUp + kFlat || rise < -kMaxDrop) continue;
                     if (std::abs(rise) < bestRise) bestRise = std::abs(rise), best = b;
                 }
                 if (best < 0) continue;
@@ -335,9 +337,13 @@ void WalkGrid::build(const Terrain& terrain, std::span<const ShapeCollider> shap
                              z0_ + ((float)cj + 0.5f + 0.5f * (float)kDirs[d][1]) * kCell, k, between);
                     midDone = true;
                 }
-                const float lo = std::min(places_[(size_t)a].y, places_[(size_t)best].y) - kFlat;
-                const float hi = std::max(places_[(size_t)a].y, places_[(size_t)best].y) + kFlat;
-                if (std::ranges::any_of(between, [&](float y) { return y >= lo && y <= hi; }))
+                const float from = places_[(size_t)a].y, to = places_[(size_t)best].y;
+                const float lo = std::min(from, to) - kFlat, hi = std::max(from, to) + kFlat;
+                // (up more than a step: only over a step in the middle, each half no higher than a step)
+                const bool steps = std::abs(to - from) <= kStepUp + kFlat || to < from;
+                if (std::ranges::any_of(between, [&](float y) {
+                        return y >= lo && y <= hi && (steps || (y - from <= kStepUp + kFlat && to - y <= kStepUp + kFlat));
+                    }))
                     places_[(size_t)a].link[d] = (int8_t)(best - cellStart_[(size_t)nk]);
             }
         }
@@ -360,7 +366,7 @@ void WalkGrid::build(const Terrain& terrain, std::span<const ShapeCollider> shap
                 if (over.link[s2] < 0) continue;
                 const int target = cellStart_[(size_t)nk] + over.link[s2];
                 const float rise = places_[(size_t)target].y - p.y;
-                if (rise <= kStepUp + kFlat && rise >= -kMaxDrop) p.link[d] = over.link[s2];
+                if (rise <= 2.0f * kStepUp + kFlat && rise >= -kMaxDrop) p.link[d] = over.link[s2]; // (both halves are ways)
             }
         }
     }
@@ -394,6 +400,36 @@ int WalkGrid::placeAt(const Vec3& feet) const {
     return best;
 }
 
+int WalkGrid::placeNear(const Vec3& feet) const {
+    constexpr float kBelow = 1.5f; // m: a place this far below the feet still counts (a jump, a step down)
+    constexpr int   kReach = 4;    // cells around that are searched (2 m)
+    const int own = placeAt(feet);
+    if (own >= 0 && places_[(size_t)own].y >= feet.y - kBelow) return own;
+    const int ci = (int)std::floor((feet.x - x0_) / kCell), cj = (int)std::floor((feet.z - z0_) / kCell);
+    int best = own;
+    int bestDistance = kReach * kReach + 1; // (cells, squared)
+    for (int dj = -kReach; dj <= kReach; ++dj)
+        for (int di = -kReach; di <= kReach; ++di) {
+            const int i = ci + di, j = cj + dj, d2 = di * di + dj * dj;
+            if (i < 0 || j < 0 || i >= width_ || j >= height_ || d2 >= bestDistance) continue;
+            const int k = j * width_ + i;
+            for (int a = cellStart_[(size_t)k]; a < cellStart_[(size_t)k + 1]; ++a)
+                if (const float y = places_[(size_t)a].y; y <= feet.y + 0.6f && y >= feet.y - kBelow) {
+                    best = a, bestDistance = d2;
+                    break;
+                }
+        }
+    return best;
+}
+
+bool WalkGrid::canWalkOnto(const Vec3& feet) const {
+    const int k = cellOf(feet.x, feet.z);
+    if (k < 0) return true;
+    for (int a = cellStart_[(size_t)k]; a < cellStart_[(size_t)k + 1]; ++a)
+        if (const float rise = places_[(size_t)a].y - feet.y; rise <= kStepUp + 0.1f && rise >= -kMaxDrop) return true;
+    return false;
+}
+
 bool WalkGrid::canStand(const Vec3& feet) const {
     const int k = cellOf(feet.x, feet.z);
     if (k < 0) return true;
@@ -409,7 +445,7 @@ Vec3 WalkGrid::pointOf(int place) const {
 
 bool WalkGrid::findWay(const Vec3& from, const Vec3& to, std::vector<Vec3>& way) const {
     way.clear();
-    const int start = placeAt(from), goal = placeAt(to);
+    const int start = placeNear(from), goal = placeNear(to);
     if (start < 0 || goal < 0) return false;
     if (++search_ == 0) { // (after four billion searches: the marks start over)
         std::ranges::fill(visited_, 0u);

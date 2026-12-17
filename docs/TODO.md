@@ -142,7 +142,7 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   perceive (no sense for the leader, for revenge or for a fight already going on); what they perceive is simple: sight
   is a line of sight up to a distance (no field of view, nothing hides them in the dark), hearing a radius (no walls
   in between); a difficulty or kinds of computer players are up to the rules ("Behavior of a computer player", qmatch:
-  rune "Bots") - no reaction time, no favorite distance per weapon, no strategy beyond roaming the spawn points; the WalkGrid of their ways leaves out live objects that move (a lift, a
+  rune "Bots" with a difficulty 1-5 on Tab) - no reaction time, no favorite distance per weapon, no strategy beyond roaming the spawn points; the WalkGrid of their ways leaves out live objects that move (a lift, a
   door) and knows no jumps across gaps; they do not pick things up on purpose. The table of the scores of qmatch is a
   screen rune that sorts the players itself every picture (a loop in a loop: fine for 32 players, a node "sort" would be
   simpler); the list of the package Standard has no columns of the rules, and the screen of a defeat lies over both.

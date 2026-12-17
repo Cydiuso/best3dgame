@@ -401,6 +401,7 @@ private:
     NpcAction fightAsBot(Client& c, const MoveObstacles& obstacles, double now); // a computer player on foot
     void      senseAsBot(Client& c, const MoveObstacles& obstacles, double now); // whom it sees or hears
     void      newBotLife(Client& c); // its distance and aim for this life (from its traits)
+    void      keepOffEdges(const Client& c, PlayerCommand& cmd) const; // no step of a computer player into an abyss
     // Computer players of a match (Client::bot; node "Set computer players", server API `bots`)
     static constexpr int kMaxBots = 12;
     bool opponentsJoined_ = false; // the computer opponents of the project joined with the first human

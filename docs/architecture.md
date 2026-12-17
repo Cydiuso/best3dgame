@@ -572,8 +572,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                server: steerNpc follows the field, a structure in the next step or after 4 s without progress towards
                the goal gets attacked; attackBlocked in rules/Structure: no blow through a box; WalkGrid: the ways of
                computer players on foot over a map of shapes and blocks - cells of 0.5 m, in each the places to stand
-               (tops with headroom, several floors above each other), linked to the neighbors up a step, down a drop of
-               at most 4.5 m and with no wall halfway; built once with the map from its fixed shapes and blocks
+               (tops with headroom, several floors above each other), linked to the neighbors up a step (two steps of
+               stairs shallower than a cell when the middle of the edge stands on the one between), down a drop of
+               at most 4.5 m and with no wall halfway; a way from or to a spot without a place (inside a block, over an
+               edge) starts or ends at the nearest place within 2 m; built once with the map from its fixed shapes and blocks
                (Server::loadObjects, ~10 ms for 80 x 80 m), A* per way, places at walls and edges cost more so the way
                keeps off them; live objects that move are not in it),
                PlayerMovement (deterministic movement including stamina), Combat (health, damage, attack speed – the
@@ -598,7 +600,9 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                action does. It goes only for those it perceives (Server::senseAsBot, a few times per second: seen up
                to NpcTraits::sight with nothing in the way, a shot or blow heard up to hearShot, steps up to hearSteps,
                the one who hurt it) or remembers (their last place, for NpcTraits::memory s), else it roams from spawn
-               point to spawn point; the node "Behavior of a computer player" / API botbehavior set NpcTraits;
+               point to spawn point - also with nobody to hurt at all (it cannot know that); without a way to a spawn
+               point it picks another, and on a map of shapes it never steps over an edge deeper than the WalkGrid
+               allows (Server::keepOffEdges); the node "Behavior of a computer player" / API botbehavior set NpcTraits;
                "opponents N" of a project keeps N computer players while humans are there; the debug switch F9 /
                --stop-npcs makes them stand),
                DriveAi (a computer player at the wheel, movement Drive: which keys it presses in a step –

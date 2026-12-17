@@ -168,7 +168,9 @@ the messages of the rules. Check UI texts of new engine parts at 50 %/130 % and 
 - A spawn point above the ground (a floor of shapes) puts the figure on it - but only since the spawn takes the
   height of the point; check that players do not start in the pit or under the floor.
 - Computer players on foot need someone they may hurt: `opponents N` (they are on the side against the first human)
-  or sides. On a map of shapes they walk the WalkGrid (stairs yes, jumps over gaps no); a character with
+  or sides. On a map of shapes they walk the WalkGrid (stairs yes, jumps over gaps no; with nobody known they roam
+  the spawn points - keep spawn points out of blocks); a difficulty is a rule: a variable shown on the screen, buttons
+  that change it and "Behavior of a computer player" for every bot (qmatch: rune "Bots"); a character with
   `bot "ACTION" RANGE` makes them shoot with the same action the humans press - the rules decide what it does.
 - Projectiles of players hurt other players only through a rule: "Projectile hits a player" -> "Hurt player"; frags:
   after the hurt, "Health of the player" of the hit one <= 0 -> "Change value of the player" of the shooter.
