@@ -14,6 +14,8 @@ layout(location = 5) in vec4 inTint;      // instance: rgb color (linear) for ve
 layout(location = 6) in vec4 inTangent;   // xyz tangent (direction of u), w ±1 direction of the bitangent
 layout(location = 7) in vec4 inTurn;      // instance: its rotation as a quaternion (renderer/ModelData.h modelRotation)
 
+layout(location = 8) in float inParallaxScale;
+
 layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec3 vColor;
@@ -33,6 +35,6 @@ void main() {
     // The instance color replaces the base color, the material in the red channel stays
     float material = floor(inColor.r * 0.5);
     vColor = inUvFlags.w > 0.5 ? vec3(inTint.r + 2.0 * material, inTint.gb) : inColor;
-    vUvFlags = inUvFlags;
+    vUvFlags = vec4(inUvFlags.xyz, inParallaxScale);
     gl_Position = scene.viewProj * vec4(vWorld, 1.0);
 }

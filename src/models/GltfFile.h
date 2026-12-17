@@ -28,6 +28,7 @@ struct GltfMaterial {
     // Textures: index into GltfScene::images, -1 = none
     int         baseColorImage = -1;
     int         normalImage = -1;            // normal map (tangent space, +Y = bitangent as in glTF)
+    float       parallaxScale = 0;           // depth in UV units, normal map alpha stores height
     float       normalScale = 1;             // strength of the normal map
     int         occlusionImage = -1;         // occlusion in the red channel
     float       occlusionStrength = 1;

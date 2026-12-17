@@ -517,6 +517,7 @@ private:
             mat.baseColorImage = image(pbr["baseColorTexture"]);
             mat.metallicRoughnessImage = image(pbr["metallicRoughnessTexture"]);
             mat.normalImage = image(m["normalTexture"]);
+            mat.parallaxScale = (float)std::clamp(m["extras"]["parallaxScale"].num(0), 0.0, 0.05);
             mat.normalScale = (float)m["normalTexture"]["scale"].num(1);
             mat.occlusionImage = image(m["occlusionTexture"]);
             mat.occlusionStrength = (float)m["occlusionTexture"]["strength"].num(1);

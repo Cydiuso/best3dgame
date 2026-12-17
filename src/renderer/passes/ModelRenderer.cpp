@@ -54,6 +54,7 @@ VertexInputDesc modelVertexInput() {
         {.location = 5, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(GpuModelInstance, tint)},
         {.location = 6, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(ModelVertex, tangent)},
         {.location = 7, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(GpuModelInstance, turn)},
+        {.location = 8, .binding = 0, .format = VK_FORMAT_R32_SFLOAT, .offset = (uint32_t)offsetof(ModelVertex, parallaxScale)},
     };
     return {bindings, attributes};
 }

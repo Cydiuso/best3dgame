@@ -23,8 +23,9 @@ struct ModelVertex {
     float maps = 0;       // kMap* bits as a number (the same everywhere within a part, interpolation changes nothing)
     float tinted = 0;     // 1 = base color from the instance (e.g. blanket in the player color)
     float tangent[4] = {1, 0, 0, 1}; // xyz tangent (direction of u), w = ±1 direction of the bitangent (v)
+    float parallaxScale = 0; // UV depth for tiled normal maps with height in alpha
 };
-static_assert(sizeof(ModelVertex) == 68, "ModelVertex must be tightly packed");
+static_assert(sizeof(ModelVertex) == 72, "ModelVertex must be tightly packed");
 
 // Image of a texture: RGBA, 4 bytes per pixel, rows from the top; empty = none
 struct ModelTexture {

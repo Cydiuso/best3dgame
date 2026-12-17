@@ -21,8 +21,8 @@ namespace {
 // Larger textures are halved when loading until they fit: a model like the bed is only ~2 m large, even 1024² over the
 // whole atlas is ~2 mm per pixel – 2048² with three textures would cost ~64 MB instead of ~16 MB of video memory
 constexpr int kMaxTextureSize = 1024;
-// A modular mesh shares a single atlas across all sizes. Keep finer colour and surface detail there.
-constexpr int kGridDetailSize = 2048;
+// Keep finer colour and surface detail for shared grid atlases and relief textures.
+constexpr int kSurfaceDetailSize = 2048;
 // Unlit backgrounds may fill the entire view. Keep the extra resolution for their colour map only.
 constexpr int kUnlitDetailSize = 2048;
 
@@ -152,11 +152,11 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     struct Decoding {
         std::future<ModelTexture> baseColor, normal, orm;
     };
-    const int detail = scene.grid.ranges.empty() ? kMaxTextureSize : kGridDetailSize;
     std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
         if (!used(material)) continue;
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
+        const int detail = !scene.grid.ranges.empty() || mat->parallaxScale > 0 ? kSurfaceDetailSize : kMaxTextureSize;
         Decoding& d = decoding[(size_t)(material + 1)];
         d.baseColor = std::async(std::launch::async, [&scene, mat, file, detail] {
             return decodeTexture(scene, mat->baseColorImage, file, true, mat->unlit ? kUnlitDetailSize : detail);
@@ -207,6 +207,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
                     .maps = (float)maps,
                     .tinted = tinted ? 1.0f : 0.0f,
                 };
+                if ((maps & kMapNormal) && !mat.unlit) v.parallaxScale = mat.parallaxScale;
                 if (!p.tangents.empty())
                     for (int k = 0; k < 4; ++k) v.tangent[k] = p.tangents[i * 4 + (size_t)k];
                 model.vertices.push_back(v);

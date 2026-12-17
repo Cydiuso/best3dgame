@@ -1339,8 +1339,11 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
                in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
                part) with textures base color, normal map and ORM (Blender bake; factors of the material included),
-               reduced to at most 1024² when loading. Grid models keep up to 2048² for base color and normals,
-               with a shared 1024² ORM map. If the dimensions of a model change, adjust the collision too
+               reduced to at most 1024² when loading. Grid models and relief materials keep up to 2048² for base color
+               and normals, with 1024² ORM. For repeating UVs, optional glTF material.extras.parallaxScale
+               sets relief depth in UV units (0 by default, capped at 0.05). Use a tangent-space normal PNG
+               with linear height in alpha (white at the surface, black at maximum depth). For example,
+               0.003 gives 12 mm of depth on a 4 m tile. The effect only offsets texture lookups. If the dimensions of a model change, adjust the collision too
                (bed: kBed* in rules/Match.h)
 src/effects/   TorchFire (flame, sparks and point light of a torch from position + server time; who carries a torch
                stands in the equipment), CombatEffects, TreeEffects, VehicleEffects (smoke from the rear tires of a
