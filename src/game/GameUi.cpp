@@ -3011,13 +3011,47 @@ void Game::drawBuildHud(float s) {
     o.textCentered(W * 0.5f, y + 6 * s + lh, line2, problem.empty() ? UiColor::kTextDim : UiColor::kError, s);
 }
 
+// Whether the view ray (from, along dir) points at the body of a figure standing at feet: its axis from the knees to
+// the head, closer than kAimRadius to the ray, nothing of the walls in between
+static bool aimsAt(const Vec3& from, const Vec3& dir, const Vec3& feet, float top, const MoveObstacles& walls) {
+    constexpr float kAimRadius = 0.45f; // m: about the width of a figure
+    const Vec3 w = from - (feet + Vec3{0, 0.4f, 0});
+    const float length = std::max(top - 0.4f, 0.1f);
+    // Closest points of the ray (t >= 0) and the vertical axis (s in 0..length): |w + t dir - s up| smallest
+    const float b = dir.y, dw = dot(dir, w), denom = 1.0f - b * b;
+    float t = denom > 1e-5f ? (b * w.y - dw) / denom : 0.0f;
+    const float sAxis = std::clamp(w.y + t * b, 0.0f, length);
+    t = std::max(0.0f, sAxis * b - dw);
+    const Vec3 onRay = from + dir * t, onAxis = feet + Vec3{0, 0.4f + sAxis, 0};
+    if (dot(onRay - onAxis, onRay - onAxis) > kAimRadius * kAimRadius) return false;
+    return firstObstacleAlong(walls, from, onAxis) >= 0.999f;
+}
+
 void Game::drawNameTags(const Camera& camera) {
     const float s = hudScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     const Mat4 viewProj = camera.projection(W / std::max(H, 1.0f)) * camera.view();
+    // What the camera of the project shows over the others (CameraStyle::names): with "aimed" a name fades in while
+    // the cross points at the player and out after (tagFade_ per player)
+    const CameraStyle& look = ownCamera();
+    const float dt = std::clamp(time_ - nameTagsAt_, 0.0f, 0.1f);
+    nameTagsAt_ = time_;
+    if (look.names == NameTags::Never) return;
+    const Vec3 forward = forwardFromYawPitch(camera.yaw, camera.pitch);
+    const MoveObstacles& walls = player_.obstacles();
 
     for (const RemotePlayers::Shown& p : remotes_.shown()) {
-        if (p.health <= 0) continue; // the dead have disappeared until revival
+        float& fade = tagFade_[p.id];
+        if (p.health <= 0) { // the dead have disappeared until revival
+            fade = 0;
+            continue;
+        }
+        if (look.names == NameTags::Aimed) {
+            constexpr float kFadeIn = 0.15f, kFadeOut = 0.35f; // s
+            const bool aimed = aimsAt(camera.position, forward, p.feet, nameTagHeight(p.race), walls);
+            fade = std::clamp(fade + (aimed ? dt / kFadeIn : -dt / kFadeOut), 0.0f, 1.0f);
+            if (fade <= 0) continue;
+        } else fade = 1;
         Vec3 tag = p.feet + Vec3{0, nameTagHeight(p.race), 0};
         if (p.lying) // in bed: above the chest of the one lying there instead of above the feet
             tag = p.feet + Vec3{std::sin(p.yaw), 0, -std::cos(p.yaw)} * (raceDef(p.race).eyeHeight * 0.6f) + Vec3{0, 0.8f, 0};
@@ -3026,7 +3060,7 @@ void Game::drawNameTags(const Camera& camera) {
         float sx, sy;
         if (!project(viewProj, tag, W, H, sx, sy)) continue;
 
-        float alpha = std::clamp((kNameTagRange - dist) / 15.0f, 0.0f, 1.0f);
+        float alpha = std::clamp((kNameTagRange - dist) / 15.0f, 0.0f, 1.0f) * fade;
         float tw = Overlay::textWidth(p.name, s);
         float lh = Overlay::lineHeight(s);
         // Edge in the faction color, enemies with a reddish name; the health below it
@@ -3034,9 +3068,11 @@ void Game::drawNameTags(const Camera& camera) {
         const float bw = std::max(tw, 50 * s) + 10 * s;
         float bx = sx - bw * 0.5f, by = sy - lh - 3 * s;
         overlay_.rect(bx, by, bw, lh + 4 * s, withAlpha(0x00000080, alpha));
-        overlay_.rect(bx, by + lh + 4 * s, bw, std::max(1.0f, 2 * s),
-                      rgbToRgba(factionDef(p.faction).color, (uint32_t)(alpha * 255)));
+        if (worldSettings_.factions) // (the colour of the side - only where there are sides)
+            overlay_.rect(bx, by + lh + 4 * s, bw, std::max(1.0f, 2 * s),
+                          rgbToRgba(factionDef(p.faction).color, (uint32_t)(alpha * 255)));
         overlay_.text(sx - tw * 0.5f, by + 2 * s, p.name, withAlpha(enemy ? 0xFFC4B8FF : UiColor::kText, alpha), s);
+        if (!look.healthBars) continue;
         const float hy = by + lh + 4 * s + std::max(1.0f, 2 * s) + 2 * s, hh = std::max(2.0f, 3 * s);
         const float frac = std::clamp((float)p.health / (float)std::max(1, p.maxHealth), 0.0f, 1.0f);
         overlay_.rect(bx, hy, bw, hh, withAlpha(0x000000A0, alpha));

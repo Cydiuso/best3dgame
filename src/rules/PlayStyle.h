@@ -136,6 +136,11 @@ enum class CameraView : uint8_t {
     // stays in the world unseen; the renderer clears the image and draws the HUD on it (Renderer: FrameData::screenOnly)
     Screen,
 };
+// When the names of the other players stand over them (with their health, if the camera shows it): always, only while
+// the cross of the view points at them (faded in and out - an arena shooter: nobody sees through walls who is where),
+// or never. File line of a camera rune "names always|aimed|never"
+enum class NameTags : uint8_t { Always, Aimed, Never };
+
 struct CameraStyle {
     std::string name;
     CameraView  view = CameraView::FirstPerson;
@@ -145,6 +150,8 @@ struct CameraStyle {
     float       lead = 3.0f;     // m ahead in the running direction (side)
     float       shoulder = 0;    // m to the right of the figure (third person: over the shoulder; negative = left)
     float       pixels = 0;      // pixel look: window pixels per pixel of the picture (0/1 = off; Renderer::setPixelSize)
+    NameTags    names = NameTags::Always; // the names over the other players (game/GameUi.cpp drawNameTags)
+    bool        healthBars = true;        // their health under the name (file line "health 0" turns it off)
     // Graph of the camera rune (nodes of NodeDomain::Camera): runs per frame on the client and may set the camera
     // itself; empty = the view above alone
     LogicGraph  graph;

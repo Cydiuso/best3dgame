@@ -413,6 +413,31 @@ void Editor::drawCameraInspector(float x, float& y, float w) {
         if (in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH) hint_ = tr(field.help);
         y += rowH + 4 * S;
     }
+    if (c.view != CameraView::Screen) { // what stands over the other players
+        y += gap;
+        heading(tr("Over the other players"));
+        static const char* const kNames[] = {trKey("Always"), trKey("When aimed at"), trKey("Never##names")};
+        const int names = (int)c.names;
+        if (const int step = ui_->choice(tr("Names##tags"), tr(kNames[names]), x, y, w, rowH, names, 3)) {
+            c.names = (NameTags)std::clamp(names + step, 0, 2);
+            projectChanged();
+        }
+        y += rowH + 4 * S;
+        if (c.names != NameTags::Never) {
+            if (ui_->checkbox(tr("Health##tags"), c.healthBars, x, y, w, rowH, c.healthBars ? tr("under the name") : tr("off"))) {
+                c.healthBars = !c.healthBars;
+                projectChanged();
+            }
+            y += rowH + 4 * S;
+        }
+        y += wrappedText(*overlay_, x, y, w,
+                         c.names == NameTags::Aimed
+                             ? tr("A name shows while the cross of the view points at the player (nothing in between) "
+                                  "and fades out after: nobody sees through walls who is where.")
+                             : c.names == NameTags::Never ? tr("No names and no health over the other players.")
+                                                          : tr("Every player within 70 m has the name over the head."),
+                         th().textDim, S * 0.9f) + gap;
+    }
     if (c.view == CameraView::Screen)
         y += wrappedText(*overlay_, x, y, w,
                          tr("No picture of the world: only what the screen rune draws is seen - a game in 2D (a board, "

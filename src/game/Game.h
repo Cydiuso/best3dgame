@@ -457,6 +457,8 @@ private:
     // Screen shake: shifts the first-person camera by a few millimeters or tenths of a degree (strength shake_)
     void   applyShake(Camera& camera) const;
     void   drawNameTags(const Camera& camera);
+    float  nameTagsAt_ = 0;                  // time_ of the last drawNameTags (its fading)
+    std::array<float, 256> tagFade_{};       // per player id: how far its name is faded in (CameraStyle::names)
     void   drawPlayerList();
     void   drawNotices(float bottom); // messages on the left, the lowest ends above bottom
 

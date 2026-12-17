@@ -272,6 +272,8 @@ void appendCameraText(const CameraStyle& style, std::string& out) {
         if (f.member != &CameraStyle::pixels || style.pixels > 0) // (no pixel look: no line, as before it existed)
             out += std::format("{} {}\n", f.key, numberText(style.*f.member));
     if (style.shoulder != 0) out += std::format("shoulder {}\n", numberText(style.shoulder)); // (third person only)
+    if (style.names != NameTags::Always) out += style.names == NameTags::Aimed ? "names aimed\n" : "names never\n";
+    if (!style.healthBars) out += "health 0\n";
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
@@ -341,6 +343,14 @@ bool parseCameraLine(const std::vector<std::string>& w, CameraStyle& style) {
                      : w[1] == "side"   ? CameraView::Side
                      : w[1] == "screen" ? CameraView::Screen
                                         : CameraView::FirstPerson;
+        return true;
+    }
+    if (w[0] == "names") {
+        style.names = w[1] == "aimed" ? NameTags::Aimed : w[1] == "never" ? NameTags::Never : NameTags::Always;
+        return true;
+    }
+    if (w[0] == "health") {
+        style.healthBars = w[1] != "0";
         return true;
     }
     for (CameraView view : {CameraView::Side, CameraView::ThirdPerson})

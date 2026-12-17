@@ -114,6 +114,8 @@ variables - the place for a difficulty; API `botbehavior ID [SIGHT HEARING MEMOR
 `screen.lines` output `list`), `screen.pointer` (the mouse is a pointer for this picture) and two `screen.button`s
 named "Bots" with numbers -1/+1; GameMode answers `event.button_pressed` "Bots" with `match.set_bots` and keeps the
 count in a variable `show=screen` for the screen. Test it with the API: `button 0 Bots 1`.
+What stands over the other players is the camera's (camera rune lines `names aimed|never` and `health 0`; editor: camera,
+"Over the other players"): qmatch shows a name only while one aims at it, faded in and out, without health.
 A table of the scores (qmatch, Tab): the rules keep lists per player - `variable "Kills" number 0 list=32 show=screen`,
 entry = `player.number` + 1 - and the screen reads them with `screen.entry` for each `screen.player` (output `number`,
 `me` for the own row); it sorts by a loop in a loop (a list "Genommen" marks who is drawn). Its screen rune declares
