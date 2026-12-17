@@ -975,18 +975,21 @@ void Server::updateBots(double now) {
 // A computer player on foot goes for the nearest player it may hurt (rules/NpcAi.h: run, sprint when far, strike in
 // reach); with nobody to hurt (no sides: everybody is on one) it does nothing and stands, as before. Home: the camp of
 // its side, without sides the start place
-// Whether a may hurt b with a blow (and counts as b's opponent): free for all anyone else, else another faction
-bool Server::mayHurt(const Client& a, const Client& b) const {
-    return project_.freeForAll ? &a != &b : canDamage(a.faction, b.faction);
+// Who a player fights with and against: the team the rules gave it, else its faction; alone (-1) a team of its own
+int Server::teamOf(const Client& c) const {
+    if (c.team < 0) return 2000 + (int)(&c - clients_.data());
+    return c.team > 0 ? 1000 + c.team : (int)c.faction;
 }
+
+// Whether a may hurt b with a blow (and counts as b's opponent): another team
+bool Server::mayHurt(const Client& a, const Client& b) const { return &a != &b && teamOf(a) != teamOf(b); }
 
 NpcAction Server::fightAsBot(Client& c, double now) {
     std::vector<NpcTarget> enemies;
     for (size_t i = 0; i < clients_.size(); ++i) {
         const Client& o = clients_[i];
-        // (free for all: anyone, computer players too; else the humans of another side)
-        const bool foe = project_.freeForAll ? o.active && &o != &c : o.connected() && canDamage(c.faction, o.faction);
-        if (foe && o.life.vulnerable(now)) enemies.push_back({(uint8_t)i, o.state.feet});
+        // (anyone of another team: humans, and other computer players if the rules put them apart)
+        if (o.active && mayHurt(c, o) && o.life.vulnerable(now)) enemies.push_back({(uint8_t)i, o.state.feet});
     }
     if (enemies.empty() && !project_.hasFactions()) return {};
     const Vec3 home = project_.hasFactions() ? factionCamp(world_, c.faction) : start_;

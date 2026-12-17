@@ -520,6 +520,17 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         if (Client* c = player(in[0]))
             if (const double* value = playerValue(*c, text(in[1]), false)) out[0] = *value;
         break;
+    case LogicFn::SetTeam:
+        if (Client* c = player(in[0]); c && std::isfinite(in[1])) {
+            const int team = (int)std::clamp(std::lround(in[1]), -1L, 999L);
+            const bool changed = team != c->team;
+            c->team = team;
+            // Set as it joins ("Player joined"): its place at the start was chosen without the team - far from the
+            // others of its new team's opponents it starts instead
+            if (changed && project_.spawnFar && c->life.alive() && logicNow_ - c->joinedAt < 1.0 && !project_.hasFactions())
+                c->state = startSpawn(c);
+        }
+        break;
     case LogicFn::SetPlayerValue:
     case LogicFn::ChangePlayerValue:
         out[0] = 0;

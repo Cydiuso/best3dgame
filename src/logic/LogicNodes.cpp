@@ -621,6 +621,12 @@ std::vector<NodeDef> buildCatalog() {
               "cooldown. A screen rune shows it with \"Value of the match\"."),
         action("player.set_value", "Set value of the player", "Players", LogicFn::SetPlayerValue,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {}, ""),
+        action("player.set_team", "Set team of the player", "Players", LogicFn::SetTeam,
+               {{"player", "Player", T::Player}, {"team", "Team", T::Number, -1}}, {},
+               "Who fights whom: players of different teams may hurt each other with a blow, and computer players go for "
+               "those of other teams. Team 0 = its faction again (the standard: without factions all belong together, "
+               "the computer opponents against them), 1, 2, ... = teams of the rules, -1 = a team of its own: against "
+               "everyone (free for all - hang it at \"Player joined\")."),
         action("player.change_value", "Change value of the player", "Players", LogicFn::ChangePlayerValue,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"amount", "Amount", T::Number, 1}},
                {{"value", "Value", T::Number}}, "Adds the amount (negative: subtracts). Value = what it is afterwards."),

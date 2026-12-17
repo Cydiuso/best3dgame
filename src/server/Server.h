@@ -94,6 +94,7 @@ private:
         uint8_t     color = 0;
         Race        race = Race::Human; // from the save state, otherwise as requested (ConnectMsg)
         Faction     faction = Faction::First; // its side (the save state, a wish or the smallest side)
+        int         team = 0; // who it fights, set by the rules (node "Set team of the player"): 0 = its faction, -1 = alone
         PlayerState state;
         Vec3        knock;              // computer player only: knockback after a hit (m/s, decays)
         uint32_t    lastSequence = 0;   // last simulated command
@@ -545,6 +546,7 @@ private:
     PlayerState startSpawn(const Client* who = nullptr);
     size_t      farSpawn(const std::vector<MapPlaces::Spawn>& spawns, const Client* who);
     bool        mayHurt(const Client& a, const Client& b) const;
+    int         teamOf(const Client& c) const;
     void        handleGather(Client& client, int node, bool mine, double now); // hand or pickaxe
     void        handleCraft(Client& client, int recipe);
     void        sendResources(double now);

@@ -13,12 +13,20 @@ constexpr float kDetourSeconds = 0.9f;   // this long it then evades
 constexpr float kDetourAngle = 1.3f;     // radians beside the direct direction
 constexpr float kHomeRadius = 4.0f;      // m: this close to the banner it counts as home
 constexpr float kFightDistance = 1.6f;   // m: distance it keeps in combat (within reach)
+constexpr float kOtherLevel = 1.5f;      // m higher or lower: another level (a gallery, a floor)
+constexpr float kLevelWeight = 3.0f;     // so many m of the way count per m of height to another level
 constexpr float kTooClose = 1.1f;        // m: even closer -> back off a bit
 constexpr float kBrakeTime = 0.12f;      // s: this much momentum it accounts for when stopping (braking distance)
 constexpr float kAimSpeed = 9.0f;        // radians/s: how fast it turns its aim onto a target in sight
 constexpr float kAimSpread = 0.035f;     // radians: its aim is off by up to this much (about 0.7 m at 20 m)
 constexpr float kAimReady = 0.05f;       // radians: this close to its aim it presses
 constexpr float kStrafeSeconds = 1.2f;   // s: so long it steps to one side (a little more or less each time)
+// How far away a goal is for the decisions (m): across the ground - and one on another level (a gallery above, the
+// hall below: more than kOtherLevel higher or lower) counts as much farther, the way there leads over stairs
+float npcDistance(const Vec3& from, const Vec3& to) {
+    const float across = std::hypot(to.x - from.x, to.z - from.z), rise = std::abs(to.y - from.y);
+    return rise > kOtherLevel ? std::hypot(across, rise * kLevelWeight) : across;
+}
 } // namespace
 
 // (a project with a single faction: the opponent is of a second one without a template - neutral, at the north)
@@ -28,7 +36,7 @@ const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTa
     const NpcTarget* target = nullptr;
     float distance = 1e9f;
     for (const NpcTarget& e : enemies) {
-        const float d = length(Vec3{e.feet.x - self.feet.x, 0, e.feet.z - self.feet.z});
+        const float d = npcDistance(self.feet, e.feet);
         if (d < distance) {
             distance = d;
             target = &e;
@@ -52,12 +60,12 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
         return action;
     }
 
-    // Target: the nearest enemy (measured horizontally), otherwise the own camp
+    // Target: the nearest enemy (one on another level counts farther: npcDistance), otherwise the own camp
     const NpcTarget* target = nearestNpcTarget(self, enemies);
     if (target) action.chasing = target->id;
     const Vec3 goal = target ? target->feet : home;
     const Vec3 to{goal.x - self.feet.x, 0, goal.z - self.feet.z};
-    const float distance = length(to);
+    const float distance = npcDistance(self.feet, goal); // (a target right above it: still the way up)
     float targetYaw = std::atan2(to.x, -to.z); // view direction (sin yaw, -cos yaw) points at the target
     // Around walls and buildings: towards the next cell of the way, until the goal is near (then straight at it). A
     // way that leads through a structure (no other one, or a much longer one) names it: that one is struck down

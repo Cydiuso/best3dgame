@@ -82,8 +82,8 @@ multilingual: the English text stands in the source and is the key, every furthe
    built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
    project "Freies Spiel"; removed on 2026-12-11): a world without a project is the bare valley from the seed - no
    items, no rules, no sides (Project::bareValley; older worlds and test runs) -, every new world plays a project, and
-   a new project starts empty. Factions, camps, computer opponents and free for all are properties any project may name
-   ("sides factions", "opponents 1", "sides free"). There is no
+   a new project starts empty. Factions, camps and computer opponents are properties any project may name ("sides
+   factions", "opponents 1"); who fights whom beyond that is a rule (node "Set team of the player"). There is no
    list of systems a project switches on any more – what a project has follows from its templates and runes; never
    bring one back. The settings of a world that only the example read went the same way afterwards: rounds,
    difficulty and preparation time are settings its project defines (logic/Project.h ProjectSetting: a name and

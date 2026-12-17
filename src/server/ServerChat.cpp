@@ -862,6 +862,16 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  s.projectiles_.back().look = (ProjectileLook)std::clamp(look, 0, (int)ProjectileLook::Count - 1);
              return ok(std::format("\"projectiles\":{}", s.projectiles_.size()));
          }},
+        {"team", "PLAYER_ID [TEAM]",
+         "The team of a player (like the node \"Set team of the player\": players of different teams fight each other; "
+         "0 = its faction, -1 = a team of its own, against everyone); without a team: what it is",
+         [](Server& s, std::string& args, double) {
+             int player = -1, team = 0;
+             Client* c = number(args, player) ? s.clientById(player) : nullptr;
+             if (!c) return fail("This player does not exist.");
+             if (number(args, team)) c->team = std::clamp(team, -1, 999);
+             return ok(std::format("\"team\":{}", c->team));
+         }},
         {"hurt", "PLAYER_ID DAMAGE [BY_PLAYER_ID]",
          "Take health from a player (like the nodes \"Hurt player\" and \"Hurt player by\": caused by another player, "
          "the one hit sees where it came from and a defeat counts for that one)",

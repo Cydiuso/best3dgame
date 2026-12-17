@@ -133,8 +133,9 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   hidden light: the red glow of its abyss is paint); a shot has no sound of its own (see above), its impact is
   the same sparks on everything (no hole or mark that stays, no puff of blood on a player); no pickups of weapons, ammunition, health or armor that come back after a time (pickups of the map are taken
   once per match); no jump pads or teleporters as building blocks of a map (a rune can push and teleport, the map has
-  no look for them); computer players are on one side against the first human, or
-  everyone against everyone ("sides free"), nothing between (teams of computer players); the WalkGrid of their ways leaves out live objects that move (a lift, a
+  no look for them); who fights whom the rules say with teams ("Set team of the
+  player"; qmatch: everyone a team of its own) - computer players only go for the nearest one of another team (no
+  sense for the leader, for revenge or for a fight already going on); the WalkGrid of their ways leaves out live objects that move (a lift, a
   door) and knows no jumps across gaps; they do not pick things up on purpose. The list of the players (Tab, package
   Standard) has no frags or columns of its own, and the screen of a defeat lies over it.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client

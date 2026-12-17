@@ -51,7 +51,6 @@ phase "Kampf" attack      # phases: setup, prepare, attack, won, lost
 area 0                    # player area radius (0 = none)
 opponents 1               # computer opponents while humans play (on a side against the first human)
 spawn far                 # start and come back at the spawn point farthest from opponents (else: random)
-sides free                # free for all: everyone may hurt everyone, computer players go for anyone
 rune "GameMode"           # runes every match runs
 use "Standard"            # the built-in package: menu, HUD parts
 assets 1
@@ -105,6 +104,8 @@ project.txt beside GameMode) whose numbers are variables (`variable "Tempo" numb
 the user tunes it in the editor without wiring (qmatch: rune "Pistole" - fire pause via `match.time` minus a player
 value). A hit on a player: "Hurt player by" (`player.hurt_by`, by = the shooter) - the one hit sees red on the edge of
 the screen on the side of the shot, and "Player was defeated" gives `by`/`by_player` for counting frags.
+Who fights whom is a rule, not a setting: `player.set_team` (team -1 = alone, against everyone: hang it at
+`event.player_joined` for free for all; 1, 2, ... = teams) - computer players go for those of other teams.
 Computer players in the match: `opponents N` joins N with the first human; after that the rules decide (`match.set_bots`,
 `match.bots`). qmatch lets the players change it: its screen rune draws, while the key of the list is held (Tab:
 `screen.lines` output `list`), `screen.pointer` (the mouse is a pointer for this picture) and two `screen.button`s

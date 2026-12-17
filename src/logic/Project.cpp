@@ -448,10 +448,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 p.valley = w[1] == "valley";
                 p.landscapeSaid = true;
             }
-            else if (w[0] == "sides" && w.size() > 1) {
-                oldFactions = w[1] == "factions"; // (older: see below)
-                p.freeForAll = w[1] == "free";
-            }
+            else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
             else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
@@ -1753,7 +1750,6 @@ static std::string projectFileText(const Project& p) {
     if (p.opponents > 0)
         projectText += "# Computer players who join with the first human and hunt the players (opponents N)\n";
     if (p.opponents > 0) projectText += std::format("opponents {}\n", p.opponents);
-    if (p.freeForAll) projectText += "# Free for all: every player against every other, computer players too\nsides free\n";
     if (p.spawnFar)
         projectText += "# Players start and come back at the spawn point farthest from their opponents (spawn far)\n"
                        "spawn far\n";
