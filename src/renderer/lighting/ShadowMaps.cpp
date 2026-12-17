@@ -19,7 +19,9 @@ struct Uniforms {
 };
 
 // Shadow casters are captured this far beyond the sphere of a cascade (towards the sun): tall trees outside the picture
-// still cast their shadow into it (m)
+// still cast their shadow into it (m). Everything else (models, props, figures) is drawn with depth clamp where the GPU
+// offers it: farther towards the sun it lands at depth 0 and still casts - a mountain at a low sun shades the same
+// places from wherever one looks, also into the small near cascades (Renderer::createPipelines)
 constexpr float kCasterReach = 120.0f;
 
 } // namespace

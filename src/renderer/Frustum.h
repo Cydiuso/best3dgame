@@ -8,7 +8,9 @@
 struct Frustum {
     float planes[6][4];
 
-    explicit Frustum(const Mat4& m) {
+    // withNear = false: no test against the near plane (z = 0) - for a shadow map drawn with depth clamp, where what
+    // lies before it (towards the sun) still counts
+    explicit Frustum(const Mat4& m, bool withNear = true) {
         auto row = [&](int r, float out[4]) {
             for (int c = 0; c < 4; ++c) out[c] = m.m[c * 4 + r];
         };
@@ -29,6 +31,7 @@ struct Frustum {
             float len = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
             for (float& v : p) v /= len;
         }
+        if (!withNear) planes[4][0] = planes[4][1] = planes[4][2] = 0.0f, planes[4][3] = 1.0f; // (always inside)
     }
 
     bool sphereVisible(const Vec3& c, float radius) const {

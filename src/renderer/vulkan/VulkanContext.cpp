@@ -212,6 +212,9 @@ void VulkanContext::pickPhysicalDevice() {
     VkPhysicalDeviceFeatures baseFeatures;
     vkGetPhysicalDeviceFeatures(gpu_, &baseFeatures);
     if (baseFeatures.samplerAnisotropy) maxAnisotropy_ = std::min(props.limits.maxSamplerAnisotropy, 8.0f);
+    // Depth clamp for the shadow maps (far casters such as mountains towards a low sun) – desktop GPUs have it, many
+    // phones too; without it the casters beyond the depth range of a cascade are clipped as before
+    depthClamp_ = baseFeatures.depthClamp == VK_TRUE;
 
     // Ray tracing (ray queries) is optional
     uint32_t extCount = 0;
@@ -289,7 +292,9 @@ void VulkanContext::createDevice() {
     VkPhysicalDeviceFeatures2 features{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = shadingRate_ ? (void*)&fsr : (void*)&f13,
-        .features = {.samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE, .shaderClipDistance = VK_TRUE},
+        .features = {.depthClamp = depthClamp_ ? VK_TRUE : VK_FALSE,
+                     .samplerAnisotropy = maxAnisotropy_ > 1.0f ? VK_TRUE : VK_FALSE,
+                     .shaderClipDistance = VK_TRUE},
     };
     const VkDeviceCreateInfo ci{
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,

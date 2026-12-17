@@ -21,7 +21,7 @@ public:
     void createPipelines(VkDevice device, VkPipelineLayout sceneLayout, VkPipelineLayout waterLayout,
                          const TargetFormat& target);
     // Figures into the depth image of the sun (depth only, without MSAA); layout without descriptor sets
-    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
+    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp);
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device); // everything, including the meshes
 

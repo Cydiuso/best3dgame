@@ -105,7 +105,8 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
                               (TreePass)((int)TreePass::Shadow0 + c));
             }
             if (!studio && drawn(kSkipProps)) {
-                const Frustum casterFrustum(caster.viewProj); // only what falls into this cascade
+                // Only what falls into this cascade - with depth clamp also all that lies towards the sun before it
+                const Frustum casterFrustum(caster.viewProj, !ctx_.depthClampSupported());
                 world_.recordProps(cmd, &casterFrustum, true);
             }
             if (drawn(kSkipFigures)) {

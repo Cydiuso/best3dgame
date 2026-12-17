@@ -146,7 +146,7 @@ void ModelRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, co
     });
 }
 
-void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
+void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp) {
     shadowPipeline_ = createGraphicsPipeline(device, {
         .vertexSpirv = kModelVertSpv, // depth only: no fragment shader
         .layout = layout,
@@ -156,6 +156,7 @@ void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layo
         .depthWrite = true,
         .depthBiasConstant = 1.5f, // like the figures (WorldRenderer)
         .depthBiasSlope = 2.0f,
+        .depthClamp = depthClamp,
     });
 }
 

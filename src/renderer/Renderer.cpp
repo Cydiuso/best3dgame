@@ -403,9 +403,12 @@ void Renderer::createPipelines() {
     // Post-processing draws into the swapchain image: without MSAA and without depth (the HUD too: init)
     post_.createPipelines(device, swapchain_.format());
     outline_.createPipelines(device, swapchain_.format());
+    // Casters beyond the depth range of a cascade (towards the sun) clamped instead of clipped: ShadowMaps. Not the
+    // trees: in a forest at a low sun a long strip of them would fall into every cascade (cost) - they keep the reach
+    const bool clamp = ctx_.depthClampSupported();
     trees_.createShadowPipelines(device, casterLayout_, depthFormat_);
-    world_.createShadowPipelines(device, casterLayout_, depthFormat_);
-    models_.createShadowPipelines(device, casterLayout_, depthFormat_);
+    world_.createShadowPipelines(device, casterLayout_, depthFormat_, clamp);
+    models_.createShadowPipelines(device, casterLayout_, depthFormat_, clamp);
 }
 
 void Renderer::destroyPipelines() {

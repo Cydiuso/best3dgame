@@ -36,6 +36,7 @@ public:
     // depth stay at full resolution (GraphicsPipelineDesc::coarseShading)
     bool             shadingRateSupported() const { return shadingRate_; }
     float           maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotropic filtering not available
+    bool             depthClampSupported() const { return depthClamp_; }
 
     // Find a memory type with the requested properties (e.g. DEVICE_LOCAL)
     uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
@@ -66,4 +67,5 @@ private:
     bool                     mobile_ = false;
     bool                     shadingRate_ = false;
     float                    maxAnisotropy_ = 1.0f;
+    bool                     depthClamp_ = false; // depthClamp of the device features (shadow maps)
 };

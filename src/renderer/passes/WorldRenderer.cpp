@@ -106,7 +106,7 @@ void WorldRenderer::createPipelines(VkDevice device, VkPipelineLayout sceneLayou
     waterfallPipeline_ = createGraphicsPipeline(device, waterfall);
 }
 
-void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat) {
+void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp) {
     const GraphicsPipelineDesc desc{
         .vertexSpirv = kWorldVertSpv, // depth only: no fragment shader
         .layout = layout,
@@ -116,6 +116,7 @@ void WorldRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layo
         .depthWrite = true,
         .depthBiasConstant = 1.5f,
         .depthBiasSlope = 2.0f,
+        .depthClamp = depthClamp,
     };
     characterShadowPipeline_ = createGraphicsPipeline(device, desc);
     GraphicsPipelineDesc props = desc;

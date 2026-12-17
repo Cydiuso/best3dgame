@@ -79,6 +79,9 @@ struct GraphicsPipelineDesc {
     // Depth bias when drawing (shadow maps: shadow casters a bit away from the sun, against acne)
     float                     depthBiasConstant = 0.0f;
     float                     depthBiasSlope = 0.0f;
+    // Depth beyond 0..1 is clamped instead of clipped (shadow maps: casters between the sun and the cascade, farther
+    // than its depth range reaches, still cast shadows - at depth 0). Only if the GPU offers it (depthClampSupported)
+    bool                      depthClamp = false;
     // Omit back faces (counter-clockwise = front). Off by default: most meshes are visible from both sides and flip the
     // normal in the shader. With culling: outlines as an "inverted hull" (toon.vert)
     VkCullModeFlags           cullMode = VK_CULL_MODE_NONE;

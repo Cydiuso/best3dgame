@@ -1444,7 +1444,9 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                light is not desaturated at night). Still without shadows for point lights (PointLight::shadow is meant
                for it: rooms, caves)
                ShadowScene (BLAS/TLAS, ray-traced shadows), ShadowMaps (3 cascades up to ~130 m + far view up to
-               ~500 m with trees as cone/ellipsoid, treefarshadow.*; without ray tracing),
+               ~500 m with trees as cone/ellipsoid, treefarshadow.*; without ray tracing; models, props and figures
+               drawn with depth clamp where the GPU has it, so casters farther towards the sun than a cascade's depth
+               range - mountains at a low sun - still shade it; trees keep kCasterReach 120 m, for cost),
                Water: fine grid (0.2 m), water.vert lifts it with wind waves (waterwaves.glsl, deliberately weak: pond);
                shore soft via depth (grid, vertex color r = depth in m); with a valid SceneCopy (scene.sunDir.w)
                refraction (ground from the copy, offset by normal, foreground protection) and turbidity by water

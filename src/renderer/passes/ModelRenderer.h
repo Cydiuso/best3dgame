@@ -32,7 +32,7 @@ public:
     // layout = set 0/1 like the world, set 2 = setLayout()
     void createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target);
     // Into the depth image of the sun (depth only); layout without descriptor sets
-    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat);
+    void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp);
     void destroyPipelines(VkDevice device);
 
     // Replace models from index first on (index = ModelId; empty ones are not drawn), the ones before stay – so the
