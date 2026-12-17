@@ -613,6 +613,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                       (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
+        .fogVolumes = playing ? std::span<const FogVolumeInstance>(fogVolumes_) : std::span<const FogVolumeInstance>(),
         .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
         .grassBenders = playing ? grassTrail_.benders() : std::span<const GrassBender>(),
         .overlay = &overlay_,
@@ -704,11 +705,13 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     }
     for (const ProjectilesMsg::Projectile& p : projectiles_)
         if (p.look != ProjectileLook::Bullet) addTorchFire({p.position, (float)(p.id % 16) / 16.0f}, serverTime, p.velocity * -0.06f, particles_, lights_);
+    fogVolumes_.clear();
     if (scene_) // scene: models, torches (the static things lie fixed in GPU memory)
     {
         appendSceneDynamic(*scene_, world_->terrain(), renderer_, serverTime, wind.direction * wind.strength,
                            dynamicObjects_, modelInstances_, lights_, particles_, sceneMatch_, nullptr,
                            projectModelFiles_);
+        appendSceneFogs(*scene_, world_->terrain(), fogVolumes_);
         // Loose objects where the physics has them (built anew per frame: a few dozen small meshes)
         for (size_t i = 0; i < props_.size(); ++i) {
             const PropPose pose = props_.pose(i);

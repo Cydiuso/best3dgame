@@ -93,6 +93,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   "Draw figure" of a screen rune shows the first cell of "stand" only.
 - **Crates** are fitted into 0.8 m (uneven pixels), carry only at rest and lying on a side; fixed and loose crates
   look alike.
+- **Boxes of mist** (AssetKind::Fog): the colour is shown as chosen (only graded) - no light of the sun, of torches or
+  of point lights inside it, no shadows in it, the same at noon and at night (a rune cannot change colour or density
+  yet: no node); its sides end hard where they meet open air (made for pits and shafts walled in); only boxes, turned
+  about the vertical axis; on a map in 2D nothing (its depth has the haze of FlatAir).
 - **Light of a map in 2D**: a scene sets its haze and the strength of sky and sun (Scene::air) but not the colours
   of the hours (FlatView::lighting); at most 16 lights in a view; overlapping lamps light by their mean direction. Decorations over 2 m shade the sun (a value of the object
   could say it).

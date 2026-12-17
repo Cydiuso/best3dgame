@@ -59,6 +59,8 @@ constexpr AssetDef kAssets[] = {
     {"village", trKey("Enemy village"), trKey("General"), AssetKind::Village},
     // Invisible box for the logic of the project ("player enters the volume")
     {"volume", trKey("Volume##box"), trKey("General"), AssetKind::Volume},
+    // A box of mist: thick at the bottom (an abyss without end, a misty hollow), colour and density in the inspector
+    {"fog.volume", trKey("Fog volume"), trKey("Light"), AssetKind::Fog},
     // Enemy from a template of the project: the asset browser shows one card per template under "Templates"
     {"enemy", trKey("Enemy"), trKey("Templates"), AssetKind::Enemy},
     // Structure from a template of the project (rules/Structure.h): a card per template of that base type, as above
@@ -121,7 +123,7 @@ const AssetDef* findAsset(std::string_view key) {
 
 bool SceneEntity::hasSize() const {
     const AssetDef* def = findAsset(asset);
-    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Shape);
+    return def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Shape || def->kind == AssetKind::Fog);
 }
 
 Scene Scene::customMap(std::string name, float halfSize, float base) {
@@ -841,6 +843,18 @@ std::vector<SceneVolume> Scene::volumes(const Terrain& terrain) const {
     return out;
 }
 
+std::vector<SceneFog> Scene::fogs(const Terrain& terrain) const {
+    std::vector<SceneFog> out;
+    for (const SceneEntity& e : entities) {
+        const AssetDef* def = findAsset(e.asset);
+        if (!def || def->kind != AssetKind::Fog || e.hidden) continue;
+        const WorldPlacement p = placement(e, terrain);
+        const Vec3 half = e.size * (0.5f * p.scale);
+        out.push_back({e.id, p.position + Vec3{0, half.y, 0}, half, p.yaw, e.fogColor & 0xFFFFFF, e.fogDensity});
+    }
+    return out;
+}
+
 std::vector<ScenePickup> Scene::pickups(const Terrain& terrain) const {
     std::vector<ScenePickup> out;
     for (const SceneEntity& e : entities)
@@ -1005,6 +1019,9 @@ std::string Scene::text() const {
         if (!e.picture.empty()) out << std::format("picture {} {}\n", e.id, e.picture);
     for (const SceneEntity& e : entities)
         if (e.glow > 0 || e.glowColor != 0xFFA850) out << std::format("glow {} {} {:06X}\n", e.id, e.glow, e.glowColor & 0xFFFFFF);
+    for (const SceneEntity& e : entities)
+        if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Fog)
+            out << std::format("fog {} {:06X} {}\n", e.id, e.fogColor & 0xFFFFFF, e.fogDensity);
     for (const SceneEntity& e : entities)
         if (!e.prefab.empty()) out << std::format("prefab {} {} {}\n", e.id, e.prefabStamp, e.prefab);
     return out.str();
@@ -1207,6 +1224,15 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
             if (SceneEntity* e = s.find(id); e && std::isfinite(reach)) {
                 e->glow = std::clamp(reach, 0.0f, kMaxGlow);
                 if (color.size() == 6) e->glowColor = (uint32_t)std::strtoul(color.c_str(), nullptr, 16);
+            }
+        } else if (key == "fog") { // fog ID RRGGBB DENSITY: colour and thickness of a box of mist
+            uint32_t id = 0;
+            std::string color;
+            float density = 6.0f;
+            ls >> id >> color >> density;
+            if (SceneEntity* e = s.find(id); e && color.size() == 6) {
+                e->fogColor = (uint32_t)std::strtoul(color.c_str(), nullptr, 16);
+                if (std::isfinite(density)) e->fogDensity = std::clamp(density, 0.0f, kMaxFogDensity);
             }
         } else if (key == "air") {
             std::string tint, voidColor;

@@ -852,6 +852,7 @@ private:
     GrassField          grassField_;             // grass around the camera (streamed)
     Ambience            ambience_;               // fog, leaves, birds, insects (visuals only, Ambience.h)
     std::vector<ParticleInstance> particles_;    // particles of this frame
+    std::vector<FogVolumeInstance> fogVolumes_;  // boxes of mist of the map in this frame
     bool                          equipApplied_ = false; // --equip already applied (online after the first bag)
     GrassTrail                    grassTrail_;   // grass gives way to figures (visuals only)
     std::vector<GrassTrail::Walker> walkers_;    // figures of this frame for grassTrail_

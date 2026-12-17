@@ -54,6 +54,9 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match = false,
                         SceneParts* parts = nullptr, std::span<const ModelSpec> modelFiles = {});
 
+// The boxes of mist of the scene (AssetKind::Fog, not hidden) for the renderer (FrameData::fogVolumes)
+void appendSceneFogs(const Scene& scene, const Terrain& terrain, std::vector<FogVolumeInstance>& fogs);
+
 // Shape (AssetKind::Shape): box with a slanting top, wedge, stairs or sphere in its look – the same parts as its
 // collision (sceneShape)
 void appendShape(MeshData& mesh, const SceneEntity& entity, ShapeKind kind, const WorldPlacement& placement);

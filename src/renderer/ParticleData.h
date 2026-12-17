@@ -32,3 +32,15 @@ struct ParticleInstance {
     float seed;      // random value 0..1 per particle (pattern)
 };
 static_assert(sizeof(ParticleInstance) == 48);
+
+// A box of mist of the map (scene/Scene.h SceneFog), drawn after the water and before the particles; must match the
+// inputs of shaders/fogvolume.vert (48 bytes)
+struct FogVolumeInstance {
+    Vec3  center;   // middle of the box (m)
+    float yaw;      // radians about the vertical axis
+    Vec3  half;     // half extents along its own axes (m)
+    float density;  // optical depth straight down through the box
+    Vec3  color;    // linear
+    float unused = 0;
+};
+static_assert(sizeof(FogVolumeInstance) == 48);

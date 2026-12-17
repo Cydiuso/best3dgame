@@ -680,6 +680,14 @@ void Editor::drawInspector() {
         const ModelData* model = def && def->kind == AssetKind::ModelFile ? placedMesh(*e) : nullptr;
         if ((def && def->kind == AssetKind::Light && def->sub == 1) || (model && model->light.reach > 0 && !e->sky))
             moved |= lightRows(*e, x, y, w);
+        if (def && def->kind == AssetKind::Fog) { // a box of mist: its colour and how thick it is towards the bottom
+            moved |= colorField(tr("Fog color"), e->fogColor, x, y, w, rowH, 85);
+            y += rowH + gap;
+            if (ui_->slider(tr("Density##fog"), e->fogDensity, 0.0f, 20.0f, std::format("{:g}", e->fogDensity), x, y, w,
+                            40 * S, 0.5f))
+                moved = true;
+            y += 40 * S + gap;
+        }
         if (shape || (def && def->kind == AssetKind::ModelFile)) {
             bool& flag = shape ? e->collisionOnly : e->sky;
             if (ui_->checkbox(shape ? tr("Collision only") : tr("Sky model"), flag, x, y, w, rowH, flag ? tr("on") : tr("off"))) {
@@ -743,7 +751,7 @@ void Editor::drawInspector() {
             }
         }
         y += rowH + gap;
-        if (!shape) {
+        if (def && def->kind == AssetKind::Volume) { // (a box of mist is seen, and the logic does not ask about it)
             y += wrappedText(*overlay_, x, y, w,
                              tr("Invisible in the game. The logic asks about it by the name above: events \"Player "
                                 "enters a volume\" and \"Player leaves a volume\", value \"Player is in the volume\"."),

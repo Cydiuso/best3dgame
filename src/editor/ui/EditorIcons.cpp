@@ -233,7 +233,8 @@ Icon Editor::kindIcon(AssetKind kind) {
     case AssetKind::Block:
     case AssetKind::Shape: return Icon::Project; // (a plain body: the cube)
     case AssetKind::Pickup: return Icon::Star;
-    case AssetKind::Volume: return Icon::Volume;
+    case AssetKind::Volume:
+    case AssetKind::Fog: return Icon::Volume; // (a box, like a volume)
     case AssetKind::Road:
     case AssetKind::RoadPoint: return Icon::Road;
     case AssetKind::Loose: return Icon::Cone;

@@ -590,3 +590,8 @@ bool sceneSpawn(const Scene& scene, const Terrain& terrain, Vec3& feet, float& y
         }
     return false;
 }
+
+void appendSceneFogs(const Scene& scene, const Terrain& terrain, std::vector<FogVolumeInstance>& fogs) {
+    for (const SceneFog& f : scene.fogs(terrain))
+        fogs.push_back({f.center, f.yaw, f.half, f.density, linearColorFromHex(f.color)});
+}

@@ -55,7 +55,7 @@ set(SHADERS
   hud.vert     hud.frag
   flat.vert    flat.frag    flatlight.frag
   treeshadow.frag  treefarshadow.vert  treefarshadow.frag  treedepth.frag
-  particle.vert  particle.frag
+  particle.vert  particle.frag  fogvolume.vert  fogvolume.frag
   clouds.vert    clouds.frag    cloudresolve.frag    cloudcomposite.frag
   lightshafts.frag    lightshaftmask.frag lightshaftblur.frag lightshaftcomposite.frag
   post.vert  post.frag  bloomdown.frag  bloomup.frag  ssao.frag  ssaoblur.frag  ssaoapply.frag  terrainshadow.frag

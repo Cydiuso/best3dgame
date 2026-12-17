@@ -1439,5 +1439,6 @@ private:
     std::vector<ModelInstance>    models_;
     std::vector<PointLight>       lights_;
     std::vector<ParticleInstance> particles_;
+    std::vector<FogVolumeInstance> fogVolumes_; // boxes of mist of the scene
     std::vector<std::string>      scriptSteps_;
 };

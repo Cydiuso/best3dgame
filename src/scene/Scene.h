@@ -68,12 +68,15 @@ struct MapPlaces;
 // (rules/PlayerMovement.h ShapeCollider, Scene::shapes)
 // ModelFile: a model file of the project (SceneEntity::model names it, folder "models" of the project, glTF binary) –
 // decorative unless configured with a grid, which supplies a solid box by default
+// Fog: a box of mist (SceneEntity::size, fogColor, fogDensity), thick at its bottom and thinning upwards - an abyss
+// whose end nobody sees, a misty valley; only to look at (the renderer draws it, rules and collision ignore it)
 enum class AssetKind : uint8_t {
     Group, Tree, Model, Light, Spawn, Resource, Banner, Nexus, Village, Enemy, Block, Pickup, Volume, Shape, ModelFile,
     Road,      // a road along a spline through its points (SceneRoad)
     RoadPoint, // a point of the road it lies under in the tree (not in the asset browser: "Add point" at the road)
     Loose,     // a loose object vehicles and figures shove away (sub = LooseKind; world/PropPhysics.h)
     Structure, // a structure of a template of the project (rules/Structure.h)
+    Fog,       // a box of mist (SceneFog)
 };
 
 // Kinds of shapes (AssetDef::sub). A wedge is a box whose two front corners lie at the bottom (SceneEntity::corners):
@@ -161,6 +164,10 @@ struct SceneEntity {
     // of the physics (they move or go)
     float       glow = 0;
     uint32_t    glowColor = 0xFFA850;
+    // Fog: its colour 0xRRGGBB and how thick it is - the optical depth straight down through the whole box (6: 99.8 %
+    // covered; at its bottom it is always solid, so the end of a pit never shows). File line "fog ID RRGGBB DENSITY"
+    uint32_t    fogColor = 0x1C1A22;
+    float       fogDensity = 6.0f;
     // Only while a match runs (not in the file): the object or one above it is live (LiveObjects::load) – its
     // colliders and picture are then rebuilt as it moves, the fixed parts of the scene leave it out; hidden by the logic
     bool        moves = false;
@@ -195,6 +202,17 @@ struct SceneVolume {
     float       yaw = 0;   // radians
     bool contains(const Vec3& point) const;
 };
+
+// A box of mist of the map in the world (AssetKind::Fog), rotated about the vertical axis
+struct SceneFog {
+    uint32_t entity = 0;
+    Vec3     center;           // m
+    Vec3     half;             // half width, height, depth along its own axes
+    float    yaw = 0;          // radians
+    uint32_t color = 0;        // 0xRRGGBB
+    float    density = 6.0f;   // optical depth from top to bottom
+};
+constexpr float kMaxFogDensity = 50.0f;
 
 // A road of the map in the world: a smooth line through the points below the road object in the tree, in their order
 // (centripetal Catmull-Rom spline: no overshoot where points stand unevenly far apart; fewer than two points: a
@@ -390,6 +408,7 @@ public:
     // What stands like a block for the movement: the solid blocks and the fixed loose objects (their box, upright)
     std::vector<BoxCollider>  solidBoxes(const class Terrain& terrain) const;
     std::vector<SceneVolume>  volumes(const class Terrain& terrain) const;   // volumes (at most kMaxVolumes)
+    std::vector<SceneFog>     fogs(const class Terrain& terrain) const;      // boxes of mist that are not hidden
     // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them
     std::vector<std::string>  modelFiles() const;
 

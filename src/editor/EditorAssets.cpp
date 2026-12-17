@@ -57,6 +57,7 @@ const char* assetKindHelp(const AssetDef& def) {
     case AssetKind::Block: return trKey("Block of 2 m on the grid, with collision");
     case AssetKind::Pickup: return trKey("Players pick it up by touching it");
     case AssetKind::Volume: return trKey("Invisible box - the rules ask who stands in it");
+    case AssetKind::Fog: return trKey("Box of mist, thick at the bottom - an abyss whose end nobody sees");
     case AssetKind::Shape: return trKey("Body of any size for blocking out a level");
     case AssetKind::Road: return trKey("Road along its points - driving beside it is slower");
     case AssetKind::RoadPoint: return trKey("Point of a road: the road runs through its points in order");

@@ -904,7 +904,9 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                pickups (AssetKind::Pickup, pickup.spring and pickup.box = an item box, Scene::pickups; whoever
                touches one – any movement, a vehicle with any part of its body – takes it, Server::updatePickups: event
                "Player picks something up" with its kind, back after kPickupSeconds / kPickupBoxSeconds; what it gives
-               is up to the rules), volumes (AssetKind::Volume, key "volume":
+               is up to the rules), boxes of mist (AssetKind::Fog, key "fog.volume", category Light: size like a
+               volume, file line "fog ID RRGGBB DENSITY" = SceneEntity::fogColor/fogDensity; Scene::fogs -> SceneFog,
+               game/SceneObjects appendSceneFogs -> FrameData::fogVolumes; only to look at), volumes (AssetKind::Volume, key "volume":
                invisible box, SceneEntity::size = width/height/depth, file line "box ID W H D"; Scene::volumes ->
                SceneVolume with contains(); the logic names a volume by the name of its object: the server
                (ServerMatch.cpp updateVolumes, one bit per player and volume, at most kMaxVolumes) reports
@@ -1366,7 +1368,11 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                ray-tracing scene)
                (FrameData::models, one draw per model, up to 250 m), light like the figures (characterlight.glsl,
                model.frag), shadows in all three modes (fixed BLAS per model in ShadowScene); ParticleRenderer:
-               one instanced draw, premultiplied alpha, fog reads the depth from SceneCopy (soft particles)
+               one instanced draw, premultiplied alpha, fog reads the depth from SceneCopy (soft particles); also the
+               boxes of mist (recordFog, fogvolume.vert/.frag: 36 vertices per box from the vertex index, both sides,
+               the shader keeps the far one and gathers mist along the view ray up to the depth of SceneCopy - density
+               exponential in the height, a third of the box per e-fold, optical depth top to bottom = the density;
+               out through the bottom = solid colour; no depth test; a visible box forces the second pass)
                Phone GPUs (tile-based, Adreno/Mali): discard turns off early rejection, branches per pixel are often
                computed "flat" (both sides always), every triangle runs through the vertex shader twice, and the device
                throttles by ~20 % when warm (measuring runs: pause in between, otherwise they drift).

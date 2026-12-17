@@ -684,9 +684,18 @@ uint32_t Editor::pickRay(const Vec3& o, const Vec3& d, bool volumesOnly) const {
         }
     }
     if (volumesOnly) return bestVolume;
+    for (const SceneFog& f : scene_->fogs(world_->terrain())) { // boxes of mist likewise (a pit full of mist)
+        float t = 0;
+        int axis = 0;
+        if (!skipped(f.entity) && rayTurnedBox(o, d, f.center, f.half, f.yaw, t, axis) && t < bestVolumeT) {
+            bestVolumeT = t;
+            bestVolume = f.entity;
+        }
+    }
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (e.sky || e.collisionOnly || (def && def->kind == AssetKind::Volume) || skipped(e.id)) continue; // volumes: above
+        if (e.sky || e.collisionOnly || (def && (def->kind == AssetKind::Volume || def->kind == AssetKind::Fog)) || skipped(e.id))
+            continue; // volumes and mist: above
         const WorldPlacement p = scene_->placement(e, world_->terrain());
         if (!e.model.empty()) {
             if (const auto* mesh = placedMesh(e)) {
@@ -1062,6 +1071,8 @@ void Editor::buildSceneMeshes() {
     appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_, gatherDefs);
     appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_,
                        projectModelFiles_);
+    fogVolumes_.clear();
+    appendSceneFogs(shown, terrain, fogVolumes_);
     // Placed enemies with the look of their template (in the game the server places them as guards)
     std::vector<MonsterDef> enemyDefs;
     if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "enemy"; })) {
@@ -1095,10 +1106,16 @@ void Editor::buildSceneMeshes() {
         line(meshes_, p.position + Vec3{0, 1.7f, 0}, p.position + Vec3{0, 1.7f, 0} + f * 0.8f, c);
     }
 
-    // Only the editor shows volumes: the edges of the box (the game never draws them); selected ones brighter
-    for (const SceneVolume& v : shown.volumes(terrain)) {
+    // Only the editor shows volumes: the edges of the box (the game never draws them); selected ones brighter. Boxes
+    // of mist too, grey-blue (their mist is drawn as in the game - the edges show where they end)
+    std::vector<SceneVolume> boxes = shown.volumes(terrain);
+    const size_t volumeCount = boxes.size();
+    for (const SceneFog& f : shown.fogs(terrain)) boxes.push_back({f.entity, {}, f.center, f.half, f.yaw});
+    for (size_t b = 0; b < boxes.size(); ++b) {
+        const SceneVolume& v = boxes[b];
         const bool chosen = selectionCovers(v.entity), picked = v.entity == volumePick_.hover && volumePick_.hover;
-        const Vec3 color = glow(picked ? 0xFFD070 : chosen ? 0xF0A0FF : 0xA050D0); // (under the mouse while picking one)
+        const Vec3 color = glow(picked ? 0xFFD070 : b >= volumeCount ? (chosen ? 0xB0D0F0 : 0x6080A0)
+                                : chosen ? 0xF0A0FF : 0xA050D0); // (under the mouse while picking one)
         const float c = std::cos(v.yaw), s = std::sin(v.yaw);
         Vec3 corner[8];
         for (int i = 0; i < 8; ++i) {
@@ -1974,6 +1991,7 @@ int Editor::run(const EditorOptions& options) {
             frame.dynamicObjects = &meshes_;
             frame.models = models_;
             frame.particles = particles_;
+            frame.fogVolumes = fogVolumes_;
             frame.lights = lights_;
             frame.treeMotions = treeMotions_;
             if (!thumbnails() && !outline_.empty() && !pictureBusy()) frame.outline = &outline_; // (not in a picture)

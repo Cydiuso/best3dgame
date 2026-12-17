@@ -142,6 +142,7 @@ struct FrameData {
     bool             screenOnly = false;
     std::span<const TreeMotion> treeMotions;     // trees currently being felled, felled or growing back
     std::span<const ParticleInstance> particles; // ambience (fog, leaves, birds, ...), back to front
+    std::span<const FogVolumeInstance> fogVolumes; // boxes of mist of the map (an abyss without end)
     std::span<const PointLight> lights;          // point lights (torches ...), clustered forward (LightClusters)
     std::span<const GrassBender> grassBenders;   // the grass gives way here (figures, effects/GrassTrail)
     const OutlineData* outline = nullptr;        // objects with an outline (editor: the selection), OutlineData.h

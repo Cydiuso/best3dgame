@@ -180,6 +180,7 @@ void Editor::queueAllThumbnails() {
         // (volumes are invisible too: the editor draws their box as lines)
         // (a model file of the project has no picture of its own: the card shows an icon)
         if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume ||
+            catalog[i].kind == AssetKind::Fog ||
             catalog[i].kind == AssetKind::ModelFile || catalog[i].kind == AssetKind::Structure ||
             catalog[i].kind == AssetKind::Resource)
             continue;

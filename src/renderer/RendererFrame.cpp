@@ -188,8 +188,14 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // With "simple" and "off" one pass is enough (the water shader then does not read the copy).
     // Fog banks fade out where they touch ground, trees or water ("soft particles"): for that they need the depth of
     // the image, so the same copy as the reflection – only if there is fog (mornings, nights)
-    const bool fog = std::ranges::any_of(frame.particles,
-                                         [](const ParticleInstance& p) { return p.kind == (float)ParticleKind::Fog; });
+    // Boxes of mist of the map likewise (their ray ends at the scene), only if one lies in the picture
+    const Frustum view(scene.viewProj);
+    const bool fogBoxes = !studio && std::ranges::any_of(frame.fogVolumes, [&](const FogVolumeInstance& f) {
+        return view.sphereVisible(f.center, length(f.half));
+    });
+    const bool fog = fogBoxes || std::ranges::any_of(frame.particles, [](const ParticleInstance& p) {
+                         return p.kind == (float)ParticleKind::Fog;
+                     });
     // Clouds need the depth as well (the ray ends at the terrain)
     const bool clouds = !studio && (env.cloudCover > 0.01f || env.cirrus > 0.01f);
     // Light shafts read the depth (and the cloud image); only with a visible sun
@@ -389,7 +395,9 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
         lightShafts_.recordComposite(cmd, shaftLayout_);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
-    // Ambience: translucent over everything, also over the water (fog on the pond)
+    // Boxes of mist of the map (over water, clouds and shafts: a pit lies in front of them), then the ambience:
+    // translucent over everything, also over the water (fog on the pond)
+    if (fogBoxes && drawn(kSkipParticles)) particles_.recordFog(ctx_, cmd, frameIndex_, frame.fogVolumes);
     if (!studio && drawn(kSkipParticles)) particles_.record(ctx_, cmd, frameIndex_, frame.particles);
     vkCmdEndRendering(cmd);
     gpuMark(cmd, reflections ? "water+compose" : "scene"); // second pass or the only one
