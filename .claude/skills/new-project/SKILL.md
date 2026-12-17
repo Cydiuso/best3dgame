@@ -1,0 +1,152 @@
+---
+name: new-project
+description: How to create a new game project for best3dgame from nothing (no template) or from a built-in example - where the folder lives, project.txt, templates, runes of the kinds logic/character/camera/screen, a map built of shapes (a blockout), a generator script in the project, computer opponents - and how to test it alone and online. Use it whenever the user wants a new project, game, level or prototype ("leg ein Projekt an", "a new game in the style of ...", "a blockout level", "a first playable version"), wants an existing project of theirs extended with a new mechanic, or asks how projects are made.
+---
+
+# Creating a new project
+
+A project is a game: its map, rules, HUD, menu, characters and items. The engine stays generic (CLAUDE.md rule 11): a
+project uses building blocks any project can use, and what it needs that the engine lacks becomes a new **building
+block** (a node, a property of a character or template, a shape, a look) - never code that knows the game. Read
+docs/TODO.md first (open work in that direction) and add what the new project leaves open.
+
+## 1. Where it lives
+
+- **Projects folder**: `userDataDir()/best3dgame/projects/NAME` (Linux `~/.local/share/best3dgame/projects`), or the
+  folder named in `projects-folder.txt` there (chosen in the editor). A project is found by its **folder name** -
+  case-sensitive on Linux.
+- A project of the user that lives elsewhere (e.g. `~/best3dgame_projects/NAME`, a folder of the workspace, maybe its
+  own git repository): link it into the projects folder -
+  `ln -s ~/best3dgame_projects/NAME ~/.local/share/best3dgame/projects/NAME`. Look first: do not replace a folder that
+  is already there.
+- Built-in examples are different: assets/projects/NAME and assets/scenes/NAME, embedded at build time, written by a
+  generator in tools/ (tools/funkstille.py is the newest and fullest one), entered in Project.cpp/Scene.cpp, the
+  editor's "New project" list and docs/testing/examples.md. Only make one when the user asks for an example.
+
+## 2. Start it
+
+- **Empty** (no template - what the user means by "ganz neu"): the editor writes it.
+  ```sh
+  XDG_DATA_HOME=$SCRATCH best3dgame_editor --hidden --frames 60 --novsync --script 'new-project "NAME"; save-project'
+  ```
+  Then copy the folder to where the project lives. It has: project.txt (`landscape none`, `screen "Screen"`, one
+  phase, `use "Standard"`), runes/GameMode.rune (empty logic), runes/Screen.rune (`use "@Standard/Menu"`), an empty
+  templates.txt.
+- **From an example**: `new-project "NAME" BASE` (bases: see docs/testing/editor.md, e.g. `survival` = Funkstille).
+- Folder name = `name` in project.txt; keep them equal.
+
+## 3. The files (all text; the editor reads and rewrites them)
+
+**project.txt** - one setting per line:
+```
+name "qmatch"
+landscape none            # the world is the map (valley = the valley from the seed)
+map "Arena"               # scenes/Arena/scene.txt of the project
+character "Schütze"       # runes/Schütze.rune (kind character) - the default for every player
+camera "Ego"              # runes/Ego.rune (kind camera)
+screen "Screen"           # runes/Screen.rune (kind screen): HUD and menu
+mode "qmatch"
+features
+phase "Kampf" attack      # phases: setup, prepare, attack, won, lost
+area 0                    # player area radius (0 = none)
+opponents 1               # computer opponents while humans play (on a side against the first human)
+rune "GameMode"           # runes every match runs
+use "Standard"            # the built-in package: menu, HUD parts
+assets 1
+```
+Optional: `content installed` (every player has the project: nothing is downloaded - large models; else the server
+sends map and files within 6 MB per model, 16 MB in all), `setting NAME STANDARD "TEXT = NUMBER, ..."`, `sides
+factions`.
+
+**templates.txt** - `template "NAME" BASE` then `property "KEY" VALUE` lines. Bases: enemy (no word), structure, item,
+recipe, gather, race, faction, figure. The keys: docs/testing/projects.md ("property TEMPLATE KEY VALUE"). An item a
+player starts with in the hand: `property "start" worn`. Gun looks: `pistol`, `rifle`, `flashlight`, `crowbar`.
+
+**Runes** - `runes/PATH.rune`, first line after comments `rune 1 KIND` (logic) / `rune 1 character` / `rune 1 camera`
+/ `rune 2 screen`:
+- character: `movement free|side|drive`, `figure race|choice|...`, `speed`, `jump`, `stamina` (0 = endless),
+  `no fly` (F4 off), `action "NAME" KEY ALT PAD` (keys as in core/InputCode.cpp: `mouse-left`, `r`, `pad-rt`, `-`),
+  `bot "ACTION" RANGE` (its computer players attack from afar with that action instead of a blow).
+- camera: `view first|third|side|screen`, `distance`, `height`, `shoulder`, `fov 0` (= the player's option).
+- screen: `use "@Standard/Menu"` and `use "@Standard/Hud"` (health, crosshair, quick bar, map), then own nodes.
+- graphs: `node N TYPE X Y ["VARIABLE"]`, `value N "PIN" VALUE`, `flow A "OUT" B`, `data A "OUT" B "PIN"`,
+  `comment ...`. Node types, pin keys and what they do: src/logic/LogicNodes.cpp (`grep -n '"player.shoot"' -A 6`).
+  Outputs of a branch: `true`/`false`; of a loop over players: `loop`; most actions continue on `out`.
+
+**Map** - `scenes/MAP/scene.txt`:
+```
+scene 1
+name Arena
+terrain custom 80 flat -30   # a flat custom map ±80 m without heights.bin, ground at y = -30
+time 15
+object ID PARENT ASSET X Y Z YAW SCALE VARIANT NAME   # YAW in degrees
+floating ID                  # Y is absolute (above y = 0 / the parent), not above the ground
+box ID W H D                 # size of a shape or volume (it stands on its foot point = bottom middle)
+shape ID LOOK STEPS C0 C1 C2 C3   # look 0 stone 1 wood 2 grass 3 sand 4 metal 5 plaster 6 brick 7 asphalt 8 red paint
+```
+Assets: `group`, `spawn`, `volume`, `light.torch`, `shape.box|wedge|stairs|sphere`, `enemy`, `structure`, `gather`,
+`pickup.box`, `model.file` (+ `model ID FILE.glb`), `road`. Corners C0..C3 = height share of the top at (-x,-z),
+(+x,-z), (+x,+z), (-x,+z): a wedge `0 0 1 1`; stairs rise from local -z (low) to +z (high).
+
+Rotation (scene/Scene.cpp rotateYaw): local +x points to world (cos yaw, sin yaw), local +z to (-sin yaw, cos yaw).
+So a wall along the side of a ring at polar angle phi (position r·(cos phi, sin phi)) has yaw = phi + 90; stairs
+rising outwards there have yaw = phi - 90; a spawn point looking at the middle has yaw = phi - 90 (the view of a
+figure is (sin yaw, -cos yaw)). An octagon of inradius R as 8 boxes: each side k at phi = 45·k, radial depth from r_in
+to r_out, length 2·r_out·tan 22.5° - their union is exactly the octagonal ring, holes included.
+
+## 4. Write it with a generator when it is large
+
+A blockout is hundreds of boxes: write them with a Python script **inside the project** (`tools/NAME.py`, like
+~/best3dgame_projects/qmatch/tools/qmatch.py - a `Map` class with `side()`/`ring()` for octagons, a `Rune` class
+that writes nodes/flows/data like the editor). Say at its top that running it again overwrites what the editor
+changed. Run it, then open the project once in the editor and `save-project` in a scratch copy to see that it loads
+(`Rune "X": N nodes ... 0 errors`) - the editor adds its own comments and defaults, nothing more. Small changes
+after that: the editor (or its `--script` steps, docs/testing/projects.md and editor.md).
+
+## 5. Test it (never in the user's data)
+
+Copy the project into a scratch data folder; worlds, settings and saves go there:
+```sh
+S=$SCRATCHPAD; mkdir -p $S/t/best3dgame/projects; cp -r PROJECT_DIR $S/t/best3dgame/projects/
+XDG_DATA_HOME=$S/t XDG_CONFIG_HOME=$S/t/cfg $B/best3dgame --hidden --world w1 --match --project NAME \
+  --frames 300 --screenshot $S/a.bmp        # look at it: magick $S/a.bmp $S/a.png
+... --cam X Y Z YAW PITCH --stop-npcs       # views of the map (top down: --cam 0 75 0 0 -89)
+```
+The log names what loaded: `Map: scene ... N spawn points`, `Rune "GameMode": N nodes -> ... rules`, `Map: ways of
+the computer players ...`, `Computer player NAME joins`, and an ERROR line for a project that cannot be loaded (an
+unknown line in a rune: the whole project runs without its rules).
+
+Online (rule 1 - every feature works with the dedicated server): the server takes `--mode 1 --project NAME` (not
+`--match`), ports 8172-8191, end it with SIGINT by PID (`pkill -INT -x` does not match the long name):
+```sh
+(XDG_DATA_HOME=$S/t XDG_CONFIG_HOME=$S/t/cfg $B/best3dgame_server --world ws --mode 1 --project NAME --port 8186 > $S/srv.log 2>&1 &)
+(XDG_DATA_HOME=$S/t XDG_CONFIG_HOME=$S/t/cfgc timeout 60 $B/best3dgame --hidden --connect 127.0.0.1:8186 --frames 30000 &)
+for p in $(pgrep -f "best3dgame_server --world ws"); do kill -INT $p; done
+```
+There is no `nc`: ask the server API with Python - the answer is `B3DAI 1 {json}`:
+```python
+import socket, json
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1.5)
+s.sendto(b"B3DAI 1 player 1", ("127.0.0.1", 8186))
+print(json.loads(s.recvfrom(65535)[0].decode().split(" ", 2)[2]))   # name, health, x, y, z, deaths, equipment
+```
+Poll `player 0` / `player 1` every few seconds to watch a fight (health, position, deaths); `grep Chat: srv.log` shows
+the messages of the rules. Check UI texts of new engine parts at 50 %/130 % and `--lang de`; `python tools/lang.py`.
+
+## 6. Lessons that cost time
+
+- A spawn point above the ground (a floor of shapes) puts the figure on it - but only since the spawn takes the
+  height of the point; check that players do not start in the pit or under the floor.
+- Computer players on foot need someone they may hurt: `opponents N` (they are on the side against the first human)
+  or sides. On a map of shapes they walk the WalkGrid (stairs yes, jumps over gaps no); a character with
+  `bot "ACTION" RANGE` makes them shoot with the same action the humans press - the rules decide what it does.
+- Projectiles of players hurt other players only through a rule: "Projectile hits a player" -> "Hurt player"; frags:
+  after the hurt, "Health of the player" of the hit one <= 0 -> "Change value of the player" of the shooter.
+- A volume far below the floors with "Player enters a volume" -> "Defeat player" is the abyss; "Player was defeated"
+  -> "Bring the player back after" for quick respawns.
+- New lines in a rune file must also be listed where Project.cpp reads rune files (the key list of the kind), or
+  loading fails with `unknown line`.
+- Content of a project (names, messages) is data and not translated; the editor texts of a new building block are
+  (tr(), assets/lang/de.txt, `python tools/lang.py` = 0 missing).
+- Commit engine changes in the repo; the project itself lives where the user keeps it (its own repository or none -
+  ask before making one).
