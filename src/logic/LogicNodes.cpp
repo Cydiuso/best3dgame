@@ -646,7 +646,7 @@ std::vector<NodeDef> buildCatalog() {
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"speed", "Speed", T::Number, 25},
                 {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}, {"look", "Look", T::Number, 0}},
                {},
-               "A projectile flies from the eyes of the player along their view (speed in m/s up to 80, range in m). It "
+               "A projectile flies from the eyes of the player along their view (speed in m/s up to 1000, range in m). It "
                "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name. From a "
                "vehicle it starts at its front and follows the ground and the roads. Look: 0 = a ball of fire that "
                "lights its surroundings, 1 = a bullet with a thin streak."),

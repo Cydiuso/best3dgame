@@ -288,8 +288,9 @@ void appendBullet(MeshData& mesh, const Vec3& position, const Vec3& velocity) {
     const Xform t{{side, up, along}, position};
     constexpr float kSlug = 0.018f, kSlugLength = 0.07f; // m: half its thickness, its length
     addBox(mesh, t, {-kSlug, -kSlug, -kSlugLength}, {kSlug, kSlug, 0}, paint(0xB08A48, kMetal));
-    // The streak: the air it has just passed, as long as about 1/100 s of the flight (at most 1.2 m)
-    const float streak = std::min(1.2f, speed * 0.01f), thin = 0.008f;
+    // The streak: the air it has just passed, as long as about 1/100 s of the flight (at most 3 m: a fast bullet is
+    // seen for a few frames only - the streak shows where it flew)
+    const float streak = std::min(3.0f, speed * 0.01f), thin = 0.008f;
     addBox(mesh, t, {-thin, -thin, -kSlugLength - streak}, {thin, thin, -kSlugLength}, paint(0xD8CDB4, kStone));
 }
 

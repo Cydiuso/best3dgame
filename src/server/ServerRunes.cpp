@@ -17,6 +17,9 @@
 namespace {
 constexpr float  kUseReach = 3.5f;        // m from the edge of an object within which "use" counts (the client: 2.5)
 constexpr float  kProjectileRadius = 0.3f; // m
+// m/s: the fastest a projectile flies (a bullet: some hundred; it is checked every 0.4 m of its way, against the
+// parts of the map near the way of the tick only - updateProjectiles)
+constexpr double kMaxProjectileSpeed = 1000.0;
 constexpr double kDegrees = 180.0 / 3.14159265358979323846;
 
 Vec3 lerpVec(const Vec3& a, const Vec3& b, float t) { return a + (b - a) * t; }
@@ -236,7 +239,7 @@ void Server::shoot(const Vec3& from, const Vec3& direction, float speed, int dam
     p.id = nextProjectile_++;
     if (nextProjectile_ == 0) nextProjectile_ = 1;
     p.position = from;
-    p.velocity = direction * (std::clamp(speed, 1.0f, 80.0f) / len);
+    p.velocity = direction * (std::clamp(speed, 1.0f, (float)kMaxProjectileSpeed) / len);
     p.left = std::clamp(range, 1.0f, 300.0f);
     p.damage = std::clamp(damage, 0, 100000);
     p.player = player;
@@ -245,10 +248,30 @@ void Server::shoot(const Vec3& from, const Vec3& direction, float speed, int dam
 }
 
 void Server::updateProjectiles(double now) {
+    std::vector<const ShapeCollider*> nearShapes; // the shapes and boxes near the way of one projectile in this tick
+    std::vector<const BoxCollider*>   nearBoxes;
     for (Projectile& p : projectiles_) {
         const float speed = length(p.velocity), path = std::min(speed * kTickDt, p.left);
         const int steps = std::max(1, (int)std::ceil(path / 0.4f)); // in small pieces, so nothing thin is skipped
         const Vec3 step = p.velocity * (path / std::max(speed, 1e-4f) / (float)steps);
+        // A fast bullet takes dozens of pieces per tick: only what lies near its way is tested at each of them
+        const Vec3 from = p.position, to = p.position + step * (float)steps;
+        const float lowX = std::min(from.x, to.x), highX = std::max(from.x, to.x), lowZ = std::min(from.z, to.z),
+                    highZ = std::max(from.z, to.z);
+        // (nothing whose bottom is above the way; a vehicle's shot follows the ground up and down: no limit for it)
+        const float highY = p.grounded ? 1e9f : std::max(from.y, to.y);
+        nearShapes.clear();
+        for (const ShapeCollider& shape : shapes_) {
+            const float reach = shape.halfWidth + shape.halfLength;
+            if (shape.x + reach < lowX || shape.x - reach > highX || shape.z + reach < lowZ || shape.z - reach > highZ ||
+                shape.bottom > highY)
+                continue;
+            nearShapes.push_back(&shape);
+        }
+        nearBoxes.clear();
+        for (const BoxCollider& box : boxes_)
+            if (box.maxX >= lowX && box.minX <= highX && box.maxZ >= lowZ && box.minZ <= highZ && box.bottom <= highY)
+                nearBoxes.push_back(&box);
         bool ended = false;
         for (int k = 0; k < steps && !ended; ++k) {
             p.position = p.position + step;
@@ -259,9 +282,12 @@ void Server::updateProjectiles(double now) {
             }
             const Vec3& at = p.position;
             if (at.y < world_.terrain().heightAt(at.x, at.z)) ended = true;
-            for (const BoxCollider& box : boxes_)
+            for (const BoxCollider* b : nearBoxes) {
+                const BoxCollider& box = *b;
                 ended |= at.x > box.minX && at.x < box.maxX && at.z > box.minZ && at.z < box.maxZ && at.y > box.bottom && at.y < box.top;
-            for (const ShapeCollider& shape : shapes_) {
+            }
+            for (const ShapeCollider* s : nearShapes) {
+                const ShapeCollider& shape = *s;
                 if (std::abs(at.x - shape.x) > shape.halfWidth + shape.halfLength || std::abs(at.z - shape.z) > shape.halfWidth + shape.halfLength)
                     continue;
                 const float sn = std::sin(-shape.yaw), cs = std::cos(-shape.yaw);
@@ -548,11 +574,11 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 const Vec3 ahead{sy, 0, -cy};
                 const float nose = std::max(drive.bodyLength * 0.5f, drive.bodyRadius); // m from its middle
                 shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (nose + 0.6f), ahead,
-                      finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
+                      finite(in[2], 1.0, kMaxProjectileSpeed), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
                 if (projectiles_.size() > before) projectiles_.back().grounded = true;
             } else {
                 const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
-                shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, 80.0), (int)finite(in[3], 0.0, 100000.0),
+                shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, kMaxProjectileSpeed), (int)finite(in[3], 0.0, 100000.0),
                       finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
             }
             if (projectiles_.size() > before)
@@ -711,7 +737,7 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 const Vec3 from = m->state.feet + Vec3{0, defOf(*m).height * 0.7f, 0};
                 const Vec3 to = c->state.feet + Vec3{0, 1.1f, 0};
                 const Vec3 direction = to - from;
-                shoot(from + direction * (0.7f / std::max(length(direction), 0.7f)), direction, finite(in[3], 1.0, 80.0),
+                shoot(from + direction * (0.7f / std::max(length(direction), 0.7f)), direction, finite(in[3], 1.0, kMaxProjectileSpeed),
                       (int)finite(in[4], 0.0, 100000.0), length(direction) + 6.0f, -1, (int)in[2]);
             }
         break;
