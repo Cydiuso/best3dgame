@@ -621,6 +621,11 @@ std::vector<NodeDef> buildCatalog() {
               "cooldown. A screen rune shows it with \"Value of the match\"."),
         action("player.set_value", "Set value of the player", "Players", LogicFn::SetPlayerValue,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"value", "Value", T::Number}}, {}, ""),
+        value("player.number", "Number of the player", "Players", LogicFn::PlayerNumber, {{"player", "Player", T::Player}},
+              {{"number", "Number", T::Number}},
+              "Its place on the server, from 0 - the same number \"Player in the list\" of a screen rune gives. So a "
+              "list of the rules can keep something per player (entry number + 1) that every screen reads, e.g. the "
+              "frags and deaths of all players for a table of the scores."),
         action("player.set_team", "Set team of the player", "Players", LogicFn::SetTeam,
                {{"player", "Player", T::Player}, {"team", "Team", T::Number, -1}}, {},
                "Who fights whom: players of different teams may hurt each other with a blow, and computer players go for "
@@ -1241,9 +1246,10 @@ std::vector<NodeDef> buildCatalog() {
                "number pad (1 = bottom left: the newest at the bottom, the next above it)."),
         value("screen.player", "Player in the list", "Screen", LogicFn::ScreenPlayer, {{"place", "Place", T::Number, 1}},
               {{"exists", "There is one", T::Bool}, {"me", "It is me", T::Bool}, {"computer", "Computer", T::Bool},
-               {"color", "Color", T::Number}},
+               {"color", "Color", T::Number}, {"number", "Number", T::Number}},
               "The player at this place of the list of the match (from 1): whether there is one, whether it is the own "
-              "player, a computer player, and its color as a number (1 to 12, the colors of the names). \"Draw text\" "
+              "player, a computer player, its color as a number (1 to 12, the colors of the names) and its number (as "
+              "\"Number of the player\" of the rules: entry number + 1 of a list they keep per player). \"Draw text\" "
               "with {player} and the place as its number writes the name."),
         value("screen.sky", "Time and weather", "Screen", LogicFn::ScreenSky, {},
               {{"hour", "Hour", T::Number}, {"clouds", "Clouds", T::Number}, {"wind", "Wind", T::Number}},

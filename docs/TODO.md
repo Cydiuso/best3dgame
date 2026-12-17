@@ -136,8 +136,9 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   no look for them); who fights whom the rules say with teams ("Set team of the
   player"; qmatch: everyone a team of its own) - computer players only go for the nearest one of another team (no
   sense for the leader, for revenge or for a fight already going on); the WalkGrid of their ways leaves out live objects that move (a lift, a
-  door) and knows no jumps across gaps; they do not pick things up on purpose. The list of the players (Tab, package
-  Standard) has no frags or columns of its own, and the screen of a defeat lies over it.
+  door) and knows no jumps across gaps; they do not pick things up on purpose. The table of the scores of qmatch is a
+  screen rune that sorts the players itself every picture (a loop in a loop: fine for 32 players, a node "sort" would be
+  simpler); the list of the package Standard has no columns of the rules, and the screen of a defeat lies over both.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no
   "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,

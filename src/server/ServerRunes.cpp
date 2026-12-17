@@ -520,6 +520,10 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
         if (Client* c = player(in[0]))
             if (const double* value = playerValue(*c, text(in[1]), false)) out[0] = *value;
         break;
+    case LogicFn::PlayerNumber:
+        if (const Client* c = player(in[0])) out[0] = (double)(c - clients_.data());
+        else out[0] = -1;
+        break;
     case LogicFn::SetTeam:
         if (Client* c = player(in[0]); c && std::isfinite(in[1])) {
             const int team = (int)std::clamp(std::lround(in[1]), -1L, 999L);

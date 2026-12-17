@@ -111,6 +111,10 @@ Computer players in the match: `opponents N` joins N with the first human; after
 `screen.lines` output `list`), `screen.pointer` (the mouse is a pointer for this picture) and two `screen.button`s
 named "Bots" with numbers -1/+1; GameMode answers `event.button_pressed` "Bots" with `match.set_bots` and keeps the
 count in a variable `show=screen` for the screen. Test it with the API: `button 0 Bots 1`.
+A table of the scores (qmatch, Tab): the rules keep lists per player - `variable "Kills" number 0 list=32 show=screen`,
+entry = `player.number` + 1 - and the screen reads them with `screen.entry` for each `screen.player` (output `number`,
+`me` for the own row); it sorts by a loop in a loop (a list "Genommen" marks who is drawn). Its screen rune declares
+`variable "Own player list" number 1`: the rune Lines of Standard shares it and leaves its own list out.
 
 ## 4. Write it with a generator when it is large
 

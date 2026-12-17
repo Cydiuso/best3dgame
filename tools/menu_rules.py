@@ -536,6 +536,8 @@ def lines_rune():
     is typed)."""
     variables.append('variable "Y" number 0')
     variables.append('variable "People" number 0')
+    # A screen that draws its own list (a table of scores) declares this variable with 1: the runes it uses share it
+    variables.append('variable "Own player list" number 0')
     accent, dim = "#E8BE6A", "#9A9284"
     start = node("screen.frame", 40, 60)
     of = node("screen.lines", 40, 300)
@@ -583,7 +585,12 @@ def lines_rune():
           "upwards, the chat above them - the newest at the bottom", 20, -420, 9 * COL, 3 * ROW + 300, 2)
     # The list of the players while its key is held: a panel at the top, 420 wide (or the screen less 32)
     held = node("flow.branch", 40 + 3 * COL, 760)
-    data(of, "list", held, "condition")
+    own = node("compare.equal", 40 + 2 * COL, 880, b=0)
+    data(get("Own player list", 40 + COL, 880), "value", own, "a")
+    listed = node("compare.and", 40 + 3 * COL, 880)
+    data(of, "list", listed, "a")
+    data(own, "result", listed, "b")
+    data(listed, "result", held, "condition")
     flow(each_line, held, "done")
     narrow = node("math.sub", 40 + 2 * COL, 1000, b=32)
     data(size, "width", narrow, "a")

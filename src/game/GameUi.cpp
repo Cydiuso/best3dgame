@@ -1422,7 +1422,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     // The player list, the messages and the chat lines (newest first) for a rune that draws them itself
     screenPlayers_.clear();
     for (const PlayerInfo& p : remotes_.roster())
-        screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc,
+        screenPlayers_.push_back({.text = p.name, .color = p.color, .me = p.id == ownId(), .computer = p.npc, .id = p.id,
                                   .detail = worldSettings_.factions
                                                 ? std::format("{} · {}", factionDef(p.faction).name, raceName(p.race))
                                                 : raceName(p.race),

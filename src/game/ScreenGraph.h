@@ -198,6 +198,7 @@ public:
             std::string text;
             uint8_t     color = 0; // a player: index into kPlayerColors
             bool        me = false, computer = false;
+            int         id = -1; // a player: its number on the server
             std::string name, body, detail;
             uint32_t    ink = 0xFFFFFFFF, nameInk = 0xFFFFFFFF;
             float       alpha = 1;

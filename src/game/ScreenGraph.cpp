@@ -506,6 +506,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = p && p->me ? 1 : 0;
         out[2] = p && p->computer ? 1 : 0;
         out[3] = p ? p->color % kPlayerColorCount + 1 : 0;
+        out[4] = p ? p->id : -1;
         break;
     }
     case LogicFn::ScreenSaves: out[0] = (double)f.saves.size(); break;
