@@ -114,8 +114,8 @@ int Player::update(const Input& input, const Bindings& keys, const World& world,
         const bool active = input.isMouseCaptured();
         const float padX = active ? stickCurve(input.padAxis(input::kAxisRightX)) * kPadTurnSpeed * frameTime : 0.0f;
         const float padY = active ? stickCurve(input.padAxis(input::kAxisRightY)) * kPadPitchSpeed * frameTime : 0.0f;
-        if (!drive) yaw_ += input.mouseDeltaX() * kMouseSens + padX + (bot_ ? 0.6f * frameTime : 0.0f);
-        pitch_ = std::clamp(pitch_ - input.mouseDeltaY() * kMouseSens - padY, -kPlayerMaxPitch, kPlayerMaxPitch);
+        if (!drive) yaw_ += input.mouseDeltaX() * kMouseSens * mouseX_ + padX + (bot_ ? 0.6f * frameTime : 0.0f);
+        pitch_ = std::clamp(pitch_ - input.mouseDeltaY() * kMouseSens * mouseY_ - padY, -kPlayerMaxPitch, kPlayerMaxPitch);
         yaw_ = std::remainder(yaw_, 2.0f * kPi);
     }
 

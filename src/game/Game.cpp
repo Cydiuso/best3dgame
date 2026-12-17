@@ -2487,6 +2487,7 @@ void Game::updatePlaying(float dt, double now) {
     }
 
     // Keep simulating while paused too (without input): online the world keeps running after all
+    player_.setMouseSpeed((float)mouseSpeedX_ / 100.0f, (float)mouseSpeedY_ / 100.0f); // (the options may change them)
     int steps = player_.update(input, bindings_, *world_, dt);
     // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
     if (mode_ == Mode::Online && steps > 0)
@@ -3493,6 +3494,8 @@ void Game::loadSettings() {
             cloudQuality_ = (CloudQuality)std::clamp(atoi(line.c_str() + 13), 0, 2);
         else if (line.starts_with("race=")) race_ = raceFromKey(line.substr(5)).value_or(Race::Human);
         else if (line.starts_with("shake=")) screenShake_ = line.substr(6) != "0";
+        else if (line.starts_with("mousex=")) mouseSpeedX_ = std::clamp(atoi(line.c_str() + 7), kMinMouseSpeed, kMaxMouseSpeed);
+        else if (line.starts_with("mousey=")) mouseSpeedY_ = std::clamp(atoi(line.c_str() + 7), kMinMouseSpeed, kMaxMouseSpeed);
         else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
         else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
@@ -3528,7 +3531,7 @@ void Game::saveSettings() const {
         << "\nbloom=" << (bloom_ ? 1 : 0) << "\nssao=" << (ambientOcclusion_ ? 1 : 0)
         << "\ngrading=" << (colorGrading_ ? 1 : 0)
         << "\nrace=" << raceDef(race_).key
-        << "\nshake=" << (screenShake_ ? 1 : 0)
+        << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousex=" << mouseSpeedX_ << "\nmousey=" << mouseSpeedY_
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
         << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_

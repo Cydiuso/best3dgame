@@ -632,6 +632,22 @@ void Game::drawControlsOptions(float x, float& cy, float w, float bottom) {
     float rh = 28 * s; // height of a row of keys
     Overlay& o = overlay_;
     bindShown_ = true;
+    // How fast the mouse turns the view: horizontally and vertically, side by side (sliders in steps of 5 %)
+    {
+        const float half = (w - gap * 2) * 0.5f, sh = 38 * s;
+        auto speed = [&](std::string_view label, int& percent, float sx) {
+            float value = (float)percent;
+            if (ui_.slider(label, value, (float)kMinMouseSpeed, (float)kMaxMouseSpeed, std::format("{} %", percent), sx, cy,
+                           half, sh, (float)kMouseSpeedStep) &&
+                (int)value != percent) {
+                percent = (int)value;
+                saveSettings();
+            }
+        };
+        speed(tr("Mouse horizontal"), mouseSpeedX_, x);
+        speed(tr("Mouse vertical"), mouseSpeedY_, x + half + gap * 2);
+        cy += sh + 10 * s;
+    }
     const std::span<const Bindings::Row> rows = bindings_.rows();
     uint32_t shown = 0; // the sections that count for a clash of keys
     const std::vector<int> sections = keySections(shown);
@@ -1317,6 +1333,14 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step)
     if (key == "volume")
         return levels(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
                       optionSteps(Option::Volume), [&](int d) { cycleVolume(d); });
+    if (key == "mouse_horizontal" || key == "mouse_vertical") { // (in steps of 10 % for the arrows of a menu row)
+        int& percent = key == "mouse_horizontal" ? mouseSpeedX_ : mouseSpeedY_;
+        return levels(key == "mouse_horizontal" ? tr("Mouse horizontal") : tr("Mouse vertical"), std::format("{} %", percent),
+                      {(percent - kMinMouseSpeed) / 10, (kMaxMouseSpeed - kMinMouseSpeed) / 10 + 1}, [&](int d) {
+                          percent = std::clamp((percent / 10 + d) * 10, kMinMouseSpeed, kMaxMouseSpeed);
+                          saveSettings();
+                      });
+    }
     if (key == "screen_shake") return toggle(tr("Screen shake on hits"), screenShake_, [&] { toggleScreenShake(); });
     if (key == "minimap_turns")
         return toggle(tr("Minimap turns with you"), minimapTurns_, [&] {

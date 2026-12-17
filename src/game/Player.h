@@ -45,6 +45,9 @@ public:
 
     // Developer option: walks in a circle by itself and jumps now and then (network tests)
     void setBot(bool bot) { bot_ = bot; }
+    // How fast the mouse turns the view, horizontally and vertically (factors on kMouseSens; options "Mouse
+    // horizontal/vertical")
+    void setMouseSpeed(float horizontal, float vertical) { mouseX_ = horizontal, mouseY_ = vertical; }
     // Developer option --walk: walks stubbornly straight ahead (collision tests)
     void setWalk(bool walk) { walk_ = walk; }
     // Debug F4: fly (noclip) – the figure itself flies, online like normal walking (kButtonFly)
@@ -109,6 +112,7 @@ private:
     PlayerState               previous_, current_; // last two simulation steps
     float                     accumulator_ = 0;    // time not yet simulated
     float                     yaw_ = 0, pitch_ = 0;
+    float                     mouseX_ = 1, mouseY_ = 1; // setMouseSpeed
     uint32_t                  nextSequence_ = 1;
     uint32_t                  lastAck_ = 0;
     bool                      online_ = false;

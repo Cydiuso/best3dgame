@@ -933,6 +933,9 @@ private:
     CombatEffects       combatFx_;               // blood and damage numbers
     float               shake_ = 0;              // shake 0..1, decays
     bool                screenShake_ = true;     // setting (some people cannot stand it)
+    // Settings: how fast the mouse turns the view, horizontally and vertically (percent of the standard speed)
+    int                 mouseSpeedX_ = 100, mouseSpeedY_ = 100;
+    static constexpr int kMinMouseSpeed = 10, kMaxMouseSpeed = 400, kMouseSpeedStep = 5;
     bool                minimapTurns_ = false;   // setting: the minimap rotates along (otherwise north up)
     bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
     int                 volume_ = 70;            // master volume in percent

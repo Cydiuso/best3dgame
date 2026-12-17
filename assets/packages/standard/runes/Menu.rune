@@ -9,7 +9,7 @@ comment 2 20 440 3010 330 6 "Menü, Seite 0: Pause"
 comment 3 20 850 2470 330 6 "Menü, Seite 1: Options"
 comment 4 20 1260 1930 330 6 "Menü, Seite 2: Graphics"
 comment 5 20 1670 1930 330 6 "Menü, Seite 3: Connection"
-comment 6 20 2080 1930 330 6 "Menü, Seite 50: Controls"
+comment 6 20 2080 2470 330 6 "Menü, Seite 50: Controls"
 node 1 screen.menu 40 40
 node 2 screen.colors 580 40
 value 2 "text" "#F2EBDD"
@@ -322,43 +322,59 @@ flow 52 "out" 53
 node 54 screen.text 1120 2120
 value 54 "text" "Controls"
 value 54 "x" 0
-value 54 "y" -196
+value 54 "y" -232
 value 54 "anchor" 5
 value 54 "size" 2.2
 value 54 "color" "#F2EBDD"
 flow 53 "out" 54
-node 55 flow.run_rune 1390 2120 "Keys"
-value 55 "X" 0
-value 55 "Y" -150
-value 55 "Width" 420
-value 55 "Anchor" 5
-value 55 "Color" "#2A2118"
-value 55 "Text" "#F2EBDD"
-value 55 "Dim" "#A8A399"
-value 55 "Accent" "#E8BE6A"
+node 55 screen.setting 1390 2120
+value 55 "setting" "mouse_horizontal"
+value 55 "x" 0
+value 55 "y" -185
+value 55 "width" 420
+value 55 "height" 30
+value 55 "anchor" 5
 flow 54 "out" 55
-node 56 flow.run_rune 1660 2120 "Entry"
-value 56 "Text" "Back"
-value 56 "X" 0
-value 56 "Y" 190
-value 56 "Width" 300
-value 56 "Height" 32
-value 56 "Anchor" 5
-value 56 "Color" "#2A2118"
-node 57 screen.show_menu_page 1660 2310
-value 57 "page" 1
-flow 56 "exit:Clicked" 57
+node 56 screen.setting 1660 2120
+value 56 "setting" "mouse_vertical"
+value 56 "x" 0
+value 56 "y" -151
+value 56 "width" 420
+value 56 "height" 30
+value 56 "anchor" 5
 flow 55 "out" 56
+node 57 flow.run_rune 1930 2120 "Keys"
+value 57 "X" 0
+value 57 "Y" -114
+value 57 "Width" 420
+value 57 "Anchor" 5
+value 57 "Color" "#2A2118"
+value 57 "Text" "#F2EBDD"
+value 57 "Dim" "#A8A399"
+value 57 "Accent" "#E8BE6A"
+flow 56 "out" 57
+node 58 flow.run_rune 2200 2120 "Entry"
+value 58 "Text" "Back"
+value 58 "X" 0
+value 58 "Y" 226
+value 58 "Width" 300
+value 58 "Height" 32
+value 58 "Anchor" 5
+value 58 "Color" "#2A2118"
+node 59 screen.show_menu_page 2200 2310
+value 59 "page" 1
+flow 58 "exit:Clicked" 59
+flow 57 "out" 58
 flow 51 "true" 52
-node 58 flow.sequence 310 40
-flow 1 "out" 58
-flow 58 "then1" 2
-flow 58 "then2" 7
-node 59 flow.sequence 310 890
-flow 58 "then3" 59
-flow 59 "then1" 23
-flow 59 "then2" 35
-node 60 flow.sequence 310 1710
-flow 59 "then3" 60
-flow 60 "then1" 43
-flow 60 "then2" 51
+node 60 flow.sequence 310 40
+flow 1 "out" 60
+flow 60 "then1" 2
+flow 60 "then2" 7
+node 61 flow.sequence 310 890
+flow 60 "then3" 61
+flow 61 "then1" 23
+flow 61 "then2" 35
+node 62 flow.sequence 310 1710
+flow 61 "then3" 62
+flow 62 "then1" 43
+flow 62 "then2" 51
