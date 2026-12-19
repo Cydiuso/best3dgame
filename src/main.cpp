@@ -79,7 +79,7 @@
 //   --prepass 0|1         depth prepass for the leaves off/on (for measuring; otherwise on)
 //   --shading 0|1         shader detail for this start: simple (weak GPUs, phone), full
 //   --skip A,B,...        do not draw these object kinds, to measure their share of the GPU time: sky, trees,
-//                         far, props, figures, grass, terrain, water, particles (output "GPU per section")
+//                         far, props, figures, grass, terrain, water, particles, hud (output "GPU per section")
 //   --fullscreen          test run in borderless fullscreen instead of a 1280x720 window (performance at screen res.)
 //   --render-scale P      render resolution for this start: scene at P % of the window size (40..100, 0 = automatic)
 //   --bloom 0|1           bloom (bright things glow over) off/on for this start

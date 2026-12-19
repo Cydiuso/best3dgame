@@ -527,7 +527,7 @@ private:
     int              gpuSectionFrames_ = 0;
     enum DrawSkip : uint32_t {
         kSkipSky = 1, kSkipTrees = 2, kSkipFarTrees = 4, kSkipProps = 8, kSkipFigures = 16, kSkipGrass = 32,
-        kSkipTerrain = 64, kSkipWater = 128, kSkipParticles = 256,
+        kSkipTerrain = 64, kSkipWater = 128, kSkipParticles = 256, kSkipHud = 512,
     };
     uint32_t         drawSkip_ = 0; // setDrawSkip
     bool             drawn(DrawSkip kind) const { return (drawSkip_ & kind) == 0; }

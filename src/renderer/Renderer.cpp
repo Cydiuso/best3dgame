@@ -683,7 +683,7 @@ void Renderer::setDrawSkip(std::string_view names) {
     static constexpr std::pair<std::string_view, DrawSkip> kNames[] = {
         {"sky", kSkipSky},       {"trees", kSkipTrees},     {"far", kSkipFarTrees},
         {"props", kSkipProps},   {"figures", kSkipFigures}, {"grass", kSkipGrass},
-        {"terrain", kSkipTerrain}, {"water", kSkipWater},   {"particles", kSkipParticles},
+        {"terrain", kSkipTerrain}, {"water", kSkipWater},   {"particles", kSkipParticles}, {"hud", kSkipHud},
     };
     drawSkip_ = 0;
     for (size_t pos = 0; pos < names.size();) {

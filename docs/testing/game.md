@@ -40,6 +40,8 @@ $B/best3dgame --world /tmp/t --match --project Rennen --menu --page pause --fram
 # 100 m at 1; -1 = only the morning fog); with --connect the server sets it for everyone (API rain, mist; node
 # "Set rain", "Set mist"). Under a roof (boxes, shapes, free structures over the figure) no rain falls
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --rain 1 --mist 0.5 --screenshot /tmp/rain.bmp
+# Clean 3D reference captures: --skip hud omits the overlay during the 3D pass.
+$B/best3dgame --hidden --frames 45 --skip hud --cam 0 60 200 0 8 --screenshot /tmp/view.bmp
 # Mountains and far view: free camera above the valley, e.g. view across the forest to the mountains or at the foot
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 13 --clouds 0.5 --cam 0 60 200 0 8 --screenshot /tmp/valley.bmp
 $B/best3dgame --frames 120 --novsync --stop-npcs --time 14 --cam 700 40 -700 40 2 --screenshot /tmp/foot.bmp
