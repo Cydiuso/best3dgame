@@ -99,6 +99,7 @@
 //   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
 //   --cam X Y Z YAW PITCH picture from this camera instead of from the figure (world coordinates in m, angles in
 //   degrees)
+//   --cam-fov DEG         vertical field of view of --cam in degrees (e.g. 24 for a portrait)
 //   --cam-turn DEG        the --cam camera rotates this many degrees per second (check afterimages during movement)
 //   --audio-out FILE      record the sound as WAV instead of outputting it (test mode, checks the mix without speakers)
 //   --screenshot FILE     save the last frame as BMP (together with --frames); then computes with fixed 1/60 s per
@@ -133,6 +134,7 @@ namespace {
 // args[0] is the program name, the options follow (described above)
 int runGame(const std::vector<std::string>& args) {
     GameOptions options;
+    float cameraFov = 0;
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
     for (int i = 1; i < argc; ++i) {
@@ -184,6 +186,8 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--view") == 0) {
             options.yawDegrees = (float)atof(arg(++i));
             options.pitchDegrees = (float)atof(arg(++i));
+        } else if (strcmp(a, "--cam-fov") == 0) {
+            cameraFov = (float)atof(arg(++i));
         } else if (strcmp(a, "--cam-turn") == 0) {
             options.cameraTurn = radians((float)atof(arg(++i)));
         } else if (strcmp(a, "--cam") == 0) {
@@ -357,6 +361,8 @@ int runGame(const std::vector<std::string>& args) {
         }
     }
 
+    if (options.freeCamera && cameraFov >= 1 && cameraFov <= 150)
+        options.freeCamera->fovYDegrees = cameraFov;
     Game game;
     return game.run(options);
 }

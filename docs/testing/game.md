@@ -116,6 +116,8 @@ $B/best3dgame --connect 127.0.0.1:27999 --chat "/ki spawn zwei Gegner vor mir" -
 # pond center (4, -32), radius ~13 m. --cam X Y Z YAW PITCH shows the picture of a free camera (m, degrees;
 # ground there at y ~ -1.5) – e.g. water reflection with an oak crown in the foreground:
 $B/best3dgame --testworld --frames 30 --novsync --stop-npcs --cam 3 2.5 -7 10 -12 --screenshot /tmp/pond.bmp
+# For portraits move the camera back and use --cam-fov 24 (vertical degrees, 1..150).
+# Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
 # View models one by one (model viewer, also in the main menu under "Models"): figure per race with animation, tree
 # species (a free-standing real tree of the world), camp banner or bed (--viewer bed) – check new models there
 $B/best3dgame --frames 40 --novsync --time 14 --viewer mossling --anim strike --screenshot /tmp/model.bmp
