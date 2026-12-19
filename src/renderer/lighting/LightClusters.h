@@ -27,7 +27,9 @@ public:
     static constexpr float kFar = 300.0f;  // m: no point lights beyond this (too small to matter)
     static constexpr int   kMaxLights = 256;     // per frame; the ones nearest to the camera win
     static constexpr int   kMaxPerCluster = 32;  // more lights in one cluster are dropped
-    static constexpr int   kMaxIndices = 16384;  // sum over all clusters
+    // Reserve room for every accepted link. Only the populated prefix is flushed.
+    static constexpr int   kMaxIndices = kClusters * kMaxPerCluster;
+    static_assert(kMaxIndices < (1 << 24)); // 24 bits for each cluster's first index
 
     // Assigns the lights to the clusters of the camera and writes the result in GPU format to out (at least
     // bufferSize() bytes). Returns how many bytes are valid.

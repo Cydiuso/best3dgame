@@ -107,11 +107,7 @@ size_t LightClusters::build(const Camera& camera, float aspect, std::span<const 
     // Lists one after the other in indices; per cluster start and count
     uint32_t next = 0;
     for (size_t ci = 0; ci < (size_t)kClusters; ++ci) {
-        uint32_t n = counts_[ci];
-        if (next + n > (uint32_t)kMaxIndices) {
-            droppedLinks_ += (int)(next + n - (uint32_t)kMaxIndices);
-            n = (uint32_t)kMaxIndices - next;
-        }
+        const uint32_t n = counts_[ci];
         gpu.clusters[ci] = next | n << 24;
         for (uint32_t k = 0; k < n; ++k) gpu.indices[next + k] = lists_[ci][k];
         next += n;
