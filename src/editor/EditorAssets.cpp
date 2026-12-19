@@ -508,6 +508,7 @@ std::string Editor::templateKindName(std::string_view base) {
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
+           : base == "material" ? tr("Material")
                                : tr("Enemy template");
 }
 
@@ -518,6 +519,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
         name = base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
+               : base == "material" ? trf("Material {}", n)
                                    : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base)});
     project_.templates.back().fillDefaults();
@@ -781,8 +783,10 @@ bool Editor::importImageFile(const std::filesystem::path& file) {
     if (std::filesystem::file_size(target, ec) > kMaxImageFileBytes)
         say(trf("{} is larger than {} MB: a server does not send it to the players", name, kMaxImageFileBytes >> 20), 8);
     else
-        say(trf("{} is now an image of the project: the node \"Draw image\" of a screen rune draws it by this name", name), 8);
+        say(trf("{} is now an image of the project: a material or the node \"Draw image\" of a screen rune names it", name), 8);
     screenKey_.clear(); // (the page Screen reads the images anew)
+    projectImagesAt_ = -1; // (... and the lists of images to choose from)
+    reloadMaterials(true); // (a material may name it)
     return true;
 }
 
@@ -1012,6 +1016,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
+    items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1342,6 +1347,12 @@ void Editor::drawAssets() {
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
                                ((uint32_t)tmpl->value("color", 0x8A8A8A) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
+            } else if (tmpl && tmpl->base == "material") { // (a material: its tint, and the picture it names)
+                const float side = pic * 0.6f;
+                overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,
+                               ((uint32_t)tmpl->value("tint", 0xFFFFFF) << 8) | 0xFF); // (0xRRGGBB -> RGBA)
+                overlay_->textCentered(cx + cardW * 0.5f, cy + 4 * S, fitText(tmpl->text("color_map"), cardW - 8 * S, S * 0.8f),
+                                      th().textDim, S * 0.8f);
             } else if (tmpl && tmpl->base == "race") { // (the figure of a race: the icon of the start of players)
                 iconCentered(kindIcon(AssetKind::Spawn), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && (tmpl->base == "item" || tmpl->base == "recipe")) {
@@ -1449,6 +1460,18 @@ void Editor::drawAssets() {
             Vec3 ground, surface;
             if (cardDragging_ && dropHere) {
                 moveEntry(dragged, dropFolder);
+            } else if (cardDragging_ && overViewport() && dragged.kind == EntryKind::Template &&
+                       project_.templates[dragged.index].base == "material") {
+                // A material: the shape it is dropped on is covered with it
+                SceneEntity* shape = scene_ ? scene_->find(pickEntity()) : nullptr;
+                const AssetDef* shapeDef = shape ? findAsset(shape->asset) : nullptr;
+                if (shapeDef && shapeDef->kind == AssetKind::Shape) {
+                    shape->material = project_.templates[dragged.index].name;
+                    select(shape->id);
+                    markChanged(false);
+                } else {
+                    say(tr("A material covers shapes (box, wedge, stairs, sphere): drop it on one"), 5);
+                }
             } else if (cardDragging_ && overViewport() && groundUnderCursor(ground, &surface) &&
                        (dragged.kind == EntryKind::Asset || dragged.kind == EntryKind::Template ||
                         dragged.kind == EntryKind::Engine)) {

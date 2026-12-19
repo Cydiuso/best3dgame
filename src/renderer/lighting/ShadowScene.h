@@ -19,6 +19,8 @@ class VulkanContext;
 //   - one BLAS for the terrain
 //   - one BLAS for the player figures, rebuilt every frame
 //   - per model from a file (ModelRenderer, e.g. the bed) a fixed BLAS
+//   - one BLAS for the surfaces of a map that stand (shapes covered with a material); those of the frame (what moves
+//   or is being edited) are a second geometry in the BLAS of the figures
 //   - on top a TLAS with terrain, all trees (as instances of their model), the figures and the placed models, rebuilt
 //   every frame
 // The trees only sway in the wind in the picture, the shadow geometry stands still. Falling trees tip in the shadow
@@ -41,6 +43,8 @@ public:
     void setTreePlacements(std::span<const TreePlacement> trees) { trees_.assign(trees.begin(), trees.end()); }
     // Index = ModelId; replaces the models from first on, the ones before stay (like ModelRenderer::upload)
     void setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first = 0);
+    // The surfaces that stand (Renderer::uploadSurfaces; an empty mesh: none). Waits for the GPU
+    void setSurfaces(const VulkanContext& ctx, const SurfaceMesh& surfaces);
 
     // Builds figure BLAS and TLAS for this frame; record before vkCmdBeginRendering. The slot must be free (fence of
     // the frame waited for).
@@ -48,9 +52,10 @@ public:
     // own camera). Trees only within kTreeRange around camera: farther away a tree only casts pixel shadows, and tens
     // of thousands of instances cost many milliseconds per frame when building. Models likewise only within kTreeRange.
     static constexpr float kTreeRange = 300.0f;
+    // movingSurfaces: the surfaces of this frame (FrameData::surfaces)
     void build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
                size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
-               const Vec3& camera);
+               const Vec3& camera, const SurfaceMesh* movingSurfaces = nullptr);
     VkDescriptorSet descriptorSet(int slot) const { return slots_[slot].set; }
 
 private:
@@ -71,6 +76,9 @@ private:
         GpuBuffer   dynamicVertices, dynamicIndices; // visible to the CPU
         void*       verticesMapped = nullptr;
         void*       indicesMapped = nullptr;
+        GpuBuffer   surfaceVertices, surfaceIndices; // the surfaces of the frame, likewise
+        void*       surfaceVerticesMapped = nullptr;
+        void*       surfaceIndicesMapped = nullptr;
         GpuBuffer   dynamicScratch;
 
         VkDescriptorSet set = VK_NULL_HANDLE;
@@ -82,8 +90,9 @@ private:
     // Builds a BLAS immediately (when loading)
     AccelStruct buildStaticBlas(const VulkanContext& ctx, const std::vector<VkAccelerationStructureGeometryKHR>& geometries,
                                 const std::vector<uint32_t>& primitiveCounts);
-    void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
-                                 size_t indexCount);
+    // mesh (its first indexCount indices) and surfaces: either may be missing, not both
+    void        buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData* mesh,
+                                 size_t indexCount, const SurfaceMesh* surfaces);
     void        buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const Vec3& camera, bool withDynamic,
                           const TreeMotionTable& motions, std::span<const ModelInstance> models);
     void        destroyModels(VkDevice device);
@@ -119,6 +128,7 @@ private:
         AccelStruct blas;
     };
     std::vector<ModelBlas> models_;
+    ModelBlas              surfaces_; // the surfaces that stand, in world coordinates
 
     Slot slots_[kSlots];
 };

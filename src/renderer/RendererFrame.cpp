@@ -231,10 +231,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
                      lightSlots_[frameIndex_].pointsMapped);
     if (frame.dynamicObjects) world_.uploadDynamicObjects(ctx_, frameIndex_, *frame.dynamicObjects);
     if (frame.toonObjects) world_.uploadToonObjects(ctx_, frameIndex_, *frame.toonObjects);
-    models_.prepare(ctx_, frameIndex_, frame.models, Frustum(scene.viewProj), frame.camera.position);
+    models_.prepare(ctx_, frameIndex_, frame.models, Frustum(scene.viewProj), frame.camera.position, frame.surfaces);
     if (shadowMode_ == ShadowMode::Ray)
         shadow_.build(ctx_, cmd, frameIndex_, frame.dynamicObjects, frame.dynamicShadowIndices, treeMotions_,
-                      frame.models, frame.camera.position);
+                      frame.models, frame.camera.position, frame.surfaces);
     if (shadowMode_ == ShadowMode::Map) recordShadowMaps(cmd, frame, scene);
     gpuMark(cmd, "shadows");
     outlineThisFrame_ = frame.outline && !frame.outline->empty() && !studio;

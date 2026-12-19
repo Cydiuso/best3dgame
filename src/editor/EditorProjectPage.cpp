@@ -622,7 +622,9 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     else if (ui_->button(tr("+ Gathering spot"), x + 2 * (third + gap), y, third, rowH))
         openTab(Workspace::Templates, addTemplate("gather"));
     y += rowH + gap;
-    if (ui_->button(tr("+ Race"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("race"));
-    else if (ui_->button(tr("+ Faction"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
+    if (ui_->button(tr("+ Race"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("race"));
+    else if (ui_->button(tr("+ Faction"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
+    else if (ui_->button(tr("+ Material"), x + 2 * (third + gap), y, third, rowH))
+        openTab(Workspace::Templates, addTemplate("material"));
     return drawTranslations(x, y + rowH + 18 * S, w);
 }

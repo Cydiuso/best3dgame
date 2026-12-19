@@ -421,6 +421,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     dynamicObjects_.clear();
     toonObjects_.clear();
     modelInstances_.clear();
+    liveSurfaces_.clear();
     // Beds as the model from the file while it is loaded (otherwise the built-in fallback model)
     const bool bedModel = renderer_.hasModel(ModelId::Bed);
     std::vector<ModelInstance>* bedModels = bedModel ? &modelInstances_ : nullptr; // (model viewer)
@@ -604,6 +605,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .dynamicShadowIndices = playing ? shadowIndices_ : SIZE_MAX,
         .toonObjects = toonObjects_.indices.empty() ? nullptr : &toonObjects_,
         .models = modelInstances_,
+        .surfaces = liveSurfaces_.empty() ? nullptr : &liveSurfaces_,
         .studioBackground = screen_ == Screen::Viewer ? viewer_.studioBackground() : std::nullopt,
         // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
         // before (the valley of the main menu, the scene of the editor) and no picture of the world that comes
@@ -719,8 +721,11 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
                             normalize(propTurn_[i] * pose.rotation));
         }
         // Live objects: their parts where they are right now (a few boxes per object, built anew per frame)
+        // (those covered with a material of the project: the surfaces of this frame)
+        SurfaceBatch covered{.materials = materials_.looks};
         for (const LiveObject& object : live_.objects())
-            appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_);
+            appendSceneLive(*scene_, world_->terrain(), renderer_, object.members, dynamicObjects_, &covered);
+        if (!covered.shapes.empty()) buildSurfaces(*scene_, world_->terrain(), covered, liveSurfaces_);
         // Placed enemies and structures: in the match they come from the server, otherwise they just stand there
         if (!sceneMatch_) {
             appendSceneEnemies(*scene_, world_->terrain(), {}, time_, camera.position, dynamicObjects_,
@@ -1046,6 +1051,7 @@ void Game::loadMenuWorld() {
     const float hours = titleMap_->hours;
     loadScene(*titleMap_, alone);
     loadSceneModels();
+    loadSceneMaterials();
     localClock_ = clockAtHours(hours, 0.5f);
     applyClockOptions(localClock_);
 }
@@ -1068,7 +1074,10 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     if (!settings.empty) useEngineModels();
     if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
-    if (scene_) renderer_.uploadBuildings({}); // objects of the scene played last
+    if (scene_) { // objects of the scene played last
+        renderer_.uploadBuildings({});
+        renderer_.uploadSurfaces({});
+    }
     scene_.reset();
     sceneMatch_ = false;
     sceneStatic_ = {};
@@ -1138,10 +1147,31 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     propTurn_.assign(props_.size(), Quat{});
     propTime_ = 0;
     finishWorldLoad(loadClock, sceneMatch_ ? "Map" : "Scene");
-    // Static objects of the scene once as a fixed mesh (with the structures of a match that are building pieces)
+    buildSceneStatic();
+}
+
+void Game::buildSceneStatic() {
+    // Static objects of the scene once as a fixed mesh (with the structures of a match that are building pieces);
+    // the shapes covered with a material of the project as surfaces, one draw per material
     sceneStatic_ = {};
-    appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_);
+    SurfaceBatch batch{.materials = materials_.looks};
+    appendSceneStatic(*scene_, world_->terrain(), renderer_, sceneStatic_, sceneMatch_, nullptr, {}, &batch);
+    SurfaceMesh surfaces;
+    const size_t covered = batch.shapes.size();
+    buildSurfaces(*scene_, world_->terrain(), batch, surfaces);
+    if (covered > 0)
+        logInfo("Map: {} shapes covered with {} materials ({} triangles, one draw per material)", covered,
+                surfaces.parts.size(), surfaces.indices.size() / 3);
+    renderer_.uploadSurfaces(surfaces);
     uploadBuildingMesh();
+}
+
+void Game::loadMaterials(std::span<const AssetTemplate> templates, const ImageSource& image) {
+    const std::vector<MaterialDef> defs = Project::materialDefsOf(templates);
+    if (defs.empty() && materials_.empty()) return; // (uploading waits for the GPU)
+    materials_ = ::loadMaterials(defs, image, &materials_);
+    renderer_.uploadMaterials(materials_.textures);
+    materials_.dropPixels();
 }
 
 std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map) {
@@ -1247,6 +1277,20 @@ void Game::loadSceneModels() {
     appendGridModels(models, projectModelFiles_);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
     projectModelCount_ = models.size();
+}
+
+void Game::loadSceneMaterials() {
+    // Likewise the materials its shapes are covered with: templates and images of the project it belongs to. Without
+    // any, those of what was played before go (a shape of this scene may name one of the same name)
+    const bool before = !materials_.empty();
+    if (scene_ && !options_.project.empty() && !scene_->materialNames().empty()) {
+        std::string note;
+        const Project project = Project::forName(options_.project, note);
+        loadMaterials(project.templates, [&](const std::string& name) { return projectImage(project, name); });
+    } else {
+        loadMaterials({}, [](const std::string&) { return std::vector<uint8_t>(); });
+    }
+    if (scene_ && (before || !materials_.empty())) buildSceneStatic(); // (loadScene built the shapes with what was there)
 }
 
 // --- Figure choice: side view in a row along the play plane, vehicles in a row across the own heading ---
@@ -1830,6 +1874,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         alone.areaMeters = 0;                                  // ... and no player area (a map ends where it ends)
         loadScene(std::move(*scene), alone);
         loadSceneModels();
+        loadSceneMaterials();
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
@@ -2169,6 +2214,13 @@ void Game::updateNetwork(double now) {
             // (before those of the project: they stand behind; a map in 2D shows none of them)
             if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
             loadProjectModels(pack, map ? &*map : nullptr);
+            // The materials the shapes of the map are covered with: their images came with the content
+            loadMaterials(map && !map->flat ? std::span<const AssetTemplate>(templates) : std::span<const AssetTemplate>(),
+                          [&](const std::string& name) {
+                              for (const ContentPack::File& file : pack.files)
+                                  if (file.name == name) return file.bytes;
+                              return std::vector<uint8_t>();
+                          });
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
@@ -2178,7 +2230,15 @@ void Game::updateNetwork(double now) {
             // (a map in 2D draws its level of pictures in the same atlas: the built-in looks go in with them)
             const bool flat = map && map->flat;
             if (!playStyles_.screen.graph.nodes.empty() || flat) {
-                screenSprites_.build(pack, flat);
+                // (not the images only a material names: they are textures of the surfaces, not pictures of the screen)
+                std::vector<std::string> ofMaterials;
+                if (!flat) {
+                    const std::vector<std::string> drawn = screenImageNames(playStyles_.screen.graph);
+                    for (const MaterialDef& material : Project::materialDefsOf(templates))
+                        for (const std::string& file : material.images())
+                            if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
+                }
+                screenSprites_.build(pack, flat, ofMaterials);
                 renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }

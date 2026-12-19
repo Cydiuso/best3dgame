@@ -596,6 +596,8 @@ set(SOURCES
   src/models/GltfFile.h
   src/models/ImportedModels.cpp
   src/models/ImportedModels.h
+  src/models/Materials.cpp
+  src/models/Materials.h
   src/models/PlayerModel.h
   src/game/CameraGraph.cpp
   src/game/CameraGraph.h

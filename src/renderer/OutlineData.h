@@ -16,8 +16,9 @@ struct OutlineData {
     std::span<const uint32_t>      trees;      // numbers of trees as uploaded (Renderer::uploadTrees)
     std::span<const Range>         meshRanges;
     std::span<const ModelInstance> models;     // models from files, placed as in FrameData::models
+    std::span<const Range>         surfaceRanges; // triangles of FrameData::surfaces
     Vec3  color{1.0f, 0.36f, 0.03f};           // linear
     float width = 2.5f;                        // pixels of the window
 
-    bool empty() const { return trees.empty() && meshRanges.empty() && models.empty(); }
+    bool empty() const { return trees.empty() && meshRanges.empty() && models.empty() && surfaceRanges.empty(); }
 };

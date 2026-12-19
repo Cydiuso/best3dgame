@@ -138,11 +138,13 @@ void ShadowScene::destroy(VkDevice device) {
     for (Slot& s : slots_) {
         destroyAccelStruct(device, s.tlas);
         destroyAccelStruct(device, s.dynamicBlas);
-        for (GpuBuffer* b : {&s.instances, &s.dynamicVertices, &s.dynamicIndices})
+        for (GpuBuffer* b : {&s.instances, &s.dynamicVertices, &s.dynamicIndices, &s.surfaceVertices, &s.surfaceIndices})
             if (b->buffer) vkUnmapMemory(device, b->memory);
         destroyBuffer(device, s.instances);
         destroyBuffer(device, s.dynamicVertices);
         destroyBuffer(device, s.dynamicIndices);
+        destroyBuffer(device, s.surfaceVertices);
+        destroyBuffer(device, s.surfaceIndices);
         destroyBuffer(device, s.tlasScratch);
         destroyBuffer(device, s.dynamicScratch);
         s = Slot{};
@@ -306,6 +308,25 @@ void ShadowScene::destroyModels(VkDevice device) {
         destroyBuffer(device, m.indices);
     }
     models_.clear();
+    destroyAccelStruct(device, surfaces_.blas);
+    destroyBuffer(device, surfaces_.vertices);
+    destroyBuffer(device, surfaces_.indices);
+}
+
+void ShadowScene::setSurfaces(const VulkanContext& ctx, const SurfaceMesh& surfaces) {
+    VkDevice device = ctx.device();
+    if (surfaces.empty() && !surfaces_.blas.handle) return;
+    vkDeviceWaitIdle(device);
+    destroyAccelStruct(device, surfaces_.blas);
+    destroyBuffer(device, surfaces_.vertices);
+    destroyBuffer(device, surfaces_.indices);
+    if (surfaces.empty()) return;
+    surfaces_.vertices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(surfaces.vertices)));
+    surfaces_.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(surfaces.indices)));
+    surfaces_.blas = buildStaticBlas(ctx,
+                                     {triangles(bufferAddress(device, surfaces_.vertices), (uint32_t)surfaces.vertices.size(),
+                                                bufferAddress(device, surfaces_.indices), true, sizeof(ModelVertex))},
+                                     {(uint32_t)(surfaces.indices.size() / 3)});
 }
 
 void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
@@ -334,30 +355,47 @@ void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData>
     }
 }
 
-void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData& mesh,
-                                   size_t indexCount) {
+void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot& s, const MeshData* mesh,
+                                   size_t indexCount, const SurfaceMesh* surfaces) {
     VkDevice device = ctx.device();
-    const VkDeviceSize vertexBytes = mesh.vertices.size() * sizeof(Vertex);
-    const VkDeviceSize indexBytes = mesh.indices.size() * sizeof(uint32_t);
-    ensureHostBuffer(ctx, s.dynamicVertices, s.verticesMapped, vertexBytes, kBuildInput);
-    ensureHostBuffer(ctx, s.dynamicIndices, s.indicesMapped, indexBytes, kBuildInput);
-    memcpy(s.verticesMapped, mesh.vertices.data(), (size_t)vertexBytes);
-    memcpy(s.indicesMapped, mesh.indices.data(), (size_t)indexBytes);
-
-    const VkAccelerationStructureGeometryKHR geometry =
-        triangles(bufferAddress(device, s.dynamicVertices), (uint32_t)mesh.vertices.size(),
-                  bufferAddress(device, s.dynamicIndices), true);
-    const uint32_t count = (uint32_t)(std::min(indexCount, mesh.indices.size()) / 3);
+    // Up to two geometries: the figures (Vertex) and the surfaces of the frame (ModelVertex) - their vertices differ
+    // in size, the position comes first in both
+    VkAccelerationStructureGeometryKHR geometries[2];
+    uint32_t counts[2];
+    VkAccelerationStructureBuildRangeInfoKHR ranges[2];
+    uint32_t geometryCount = 0;
+    if (mesh) {
+        const VkDeviceSize vertexBytes = mesh->vertices.size() * sizeof(Vertex);
+        const VkDeviceSize indexBytes = mesh->indices.size() * sizeof(uint32_t);
+        ensureHostBuffer(ctx, s.dynamicVertices, s.verticesMapped, vertexBytes, kBuildInput);
+        ensureHostBuffer(ctx, s.dynamicIndices, s.indicesMapped, indexBytes, kBuildInput);
+        memcpy(s.verticesMapped, mesh->vertices.data(), (size_t)vertexBytes);
+        memcpy(s.indicesMapped, mesh->indices.data(), (size_t)indexBytes);
+        geometries[geometryCount] = triangles(bufferAddress(device, s.dynamicVertices), (uint32_t)mesh->vertices.size(),
+                                              bufferAddress(device, s.dynamicIndices), true);
+        counts[geometryCount++] = (uint32_t)(std::min(indexCount, mesh->indices.size()) / 3);
+    }
+    if (surfaces) {
+        const VkDeviceSize vertexBytes = surfaces->vertices.size() * sizeof(ModelVertex);
+        const VkDeviceSize indexBytes = surfaces->indices.size() * sizeof(uint32_t);
+        ensureHostBuffer(ctx, s.surfaceVertices, s.surfaceVerticesMapped, vertexBytes, kBuildInput);
+        ensureHostBuffer(ctx, s.surfaceIndices, s.surfaceIndicesMapped, indexBytes, kBuildInput);
+        memcpy(s.surfaceVerticesMapped, surfaces->vertices.data(), (size_t)vertexBytes);
+        memcpy(s.surfaceIndicesMapped, surfaces->indices.data(), (size_t)indexBytes);
+        geometries[geometryCount] = triangles(bufferAddress(device, s.surfaceVertices), (uint32_t)surfaces->vertices.size(),
+                                              bufferAddress(device, s.surfaceIndices), true, sizeof(ModelVertex));
+        counts[geometryCount++] = (uint32_t)(surfaces->indices.size() / 3);
+    }
     VkAccelerationStructureBuildGeometryInfoKHR info{
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
         .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR,
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
-        .geometryCount = 1,
-        .pGeometries = &geometry,
+        .geometryCount = geometryCount,
+        .pGeometries = geometries,
     };
     VkAccelerationStructureBuildSizesInfoKHR sizes{.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
-    buildSizes_(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &sizes);
+    buildSizes_(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, counts, &sizes);
 
     if (s.dynamicBlas.capacity < sizes.accelerationStructureSize) { // grows doubling (the slot is free)
         destroyAccelStruct(device, s.dynamicBlas);
@@ -369,8 +407,8 @@ void ShadowScene::buildDynamicBlas(const VulkanContext& ctx, VkCommandBuffer cmd
 
     info.dstAccelerationStructure = s.dynamicBlas.handle;
     info.scratchData.deviceAddress = scratchAddress(device, s.dynamicScratch);
-    const VkAccelerationStructureBuildRangeInfoKHR range{.primitiveCount = count};
-    const VkAccelerationStructureBuildRangeInfoKHR* rangePtr = &range;
+    for (uint32_t g = 0; g < geometryCount; ++g) ranges[g] = {.primitiveCount = counts[g]};
+    const VkAccelerationStructureBuildRangeInfoKHR* rangePtr = ranges;
     cmdBuild_(cmd, 1, &info, &rangePtr);
     accelBarrier(cmd, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR);
 }
@@ -382,7 +420,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
     // Instances: terrain, trees (falling ones additionally with the stump), figures, placed models. The TLAS is only
     // recreated when it becomes too small – room for models in steps of 16, so not every new bed does that
     const uint32_t modelRoom = ((uint32_t)models.size() + 15) / 16 * 16;
-    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 2 + modelRoom; // at most two per tree (stump and rest)
+    const uint32_t capacity = 2 * (uint32_t)trees_.size() + 3 + modelRoom; // at most two per tree (stump and rest)
     ensureHostBuffer(ctx, s.instances, s.instancesMapped, capacity * sizeof(VkAccelerationStructureInstanceKHR),
                      kBuildInput);
     auto* out = static_cast<VkAccelerationStructureInstanceKHR*>(s.instancesMapped);
@@ -446,6 +484,7 @@ void ShadowScene::buildTlas(const VulkanContext& ctx, VkCommandBuffer cmd, Slot&
         add(turned(crown, {}), leafFirstTriangle_[t.model], treeBlas_[t.model].address);
     }
     if (withDynamic) add(identity, 0, s.dynamicBlas.address);
+    if (surfaces_.blas.handle) add(identity, 0, surfaces_.blas.address);
     for (const ModelInstance& inst : models) {
         if (inst.sky) continue;
         const size_t id = (size_t)inst.model;
@@ -519,10 +558,12 @@ void ShadowScene::updateDescriptors(VkDevice device, Slot& s) {
 
 void ShadowScene::build(const VulkanContext& ctx, VkCommandBuffer cmd, int slot, const MeshData* dynamicObjects,
                         size_t shadowIndexCount, const TreeMotionTable& motions, std::span<const ModelInstance> models,
-                        const Vec3& camera) {
+                        const Vec3& camera, const SurfaceMesh* movingSurfaces) {
     Slot& s = slots_[slot];
-    const bool withDynamic = dynamicObjects && std::min(shadowIndexCount, dynamicObjects->indices.size()) >= 3;
-    if (withDynamic) buildDynamicBlas(ctx, cmd, s, *dynamicObjects, shadowIndexCount);
+    if (dynamicObjects && std::min(shadowIndexCount, dynamicObjects->indices.size()) < 3) dynamicObjects = nullptr;
+    if (movingSurfaces && movingSurfaces->indices.size() < 3) movingSurfaces = nullptr;
+    const bool withDynamic = dynamicObjects || movingSurfaces;
+    if (withDynamic) buildDynamicBlas(ctx, cmd, s, dynamicObjects, shadowIndexCount, movingSurfaces);
     buildTlas(ctx, cmd, s, camera, withDynamic, motions, models);
     if (s.descriptorsDirty) updateDescriptors(ctx.device(), s);
 }

@@ -141,6 +141,9 @@ struct SceneEntity {
     uint8_t     look = 0;
     int         steps = 8;
     float       corners[4] = {1, 1, 1, 1};
+    // Shapes: the material of the project it is covered with (name of a template of the base type "material",
+    // logic/Project.h MaterialDef; file line "surface ID NAME") instead of its look. Empty or unknown = the look
+    std::string material;
     // Road: width of the driving surface in m (curbs come on top) and whether its last point leads back to the first
     float       roadWidth = 10.0f;
     bool        roadClosed = false;
@@ -411,6 +414,8 @@ public:
     std::vector<SceneFog>     fogs(const class Terrain& terrain) const;      // boxes of mist that are not hidden
     // Model files the objects name (each once, in the order of the objects) – whoever draws the scene loads them
     std::vector<std::string>  modelFiles() const;
+    // Materials of the project its shapes are covered with (each once) – the server sends their images
+    std::vector<std::string>  materialNames() const;
 
     // Load/save in the scene folder; error text on failure
     bool save(const std::filesystem::path& dir, std::string& error) const;

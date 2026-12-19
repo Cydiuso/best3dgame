@@ -71,6 +71,35 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   the player's language. Needs language files per example (parseExample has no embedded lang) and packed texts for
   what the rules send.
 
+## Materials and textures as assets
+
+Step 1 is done: a material is a template of the base type "material" with its own images, the shapes of a map name
+it (models/Materials.h, game/SceneObjects buildSurfaces, ModelRenderer surfaces). Open:
+
+- **Step 2 - models name materials of the project.** A `.glb` still embeds its images: qmatch has 94.9 MB of them in
+  its files of which 32.1 MB are different ones (the same wall in several models). In video memory and while loading
+  they are shared already (TextureCache by checksum, ModelTexture::id), on the disk and in the download not. A glTF
+  material whose name is that of a material of the project should take its images from there (ImportedModels convert:
+  look the name up before decoding; the exporter then leaves the images out). Needs the materials loaded before the
+  models and a rule for a name that is missing.
+- **Step 3 - the ground of a project.** The terrain textures are the engine's (assets, TerrainRenderer); a project
+  cannot bring its own grass, rock or sand. A material per ground kind (the same template) would do; the shader
+  blends four fixed layers today.
+- **Image files are no cards.** The asset browser shows templates and model files, not the images of the folder
+  "images": they can only be chosen in a drop-down row (and dropped onto the window to import). The card of a
+  material shows its tint and the name of its picture, no thumbnail of the picture.
+- **No compressed textures.** Every image is RGBA8 with mipmaps (a 2K picture 22 MB); BC7/ASTC would be a quarter. A
+  material of three 2K images is up to 50 MB - the log line "Models and materials: N images in video memory" says it.
+- **One draw per material, never culled**: the fixed mesh of all shapes of a material is drawn whole (and into every
+  shadow cascade). Fine for the maps so far (600 boxes: +0.03 ms on an RTX 5080); a large map wants chunks.
+- **What a material cannot say yet**: a turn or offset of the picture per shape (Unreal: world-aligned vs. per-face
+  UVs), a second picture blended in (dirt, moss), anything animated (water, a screen) - fixed building blocks
+  first, a graph of nodes only if they do not reach. Blocks (the 2 m grid), roads, structures and enemies cannot be
+  covered with a material; a sphere wraps the picture around itself (stretched at the poles).
+- **Limits**: an image of a material is sent only up to 2 MB (kMaxImageFileBytes) - a 2K PNG of a noisy picture is
+  larger, JPG helps; more than 256 different combinations of images are not drawn (ModelRenderer kMaxMaterials).
+- Not checked with a real mouse: dropping a material card onto a shape, the drop-down rows of the images.
+
 ## Games in 2D
 
 **A game drawn only by its screen rune** (no map):

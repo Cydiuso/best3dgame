@@ -865,6 +865,37 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
          }},
+        // A material (MaterialDef): what the shapes of a map are covered with. Its images are files of the folder
+        // "images" of the project; only to look at
+        {"material", trKey("Material"),
+         {
+             {"color_map", trKey("Color image"), 0, 0, 0, "",
+              trKey("The picture of the surface, repeated every \"Tile size\" (an image of the folder \"images\")"),
+              PropertyKind::Image},
+             {"normal_map", trKey("Normal map"), 0, 0, 0, "",
+              trKey("The fine slopes of the surface for the light (OpenGL format: green = up)"), PropertyKind::Image},
+             {"height_map", trKey("Height image"), 0, 0, 0, "",
+              trKey("White = the surface, black = deepest: for the relief, and for the light if there is no normal map"),
+              PropertyKind::Image},
+             {"roughness_map", trKey("Roughness image"), 0, 0, 0, "",
+              trKey("White = rough, black = smooth (of a packed image its green channel)"), PropertyKind::Image},
+             {"occlusion_map", trKey("Occlusion image"), 0, 0, 0, "",
+              trKey("Black = a gap little light reaches (of a packed image its red channel)"), PropertyKind::Image},
+             {"metal_map", trKey("Metal image"), 0, 0, 0, "",
+              trKey("White = metal (of a packed image its blue channel)"), PropertyKind::Image},
+             {"tile", trKey("Tile size"), 2, 0.05, 200, "m", trKey("One repeat of the images covers this much of a surface")},
+             {"tint", trKey("Tint"), 0xFFFFFF, 0, 0xFFFFFF, "",
+              trKey("Colors the picture; the color of a material without one"), PropertyKind::Color, true},
+             {"roughness", trKey("Roughness"), 0.8, 0, 1, "",
+              trKey("Without a roughness image: 0 = smooth and shiny, 1 = rough and matte")},
+             {"metal", trKey("Metal"), 0, 0, 1, "", trKey("Without a metal image: the whole surface is metal"),
+              PropertyKind::Flag},
+             {"relief", trKey("Relief depth"), 0, 0, 200, "mm",
+              trKey("How deep the height image reaches into the surface when seen at an angle; 0 = flat")},
+             {"glow", trKey("Glows"), 0, 0, 1, "",
+              trKey("Shows its colors as they are, also in the dark (a sign, a screen); it lights nothing around it"),
+              PropertyKind::Flag},
+         }},
     };
     return types;
 }
@@ -1688,7 +1719,8 @@ void Project::sortRunes() {
 }
 
 std::string Project::templatesText() const {
-    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather)\n";
+    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, race,\n"
+                       "# faction, material)\n";
     for (const AssetTemplate& t : templates) {
         text += std::format("template {} {}\n", quoteText(t.name), t.base);
         const BaseTypeDef* type = findBaseType(t.base);
@@ -2003,6 +2035,39 @@ std::vector<Recipe> Project::recipesOf(std::span<const AssetTemplate> templates)
         recipes.push_back(std::move(recipe)); // (one without a result stays in the list: the numbers must not shift)
     }
     return recipes;
+}
+
+std::vector<std::string> MaterialDef::images() const {
+    std::vector<std::string> files;
+    for (const std::string* file : {&color, &normal, &height, &roughness, &occlusion, &metal})
+        if (!file->empty() && std::ranges::find(files, *file) == files.end()) files.push_back(*file);
+    return files;
+}
+
+std::vector<MaterialDef> Project::materialDefsOf(std::span<const AssetTemplate> templates) {
+    std::vector<MaterialDef> defs;
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "material") continue;
+        // (a name that is no image file - a typing mistake, a pixel picture - counts as none)
+        auto image = [&](const char* key) {
+            const std::string file = t.text(key);
+            return isImageFileName(file) && !file.ends_with(".pix") ? file : std::string();
+        };
+        defs.push_back({.name = t.name,
+                        .color = image("color_map"),
+                        .normal = image("normal_map"),
+                        .height = image("height_map"),
+                        .roughness = image("roughness_map"),
+                        .occlusion = image("occlusion_map"),
+                        .metal = image("metal_map"),
+                        .tile = std::clamp((float)t.value("tile", 2), 0.05f, 200.0f),
+                        .tint = (uint32_t)std::clamp(t.value("tint", 0xFFFFFF), 0.0, 16777215.0),
+                        .roughnessValue = std::clamp((float)t.value("roughness", 0.8), 0.0f, 1.0f),
+                        .metalValue = t.value("metal") != 0 ? 1.0f : 0.0f,
+                        .relief = std::clamp((float)t.value("relief") * 0.001f, 0.0f, 0.2f),
+                        .glow = t.value("glow") != 0});
+    }
+    return defs;
 }
 
 std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> templates) {

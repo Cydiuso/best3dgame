@@ -1034,7 +1034,7 @@ ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
 }
 } // namespace
 
-void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
+void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip) {
     sprites_.clear();
     // The images in rows ("shelves"), the tallest first; the first row begins next to the disc. One pixel of room
     // around everything in the atlas
@@ -1045,7 +1045,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks) {
     };
     std::vector<Loaded> images;
     for (const ContentPack::File& file : pack.files) {
-        if (!isImageFileName(file.name)) continue;
+        if (!isImageFileName(file.name) || std::ranges::find(skip, file.name) != skip.end()) continue;
         ImageFile image = decodeImageFile(file.bytes, 4);
         if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
         image = shrunk(std::move(image));

@@ -341,13 +341,73 @@ struct PartNote {
 };
 } // namespace
 
+int SurfaceBatch::materialOf(const SceneEntity& entity) const {
+    if (entity.material.empty() || entity.collisionOnly) return -1;
+    for (size_t i = 0; i < materials.size(); ++i)
+        if (materials[i].name == entity.material) return (int)i;
+    return -1;
+}
+
+namespace {
+// Whether the logic of a match may move the object: it or one above it in the tree is live (as LiveObjects::load
+// marks them – asked of the scene itself, so the editor and a scene played alone lay its picture the same way)
+bool movedByLogic(const Scene& scene, const SceneEntity& entity) {
+    const SceneEntity* e = &entity;
+    for (int depth = 0; e && depth < 64; ++depth) {
+        if (e->live || !e->rune.empty()) return true;
+        e = e->parent != 0 ? scene.find(e->parent) : nullptr;
+    }
+    return false;
+}
+} // namespace
+
+void buildSurfaces(const Scene& scene, const Terrain& terrain, SurfaceBatch& batch, SurfaceMesh& mesh, SceneParts* parts) {
+    // The shapes of a material together (in the order of the scene within it): one part of the mesh per material
+    std::ranges::stable_sort(batch.shapes, {}, &SurfaceBatch::Shape::material);
+    std::vector<ShapeCollider> pieces;
+    for (const SurfaceBatch::Shape& shape : batch.shapes) {
+        const SceneEntity& e = scene.entities[shape.entity];
+        const AssetDef* def = findAsset(e.asset);
+        if (!def) continue;
+        const WorldPlacement placement = scene.placement(e, terrain);
+        const uint32_t first = (uint32_t)mesh.indices.size();
+        pieces.clear();
+        sceneShape(e, (ShapeKind)def->sub, placement, pieces);
+        // What stands counts its picture from the origin of the world: shapes side by side show one unbroken
+        // picture. What the logic moves counts from its own foot point, so the picture moves with it
+        const Vec3 anchor = movedByLogic(scene, e) ? placement.position : Vec3{};
+        // (a few millimeters larger by its number, as appendShape: where two shapes of different materials share a
+        // plane the larger one always wins instead of flickering)
+        const float grow = 0.001f * (float)(e.id % 4); // m
+        for (ShapeCollider piece : pieces) {
+            piece.halfWidth += grow;
+            piece.halfLength += grow;
+            piece.bottom -= grow;
+            for (float& top : piece.top) top += grow;
+            if (piece.radius > 0) piece.radius += grow;
+            appendSurfaceShape(mesh, piece, batch.materials[(size_t)shape.material], anchor);
+        }
+        const uint32_t count = (uint32_t)mesh.indices.size() - first;
+        if (count == 0) continue;
+        if (parts) parts->surfaces.push_back({e.id, first, count});
+        if (!mesh.parts.empty() && mesh.parts.back().material == (uint32_t)shape.material) mesh.parts.back().indexCount += count;
+        else mesh.parts.push_back({(uint32_t)shape.material, first, count});
+    }
+    batch.shapes.clear();
+}
+
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match, SceneParts* parts, std::span<const GatherDef> gatherDefs) {
+                       bool match, SceneParts* parts, std::span<const GatherDef> gatherDefs, SurfaceBatch* surfaces) {
     const std::vector<BoxCollider> blocks = scene.blocks(terrain); // for "is there a block above?"
     const std::vector<SceneRoad> roads = scene.roads(terrain);
     for (const SceneEntity& e : scene.entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.moves) continue; // (live objects of a match: appendSceneLive, every frame)
+        if (def->kind == AssetKind::Shape && surfaces)
+            if (const int material = surfaces->materialOf(e); material >= 0) { // (covered with a material: buildSurfaces)
+                surfaces->shapes.push_back({material, (size_t)(&e - scene.entities.data())});
+                continue;
+            }
         const WorldPlacement p = scene.placement(e, terrain);
         const PartNote note(parts, e.id, mesh);
         switch (def->kind) {
@@ -394,11 +454,16 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
 }
 
 void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer& renderer, std::span<const size_t> indices,
-                     MeshData& mesh) {
+                     MeshData& mesh, SurfaceBatch* surfaces) {
     for (size_t index : indices) {
         const SceneEntity& e = scene.entities[index];
         const AssetDef* def = findAsset(e.asset);
         if (!def || e.hidden) continue;
+        if (def->kind == AssetKind::Shape && surfaces)
+            if (const int material = surfaces->materialOf(e); material >= 0) {
+                surfaces->shapes.push_back({material, index});
+                continue;
+            }
         const WorldPlacement p = scene.placement(e, terrain);
         switch (def->kind) {
         case AssetKind::Block: appendBlock(mesh, sceneBlock(p), def->sub, true); break;

@@ -3,6 +3,7 @@
 #include <span>
 #include <vector>
 
+#include "models/Materials.h"
 #include "renderer/LightData.h"
 #include "renderer/MeshData.h"
 #include "renderer/ModelData.h"
@@ -30,20 +31,42 @@ struct SceneParts {
     };
     std::vector<Triangles> triangles;
     std::vector<Model>     models;
+    std::vector<Triangles> surfaces; // triangles in the surface mesh (shapes covered with a material: buildSurfaces)
 };
+
+// Shapes covered with a material of the project (SceneEntity::material, models/Materials.h) are no part of the mesh
+// the other objects go into: appendSceneStatic and appendSceneLive only note them here, and buildSurfaces then makes
+// their mesh - the triangles of a material together, so the renderer draws each material once. Without materials
+// (nullptr, or the project does not have the one a shape names) a shape shows its built-in look
+struct SurfaceBatch {
+    std::span<const MaterialLook> materials; // of the project (MaterialSet::looks)
+    struct Shape {
+        int    material = 0; // index into materials
+        size_t entity = 0;   // index into Scene::entities
+    };
+    std::vector<Shape> shapes;
+    // The material a shape is covered with, -1 = its look (none named, not one of the project, collision only)
+    int materialOf(const SceneEntity& entity) const;
+};
+// The mesh of the shapes noted (appended to mesh; the batch is empty afterwards). parts: which object made which
+// triangles of it (SceneParts::surfaces)
+void buildSurfaces(const Scene& scene, const Terrain& terrain, SurfaceBatch& batch, SurfaceMesh& mesh,
+                   SceneParts* parts = nullptr);
 
 // Append the static things to mesh. match: the scene is the map of a match on the server – gathering spots, building
 // pieces, structures and enemy village then come from there (changing state) and are left out here
 // gatherDefs: the templates of the gathering spots of the project (their look); without them a placed spot is drawn
 // as branches, or as an older scene names it
+// surfaces: shapes covered with a material of the project are noted there instead (see SurfaceBatch)
 void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, MeshData& mesh,
-                       bool match = false, SceneParts* parts = nullptr, std::span<const GatherDef> gatherDefs = {});
+                       bool match = false, SceneParts* parts = nullptr, std::span<const GatherDef> gatherDefs = {},
+                       SurfaceBatch* surfaces = nullptr);
 
 // Live objects of a match (scene/LiveObjects.h: what the logic moves, turns and hides): their blocks, shapes and
 // fallback models as they stand right now – every frame, because they move. The fixed mesh leaves them out
 // (SceneEntity::moves), hidden ones are not drawn. indices: into Scene::entities (LiveObject::members)
 void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer& renderer, std::span<const size_t> indices,
-                     MeshData& mesh);
+                     MeshData& mesh, SurfaceBatch* surfaces = nullptr);
 
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
 // modelFiles: the model files of the project as uploaded behind the fixed models (index = ModelId::Count + position;

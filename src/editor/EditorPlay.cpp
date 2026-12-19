@@ -48,6 +48,8 @@ void Editor::startPlayInEditor(bool project) {
     game_ = std::make_unique<Game>(*window_, renderer_);
     if (!game_->begin(options)) {
         game_.reset();
+        materials_ = {}; // (it may have uploaded those of its match before it gave up)
+        reloadMaterials(true);
         LogicWatch::end();
         Project::setInMemory(std::nullopt);
         setSceneInMemory(std::nullopt);
@@ -90,6 +92,10 @@ void Editor::stopPlayInEditor() {
     renderer_.uploadModels({}, (size_t)ModelId::Count);
     projectModelFiles_.clear();
     reloadProjectModels(true);
+    // (likewise the surfaces of its map and its materials: ours again, read anew - our images left the video memory)
+    renderer_.uploadSurfaces({});
+    materials_ = {};
+    reloadMaterials(true);
     treeModelsUploaded_ = false;
     if (scene_ && world_) loadSceneWorld(false);
     logInfo("Editor: stopped playing, the scene is back in {:.0f} ms", clock.tick() * 1000.0f);

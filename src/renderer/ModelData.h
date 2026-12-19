@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "models/ModelGrid.h"
@@ -31,23 +33,61 @@ static_assert(sizeof(ModelVertex) == 72, "ModelVertex must be tightly packed");
 struct ModelTexture {
     int                  width = 0, height = 0;
     std::vector<uint8_t> pixels;
+    // Which image this is (shareTexture gives every image a number of its own): the renderer keeps an image it was
+    // handed before only once in video memory, however many parts, models and materials show it
+    uint64_t             id = 0;
 
     bool empty() const { return pixels.empty(); }
 };
+// An image several parts may share (nullptr = none: the part then reads one pixel of a standard value)
+using TextureRef = std::shared_ptr<const ModelTexture>;
+inline TextureRef shareTexture(ModelTexture&& texture) { // (an empty one: nullptr)
+    static std::atomic<uint64_t> next{1};
+    if (texture.empty()) return nullptr;
+    texture.id = next++;
+    return std::make_shared<const ModelTexture>(std::move(texture));
+}
 
 // Part of a model with its own textures (one material from Blender, e.g. frame, blanket, pillow): one draw per part.
 // The triangles of a part lie together in ModelData::indices
 struct ModelPart {
-    uint32_t     firstIndex = 0, indexCount = 0;
-    ModelTexture baseColor; // sRGB
-    ModelTexture normal;    // linear, tangent space (0..255 -> -1..1)
-    ModelTexture orm;       // linear: R occlusion, G roughness, B metal (material factors already included)
+    uint32_t   firstIndex = 0, indexCount = 0;
+    TextureRef baseColor; // sRGB
+    TextureRef normal;    // linear, tangent space (0..255 -> -1..1); alpha = height for the relief (white = surface)
+    TextureRef orm;       // linear: R occlusion, G roughness, B metal (material factors already included)
+};
+
+// A material of a project as the renderer has it (Renderer::uploadMaterials; models/Materials.h loads them): the three
+// images a surface with it reads. What else a material says (tile size, tint, relief) is in the vertices
+struct SurfaceTextures {
+    TextureRef baseColor, normal, orm; // as ModelPart
+};
+// Surfaces covered with materials of the project (the shapes of a map): one mesh in world coordinates, the triangles
+// of a material together - one draw per material, however many shapes show it. Uploaded once for what stands
+// (Renderer::uploadSurfaces) or handed over per frame for what moves or is being edited (FrameData::surfaces)
+struct SurfaceMesh {
+    struct Part {
+        uint32_t material = 0; // index as uploaded (Renderer::uploadMaterials)
+        uint32_t firstIndex = 0, indexCount = 0;
+    };
+    std::vector<ModelVertex> vertices;
+    std::vector<uint32_t>    indices;
+    std::vector<Part>        parts;
+
+    bool empty() const { return indices.empty(); }
+    void clear() {
+        vertices.clear();
+        indices.clear();
+        parts.clear();
+    }
 };
 
 struct ModelData {
     GridLayout grid;
     ModelLight light;
-    int sharedMaterial = -1; // grid variants reuse the source model's single material in the same upload
+    // Another size of the grid model with this number among the project's models: its one part shows the images of
+    // that model, which is uploaded before it (so they need not be kept in memory for it); -1 = none
+    int gridOf = -1;
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;
     std::vector<ModelPart>   parts;

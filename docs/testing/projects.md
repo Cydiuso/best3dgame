@@ -221,6 +221,30 @@ $B/best3dgame --world /tmp/w --match --project Probe --debug-match 1 --server "s
   --cam -5 4 -74 -49 -10 --time 13 --screenshot /tmp/g.bmp   # five enemies 30 m in front of the figure walk through the picture
 ```
 
+Materials (a project's own surfaces for the shapes of a map; models/Materials.h): image files (PNG, JPG, BMP) in the
+folder `images` of the project, a template of the base type `material` that names them (`property NAME color_map FILE`,
+likewise `normal_map`, `height_map`, `roughness_map`, `occlusion_map`, `metal_map`; `tile` m per repeat, `tint #RRGGBB`,
+`roughness`, `metal 0|1`, `relief` mm, `glow 0|1`), and `surface ID NAME` on a shape (`surface ID -`: its look again).
+`--workspace templates` shows the preview of the material (a block and a ball), the scene its shapes; the outline of a
+selected shape must follow it. The game names "Materials: N of the project, M images put together" and "Map: N shapes
+covered with M materials (... one draw per material)", the renderer "Models and materials: N images in video memory
+(X MB)"; a missing or unreadable image is named in the log and the material shows without it, a shape whose material
+the project lacks shows its look (the server: "ERROR: the map names the material ..."). Online the server counts the
+images in "Content for the clients: ... N images", the API `materials` lists them with the number of shapes; check a
+client with another data folder (it gets the images), `content installed`, all three kinds of shadows (`--shadows
+1|2|0`) and a live shape (`live ID 1`: drawn per frame, its picture moves with it).
+```sh
+mkdir -p /tmp/m/best3dgame/projects/Mat/images && cp brick.png brick_h.png /tmp/m/best3dgame/projects/Mat/images/
+XDG_DATA_HOME=/tmp/m $B/best3dgame_editor --workspace templates --frames 120 --novsync --script 'new-project Mat; \
+  template Ziegel material; property Ziegel color_map brick.png; property Ziegel height_map brick_h.png; property \
+  Ziegel relief 40; save-project' --screenshot /tmp/m1.bmp
+XDG_DATA_HOME=/tmp/m $B/best3dgame_editor --project Mat --new custom --frames 200 --novsync --cam 0 9 22 0 -18 --script \
+  'place shape.box -6 0; box 1 6 4 1; place shape.box 0 0; box 2 6 4 1; place spawn 0 14; surface 1 Ziegel; surface 2 \
+  Ziegel; select 2; save; workspace logic; map Testkarte; save-project; workspace scene' --screenshot /tmp/m2.bmp
+XDG_DATA_HOME=/tmp/m $B/best3dgame --scene Testkarte --project Mat --frames 90 --time 9 --cam -1 2.5 -7 170 -6 --screenshot /tmp/m3.bmp
+XDG_DATA_HOME=/tmp/m $B/best3dgame_server --world /tmp/m/w --port 8185 --mode 1 --project Mat &   # then: B3DAI 1 materials
+```
+
 Guards (enemies of a template placed on the map): `place enemy X Z TEMPLATE` (load or create the project before with
 `project NAME`; `browse Templates` shows the cards of the templates in the asset browser), scene as the map of the
 project. The server names "Match: N guards placed from the map (M defeated)", the output of the game at the end every

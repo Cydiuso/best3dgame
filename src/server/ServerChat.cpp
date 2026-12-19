@@ -1018,6 +1018,30 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                                      p.radius > 0 ? "true" : "false");
              return ok(std::format("\"shapes\":[{}]", list));
          }},
+        {"materials", "",
+         "Materials of the project (templates of the base type \"material\": what shapes of the map are covered with): "
+         "name, image files, tile size (m), and how many shapes of the map name each (missing: named by the map, not in "
+         "the project - those shapes show their built-in look). Only to look at: the clients draw them",
+         [](Server& s, std::string&, double) {
+             const std::vector<MaterialDef> defs = Project::materialDefsOf(s.project_.templates);
+             auto shapesWith = [&](const std::string& name) {
+                 return !s.scene_ ? 0 : (int)std::ranges::count_if(s.scene_->entities, [&](const SceneEntity& e) {
+                     return e.material == name && !e.collisionOnly;
+                 });
+             };
+             std::string list, missing;
+             for (const MaterialDef& def : defs) {
+                 std::string images;
+                 for (const std::string& file : def.images()) images += std::format("{}{}", images.empty() ? "" : ",", jsonString(file));
+                 list += std::format("{}{{\"name\":{},\"images\":[{}],\"tile\":{:.2f},\"shapes\":{}}}",
+                                     list.empty() ? "" : ",", jsonString(def.name), images, def.tile, shapesWith(def.name));
+             }
+             if (s.scene_)
+                 for (const std::string& name : s.scene_->materialNames())
+                     if (std::ranges::find(defs, name, &MaterialDef::name) == defs.end())
+                         missing += std::format("{}{}", missing.empty() ? "" : ",", jsonString(name));
+             return ok(std::format("\"materials\":[{}],\"missing\":[{}]", list, missing));
+         }},
         {"logic", "",
          "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
          "running (those of the project, then the one of the map), play style, phases, how many items, recipes and "

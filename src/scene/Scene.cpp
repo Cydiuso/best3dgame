@@ -991,6 +991,8 @@ std::string Scene::text() const {
             out << std::format("shape {} {} {} {} {} {} {}\n", e.id, (int)e.look, e.steps, e.corners[0], e.corners[1],
                                e.corners[2], e.corners[3]);
     for (const SceneEntity& e : entities)
+        if (!e.material.empty()) out << std::format("surface {} {}\n", e.id, e.material);
+    for (const SceneEntity& e : entities)
         if (const AssetDef* def = findAsset(e.asset); def && def->kind == AssetKind::Road)
             out << std::format("road {} {} {}\n", e.id, e.roadWidth, e.roadClosed ? 1 : 0);
     for (const SceneEntity& e : entities) {
@@ -1032,6 +1034,14 @@ std::vector<std::string> Scene::modelFiles() const {
     for (const SceneEntity& e : entities)
         if (!e.model.empty() && std::find(files.begin(), files.end(), e.model) == files.end()) files.push_back(e.model);
     return files;
+}
+
+std::vector<std::string> Scene::materialNames() const {
+    std::vector<std::string> names;
+    for (const SceneEntity& e : entities)
+        if (!e.material.empty() && !e.collisionOnly && std::find(names.begin(), names.end(), e.material) == names.end())
+            names.push_back(e.material);
+    return names;
 }
 
 std::span<const uint8_t> Scene::heightBytes() const {
@@ -1201,6 +1211,10 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 e->steps = std::clamp(steps, kMinSteps, kMaxSteps);
                 for (int i = 0; i < 4; ++i) e->corners[i] = std::isfinite(c[i]) ? std::clamp(c[i], 0.0f, 1.0f) : 1.0f;
             }
+        } else if (key == "surface") {
+            uint32_t id = 0;
+            ls >> id;
+            if (SceneEntity* e = s.find(id)) std::getline(ls >> std::ws, e->material);
         } else if (key == "grid") {
             uint32_t id = 0;
             ModelGrid grid;

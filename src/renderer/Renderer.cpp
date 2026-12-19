@@ -546,6 +546,19 @@ void Renderer::uploadModels(std::span<const ModelData> models, size_t first) {
     if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models, first);
 }
 
+void Renderer::uploadMaterials(std::span<const SurfaceTextures> materials) {
+    if (!sceneReady_ && materials.empty()) return;
+    createScene();
+    models_.uploadMaterials(ctx_, materials);
+}
+
+void Renderer::uploadSurfaces(const SurfaceMesh& surfaces) {
+    if (!sceneReady_ && surfaces.empty()) return;
+    createScene();
+    models_.uploadSurfaces(ctx_, surfaces);
+    if (ctx_.rayQuerySupported()) shadow_.setSurfaces(ctx_, surfaces);
+}
+
 void Renderer::setVsync(bool vsync) {
     swapchain_.setVsync(vsync);
     swapchainDirty_ = true;

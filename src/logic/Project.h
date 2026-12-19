@@ -52,9 +52,11 @@
 // Rune: path of a logic rune of the project (text too) – the behavior of the enemies of a template
 // Choice: one of the options of the property (value = its index; file: its key), Flag: yes or no (1 or 0),
 // Text: free text (TemplateProperty::text)
-enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text };
+// Image: name of an image file in the project's "images" folder (text too) – a map of a material
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image };
 constexpr bool propertyHasText(PropertyKind kind) {
-    return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text;
+    return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text ||
+           kind == PropertyKind::Image;
 }
 struct PropertyOption {
     const char* key;  // in the file
@@ -98,6 +100,28 @@ struct AssetTemplate {
     std::string text(std::string_view property) const;   // text of a property (empty if it does not exist)
     void   setText(std::string_view property, std::string_view text);
     void   fillDefaults();                               // add missing properties of the base type
+};
+
+// A material of the project (a template of the base type "material"): what a shape of a map is covered with instead
+// of one of the built-in looks (SceneEntity::material names it). Its images are files of the folder "images" and
+// repeat every `tile` metres; any of them may be missing. Only to look at - rules and collision know nothing of it,
+// the server only sends its images. models/Materials.h loads it for the renderer
+struct MaterialDef {
+    std::string name;
+    std::string color;     // the picture of the surface (sRGB)
+    std::string normal;    // normal map (tangent space, +Y up as in glTF; its alpha is the height if "height" is empty)
+    std::string height;    // height (white = the surface, black = deepest): the relief, and the normals without a map
+    std::string roughness; // green channel (a grey image: any) - so one packed image "occlusion, roughness, metal"
+    std::string occlusion; // red channel                         as glTF has it can be named for all three
+    std::string metal;     // blue channel
+    float       tile = 2;              // m one repeat of the images covers
+    uint32_t    tint = 0xFFFFFF;       // times the picture (0xRRGGBB); the colour of a material without one
+    float       roughnessValue = 0.8f; // 0 smooth .. 1 rough, where there is no image for it
+    float       metalValue = 0;        // 0 or 1 likewise
+    float       relief = 0;            // m the height reaches into the surface (0 = flat; the picture only shifts)
+    bool        glow = false;          // glows by itself: its colours as they are, no light or shadow on it
+    std::vector<std::string> images() const; // the files it names (each once)
+    bool operator==(const MaterialDef&) const = default;
 };
 
 // --- Game mode ---
@@ -430,6 +454,9 @@ struct Project {
     // Gathering spots (rules/Resources.h): one per template, with the same index; GatherDef::gather tells those of the
     // base type "gather"
     static std::vector<GatherDef> gatherDefsOf(std::span<const AssetTemplate> templates);
+    // The materials of the project (its templates of the base type "material", in their order): what shapes of a
+    // map name by name
+    static std::vector<MaterialDef> materialDefsOf(std::span<const AssetTemplate> templates);
     // Enemy kinds: one per template (index = MonsterKind = value of a template pin; a template of another base type
     // gives the values of the forest creature)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }

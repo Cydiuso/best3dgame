@@ -5,9 +5,12 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <format>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 #include "core/Log.h"
 #include "core/System.h"
@@ -51,9 +54,22 @@ std::vector<Vec3> computeNormals(const GltfPrimitive& p) {
     return normals;
 }
 
-// Halves the image (averaging each 2x2 pixels) until it fits the map limit. srgb: colors are stored as sRGB –
-// then average linearly (otherwise fine light/dark patterns would get too dark when shrinking)
-void shrinkToFit(ModelTexture& t, bool srgb, int limit) {
+} // namespace
+
+uint64_t imageBytesHash(std::span<const uint8_t> bytes) {
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ bytes.size();
+    size_t i = 0;
+    for (; i + 8 <= bytes.size(); i += 8) {
+        uint64_t word;
+        std::memcpy(&word, bytes.data() + i, 8);
+        h = (h ^ word) * 0xFF51AFD7ED558CCDull;
+        h ^= h >> 32;
+    }
+    for (; i < bytes.size(); ++i) h = (h ^ bytes[i]) * 0x100000001B3ull;
+    return h;
+}
+
+void shrinkTexture(ModelTexture& t, bool srgb, int limit) {
     static const std::array<float, 256> toLinear = [] {
         std::array<float, 256> table{};
         for (int i = 0; i < 256; ++i) {
@@ -86,7 +102,41 @@ void shrinkToFit(ModelTexture& t, bool srgb, int limit) {
     }
 }
 
-ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, bool srgb, int limit = kMaxTextureSize) {
+namespace {
+
+// The images decoded in one go of loading, by what they were made of: the files of a project often hold the same
+// image (three halls of one arena, each with the same steel and concrete) - it is decoded once and every part that
+// names it gets the same one, so the renderer keeps it once too. The first to ask makes it, the others wait for it
+class TextureCache {
+public:
+    template <class Make>
+    TextureRef get(const std::string& key, const Make& make) {
+        std::promise<TextureRef> promise;
+        std::shared_future<TextureRef> shared;
+        {
+            const std::lock_guard lock(mutex_);
+            if (const auto known = made_.find(key); known != made_.end()) shared = known->second;
+            else made_.emplace(key, promise.get_future().share());
+        }
+        if (shared.valid()) return shared.get();
+        TextureRef texture = shareTexture(make());
+        promise.set_value(texture);
+        return texture;
+    }
+
+private:
+    std::mutex                                                     mutex_;
+    std::unordered_map<std::string, std::shared_future<TextureRef>> made_;
+};
+
+// Name of an image of the file for the cache: its bytes (not its number - another file may hold the same image)
+std::string imageKey(const GltfScene& scene, int image) {
+    if (image < 0 || image >= (int)scene.images.size()) return "-";
+    const auto& encoded = scene.images[(size_t)image].encoded;
+    return std::format("{:016x}/{}", imageBytesHash(encoded), encoded.size());
+}
+
+ModelTexture decodeImage(const GltfScene& scene, int image, const char* file, bool srgb, int limit = kMaxTextureSize) {
     ModelTexture t;
     if (image < 0 || image >= (int)scene.images.size()) return t;
     ImageFile decoded = decodeImageFile(scene.images[(size_t)image].encoded, 4);
@@ -97,16 +147,22 @@ ModelTexture decodeTexture(const GltfScene& scene, int image, const char* file, 
     t.width = decoded.width;
     t.height = decoded.height;
     t.pixels = std::move(decoded.pixels);
-    shrinkToFit(t, srgb, limit);
+    shrinkTexture(t, srgb, limit);
     return t;
+}
+TextureRef decodeTexture(TextureCache& cache, const GltfScene& scene, int image, const char* file, bool srgb,
+                         int limit = kMaxTextureSize) {
+    if (image < 0 || image >= (int)scene.images.size()) return nullptr;
+    return cache.get(std::format("{} {} {}", imageKey(scene, image), srgb ? "srgb" : "linear", limit),
+                     [&] { return decodeImage(scene, image, file, srgb, limit); });
 }
 
 // Occlusion, roughness and metal of a material as one image (ORM). Blender mostly bakes them into one already; separate
 // images are merged. The material's factors are included (glTF: roughness = factor * green channel, metal = factor *
 // blue channel). Without an image one pixel from the factors – so a roughness without a texture also works
-ModelTexture makeOrm(const GltfScene& scene, const GltfMaterial& mat, const char* file) {
+ModelTexture makeOrmImage(const GltfScene& scene, const GltfMaterial& mat, const char* file) {
     const int ormImage = mat.metallicRoughnessImage, occlusionImage = mat.occlusionImage;
-    ModelTexture orm = decodeTexture(scene, ormImage >= 0 ? ormImage : occlusionImage, file, false);
+    ModelTexture orm = decodeImage(scene, ormImage >= 0 ? ormImage : occlusionImage, file, false);
     if (orm.empty()) {
         orm = {.width = 1, .height = 1, .pixels = {255, 255, 255, 255}};
     } else if (ormImage < 0) { // only occlusion: roughness/metal from the factors alone
@@ -114,7 +170,7 @@ ModelTexture makeOrm(const GltfScene& scene, const GltfMaterial& mat, const char
     } else if (occlusionImage < 0) {
         for (size_t i = 0; i < orm.pixels.size(); i += 4) orm.pixels[i] = 255; // no occlusion
     } else if (occlusionImage != ormImage) {
-        const ModelTexture occlusion = decodeTexture(scene, occlusionImage, file, false);
+        const ModelTexture occlusion = decodeImage(scene, occlusionImage, file, false);
         if (occlusion.width == orm.width && occlusion.height == orm.height)
             for (size_t i = 0; i < orm.pixels.size(); i += 4) orm.pixels[i] = occlusion.pixels[i];
         else logInfo("Model {}: {} - occlusion and roughness differ in size, without occlusion", file, mat.name);
@@ -128,13 +184,16 @@ ModelTexture makeOrm(const GltfScene& scene, const GltfMaterial& mat, const char
     }
     return orm;
 }
-
-std::string textureSize(const ModelTexture& t) {
-    return t.empty() ? std::string("-") : std::format("{}x{}", t.width, t.height);
+TextureRef makeOrm(TextureCache& cache, const GltfScene& scene, const GltfMaterial& mat, const char* file) {
+    return cache.get(std::format("orm {} {} {} {}", imageKey(scene, mat.metallicRoughnessImage),
+                                 imageKey(scene, mat.occlusionImage), mat.roughness, mat.metallic),
+                     [&] { return makeOrmImage(scene, mat, file); });
 }
 
+std::string textureSize(const TextureRef& t) { return t ? std::format("{}x{}", t->width, t->height) : std::string("-"); }
+
 // One part per material (own textures, one draw); primitives without a material form a part with default values
-ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file) {
+ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file, TextureCache& cache) {
     ModelData model;
     model.grid = scene.grid;
     model.light = scene.light;
@@ -150,7 +209,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     // The textures of all materials are decoded side by side, each on a thread of its own (a file with three
     // materials of 2K textures takes 0.7 s in a row)
     struct Decoding {
-        std::future<ModelTexture> baseColor, normal, orm;
+        std::future<TextureRef> baseColor, normal, orm;
     };
     std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
@@ -158,13 +217,13 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
         const int detail = !scene.grid.ranges.empty() || mat->parallaxScale > 0 ? kSurfaceDetailSize : kMaxTextureSize;
         Decoding& d = decoding[(size_t)(material + 1)];
-        d.baseColor = std::async(std::launch::async, [&scene, mat, file, detail] {
-            return decodeTexture(scene, mat->baseColorImage, file, true, mat->unlit ? kUnlitDetailSize : detail);
+        d.baseColor = std::async(std::launch::async, [&scene, &cache, mat, file, detail] {
+            return decodeTexture(cache, scene, mat->baseColorImage, file, true, mat->unlit ? kUnlitDetailSize : detail);
         });
-        d.normal = std::async(std::launch::async, [&scene, mat, file, detail] {
-            return decodeTexture(scene, mat->normalImage, file, false, detail);
+        d.normal = std::async(std::launch::async, [&scene, &cache, mat, file, detail] {
+            return decodeTexture(cache, scene, mat->normalImage, file, false, detail);
         });
-        d.orm = std::async(std::launch::async, [&scene, mat, file] { return makeOrm(scene, *mat, file); });
+        d.orm = std::async(std::launch::async, [&scene, &cache, mat, file] { return makeOrm(cache, scene, *mat, file); });
     }
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
         if (!used(material)) continue;
@@ -186,13 +245,13 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             if (materialOf(p) != material) continue;
             const bool uvs = !p.uvs.empty();
             uint32_t maps = mat.unlit ? kMapUnlit : 0;
-            if (uvs && !part.baseColor.empty()) maps |= kMapBaseColor;
-            if (uvs && !part.normal.empty()) {
+            if (uvs && part.baseColor) maps |= kMapBaseColor;
+            if (uvs && part.normal) {
                 if (!p.tangents.empty()) maps |= kMapNormal;
                 else logInfo("Model {}: {} without tangents - normal map off (enable \"Tangents\" in Blender when exporting)",
                              file, p.nodeName);
             }
-            if (uvs || part.orm.width == 1) maps |= kMapOrm; // one pixel needs no UVs
+            if (uvs || (part.orm && part.orm->width == 1)) maps |= kMapOrm; // one pixel needs no UVs
             const std::vector<Vec3> normals = p.normals.empty() ? computeNormals(p) : p.normals;
 
             const uint32_t base = (uint32_t)model.vertices.size();
@@ -299,14 +358,14 @@ ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material,
     }
     model.center = (lo + hi) * 0.5f;
     model.radius = length(hi - lo) * 0.5f;
-    model.parts.push_back({.indexCount = (uint32_t)model.indices.size()});
-    model.sharedMaterial = (int)material;
+    model.parts.push_back({.indexCount = (uint32_t)model.indices.size()}); // (the renderer gives it the images of its model)
+    model.gridOf = (int)material;
     return model;
 }
 
 // Load and convert one file; empty on error (with message)
 ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label,
-                    std::string_view bytes = {}) {
+                    TextureCache& cache, std::string_view bytes = {}) {
     const auto start = std::chrono::steady_clock::now();
     std::string error;
     const std::optional<GltfScene> scene = loadGltf(path, error, bytes);
@@ -315,12 +374,14 @@ ModelData loadModel(const std::filesystem::path& path, std::string_view tintMate
         return {};
     }
     for (const std::string& w : scene->warnings) logInfo("Model {}: {}", label, w);
-    ModelData model = convert(*scene, tintMaterial, label);
+    ModelData model = convert(*scene, tintMaterial, label, cache);
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    // Video memory of the textures: 4 bytes per pixel, mipmaps one third on top
+    // Video memory of the textures: 4 bytes per pixel, mipmaps one third on top (an image several parts or models
+    // share counts with each of them here - the renderer keeps it once and says what all of them take together)
     size_t textureBytes = 0;
     for (const ModelPart& part : model.parts)
-        for (const ModelTexture* t : {&part.baseColor, &part.normal, &part.orm}) textureBytes += t->pixels.size() * 4 / 3;
+        for (const TextureRef* t : {&part.baseColor, &part.normal, &part.orm})
+            if (*t) textureBytes += (*t)->pixels.size() * 4 / 3;
     logInfo("Model {}: {} parts, {} triangles, {} vertices, textures {:.0f} MB, radius {:.2f} m ({:.0f} ms)", label,
             model.parts.size(), model.indices.size() / 3, model.vertices.size(),
             (double)textureBytes / (1024.0 * 1024.0), model.radius, ms);
@@ -332,8 +393,9 @@ std::future<std::vector<ModelData>> earlyModels; // started by preloadImportedMo
 std::vector<ModelData> readImportedModels() {
     std::vector<ModelData> models((size_t)ModelId::Count);
     const std::filesystem::path dir = executableDir() / "models";
+    TextureCache cache;
     for (const ModelSource& source : kSources)
-        models[(size_t)source.id] = loadModel(dir / source.file, source.tintMaterial, source.file);
+        models[(size_t)source.id] = loadModel(dir / source.file, source.tintMaterial, source.file, cache);
     return models;
 }
 
@@ -348,9 +410,10 @@ std::vector<ModelData> loadImportedModels() { return earlyModels.valid() ? early
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
                                          const Project* project) {
     std::vector<ModelData> models;
+    TextureCache cache; // (the files of a project often hold the same images)
     for (const std::string& file : files)
         models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
-                                   project ? project->embeddedModel(file) : std::string_view{}));
+                                   cache, project ? project->embeddedModel(file) : std::string_view{}));
     return models;
 }
 
@@ -374,7 +437,7 @@ void appendGridModels(std::vector<ModelData>& models, std::span<const ModelSpec>
     size_t budget = 128u << 20;
     const size_t first = models.size();
     for (const auto& mesh : models)
-        if (mesh.sharedMaterial >= 0)
+        if (mesh.gridOf >= 0)
             budget -= mesh.vertices.size() * sizeof(ModelVertex) + mesh.indices.size() * sizeof(uint32_t);
     models.reserve(specs.size());
     for (size_t i = first; i < specs.size(); ++i) {

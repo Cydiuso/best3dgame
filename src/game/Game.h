@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "logic/Project.h"
+#include "models/Materials.h"
 #include "world/DayCycle.h"
 #include "ui/CharacterScreen.h"
 #include "rules/Combat.h"
@@ -233,6 +234,13 @@ private:
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {});
     void uploadBuildingMesh(); // static things of the scene and the structures that are building pieces as one fixed mesh
+    // The static things of the scene anew: one fixed mesh (uploadBuildingMesh), and the shapes covered with a
+    // material as surfaces of their own (Renderer::uploadSurfaces)
+    void buildSceneStatic();
+    // The materials of the project into the renderer: its templates of the base type "material", their images by
+    // name (from the content of the server, or the folder of the project). Before the map is built
+    void loadMaterials(std::span<const AssetTemplate> templates, const ImageSource& image);
+    void loadSceneMaterials(); // a scene played alone: those of the project it belongs to (after loadScene)
     // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)
     // Model files of a match: those the templates name, then those the objects of the map name (map: may be null)
@@ -749,6 +757,10 @@ private:
     bool                   sceneMatch_ = false; // the scene is the map of a match on the server: structures,
                                                 // gathering spots and the structures come from there
     MeshData               sceneStatic_;        // static things of the scene (stay when the structures change)
+    // The materials of the project the shapes of the map are covered with (models/Materials.h; in the renderer under
+    // the same numbers), and the surfaces of this frame: the shapes of live objects with a material
+    MaterialSet            materials_;
+    SurfaceMesh            liveSurfaces_;
     Player                 player_;
     PlayerActions          actions_;   // what the player does, sent to the server until acknowledged
     PlayerInventory        inventory_{actions_};

@@ -493,6 +493,21 @@ void Server::buildContent() {
             if (const std::string normals = normalMapOf(imageNames[i]); !projectImage(project_, normals).empty())
                 add(normals);
     }
+    // The images of the materials the shapes of the map are covered with (no map in 2D shows a shape)
+    const size_t beforeMaterials = imageNames.size();
+    if (scene_ && !scene_->flat) {
+        const std::vector<MaterialDef> materials = Project::materialDefsOf(project_.templates);
+        for (const std::string& name : scene_->materialNames()) {
+            const auto def = std::ranges::find(materials, name, &MaterialDef::name);
+            if (def == materials.end()) {
+                serverLog("ERROR: the map names the material \"{}\", which the project does not have - the shapes "
+                          "with it show their look", name);
+                continue;
+            }
+            for (const std::string& file : def->images()) add(file);
+        }
+    }
+    const size_t materialImages = imageNames.size() - beforeMaterials;
     // (the image a pixel picture takes its pixels from - also one of the screen rune - and its normal map)
     for (size_t i = 0, n = imageNames.size(); i < n; ++i)
         if (const std::string pixels = pixelsImageOf(imageNames[i], projectImage(project_, imageNames[i])); !pixels.empty()) {
@@ -509,7 +524,9 @@ void Server::buildContent() {
             continue;
         }
         // (a built-in example brings its own)
-        images += offer(name, projectImage(project_, name), kMaxImageFileBytes, "nothing is drawn for it");
+        const bool ofMaterial = i >= beforeMaterials && i < beforeMaterials + materialImages;
+        images += offer(name, projectImage(project_, name), kMaxImageFileBytes,
+                        ofMaterial ? "the material shows without it" : "nothing is drawn for it");
     }
     // The sounds of the project (folder "sounds", WAV): every one, the node "Play sound" names them by text (so
     // the server cannot tell which a rule will play) - limited, every client downloads them when it joins

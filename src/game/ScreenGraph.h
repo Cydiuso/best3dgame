@@ -81,8 +81,9 @@ public:
     };
     // Packs the disc and every image file among these (others, e.g. models, are skipped); broken files and what no
     // longer fits are left out (the log names them). flatLooks: also the built-in looks of a map in 2D
-    // (game/FlatView.h, "look:NAME")
-    void build(const ContentPack& pack, bool flatLooks = false);
+    // (game/FlatView.h, "look:NAME"). skip: images among them that are not for the screen (those only a material of
+    // the map names: textures of the renderer, and large)
+    void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {});
     const Sprite* find(std::string_view name) const; // nullptr = no such image
     const Sprite& disc() const { return disc_; }
     // The atlas as RGBA bytes, height() rows (empty before build())

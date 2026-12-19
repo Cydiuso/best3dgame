@@ -121,6 +121,41 @@ void Editor::reloadProjectModels(bool force) {
     for (auto& mesh : projectMeshes_) mesh.parts.clear();
 }
 
+uint64_t Editor::materialFilesStamp() const {
+    uint64_t stamp = 0;
+    std::error_code ec;
+    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
+    for (const MaterialDef& def : materialDefs_)
+        for (const std::string& name : def.images()) {
+            const auto written = std::filesystem::last_write_time(dir / std::filesystem::path(std::u8string(name.begin(), name.end())), ec);
+            if (!ec) stamp = stamp * 1099511628211ull + (uint64_t)written.time_since_epoch().count();
+        }
+    return stamp;
+}
+
+void Editor::reloadMaterials(bool force) {
+    if (game_) return; // (a game played here has uploaded those of its match: stopPlayInEditor loads ours again)
+    if (materialsOf_ != project_.name) force = true;
+    if (!force && time_ >= materialFilesAt_ && !materialDefs_.empty()) {
+        materialFilesAt_ = time_ + 1.0;
+        force = materialFilesStamp() != materialFiles_;
+    }
+    if (!force && materialsRevision_ == projectRevision_) return;
+    materialsRevision_ = projectRevision_;
+    std::vector<MaterialDef> defs = Project::materialDefsOf(project_.templates);
+    if (!force && defs == materialDefs_) return;
+    materialDefs_ = std::move(defs);
+    materialsOf_ = project_.name;
+    materialFiles_ = materialFilesStamp();
+    materialFilesAt_ = time_ + 1.0;
+    if (materialDefs_.empty() && materials_.empty()) return;
+    // (a changed value - tile size, tint - reads no file: only an image that is put together anew is read)
+    materials_ = loadMaterials(materialDefs_, [&](const std::string& name) { return projectImage(project_, name); },
+                               &materials_, !force);
+    renderer_.uploadMaterials(materials_.textures);
+    materials_.dropPixels();
+}
+
 const ModelData* Editor::placedMesh(const SceneEntity& e) const {
     for (size_t i = 0; i < projectModelFiles_.size(); ++i)
         if (projectModelFiles_[i].matches(e.model, e.grid.cells) && renderer_.hasModel((ModelId)((size_t)ModelId::Count + i)))
@@ -1415,6 +1450,7 @@ void Editor::drawTemplatesWorkspace() {
         for (const PropertyDef& d : type->properties) lookRows += d.look ? 1 : 0;
     const bool twoColumns = lookRows > 0 && lookW >= 250 * S;
     previewW_ = previewH_ = 0;
+    previewSurfaces_.clear();
     if (twoColumns) {
         previewX_ = std::round(lookX);
         previewY_ = std::round(y0 + 16 * S);
@@ -1474,7 +1510,8 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
-             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"}, {tr("+ Faction"), "faction"}}) {
+             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"},
+             {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listW - 2 * kPad * S, rowH)) {
             openTab(Workspace::Templates, addTemplate(base));
@@ -1604,6 +1641,27 @@ void Editor::drawTemplatesWorkspace() {
                      std::ranges::none_of(items, [&](const auto& item) { return item.first == p.text; }))
                 problem = std::format("the item \"{}\" does not exist", p.text);
             if (!problem.empty()) overlay_->text(x, y + rowH, problem, th().error, S * 0.85f), y += 16 * S;
+            hover(y);
+            y += rowH + gap;
+            continue;
+        }
+        if (def && def->kind == PropertyKind::Image) { // an image file of the project (its folder "images")
+            std::vector<DropItem> options;
+            options.push_back({.value = std::string(), .label = tr("(none)")});
+            bool known = p.text.empty();
+            for (const std::string& name : projectImages()) {
+                if (name.ends_with(".pix")) continue; // (pixel pictures are for maps in 2D)
+                options.push_back({.value = name});
+                known |= name == p.text;
+            }
+            std::string chosen;
+            if (dropRow(std::format("image {} {}", t.name, def->key), tr(def->name),
+                        p.text.empty() ? tr("(none)") : known ? p.text : p.text + " ?", p.text, std::move(options), x, y, fieldW,
+                        rowH, chosen, !known, {}, "images " + project_.name) &&
+                chosen != p.text) {
+                p.text = chosen;
+                projectChanged();
+            }
             hover(y);
             y += rowH + gap;
             continue;
@@ -1799,6 +1857,30 @@ void Editor::drawTemplatesWorkspace() {
             previewCamera_.yaw = std::atan2(dir.x, -dir.z);
             previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
             previewCamera_.fovYDegrees = 35.0f;
+        } else if (t.base == "material") {
+            // A material: a block of 2 m with a ball on it, both covered with it, the camera circles. A plate of the
+            // tile size shows there as large as on any shape of a map
+            previewMesh_ = {};
+            previewModels_.clear();
+            if (const int index = materials_.find(t.name); index >= 0) {
+                const MaterialLook& look = materials_.looks[(size_t)index];
+                appendSurfaceShape(previewSurfaces_, {.halfWidth = 1, .halfLength = 1, .bottom = 0, .top = {2, 2, 2, 2}}, look, {});
+                appendSurfaceShape(previewSurfaces_, {.bottom = 2, .radius = 0.6f}, look, {});
+                previewSurfaces_.parts.push_back({(uint32_t)index, 0, (uint32_t)previewSurfaces_.indices.size()});
+            }
+            const float angle = 0.5f + (float)time_ * 0.25f, distance = 9.0f * std::max(1.0f, previewH_ / previewW_);
+            const Vec3 target{0, 1.5f, 0};
+            previewCamera_ = {};
+            previewCamera_.position = target + Vec3{std::sin(angle) * distance, 1.6f, -std::cos(angle) * distance};
+            const Vec3 dir = target - previewCamera_.position;
+            previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+            previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+            previewCamera_.fovYDegrees = 35.0f;
+            if (t.text("color_map").empty() && projectImages().empty())
+                overlay_->textCentered(previewX_ + previewW_ * 0.5f, previewY_ + 8 * S,
+                                       fitText(tr("Drop image files (PNG, JPG) onto the window to add them to the project"),
+                                               previewW_ - 16 * S, S * 0.9f),
+                                       th().textDim, S * 0.9f);
         } else if (t.base == "item") {
             // An item: no scene – its icon as in the bag, large, in the area of the preview
             overlay_->rect(previewX_, previewY_, previewW_, previewH_, th().ui.field);

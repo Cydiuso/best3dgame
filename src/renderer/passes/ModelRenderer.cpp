@@ -24,8 +24,15 @@ const uint32_t kModelFragSmSpv[] = {
 #include "model.frag.sm.inc"
 };
 
-constexpr uint32_t kMaxModels = 64; // models
-constexpr uint32_t kMaxParts = 64;  // parts of all models together = descriptor sets in the pool
+constexpr uint32_t kMaxModels = 256; // models
+// Descriptor sets in the pool: combinations of three images that parts and materials show (parts with the same three
+// share one - a hall of twelve steel parts without images takes a single set)
+constexpr uint32_t kMaxMaterials = 256;
+// One pixel for a part without that image: white, a flat normal (0, 0, 1) with the height of the surface, no
+// occlusion / fully rough / no metal
+constexpr uint8_t kStandardPixels[3][4] = {{255, 255, 255, 255}, {128, 128, 255, 255}, {255, 255, 0, 255}};
+// Base color sRGB (read linearly), normals and ORM are numbers, not colors: UNORM
+constexpr VkFormat kFormats[3] = {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM};
 
 // Instance for model.vert (binding 1, per instance)
 struct GpuModelInstance {
@@ -98,10 +105,11 @@ void ModelRenderer::init(const VulkanContext& ctx) {
         .pBindings = bindings,
     };
     VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &setLayout_));
-    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxParts * kTextures};
+    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kMaxMaterials * kTextures};
     const VkDescriptorPoolCreateInfo poolInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-        .maxSets = kMaxParts,
+        .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // (a set goes when its last user does)
+        .maxSets = kMaxMaterials,
         .poolSizeCount = 1,
         .pPoolSizes = &size,
     };
@@ -120,11 +128,22 @@ void ModelRenderer::init(const VulkanContext& ctx) {
         .maxLod = VK_LOD_CLAMP_NONE,
     };
     VK_CHECK(vkCreateSampler(device, &samplerInfo, nullptr, &sampler_));
+    for (int t = 0; t < kTextures; ++t) standard_[t] = createTexture(ctx, 1, 1, kStandardPixels[t], kFormats[t]);
 }
 
 void ModelRenderer::destroy(VkDevice device) {
-    destroyModels(device);
+    for (GpuModel& model : models_) destroyModel(device, model);
+    models_.clear();
+    for (MaterialUse& use : surfaceMaterials_) release(device, use);
+    surfaceMaterials_.clear();
+    destroyBuffer(device, fixedVertices_);
+    destroyBuffer(device, fixedIndices_);
+    fixed_ = moving_ = {};
+    for (GpuTexture& texture : standard_) destroyTexture(device, texture);
     instances_.destroy(device);
+    outlineInstances_.destroy(device);
+    movingVertices_.destroy(device);
+    movingIndices_.destroy(device);
     destroyPipelines(device);
     vkDestroySampler(device, sampler_, nullptr);
     vkDestroyDescriptorPool(device, pool_, nullptr);
@@ -166,47 +185,35 @@ void ModelRenderer::destroyPipelines(VkDevice device) {
     pipeline_ = shadowPipeline_ = VK_NULL_HANDLE;
 }
 
-void ModelRenderer::destroyModels(VkDevice device, size_t first) {
-    for (size_t i = first; i < models_.size(); ++i) {
-        GpuModel& m = models_[i];
-        destroyBuffer(device, m.vertices);
-        destroyBuffer(device, m.indices);
-        for (GpuPart& part : m.parts)
-            for (GpuTexture& t : part.textures) {
-                vkDestroyImageView(device, t.view, nullptr);
-                vkDestroyImage(device, t.image, nullptr);
-                vkFreeMemory(device, t.memory, nullptr);
-            }
-    }
-    models_.resize(std::min(first, models_.size()));
-    if (pool_) vkResetDescriptorPool(device, pool_, 0); // frees all sets
-    for (GpuModel& m : models_) // recreate those of the remaining models (their textures still stand)
-        for (GpuPart& part : m.parts)
-            part.set = part.sharedMaterial < 0 ? createSet(device, part.textures)
-                                               : models_[(size_t)part.sharedMaterial].parts.front().set;
+void ModelRenderer::destroyModel(VkDevice device, GpuModel& model) {
+    destroyBuffer(device, model.vertices);
+    destroyBuffer(device, model.indices);
+    for (GpuPart& part : model.parts) release(device, part.material);
+    model = {};
+}
+
+void ModelRenderer::destroyTexture(VkDevice device, GpuTexture& texture) {
+    vkDestroyImageView(device, texture.view, nullptr);
+    vkDestroyImage(device, texture.image, nullptr);
+    vkFreeMemory(device, texture.memory, nullptr);
+    texture = {};
 }
 
 void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
-    destroyModels(device, first);
-    first = models_.size(); // fewer than first present: right behind them
-    uint32_t partsLeft = kMaxParts;
-    for (const GpuModel& kept : models_) partsLeft -= std::min(partsLeft, (uint32_t)kept.parts.size());
+    // The models that go are freed after the new ones are there: an image both show stays in video memory
+    first = std::min(first, models_.size()); // fewer than first present: right behind them
+    std::vector<GpuModel> replaced(std::make_move_iterator(models_.begin() + (ptrdiff_t)first),
+                                   std::make_move_iterator(models_.end()));
+    models_.resize(first);
     models_.resize(std::min<size_t>(first + models.size(), kMaxModels));
+    if (first + models.size() > kMaxModels)
+        logInfo("Models: more than {} - the last {} are not drawn", kMaxModels, first + models.size() - kMaxModels);
     for (size_t i = first; i < models_.size(); ++i) {
         const ModelData& data = models[i - first];
         GpuModel& m = models_[i];
         if (data.empty()) continue;
-        if (data.sharedMaterial >= 0) {
-            const size_t source = (size_t)ModelId::Count + (size_t)data.sharedMaterial;
-            if (source >= i || models_[source].parts.empty()) continue;
-        }
-        if (data.parts.size() > partsLeft) {
-            logInfo("Models: more than {} parts in total - model {} is not drawn", kMaxParts, i);
-            continue;
-        }
-        partsLeft -= (uint32_t)data.parts.size();
         m.vertices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.vertices)));
         m.indices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(data.indices)));
         m.indexCount = (uint32_t)data.indices.size();
@@ -215,46 +222,104 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
         m.parts.resize(data.parts.size());
         for (size_t p = 0; p < data.parts.size(); ++p) {
             const ModelPart& source = data.parts[p];
-            GpuPart& part = m.parts[p];
-            part.firstIndex = source.firstIndex;
-            part.indexCount = source.indexCount;
-            if (data.sharedMaterial >= 0) {
-                part.sharedMaterial = (int)ModelId::Count + data.sharedMaterial;
-                part.set = models_[(size_t)part.sharedMaterial].parts.front().set;
+            m.parts[p] = {source.firstIndex, source.indexCount, {}};
+            if (data.gridOf >= 0) { // another size of a grid model: the images of that model (it stands before this one)
+                const size_t model = (size_t)ModelId::Count + (size_t)data.gridOf;
+                if (model < i && !models_[model].parts.empty()) m.parts[p].material = share(models_[model].parts.front().material);
                 continue;
             }
-            // Base color sRGB (read linearly), normals and ORM are numbers, not colors: UNORM.
-            // Fallback without an image: white, flat normal (0, 0, 1), no occlusion / fully rough / no metal
-            static const uint8_t kWhite[4] = {255, 255, 255, 255}, kFlat[4] = {128, 128, 255, 255},
-                                 kOrm[4] = {255, 255, 0, 255};
-            part.textures[0] = createTexture(ctx, source.baseColor, VK_FORMAT_R8G8B8A8_SRGB, kWhite);
-            part.textures[1] = createTexture(ctx, source.normal, VK_FORMAT_R8G8B8A8_UNORM, kFlat);
-            part.textures[2] = createTexture(ctx, source.orm, VK_FORMAT_R8G8B8A8_UNORM, kOrm);
-            part.set = createSet(device, part.textures);
+            m.parts[p].material = acquire(ctx, source.baseColor, source.normal, source.orm);
+            if (!m.parts[p].material.set)
+                logInfo("Models: more than {} different materials - a part of model {} is not drawn", kMaxMaterials, i);
         }
     }
+    for (GpuModel& model : replaced) destroyModel(device, model);
+    logMemory();
 }
 
-VkDescriptorSet ModelRenderer::createSet(VkDevice device, const GpuTexture (&textures)[kTextures]) {
+void ModelRenderer::uploadMaterials(const VulkanContext& ctx, std::span<const SurfaceTextures> materials) {
+    VkDevice device = ctx.device();
+    vkDeviceWaitIdle(device);
+    std::vector<MaterialUse> replaced = std::move(surfaceMaterials_); // (freed after the new ones took their images)
+    surfaceMaterials_.clear();
+    for (const SurfaceTextures& m : materials) {
+        surfaceMaterials_.push_back(acquire(ctx, m.baseColor, m.normal, m.orm));
+        if (!surfaceMaterials_.back().set)
+            logInfo("Materials: more than {} different ones - the surfaces of one are not drawn", kMaxMaterials);
+    }
+    for (MaterialUse& use : replaced) release(device, use);
+    logMemory();
+}
+
+void ModelRenderer::uploadSurfaces(const VulkanContext& ctx, const SurfaceMesh& mesh) {
+    VkDevice device = ctx.device();
+    if (mesh.empty() && fixed_.indexCount == 0) return;
+    vkDeviceWaitIdle(device);
+    destroyBuffer(device, fixedVertices_);
+    destroyBuffer(device, fixedIndices_);
+    fixed_ = {};
+    if (mesh.empty()) return;
+    fixedVertices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(mesh.vertices)));
+    fixedIndices_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(mesh.indices)));
+    fixed_ = {fixedVertices_.buffer, fixedIndices_.buffer, (uint32_t)mesh.indices.size(), mesh.parts};
+}
+
+void ModelRenderer::logMemory() const {
+    if (textures_.size() == loggedTextures_) return;
+    const_cast<ModelRenderer*>(this)->loggedTextures_ = textures_.size();
+    VkDeviceSize bytes = 0;
+    for (const auto& [key, texture] : textures_) bytes += texture.bytes;
+    logInfo("Models and materials: {} images in video memory ({:.0f} MB), {} combinations of them", textures_.size(),
+            (double)bytes / (1024.0 * 1024.0), materials_.size());
+}
+
+ModelRenderer::MaterialUse ModelRenderer::acquire(const VulkanContext& ctx, const TextureRef& baseColor,
+                                                  const TextureRef& normal, const TextureRef& orm) {
+    VkDevice device = ctx.device();
+    const TextureRef* images[kTextures] = {&baseColor, &normal, &orm};
+    MaterialUse use;
+    for (int t = 0; t < kTextures; ++t) {
+        // (an image whose pixels were dropped after its upload - MaterialSet::dropPixels - only counts while it is
+        // still in video memory; otherwise the material shows without it)
+        const TextureRef& image = *images[t];
+        const bool usable = image && (!image->pixels.empty() || textures_.contains(image->id * 2 + (t == 0 ? 0 : 1)));
+        use.key[(size_t)t] = usable ? image->id : 0;
+    }
+    GpuMaterial& material = materials_[use.key];
+    if (material.users > 0) {
+        ++material.users;
+        use.set = material.set;
+        return use;
+    }
+    if (materials_.size() > kMaxMaterials) { // (the pool is full: without a set, not drawn)
+        materials_.erase(use.key);
+        return use;
+    }
     const VkDescriptorSetAllocateInfo alloc{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .descriptorPool = pool_,
         .descriptorSetCount = 1,
         .pSetLayouts = &setLayout_,
     };
-    VkDescriptorSet set = VK_NULL_HANDLE;
-    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &set));
+    VK_CHECK(vkAllocateDescriptorSets(device, &alloc, &material.set));
     VkDescriptorImageInfo imageInfos[kTextures];
     VkWriteDescriptorSet writes[kTextures];
     for (uint32_t t = 0; t < kTextures; ++t) {
-        imageInfos[t] = {
-            .sampler = sampler_,
-            .imageView = textures[t].view,
-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-        };
+        VkImageView view = standard_[t].view;
+        if (use.key[t] != 0) {
+            const TextureRef& image = *images[t];
+            GpuTexture& texture = textures_[image->id * 2 + (t == 0 ? 0 : 1)];
+            if (texture.users++ == 0) {
+                const uint32_t users = texture.users;
+                texture = createTexture(ctx, image->width, image->height, image->pixels, kFormats[t]);
+                texture.users = users;
+            }
+            view = texture.view;
+        }
+        imageInfos[t] = {.sampler = sampler_, .imageView = view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         writes[t] = {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = set,
+            .dstSet = material.set,
             .dstBinding = t,
             .descriptorCount = 1,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -262,18 +327,39 @@ VkDescriptorSet ModelRenderer::createSet(VkDevice device, const GpuTexture (&tex
         };
     }
     vkUpdateDescriptorSets(device, kTextures, writes, 0, nullptr);
-    return set;
+    material.users = 1;
+    use.set = material.set;
+    return use;
+}
+
+ModelRenderer::MaterialUse ModelRenderer::share(const MaterialUse& use) {
+    if (!use.set) return {};
+    ++materials_[use.key].users;
+    return use;
+}
+
+void ModelRenderer::release(VkDevice device, MaterialUse& use) {
+    if (!use.set) return;
+    const auto material = materials_.find(use.key);
+    use.set = VK_NULL_HANDLE;
+    if (material == materials_.end() || --material->second.users > 0) return;
+    vkFreeDescriptorSets(device, pool_, 1, &material->second.set);
+    for (int t = 0; t < kTextures; ++t) {
+        if (use.key[(size_t)t] == 0) continue;
+        const auto texture = textures_.find(use.key[(size_t)t] * 2 + (t == 0 ? 0 : 1));
+        if (texture == textures_.end() || --texture->second.users > 0) continue;
+        destroyTexture(device, texture->second);
+        textures_.erase(texture);
+    }
+    materials_.erase(material);
 }
 
 // Mipmaps: every level half the size, filtered on the GPU
-ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx, const ModelTexture& data,
-                                                       VkFormat format, const uint8_t (&fallback)[4]) {
+ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx, int imageWidth, int imageHeight,
+                                                       std::span<const uint8_t> pixels, VkFormat format) {
     VkDevice device = ctx.device();
     GpuTexture texture;
-    const bool hasTexture = !data.empty();
-    const uint32_t width = hasTexture ? (uint32_t)data.width : 1u;
-    const uint32_t height = hasTexture ? (uint32_t)data.height : 1u;
-    const std::span<const uint8_t> pixels = hasTexture ? std::span<const uint8_t>(data.pixels) : std::span(fallback);
+    const uint32_t width = (uint32_t)imageWidth, height = (uint32_t)imageHeight;
     const uint32_t mips = (uint32_t)std::bit_width(std::max(width, height));
 
     const VkImageCreateInfo info{
@@ -299,6 +385,7 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
     };
     VK_CHECK(vkAllocateMemory(device, &alloc, nullptr, &texture.memory));
     VK_CHECK(vkBindImageMemory(device, texture.image, texture.memory, 0));
+    texture.bytes = req.size;
     const VkImageViewCreateInfo view{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = texture.image,
@@ -354,41 +441,60 @@ ModelRenderer::GpuTexture ModelRenderer::createTexture(const VulkanContext& ctx,
 }
 
 void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances,
-                            const Frustum& frustum, const Vec3& camera) {
-    // Contiguous per model: first those in the picture, then the rest within reach (they still cast shadows)
-    std::vector<GpuModelInstance> gpu;
-    for (size_t id = 0; id < models_.size(); ++id) {
-        GpuModel& m = models_[id];
-        m.firstInstance = (uint32_t)gpu.size();
-        m.visibleCount = m.instanceCount = m.skyCount = 0;
+                            const Frustum& frustum, const Vec3& camera, const SurfaceMesh* moving) {
+    // Contiguous per model: first the sky, then those in the picture, then the rest within reach (they still cast
+    // shadows). One pass over the instances sorts them: where each belongs, then how many per model, then its place
+    enum : uint8_t { Sky, Visible, Hidden, Dropped };
+    std::vector<uint8_t> where(instances.size(), Dropped);
+    for (GpuModel& m : models_) m.firstInstance = m.visibleCount = m.instanceCount = m.skyCount = 0;
+    for (size_t i = 0; i < instances.size(); ++i) {
+        const ModelInstance& inst = instances[i];
+        if ((size_t)inst.model >= models_.size()) continue;
+        GpuModel& m = models_[(size_t)inst.model];
         if (m.indexCount == 0) continue;
-        // Sky instances form a prefix excluded from the shadow draw.
-        for (const ModelInstance& inst : instances) {
-            if ((size_t)inst.model != id || !inst.sky) continue;
-            ModelInstance sky = inst;
-            sky.position = camera;
-            gpu.push_back(gpuInstance(sky));
+        if (inst.sky) { // (sky instances form a prefix excluded from the shadow draw)
+            where[i] = Sky;
             ++m.skyCount;
+            continue;
         }
-        m.visibleCount = m.skyCount;
-        std::vector<GpuModelInstance> hidden;
-        for (const ModelInstance& inst : instances) {
-            if ((size_t)inst.model != id || inst.sky) continue;
-            // Sphere around the rotated model: rotate the center along (as in model.vert)
-            const Vec3 center = inst.position + rotate(modelRotation(inst), m.center) * inst.scale;
-            if (length(center - camera) > kMaxDistance + m.radius * inst.scale) continue;
-            const GpuModelInstance g = gpuInstance(inst);
-            if (frustum.sphereVisible(center, m.radius * inst.scale)) {
-                gpu.push_back(g);
-                ++m.visibleCount;
-            } else {
-                hidden.push_back(g);
-            }
-        }
-        gpu.insert(gpu.end(), hidden.begin(), hidden.end());
-        m.instanceCount = m.visibleCount + (uint32_t)hidden.size();
+        // Sphere around the rotated model: rotate the center along (as in model.vert)
+        const Vec3 center = inst.position + rotate(modelRotation(inst), m.center) * inst.scale;
+        if (length(center - camera) > kMaxDistance + m.radius * inst.scale) continue;
+        where[i] = frustum.sphereVisible(center, m.radius * inst.scale) ? Visible : Hidden;
+        ++(where[i] == Visible ? m.visibleCount : m.instanceCount); // (for now: the hidden ones alone)
     }
+    uint32_t total = 0;
+    for (GpuModel& m : models_) {
+        m.firstInstance = total;
+        const uint32_t hidden = m.instanceCount;
+        m.visibleCount += m.skyCount;
+        m.instanceCount = m.visibleCount + hidden;
+        total += m.instanceCount;
+    }
+    const bool surfaces = fixed_.indexCount > 0 || (moving && !moving->empty());
+    std::vector<GpuModelInstance> gpu(total + (surfaces ? 1 : 0));
+    std::vector<uint32_t> next(models_.size() * 3); // per model: the next place of a sky, visible, hidden one
+    for (size_t id = 0; id < models_.size(); ++id) {
+        const GpuModel& m = models_[id];
+        next[id * 3 + Sky] = m.firstInstance;
+        next[id * 3 + Visible] = m.firstInstance + m.skyCount;
+        next[id * 3 + Hidden] = m.firstInstance + m.visibleCount;
+    }
+    for (size_t i = 0; i < instances.size(); ++i) {
+        if (where[i] == Dropped) continue;
+        ModelInstance inst = instances[i];
+        if (where[i] == Sky) inst.position = camera;
+        gpu[next[(size_t)inst.model * 3 + where[i]]++] = gpuInstance(inst);
+    }
+    // The surfaces are world coordinates: one instance at the origin, unturned
+    originInstance_ = total;
+    if (surfaces) gpu[total] = gpuInstance(ModelInstance{});
     instanceBuffer_ = gpu.empty() ? VK_NULL_HANDLE : instances_.upload(ctx, frameSlot, std::as_bytes(std::span(gpu)));
+    moving_ = {};
+    if (moving && !moving->empty())
+        moving_ = {movingVertices_.upload(ctx, frameSlot, std::as_bytes(std::span(moving->vertices))),
+                   movingIndices_.upload(ctx, frameSlot, std::as_bytes(std::span(moving->indices))),
+                   (uint32_t)moving->indices.size(), moving->parts};
 }
 
 void ModelRenderer::bindBuffers(VkCommandBuffer cmd, const GpuModel& model) const {
@@ -401,14 +507,34 @@ void ModelRenderer::bindBuffers(VkCommandBuffer cmd, const GpuModel& model) cons
 void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool visibleOnly) const {
     if (!instanceBuffer_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    VkDescriptorSet bound = VK_NULL_HANDLE; // (parts often follow each other with the same images)
     for (const GpuModel& m : models_) {
         const uint32_t count = visibleOnly ? m.visibleCount : m.instanceCount;
         if (count == 0) continue;
         bindBuffers(cmd, m);
         for (const GpuPart& part : m.parts) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &part.set, 0, nullptr);
+            if (!part.material.set) continue;
+            if (part.material.set != bound)
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &part.material.set, 0, nullptr);
+            bound = part.material.set;
             vkCmdDrawIndexed(cmd, part.indexCount, count, part.firstIndex, 0, m.firstInstance);
         }
+    }
+    recordSurfaceParts(cmd, layout, fixed_);
+    recordSurfaceParts(cmd, layout, moving_);
+}
+
+void ModelRenderer::recordSurfaceParts(VkCommandBuffer cmd, VkPipelineLayout layout, const Surfaces& surfaces) const {
+    if (surfaces.indexCount == 0) return;
+    const VkBuffer buffers[2] = {surfaces.vertices, instanceBuffer_};
+    const VkDeviceSize offsets[2] = {0, 0};
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+    vkCmdBindIndexBuffer(cmd, surfaces.indices, 0, VK_INDEX_TYPE_UINT32);
+    for (const SurfaceMesh::Part& part : surfaces.parts) {
+        if (part.material >= surfaceMaterials_.size() || !surfaceMaterials_[part.material].set) continue;
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &surfaceMaterials_[part.material].set,
+                                0, nullptr);
+        vkCmdDrawIndexed(cmd, part.indexCount, 1, part.firstIndex, 0, originInstance_);
     }
 }
 
@@ -420,12 +546,23 @@ void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
         bindBuffers(cmd, m);
         vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount - m.skyCount, 0, 0, m.firstInstance + m.skyCount); // depth needs no textures
     }
+    for (const Surfaces* surfaces : {&fixed_, &moving_}) { // (one draw each: depth needs no materials)
+        if (surfaces->indexCount == 0) continue;
+        const VkBuffer buffers[2] = {surfaces->vertices, instanceBuffer_};
+        const VkDeviceSize offsets[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+        vkCmdBindIndexBuffer(cmd, surfaces->indices, 0, VK_INDEX_TYPE_UINT32);
+        vkCmdDrawIndexed(cmd, surfaces->indexCount, 1, 0, 0, originInstance_);
+    }
 }
 
-void ModelRenderer::prepareOutline(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances) {
+void ModelRenderer::prepareOutline(const VulkanContext& ctx, int frameSlot, std::span<const ModelInstance> instances,
+                                   std::span<const OutlineData::Range> surfaceRanges) {
     outlineBuffer_ = VK_NULL_HANDLE;
     outlineRanges_.assign(models_.size(), {});
-    if (instances.empty()) return;
+    outlineSurfaces_.assign(surfaceRanges.begin(), surfaceRanges.end());
+    if (moving_.indexCount == 0) outlineSurfaces_.clear();
+    if (instances.empty() && outlineSurfaces_.empty()) return;
     std::vector<GpuModelInstance> gpu; // contiguous per model, like prepare
     for (size_t id = 0; id < models_.size(); ++id) {
         outlineRanges_[id].first = (uint32_t)gpu.size();
@@ -435,6 +572,8 @@ void ModelRenderer::prepareOutline(const VulkanContext& ctx, int frameSlot, std:
                 gpu.push_back(gpuInstance(inst));
         outlineRanges_[id].count = (uint32_t)gpu.size() - outlineRanges_[id].first;
     }
+    outlineOrigin_ = (uint32_t)gpu.size();
+    if (!outlineSurfaces_.empty()) gpu.push_back(gpuInstance(ModelInstance{}));
     if (!gpu.empty()) outlineBuffer_ = outlineInstances_.upload(ctx, frameSlot, std::as_bytes(std::span(gpu)));
 }
 
@@ -450,4 +589,12 @@ void ModelRenderer::recordOutline(VkCommandBuffer cmd) const {
         vkCmdBindIndexBuffer(cmd, models_[id].indices.buffer, 0, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(cmd, models_[id].indexCount, range.count, 0, 0, range.first);
     }
+    if (outlineSurfaces_.empty()) return;
+    const VkBuffer buffers[2] = {moving_.vertices, outlineBuffer_};
+    const VkDeviceSize offsets[2] = {0, 0};
+    vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+    vkCmdBindIndexBuffer(cmd, moving_.indices, 0, VK_INDEX_TYPE_UINT32);
+    for (const OutlineData::Range& r : outlineSurfaces_)
+        if (r.indexCount > 0 && r.firstIndex + r.indexCount <= moving_.indexCount)
+            vkCmdDrawIndexed(cmd, r.indexCount, 1, r.firstIndex, 0, outlineOrigin_);
 }

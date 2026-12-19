@@ -133,7 +133,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
 // for the leaf pattern as there). Trees stand still in them (no wind) – the outline does not sway with the crown.
 void Renderer::recordOutlineMask(VkCommandBuffer cmd, const FrameData& frame, const SceneConstants& scene) {
     const OutlineData& outline = *frame.outline;
-    models_.prepareOutline(ctx_, frameIndex_, outline.models);
+    models_.prepareOutline(ctx_, frameIndex_, outline.models, outline.surfaceRanges);
     const VkPipelineStageFlags2 depthStages =
         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     const VkExtent2D extent = outline_.extent();

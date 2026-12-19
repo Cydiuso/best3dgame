@@ -134,6 +134,9 @@ struct FrameData {
                                                       // the axe in front of the own camera)
     const MeshData*  toonObjects = nullptr;      // figures in anime style (toon.frag), world coordinates, cast shadows
     std::span<const ModelInstance> models;       // placed models from files (uploadModels), e.g. beds
+    // Surfaces of this frame covered with materials of the project (uploadMaterials): what moves (live objects of a
+    // match) or is being edited - what stands is uploaded once (uploadSurfaces)
+    const SurfaceMesh* surfaces = nullptr;
     // Studio (model viewer): only the figures in front of this color (linear) – without sky, terrain, trees, grass,
     // water, clouds and particles. Light and shadows of the figures stay
     std::optional<Vec3> studioBackground;
@@ -196,6 +199,11 @@ public:
     // first > 0: only replace the models from this index on (those of a project behind the fixed ones, ModelId::Count)
     void uploadModels(std::span<const ModelData> models, size_t first = 0);
     bool hasModel(ModelId id) const { return models_.has(id); }
+    // The materials of the project for surfaces (models/Materials.h; SurfaceMesh::Part::material is the index
+    // here) – replaces those before, an image that stays is not loaded again. Waits for the GPU
+    void uploadMaterials(std::span<const SurfaceTextures> materials);
+    // The surfaces of a map that stand (its shapes covered with a material), until the next call. Waits for the GPU
+    void uploadSurfaces(const SurfaceMesh& surfaces);
 
     void onWindowResized() { swapchainDirty_ = swapchainDirty_ || !swapchain_.fitsSurface(); }
     // Draw the scene only into a rectangle of the window (editor: between the panels). Pixels, origin top left; width 0

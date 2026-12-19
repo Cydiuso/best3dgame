@@ -939,7 +939,9 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                inspector of the road (Editor::addRoadPoint), the points as posts in the picture, moved like objects),
                shapes (AssetKind::Shape, folder "Shapes" of the asset browser: shape.box/wedge/stairs/sphere, ShapeKind = sub; blockout bodies of
                any size: SceneEntity::size, look (ShapeLook: stone, wood, grass, sand, metal, plaster, brick, asphalt,
-               red paint - paints of game/SceneObjects), steps, corners = height of the top face at its four corners
+               red paint - paints of game/SceneObjects) or a material of the project instead (SceneEntity::material,
+               file line "surface ID NAME": a template of the base type "material" with its own images, see
+               models/Materials below; without one of that name the shape shows its look), steps, corners = height of the top face at its four corners
                as a share 0..1 – a wedge is a box with the front corners at 0 –, solid; file lines "box", "shape ID LOOK
                STEPS C0..C3", "ghost ID" = without collision, also for blocks and loose objects ("fixed ID": a loose object
                standing like a block). sceneShape gives the parts (stairs one per
@@ -1341,6 +1343,34 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                -1/-2 attach to the low/high edge, -3 holds position and -4 stretches around the origin. Counts
                are limited to 1..32 and generated geometry to 128 MiB per load. Identical sizes share one mesh.
                Variants follow source files in the model list and share the source texture set.
+               Every image is one ModelTexture behind a TextureRef (renderer/ModelData.h, shareTexture stamps an id):
+               loading decodes an image once per call however many materials and files embed it (TextureCache, by
+               the checksum of the encoded bytes), and the renderer keeps it once in video memory.
+               Materials (a project's own surfaces): a template of the base type "material" (logic/Project.h
+               MaterialDef, PropertyKind::Image = a file of the folder "images") names up to six images - color,
+               normal map, height, roughness, occlusion, metal (one packed glTF image can be named for the last
+               three) - and tile size (m per repeat), tint, roughness and metal without an image, relief depth, glow.
+               loadMaterials puts them together into the three textures model.frag reads (picture; normals with the
+               height in the alpha - from the height alone if there is no normal map; occlusion/roughness/metal),
+               each made once per content ("name/size/checksum" of its files plus the values it depends on,
+               MaterialSet::made), side by side on several threads, at most 2048 px (ORM 1024). Loading again takes
+               over what is unchanged (the editor after every edit: a new tile size reads no file, sameFiles);
+               after the upload the pixels are freed (MaterialSet::dropPixels). Shapes of a map name a material
+               (SceneEntity::material); game/SceneObjects notes them in a SurfaceBatch instead of the mesh of the
+               other objects and buildSurfaces makes one SurfaceMesh (ModelVertex with texture coordinates and
+               tangent) with one part per material. appendSurfaceShape lays the picture along the faces in metres
+               (texture coordinate = metres / tile size, counted from the origin of the world: two boxes side by
+               side show one unbroken wall; a shape the logic moves counts from its foot point). Tile size, tint,
+               relief and glow are in the vertices (ModelVertex::maps, parallaxScale, color), not in the textures.
+               The game uploads the mesh of the standing shapes once (Renderer::uploadSurfaces), live objects go
+               per frame (FrameData::surfaces); the editor builds all of it per frame like its other meshes.
+               Online the server sends the images of the materials the map's shapes name with the content (2 MB
+               each, like every image; "content installed": only checked) and the templates carry the values;
+               server API `materials` (names, images, how many shapes; "missing" = named by the map, not in the
+               project). Editor: "+ Material" / asset browser "Material", the images as drop-down rows of the
+               template, a preview (block and ball), the row "Material" in the inspector of a shape, a material
+               card dropped onto a shape, script step `surface ID NAME|-`; image files are watched (write time,
+               once a second), so a picture saved in a paint program shows at once.
                Bed: models/bed, blanket (material
                whose name ends in "Blanket") in the player color via ModelInstance::tint (name the materials in Blender
                in English too: Blanket, Frame, Pillow, Mattress, Straw); one part per material (ModelPart, one draw per
@@ -1367,7 +1397,14 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
   vulkan/      VulkanContext, Swapchain, Pipeline (shaderFor: shadow variant), Buffer, DynamicBuffer, Mesh, ...
   passes/      *Renderer per object kind (sky, world/water/figures, trees, grass, particles, HUD, FlatRenderer: maps
                in 2D with their light image); ModelRenderer: models
-               from files (ModelData.h) fixed in GPU memory with textures (set 2: base color, normal map, ORM), per
+               from files (ModelData.h) fixed in GPU memory with textures (set 2: base color, normal map, ORM - every
+               image once in video memory by ModelTexture::id and one descriptor set per combination of three
+               images, both counted by their users: parts, models and materials share them; the log line "Models and
+               materials: N images in video memory (X MB)" says what they take), the surfaces of shapes covered
+               with a material of the project in the same pipeline (uploadMaterials = the table of the materials,
+               uploadSurfaces = the fixed mesh, FrameData::surfaces = the one of this frame; one draw per material
+               and mesh through an instance that changes nothing, also in the shadow maps, the ray-tracing scene -
+               ShadowScene::setSurfaces, and per frame a second geometry of the dynamic BLAS - and the outline), per
                placement an instance with position, rotation, color and size (ModelInstance::scale, also in the
                ray-tracing scene)
                (FrameData::models, one draw per model, up to 250 m), light like the figures (characterlight.glsl,

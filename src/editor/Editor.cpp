@@ -614,6 +614,11 @@ bool Editor::sceneHit(const Vec3& o, const Vec3& d, float maxT, bool skipSelecti
         const uint32_t last = std::min<uint32_t>(part.firstIndex + part.indexCount, (uint32_t)meshes_.indices.size());
         hit |= rayMesh(meshes_, part.firstIndex, last, o, d, t, normal);
     }
+    for (const SceneParts::Triangles& part : sceneParts_.surfaces) { // (shapes covered with a material)
+        if (skipSelection && selectionCovers(part.entity)) continue;
+        const uint32_t last = std::min<uint32_t>(part.firstIndex + part.indexCount, (uint32_t)surfaces_.indices.size());
+        hit |= rayMesh(surfaces_, part.firstIndex, last, o, d, t, normal);
+    }
     for (const auto& part : sceneParts_.models) {
         if (skipSelection && selectionCovers(part.entity)) continue;
         const auto* e = scene_->find(part.entity);
@@ -1062,13 +1067,18 @@ void Editor::buildSceneMeshes() {
     // The same objects as in the game (game/SceneObjects); anew every frame here because they change while editing
     sceneParts_.triangles.clear();
     sceneParts_.models.clear();
+    sceneParts_.surfaces.clear();
+    surfaces_.clear();
     // (without what the list of the objects hides: shownScene)
     const Scene& shown = shownScene();
     // (placed gathering spots with the look of their template)
     std::vector<GatherDef> gatherDefs;
     if (std::ranges::any_of(shown.entities, [](const SceneEntity& e) { return e.asset == "gather"; }))
         gatherDefs = Project::gatherDefsOf(project_.templates);
-    appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_, gatherDefs);
+    // (shapes covered with a material of the project: their own mesh, one draw per material)
+    SurfaceBatch covered{.materials = materials_.looks};
+    appendSceneStatic(shown, terrain, renderer_, meshes_, false, &sceneParts_, gatherDefs, &covered);
+    buildSurfaces(shown, terrain, covered, surfaces_, &sceneParts_);
     appendSceneDynamic(shown, terrain, renderer_, time_, {}, meshes_, models_, lights_, particles_, false, &sceneParts_,
                        projectModelFiles_);
     fogVolumes_.clear();
@@ -1189,11 +1199,14 @@ void Editor::buildOutline() {
     outlineTrees_.clear();
     outlineRanges_.clear();
     outlineModels_.clear();
+    outlineSurfaces_.clear();
     outline_ = {};
     if (!scene_ || !world_ || !scene_->find(selected_)) return;
     auto chosen = [&](uint32_t id) { return selectionCovers(id); };
     for (const SceneParts::Triangles& t : sceneParts_.triangles)
         if (chosen(t.entity)) outlineRanges_.push_back({t.firstIndex, t.indexCount});
+    for (const SceneParts::Triangles& t : sceneParts_.surfaces)
+        if (chosen(t.entity)) outlineSurfaces_.push_back({t.firstIndex, t.indexCount});
     for (const SceneParts::Model& m : sceneParts_.models)
         if (chosen(m.entity) && m.instance < models_.size()) outlineModels_.push_back(models_[m.instance]);
     uint32_t tree = valleyTrees_; // scene trees follow those of the world (uploadTrees)
@@ -1205,6 +1218,7 @@ void Editor::buildOutline() {
     }
     outline_.trees = outlineTrees_;
     outline_.meshRanges = outlineRanges_;
+    outline_.surfaceRanges = outlineSurfaces_;
     outline_.models = outlineModels_;
     outline_.width = std::max(2.0f, 2.2f * s());
 }
@@ -1528,6 +1542,15 @@ void Editor::runScript(int frame) {
         std::getline(in >> std::ws, text);
         if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
             e->hint = text == "-" ? std::string() : text;
+            markChanged(false);
+        }
+    } else if (cmd == "surface") { // surface ID NAME|- (the material of the project a shape is covered with)
+        uint32_t id = 0;
+        std::string name;
+        in >> id;
+        std::getline(in >> std::ws, name);
+        if (SceneEntity* e = scene_->find(id); e && !in.fail()) {
+            e->material = name == "-" ? std::string() : name;
             markChanged(false);
         }
     } else if (cmd == "object-rune") { // object-rune ID PATH|- (its own rune; makes it live)
@@ -1891,6 +1914,7 @@ int Editor::run(const EditorOptions& options) {
         figures_.clear();
         figuresColor_ = 0;
         previewW_ = previewH_ = 0;
+        reloadMaterials(); // (only if the materials of the project or their image files changed)
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
         const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;
@@ -1989,6 +2013,7 @@ int Editor::run(const EditorOptions& options) {
             frame.environment = env;
             frame.time = (float)time_;
             frame.dynamicObjects = &meshes_;
+            if (!surfaces_.empty()) frame.surfaces = &surfaces_;
             frame.models = models_;
             frame.particles = particles_;
             frame.fogVolumes = fogVolumes_;
@@ -2003,6 +2028,7 @@ int Editor::run(const EditorOptions& options) {
             frame.environment = environmentAt(clockAtHours(14.5f, 0.5f));
             frame.time = (float)time_;
             frame.dynamicObjects = &previewMesh_;
+            if (!previewSurfaces_.empty()) frame.surfaces = &previewSurfaces_;
             frame.models = previewModels_;
             frame.studioBackground = linearColorFromHex(th().backdrop);
         } else { // nothing of a world to show: only the interface, and the renderer loads nothing a world needs

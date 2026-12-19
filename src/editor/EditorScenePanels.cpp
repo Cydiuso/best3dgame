@@ -874,12 +874,21 @@ void Editor::drawInspector() {
         static const char* kLooks[(int)ShapeLook::Count] = {trKey("Stone"), trKey("Wood"), trKey("Grass"), trKey("Sand"),
                                                             trKey("Metal"), trKey("Plaster"), trKey("Brick"),
                                                             trKey("Asphalt"), trKey("Red paint")};
-        const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
-        if (const int lookStep = ui_->choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
-            e->look = (uint8_t)std::clamp(look + lookStep, 0, (int)ShapeLook::Count - 1);
-            moved = true;
+        // A material of the project covers it (a template of the base type "material": its own images); without one,
+        // or while the project has none of that name, it shows one of the built-in looks
+        std::vector<std::string> materials;
+        for (const MaterialDef& material : materialDefs_) materials.push_back(material.name);
+        if (!materials.empty() || !e->material.empty())
+            if (pickName(tr("Material"), e->material, materials, tr("(none: a look)").c_str(), x, y, w, {}, "materials " + project_.name))
+                moved = true;
+        if (materials_.find(e->material) < 0) {
+            const int look = std::clamp((int)e->look, 0, (int)ShapeLook::Count - 1);
+            if (const int lookStep = ui_->choice(tr("Look"), tr(kLooks[look]), x, y, w, rowH, look, (int)ShapeLook::Count)) {
+                e->look = (uint8_t)std::clamp(look + lookStep, 0, (int)ShapeLook::Count - 1);
+                moved = true;
+            }
+            y += rowH + gap;
         }
-        y += rowH + gap;
         if (shapeKind == ShapeKind::Stairs) {
             float steps = (float)e->steps;
             const float rise = e->size.y * e->scale / (float)std::max(e->steps, 1);

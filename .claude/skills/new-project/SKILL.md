@@ -86,6 +86,9 @@ object ID PARENT ASSET X Y Z YAW SCALE VARIANT NAME   # YAW in degrees
 floating ID                  # Y is absolute (above y = 0 / the parent), not above the ground
 box ID W H D                 # size of a shape or volume (it stands on its foot point = bottom middle)
 shape ID LOOK STEPS C0 C1 C2 C3   # look 0 stone 1 wood 2 grass 3 sand 4 metal 5 plaster 6 brick 7 asphalt 8 red paint
+surface ID NAME              # instead of the look: a material of the project (a template `material` in templates.txt,
+                             # `property "color_map" "wall.png"`, "normal_map", "height_map", "tile" m, "relief" mm;
+                             # the images in the folder images/)
 ```
 Assets: `group`, `spawn`, `volume`, `light.torch`, `shape.box|wedge|stairs|sphere`, `enemy`, `structure`, `gather`,
 `pickup.box`, `model.file` (+ `model ID FILE.glb`), `road`. Corners C0..C3 = height share of the top at (-x,-z),

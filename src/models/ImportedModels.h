@@ -33,6 +33,12 @@ struct Project;
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
                                          const Project* project = nullptr);
 
+// What tells the bytes of two image files apart (64 bits over all of them, eight at a time: 31 MB in a few ms)
+uint64_t imageBytesHash(std::span<const uint8_t> bytes);
+// Halves an image (averaging each 2x2 pixels) until neither side is longer than limit. srgb: its colors are stored as
+// sRGB – then averaged linearly (fine light/dark patterns would get too dark otherwise)
+void shrinkTexture(ModelTexture& texture, bool srgb, int limit);
+
 class Scene;
 // Keep file indices stable for templates. Unique grid sizes follow the source meshes.
 std::vector<ModelSpec> modelSpecs(std::span<const std::string> files, const Scene* scene,

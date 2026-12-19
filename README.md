@@ -128,6 +128,8 @@ Ctrl+Z and Ctrl+Y undo and redo everywhere.
   of enemies. A rune can use and run other runes as building blocks.
 - **Templates** – the things of a game as data: enemies, structures (with health, a cost, whether players place
   them), items, recipes, gathering spots, races and factions. A match has exactly the things of its project.
+  **Materials** are templates too: your own images (color, normal map, height, roughness ...) as the surface of the
+  shapes of a map - walls, floors, stairs - with a tile size in metres, so a plate is as large on every shape.
 - **Screen** – arrange what the screen rune draws with the mouse, for several window shapes and interface sizes.
 - **Asset browser** – everything the project consists of, in folders of your own: scenes, runes, templates, the
   assets of the engine, prefabs, your own models (`.glb` from Blender) and images (PNG, `.pix`).

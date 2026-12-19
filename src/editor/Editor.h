@@ -425,6 +425,7 @@ private:
     std::vector<uint32_t>           outlineTrees_;
     std::vector<OutlineData::Range> outlineRanges_;
     std::vector<ModelInstance>      outlineModels_;
+    std::vector<OutlineData::Range> outlineSurfaces_; // in surfaces_
     OutlineData                     outline_;
     void     runScript(int frame);
 
@@ -1204,6 +1205,20 @@ private:
     // by the real renderer in this section of the window (pixels; width 0 = none)
     MeshData                previewMesh_;
     std::vector<ModelInstance> previewModels_;     // if the template has its own model: this one instead of previewMesh_
+    // Materials of the project (templates of the base type "material", models/Materials.h) as the renderer has them,
+    // and the surfaces covered with them: the shapes of the scene (anew every frame, like meshes_) and the preview of
+    // a material. reloadMaterials is asked every frame and only loads when the templates of the materials changed or
+    // one of their image files was written (looked at once a second: a picture painted in another program shows as
+    // soon as it is saved there); force: read every file again
+    void reloadMaterials(bool force = false);
+    uint64_t                 materialFilesStamp() const; // the write times of the image files the materials name
+    MaterialSet              materials_;
+    std::vector<MaterialDef> materialDefs_;          // what materials_ was loaded from
+    std::string              materialsOf_;           // ... and of which project
+    uint64_t                 materialsRevision_ = 0; // projectRevision_ the templates were looked at for
+    uint64_t                 materialFiles_ = 0;     // materialFilesStamp() when they were loaded
+    double                   materialFilesAt_ = 0;   // s: when the files are looked at next
+    SurfaceMesh              surfaces_, previewSurfaces_;
     // Custom models of the templates (project folder "models"): loaded files in the order of their indices from
     // ModelId::Count, and the files to choose from (reread every few seconds)
     std::vector<std::string> sourceFiles_;
