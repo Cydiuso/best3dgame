@@ -12,6 +12,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
+#include "models/GltfFile.h"
 #include "net/Content.h"
 #include "server/ServerLog.h"
 #include "world/Wind.h"
@@ -450,9 +451,15 @@ void Server::buildContent() {
             check(name, bytes);
             return true;
         }
-        if (bytes.size() > limit || bytes.size() > room) {
+        if (bytes.size() > limit) {
             serverLog("ERROR: \"{}\" is too large at {:.1f} MB to be sent (at most {} MB; \"content installed\" in "
                       "project.txt sends nothing) - {}", name, (double)bytes.size() / (1024.0 * 1024.0), limit >> 20, instead);
+            return false;
+        }
+        if (bytes.size() > room) { // (small enough by itself: the files before it filled the block)
+            serverLog("ERROR: \"{}\" ({:.1f} MB) no longer fits into the {} MB a server sends of a project (\"content "
+                      "installed\" in project.txt sends nothing) - {}", name, (double)bytes.size() / (1024.0 * 1024.0),
+                      kMaxContentBytes >> 20, instead);
             return false;
         }
         room -= bytes.size();
@@ -468,8 +475,18 @@ void Server::buildContent() {
             if (isModelFileName(file) && std::find(modelFiles.begin(), modelFiles.end(), file) == modelFiles.end())
                 modelFiles.push_back(file);
     size_t models = 0;
-    for (const std::string& name : modelFiles)
-        models += offer(name, projectFile(project_, name), kMaxModelFileBytes, "the built-in model applies");
+    // (what the materials of the files are called: one named like a material of the project shows that one, so its
+    // images travel too - below, with those of the shapes)
+    modelMaterials_.clear();
+    for (const std::string& name : modelFiles) {
+        std::vector<uint8_t> bytes = projectFile(project_, name);
+        for (const std::string& material : gltfMaterialNames({(const char*)bytes.data(), bytes.size()})) {
+            const auto known = std::ranges::find(modelMaterials_, material, &std::pair<std::string, int>::first);
+            if (known == modelMaterials_.end()) modelMaterials_.emplace_back(material, 1);
+            else ++known->second;
+        }
+        models += offer(name, std::move(bytes), kMaxModelFileBytes, "the built-in model applies");
+    }
     // The image files the screen rune draws (folder "images" of the project), the same way - and, a map in 2D, the
     // pictures it is drawn of (game/FlatView.h): its objects and backdrop, its enemies, the figures of the characters
     size_t images = 0;
@@ -493,10 +510,11 @@ void Server::buildContent() {
             if (const std::string normals = normalMapOf(imageNames[i]); !projectImage(project_, normals).empty())
                 add(normals);
     }
-    // The images of the materials the shapes of the map are covered with (no map in 2D shows a shape)
+    // The images of the materials the shapes of the map are covered with (no map in 2D shows a shape) and of those
+    // the model files name (a material of a file with another name is its own: no error)
     const size_t beforeMaterials = imageNames.size();
+    const std::vector<MaterialDef> materials = Project::materialDefsOf(project_.templates);
     if (scene_ && !scene_->flat) {
-        const std::vector<MaterialDef> materials = Project::materialDefsOf(project_.templates);
         for (const std::string& name : scene_->materialNames()) {
             const auto def = std::ranges::find(materials, name, &MaterialDef::name);
             if (def == materials.end()) {
@@ -507,6 +525,9 @@ void Server::buildContent() {
             for (const std::string& file : def->images()) add(file);
         }
     }
+    for (const auto& [name, count] : modelMaterials_)
+        if (const auto def = std::ranges::find(materials, name, &MaterialDef::name); def != materials.end())
+            for (const std::string& file : def->images()) add(file);
     const size_t materialImages = imageNames.size() - beforeMaterials;
     // (the image a pixel picture takes its pixels from - also one of the screen rune - and its normal map)
     for (size_t i = 0, n = imageNames.size(); i < n; ++i)

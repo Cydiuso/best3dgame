@@ -45,7 +45,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 85; // 85: materials of a project (their images with the content, shapes name them)
+constexpr uint16_t kProtocolVersion = 86; // 86: a model file shows a material of the project by naming it
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxNameBytes = 20;          // UTF-8

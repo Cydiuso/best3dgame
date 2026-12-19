@@ -91,11 +91,13 @@ void Editor::stopPlayInEditor() {
     // (the models of the engine stayed in their places: the game only uploads those of its project behind them)
     renderer_.uploadModels({}, (size_t)ModelId::Count);
     projectModelFiles_.clear();
-    reloadProjectModels(true);
-    // (likewise the surfaces of its map and its materials: ours again, read anew - our images left the video memory)
+    // (likewise the surfaces of its map and its materials: ours again, read anew - our images left the video memory;
+    // before the models, which take the images of the materials their files name)
     renderer_.uploadSurfaces({});
     materials_ = {};
+    modelMaterialNames_.clear(); // (the models are loaded right below, not by reloadMaterials)
     reloadMaterials(true);
+    reloadProjectModels(true);
     treeModelsUploaded_ = false;
     if (scene_ && world_) loadSceneWorld(false);
     logInfo("Editor: stopped playing, the scene is back in {:.0f} ms", clock.tick() * 1000.0f);

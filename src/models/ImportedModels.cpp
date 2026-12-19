@@ -15,6 +15,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "models/GltfFile.h"
+#include "models/Materials.h"
 #include "renderer/image/ImageFile.h"
 #include "scene/Scene.h"
 #include "logic/Project.h"
@@ -193,15 +194,22 @@ TextureRef makeOrm(TextureCache& cache, const GltfScene& scene, const GltfMateri
 std::string textureSize(const TextureRef& t) { return t ? std::format("{}x{}", t->width, t->height) : std::string("-"); }
 
 // One part per material (own textures, one draw); primitives without a material form a part with default values
-ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file, TextureCache& cache) {
+ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const char* file, TextureCache& cache,
+                  const MaterialSet* materials) {
     ModelData model;
     model.grid = scene.grid;
     model.light = scene.light;
+    for (const GltfMaterial& material : scene.materials)
+        if (!material.name.empty()) model.materialNames.push_back(material.name);
     auto materialOf = [&](const GltfPrimitive& p) {
         return p.material >= 0 && p.material < (int)scene.materials.size() ? p.material : -1;
     };
     Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     const GltfMaterial fallback;
+    // The material of the project a material of the file is, by its name (-1 = its own)
+    auto ofProject = [&](int material) {
+        return materials && material >= 0 ? materials->find(scene.materials[(size_t)material].name) : -1;
+    };
     auto used = [&](int material) {
         return std::any_of(scene.primitives.begin(), scene.primitives.end(),
                            [&](const GltfPrimitive& p) { return materialOf(p) == material; });
@@ -213,7 +221,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     };
     std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
-        if (!used(material)) continue;
+        if (!used(material) || ofProject(material) >= 0) continue; // (the images of the project are there already)
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
         const int detail = !scene.grid.ranges.empty() || mat->parallaxScale > 0 ? kSurfaceDetailSize : kMaxTextureSize;
         Decoding& d = decoding[(size_t)(material + 1)];
@@ -231,20 +239,34 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         ModelPart part;
         part.firstIndex = (uint32_t)model.indices.size();
         Decoding& d = decoding[(size_t)(material + 1)];
-        part.baseColor = d.baseColor.get();
-        part.normal = d.normal.get();
-        part.orm = d.orm.get();
+        const int project = ofProject(material);
+        const MaterialLook* look = project >= 0 ? &materials->looks[(size_t)project] : nullptr;
+        Vec3 base = mat.baseColor;
+        bool unlit = mat.unlit;
+        float relief = mat.parallaxScale;
+        if (look) {
+            const SurfaceTextures& images = materials->textures[(size_t)project];
+            part.baseColor = images.baseColor;
+            part.normal = images.normal;
+            part.orm = images.orm;
+            base = {base.x * look->tint.x, base.y * look->tint.y, base.z * look->tint.z};
+            unlit |= (look->maps & kMapUnlit) != 0;
+            if (relief <= 0 && look->relief > 0) relief = std::min(look->relief / look->tile, 0.05f);
+        } else {
+            part.baseColor = d.baseColor.get();
+            part.normal = d.normal.get();
+            part.orm = d.orm.get();
+        }
         // Keep the base color below 1: the red channel also carries the material (character.frag). Always cloth/wood
         // here – whether it is metal is stored per pixel in the ORM (model.frag)
-        const Vec3 color{std::clamp(mat.baseColor.x, 0.0f, 0.999f), std::clamp(mat.baseColor.y, 0.0f, 1.0f),
-                         std::clamp(mat.baseColor.z, 0.0f, 1.0f)};
-        const bool tinted = (mat.unlit && scene.light.reach > 0) ||
+        const Vec3 color{std::clamp(base.x, 0.0f, 0.999f), std::clamp(base.y, 0.0f, 1.0f), std::clamp(base.z, 0.0f, 1.0f)};
+        const bool tinted = (unlit && scene.light.reach > 0) ||
                             (!tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial));
 
         for (const GltfPrimitive& p : scene.primitives) {
             if (materialOf(p) != material) continue;
             const bool uvs = !p.uvs.empty();
-            uint32_t maps = mat.unlit ? kMapUnlit : 0;
+            uint32_t maps = unlit ? kMapUnlit : 0;
             if (uvs && part.baseColor) maps |= kMapBaseColor;
             if (uvs && part.normal) {
                 if (!p.tangents.empty()) maps |= kMapNormal;
@@ -266,7 +288,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
                     .maps = (float)maps,
                     .tinted = tinted ? 1.0f : 0.0f,
                 };
-                if ((maps & kMapNormal) && !mat.unlit) v.parallaxScale = mat.parallaxScale;
+                if ((maps & kMapNormal) && !unlit) v.parallaxScale = relief;
                 if (!p.tangents.empty())
                     for (int k = 0; k < 4; ++k) v.tangent[k] = p.tangents[i * 4 + (size_t)k];
                 model.vertices.push_back(v);
@@ -276,9 +298,10 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             for (uint32_t i : p.indices) model.indices.push_back(base + i);
         }
         part.indexCount = (uint32_t)model.indices.size() - part.firstIndex;
-        logInfo("Model {}: part {}{} - {} triangles, textures color {} normals {} ORM {}", file,
-                mat.name.empty() ? "without material" : mat.name, tinted ? " (player color)" : "", part.indexCount / 3,
-                textureSize(part.baseColor), textureSize(part.normal), textureSize(part.orm));
+        logInfo("Model {}: part {}{}{} - {} triangles, textures color {} normals {} ORM {}", file,
+                mat.name.empty() ? "without material" : mat.name, look ? " (material of the project)" : "",
+                tinted ? " (player color)" : "", part.indexCount / 3, textureSize(part.baseColor),
+                textureSize(part.normal), textureSize(part.orm));
         model.parts.push_back(std::move(part));
     }
     model.center = (lo + hi) * 0.5f;
@@ -365,7 +388,7 @@ ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material,
 
 // Load and convert one file; empty on error (with message)
 ModelData loadModel(const std::filesystem::path& path, std::string_view tintMaterial, const char* label,
-                    TextureCache& cache, std::string_view bytes = {}) {
+                    TextureCache& cache, std::string_view bytes = {}, const MaterialSet* materials = nullptr) {
     const auto start = std::chrono::steady_clock::now();
     std::string error;
     const std::optional<GltfScene> scene = loadGltf(path, error, bytes);
@@ -374,10 +397,11 @@ ModelData loadModel(const std::filesystem::path& path, std::string_view tintMate
         return {};
     }
     for (const std::string& w : scene->warnings) logInfo("Model {}: {}", label, w);
-    ModelData model = convert(*scene, tintMaterial, label, cache);
+    ModelData model = convert(*scene, tintMaterial, label, cache, materials);
     const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     // Video memory of the textures: 4 bytes per pixel, mipmaps one third on top (an image several parts or models
-    // share counts with each of them here - the renderer keeps it once and says what all of them take together)
+    // share counts with each of them here - the renderer keeps it once and says what all of them take together;
+    // the images of a material of the project do not count: they are in video memory already)
     size_t textureBytes = 0;
     for (const ModelPart& part : model.parts)
         for (const TextureRef* t : {&part.baseColor, &part.normal, &part.orm})
@@ -408,12 +432,12 @@ void preloadImportedModels() {
 std::vector<ModelData> loadImportedModels() { return earlyModels.valid() ? earlyModels.get() : readImportedModels(); }
 
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
-                                         const Project* project) {
+                                         const Project* project, const MaterialSet* materials) {
     std::vector<ModelData> models;
     TextureCache cache; // (the files of a project often hold the same images)
     for (const std::string& file : files)
         models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
-                                   cache, project ? project->embeddedModel(file) : std::string_view{}));
+                                   cache, project ? project->embeddedModel(file) : std::string_view{}, materials));
     return models;
 }
 

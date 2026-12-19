@@ -515,6 +515,9 @@ private:
     // What is wrong with the project (missing, cannot be loaded, runes with errors that do not run): English texts
     // without values. Nothing replaces a broken project – every player who joins is told instead (chat)
     std::vector<std::string> projectProblems_;
+    // What the materials of the model files of the content are called, and how many files name each (buildContent;
+    // those the project has as a material travel with their images: API "materials")
+    std::vector<std::pair<std::string, int>> modelMaterials_;
     // The settings of the project (Project::settings, same index) with the number this world has for each: what was
     // chosen when it was created or set since (world.txt), otherwise the standard of the project. The rules read
     // them (node "Setting of the world"); resolveSettings fills it when the project loads

@@ -28,7 +28,7 @@ struct GltfMaterial {
     // Textures: index into GltfScene::images, -1 = none
     int         baseColorImage = -1;
     int         normalImage = -1;            // normal map (tangent space, +Y = bitangent as in glTF)
-    float       parallaxScale = 0;           // depth in UV units, normal map alpha stores height
+    float       parallaxScale = 0;           // depth in UV units, normal map alpha stores height (0 = not said)
     float       normalScale = 1;             // strength of the normal map
     int         occlusionImage = -1;         // occlusion in the red channel
     float       occlusionStrength = 1;
@@ -62,3 +62,8 @@ struct GltfScene {
 
 // Reads .gltf or .glb including buffers and images. Empty on error; error then says what is wrong.
 std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error, std::string_view bytes = {});
+
+// The names of the materials of a model file (the bytes of a .glb or .gltf), each once - only its JSON is read, no
+// geometry and no image. A model shows a material of the project where one of its materials has that name
+// (models/ImportedModels.h): server and client ask here which materials a map needs. Empty for a broken file
+std::vector<std::string> gltfMaterialNames(std::string_view bytes);

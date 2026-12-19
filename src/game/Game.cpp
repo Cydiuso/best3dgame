@@ -25,6 +25,7 @@
 #include "game/SkyLight.h"
 #include "platform/Keys.h"
 #include "models/StructureModels.h"
+#include "models/GltfFile.h"
 #include "models/ImportedModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
@@ -1050,8 +1051,8 @@ void Game::loadMenuWorld() {
     alone.areaMeters = 0;
     const float hours = titleMap_->hours;
     loadScene(*titleMap_, alone);
-    loadSceneModels();
     loadSceneMaterials();
+    loadSceneModels();
     localClock_ = clockAtHours(hours, 0.5f);
     applyClockOptions(localClock_);
 }
@@ -1166,8 +1167,11 @@ void Game::buildSceneStatic() {
     uploadBuildingMesh();
 }
 
-void Game::loadMaterials(std::span<const AssetTemplate> templates, const ImageSource& image) {
-    const std::vector<MaterialDef> defs = Project::materialDefsOf(templates);
+void Game::loadMaterials(std::span<const AssetTemplate> templates, std::span<const std::string> named,
+                         const ImageSource& image) {
+    // (only those something shows: the shapes of the map and the model files name them - a server sends no others)
+    std::vector<MaterialDef> defs = Project::materialDefsOf(templates);
+    std::erase_if(defs, [&](const MaterialDef& def) { return std::ranges::find(named, def.name) == named.end(); });
     if (defs.empty() && materials_.empty()) return; // (uploading waits for the GPU)
     materials_ = ::loadMaterials(defs, image, &materials_);
     renderer_.uploadMaterials(materials_.textures);
@@ -1232,7 +1236,7 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
                                   std::ios::binary | std::ios::trunc);
                 out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
             }
-    auto models = ::loadProjectModels(dir, files);
+    auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
     projectModelFiles_ = modelSpecs(files, map, models);
     appendGridModels(models, projectModelFiles_);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
@@ -1272,7 +1276,7 @@ void Game::loadSceneModels() {
     if (files.empty() && projectModelCount_ == 0) return;
     std::string note;
     const Project project = Project::forName(options_.project, note);
-    auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", files, &project);
+    auto models = ::loadProjectModels(projectDirFor(options_.project) / "models", files, &project, &materials_);
     projectModelFiles_ = modelSpecs(files, &*scene_, models);
     appendGridModels(models, projectModelFiles_);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
@@ -1280,15 +1284,24 @@ void Game::loadSceneModels() {
 }
 
 void Game::loadSceneMaterials() {
-    // Likewise the materials its shapes are covered with: templates and images of the project it belongs to. Without
-    // any, those of what was played before go (a shape of this scene may name one of the same name)
+    // The materials its shapes are covered with and its model files name: templates and images of the project it
+    // belongs to - before its models are loaded (loadSceneModels), they take their images from here. Without any,
+    // those of what was played before go (a shape of this scene may name one of the same name)
     const bool before = !materials_.empty();
-    if (scene_ && !options_.project.empty() && !scene_->materialNames().empty()) {
+    std::vector<std::string> named;
+    if (scene_ && !options_.project.empty()) {
         std::string note;
         const Project project = Project::forName(options_.project, note);
-        loadMaterials(project.templates, [&](const std::string& name) { return projectImage(project, name); });
+        named = scene_->materialNames();
+        if (!Project::materialDefsOf(project.templates).empty())
+            for (const std::string& file : scene_->modelFiles()) {
+                const std::vector<uint8_t> bytes = projectFile(project, file);
+                for (std::string& name : gltfMaterialNames({(const char*)bytes.data(), bytes.size()}))
+                    if (std::ranges::find(named, name) == named.end()) named.push_back(std::move(name));
+            }
+        loadMaterials(project.templates, named, [&](const std::string& name) { return projectImage(project, name); });
     } else {
-        loadMaterials({}, [](const std::string&) { return std::vector<uint8_t>(); });
+        loadMaterials({}, {}, [](const std::string&) { return std::vector<uint8_t>(); });
     }
     if (scene_ && (before || !materials_.empty())) buildSceneStatic(); // (loadScene built the shapes with what was there)
 }
@@ -1873,8 +1886,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         WorldSettings alone{.weather = worldSettings.weather}; // alone: the weather of the scene ...
         alone.areaMeters = 0;                                  // ... and no player area (a map ends where it ends)
         loadScene(std::move(*scene), alone);
-        loadSceneModels();
         loadSceneMaterials();
+        loadSceneModels();
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
@@ -2213,14 +2226,20 @@ void Game::updateNetwork(double now) {
             audio_.useProjectSounds(sounds);
             // (before those of the project: they stand behind; a map in 2D shows none of them)
             if ((map && !map->flat) || (!map && !welcome->world.empty)) useEngineModels();
+            // The materials the shapes of the map are covered with and the model files name - their images came
+            // with the content -, then the models: they take the images of those materials from here
+            std::vector<std::string> named;
+            if (map && !map->flat) named = map->materialNames();
+            for (const ContentPack::File& file : pack.files)
+                if (isModelFileName(file.name))
+                    for (std::string& name : gltfMaterialNames({(const char*)file.bytes.data(), file.bytes.size()}))
+                        if (std::ranges::find(named, name) == named.end()) named.push_back(std::move(name));
+            loadMaterials(templates, named, [&](const std::string& name) {
+                for (const ContentPack::File& file : pack.files)
+                    if (file.name == name) return file.bytes;
+                return std::vector<uint8_t>();
+            });
             loadProjectModels(pack, map ? &*map : nullptr);
-            // The materials the shapes of the map are covered with: their images came with the content
-            loadMaterials(map && !map->flat ? std::span<const AssetTemplate>(templates) : std::span<const AssetTemplate>(),
-                          [&](const std::string& name) {
-                              for (const ContentPack::File& file : pack.files)
-                                  if (file.name == name) return file.bytes;
-                              return std::vector<uint8_t>();
-                          });
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;

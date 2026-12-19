@@ -239,7 +239,7 @@ private:
     void buildSceneStatic();
     // The materials of the project into the renderer: its templates of the base type "material", their images by
     // name (from the content of the server, or the folder of the project). Before the map is built
-    void loadMaterials(std::span<const AssetTemplate> templates, const ImageSource& image);
+    void loadMaterials(std::span<const AssetTemplate> templates, std::span<const std::string> named, const ImageSource& image);
     void loadSceneMaterials(); // a scene played alone: those of the project it belongs to (after loadScene)
     // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)

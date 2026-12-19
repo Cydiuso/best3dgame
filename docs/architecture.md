@@ -1364,10 +1364,20 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                relief and glow are in the vertices (ModelVertex::maps, parallaxScale, color), not in the textures.
                The game uploads the mesh of the standing shapes once (Renderer::uploadSurfaces), live objects go
                per frame (FrameData::surfaces); the editor builds all of it per frame like its other meshes.
+               Models show them too: a material of a model file whose name is that of a material of the project
+               takes its three images, tint, glow and relief (depth / tile size unless the file says
+               "extras.parallaxScale") from there instead of embedding images (convert in ImportedModels.cpp,
+               loadProjectModels(..., &materials); the texture coordinates are the file's, expected to repeat every
+               tile size). So the materials are loaded and uploaded before the models (Game::loadMaterials, then
+               loadProjectModels; the editor: reloadProjectModels asks reloadMaterials first, and a changed
+               material a loaded file names reads the files again - ModelData::materialNames). Which materials a
+               map needs is asked the same way everywhere: those its shapes name and those the materials of its
+               model files are called (gltfMaterialNames reads only the JSON of a file; GltfFile is in b3d_common
+               for it) - the server sends the images of exactly those, the game loads exactly those.
                Online the server sends the images of the materials the map's shapes name with the content (2 MB
                each, like every image; "content installed": only checked) and the templates carry the values;
-               server API `materials` (names, images, how many shapes; "missing" = named by the map, not in the
-               project). Editor: "+ Material" / asset browser "Material", the images as drop-down rows of the
+               server API `materials` (names, images, how many shapes and model files name each; "missing" = named
+               by a shape, not in the project). Editor: "+ Material" / asset browser "Material", the images as drop-down rows of the
                template, a preview (block and ball), the row "Material" in the inspector of a shape, a material
                card dropped onto a shape, script step `surface ID NAME|-`; image files are watched (write time,
                once a second), so a picture saved in a paint program shows at once.

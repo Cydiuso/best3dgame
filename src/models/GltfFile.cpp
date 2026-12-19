@@ -620,6 +620,30 @@ private:
 
 } // namespace
 
+std::vector<std::string> gltfMaterialNames(std::string_view bytes) {
+    std::vector<std::string> names;
+    try {
+        std::string_view json = bytes;
+        auto read = [&](size_t at) {
+            uint32_t value = 0;
+            std::memcpy(&value, bytes.data() + at, 4); // (little endian, as the file)
+            return value;
+        };
+        if (bytes.size() >= 20 && read(0) == 0x46546C67u) { // "glTF": the first chunk of a .glb is its JSON
+            const uint32_t length = read(12);
+            if (read(16) != 0x4E4F534Au || 20 + (size_t)length > bytes.size()) return names;
+            json = bytes.substr(20, length);
+        }
+        const Json doc = JsonParser(json).parseDocument();
+        for (const Json& material : doc["materials"].items)
+            if (std::string name = material["name"].str(); !name.empty() && std::ranges::find(names, name) == names.end())
+                names.push_back(std::move(name));
+    } catch (const std::exception&) {
+        names.clear();
+    }
+    return names;
+}
+
 std::optional<GltfScene> loadGltf(const std::filesystem::path& path, std::string& error, std::string_view bytes) {
     try {
         return GltfReader(path).read(bytes);

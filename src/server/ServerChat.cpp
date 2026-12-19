@@ -1019,9 +1019,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"shapes\":[{}]", list));
          }},
         {"materials", "",
-         "Materials of the project (templates of the base type \"material\": what shapes of the map are covered with): "
-         "name, image files, tile size (m), and how many shapes of the map name each (missing: named by the map, not in "
-         "the project - those shapes show their built-in look). Only to look at: the clients draw them",
+         "Materials of the project (templates of the base type \"material\": what shapes of the map are covered with "
+         "and what model files show by naming one): name, image files, tile size (m), how many shapes of the map and "
+         "how many model files name each (missing: named by a shape, not in the project - those shapes show their "
+         "built-in look). Only to look at: the clients draw them",
          [](Server& s, std::string&, double) {
              const std::vector<MaterialDef> defs = Project::materialDefsOf(s.project_.templates);
              auto shapesWith = [&](const std::string& name) {
@@ -1033,8 +1034,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (const MaterialDef& def : defs) {
                  std::string images;
                  for (const std::string& file : def.images()) images += std::format("{}{}", images.empty() ? "" : ",", jsonString(file));
-                 list += std::format("{}{{\"name\":{},\"images\":[{}],\"tile\":{:.2f},\"shapes\":{}}}",
-                                     list.empty() ? "" : ",", jsonString(def.name), images, def.tile, shapesWith(def.name));
+                 const auto models = std::ranges::find(s.modelMaterials_, def.name, &std::pair<std::string, int>::first);
+                 list += std::format("{}{{\"name\":{},\"images\":[{}],\"tile\":{:.2f},\"shapes\":{},\"models\":{}}}",
+                                     list.empty() ? "" : ",", jsonString(def.name), images, def.tile, shapesWith(def.name),
+                                     models == s.modelMaterials_.end() ? 0 : models->second);
              }
              if (s.scene_)
                  for (const std::string& name : s.scene_->materialNames())

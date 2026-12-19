@@ -88,6 +88,10 @@ struct ModelData {
     // Another size of the grid model with this number among the project's models: its one part shows the images of
     // that model, which is uploaded before it (so they need not be kept in memory for it); -1 = none
     int gridOf = -1;
+    // What the materials of the file are called. A part named like a material of the project shows that one
+    // (models/Materials.h): its images are those of the MaterialSet the model was loaded with - when that set is
+    // loaded anew, so must the model be
+    std::vector<std::string> materialNames;
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;
     std::vector<ModelPart>   parts;

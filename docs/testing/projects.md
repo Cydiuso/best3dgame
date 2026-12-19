@@ -233,6 +233,10 @@ the project lacks shows its look (the server: "ERROR: the map names the material
 images in "Content for the clients: ... N images", the API `materials` lists them with the number of shapes; check a
 client with another data folder (it gets the images), `content installed`, all three kinds of shadows (`--shadows
 1|2|0`) and a live shape (`live ID 1`: drawn per frame, its picture moves with it).
+A model file shows a material of the project by naming one of its materials like it (no images in the file then): the
+log says "Model FILE: part NAME (material of the project) - ... textures color WxH ...", the API `materials` counts
+the files in "models". In the editor a changed value of such a material (`property NAME tint #B03020`) must show on
+the model at once ("Model FILE: ..." is logged again). The project qmatch is built that way (its tools/arena_art.py).
 ```sh
 mkdir -p /tmp/m/best3dgame/projects/Mat/images && cp brick.png brick_h.png /tmp/m/best3dgame/projects/Mat/images/
 XDG_DATA_HOME=/tmp/m $B/best3dgame_editor --workspace templates --frames 120 --novsync --script 'new-project Mat; \

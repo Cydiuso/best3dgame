@@ -27,11 +27,20 @@ std::vector<ModelData> loadImportedModels();
 void preloadImportedModels();
 
 struct Project;
+struct MaterialSet;
 // Models of a project (custom enemies, logic/Project.h property "Modell"): the files files in the folder dir, each a
 // .glb from Blender as above. Result in the same order; what is missing or broken stays empty (the output names the
 // reason) – then the game draws the built-in model. Upload with Renderer::uploadModels(models, (size_t)ModelId::Count)
+//
+// materials: the materials of the project (models/Materials.h), loaded and uploaded before. A material of a file
+// whose name is that of one of them shows the images of the project instead of its own - so a file need not embed
+// them, and a wall is the same on a model and on a shape. From the material of the project come its three images,
+// its tint (times the base color of the file), its glow and its relief (depth / tile size, unless the file says its
+// own "extras.parallaxScale"): the texture coordinates of the model are expected to repeat every tile size, as those
+// of a shape do. Roughness and metal factors of the file do not count then. A name the project does not have is a
+// material of the file as before
 std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::span<const std::string> files,
-                                         const Project* project = nullptr);
+                                         const Project* project = nullptr, const MaterialSet* materials = nullptr);
 
 // What tells the bytes of two image files apart (64 bits over all of them, eight at a time: 31 MB in a few ms)
 uint64_t imageBytesHash(std::span<const uint8_t> bytes);

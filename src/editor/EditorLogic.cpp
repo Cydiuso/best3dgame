@@ -91,6 +91,10 @@ void Editor::adoptProjectFor(const std::string& sceneName) {
 }
 
 void Editor::reloadProjectModels(bool force) {
+    // (the materials first: a model takes the images of those its file names from them)
+    loadingModels_ = true;
+    force |= reloadMaterials(); // (true: one a loaded file names changed - the files are read again)
+    loadingModels_ = false;
     // Those the templates name, then those the objects of the open scene name (as a match loads them)
     std::vector<std::string> files = Project::modelFilesOf(project_.templates);
     if (scene_ && !thumbnails())
@@ -99,12 +103,16 @@ void Editor::reloadProjectModels(bool force) {
     if (files.empty() && projectModelFiles_.empty()) {
         projectMeshes_.clear();
         sourceFiles_.clear();
+        modelMaterialNames_.clear();
         return;
     }
     const bool reuse = !force && sourceFiles_ == files;
     if (!reuse) {
         sourceFiles_ = files;
-        projectMeshes_ = loadProjectModels(projectDirFor(project_.name) / "models", files, &project_);
+        projectMeshes_ = loadProjectModels(projectDirFor(project_.name) / "models", files, &project_, &materials_);
+        modelMaterialNames_.clear();
+        for (const ModelData& model : projectMeshes_)
+            modelMaterialNames_.insert(modelMaterialNames_.end(), model.materialNames.begin(), model.materialNames.end());
     }
     auto specs = modelSpecs(files, scene_ && !thumbnails() ? &*scene_ : nullptr, projectMeshes_);
     if (reuse && specs == projectModelFiles_) return;
@@ -133,27 +141,38 @@ uint64_t Editor::materialFilesStamp() const {
     return stamp;
 }
 
-void Editor::reloadMaterials(bool force) {
-    if (game_) return; // (a game played here has uploaded those of its match: stopPlayInEditor loads ours again)
+bool Editor::reloadMaterials(bool force) {
+    if (game_) return false; // (a game played here has uploaded those of its match: stopPlayInEditor loads ours again)
     if (materialsOf_ != project_.name) force = true;
     if (!force && time_ >= materialFilesAt_ && !materialDefs_.empty()) {
         materialFilesAt_ = time_ + 1.0;
         force = materialFilesStamp() != materialFiles_;
     }
-    if (!force && materialsRevision_ == projectRevision_) return;
+    if (!force && materialsRevision_ == projectRevision_) return false;
     materialsRevision_ = projectRevision_;
     std::vector<MaterialDef> defs = Project::materialDefsOf(project_.templates);
-    if (!force && defs == materialDefs_) return;
+    if (!force && defs == materialDefs_) return false;
+    // (a model file shows a material by naming it: is one of those that were or are now there named by a file?)
+    auto namedByModel = [&] {
+        return std::ranges::any_of(materialDefs_, [&](const MaterialDef& def) {
+            return std::ranges::find(modelMaterialNames_, def.name) != modelMaterialNames_.end();
+        });
+    };
+    bool models = namedByModel();
     materialDefs_ = std::move(defs);
+    models |= namedByModel();
     materialsOf_ = project_.name;
     materialFiles_ = materialFilesStamp();
     materialFilesAt_ = time_ + 1.0;
-    if (materialDefs_.empty() && materials_.empty()) return;
+    if (materialDefs_.empty() && materials_.empty()) return false;
     // (a changed value - tile size, tint - reads no file: only an image that is put together anew is read)
     materials_ = loadMaterials(materialDefs_, [&](const std::string& name) { return projectImage(project_, name); },
                                &materials_, !force);
     renderer_.uploadMaterials(materials_.textures);
     materials_.dropPixels();
+    // (the models hold the images and values as they were: read again - by reloadProjectModels if it asked)
+    if (models && !loadingModels_) reloadProjectModels(true);
+    return models;
 }
 
 const ModelData* Editor::placedMesh(const SceneEntity& e) const {

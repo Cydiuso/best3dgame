@@ -1210,7 +1210,7 @@ private:
     // a material. reloadMaterials is asked every frame and only loads when the templates of the materials changed or
     // one of their image files was written (looked at once a second: a picture painted in another program shows as
     // soon as it is saved there); force: read every file again
-    void reloadMaterials(bool force = false);
+    bool reloadMaterials(bool force = false); // true: a material a loaded model file names was loaded anew
     uint64_t                 materialFilesStamp() const; // the write times of the image files the materials name
     MaterialSet              materials_;
     std::vector<MaterialDef> materialDefs_;          // what materials_ was loaded from
@@ -1219,6 +1219,10 @@ private:
     uint64_t                 materialFiles_ = 0;     // materialFilesStamp() when they were loaded
     double                   materialFilesAt_ = 0;   // s: when the files are looked at next
     SurfaceMesh              surfaces_, previewSurfaces_;
+    // The names of the materials of the loaded model files: a file shows a material of the project by naming it, so
+    // the models are loaded again when such a material changed (reloadMaterials)
+    std::vector<std::string> modelMaterialNames_;
+    bool                     loadingModels_ = false; // inside reloadProjectModels (it asks for the materials first)
     // Custom models of the templates (project folder "models"): loaded files in the order of their indices from
     // ModelId::Count, and the files to choose from (reread every few seconds)
     std::vector<std::string> sourceFiles_;

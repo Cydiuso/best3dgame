@@ -73,15 +73,18 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 
 ## Materials and textures as assets
 
-Step 1 is done: a material is a template of the base type "material" with its own images, the shapes of a map name
-it (models/Materials.h, game/SceneObjects buildSurfaces, ModelRenderer surfaces). Open:
+Done: a material is a template of the base type "material" with its own images; the shapes of a map name it
+(models/Materials.h, game/SceneObjects buildSurfaces, ModelRenderer surfaces) and a model file shows one by naming
+its glTF material like it (ImportedModels convert; qmatch is built that way: 102 MB of models became 12 MB and 30 MB
+of images). Open:
 
-- **Step 2 - models name materials of the project.** A `.glb` still embeds its images: qmatch has 94.9 MB of them in
-  its files of which 32.1 MB are different ones (the same wall in several models). In video memory and while loading
-  they are shared already (TextureCache by checksum, ModelTexture::id), on the disk and in the download not. A glTF
-  material whose name is that of a material of the project should take its images from there (ImportedModels convert:
-  look the name up before decoding; the exporter then leaves the images out). Needs the materials loaded before the
-  models and a rule for a name that is missing.
+- **Models from Blender still embed their images.** The exporter writes them into the `.glb` even when the material
+  has the name of one of the project - they are ignored then, but lie on the disk and travel with the file (6 MB
+  limit). A tool or an import step of the editor that strips them (and offers "make a material of the project of
+  this glTF material": write its images into images/, add the template) would close that. The engine's own models
+  (assets/models, the bed) have no project and keep theirs.
+- **A model's texture coordinates must fit the tile size** (they are the file's): a material made for shapes at 2 m
+  per repeat shows on a model at whatever its UVs say, and the relief depth assumes they repeat every tile size.
 - **Step 3 - the ground of a project.** The terrain textures are the engine's (assets, TerrainRenderer); a project
   cannot bring its own grass, rock or sand. A material per ground kind (the same template) would do; the shader
   blends four fixed layers today.

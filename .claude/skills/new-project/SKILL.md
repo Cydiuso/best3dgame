@@ -90,6 +90,8 @@ surface ID NAME              # instead of the look: a material of the project (a
                              # `property "color_map" "wall.png"`, "normal_map", "height_map", "tile" m, "relief" mm;
                              # the images in the folder images/)
 ```
+A model file (`.glb`) shows a material of the project the same way: name its glTF material like the template and
+leave the images out of the file - one set of images for every model and shape that shows it.
 Assets: `group`, `spawn`, `volume`, `light.torch`, `shape.box|wedge|stairs|sphere`, `enemy`, `structure`, `gather`,
 `pickup.box`, `model.file` (+ `model ID FILE.glb`), `road`. Corners C0..C3 = height share of the top at (-x,-z),
 (+x,-z), (+x,+z), (-x,+z): a wedge `0 0 1 1`; stairs rise from local -z (low) to +z (high).

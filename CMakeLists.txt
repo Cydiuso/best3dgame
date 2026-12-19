@@ -155,6 +155,8 @@ set(COMMON_SOURCES
   src/scene/Scene.h
   src/scene/Prefabs.cpp # linked prefabs: instances follow the prefab of the project
   src/scene/Prefabs.h
+  src/models/GltfFile.cpp # reader of model files (the server asks which materials a model names)
+  src/models/GltfFile.h
   src/scene/LiveObjects.cpp # what the logic of a match moves (doors, lifts)
   src/scene/LiveObjects.h
   src/world/HeightGrid.h
@@ -592,8 +594,6 @@ set(SOURCES
   src/models/ModelKit.h
   src/models/SproutModel.cpp
   src/models/SproutModel.h
-  src/models/GltfFile.cpp
-  src/models/GltfFile.h
   src/models/ImportedModels.cpp
   src/models/ImportedModels.h
   src/models/Materials.cpp
