@@ -22,9 +22,10 @@ public:
     void destroyPipelines(VkDevice device);
     void destroy(VkDevice device);
 
-    // Expects SceneConstants and frame sets (light, shadows) to be set
+    // Expects SceneConstants and frame sets (light, shadows) to be set. Decals use their own
+    // instance buffer since they are recorded before water, regular particles after it.
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
-                std::span<const ParticleInstance> particles);
+                std::span<const ParticleInstance> particles, bool decals = false);
     // Boxes of mist (needs the depth of SceneCopy in set 2; before the particles)
     void recordFog(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, std::span<const FogVolumeInstance> fogs);
 
@@ -32,5 +33,6 @@ private:
     VkPipeline    pipeline_ = VK_NULL_HANDLE;
     VkPipeline    fogPipeline_ = VK_NULL_HANDLE;
     DynamicBuffer instances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
+    DynamicBuffer decalInstances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     DynamicBuffer fogInstances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
 };

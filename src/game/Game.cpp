@@ -615,6 +615,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
                       (screen_ == Screen::MainMenu && bareTitle()) ||
                       (screenView() && !choosing_ && !character_.isOpen()),
         .treeMotions = playing ? std::span<const TreeMotion>(treeFx_.motions()) : std::span<const TreeMotion>(),
+        .decals = playing ? bulletHoles_.marks() : std::span<const ParticleInstance>(),
         .particles = playing ? std::span<const ParticleInstance>(particles_) : std::span<const ParticleInstance>(),
         .fogVolumes = playing ? std::span<const FogVolumeInstance>(fogVolumes_) : std::span<const FogVolumeInstance>(),
         .lights = playing ? std::span<const PointLight>(lights_) : std::span<const PointLight>(),
@@ -702,6 +703,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     // bullet (a small model, no light)
     combatFx_.appendLights(lights_); // muzzle flashes
     for (const Tracer& t : tracers_) {
+        if (t.traveled >= t.length) continue; // at maximum range, still waiting for its end note
         // From the muzzle onto the real way: the two meet where it ends
         const Vec3 at = t.origin + t.direction * t.traveled + (t.from - t.origin) * std::max(0.0f, 1.0f - t.traveled / t.length);
         appendBullet(dynamicObjects_, at, t.direction * t.speed, std::min(3.0f, t.traveled));
@@ -754,6 +756,7 @@ int Game::end() {
         logInfo("Ambience: fog {}, leaves {} (+{} on the ground), birds {}, fireflies {}, midges {}, butterflies {}, "
                 "beetles {}, flames {}", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], kinds[7],
                 kinds[8]);
+        logInfo("Bullet holes: {}", bulletHoles_.marks().size());
         logInfo("Point lights: {}", lights_.size());
         logInfo("Health {} of {}, stamina {:.1f}, revivals {}, faction {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
@@ -1073,6 +1076,10 @@ void Game::prepareWorld(uint32_t seed, const WorldSettings& settings, bool testL
 
 void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
     if (!settings.empty) useEngineModels();
+    projectiles_.clear();
+    tracers_.clear();
+    seenShots_.clear();
+    bulletHoles_ = {};
     if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
     Clock loadClock;
     if (scene_) { // objects of the scene played last
@@ -1095,8 +1102,6 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     live_.clear();
     liveTargets_.clear();
     allShapes_.clear();
-    projectiles_.clear();
-    tracers_.clear();
     hurtFromKnown_ = false;
     // (computed beside the start of the program if it is the one that was expected: prepareWorld)
     std::unique_ptr<World> made;
@@ -1111,7 +1116,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     finishWorldLoad(loadClock, testLayout ? "Test world" : "World");
 }
 
-void Game::loadScene(Scene scene, const WorldSettings& match) {
+void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack* pack) {
     Clock loadClock;
     world_ = scene.makeWorld(match); // the same world as on the server (trees, places)
     worldSeed_ = scene.seed;
@@ -1123,8 +1128,12 @@ void Game::loadScene(Scene scene, const WorldSettings& match) {
     live_.clear();
     projectiles_.clear();
     tracers_.clear();
+    seenShots_.clear();
+    bulletHoles_ = {};
     hurtFromKnown_ = false;
     if (sceneMatch_) live_.load(*scene_, world_->terrain());
+    // Resolve fixed model placements after the terrain and moving groups are known.
+    if (pack) loadProjectModels(*pack, &*scene_);
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     ground_ = scene_->ground;
@@ -1163,6 +1172,7 @@ void Game::buildSceneStatic() {
     if (covered > 0)
         logInfo("Map: {} shapes covered with {} materials ({} triangles, one draw per material)", covered,
                 surfaces.parts.size(), surfaces.indices.size() / 3);
+    if (sceneMatch_ && !scene_->flat) bulletHoles_.addWorld(sceneStatic_, surfaces);
     renderer_.uploadSurfaces(surfaces);
     uploadBuildingMesh();
 }
@@ -1247,6 +1257,19 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     }
     if (playerRigs_.fallback >= 0) playerRigs_.fallback = rigs.at(playerRigs_.fallback);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
+    if (map && !map->flat) {
+        std::vector<size_t> meshes(projectModelFiles_.size(), SIZE_MAX);
+        for (const SceneEntity& e : map->entities) {
+            if (e.model.empty() || e.moves || e.hidden || e.sky) continue;
+            const AssetDef* def = findAsset(e.asset);
+            if (!def || def->kind != AssetKind::ModelFile) continue;
+            const size_t i = sceneModelIndex(e, projectModelFiles_);
+            if (i == meshes.size() || !renderer_.hasModel((ModelId)((size_t)ModelId::Count + i))) continue;
+            if (meshes[i] == SIZE_MAX) meshes[i] = bulletHoles_.addModel(models[i]);
+            const WorldPlacement p = map->placement(e, world_->terrain());
+            bulletHoles_.place(meshes[i], p.position, p.yaw, p.scale);
+        }
+    }
     auto checkRig = [&](int& base) {
         for (int i = 0; base >= 0 && i < kPlayerJoints; ++i)
             if (!renderer_.hasModel((ModelId)(base + i))) base = -1;
@@ -2261,7 +2284,7 @@ void Game::updateNetwork(double now) {
                     if (file.name == name) return file.bytes;
                 return std::vector<uint8_t>();
             });
-            loadProjectModels(pack, map ? &*map : nullptr);
+            if (!map) loadProjectModels(pack, nullptr);
             playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
@@ -2302,7 +2325,7 @@ void Game::updateNetwork(double now) {
                 logInfo("Map \"{}\" loaded {} ({:.1f} KB from the server in {:.1f} s)", map->name,
                         pack.installed() ? "from the own copy of the project" : "from the server",
                         (double)net_.content().size() / 1024.0, net_.contentSeconds());
-                loadScene(std::move(*map), welcome->world);
+                loadScene(std::move(*map), welcome->world, &pack);
             } else {
                 loadWorld(welcome->worldSeed, welcome->world);
             }
@@ -3079,8 +3102,12 @@ void Game::onProjectiles(const ProjectilesMsg& msg) {
         for (Tracer& t : tracers_)
             if (t.id == end.id && !t.ended) {
                 t.ended = true;
-                t.hit = end.hit;
+                t.hit = end.impact != ProjectileImpact::None;
                 t.length = std::max(0.05f, dot(end.position - t.origin, t.direction));
+                if (end.impact == ProjectileImpact::Static)
+                    bulletHoles_.trace(t.origin, t.direction, t.length, t.surface);
+                else if (end.impact == ProjectileImpact::Terrain && (!scene_ || !scene_->noGround))
+                    BulletHoles::traceGround(world_->terrain(), t.origin, t.direction, t.length, t.surface);
             }
 }
 
@@ -3089,7 +3116,14 @@ void Game::updateTracers(float dt) {
     for (Tracer& t : tracers_) {
         t.traveled = std::min(t.traveled + t.speed * dt, t.length);
         if (t.traveled < t.length) continue;
-        if (t.hit) combatFx_.impact(t.origin + t.direction * t.length, t.direction, CombatEffects::Material::Stone, 2);
+        // A fast shot near maximum range can outrun its last snapshot. Keep its id and ray
+        // briefly for a delayed or repeated end note, without drawing a stationary tracer.
+        if (!t.ended && (t.wait += dt) < 0.3f) continue;
+        if (t.hit) {
+            const Vec3 at = t.origin + t.direction * t.length;
+            if (dot(t.surface, t.surface) > 0) bulletHoles_.stamp(at, t.surface, t.direction, t.id);
+            combatFx_.impact(at + t.surface * 0.015f, t.direction, CombatEffects::Material::Stone, 2);
+        }
         t.speed = 0; // done
     }
     std::erase_if(tracers_, [](const Tracer& t) { return t.speed == 0; });

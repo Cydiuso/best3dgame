@@ -372,6 +372,9 @@ enum class ProjectileLook : uint8_t { Fire, Bullet, Count }; // a ball of fire t
 // not lose it (the clients know them by their id)
 constexpr uint8_t kNoShooter = 255; // a shot of an enemy (no player)
 constexpr int     kMaxShotNotes = 8, kNoteSends = 3;
+// End byte: 0/1 also work with older peers (any nonzero value was a hit). Only the two
+// stationary kinds receive marks. A plain Hit includes actors and moving or destructible objects.
+enum class ProjectileImpact : uint8_t { None, Hit, Static, Terrain };
 struct ProjectilesMsg {
     struct Projectile {
         uint16_t       id = 0;
@@ -387,7 +390,7 @@ struct ProjectilesMsg {
     struct End {
         uint16_t id = 0;
         Vec3     position; // m
-        bool     hit = false; // it met something (false: its range was over)
+        ProjectileImpact impact = ProjectileImpact::None; // None: its range was over
     };
     std::vector<Shot>       shots; // at most kMaxShotNotes each
     std::vector<End>        ends;

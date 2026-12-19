@@ -482,6 +482,12 @@ void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer&
     }
 }
 
+size_t sceneModelIndex(const SceneEntity& entity, std::span<const ModelSpec> files) {
+    return (size_t)(std::ranges::find_if(files, [&](const ModelSpec& spec) {
+        return spec.matches(entity.model, entity.grid.cells);
+    }) - files.begin());
+}
+
 void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Renderer& renderer, double time,
                         const Vec3& wind, MeshData& mesh, std::vector<ModelInstance>& models,
                         std::vector<PointLight>& lights, std::vector<ParticleInstance>& particles, bool match,
@@ -504,11 +510,10 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
             break;
         case AssetKind::ModelFile: { // a model file of the project, in its own colors
             const WorldPlacement p = scene.placement(e, terrain);
-            const auto file = std::ranges::find_if(modelFiles, [&](const ModelSpec& spec) {
-                return spec.matches(e.model, e.grid.cells);
-            });
-            const ModelId id = (ModelId)((size_t)ModelId::Count + (size_t)(file - modelFiles.begin()));
-            if (file != modelFiles.end() && renderer.hasModel(id)) {
+            const size_t index = sceneModelIndex(e, modelFiles);
+            const ModelId id = (ModelId)((size_t)ModelId::Count + index);
+            if (index < modelFiles.size() && renderer.hasModel(id)) {
+                const ModelSpec* file = &modelFiles[index];
                 ModelInstance instance{.model = id, .position = p.position, .yaw = p.yaw, .scale = p.scale, .sky = e.sky};
                 if (file->light.reach > 0 && !e.sky) {
                     const auto& o = file->light.offset;

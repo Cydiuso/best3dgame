@@ -562,6 +562,8 @@ set(SOURCES
   src/renderer/passes/WorldRenderer.h
 
   src/ui/CharacterScreen.cpp
+  src/effects/BulletHoles.cpp
+  src/effects/BulletHoles.h
   src/effects/CombatEffects.cpp
   src/effects/CombatEffects.h
   src/ui/CharacterScreen.h
@@ -680,6 +682,11 @@ target_link_libraries(test_humanoid PRIVATE b3d_client)
 add_executable(test_model_motion EXCLUDE_FROM_ALL tools/test_model_motion.cpp)
 apply_project_options(test_model_motion)
 target_link_libraries(test_model_motion PRIVATE b3d_client)
+
+# Projectile protocol, visual hit testing and decal lifetime without Vulkan.
+add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
+apply_project_options(test_bullet_holes)
+target_link_libraries(test_bullet_holes PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp

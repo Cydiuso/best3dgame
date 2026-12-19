@@ -193,6 +193,10 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     const bool fogBoxes = !studio && std::ranges::any_of(frame.fogVolumes, [&](const FogVolumeInstance& f) {
         return view.sphereVisible(f.center, length(f.half));
     });
+    // Surface marks sample opaque depth too, so the quad ends at the edge of its receiver.
+    const bool decals = !studio && drawn(kSkipParticles) && std::ranges::any_of(frame.decals, [&](const ParticleInstance& p) {
+        return view.sphereVisible(p.position, p.size * 2.0f);
+    });
     const bool fog = fogBoxes || std::ranges::any_of(frame.particles, [](const ParticleInstance& p) {
                          return p.kind == (float)ParticleKind::Fog;
                      });
@@ -203,7 +207,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Ambient occlusion reads the depth of the opaque things
     const bool occlusion = !studio && ambientOcclusion_;
     const bool reflections = !studio && ((reflections_ == Reflections::High && world_.waterVisible(Frustum(scene.viewProj))) ||
-                                         fog || clouds || shafts || occlusion);
+                                         decals || fog || clouds || shafts || occlusion);
     scene.sunDir[3] = reflections ? 1.0f : 0.0f; // copy valid in this frame (particle.frag)
 
     // Shadow scene of this frame (figures move) – before rendering
@@ -385,6 +389,7 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     }
     VkDescriptorSet copySet = sceneCopy_.descriptorSet();
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
+    if (decals) particles_.record(ctx_, cmd, frameIndex_, frame.decals, true);
     if (!studio && drawn(kSkipWater)) world_.recordWater(cmd);
     // Lay the clouds over the scene (before the particles: birds and fog lie in front), then the copy back into set 2
     if (clouds) {

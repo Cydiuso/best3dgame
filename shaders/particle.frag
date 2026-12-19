@@ -12,6 +12,7 @@ layout(location = 3) flat in int vKind;
 layout(location = 4) flat in float vPhase;
 layout(location = 5) flat in float vSeed;
 layout(location = 6) in float vFog;
+layout(location = 7) flat in vec2 vHoleView;
 
 layout(location = 0) out vec4 outColor;
 
@@ -89,11 +90,58 @@ float butterflyShape(vec2 uv, out float pattern) {
     return cover(max(wings, body));
 }
 
+// An irregular bore, darkened spall, exposed edges and scattered chips. Noise stays attached
+// to the struck surface. Suppress the small features once they fall below a pixel.
+vec4 bulletHole(vec2 uv) {
+    float r = length(uv);
+    float pixel = max(length(dFdx(uv)), length(dFdy(uv)));
+    float detail = 1.0 - smoothstep(0.035, 0.20, pixel);
+    vec2 radial = uv / max(r, 0.001);
+    vec2 seed = vec2(vSeed, 1.0 - vSeed) * 317.0;
+    float chips = latticeNoise(radial * 4.8 + seed) - 0.5;
+    float grain = latticeNoise(uv * 34.0 + seed) - 0.5;
+    float cut = r + chips * 0.095 + grain * 0.045 * detail;
+    float bore = cover(0.235 - cut);
+    float rim = cover(0.325 - cut + chips * 0.19 + detail * grain * 0.083);
+    float edge = cover(0.365 - cut + chips * 0.20 + grain * 0.10 * detail);
+    float debris = latticeNoise(uv * 16.0 - seed);
+    float flecks = smoothstep(0.68, 0.86, debris + grain * 0.35) * detail;
+    float ash = (1.0 - smoothstep(0.30, 0.88, r - chips * 0.23)) * (0.62 + grain * 0.38);
+    float fringe = max(flecks, ash) * (1.0 - smoothstep(0.72, 0.97, r));
+    float a = max(max(edge, bore), fringe) * (1.0 - smoothstep(0.55, 1.5, pixel));
+
+    // The lower lip inside the dent catches more light. Outside it, the paint flakes away.
+    float lit = clamp(0.48 - dot(radial, vec2(sin(vPhase), cos(vPhase))) * 0.46 + chips * 0.55, 0.0, 1.0);
+    float bevel = smoothstep(0.205, 0.26, cut) * (1.0 - smoothstep(0.275, 0.38, cut));
+    vec3 lip = mix(vec3(0.042, 0.027, 0.022), vec3(0.57, 0.56, 0.51), lit) * (0.71 + grain * 0.65);
+    lip *= 0.49 + bevel * (0.75 + 0.86 * max(0.0, chips + grain));
+    vec3 col = mix(vec3(0.012, 0.008, 0.006), lip, max(rim, flecks * 0.45));
+
+    // The bottom of the bore moves behind the opening as the eye moves past it.
+    float inside = length(uv - vHoleView * 0.092) + grain * 0.027;
+    float innerWall = smoothstep(0.127, 0.225, inside);
+    vec3 cavity = mix(vec3(0.0025, 0.002, 0.0018), vec3(0.065, 0.053, 0.042) * (0.22 + lit), innerWall);
+    col = mix(col, cavity, bore);
+
+    // Reject pixels hanging over an edge or bridging a gap. Depth is reversed-Z in metres
+    // after conversion. At a grazing angle allow for the depth change across an MSAA pixel.
+    float z = viewDepth(gl_FragCoord.z);
+    float tolerance = 0.008 + min(fwidth(z), 0.018);
+    float behind = viewDepth(texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy), 0).r) - z;
+    a *= 1.0 - smoothstep(tolerance * 0.55, tolerance, abs(behind));
+    return vec4(grade(mix(col * vColor, scene.fogColor.rgb, vFog)) * a, a);
+}
+
 void main() {
     vec2 uv = vUV;
     float a = 0.0;
     vec3 col = vColor;
 
+    if (vKind == kBulletHole) {
+        if (scene.sunDir.w < 0.5) discard;
+        outColor = bulletHole(uv);
+        return;
+    }
     if (vKind == kFog) {
         a = fogShape(uv) * softEdge();
         // somewhat lighter at the top (light from above), in its own shadow at the bottom – weakly: overlapping puffs

@@ -273,8 +273,8 @@ void Server::updateProjectiles(double now) {
         for (const BoxCollider& box : boxes_)
             if (box.maxX >= lowX && box.minX <= highX && box.maxZ >= lowZ && box.minZ <= highZ && box.bottom <= highY)
                 nearBoxes.push_back(&box);
-        bool ended = false;
-        for (int k = 0; k < steps && !ended; ++k) {
+        ProjectileImpact impact = ProjectileImpact::None;
+        for (int k = 0; k < steps && impact == ProjectileImpact::None; ++k) {
             p.position = p.position + step;
             if (p.grounded) { // shot by a vehicle: along the ground and the roads (up a ramp, over a bridge)
                 MoveObstacles ground;
@@ -282,10 +282,16 @@ void Server::updateProjectiles(double now) {
                 p.position.y = standingHeight(world_, p.position + Vec3{0, 0.4f, 0}, ground) + kVehicleShotHeight;
             }
             const Vec3& at = p.position;
-            if (at.y < world_.terrain().heightAt(at.x, at.z)) ended = true;
+            if (at.y < world_.terrain().heightAt(at.x, at.z)) impact = ProjectileImpact::Terrain;
             for (const BoxCollider* b : nearBoxes) {
                 const BoxCollider& box = *b;
-                ended |= at.x > box.minX && at.x < box.maxX && at.z > box.minZ && at.z < box.maxZ && at.y > box.bottom && at.y < box.top;
+                if (at.x > box.minX && at.x < box.maxX && at.z > box.minZ && at.z < box.maxZ &&
+                    at.y > box.bottom && at.y < box.top) {
+                    // mergeBoxes: structures, fixed blocks of the map, then the live blocks.
+                    const size_t index = (size_t)(b - boxes_.data()), end = boxes_.size() - live_.boxes.size();
+                    impact = index < end && end - index <= blockBoxes_.size() ? ProjectileImpact::Static : ProjectileImpact::Hit;
+                    break;
+                }
             }
             for (const ShapeCollider* s : nearShapes) {
                 const ShapeCollider& shape = *s;
@@ -293,10 +299,13 @@ void Server::updateProjectiles(double now) {
                     continue;
                 const float sn = std::sin(-shape.yaw), cs = std::cos(-shape.yaw);
                 const float x = at.x - shape.x, z = at.z - shape.z, lx = x * cs - z * sn, lz = x * sn + z * cs;
-                ended |= std::abs(lx) < shape.halfWidth && std::abs(lz) < shape.halfLength && at.y > shape.bottom &&
-                         at.y < shapeTopAt(shape, lx, lz);
+                if (std::abs(lx) < shape.halfWidth && std::abs(lz) < shape.halfLength && at.y > shape.bottom &&
+                    at.y < shapeTopAt(shape, lx, lz)) {
+                    impact = (size_t)(s - shapes_.data()) < fixedShapes_.size() ? ProjectileImpact::Static : ProjectileImpact::Hit;
+                    break;
+                }
             }
-            if (ended) break;
+            if (impact != ProjectileImpact::None) break;
             if (p.player >= 0) { // a player shot: the first enemy in the way
                 for (Monster& m : monsters_) {
                     if (!m.life.alive()) continue;
@@ -305,11 +314,11 @@ void Server::updateProjectiles(double now) {
                         at.y < m.state.feet.y || at.y > m.state.feet.y + def.height)
                         continue;
                     damageMonster(m, p.damage, p.player, now);
-                    ended = true;
+                    impact = ProjectileImpact::Hit;
                     break;
                 }
                 // ... or the first other player, if a rule wants to know (it decides what the hit does)
-                for (size_t id = 0; id < clients_.size() && wantsProjectileHit_ && !ended; ++id) {
+                for (size_t id = 0; id < clients_.size() && wantsProjectileHit_ && impact == ProjectileImpact::None; ++id) {
                     const Client& c = clients_[id];
                     if (!c.active || (int)id == p.player || !c.life.alive()) continue;
                     const DriveRules* driving = styles_.character(c.character).driveRules();
@@ -320,7 +329,7 @@ void Server::updateProjectiles(double now) {
                               : std::hypot(at.x - c.state.feet.x, at.z - c.state.feet.z) - kPlayerRadius;
                     if (away > kProjectileRadius || at.y < c.state.feet.y || at.y > c.state.feet.y + 1.9f) continue;
                     fireLogic(LogicEvent::ProjectileHit, {(double)p.player, (double)p.name, (double)id});
-                    ended = true;
+                    impact = ProjectileImpact::Hit;
                 }
             } else { // an enemy shot: the first player in the way
                 for (size_t id = 0; id < clients_.size(); ++id) {
@@ -335,16 +344,16 @@ void Server::updateProjectiles(double now) {
                         c.life.respawnAt = now + kMatchRespawnSeconds;
                         firePlayerDefeated(id);
                     }
-                    ended = true;
+                    impact = ProjectileImpact::Hit;
                     break;
                 }
             }
         }
         p.left -= path;
-        if (ended || p.left <= 0.001f) {
+        if (impact != ProjectileImpact::None || p.left <= 0.001f) {
             fireLogic(LogicEvent::ProjectileLanded, {(double)p.player, (double)p.name, p.position.x, p.position.z});
             noteShot(p); // (gone in the tick it was shot: its shot is still shown)
-            endNotes_.push_back({{p.id, p.position, ended}});
+            endNotes_.push_back({{p.id, p.position, impact}});
             p.left = -1; // gone
         }
     }
@@ -620,6 +629,9 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 const Vec3 eyes = c->state.feet + Vec3{0, raceDef(c->race).eyeHeight - 0.15f, 0};
                 shoot(eyes + direction * 0.6f, direction, finite(in[2], 1.0, kMaxProjectileSpeed), (int)finite(in[3], 0.0, 100000.0),
                       finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
+                // Collision simulation starts clear of the shooter. The visual ray must still include
+                // the stretch from their eyes to the muzzle, e.g. when standing against a wall.
+                if (projectiles_.size() > before) projectiles_.back().origin = eyes;
             }
             if (projectiles_.size() > before)
                 projectiles_.back().look = (ProjectileLook)(int)finite(in[5], 0.0, (double)ProjectileLook::Count - 1);

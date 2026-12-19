@@ -68,6 +68,9 @@ void appendSceneStatic(const Scene& scene, const Terrain& terrain, const Rendere
 void appendSceneLive(const Scene& scene, const Terrain& terrain, const Renderer& renderer, std::span<const size_t> indices,
                      MeshData& mesh, SurfaceBatch* surfaces = nullptr);
 
+// Index of a model file including its requested grid size, or files.size() if missing.
+size_t sceneModelIndex(const SceneEntity& entity, std::span<const ModelSpec> files);
+
 // Moving things of this frame: time = game time (s, flicker and crystal), wind = direction * strength (flames)
 // modelFiles: the model files of the project as uploaded behind the fixed models (index = ModelId::Count + position;
 // models/ImportedModels.h loadProjectModels) – objects of the kind ModelFile show theirs; one that is not loaded is a

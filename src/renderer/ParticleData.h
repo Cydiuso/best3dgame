@@ -5,7 +5,7 @@
 #include "math/Math.h"
 
 // Particles of the ambience (src/effects/Ambience.h): fog banks, falling leaves, birds, insects, fireflies.
-// Each is a quad facing the camera (or lying flat on the ground); particle.frag draws the shape per kind.
+// Quads face the camera, lie on the ground or follow a struck surface. particle.frag draws the shape per kind.
 enum class ParticleKind : uint8_t {
     Fog,        // soft fog bank (wide, faded out at the bottom)
     Leaf,       // falling leaf, tumbles (phase)
@@ -17,6 +17,7 @@ enum class ParticleKind : uint8_t {
     Beetle,     // beetle, crawls flat on the ground in direction angle
     Flame,      // flame tongue (torch): glows (additive), wide at the bottom, pointed at the top; phase = flicker
     Rain,       // rain drop: thin streak along its fall, slanted towards angle (as Bird) by phase (m sideways per m down)
+    BulletHole, // surface decal: color = unit normal, angle = shot azimuth in its plane, phase = stretch
 };
 
 // Must match the inputs of shaders/particle.vert (48 bytes)

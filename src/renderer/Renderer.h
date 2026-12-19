@@ -144,6 +144,7 @@ struct FrameData {
     // (no shadows, no post-processing: almost nothing for the GPU)
     bool             screenOnly = false;
     std::span<const TreeMotion> treeMotions;     // trees currently being felled, felled or growing back
+    std::span<const ParticleInstance> decals;    // on opaque surfaces, before water and translucent objects
     std::span<const ParticleInstance> particles; // ambience (fog, leaves, birds, ...), back to front
     std::span<const FogVolumeInstance> fogVolumes; // boxes of mist of the map (an abyss without end)
     std::span<const PointLight> lights;          // point lights (torches ...), clustered forward (LightClusters)
@@ -163,7 +164,7 @@ struct FrameData {
 // post-processing (PostProcess: bloom, tonemapping, color grading, vignette) writes it into the swapchain image, the
 // HUD goes on top. Antialiasing via MSAA: with 2 or 4 samples per pixel it is drawn into its own multisample color
 // target and resolved (averaged) into the HDR image at the end.
-// If water, clouds, light shafts, fog or the ambient occlusion need the depth, the scene is drawn in two passes: first
+// If water, clouds, light shafts, fog, decals or ambient occlusion need depth, the scene is drawn in two passes: first
 // everything opaque, then (after a copy into SceneCopy) occlusion, water, clouds and particles. Otherwise one pass is
 // enough. Split over Renderer*.cpp: Frame (flow), Light (FrameLight), Views (shadow maps, probe, mirror), Screenshot.
 class Renderer {

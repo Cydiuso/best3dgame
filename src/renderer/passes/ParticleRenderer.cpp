@@ -85,14 +85,15 @@ void ParticleRenderer::destroyPipelines(VkDevice device) {
 
 void ParticleRenderer::destroy(VkDevice device) {
     instances_.destroy(device);
+    decalInstances_.destroy(device);
     fogInstances_.destroy(device);
     destroyPipelines(device);
 }
 
 void ParticleRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot,
-                              std::span<const ParticleInstance> particles) {
+                              std::span<const ParticleInstance> particles, bool decals) {
     if (particles.empty()) return;
-    VkBuffer buffer = instances_.upload(ctx, frameSlot, std::as_bytes(particles));
+    VkBuffer buffer = (decals ? decalInstances_ : instances_).upload(ctx, frameSlot, std::as_bytes(particles));
     const VkDeviceSize offset = 0;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset);

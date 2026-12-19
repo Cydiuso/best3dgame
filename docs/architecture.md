@@ -314,7 +314,12 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                it also carries the shots fired and the projectiles ended (shotNotes_/endNotes_, each sent kNoteSends
                times): the client flashes at the muzzle of the shooter's gun (models/PlayerModel muzzle,
                Game::muzzles_) and draws a bullet from there onto its real way from the eyes (Game::Tracer), sparks
-               where it hit), hurt enemies (around a place), hurt a player caused by another (Server::hurtPlayer:
+               where it hit). The existing end byte distinguishes range, ordinary hits, fixed map collisions and
+               terrain. For bullets only, effects/BulletHoles resolves the last part of the ray against the
+               visible mesh. Fixed placements share positions and indexed triangles per model. The particle
+               pipeline draws the last 192 surface marks per client against the opaque depth before water,
+               glass and fog. The marks have no collision and are cleared on loading the next map.
+               Other actions include hurting enemies around a place and hurting a player (Server::hurtPlayer:
                Vitality::lastAttacker - the client reddens the edge of the screen on the side of the attacker, and
                "Player was defeated" names who did it, firePlayerDefeated).
                Computer players (Server::setBots/updateBots, Client::bot; node "Set computer players" with count,

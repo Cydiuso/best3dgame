@@ -16,6 +16,7 @@
 #include "world/DayCycle.h"
 #include "ui/CharacterScreen.h"
 #include "rules/Combat.h"
+#include "effects/BulletHoles.h"
 #include "effects/CombatEffects.h"
 #include "rules/Faction.h"
 #include "world/Forest.h"
@@ -232,7 +233,7 @@ private:
     void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
     // Scene from the editor (--scene): terrain (custom map or seed valley), trees, objects in it
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
-    void loadScene(Scene scene, const WorldSettings& match = {});
+    void loadScene(Scene scene, const WorldSettings& match = {}, const struct ContentPack* pack = nullptr);
     void uploadBuildingMesh(); // static things of the scene and the structures that are building pieces as one fixed mesh
     // The static things of the scene anew: one fixed mesh (uploadBuildingMesh), and the shapes covered with a
     // material as surfaces of their own (Renderer::uploadSurfaces)
@@ -700,8 +701,11 @@ private:
         float    speed = 0;         // m/s
         float    length = 300;      // m to its end (the most a projectile flies, until its end is known)
         float    traveled = 0;      // m
+        float    wait = 0;          // seconds waiting for the end note at maximum range
         bool     ended = false, hit = false;
+        Vec3     surface;           // resolved normal for a mark, zero for an ordinary hit or a miss
     };
+    BulletHoles             bulletHoles_;
     std::vector<Tracer>     tracers_;
     std::deque<uint16_t>    seenShots_;  // ids of the shots already shown (every one comes kNoteSends times)
     std::map<uint8_t, Vec3> muzzles_;    // where the gun of each player ends (own included), from the last picture

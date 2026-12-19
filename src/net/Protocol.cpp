@@ -663,7 +663,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     const ProjectilesMsg::End& e = m.ends[i];
                     w.u16(e.id);
                     w.f32(e.position.x), w.f32(e.position.y), w.f32(e.position.z);
-                    w.u8(e.hit ? 1 : 0);
+                    w.u8((uint8_t)e.impact);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, GroundMsg>) {
@@ -1034,7 +1034,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (ProjectilesMsg::End& e : m.ends) {
             e.id = r.u16();
             e.position.x = r.f32(), e.position.y = r.f32(), e.position.z = r.f32();
-            e.hit = r.u8() != 0;
+            e.impact = (ProjectileImpact)r.u8();
+            if (e.impact > ProjectileImpact::Terrain) return std::nullopt;
         }
         return finish<ServerMessage>(r, std::move(m));
     }

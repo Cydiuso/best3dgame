@@ -373,6 +373,25 @@ camera with `--walk` and inspect the support foot in consecutive frames. Check t
 grip with an equipped pistol. Fire a projectile and check the kick on the shooter and another
 client. To check fallback, rename one joint in a test copy and restart the match.
 
+### Bullet impacts
+
+In a 3D match, equip a weapon whose **Shoot projectile** node uses the bullet look.
+Fire at a wall, a stair edge and the floor. Walk past each mark and check that it stays
+on the surface and ends at its edge. Try a model at a different yaw and scale, or place
+a visual model just in front of a collision-only shape. Only opaque, fixed geometry near
+a confirmed hit receives a mark. On a rotating assembly, check the stationary housing.
+A hit on a player, a shot into the sky and a fireball should leave no mark.
+
+A second client already in the match should see the same new marks. In test runs the
+log reports the count under `Bullet holes`. Repeated shots at the same spot renew one
+mark. Loading a new map clears them. Checks for the packet format, triangle tests,
+terrain and mark limit run without a GPU.
+
+```sh
+cmake --build build/linux-Release --target test_bullet_holes
+build/linux-Release/test_bullet_holes
+```
+
 ### Checking humanoid motion
 
 The client poses these joints procedurally. It uses the displayed position and heading, with

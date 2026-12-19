@@ -20,6 +20,7 @@ layout(location = 3) flat out int vKind;
 layout(location = 4) flat out float vPhase;
 layout(location = 5) flat out float vSeed;
 layout(location = 6) out float vFog;        // share of distance fog
+layout(location = 7) flat out vec2 vHoleView; // direction toward the eye in the plane of a bullet hole
 
 const vec2 kCorners[6] = vec2[6](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 
@@ -34,6 +35,29 @@ void main() {
     vec3 toCam = scene.cameraPosTime.xyz - center;
     float dist = length(toCam);
     vec3 forward = -toCam / max(dist, 1e-4);
+
+    vHoleView = vec2(0);
+    if (kind == kBulletHole) {
+        // A rigid tangent frame on the struck face, stretched along the shot at glancing angles.
+        vec3 n = inColorAlpha.xyz;
+        vec3 x = normalize(cross(abs(n.y) > 0.98 ? vec3(0, 0, 1) : vec3(0, 1, 0), n));
+        vec3 y = cross(n, x);
+        mat2 turn = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
+        vec2 q = turn * (c * vec2(phase, 1.0));
+        vHoleView = vec2(dot(toCam, x), dot(toCam, y)) * turn / max(dot(toCam, n), 0.5 * max(dist, 0.001));
+        vec3 world = center + n * 0.0008 + (x * q.x + y * q.y) * size;
+        float sun = sunVisibility(center, n, 0.04);
+        vec3 lit = ambientLight(n) + kSunColor * sun * max(dot(scene.sunDir.xyz, n), 0.0);
+        vColor = lit + pointLighting(center, n, 0.1, 0.0);
+        vUV = c;
+        vAlpha = alpha;
+        vKind = kind;
+        vPhase = angle;
+        vSeed = inParams.w;
+        vFog = fogAmount(center);
+        gl_Position = dot(toCam, n) > 0.0 ? scene.viewProj * vec4(world, 1.0) : vec4(0, 0, 0, 1);
+        return;
+    }
 
     // Tiny particles (midges, distant birds, fireflies) never smaller than about 1.5 pixels: otherwise they flicker or
     // disappear. Instead larger and correspondingly paler (the same "amount" of color).
