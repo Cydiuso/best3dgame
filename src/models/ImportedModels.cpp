@@ -199,6 +199,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
     ModelData model;
     model.grid = scene.grid;
     model.light = scene.light;
+    model.spins = scene.spins;
     for (const GltfMaterial& material : scene.materials)
         if (!material.name.empty()) model.materialNames.push_back(material.name);
     auto materialOf = [&](const GltfPrimitive& p) {
@@ -269,7 +270,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         // Unlit lenses use the whole red channel for intensity. Metal coverage stays in the ORM.
         const int lighting = unlit ? 0 : mat.surface == GltfMaterial::Surface::Skin ? 1 :
                              mat.surface == GltfMaterial::Surface::Hair ? 5 : 0;
-        const Vec3 color{std::clamp(base.x, 0.0f, 0.999f) + 2.0f * lighting,
+        const Vec3 color{std::clamp(base.x, 0.0f, 0.999f),
                          std::clamp(base.y, 0.0f, 1.0f), std::clamp(base.z, 0.0f, 1.0f)};
         const bool tinted = (unlit && scene.light.reach > 0) ||
                             (!tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial));
@@ -289,19 +290,20 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             const std::vector<Vec3> normals = p.normals.empty() ? computeNormals(p) : p.normals;
 
             model.nodes.push_back({p.nodeName, p.pivot, model.parts.size(), model.vertices.size(), p.positions.size(),
-                                   model.indices.size(), p.indices.size()});
+                                   model.indices.size(), p.indices.size(), p.spin});
             const uint32_t base = (uint32_t)model.vertices.size();
             for (size_t i = 0; i < p.positions.size(); ++i) {
                 const Vec3& pos = p.positions[i];
                 ModelVertex v{
                     .position = pos,
                     .normal = normals[i],
-                    .color = color,
+                    .color = p.colors.empty() ? color : color * p.colors[i],
                     .u = uvs ? p.uvs[i * 2] : 0.0f,
                     .v = uvs ? p.uvs[i * 2 + 1] : 0.0f,
                     .maps = (float)maps,
                     .tinted = tinted ? 1.0f : 0.0f,
                 };
+                v.color.x += 2.0f * lighting;
                 if ((maps & kMapNormal) && !unlit) v.parallaxScale = relief;
                 if (!p.tangents.empty())
                     for (int k = 0; k < 4; ++k) v.tangent[k] = p.tangents[i * 4 + (size_t)k];

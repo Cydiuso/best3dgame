@@ -707,19 +707,7 @@ int appendPlayerRig(std::vector<ModelData>& models, size_t source) {
         const auto it = std::ranges::find(names, node.name);
         if (it == names.end() || node.indices == 0) continue;
         auto& dst = bones[(size_t)(it - names.begin())];
-        ModelPart part = mesh.parts[node.part];
-        part.firstIndex = (uint32_t)dst.indices.size();
-        part.indexCount = (uint32_t)node.indices;
-        dst.parts.push_back(part);
-        const uint32_t base = (uint32_t)dst.vertices.size();
-        for (size_t i = 0; i < node.vertices; ++i) {
-            ModelVertex v = mesh.vertices[node.vertex + i];
-            v.position = v.position - node.pivot;
-            dst.radius = std::max(dst.radius, length(v.position));
-            dst.vertices.push_back(v);
-        }
-        for (size_t i = 0; i < node.indices; ++i)
-            dst.indices.push_back(base + (mesh.indices[node.index + i] - (uint32_t)node.vertex));
+        dst.appendNode(mesh, node, node.pivot);
     }
     for (const auto& bone : bones)
         if (bone.empty()) return -1;

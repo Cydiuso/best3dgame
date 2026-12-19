@@ -528,6 +528,7 @@ set(SOURCES
   src/renderer/Renderer.h
   src/renderer/RendererDetail.h
   src/renderer/ModelData.h
+  src/renderer/ModelMotion.cpp src/renderer/ModelMotion.h
   src/renderer/passes/ModelRenderer.cpp
   src/renderer/passes/ModelRenderer.h
   src/renderer/lighting/ReflectionProbe.cpp
@@ -674,6 +675,11 @@ target_link_libraries(best3dgame PRIVATE b3d_client)
 add_executable(test_humanoid EXCLUDE_FROM_ALL tools/test_humanoid.cpp)
 apply_project_options(test_humanoid)
 target_link_libraries(test_humanoid PRIVATE b3d_client)
+
+# glTF reader, rigid motion, GPU slot mapping and placement, without Vulkan.
+add_executable(test_model_motion EXCLUDE_FROM_ALL tools/test_model_motion.cpp)
+apply_project_options(test_model_motion)
+target_link_libraries(test_model_motion PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp

@@ -10,6 +10,12 @@
 
 using CellCounts = std::array<int, 3>;
 
+// Optional mesh node extras.b3dSpin, expressed in model space after import.
+struct ModelSpin {
+    Vec3 pivot, axis;
+    float rpm = 0;
+};
+
 // Scene data, also available on the server without reading meshes. Y starts at the foot, X and Z are centred.
 struct ModelGrid {
     CellCounts cells{};

@@ -198,7 +198,7 @@ public:
     // FrameData::models places; hasModel: loaded (otherwise the game takes a fallback model)
     // first > 0: only replace the models from this index on (those of a project behind the fixed ones, ModelId::Count)
     void uploadModels(std::span<const ModelData> models, size_t first = 0);
-    bool hasModel(ModelId id) const { return models_.has(id); }
+    bool hasModel(ModelId id) const { return models_.has(modelMotion_.slot(id)); }
     // The materials of the project for surfaces (models/Materials.h; SurfaceMesh::Part::material is the index
     // here) – replaces those before, an image that stays is not loaded again. Waits for the GPU
     void uploadMaterials(std::span<const SurfaceTextures> materials);
@@ -490,6 +490,7 @@ private:
 
     SkyRenderer      sky_;
     WorldRenderer    world_;
+    ModelMotion      modelMotion_;
     ModelRenderer    models_;
     TreeRenderer     trees_;
     TreeMotionTable  treeMotions_;

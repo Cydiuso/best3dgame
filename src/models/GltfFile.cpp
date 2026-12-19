@@ -339,6 +339,8 @@ public:
         for (size_t root : roots) visitNode(root, identity(), 0);
         if (scene_.primitives.empty()) throw GltfError("no triangles in the model");
         readGrid(doc_["extras"]["b3dGrid"]);
+        if (!scene_.grid.ranges.empty() && !scene_.spins.empty())
+            throw GltfError("b3dSpin requires a rigid mesh without b3dGrid");
         const auto& lamp = doc_["extras"]["b3dLight"];
         if (lamp.type == Json::Type::Object) {
             ModelLight light;
@@ -563,6 +565,27 @@ private:
         const float det = dot(a, cross(b, c));
         const Vec3 na = cross(b, c), nb = cross(c, a), nc = cross(a, b);
         const float sign = det < 0 ? -1.0f : 1.0f;
+        size_t spinIndex = 0;
+        if (node["extras"].has("b3dSpin")) {
+            ModelSpin spin;
+            const auto& spec = node["extras"]["b3dSpin"];
+            const auto& axis = spec["axis"];
+            if (axis.size() != 3 || axis[0].type != Json::Type::Number || axis[1].type != Json::Type::Number ||
+                axis[2].type != Json::Type::Number || spec["rpm"].type != Json::Type::Number)
+                throw GltfError("invalid b3dSpin axis or rpm");
+            const Vec3 direction = a * (float)axis[0].number + b * (float)axis[1].number + c * (float)axis[2].number;
+            spin.rpm = (float)spec["rpm"].number;
+            const float size = length(direction);
+            if (!(size > 0) || !std::isfinite(size) || !std::isfinite(spin.rpm))
+                throw GltfError("invalid b3dSpin axis or rpm");
+            // Reflection reverses handedness, including the direction of positive local rotations.
+            spin.axis = direction * (sign / size);
+            spin.pivot = transformPoint(m, {});
+            if (spin.rpm != 0) {
+                scene_.spins.push_back(spin);
+                spinIndex = scene_.spins.size();
+            }
+        }
 
         for (const Json& prim : mesh["primitives"].items) {
             if (prim["mode"].integer(4) != 4) {
@@ -574,6 +597,7 @@ private:
             GltfPrimitive out;
             out.nodeName = node["name"].str();
             out.pivot = transformPoint(m, {});
+            out.spin = spinIndex;
             out.material = prim["material"].integer(-1);
             const std::vector<float> p = readFloats((size_t)attributes["POSITION"].integer(0), 3);
             const size_t vertexCount = p.size() / 3;
@@ -604,6 +628,19 @@ private:
             if (attributes.has("TEXCOORD_0")) {
                 out.uvs = readFloats((size_t)attributes["TEXCOORD_0"].integer(0), 2);
                 if (out.uvs.size() != vertexCount * 2) throw GltfError("texture coordinates do not match the positions");
+            }
+            if (attributes.has("COLOR_0")) {
+                const size_t index = (size_t)attributes["COLOR_0"].integer(0);
+                const int components = doc_["accessors"][index]["type"].str() == "VEC4" ? 4 : 3;
+                const auto rgb = readFloats(index, components);
+                if (rgb.size() != vertexCount * (size_t)components) throw GltfError("colors do not match the positions");
+                out.colors.reserve(vertexCount);
+                for (size_t i = 0; i < rgb.size(); i += (size_t)components) {
+                    if (!(rgb[i] >= 0 && rgb[i] <= 1 && rgb[i + 1] >= 0 && rgb[i + 1] <= 1 &&
+                          rgb[i + 2] >= 0 && rgb[i + 2] <= 1))
+                        throw GltfError("invalid COLOR_0");
+                    out.colors.push_back({rgb[i], rgb[i + 1], rgb[i + 2]});
+                }
             }
             if (prim.has("indices")) {
                 out.indices = readIndices((size_t)prim["indices"].integer(0));

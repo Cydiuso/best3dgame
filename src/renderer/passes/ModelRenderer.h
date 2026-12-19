@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "renderer/Frustum.h"
-#include "renderer/ModelData.h"
+#include "renderer/ModelMotion.h"
 #include "renderer/OutlineData.h"
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/vulkan/DynamicBuffer.h"
@@ -45,9 +45,9 @@ public:
     void createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp);
     void destroyPipelines(VkDevice device);
 
-    // Replace models from index first on (index = ModelId; empty ones are not drawn), the ones before stay – so the
+    // Replace models from index first on (index = GPU slot; empty ones are not drawn), the ones before stay – so the
     // models of a project come behind the fixed ones without reloading those. Waits for the GPU.
-    void upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first = 0);
+    void upload(const VulkanContext& ctx, std::span<const ModelDraw> models, size_t first = 0);
     bool has(ModelId id) const { return (size_t)id < models_.size() && models_[(size_t)id].indexCount > 0; }
     // The materials of the surfaces (index = SurfaceMesh::Part::material); replaces those before, images that stay
     // are not loaded again. Waits for the GPU

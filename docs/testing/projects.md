@@ -315,6 +315,34 @@ without a screen rune gets "Hud" of the package (the log of the game: 'Screen ru
 (defeated, seconds) and `{killer}` in a text are for a death screen of one's own. A project without any menu
 gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.
 
+## Rotating parts of imported models
+
+Put each rotating assembly in its own glTF mesh node. Author its vertices relative to the axle
+and place the node origin at the axle with the normal glTF transform. For example, a node with
+these fields turns around its local Z axis every two seconds.
+
+```json
+{
+  "mesh": 1,
+  "translation": [0, 1.2, -0.18],
+  "extras": { "b3dSpin": { "axis": [0, 0, 1], "rpm": 30 } }
+}
+```
+
+Axis components use glTF coordinates. Negative rpm reverses the direction and zero stops motion.
+All primitives on the node share the rotation. Children inherit the original node transform only.
+Use rigid meshes with applied scale. Grid resizing and animation clips are separate from this feature.
+Up to 256 moving nodes can be loaded across the models. Extra assemblies stay in their authored pose.
+Collision and editor picking use the rest pose. The selection outline, reflections and shadows follow
+the moving geometry. Rotation is visual and uses the local frame clock.
+
+The importer also multiplies the material base colour by the linear RGB channels of `COLOR_0`
+(`VEC3` or `VEC4`). Opacity still comes from the material and texture.
+
+Build and run `test_model_motion` for the CPU import, placement, shadow ranges and partial reloads.
+In the editor, select, rotate and scale a model with a fixed casing and a moving wheel. The axle
+should stay centred in the casing. Compare the same placement in a match with both shadow modes.
+
 ## Articulated humanoid models
 
 A `figure` template can name a rigid multipart GLB in `models/` with the `model` property.

@@ -25,7 +25,6 @@ const uint32_t kModelFragSmSpv[] = {
 #include "model.frag.sm.inc"
 };
 
-constexpr uint32_t kMaxModels = 256; // models
 // Descriptor sets in the pool: combinations of three images that parts and materials show (parts with the same three
 // share one - a hall of twelve steel parts without images takes a single set)
 constexpr uint32_t kMaxMaterials = 256;
@@ -205,7 +204,7 @@ void ModelRenderer::destroyTexture(VkDevice device, GpuTexture& texture) {
     texture = {};
 }
 
-void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
+void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelDraw> models, size_t first) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
     // The models that go are freed after the new ones are there: an image both show stays in video memory
@@ -213,11 +212,9 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
     std::vector<GpuModel> replaced(std::make_move_iterator(models_.begin() + (ptrdiff_t)first),
                                    std::make_move_iterator(models_.end()));
     models_.resize(first);
-    models_.resize(std::min<size_t>(first + models.size(), kMaxModels));
-    if (first + models.size() > kMaxModels)
-        logInfo("Models: more than {} - the last {} are not drawn", kMaxModels, first + models.size() - kMaxModels);
+    models_.resize(first + models.size());
     for (size_t i = first; i < models_.size(); ++i) {
-        const ModelData& data = models[i - first];
+        const ModelData& data = *models[i - first].mesh;
         GpuModel& m = models_[i];
         if (data.empty()) continue;
         m.vertices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.vertices)));
@@ -239,7 +236,7 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
                 part.center = part.center * (1.0f / (float)part.indexCount);
             }
             if (data.gridOf >= 0) { // another size of a grid model: the images of that model (it stands before this one)
-                const size_t model = (size_t)ModelId::Count + (size_t)data.gridOf;
+                const size_t model = (size_t)models[i - first].gridSource;
                 if (model < i && !models_[model].parts.empty()) m.parts[p].material = share(models_[model].parts.front().material);
                 continue;
             }
@@ -499,7 +496,6 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
     for (size_t i = 0; i < instances.size(); ++i) {
         if (where[i] == Dropped) continue;
         ModelInstance inst = instances[i];
-        if (where[i] == Sky) inst.position = camera;
         const uint32_t id = (uint32_t)inst.model;
         GpuModelInstance placement = gpuInstance(inst);
         gpu[next[id * 3 + where[i]]++] = placement;

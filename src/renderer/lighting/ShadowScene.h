@@ -7,7 +7,7 @@
 
 #include "renderer/vulkan/Buffer.h"
 #include "renderer/MeshData.h"
-#include "renderer/ModelData.h"
+#include "renderer/ModelMotion.h"
 #include "renderer/TreeData.h"
 
 class VulkanContext;
@@ -41,8 +41,8 @@ public:
     void setTrees(const VulkanContext& ctx, const TreeData& trees);
     // Only the placements (same models): the TLAS arises anew from them every frame
     void setTreePlacements(std::span<const TreePlacement> trees) { trees_.assign(trees.begin(), trees.end()); }
-    // Index = ModelId; replaces the models from first on, the ones before stay (like ModelRenderer::upload)
-    void setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first = 0);
+    // Index = GPU slot; replaces the models from first on, the ones before stay (like ModelRenderer::upload)
+    void setModels(const VulkanContext& ctx, std::span<const ModelDraw> models, size_t first = 0);
     // The surfaces that stand (Renderer::uploadSurfaces; an empty mesh: none). Waits for the GPU
     void setSurfaces(const VulkanContext& ctx, const SurfaceMesh& surfaces);
 

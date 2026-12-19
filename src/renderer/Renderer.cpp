@@ -542,8 +542,9 @@ void Renderer::uploadModels(std::span<const ModelData> models, size_t first) {
         return;
     }
     createScene();
-    models_.upload(ctx_, models, first);
-    if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, models, first);
+    const auto upload = modelMotion_.prepare(models, first);
+    models_.upload(ctx_, upload.draws, upload.first);
+    if (ctx_.rayQuerySupported()) shadow_.setModels(ctx_, upload.draws, upload.first);
 }
 
 void Renderer::uploadMaterials(std::span<const SurfaceTextures> materials) {

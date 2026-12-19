@@ -329,7 +329,7 @@ void ShadowScene::setSurfaces(const VulkanContext& ctx, const SurfaceMesh& surfa
                                      {(uint32_t)(surfaces.indices.size() / 3)});
 }
 
-void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData> models, size_t first) {
+void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelDraw> models, size_t first) {
     VkDevice device = ctx.device();
     vkDeviceWaitIdle(device);
     first = std::min(first, models_.size());
@@ -341,7 +341,7 @@ void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData>
     models_.resize(first);
     models_.resize(first + models.size());
     for (size_t i = 0; i < models.size(); ++i) {
-        const ModelData& data = models[i];
+        const ModelData& data = *models[i].mesh;
         const uint32_t count = data.shadowIndexCount();
         if (count == 0) continue;
         ModelBlas& m = models_[first + i];

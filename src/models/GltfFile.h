@@ -48,8 +48,10 @@ struct GltfImage {
 struct GltfPrimitive {
     std::string           nodeName;
     Vec3                  pivot; // node origin in model space
+    size_t                spin = 0; // 1-based index into GltfScene::spins, or stationary
     std::vector<Vec3>     positions;
     std::vector<Vec3>     normals; // empty = none in the file (then compute flat from the triangles)
+    std::vector<Vec3>     colors; // linear RGB of COLOR_0 (VEC3 or VEC4)
     std::vector<float>    tangents; // 4 per vertex (xyz tangent, w = ±1 direction of the bitangent), empty = none
     std::vector<float>    uvs;     // 2 per vertex, empty = no texture coordinates
     std::vector<uint32_t> indices; // triangle list
@@ -59,6 +61,7 @@ struct GltfPrimitive {
 struct GltfScene {
     GridLayout grid;
     ModelLight light;
+    std::vector<ModelSpin>     spins;
     std::vector<GltfPrimitive> primitives;
     std::vector<GltfMaterial>  materials;
     std::vector<GltfImage>     images;

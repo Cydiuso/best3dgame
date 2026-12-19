@@ -91,8 +91,12 @@ struct ModelData {
         std::string name;
         Vec3 pivot;
         size_t part, vertex, vertices, index, indices;
+        size_t spin = 0; // one shared transform for all primitives of a spinning node
     };
+    // Copy one rigid primitive, sharing the material and making positions relative to origin.
+    void appendNode(const ModelData& source, const Node& node, Vec3 origin);
     std::vector<Node> nodes;
+    std::vector<ModelSpin> spins;
     GridLayout grid;
     ModelLight light;
     // Another size of the grid model with this number among the project's models: its one part shows the images of
