@@ -21,6 +21,7 @@ class Ui;
 struct ContentPack;
 struct Inventory;
 struct UiTheme;
+struct FlatGroundImage;
 
 // The screen (event "Draw the screen": the HUD) is drawn smaller than the menus: at this share of the scale of the
 // interface (Game::hudScale; the editor's page "Screen" shows it the same way)
@@ -288,6 +289,7 @@ public:
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
         ScreenParts* parts = nullptr;
+        const FlatGroundImage* ground = nullptr;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {

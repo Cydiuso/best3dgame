@@ -160,7 +160,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                x 64 pixels with a revision each (PixelGround::dig: along a line with a radius - a passage, a shaft, a
                round hole; carve is the round one; uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
-               the head bumps). Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
+               the head bumps). `match.ground_probe` queries that same live surface in metres (square overlap and
+               highest surface below the centre across the same width). On a 2D map a Screen camera delegates
+               composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
+               between other layers, with the wall of caves hidden (FlatLayer::HideWall). Side cameras keep FlatView.
+               Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
                digStroke: standing a passage from the front of the body attack_dig m ahead, its bottom on the feet and
                a pixel higher than the body, so the figure walks through at once; crouching a shaft below the feet;
                SideRules::canStrike, Server::handleSideSwing), the node
@@ -732,7 +736,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Gamepad: left stick = the walk commands (digital, eight directions – the protocol only knows keys),
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
-               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client;
+               (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client.
+               Match rules use player.action_held to read a named action from the last simulated command of a player.
                "Item in the hand" (player.holds, server: LogicFn::HoldsItem - a gun of the rules shoots only while it
                is held) and "Own item in the hand" (screen.holds: the ammunition shown only with the gun)),
                TouchControls (phone: stick on the left, swiping on the right, buttons -> hold commands of the

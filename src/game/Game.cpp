@@ -556,7 +556,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         }
         // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
-        if (flatMap()) drawFlatMap(dt); // (a map in 2D: its picture lies under the HUD)
+        // A Screen camera composes the map itself, including where the ground sits among its other layers.
+        if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
         // Test runs without --menu show the game (headless the mouse cannot be captured)

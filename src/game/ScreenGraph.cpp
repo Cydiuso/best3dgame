@@ -946,6 +946,18 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         break;
     }
+    case LogicFn::ScreenGround: {
+        if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
+        const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;
+        float left, top;
+        place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
+        FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
+        layer.ground = *f.ground;
+        layer.lit = false;
+        layer.groundQuad(left, top, w, h, true);
+        note(left, top, w, h);
+        break;
+    }
     case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;

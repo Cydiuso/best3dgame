@@ -141,6 +141,19 @@ float PixelGround::surfaceBelow(float x0, float x1, float y, float depth) const 
     return kNone;
 }
 
+PixelGround::Probe PixelGround::probe(float x, float y, float radius, float depth) const {
+    // Limit the work per call. Reject far-away coordinates before converting them to integer pixel indices.
+    if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius) || !std::isfinite(depth)) return {};
+    const float r = std::clamp(radius, 0.0f, 2.0f);
+    depth = std::clamp(depth, 0.0f, 128.0f);
+    if (x + r < left || x - r > right() || y + r < bottom || y - std::max(depth, r) > top()) return {};
+    if (r <= kEps) {
+        const float edge = left + (float)colOf(x) * kPixel;
+        return {solidAt(x, y), surfaceBelow(edge, edge + kPixel, y, depth)};
+    }
+    return {overlaps(x - r, y - r, x + r, y + r), surfaceBelow(x - r, x + r, y, depth)};
+}
+
 float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
     if (empty()) return std::numeric_limits<float>::max();
     const int c0 = std::max(colOf(x0 + kEps), 0), c1 = std::min(colOf(x1 - kEps), width_ - 1);

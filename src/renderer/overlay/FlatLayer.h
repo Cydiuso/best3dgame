@@ -56,7 +56,7 @@ struct FlatLayer {
     enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
-    enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8 };
+    enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16 };
     static constexpr int kMaxLights = 16;
 
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
@@ -121,8 +121,9 @@ struct FlatLayer {
     }
     // The ground of pixels over x, y, w, h of the screen: its image (set `ground` first), lit; its edges take the
     // light from the side they face (flat.frag works out the normal from the solid pixels around)
-    void groundQuad(float x, float y, float w, float h) {
-        quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, lit ? (float)(Lit | Normals) : 0.0f});
+    void groundQuad(float x, float y, float w, float h, bool hideWall = false) {
+        const int flags = (lit ? Lit | Normals : 0) | (hideWall ? HideWall : 0);
+        quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, (float)flags});
     }
     void addLight(float x, float y, float radius, const float color[3], float strength) {
         if ((int)lights.size() >= kMaxLights || radius <= 0) return;

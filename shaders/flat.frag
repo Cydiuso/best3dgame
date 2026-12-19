@@ -29,7 +29,7 @@ layout(location = 5) flat in float vAngle;
 layout(location = 0) out vec4 outColor;
 
 const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4; // FlatLayer::Kind
-const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8;               // FlatLayer::Flag
+const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
 // Units: m on the plane of the map; a picture has 8 pixels per m (FlatView::kPixelsPerMeter). The haze begins
@@ -170,7 +170,7 @@ void main() {
         col.rgb *= tex.rgb;
         // (the alpha says what a texel is, FlatGroundLook: 1 the ground, less what grows over it or the wall behind
         // a cave - drawn whole all the same; 0 air)
-        coverage = tex.a > 0.0 ? 1.0 : 0.0;
+        coverage = tex.a > ((flags & kHideWall) != 0 ? 0.5 : 0.0) ? 1.0 : 0.0;
         // Its edges face the air: the normal leans towards the side where the air is (the air above a surface turns
         // it up to the sky, an overhang down) - inside the ground it faces the viewer
         if ((flags & kNormals) != 0 && lit && tex.a > 0.99) {

@@ -69,6 +69,12 @@ public:
     // The highest top of a solid pixel between x0 and x1 no higher than y and at most depth below it (m); kNone if
     // there is none
     float surfaceBelow(float x0, float x1, float y, float depth) const;
+    // A bounded query for the rules. Radius zero checks the point and the column containing it.
+    struct Probe {
+        bool  solid = false;
+        float height = kNone;
+    };
+    Probe probe(float x, float y, float radius, float depth) const;
     // The lowest bottom of a solid pixel between x0 and x1 no lower than y and at most up above it; +max if none
     float ceilingAbove(float x0, float x1, float y, float up) const;
 

@@ -323,6 +323,18 @@ void FlatView::plain(float x, float y, float w, float h, uint32_t rgba) const {
     layer_->lit = lit;
 }
 
+void FlatView::screenBackdrop(const Scene& scene) const {
+    if (!layer_) return;
+    layer_->lit = false;
+    rect(x_, y_, w_, h_, rgba(air_.voidColor));
+    const PixelGround& g = scene.ground;
+    for (const std::string& name : scene.backdrops)
+        if (const auto* sprite = sprites_.find(name))
+            layer_->picture(screenX(g.left), screenY(g.top()), (float)g.width() * camera_.pixels,
+                            (float)g.height() * camera_.pixels, sprite->u0, sprite->v0, sprite->u1, sprite->v1,
+                            0xFFFFFFFF, 0, false, 0, 0, false);
+}
+
 void FlatView::sky(float hours, const std::vector<std::string>& backdrops) const {
     if (!layer_) return;
     layer_->lit = false; // (the sky and backdrops take the colour of the hour themselves)
@@ -1204,13 +1216,14 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
         }
 }
 
-void FlatView::ground(const PixelGround& g, const FlatGroundImage& image) const {
+void FlatView::ground(const PixelGround& g, const FlatGroundImage& image, bool screen) const {
     if (!layer_ || g.empty()) return;
     ground_ = &g; // (pictures with the line "drape" reach down to it)
-    layer_->lit = true;
+    layer_->lit = !screen;
     layer_->ground = image;
     const float pp = camera_.pixels;
-    layer_->groundQuad(screenX(g.left), screenY(g.top()), (float)g.width() * pp, (float)g.height() * pp);
+    layer_->groundQuad(screenX(g.left), screenY(g.top()), (float)g.width() * pp, (float)g.height() * pp, screen);
+    layer_->lit = true;
     // Its solid pixels into the shadow mask (the mask counts from the plane's origin, rows downwards)
     const int col0 = (int)std::lround(g.left * kPixelsPerMeter), row0 = (int)std::lround(-g.top() * kPixelsPerMeter);
     const int r0 = std::max(layer_->row0, row0), r1 = std::min(layer_->row0 + layer_->rows, row0 + g.height());

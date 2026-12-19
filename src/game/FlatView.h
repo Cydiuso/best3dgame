@@ -167,6 +167,8 @@ public:
     // The sky by the time of day (hours 0..24) with clouds and two rows of hills behind the level (they move slower:
     // depth) - or, where backdrops name images of the atlas (far to near), those images repeated to the sides
     void sky(float hours, const std::vector<std::string>& backdrops = {}) const;
+    // Editor preview of a map composed by a screen rune: the scene's backdrops cover its ground rectangle.
+    void screenBackdrop(const Scene& scene) const;
     // What of the scene stands still: blocks, the crystal, fixed crates and decorations, and every other object with a
     // picture of its own (not pickups, enemies, crates of the physics, starts and volumes: the caller draws those where
     // they are now). Hidden ones are left out
@@ -178,7 +180,7 @@ public:
     void level(const Scene& scene, const Terrain& terrain, float time) const;
     // The ground of pixels (after level: it lies in front of the decorations, which stand on it), its colours composed
     // by a FlatGroundLook; its solid pixels go into the shadow mask
-    void ground(const PixelGround& ground, const FlatGroundImage& image) const;
+    void ground(const PixelGround& ground, const FlatGroundImage& image, bool screen = false) const;
     // The haze of the depth in front of everything of the map (after the figures, before frames and names): the deeper,
     // the darker, with drifting mist - a figure that falls into a pit sinks into it. time: as for level
     void depthHaze(float time) const;

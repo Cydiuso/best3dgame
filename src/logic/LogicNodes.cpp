@@ -329,6 +329,15 @@ std::vector<NodeDef> buildCatalog() {
         action("match.end_phase", "End the phase now", "Match", LogicFn::EndPhase, {}, {},
                "As if the time of the phase were up: the rules get \"Time of the phase is up\" and do what they do then "
                "(e.g. a button of a debug page that skips the waiting). Nothing after the match is won or lost."),
+        value("match.ground_probe", "Probe pixel ground", "Match", LogicFn::GroundProbe,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
+               {"depth", "Depth", T::Number, 64}},
+              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number}},
+              "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m)."),
+        value("player.action_held", "Player holds action", "Players", LogicFn::PlayerActionHeld,
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"held", "Held", T::Bool}},
+              "True while the named character action is held in the player's last simulated input."),
         action("match.carve_ground", "Dig into the ground", "Match", LogicFn::CarveGround,
                {{"position", "Position", T::Vector}, {"radius", "Radius", T::Number, 1}}, {{"pixels", "Pixels", T::Number}},
                "Digs a round hole into the ground of pixels of the map (radius in m): an explosion, a trap that opens. "
@@ -1005,6 +1014,11 @@ std::vector<NodeDef> buildCatalog() {
                "the picture of the click: what the screen itself does then (a branch behind the button), e.g. an entry of "
                "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
                "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center)."),
+        action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
+                {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5}}, {},
+               "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
+               "what was drawn behind it. Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},

@@ -329,6 +329,9 @@ enum class LogicFn : uint16_t {
     HoldsItem,                // player, item -> whether it is in their hand (server)
     ScreenHoldsItem,          // item -> whether it is in the own hand (screen rune)
     HurtPlayerBy,             // player, damage, by (player): hurt, caused by another player
+    GroundProbe,              // x, y, radius, depth -> solid, found, height (pixel ground)
+    PlayerActionHeld,         // player, action name -> held
+    ScreenGround,             // x, y, width, height, anchor
     Count,
 };
 
