@@ -732,7 +732,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[2] = f.wind;
         break;
     case LogicFn::ScreenShowPart:
-        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < kPartCount) parts_ |= 1u << (int)std::lround(in[0]);
+        if (std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)kPartCount) parts_ |= 1u << (int)std::lround(in[0]);
         break;
     case LogicFn::ScreenDrawPart: { // part, x, y, anchor, size
         const int part = std::isfinite(in[0]) ? (int)std::lround(in[0]) : 0;

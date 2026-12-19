@@ -1182,7 +1182,7 @@ std::string sanitizeName(std::string_view name, size_t maxBytes) {
             if (((unsigned char)name[i + k] >> 6) != 0x2) valid = false;
         if (!valid) break;
         if (out.size() + len > maxBytes) break;
-        if (len > 1 || c >= 0x20 && c != 0x7F) out.append(name.substr(i, len));
+        if (len > 1 || (c >= 0x20 && c != 0x7F)) out.append(name.substr(i, len));
         i += len;
     }
     // Remove spaces at the edges

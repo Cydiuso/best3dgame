@@ -377,11 +377,13 @@ std::optional<PlayerRecord> WorldStore::loadPlayer(const std::string& key) {
             if (const ItemId id = ::items().named(name)) r.inventory.set(slot, id, count);
             ++slot;
         }
-        if (v.contains("pouch") && !v["pouch"].empty())
-            for (const auto& [name, count] : entries(v["pouch"]))
+        if (v.contains("pouch") && !v["pouch"].empty()) {
+            for (const auto& [name, count] : entries(v["pouch"])) {
                 if (const ItemDef* def = findItem(::items().named(name)); def && def->pouch >= 0)
                     r.inventory.materials[(size_t)def->pouch] = (uint32_t)count;
                 else if (def) addItem(r.inventory, def->id, count); // (no longer a resource: into the bag)
+            }
+        }
     }
     // Older: per slot "id" or "id*amount" – numbers of the standard items; version 1 had no tool slot yet (8
     // equipment slots)
