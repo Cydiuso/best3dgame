@@ -98,10 +98,50 @@ flow 4 "out" 5
     check(layer.viewX == 340 && layer.viewY == 160 && layer.viewW == 600 && layer.viewH == 400, "scaled centre");
     check(layer.quads.size() == 1 && layer.quads[0].flags == (float)FlatLayer::HideWall, "cut out cave walls");
 }
+
+void pointer() {
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.pointer_position 0 200
+node 3 screen.button 300 0
+value 3 "name" "Board"
+value 3 "hit_only" 1
+node 4 flow.branch 600 0
+node 5 screen.button 900 0
+value 5 "name" "Slider"
+value 5 "width" 40
+value 5 "hit_only" 1
+flow 1 "out" 3
+data 2 "x" 3 "number"
+flow 3 "out" 4
+data 2 "available" 4 "condition"
+flow 4 "true" 5
+data 2 "y" 5 "number"
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    ScreenGraph::Frame frame;
+    frame.scale = 2;
+    frame.clicked = true;
+    Overlay overlay;
+    screen.draw(frame, overlay);
+    check(screen.drawn() == 1 && screen.takePresses().empty(), "absent pointer");
+    frame.pointerX = 540;
+    frame.pointerY = 344;
+    screen.draw(frame, overlay);
+    auto presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 270, "scaled horizontal position");
+    frame.pointerX = 622;
+    screen.draw(frame, overlay);
+    presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 172, "topmost hit area and scaled vertical position");
+    check(overlay.quads().empty(), "custom controls do not draw default buttons");
+}
 } // namespace
 
 int main() {
     surface();
     runes();
+    pointer();
     std::puts("Screen ground OK");
 }

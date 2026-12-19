@@ -830,6 +830,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.width / f.scale;
         out[1] = f.height / f.scale;
         break;
+    case LogicFn::ScreenPointerPosition: {
+        const bool available = f.pointerX >= 0 && f.pointerX < f.width && f.pointerY >= 0 && f.pointerY < f.height;
+        out[0] = available ? f.pointerX / f.scale : -1;
+        out[1] = available ? f.pointerY / f.scale : -1;
+        out[2] = available;
+        break;
+    }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
         out[0] = 0;
         if (in[0] < 0 || (size_t)in[0] >= texts.size()) break;
@@ -903,7 +910,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size -> hovered, clicked
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only -> hovered, clicked
         out[0] = out[1] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
@@ -926,7 +933,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             menu_->setLabelSize(number(in[9], 0.4, 6.0));
             pressed = menu_->button(label, left, top, w, h);
             menu_->setLabelSize(1);
-        } else {
+        } else if (!in[10]) {
             // Under the pointer a bit lighter, with a frame in the highlight color
             overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));
             const float edge = std::max(1.0f, std::round(f.scale));

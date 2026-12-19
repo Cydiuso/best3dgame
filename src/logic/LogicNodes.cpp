@@ -969,6 +969,10 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
+        value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool}},
+              "Position from the top left in interface units, as in \"Size of the screen\". Without a pointer on the "
+              "screen both coordinates are -1 and Available is false."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
@@ -1007,13 +1011,15 @@ std::vector<NodeDef> buildCatalog() {
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 40}, {"anchor", "Anchor", T::Number, 5},
-                {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1}},
+                {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1},
+                {"hit_only", "Click area only in game", T::Bool}},
                {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool}},
                "A box with a text that the player can click (while playing the screen rune needs \"Mouse pointer\"). With a "
                "name the rules get the event \"Player pressed a button\" with its name and number. \"Clicked\" is true in "
                "the picture of the click: what the screen itself does then (a branch behind the button), e.g. an entry of "
                "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
-               "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center)."),
+               "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
+               "Click area only leaves the drawing to the graph outside menus."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5}}, {},

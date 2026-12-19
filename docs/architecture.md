@@ -790,6 +790,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the server fires "Player pressed a button" (Server::handleButton, API `button`). A button also says
                "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
+               A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
+               the top left. In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
+               network event without drawing a box. A graph can use these for a custom control, for example
+               passing a slider position as its button number. The rules still validate that number.
                The menu of a match (Esc) is the project's: the event "Draw the menu" (LogicEvent::ScreenMenu)
                runs per frame while it is open, after "Draw the screen" and on top of it (ScreenGraph::drawMenu
                between ui_.begin() and ui_.end(), Game::drawProjectMenu). There a button and "Draw a setting"
