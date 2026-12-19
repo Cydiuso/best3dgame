@@ -73,7 +73,9 @@ void main() {
     // ratio) – this way many layers of the steps average out during upscaling
     vec2 px = gl_FragCoord.xy;
     float jitter = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))) + floor(light.cloudHistory.x / 4.0) * 0.618034);
-    vec3 l = scene.sunDir.xyz;
+    // A prescribed sunset tint follows the solar disc even after the moon becomes
+    // the key light on the ground. Avoid a sudden reversal of the lit cloud rims.
+    vec3 l = light.cloudScattering.w > 0.0 ? light.sunDisc.xyz : scene.sunDir.xyz;
     // Scattering: strongly forwards (edges glow against the sun) plus a share backwards (side towards the sun bright)
     float mu = dot(dir, l);
     // Two lobes mixed (like Nubis): the narrow one in front gives the silver lining
@@ -136,7 +138,7 @@ void main() {
         float sun = exp(-od) * phase + 0.3 * exp(-od * 0.25) * mix(phase, 1.0, 0.7) + 0.08 * exp(-od * 0.06);
         // The probability that light is scattered back to the eye grows towards the inside: thin edges are darker, gaps
         // between the puffs lighter (visible with the sun behind you)
-        float inScatter = mix(1.0, mix(0.55, 1.0, sqrt(profile)), 0.5 + 0.5 * smoothstep(0.3, -0.6, mu));
+        float inScatter = mix(1.0, mix(0.55, 1.0, sqrt(profile)), 0.5 + 0.5 * (1.0 - smoothstep(-0.6, 0.3, mu)));
         // Sky light: more outside than inside (inverted profile), occluded by cloud above
         float above = cloudDensity(p + vec3(0.0, 250.0, 0.0), weather, -1.0).x * 250.0
                     + cloudDensity(p + vec3(0.0, 700.0, 0.0), weather, -1.0).x * 450.0;
@@ -155,8 +157,14 @@ void main() {
         if (light.cloudScattering.w > 0.0) {
             // Light scattered from the horizon grazes the bases. Dense cores retain the zenith tint.
             float grazing = 1.0 - smoothstep(0.0, 0.6, h);
-            vec3 direct = light.cloudScattering.rgb * sun * inScatter * (0.65 + grazing) * smoothstep(0.01, 0.18, sun);
-            lit = direct + scene.zenithColor.rgb * (0.24 + ambient * 0.9);
+            float facing = smoothstep(-0.65, 0.91, mu);
+            // The eroded sun-facing surface has much more local contrast than the core.
+            float rim = exp(-od * 1.4) * (1.0 - d);
+            float relief = clamp(1.0 + 1.7 * (profile - d - 0.22), 0.45, 1.65);
+            float scattering = sun * inScatter * smoothstep(0.01, 0.23, sun);
+            vec3 direct = light.cloudScattering.rgb * (scattering + rim * 0.28)
+                        * (0.55 + grazing) * mix(0.10, 1.14, facing) * relief;
+            lit = direct + scene.zenithColor.rgb * (0.14 + ambient * 1.19);
         }
         float a = 1.0 - exp(-d * fine * kSigma);
         light3 += transmit * a * lit;

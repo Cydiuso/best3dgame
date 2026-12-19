@@ -43,9 +43,15 @@ vec2 cloudDensity(vec3 p, float weather, float footprint) {
     float shape = textureLod(uNoise, q * vec3(1.0 / 3200.0, 1.0 / 2600.0, 1.0 / 3200.0), 0.0).g;
     // In fair weather the cover breaks up into smaller single clouds (~1 km): a finer base shape mixed in
     float fair = 1.0 - cloudHeaviness();
-    if (fair > 0.0) {
+    if (fair > 0.0 && light.cloudScattering.w == 0.0) {
         float small = textureLod(uNoise, q * vec3(1.0 / 1200.0, 1.0 / 1000.0, 1.0 / 1200.0) + vec3(0.41, 0.0, 0.17), 0.0).g;
         shape = mix(shape, small, 0.45 * fair);
+    }
+    // Broken cloud banks for authored atmospheres. Use the same intermediate scale
+    // for the coarse march and for self-shadowing to keep their silhouettes aligned.
+    if (light.cloudScattering.w > 0.0) {
+        float lobes = textureLod(uNoise, q / 680.0 + vec3(0.58, 0.19, 0.83), 0.0).g;
+        shape += (lobes - 0.5) * 0.47;
     }
     float cover = sqrt(weather) * profileH; // real clouds there even at medium cover, not just shreds
     // Towards the ground and the top the profile fades out softly – otherwise there would be smooth cut faces there
