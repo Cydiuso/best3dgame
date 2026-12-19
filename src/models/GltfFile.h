@@ -20,6 +20,9 @@
 // Units as in Blender: 1 = 1 m, Y up (the exporter already turns Blender's Z-up around).
 
 struct GltfMaterial {
+    // Opt-in lighting response, independent of texture maps and material names.
+    enum class Surface { Default, Skin, Hair };
+    Surface surface = Surface::Default;
     std::string name;
     bool        unlit = false; // KHR_materials_unlit
     Vec3        baseColor{1, 1, 1}; // linear (glTF stores base colors linearly)

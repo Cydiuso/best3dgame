@@ -344,3 +344,11 @@ Check the whole body with `--match --project NAME --character --skip hud`, then 
 camera with `--walk` and inspect the support foot in consecutive frames. Check the first-person
 grip with an equipped pistol. Fire a projectile and check the kick on the shooter and another
 client. To check fallback, rename one joint in a test copy and restart the match.
+
+### Surface lighting on imported models
+
+Set a Blender material's custom string property `b3dSurface` to `skin` or `hair` and export
+with **Custom Properties** enabled. The GLB material's `extras.b3dSurface` selects the corresponding
+character lighting, including warm light at the skin's shadow boundary. Base colour, normal and
+ORM maps still apply. Unlit materials ignore the setting. Omitted or unknown values keep standard
+model lighting. Inspect the exported GLB in a match as Blender uses its own lighting model.

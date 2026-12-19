@@ -257,9 +257,12 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             part.normal = d.normal.get();
             part.orm = d.orm.get();
         }
-        // Keep the base color below 1: the red channel also carries the material (character.frag). Always cloth/wood
-        // here – whether it is metal is stored per pixel in the ORM (model.frag)
-        const Vec3 color{std::clamp(base.x, 0.0f, 0.999f), std::clamp(base.y, 0.0f, 1.0f), std::clamp(base.z, 0.0f, 1.0f)};
+        // model.frag recovers the lighting class from red, as in characterlight.glsl.
+        // Unlit lenses use the whole red channel for intensity. Metal coverage stays in the ORM.
+        const int lighting = unlit ? 0 : mat.surface == GltfMaterial::Surface::Skin ? 1 :
+                             mat.surface == GltfMaterial::Surface::Hair ? 5 : 0;
+        const Vec3 color{std::clamp(base.x, 0.0f, 0.999f) + 2.0f * lighting,
+                         std::clamp(base.y, 0.0f, 1.0f), std::clamp(base.z, 0.0f, 1.0f)};
         const bool tinted = (unlit && scene.light.reach > 0) ||
                             (!tintMaterial.empty() && std::string_view(mat.name).ends_with(tintMaterial));
 

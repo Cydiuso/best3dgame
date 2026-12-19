@@ -504,6 +504,9 @@ private:
         for (const Json& m : doc_["materials"].items) {
             GltfMaterial mat;
             mat.name = m["name"].str();
+            const auto surface = m["extras"]["b3dSurface"].str();
+            if (surface == "skin") mat.surface = GltfMaterial::Surface::Skin;
+            if (surface == "hair") mat.surface = GltfMaterial::Surface::Hair;
             mat.unlit = m["extensions"]["KHR_materials_unlit"].type == Json::Type::Object;
             const Json& pbr = m["pbrMetallicRoughness"];
             const Json& c = pbr["baseColorFactor"];
