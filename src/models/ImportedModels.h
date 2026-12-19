@@ -14,7 +14,8 @@
 // 1 = 1 m, foot point at the origin, front towards -Y in Blender (becomes -z in the game).
 // Every material becomes a part with its own textures (ModelPart, one draw per part): base color, normal map and ORM
 // (occlusion/roughness/metal, as Blender bakes them). Maps are limited to 1024², except base color and normals on
-// modular grids (2048²). Base color, roughness
+// modular grids, relief and skin (2048²) and unlit colors (2048²). BLEND parts use the alpha of the base color
+// times the texture alpha and are drawn individually in depth order. Base color, roughness
 // and metal of the material act as factors (as in glTF), also without a texture. Metal (> 0.5) shines like the metal of
 // the figures, otherwise lit like cloth/wood (characterlight.glsl). Normal map strength and occlusion strength from the
 // material are not evaluated (Blender exports 1).

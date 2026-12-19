@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "models/ModelGrid.h"
@@ -56,6 +57,7 @@ struct ModelPart {
     TextureRef baseColor; // sRGB
     TextureRef normal;    // linear, tangent space (0..255 -> -1..1); alpha = height for the relief (white = surface)
     TextureRef orm;       // linear: R occlusion, G roughness, B metal (material factors already included)
+    std::optional<float> blendOpacity; // absent: opaque, otherwise multiply by the base color texture's alpha
 };
 
 // A material of a project as the renderer has it (Renderer::uploadMaterials; models/Materials.h loads them): the three
@@ -102,7 +104,12 @@ struct ModelData {
     std::vector<std::string> materialNames;
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t>    indices;
-    std::vector<ModelPart>   parts;
+    std::vector<ModelPart>   parts; // opaque first, then blended (also after splitting a rig by node)
+    uint32_t shadowIndexCount() const {
+        for (const auto& part : parts)
+            if (part.blendOpacity) return part.firstIndex;
+        return (uint32_t)indices.size();
+    }
     // Sphere around all vertices (model coordinates), for culling outside the picture
     Vec3                     center;
     float                    radius = 0;

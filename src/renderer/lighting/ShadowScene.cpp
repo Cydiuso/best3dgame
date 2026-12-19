@@ -342,16 +342,17 @@ void ShadowScene::setModels(const VulkanContext& ctx, std::span<const ModelData>
     models_.resize(first + models.size());
     for (size_t i = 0; i < models.size(); ++i) {
         const ModelData& data = models[i];
-        if (data.empty()) continue;
+        const uint32_t count = data.shadowIndexCount();
+        if (count == 0) continue;
         ModelBlas& m = models_[first + i];
         // Upload the vertices including color etc.: the BLAS only reads the position at the front (stride =
         // sizeof(ModelVertex))
         m.vertices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.vertices)));
-        m.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.indices)));
+        m.indices = createDeviceLocalBuffer(ctx, kBuildInput, std::as_bytes(std::span(data.indices).first(count)));
         m.blas = buildStaticBlas(ctx,
                                  {triangles(bufferAddress(device, m.vertices), (uint32_t)data.vertices.size(),
                                             bufferAddress(device, m.indices), true, sizeof(ModelVertex))},
-                                 {(uint32_t)(data.indices.size() / 3)});
+                                 {count / 3});
     }
 }
 

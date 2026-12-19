@@ -9,7 +9,7 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inColor;
 layout(location = 3) in vec4 inUvFlags;   // uv, z textures (kMap* bits), w 1 = color of the instance
-layout(location = 4) in vec4 inPlacement; // instance: xyz foot point (m)
+layout(location = 4) in vec4 inPlacement; // instance: xyz foot point (m), w opacity (-1 for opaque draws)
 layout(location = 5) in vec4 inTint;      // instance: rgb color (linear) for vertices with instance color, a size
 layout(location = 6) in vec4 inTangent;   // xyz tangent (direction of u), w ±1 direction of the bitangent
 layout(location = 7) in vec4 inTurn;      // instance: its rotation as a quaternion (renderer/ModelData.h modelRotation)
@@ -21,6 +21,7 @@ layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec3 vColor;
 layout(location = 3) out vec4 vUvFlags;
 layout(location = 4) out vec4 vTangent;
+layout(location = 5) flat out float vOpacity;
 
 // Rotation by the quaternion of the instance (like rotate() in src/math/Math.h)
 vec3 turn(vec3 p) {
@@ -30,6 +31,7 @@ vec3 turn(vec3 p) {
 
 void main() {
     vWorld = inPlacement.xyz + turn(inPosition * inTint.a);
+    vOpacity = inPlacement.w;
     vNormal = turn(inNormal);
     vTangent = vec4(turn(inTangent.xyz), inTangent.w);
     // The instance color replaces the base color, the material in the red channel stays

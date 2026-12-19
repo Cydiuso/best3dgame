@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "core/Log.h"
+#include "renderer/Camera.h"
 #include "renderer/vulkan/VkCheck.h"
 #include "renderer/vulkan/VulkanContext.h"
 
@@ -36,13 +37,13 @@ constexpr VkFormat kFormats[3] = {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UN
 
 // Instance for model.vert (binding 1, per instance)
 struct GpuModelInstance {
-    float placement[4]; // xyz foot point (m), w unused
+    float placement[4]; // xyz foot point (m), w base alpha or -1 for opaque draws
     float tint[4];      // rgb color (linear), a size
     float turn[4];      // rotation as a quaternion (modelRotation)
 };
 GpuModelInstance gpuInstance(const ModelInstance& inst) {
     const Quat q = modelRotation(inst);
-    return {{inst.position.x, inst.position.y, inst.position.z, 0.0f},
+    return {{inst.position.x, inst.position.y, inst.position.z, -1.0f},
             {inst.tint.x, inst.tint.y, inst.tint.z, inst.scale},
             {q.x, q.y, q.z, q.w}};
 }
@@ -154,7 +155,7 @@ void ModelRenderer::destroy(VkDevice device) {
 }
 
 void ModelRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, const TargetFormat& target) {
-    pipeline_ = createGraphicsPipeline(device, {
+    GraphicsPipelineDesc desc{
         .vertexSpirv = kModelVertSpv,
         .fragmentSpirv = shaderFor(target.shadows, kModelFragSpv, kModelFragSmSpv, kModelFragRtSpv),
         .layout = layout,
@@ -162,7 +163,11 @@ void ModelRenderer::createPipelines(VkDevice device, VkPipelineLayout layout, co
         .vertexInput = modelVertexInput(),
         .depthTest = true,
         .depthWrite = true,
-    });
+    };
+    pipeline_ = createGraphicsPipeline(device, desc);
+    desc.depthWrite = false;
+    desc.alphaBlend = true;
+    blendPipeline_ = createGraphicsPipeline(device, desc);
 }
 
 void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layout, VkFormat depthFormat, bool depthClamp) {
@@ -181,8 +186,9 @@ void ModelRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layo
 
 void ModelRenderer::destroyPipelines(VkDevice device) {
     vkDestroyPipeline(device, pipeline_, nullptr);
+    vkDestroyPipeline(device, blendPipeline_, nullptr);
     vkDestroyPipeline(device, shadowPipeline_, nullptr);
-    pipeline_ = shadowPipeline_ = VK_NULL_HANDLE;
+    pipeline_ = blendPipeline_ = shadowPipeline_ = VK_NULL_HANDLE;
 }
 
 void ModelRenderer::destroyModel(VkDevice device, GpuModel& model) {
@@ -217,12 +223,21 @@ void ModelRenderer::upload(const VulkanContext& ctx, std::span<const ModelData> 
         m.vertices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(data.vertices)));
         m.indices = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, std::as_bytes(std::span(data.indices)));
         m.indexCount = (uint32_t)data.indices.size();
+        m.shadowIndexCount = data.shadowIndexCount();
         m.center = data.center;
         m.radius = data.radius;
         m.parts.resize(data.parts.size());
         for (size_t p = 0; p < data.parts.size(); ++p) {
             const ModelPart& source = data.parts[p];
-            m.parts[p] = {source.firstIndex, source.indexCount, {}};
+            GpuPart& part = m.parts[p];
+            part.firstIndex = source.firstIndex;
+            part.indexCount = source.indexCount;
+            if (source.blendOpacity && part.indexCount > 0) {
+                part.opacity = *source.blendOpacity;
+                for (uint32_t j = 0; j < part.indexCount; ++j)
+                    part.center = part.center + data.vertices[data.indices[part.firstIndex + j]].position;
+                part.center = part.center * (1.0f / (float)part.indexCount);
+            }
             if (data.gridOf >= 0) { // another size of a grid model: the images of that model (it stands before this one)
                 const size_t model = (size_t)ModelId::Count + (size_t)data.gridOf;
                 if (model < i && !models_[model].parts.empty()) m.parts[p].material = share(models_[model].parts.front().material);
@@ -473,6 +488,7 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
     }
     const bool surfaces = fixed_.indexCount > 0 || (moving && !moving->empty());
     std::vector<GpuModelInstance> gpu(total + (surfaces ? 1 : 0));
+    blends_.clear();
     std::vector<uint32_t> next(models_.size() * 3); // per model: the next place of a sky, visible, hidden one
     for (size_t id = 0; id < models_.size(); ++id) {
         const GpuModel& m = models_[id];
@@ -484,7 +500,20 @@ void ModelRenderer::prepare(const VulkanContext& ctx, int frameSlot, std::span<c
         if (where[i] == Dropped) continue;
         ModelInstance inst = instances[i];
         if (where[i] == Sky) inst.position = camera;
-        gpu[next[(size_t)inst.model * 3 + where[i]]++] = gpuInstance(inst);
+        const uint32_t id = (uint32_t)inst.model;
+        GpuModelInstance placement = gpuInstance(inst);
+        gpu[next[id * 3 + where[i]]++] = placement;
+        // A separate instance per blended draw carries its opacity without growing every model vertex.
+        const GpuModel& model = models_[id];
+        if (model.shadowIndexCount == model.indexCount) continue;
+        for (uint32_t p = 0; p < model.parts.size(); ++p) {
+            const GpuPart& part = model.parts[p];
+            if (part.opacity <= 0 || !part.material.set) continue;
+            const Vec3 center = inst.position + rotate(modelRotation(inst), part.center) * inst.scale;
+            blends_.push_back({id, p, (uint32_t)gpu.size(), center, where[i] != Hidden});
+            placement.placement[3] = part.opacity;
+            gpu.push_back(placement);
+        }
     }
     // The surfaces are world coordinates: one instance at the origin, unturned
     originInstance_ = total;
@@ -513,6 +542,7 @@ void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool vi
         if (count == 0) continue;
         bindBuffers(cmd, m);
         for (const GpuPart& part : m.parts) {
+            if (part.opacity >= 0) break;
             if (!part.material.set) continue;
             if (part.material.set != bound)
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &part.material.set, 0, nullptr);
@@ -522,6 +552,27 @@ void ModelRenderer::record(VkCommandBuffer cmd, VkPipelineLayout layout, bool vi
     }
     recordSurfaceParts(cmd, layout, fixed_);
     recordSurfaceParts(cmd, layout, moving_);
+}
+
+void ModelRenderer::recordBlended(VkCommandBuffer cmd, VkPipelineLayout layout, const Camera& camera, bool visibleOnly) {
+    if (blends_.empty()) return;
+    const Vec3 forward = forwardFromYawPitch(camera.yaw, camera.pitch);
+    for (BlendDraw& draw : blends_) {
+        const float depth = dot(draw.center - camera.position, forward);
+        draw.depth = std::isfinite(depth) ? depth : 0.0f;
+    }
+    std::sort(blends_.begin(), blends_.end(), [](const BlendDraw& a, const BlendDraw& b) {
+        return a.depth == b.depth ? a.instance < b.instance : a.depth > b.depth;
+    });
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, blendPipeline_);
+    for (const BlendDraw& draw : blends_) {
+        if (visibleOnly && !draw.visible) continue;
+        const GpuModel& model = models_[draw.model];
+        const GpuPart& part = model.parts[draw.part];
+        bindBuffers(cmd, model);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 2, 1, &part.material.set, 0, nullptr);
+        vkCmdDrawIndexed(cmd, part.indexCount, 1, part.firstIndex, 0, draw.instance);
+    }
 }
 
 void ModelRenderer::recordSurfaceParts(VkCommandBuffer cmd, VkPipelineLayout layout, const Surfaces& surfaces) const {
@@ -542,9 +593,9 @@ void ModelRenderer::recordShadow(VkCommandBuffer cmd) const {
     if (!instanceBuffer_) return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
     for (const GpuModel& m : models_) {
-        if (m.instanceCount == m.skyCount) continue;
+        if (m.instanceCount == m.skyCount || m.shadowIndexCount == 0) continue;
         bindBuffers(cmd, m);
-        vkCmdDrawIndexed(cmd, m.indexCount, m.instanceCount - m.skyCount, 0, 0, m.firstInstance + m.skyCount); // depth needs no textures
+        vkCmdDrawIndexed(cmd, m.shadowIndexCount, m.instanceCount - m.skyCount, 0, 0, m.firstInstance + m.skyCount);
     }
     for (const Surfaces* surfaces : {&fixed_, &moving_}) { // (one draw each: depth needs no materials)
         if (surfaces->indexCount == 0) continue;

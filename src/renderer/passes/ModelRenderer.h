@@ -16,12 +16,11 @@
 #include "renderer/vulkan/Pipeline.h"
 
 class VulkanContext;
+struct Camera;
 
 // Models from files (glTF, models/ImportedModels.h): per model a fixed mesh and per part (material) its textures (base
-// color, normal map, ORM) in GPU memory, drawn as instances (one draw per part, no matter how many are placed; one draw
-// per model into the depth image of the sun). Unlike the figures rebuilt every frame (dynamicObjects), a model thus
-// costs no CPU time per frame – even with many triangles. Lit like the figures (characterlight.glsl), with shadows in
-// all three modes.
+// color, normal map, ORM) in GPU memory. Opaque parts are instanced with one draw per part and one shadow draw per
+// model. Translucent parts are drawn individually in depth order and receive shadows without casting them.
 //
 // An image is in video memory once: parts that name the same one (ModelTexture::id - the files of a project often hold
 // the same steel and concrete) share it, and parts with the same three images share their descriptor set.
@@ -63,6 +62,8 @@ public:
     // Expects SceneConstants to be set and sets 0/1 bound (layout as with createPipelines).
     // visibleOnly: only those in the view frustum of the main image (otherwise all within reach: reflection)
     void record(VkCommandBuffer cmd, VkPipelineLayout layout, bool visibleOnly) const;
+    // After opaque geometry and sky. Sort separately for the main and mirrored cameras.
+    void recordBlended(VkCommandBuffer cmd, VkPipelineLayout layout, const Camera& camera, bool visibleOnly);
     void recordShadow(VkCommandBuffer cmd) const; // depth image of the sun
     // Mask of the outline (OutlineRenderer): these instances once more, depth only – upload, then draw.
     // surfaceRanges: triangles of the surfaces of this frame (the mesh handed to prepare)
@@ -93,10 +94,12 @@ private:
     struct GpuPart {                    // ModelPart: triangles from firstIndex with their own textures
         uint32_t    firstIndex = 0, indexCount = 0;
         MaterialUse material;
+        float       opacity = -1; // negative for opaque parts
+        Vec3        center;       // local sort point of a translucent part
     };
     struct GpuModel {
         GpuBuffer            vertices, indices;
-        uint32_t             indexCount = 0; // all parts (shadows: one draw without textures)
+        uint32_t             indexCount = 0, shadowIndexCount = 0;
         float                radius = 0;
         Vec3                 center;
         std::vector<GpuPart> parts;
@@ -122,9 +125,17 @@ private:
     VkDescriptorPool      pool_ = VK_NULL_HANDLE;
     VkSampler             sampler_ = VK_NULL_HANDLE;
     VkPipeline            pipeline_ = VK_NULL_HANDLE;
+    VkPipeline            blendPipeline_ = VK_NULL_HANDLE;
     VkPipeline            shadowPipeline_ = VK_NULL_HANDLE;
 
     std::vector<GpuModel> models_;
+    struct BlendDraw {
+        uint32_t model, part, instance;
+        Vec3 center;
+        bool visible;
+        float depth = 0;
+    };
+    std::vector<BlendDraw> blends_;
     DynamicBuffer         instances_{VK_BUFFER_USAGE_VERTEX_BUFFER_BIT};
     VkBuffer              instanceBuffer_ = VK_NULL_HANDLE; // of this frame
 

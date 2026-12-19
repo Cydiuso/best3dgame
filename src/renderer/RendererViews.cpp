@@ -442,6 +442,7 @@ void Renderer::recordMirror(VkCommandBuffer cmd, const FrameData& frame, const S
     if (groundVisible_)
         terrain_.record(ctx_, cmd, terrainLayout_, frameIndex_, TerrainPass::Mirror, camera.position, &frustum,
                         camera.zFar);
+    models_.recordBlended(cmd, modelLayout_, camera, false);
     vkCmdEndRendering(cmd);
 
     imageBarrier(cmd, planar_.color().image(), {

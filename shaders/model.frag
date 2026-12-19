@@ -15,6 +15,7 @@ layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec3 vColor;
 layout(location = 3) in vec4 vUvFlags; // uv, z kMap* bits, w parallax depth in UV units
 layout(location = 4) in vec4 vTangent;
+layout(location = 5) flat in float vOpacity;
 
 // Set 2: textures of the model (ModelRenderer). Base color sRGB (the GPU returns linear values), the others linear
 layout(set = 2, binding = 0) uniform sampler2D uBaseColor;
@@ -66,9 +67,15 @@ void main() {
         n = normalize(t * m.x + b * m.y + n * m.z);
     }
 
-    if ((maps & kMapBaseColor) != 0) albedo *= textureGrad(uBaseColor, uv, dx, dy).rgb;
+    float alpha = 1.0;
+    if ((maps & kMapBaseColor) != 0) {
+        vec4 texel = textureGrad(uBaseColor, uv, dx, dy);
+        albedo *= texel.rgb;
+        alpha = texel.a;
+    }
+    alpha = vOpacity < 0.0 ? 1.0 : vOpacity * alpha;
     if ((maps & kMapUnlit) != 0) {
-        outColor = vec4(albedo, 1.0);
+        outColor = vec4(albedo, alpha);
         return;
     }
 
@@ -84,5 +91,5 @@ void main() {
         vec3 axis = vTangent.xyz - n * dot(vTangent.xyz, n);
         if (dot(axis, axis) > 1e-6) fiber = normalize(axis);
     }
-    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness, metallic, fiber), 1.0);
+    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness, metallic, fiber), alpha);
 }

@@ -357,3 +357,17 @@ For directional highlights on hair, unwrap each lock with increasing U from root
 and export glTF tangents. Rotate a point light around the model and check that the highlights
 follow the locks. The sun uses the same strand direction. Without tangents the material
 keeps the ordinary hair gloss. This setting does not change opacity, geometry or animation.
+
+### Translucent parts of imported models
+
+Use glTF `alphaMode: BLEND` for thin panes. The base color factor's alpha multiplies the
+base color texture's alpha. Opaque parts ignore both. The renderer sorts blended parts by
+the depth of their centers for each view. Use distinct materials for separate layers in a
+model because triangles sharing a material are drawn together. Intersecting surfaces can
+show ordering artifacts. These panes receive lighting but cast no shadows. The renderer
+does not simulate refraction or support alpha cutouts (`MASK`) on imported meshes.
+
+Generate the golem above with `python3 tools/test_model.py golem.glb --glass` and inspect
+it from the front. Both eyes must be visible, one through blue glass, even though glass is
+the first material in the file. Check with shadows off, shadow maps and ray tracing, then
+view it from the back to verify that the opaque head hides the pane.

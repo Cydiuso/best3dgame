@@ -393,8 +393,9 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
     // Light shafts over scene and clouds (before the particles), then the copy back into set 2
     if (shafts) {
         lightShafts_.recordComposite(cmd, shaftLayout_);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     }
+    if (drawn(kSkipFigures)) models_.recordBlended(cmd, modelLayout_, frame.camera, true);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, waterLayout_, 2, 1, &copySet, 0, nullptr);
     // Boxes of mist of the map (over water, clouds and shafts: a pit lies in front of them), then the ambience:
     // translucent over everything, also over the water (fog on the pond)
     if (fogBoxes && drawn(kSkipParticles)) particles_.recordFog(ctx_, cmd, frameIndex_, frame.fogVolumes);

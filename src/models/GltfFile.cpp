@@ -511,6 +511,8 @@ private:
             const Json& pbr = m["pbrMetallicRoughness"];
             const Json& c = pbr["baseColorFactor"];
             mat.baseColor = {(float)c[0].num(1), (float)c[1].num(1), (float)c[2].num(1)};
+            if (m["alphaMode"].str() == "BLEND")
+                mat.blendOpacity = (float)std::clamp(c[3].num(1), 0.0, 1.0);
             mat.roughness = (float)pbr["roughnessFactor"].num(1);
             mat.metallic = (float)pbr["metallicFactor"].num(1);
             // Image behind a texture entry ({"index": n, "texCoord": ...}), -1 = none

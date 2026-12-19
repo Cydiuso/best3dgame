@@ -1,5 +1,6 @@
 """Writes a small test model as glTF binary (.glb): stone golem made of boxes, foot point at the origin, Y up,
-front = -z. Two materials (stone, glowing eyes). Usage: python tools/test_model.py TARGET.glb"""
+front = -z. Two materials (stone, glowing eyes), optionally a glass plate covering one eye.
+Usage: python tools/test_model.py TARGET.glb [--glass]"""
 import json
 import struct
 import sys
@@ -61,7 +62,13 @@ def add_view(data, target):
     return len(views) - 1
 
 
-for material, (positions, normals, indices) in enumerate((stone, eyes)):
+parts = [stone, eyes]
+if "--glass" in sys.argv[2:]:
+    # Put BLEND first in the file to check opaque-first draw and shadow ranges.
+    parts.insert(0, ([(-.23, 1.68, -.29), (-.23, 1.89, -.29), (.01, 1.89, -.29), (.01, 1.68, -.29)],
+                     [(0, 0, -1)] * 4, [0, 1, 2, 0, 2, 3]))
+
+for material, (positions, normals, indices) in enumerate(parts):
     lo = [min(p[k] for p in positions) for k in range(3)]
     hi = [max(p[k] for p in positions) for k in range(3)]
     pv = add_view(b"".join(struct.pack("<3f", *p) for p in positions), 34962)
@@ -91,6 +98,10 @@ document = {
     "bufferViews": views,
     "buffers": [{"byteLength": len(binary)}],
 }
+if "--glass" in sys.argv[2:]:
+    document["materials"].insert(0, {"name": "Glass", "alphaMode": "BLEND", "doubleSided": True,
+                                     "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.3, 1, 0.45],
+                                                              "metallicFactor": 0, "roughnessFactor": 0.25}})
 text = json.dumps(document, separators=(",", ":")).encode("utf-8")
 text += b" " * (-len(text) % 4)
 total = 12 + 8 + len(text) + 8 + len(binary)

@@ -25,7 +25,7 @@ namespace {
 // Larger textures are halved when loading until they fit: a model like the bed is only ~2 m large, even 1024² over the
 // whole atlas is ~2 mm per pixel – 2048² with three textures would cost ~64 MB instead of ~16 MB of video memory
 constexpr int kMaxTextureSize = 1024;
-// Keep finer colour and surface detail for shared grid atlases and relief textures.
+// Keep finer colour and surface detail for shared grid atlases, relief textures and close-up skin.
 constexpr int kSurfaceDetailSize = 2048;
 // Unlit backgrounds may fill the entire view. Keep the extra resolution for their colour map only.
 constexpr int kUnlitDetailSize = 2048;
@@ -220,10 +220,14 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         std::future<TextureRef> baseColor, normal, orm;
     };
     std::vector<Decoding> decoding(scene.materials.size() + 1); // [material + 1]
+    std::vector<int> order;
     for (int material = -1; material < (int)scene.materials.size(); ++material) {
-        if (!used(material) || ofProject(material) >= 0) continue; // (the images of the project are there already)
+        if (!used(material)) continue;
+        order.push_back(material);
+        if (ofProject(material) >= 0) continue; // (the images of the project are there already)
         const GltfMaterial* mat = material >= 0 ? &scene.materials[(size_t)material] : &fallback;
-        const int detail = !scene.grid.ranges.empty() || mat->parallaxScale > 0 ? kSurfaceDetailSize : kMaxTextureSize;
+        const bool fine = !scene.grid.ranges.empty() || mat->parallaxScale > 0 || mat->surface == GltfMaterial::Surface::Skin;
+        const int detail = fine ? kSurfaceDetailSize : kMaxTextureSize;
         Decoding& d = decoding[(size_t)(material + 1)];
         d.baseColor = std::async(std::launch::async, [&scene, &cache, mat, file, detail] {
             return decodeTexture(cache, scene, mat->baseColorImage, file, true, mat->unlit ? kUnlitDetailSize : detail);
@@ -233,11 +237,15 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
         });
         d.orm = std::async(std::launch::async, [&scene, &cache, mat, file] { return makeOrm(cache, scene, *mat, file); });
     }
-    for (int material = -1; material < (int)scene.materials.size(); ++material) {
-        if (!used(material)) continue;
+    // Keep all shadow casters in a single range, for both shadow maps and ray tracing.
+    std::stable_partition(order.begin(), order.end(), [&](int i) {
+        return i < 0 || !scene.materials[(size_t)i].blendOpacity;
+    });
+    for (int material : order) {
         const GltfMaterial& mat = material >= 0 ? scene.materials[(size_t)material] : fallback;
         ModelPart part;
         part.firstIndex = (uint32_t)model.indices.size();
+        part.blendOpacity = mat.blendOpacity;
         Decoding& d = decoding[(size_t)(material + 1)];
         const int project = ofProject(material);
         const MaterialLook* look = project >= 0 ? &materials->looks[(size_t)project] : nullptr;
@@ -387,7 +395,7 @@ ModelData resizeGrid(const ModelData& source, CellCounts cells, size_t material,
     }
     model.center = (lo + hi) * 0.5f;
     model.radius = length(hi - lo) * 0.5f;
-    model.parts.push_back({.indexCount = (uint32_t)model.indices.size()}); // (the renderer gives it the images of its model)
+    model.parts.push_back({.indexCount = (uint32_t)model.indices.size(), .blendOpacity = source.parts.front().blendOpacity});
     model.gridOf = (int)material;
     return model;
 }
