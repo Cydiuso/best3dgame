@@ -515,6 +515,7 @@ void appendSceneDynamic(const Scene& scene, const Terrain& terrain, const Render
                     const Vec3 origin = p.position + rotate(modelRotation(instance), Vec3{o[0], o[1], o[2]} * p.scale);
                     instance.tint = e.glow > 0 ? linearColorFromHex(e.glowColor) : Vec3{};
                     if (e.glow > 0) lights.push_back({origin, e.glow, instance.tint * 5.0f});
+                    instance.tint = instance.tint * file->light.lensIntensity;
                 }
                 models.push_back(instance);
             } else appendPole(mesh, p.position, 1.6f * p.scale, 0.06f * p.scale, linearColorFromHex(0x8A8A90));

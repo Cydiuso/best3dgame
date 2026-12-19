@@ -77,7 +77,9 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
     vec3 gloss = specColor * ((shininess + 8.0) / 25.0 * specular);
     // Evaluate the highlight in the same cluster traversal as the diffuse term.
     // Figures without a roughness map retain their diffuse-only local lighting.
-    PointSurface surface = PointSurface(base, v, gloss, roughness >= 0.0 ? shininess : 0.0);
+    float alpha = max(0.065, roughness * roughness);
+    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+    PointSurface surface = PointSurface(base, v, f0, roughness >= 0.0 ? alpha * alpha : 0.0);
     vec3 local = pointLighting(world, n, wrap, material == kPlant ? 0.5 : 0.0, surface);
     color = addLocalLight(color, local * mix(1.0, occlusion, 0.5));
 

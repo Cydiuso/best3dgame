@@ -136,10 +136,12 @@ A project GLB can declare a lamp in the root extras. The offset is a local posit
 The reach in metres (0 exclusive to 16 inclusive) and the packed RGB integer set defaults on placement.
 
 ```json
-{"extras":{"b3dLight":{"reach":6,"color":16749118,"offset":[0,0,-0.77]}}}
+{"extras":{"b3dLight":{"reach":6,"color":16749118,"offset":[0,0,-0.77],"lensIntensity":4}}}
 ```
 
-All unlit materials on that lamp use the instance light color. Orient the housing toward local −Z
+All unlit materials on that lamp use the instance light color. Optional `lensIntensity` (0–64, default 1)
+multiplies the visible lens colour in HDR. Check that changing it affects bloom while the point light
+keeps the same intensity and reach. Orient the housing toward local −Z
 and put its back at the origin. Click a wall or drag from the browser onto it. Check that the front
 faces away from the wall. Move and rotate the instance and verify that the light follows the housing.
 Select the lens by clicking it. Enter a hex color and set the reach to zero to switch off the lamp.

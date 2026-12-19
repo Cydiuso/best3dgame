@@ -22,6 +22,7 @@ struct ModelLight {
     std::array<float, 3> offset{};
     float reach = 0;
     uint32_t color = 0xFFA850;
+    float lensIntensity = 1; // HDR multiplier for the visible lens, independent of the light radius
     bool operator==(const ModelLight&) const = default;
 };
 

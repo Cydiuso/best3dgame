@@ -49,7 +49,8 @@ vec2 reliefUv(vec2 uv, vec2 dx, vec2 dy, vec3 view, float scale) {
 void main() {
     int maps = int(vUvFlags.z + 0.5);
     vec2 uv = vUvFlags.xy;
-    int material = int(floor(vColor.r * 0.5));
+    // Unlit parts may carry an HDR lens tint and never need a packed shading class.
+    int material = (maps & kMapUnlit) != 0 ? 0 : int(floor(vColor.r * 0.5));
     vec3 albedo = vec3(vColor.r - 2.0 * float(material), vColor.g, vColor.b);
     vec2 dx = dFdx(uv), dy = dFdy(uv);
     vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);

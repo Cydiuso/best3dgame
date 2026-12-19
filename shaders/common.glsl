@@ -380,13 +380,13 @@ vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible, float indirect) {
 }
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) { return lighting(albedo, n, ao, sunVisible, 1.0); }
 
-// The diffuse-only overload below supplies a constant exponent of zero, so those passes
+// The diffuse-only overload below sets alpha2 to zero, so those passes
 // need neither a view direction nor a specular calculation in their light loop.
 struct PointSurface {
     vec3 diffuse;
     vec3 view;
     vec3 specular;
-    float exponent;
+    float alpha2;
 };
 
 // A point light at world with normal n. Falloff by the square of the distance (+1 m², so it does not get infinitely
@@ -403,10 +403,21 @@ vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float throug
     float ndl = dot(n, l);
     float facing = max((ndl + wrap) / (1.0 + wrap), 0.0) + through * max(-ndl, 0.0);
     vec3 response = surface.diffuse * facing;
-    if (surface.exponent > 0.0 && ndl > 0.0) {
+    if (surface.alpha2 > 0.0 && ndl > 0.0) {
         vec3 h = l + surface.view;
-        float ndh = clamp(dot(n, h) * inversesqrt(max(dot(h, h), 1e-6)), 0.0, 1.0);
-        response += surface.specular * (ndl * pow(ndh, surface.exponent));
+        h *= inversesqrt(max(dot(h, h), 1e-6));
+        float ndh = clamp(dot(n, h), 0.0, 1.0);
+        // Trowbridge-Reitz distribution with Schlick visibility. At a grazing angle
+        // a smooth floor reflects nearby lights in long, narrow highlights.
+        float ndv = clamp(dot(n, surface.view), 0.001, 1.0);
+        float a2 = surface.alpha2;
+        float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+        float k = sqrt(a2) * 0.5;
+        float visibility = 0.25 / (mix(ndv, 1.0, k) * mix(ndl, 1.0, k));
+        float distribution = a2 / (denom * denom);
+        float grazing = pow(1.0 - clamp(dot(l, h), 0.0, 1.0), 5.0);
+        vec3 fresnel = mix(surface.specular, vec3(1.0), grazing);
+        response += fresnel * min(50.0, ndl * distribution * visibility);
     }
     return p.colorShadow.rgb * attenuation * response;
 }
