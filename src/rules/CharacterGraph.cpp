@@ -65,7 +65,7 @@ void CharacterGraphs::step(PlayerState& state, const PlayerCommand& command, Ste
     tuning_ = &tuning;
     running_ = &c;
     draws_ = 0;
-    const uint8_t pressed = (uint8_t)(command.actions & ~state.actionsHeld);
+    const uint16_t pressed = (uint16_t)(command.actions & ~state.actionsHeld);
     for (size_t a = 0; a < c.actionText.size() && pressed != 0; ++a) {
         if (!(pressed & (1u << a))) continue;
         const double args[1] = {c.actionText[a]};

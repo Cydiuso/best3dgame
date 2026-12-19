@@ -483,10 +483,10 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                moves a vehicle on from its interpolated state by its motion and turning over 100 ms + ping
                (Game::remoteLead), so the model is what one collides with (at 108 km/h the past is 3 m behind)),
                figure (also kFigureCar and the karts kFigureKart + driver: vehicleRules), factors on
-               speed and jump, SideRules, own actions (CharacterAction: a name and its standard keys – key,
-               alternative key, gamepad button –, "action NAME KEY [KEY2 [PAD]]"; whether they are held travels as
-               PlayerCommand::actions; the logic only ever asks for the action, the player chooses the keys in the
-               options of the game: game/Bindings) and a graph; CameraStyle = first person, third person, from the side with
+               speed and jump, SideRules, up to 16 character actions and a graph. Each CharacterAction has a name
+               and default keys ("action NAME KEY [KEY2 [PAD]]"). PlayerCommand::actions and PlayerState::actionsHeld
+               carry one bit per action. The rules use action names and players choose their keys in the controls
+               menu (game/Bindings). CameraStyle = first person, third person, from the side with
                distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
                of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
                clears the image and draws the overlay, FrameData::screenOnly; the figure stays unseen in the world);

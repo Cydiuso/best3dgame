@@ -139,7 +139,7 @@ public:
         double time = 0;                   // s since the start
         // The actions of the own character and which of them are held (bit = index), as in PlayerCommand::actions
         std::span<const CharacterAction> actions;
-        uint8_t actionsHeld = 0;
+        uint16_t actionsHeld = 0;
         // What the player presses for each of them, as a hint names it (Bindings::actionLabel); for "{key NAME}"
         std::span<const std::string> actionKeys;
         // ... and for the commands of the game ("{key jump}", "{key left}": the keys of the settings, Bindings::labelOf)

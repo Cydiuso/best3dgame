@@ -775,7 +775,7 @@ private:
     // Which key means what (options "Controls", saved with the settings): the game asks it for commands, never
     // Input for a fixed key
     Bindings               bindings_{window_.input()};
-    uint8_t ownActionsHeld() const; // actions of the own character held right now (bit = index)
+    uint16_t ownActionsHeld() const; // actions of the own character held right now (bit = index)
     void padMenuKeys();           // gamepad in menus: directional pad and stick as arrow keys, A = Enter, B = Esc
     // Options "Controls": the section shown, the place waiting for a key (row of bindings_ and slot; -1 = none) and
     // the frame it began in (the click that began it does not count as the key)

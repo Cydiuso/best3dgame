@@ -72,7 +72,13 @@ public:
         f32(s.velForward);
         f32(s.velRight);
         f32(s.velY);
-        u8((s.onGround ? 1 : 0) | (s.lying ? 2 : 0)); // bits: 1 on the ground, 2 lying in bed
+        // Pack the character memory mask into the spare flag bits so the
+        // 16-bit action mask costs no extra bytes per player in a snapshot.
+        static_assert(kCharacterMemory <= 6);
+        uint8_t flags = (s.onGround ? 1 : 0) | (s.lying ? 2 : 0);
+        for (int i = 0; i < kCharacterMemory; ++i)
+            if (s.memory[i] != 0) flags |= (uint8_t)(4u << i);
+        u8(flags);
         u16(s.stamina);
         u8(s.airTicks); // side view (rules/SideScroller.h)
         u8(s.jumpBuffer);
@@ -83,13 +89,9 @@ public:
         u8((uint8_t)s.steer);
         u8(s.character);
         u8(s.camera);
-        u8(s.actionsHeld);
-        uint8_t used = 0; // variables of the character graph: only those that are not 0
+        u16(s.actionsHeld);
         for (int i = 0; i < kCharacterMemory; ++i)
-            if (s.memory[i] != 0) used |= (uint8_t)(1u << i);
-        u8(used);
-        for (int i = 0; i < kCharacterMemory; ++i)
-            if (used & (1u << i)) f32(s.memory[i]);
+            if (flags & (4u << i)) f32(s.memory[i]);
     }
 
     std::vector<uint8_t> take() { return std::move(data_); }
@@ -162,10 +164,9 @@ public:
         s.steer = (int8_t)std::clamp((int)(int8_t)u8(), -kFullSteer, kFullSteer);
         s.character = u8();
         s.camera = u8();
-        s.actionsHeld = u8();
-        const uint8_t used = u8();
+        s.actionsHeld = u16();
         for (int i = 0; i < kCharacterMemory; ++i)
-            if (used & (1u << i)) s.memory[i] = f32();
+            if (flags & (4u << i)) s.memory[i] = f32();
         return s;
     }
 
@@ -235,7 +236,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     w.f32(c.yaw);
                     w.f32(c.pitch);
                     w.u8(c.buttons);
-                    w.u8(c.actions);
+                    w.u16(c.actions);
                 }
                 size_t actions = std::min<size_t>(m.actions.size(), kMaxPlayerActions);
                 w.u8((uint8_t)actions);
@@ -336,7 +337,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             c.yaw = r.f32();
             c.pitch = r.f32();
             c.buttons = r.u8();
-            c.actions = r.u8();
+            c.actions = r.u16();
         }
         int actions = r.u8();
         if (actions > kMaxPlayerActions) return std::nullopt;

@@ -683,6 +683,11 @@ add_executable(test_model_motion EXCLUDE_FROM_ALL tools/test_model_motion.cpp)
 apply_project_options(test_model_motion)
 target_link_libraries(test_model_motion PRIVATE b3d_client)
 
+# Character bindings and input/snapshot round trips without a window.
+add_executable(test_character_actions EXCLUDE_FROM_ALL tools/test_character_actions.cpp)
+apply_project_options(test_character_actions)
+target_link_libraries(test_character_actions PRIVATE b3d_client)
+
 # Rune queries, carving and placement of map layers in a screen without a graphics device.
 add_executable(test_screen_ground EXCLUDE_FROM_ALL tools/test_screen_ground.cpp)
 apply_project_options(test_screen_ground)

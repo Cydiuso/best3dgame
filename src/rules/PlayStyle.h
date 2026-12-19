@@ -84,7 +84,7 @@ constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figur
 // (core/InputCode.h, 0 = none; file "action NAME KEY [KEY2 [PAD]]" with the keys of inputCodes(), "-" = none). Every
 // player can change them in the options of the game (game/Bindings.h) – so the logic never asks for a key, only for
 // the action.
-constexpr int kMaxCharacterActions = 8;
+constexpr int kMaxCharacterActions = 16;
 constexpr int kActionKeys = 3; // key, alternative key, gamepad
 struct CharacterAction {
     std::string                        name;

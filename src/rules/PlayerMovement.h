@@ -227,7 +227,7 @@ struct PlayerCommand {
     uint32_t sequence = 0; // sequential per connection, 0 = invalid
     float    yaw = 0, pitch = 0;
     uint8_t  buttons = 0;
-    uint8_t  actions = 0; // actions of the character held in this step (bit = index in CharacterStyle::actions)
+    uint16_t actions = 0; // actions of the character held in this step (bit = index in CharacterStyle::actions)
     // A vehicle: where the steering should go, -kFullSteer .. kFullSteer, instead of where the steering keys point
     // (kKeySteer = by the keys). Keys only reach full or none, so holding a bend between them means switching to and
     // fro; the computer players (server only, rules/DriveAi) give the steering they want here. Not sent over the
@@ -265,7 +265,7 @@ struct PlayerState {
     // Graph of the character rune: its variables (the first kCharacterMemory numbers of the rune) and the actions held
     // in the last step (a new press = held now and not then). Part of the state like the counters above
     float   memory[4] = {};
-    uint8_t actionsHeld = 0;
+    uint16_t actionsHeld = 0;
 
     float horizontalSpeed() const;
 };

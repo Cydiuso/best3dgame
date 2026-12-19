@@ -607,11 +607,11 @@ void Server::handleInput(Client& client, const InputMsg& msg, double now) {
 }
 
 void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& obstacles) {
-    if (client.life.health <= 0) cmd.buttons = cmd.actions = 0; // the dead do not move (the client predicts that the same way)
+    if (client.life.health <= 0) cmd.actions = cmd.buttons = 0; // the dead do not move (the client predicts that the same way)
     if (!styles_.character(client.character).fly) cmd.buttons &= ~kButtonFly; // (the project turned the debug key off)
     // Actions of the character whose key went down in this step: the rules of the match hear of them (the graph
     // of the character itself runs inside simulatePlayer)
-    if (const uint8_t pressed = (uint8_t)(cmd.actions & ~client.state.actionsHeld)) {
+    if (const uint16_t pressed = (uint16_t)(cmd.actions & ~client.state.actionsHeld)) {
         const CharacterStyle& character = styles_.character(client.character);
         for (size_t a = 0; a < character.actions.size(); ++a)
             if (pressed & (1u << a))
@@ -983,7 +983,7 @@ void Server::updateBots(double now) {
             // and then, sooner when a vehicle is right in front of it
             if (!style.actions.empty() && now >= c.botActionAt - (action.wantsAction ? 3.0 : 0.0)) {
                 const size_t which = std::min((size_t)(rng_.uniform() * (float)style.actions.size()), style.actions.size() - 1);
-                cmd.actions = (uint8_t)(1u << which);
+                cmd.actions = (uint16_t)(1u << which);
                 c.botActionAt = now + rng_.range(4.0f, 8.0f);
             }
         } else if (NpcAction fight = fightAsBot(c, obstacles, now);
@@ -1004,7 +1004,7 @@ void Server::updateBots(double now) {
                 const bool backFree = walkGrid_.canStand(c.state.feet - behind);
                 if (aimNpc(c.brain, c.state, eyes, chest, sees, style.botRange, kBotPressSeconds, rng_.uniform(),
                            rng_.uniform(), leftFree, rightFree, backFree, fight))
-                    cmd.actions = (uint8_t)(1u << shot);
+                    cmd.actions = (uint16_t)(1u << shot);
             }
             cmd.buttons = fight.command.buttons;
             cmd.yaw = fight.command.yaw;

@@ -79,7 +79,8 @@ private:
     double      lastReceived_ = 0;
     // sendInput sparse: what was sent last, when, and how many ticks a change is still sent at once (it repeats
     // anyway until acknowledged, these only make a lost packet cost one tick instead of a keep-alive)
-    uint8_t     sentButtons_ = 0, sentActions_ = 0;
+    uint8_t     sentButtons_ = 0;
+    uint16_t    sentActions_ = 0;
     int         changeRepeats_ = 0;
     double      inputSentAt_ = -1;
     uint8_t     playerId_ = 0;

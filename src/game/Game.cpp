@@ -3779,10 +3779,10 @@ void Game::saveSettings() const {
 }
 
 // The actions of the own character held right now (bit = index), for the graphs of camera and HUD
-uint8_t Game::ownActionsHeld() const {
-    uint8_t held = 0;
-    for (size_t a = 0; a < ownCharacter().actions.size() && a < 8; ++a)
-        if (bindings_.actionHeld(a)) held |= (uint8_t)(1u << a);
+uint16_t Game::ownActionsHeld() const {
+    uint16_t held = 0;
+    for (size_t a = 0; a < ownCharacter().actions.size() && a < kMaxCharacterActions; ++a)
+        if (bindings_.actionHeld(a)) held |= (uint16_t)(1u << a);
     return held;
 }
 
