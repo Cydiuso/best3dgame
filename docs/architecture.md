@@ -1498,7 +1498,10 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
   lighting/    LightClusters: point lights (FrameData::lights, PointLight in LightData.h) via clustered forward
                shading – 16 x 9 tiles x 24 exponential depth slices (0.5–300 m), assignment on the CPU (after
                Persson/Avalanche), set 0 binding 1; shaders: pointLighting() + addLocalLight() in common.glsl (torch
-               light is not desaturated at night). Still without shadows for point lights (PointLight::shadow is meant
+               light is not desaturated at night). Model surfaces with ORM evaluate diffuse and specular light
+               together in the cluster loop. Metal coverage blends continuously, including across mip levels.
+               Roughness broadens highlights and blends the reflected sky towards ambient light.
+               Still without shadows for point lights (PointLight::shadow is meant
                for it: rooms, caves)
                ShadowScene (BLAS/TLAS, ray-traced shadows), ShadowMaps (3 cascades up to ~130 m + far view up to
                ~500 m with trees as cone/ellipsoid, treefarshadow.*; without ray tracing; models, props and figures

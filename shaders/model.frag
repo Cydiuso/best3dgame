@@ -71,12 +71,12 @@ void main() {
         return;
     }
 
-    float occlusion = 1.0, roughness = -1.0;
+    float occlusion = 1.0, roughness = -1.0, metallic = 0.0;
     if ((maps & kMapOrm) != 0) {
         vec3 orm = textureGrad(uOrm, uv, dx, dy).rgb;
         occlusion = orm.r;
         roughness = orm.g;
-        if (orm.b > 0.5) material = kMetal;
+        metallic = orm.b;
     }
-    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness), 1.0);
+    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness, metallic), 1.0);
 }

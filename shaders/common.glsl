@@ -380,19 +380,35 @@ vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible, float indirect) {
 }
 vec3 lighting(vec3 albedo, vec3 n, float ao, float sunVisible) { return lighting(albedo, n, ao, sunVisible, 1.0); }
 
+// The diffuse-only overload below supplies a constant exponent of zero, so those passes
+// need neither a view direction nor a specular calculation in their light loop.
+struct PointSurface {
+    vec3 diffuse;
+    vec3 view;
+    vec3 specular;
+    float exponent;
+};
+
 // A point light at world with normal n. Falloff by the square of the distance (+1 m², so it does not get infinitely
 // bright close to the flame), softly to 0 towards the range (as in UE4: (1 - (d/r)^4)^2).
 // wrap > 0: light wraps more softly around the shape (leaves, grass, skin); through: share that shines through from
 // behind
-vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float through) {
+vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float through, PointSurface surface) {
     vec3 toLight = p.posRadius.xyz - world;
     float d2 = dot(toLight, toLight), r2 = p.posRadius.w * p.posRadius.w;
     if (d2 >= r2) return vec3(0.0);
     float fade = clamp(1.0 - (d2 * d2) / (r2 * r2), 0.0, 1.0);
     float attenuation = fade * fade / (d2 + 1.0);
-    float ndl = dot(n, toLight * inversesqrt(max(d2, 1e-6)));
+    vec3 l = toLight * inversesqrt(max(d2, 1e-6));
+    float ndl = dot(n, l);
     float facing = max((ndl + wrap) / (1.0 + wrap), 0.0) + through * max(-ndl, 0.0);
-    return p.colorShadow.rgb * (attenuation * facing);
+    vec3 response = surface.diffuse * facing;
+    if (surface.exponent > 0.0 && ndl > 0.0) {
+        vec3 h = l + surface.view;
+        float ndh = clamp(dot(n, h) * inversesqrt(max(dot(h, h), 1e-6)), 0.0, 1.0);
+        response += surface.specular * (ndl * pow(ndh, surface.exponent));
+    }
+    return p.colorShadow.rgb * attenuation * response;
 }
 
 // Adds the light of the point lights (already multiplied by the base color) and remembers its share of the brightness –
@@ -403,9 +419,9 @@ vec3 addLocalLight(vec3 col, vec3 added) {
     return col + added;
 }
 
-// Sum of the point lights at world (for multiplying with the base color). If the point lies in the image of the camera,
+// Sum of the point lights at world. If the point lies in the image of the camera,
 // only the lights of its cluster; otherwise (mirror, probe, other camera) all – rare and then just slower.
-vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
+vec3 pointLighting(vec3 world, vec3 n, float wrap, float through, PointSurface surface) {
     uint count = pointLights.counts.x;
     if (count == 0u) return vec3(0.0);
     vec3 v = (pointLights.view * vec4(world, 1.0)).xyz;
@@ -421,9 +437,13 @@ vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
         uint cell = pointLights.clusters[(slice * kLightTilesY + tile.y) * kLightTilesX + tile.x];
         uint first = cell & 0xFFFFFFu, inCell = cell >> 24;
         for (uint i = 0u; i < inCell; ++i)
-            sum += pointLightAt(pointLights.lights[pointLights.indices[first + i]], world, n, wrap, through);
+            sum += pointLightAt(pointLights.lights[pointLights.indices[first + i]], world, n, wrap, through, surface);
     } else {
-        for (uint i = 0u; i < count; ++i) sum += pointLightAt(pointLights.lights[i], world, n, wrap, through);
+        for (uint i = 0u; i < count; ++i) sum += pointLightAt(pointLights.lights[i], world, n, wrap, through, surface);
     }
     return sum;
+}
+
+vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
+    return pointLighting(world, n, wrap, through, PointSurface(vec3(1), vec3(0), vec3(0), 0.0));
 }

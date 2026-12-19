@@ -18,7 +18,7 @@ const int kGlow = 8;  // glows by itself (eyes of the forest creatures, crystal 
 // Finished color (with fog and grading) of a point world with base color albedo (linear) and normal normal.
 // occlusion: baked occlusion 0..1 (darkens ambient light and torches, 1 = none); roughness: roughness 0..1 from a
 // texture (determines gloss and its sharpness), < 0 = values of the material
-vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float occlusion, float roughness) {
+vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float occlusion, float roughness, float metallic) {
     vec3 n = normalize(normal);
     vec3 v = normalize(scene.cameraPosTime.xyz - world);
     if (dot(n, v) < 0.0) n = -n; // inner sides (e.g. hat brim from below)
@@ -36,12 +36,14 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
     if (material == kHair)    { wrap = 0.25; specular = 0.12; shininess = 10.0; rim = 0.22; }
     if (material == kPlant)   { wrap = 0.5;  specular = 0.06; shininess = 12.0; rim = 0.05; }
     if (material == kStone)   { wrap = 0.1;  specular = 0.03; shininess = 8.0;  rim = 0.04; }
-    // Roughness from the texture: smooth (lacquered wood) shines sharper and stronger, rough (cloth) hardly. Metal
-    // keeps its strong gloss and is only graded in sharpness
+    // Keep fractional metal coverage, including the averages in distant mip levels.
+    // Rough surfaces have broader, weaker reflections of both sun and local lights.
     if (roughness >= 0.0) {
         float smooth01 = 1.0 - roughness;
-        shininess = mix(6.0, 80.0, smooth01 * smooth01);
-        if (material != kMetal) specular = mix(0.02, 0.3, smooth01 * smooth01);
+        shininess = mix(6.0, 96.0, smooth01 * smooth01);
+        specular = mix(0.025 + 0.18 * smooth01 * smooth01, 0.9 - 0.65 * roughness, metallic);
+        wrap = mix(wrap, 0.0, metallic);
+        rim = mix(rim, 0.20, metallic);
     }
     // Wet at the pond (like the shore strip in the terrain, terrain.frag): darker and smoother up to just above the
     // water level – wet stone shines, dry stone is matte
@@ -60,8 +62,7 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
     // Slight occlusion towards the bottom (armpits, inner sides, under the chin), plus the baked one
     float ao = mix(0.75, 1.0, smoothstep(-0.8, 0.4, n.y)) * occlusion;
 
-    vec3 base = albedo;
-    if (material == kMetal) base *= 0.45; // metal lives from reflections, not from diffuse light
+    vec3 base = albedo * mix(1.0, 0.45, metallic);
     vec3 color = base * (ambient * ao + kSunColor * 1.25 * diffuse);
 
     // Skin: light shines through reddish, also briefly behind the shadow border
@@ -72,22 +73,26 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
         color += vec3(0.14, 0.24, 0.04) * kSunColor * through * mix(0.35, 1.0, sunVisible);
     }
 
-    // Torches (point lights); plants let light through from behind. Baked occlusion only half: a light right next to it
-    // also reaches into gaps
-    color = addLocalLight(color, base * pointLighting(world, n, wrap, material == kPlant ? 0.5 : 0.0) *
-                                     mix(1.0, occlusion, 0.5));
+    vec3 specColor = mix(vec3(1.0), mix(albedo, vec3(1.0), 0.25), metallic);
+    vec3 gloss = specColor * ((shininess + 8.0) / 25.0 * specular);
+    // Evaluate the highlight in the same cluster traversal as the diffuse term.
+    // Figures without a roughness map retain their diffuse-only local lighting.
+    PointSurface surface = PointSurface(base, v, gloss, roughness >= 0.0 ? shininess : 0.0);
+    vec3 local = pointLighting(world, n, wrap, material == kPlant ? 0.5 : 0.0, surface);
+    color = addLocalLight(color, local * mix(1.0, occlusion, 0.5));
 
-    // Specular highlight (Blinn-Phong, normalized), in the own color for metal
-    float spec = pow(max(dot(n, h), 0.0), shininess) * (shininess + 8.0) / 25.0 * specular * step(0.0, ndl) * sunVisible;
-    vec3 specColor = material == kMetal ? mix(albedo, vec3(1.0), 0.25) : vec3(1.0);
-    color += specColor * kSunColor * spec;
+    float spec = pow(max(dot(n, h), 0.0), shininess) * step(0.0, ndl) * sunVisible;
+    color += gloss * kSunColor * spec;
 
-    // Metal reflects the sky (light at the top, meadow at the bottom)
-    if (material == kMetal) {
+    // Rough metal reflects a diffuse approximation of the environment. Avoid sharp
+    // horizon lines and sun halos across brushed or oxidized surfaces.
+    if (metallic > 0.0) {
         vec3 r = reflect(-v, n);
         vec3 env = r.y > 0.0 ? skyColor(r) : mix(vec3(0.08, 0.12, 0.05), scene.fogColor.rgb * 0.5, exp(r.y * 6.0));
-        float fresnel = 0.35 + 0.65 * pow(1.0 - ndv, 5.0);
-        color += env * mix(albedo, vec3(1.0), 0.2) * fresnel * 0.9;
+        float blur = max(roughness, 0.0);
+        env = mix(env, ambient, blur * (2.0 - blur));
+        float fresnel = 0.35 + 0.65 * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0);
+        color += env * mix(albedo, vec3(1.0), 0.2) * (fresnel * 0.9 * metallic * occlusion);
     }
 
     // Rim light from the sky: sets the figure off against the background
@@ -98,7 +103,7 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
 
 // Without textures (figures, small details): no baked occlusion, gloss by material
 vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal) {
-    return shadeCharacter(albedo, material, world, normal, 1.0, -1.0);
+    return shadeCharacter(albedo, material, world, normal, 1.0, -1.0, material == kMetal ? 1.0 : 0.0);
 }
 
 #endif
