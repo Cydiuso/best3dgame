@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -42,7 +43,7 @@ public:
     // hours: time of day (0..24) for the ambience – birds during the day, crickets, owl and frogs at night
     void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain = 0);
     // Footsteps, jumps and landings of the own figure or of the others (from movement and ground contact)
-    void trackOwn(const PlayerState& state, bool alive, float dt);
+    void trackOwn(const PlayerState& state, bool alive, float dt, std::optional<bool> footfall = {});
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
     void resetTracking(); // new session: do not derive jumps from old positions
     // Vehicles (movement Drive): each hums by its speed and its tires howl when it slides – the own one centered, the
@@ -93,7 +94,8 @@ private:
     void play(Sound sound, Mixer::Play params, float pitchSpread = 0.06f);
     Mixer::Play at(const Vec3& position, float gain, float minDistance, float maxDistance) const;
     Sound stepSound(const Vec3& feet) const;
-    void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own);
+    void walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own,
+              std::optional<bool> footfall);
     void updateAmbience(float dt, const World* world, float hours);
     void startAmbience(); // asks for the sounds of a world and starts its loops when they are made
     void updateWind(float dt, const World* world, const Wind& wind);

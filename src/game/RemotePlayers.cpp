@@ -80,7 +80,10 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         if (p.id == localId_) continue;
         present.insert(p.id);
         Remote& r = remotes_[p.id];
-        if (r.valid && p.lives != r.lives) r.samples.clear(); // revived: do not glide across the map
+        if (r.valid && p.lives != r.lives) { // revived: do not glide across the map or keep the old foot contacts
+            r.samples.clear();
+            r.animation = {};
+        }
         r.samples.push_back({snapshot.serverTick, p.state});
         if (r.samples.size() > kMaxSamples) r.samples.pop_front();
         if (!r.valid) {
@@ -134,7 +137,7 @@ void RemotePlayers::onPlayerList(const PlayerListMsg& list, std::vector<std::str
 }
 
 void RemotePlayers::update(float frameTime, const std::function<float(const Vec3&)>& ground,
-                           const std::function<float(const PlayerState&)>& lead) {
+                           const std::function<float(const PlayerState&)>& lead, const PlayerRigs* rigs) {
     if (timeSynced_) {
         // The clock runs with the frames and catches up with the averaged deviation within about a second
         const double fix = clockError_ * std::min(1.0, (double)frameTime * kClockCatchUp);
@@ -185,7 +188,8 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             else r.current.feet.y += r.current.velY * ahead;
         }
 
-        r.animation.update(r.current, frameTime);
+        const bool rigged = rigs && rigs->forPlayer(r.current) >= 0;
+        r.animation.update(r.current, frameTime, rigged, ground);
         if (isVehicleFigure(r.current.figure)) {
             float below[4];
             for (int wheel = 0; wheel < 4; ++wheel)
@@ -216,6 +220,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .crouched = (r.current.sideFlags & kSideCrouched) != 0,
             .burst = (r.current.sideFlags & kSideBurst) != 0,
             .swing = r.animation.chop,
+            .footfall = rigged ? std::optional(r.animation.motion.footfall) : std::nullopt,
         });
     }
 }
@@ -258,7 +263,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = (Race)figure, // the figure of the character (otherwise that of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
-            .rig = rigs ? rigs->find(r.current.pick) : -1,
+            .rig = rigs ? rigs->forPlayer(r.current) : -1,
         }, torch ? &flame : nullptr, held, muzzles ? &muzzle : nullptr);
         if (muzzles && muzzle.x != kNoMuzzle) (*muzzles)[s.id] = muzzle;
         if (r.flash > 0) modelkit::flashVertices(mesh, first);

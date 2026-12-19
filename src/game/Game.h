@@ -427,7 +427,7 @@ private:
     void   drawDebugPanel(); // narrow debug panel at the right edge (F2), the game stays visible
     void   toggleDebugPanel();
     void   drawCharacterScreen();
-    void   appendOwnModel(const Camera& firstPerson, float frameTime);
+    void   appendOwnModel(const Camera& firstPerson);
     void   addTestTorches(); // --lights: torches on poles in a grid around the start point
     void   applyEquipOption(); // --equip
     void   drawHud(const Camera& camera);
@@ -605,7 +605,7 @@ private:
                screenGraph_.active() &&
                !character_.isOpen();
     }
-    void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt, double serverTime,
+    void appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, double serverTime,
                             const Wind& wind, bool bedModel);
     // The own figure is in the picture: not in first person – unless the graph of the camera moved it away from the eyes
     bool                   ownBodyShown() const {

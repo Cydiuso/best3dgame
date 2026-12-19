@@ -1811,9 +1811,8 @@ void Game::drawCrafting(float s) {
     ui_.end();
 }
 
-// The own figure is only visible in the character view (otherwise the camera sits inside the head)
-void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
-    ownAnimation_.update(player_.state(), frameTime);
+// Draw the local body or the first-person hands from the same animation sample.
+void Game::appendOwnModel(const Camera& firstPerson) {
     // The blow comes from the game logic (updateChopping), converted to the base pace of the animation (kChopInterval)
     // – so the axe hits in the picture exactly when onChopImpact fires
     ownAnimation_.chop = swing_ >= 0                     ? swing_ * kChopInterval / swingDuration_
@@ -1825,17 +1824,18 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
     const uint8_t color = ownColorIndex();
     // In bed: lying on the mattress (feet and direction from the state – the camera then lies at the head end)
     const bool lying = player_.state().lying;
+    const int rig = playerRigs_.forPlayer(player_.state());
     const PlayerPose pose{
         .feet = lying ? player_.state().feet : firstPerson.position - Vec3{0, raceDef(player_.race()).eyeHeight, 0},
         .yaw = lying ? player_.state().yaw : firstPerson.yaw,
-        .pitch = 0,
+        .pitch = rig >= 0 && !lying && !character_.isOpen() ? player_.state().pitch : 0,
         .animation = ownAnimation_,
         .shirtColor = kPlayerColors[color],
         .look = color,
         .equipment = inventory_.view().equipment(),
         .race = player_.race(),
         .lying = lying,
-        .rig = playerRigs_.find(player_.state().pick),
+        .rig = rig,
     };
     // Torch in the hand: its flame glows (others see it the same way via RemotePlayers)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);

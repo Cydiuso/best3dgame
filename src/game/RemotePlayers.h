@@ -45,6 +45,7 @@ public:
         bool        crouched = false;  // crouches in the side view (from the snapshot)
         bool        burst = false;     // defeated by falling apart (kSideBurst)
         float       swing = -1;        // s since its last blow began (from the counter of blows), -1 = none
+        std::optional<bool> footfall;   // rig: a boot touched down this frame, otherwise use distance
     };
 
     // Another player wound up for a blow (for the sound)
@@ -73,11 +74,11 @@ public:
     // Returns joins/leaves as message texts
     void onPlayerList(const PlayerListMsg& list, std::vector<std::string>& events);
 
-    // Advance time, interpolate states, animation. ground: height of what carries a figure at a spot (vehicles lean
-    // by the ground under their wheels); empty = they stand level. lead: how many seconds a figure in this state is
+    // Advance time, interpolate states, animation. ground: height under the wheels or feet of a figure,
+    // empty = they stand level. lead: how many seconds a figure in this state is
     // moved on from the interpolated past (0 = shown as interpolated; empty = nobody is moved on)
     void update(float frameTime, const std::function<float(const Vec3&)>& ground = {},
-                const std::function<float(const PlayerState&)>& lead = {});
+                const std::function<float(const PlayerState&)>& lead = {}, const PlayerRigs* rigs = nullptr);
 
     // Figures of the living players (the dead disappear until revival)
     // Figures into mesh; whoever carries a torch ends up in torches with the position of the flame (if given)

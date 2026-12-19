@@ -555,7 +555,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             camera = *options_.freeCamera;
         }
         // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
-        if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, dt, serverTime, wind, bedModel);
+        if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
         if (flatMap()) drawFlatMap(dt); // (a map in 2D: its picture lies under the HUD)
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
@@ -632,7 +632,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
 
 // What the world of a match shows in this frame (figures, enemies, structures, gathering spots, effects, ambience,
 // torches, the objects of the map): built anew every frame into dynamicObjects_, modelInstances_, particles_, lights_
-void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight, float dt,
+void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, float eyeHeight,
                               double serverTime, const Wind& wind, bool bedModel) {
     // Grass gives way to all figures: the own one and all others (players, NPCs) – the same for everyone
     walkers_.clear();
@@ -690,7 +690,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     combatFx_.appendParticles(particles_); // impact: flash and sparks
     vehicleFx_.appendParticles(particles_); // vehicles: tire smoke, dust, sparks of a boost
     if (choosing_) appendChoiceModels(); // figure choice: all five instead of the own one
-    else appendOwnModel(firstPerson, dt); // last: the axe in front of the camera casts no shadow
+    else appendOwnModel(firstPerson); // last: the axe in front of the camera casts no shadow
     // Torches: flames (particles) and light, from the server time – the same for everyone
     addTestTorches();
     for (const TorchFlame& torch : torchFlames_) {
@@ -2617,9 +2617,17 @@ void Game::updatePlaying(float dt, double now) {
         // (sparse: a game on the screen has no figure to move - a map in 2D has, it sends every command)
         net_.sendInput(player_.pendingCommands(), actions_.pending(), now, worldSettings_.empty && !scene_);
     if (mode_ == Mode::Local) updateLocalWorld(dt); // clock and snapshots of the own figure (online the server)
-    remotes_.update(dt, [this](const Vec3& at) { return standingAt(at); }, [this](const PlayerState& state) {
+    const auto floor = [this](const Vec3& at) { return standingAt(at); };
+    remotes_.update(dt, floor, [this](const PlayerState& state) {
         return playStyles_.character(state.character).driveRules() ? remoteLead() : 0.0f;
-    });
+    }, &playerRigs_);
+    PlayerState shown = player_.state();
+    const bool rigged = playerRigs_.forPlayer(shown) >= 0;
+    if (rigged) {
+        shown.feet = player_.shownFeet();
+        shown.yaw = player_.camera().yaw;
+    }
+    ownAnimation_.update(shown, dt, rigged, floor);
     if (isVehicleFigure(player_.state().figure)) { // the own vehicle: lean, steering, wheels
         float ground[4];
         for (int wheel = 0; wheel < 4; ++wheel) ground[wheel] = standingAt(carWheelSpot(player_.state(), wheel));
@@ -2633,7 +2641,7 @@ void Game::updatePlaying(float dt, double now) {
     PlayerState heard = player_.state();
     if (world_ && isSwimming(heard, *world_, player_.race())) heard.onGround = false;
     if (isVehicleFigure(heard.figure)) heard.onGround = false; // a vehicle does not step
-    audio_.trackOwn(heard, !ownDead(), dt);
+    audio_.trackOwn(heard, !ownDead(), dt, rigged ? std::optional(ownAnimation_.motion.footfall) : std::nullopt);
     audio_.trackOthers(remotes_.shown(), *world_, dt);
     for (const RemotePlayers::Swing& swing : remotes_.takeSwings())
         if (const RemotePlayers::Shown* p = remotes_.find(swing.id)) {

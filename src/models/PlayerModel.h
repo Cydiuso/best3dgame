@@ -8,6 +8,7 @@
 #include "rules/Race.h"
 #include "renderer/Camera.h"
 #include "math/Math.h"
+#include "models/HumanoidMotion.h"
 #include "renderer/MeshData.h"
 #include "renderer/ModelData.h"
 
@@ -15,10 +16,8 @@ constexpr float kHurtSeconds = 0.3f; // duration of the flinch after a hit
 
 // Animation state of a figure, carried along over the frames per figure and derived from the movement
 struct PlayerAnimation {
-    float stridePhase = 0, lateral = 0, longitudinal = 1; // distance-driven gait and local direction
-    float fallSpeed = 0, impact = 0, landing = 0; // the legs compress on ground contact, then recover
-    float recoil = 0, ready = 0, aimBlend = 0; // kick, seconds of holding aim, smoothed weight
-    void fire() { recoil = 1; ready = 1.45f; }
+    HumanoidMotion motion;
+    void fire() { motion.fire(); }
     float phase = 0;     // step cycle (radians), one cycle = two steps
     float move = 0;      // 0 = standing, 1 = walking (smoothed)
     float run = 0;       // 0 = walking, 1 = sprinting
@@ -30,7 +29,8 @@ struct PlayerAnimation {
     float crouch = 0;    // 0 = upright, 1 = crouching (side view, kSideCrouched; smoothed)
     bool  chopConnected = false; // the blow hit something: the axe bounces off instead of swinging through
 
-    void update(const PlayerState& state, float frameTime);
+    void update(const PlayerState& state, float frameTime, bool articulated = true,
+                const HumanoidMotion::Ground& ground = {});
     void startChop(float speed = 1) {
         chop = 0;
         chopSpeed = speed;
@@ -44,6 +44,7 @@ struct PlayerRigs {
     std::vector<int> byPick;
     int fallback = -1;
     int find(uint8_t pick) const { return pick < byPick.size() ? byPick[pick] : fallback; }
+    int forPlayer(const PlayerState& state) const;
 };
 constexpr int kPlayerJoints = 15;
 int appendPlayerRig(std::vector<ModelData>& models, size_t source);

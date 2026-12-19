@@ -586,6 +586,8 @@ set(SOURCES
   src/game/PlayerActions.h
   src/game/PlayerInventory.cpp
   src/game/PlayerInventory.h
+  src/models/HumanoidMotion.cpp
+  src/models/HumanoidMotion.h
   src/models/PlayerModel.cpp
   src/models/PropModels.cpp
   src/models/MonsterModel.cpp
@@ -667,6 +669,11 @@ endif()
 add_executable(best3dgame src/main.cpp)
 apply_project_options(best3dgame)
 target_link_libraries(best3dgame PRIVATE b3d_client)
+
+# CPU checks for the procedural skeleton. No window, project or graphics device required.
+add_executable(test_humanoid EXCLUDE_FROM_ALL tools/test_humanoid.cpp)
+apply_project_options(test_humanoid)
+target_link_libraries(test_humanoid PRIVATE b3d_client)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp

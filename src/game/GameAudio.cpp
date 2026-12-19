@@ -205,7 +205,8 @@ void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
 // ---------------------------------------------------------------------------
 // Footsteps
 // ---------------------------------------------------------------------------
-void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own) {
+void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalSpeed, float dt, bool own,
+                     std::optional<bool> footfall) {
     if (!w.valid || length(feet - w.feet) > 5.0f) { // first look or moved (revival): only remember
         w = {.feet = feet, .onGround = onGround, .valid = true};
         return;
@@ -236,11 +237,13 @@ void GameAudio::walk(Walker& w, const Vec3& feet, bool onGround, float verticalS
         w.distance = 0;
         w.fallSpeed = 0;
     }
-    if (onGround && speed > 0.6f) {
-        w.distance += moved;
+    if (onGround && (footfall.has_value() || speed > 0.6f)) {
+        // A rig supplies the contact event directly, including on stairs. Keep
+        // the distance clock for figures without articulated feet.
+        if (!footfall.has_value()) w.distance += moved;
         const float stride = speed > kSprintFrom ? kSprintStride : kWalkStride;
-        if (w.distance >= stride) {
-            w.distance -= stride;
+        if (footfall.value_or(w.distance >= stride)) {
+            if (!footfall.has_value()) w.distance -= stride;
             Mixer::Play p = params;
             p.gain *= speed > kSprintFrom ? 1.25f : 1.0f;
             play(stepSound(feet), p, 0.1f);
@@ -269,12 +272,12 @@ Sound GameAudio::stepSound(const Vec3& feet) const {
     return Sound::Step;
 }
 
-void GameAudio::trackOwn(const PlayerState& state, bool alive, float dt) {
+void GameAudio::trackOwn(const PlayerState& state, bool alive, float dt, std::optional<bool> footfall) {
     if (!alive) {
         own_.valid = false;
         return;
     }
-    walk(own_, state.feet, state.onGround, state.velY, dt, true);
+    walk(own_, state.feet, state.onGround, state.velY, dt, true, footfall);
 }
 
 void GameAudio::trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt) {
@@ -288,10 +291,10 @@ void GameAudio::trackOthers(const std::vector<RemotePlayers::Shown>& others, con
             w.valid = false;
             continue;
         }
-        // The client only knows others as a position: estimate ground contact and vertical speed from it
-        const bool onGround = s.feet.y - world.terrain().heightAt(s.feet.x, s.feet.z) < kOnGroundTolerance;
+        const bool onGround = s.footfall.has_value() ? s.onGround :
+            s.feet.y - world.terrain().heightAt(s.feet.x, s.feet.z) < kOnGroundTolerance;
         const float vertical = w.valid && dt > 0 ? (s.feet.y - w.feet.y) / dt : 0;
-        walk(w, s.feet, onGround, vertical, dt, false);
+        walk(w, s.feet, onGround, vertical, dt, false, s.footfall);
     }
 }
 

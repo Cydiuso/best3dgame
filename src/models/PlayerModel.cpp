@@ -556,9 +556,9 @@ BodyPose seatedPose(const PlayerPose& pose) {
 BodyPose solvePose(const PlayerPose& pose) {
     if (pose.seated) return seatedPose(pose);
     const PlayerAnimation& a = pose.animation;
-    const float m = a.move * (1.0f - a.air);
-    const float r = a.run;
-    const float p = a.phase;
+    const float m = pose.rig >= 0 ? a.motion.move * (1 - a.motion.air) : a.move * (1 - a.air);
+    const float r = pose.rig >= 0 ? 0.44f * a.motion.jog + 0.56f * a.motion.sprint : a.run;
+    const float p = pose.rig >= 0 ? -a.motion.phase : a.phase;
     BodyPose b{};
 
     // Pelvis: when walking highest point during the swing, when running lowest
@@ -662,26 +662,11 @@ const ItemDef* worn(const PlayerPose& pose, int slot) { return findItem(pose.equ
 // ---------------------------------------------------------------------------
 // Animation
 // ---------------------------------------------------------------------------
-void PlayerAnimation::update(const PlayerState& state, float frameTime) {
+void PlayerAnimation::update(const PlayerState& state, float frameTime, bool articulated,
+                             const HumanoidMotion::Ground& ground) {
     const float dt = std::clamp(frameTime, 0.0f, 0.1f);
     const float speed = state.horizontalSpeed();
     const float k = 1.0f - std::exp(-10.0f * dt);
-
-    if (speed > 0.01f) {
-        lateral += (state.velRight / speed - lateral) * k;
-        longitudinal += (state.velForward / speed - longitudinal) * k;
-    }
-    recoil *= std::exp(-15.0f * dt);
-    ready = std::max(0.0f, ready - dt);
-    aimBlend += (smoothstep(0.0f, 0.48f, ready) - aimBlend) * (1 - std::exp(-28.0f * dt));
-    landing += (impact - landing) * (1 - std::exp(-30.0f * dt));
-    impact *= std::exp(-10.0f * dt);
-    if (state.onGround) {
-        impact = std::max(impact, std::clamp((fallSpeed - 1.5f) / 7.0f, 0.0f, 1.0f));
-        fallSpeed = 0;
-        const float cycle = (0.5f + 0.19f * run) / (0.49f - 0.11f * run);
-        stridePhase = std::remainder(stridePhase + std::min(speed / cycle, 2.85f) * dt * 2 * kPi, 2 * kPi);
-    } else fallSpeed = std::max(0.0f, -state.velY);
 
     move += (std::clamp(speed / 2.5f, 0.0f, 1.0f) - move) * k;
     run += (std::clamp((speed - 5.5f) / 3.0f, 0.0f, 1.0f) - run) * k;
@@ -690,6 +675,9 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     if (chop >= 0 && (chop += dt * chopSpeed) >= kChopInterval) chop = -1;
     if (hurt >= 0 && (hurt += dt) >= kHurtSeconds) hurt = -1;
     crouch += (((state.sideFlags & kSideCrouched) ? 1.0f : 0.0f) - crouch) * (1.0f - std::exp(-16.0f * dt));
+
+    if (articulated) motion.update(state, dt, crouch, ground);
+    else motion = {}; // no stale contacts when switching back from a different figure
 
     // The step length grows with the speed; walking backwards plays the cycle backwards
     if (state.onGround) {
@@ -702,6 +690,10 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // ---------------------------------------------------------------------------
 // Figure
 // ---------------------------------------------------------------------------
+int PlayerRigs::forPlayer(const PlayerState& state) const {
+    return isVehicleFigure(state.figure) || state.figure == kFigureSprout ? -1 : find(state.pick);
+}
+
 // Bind rigid parts by name, independently of node/material order. All parts share the
 // source texture references. Reject partial rigs so a broken file never draws half a body.
 int appendPlayerRig(std::vector<ModelData>& models, size_t source) {
@@ -753,35 +745,76 @@ Limb bend(Vec3 start, Vec3 target, Vec3 pole, float upper, float lower) {
     return {start + axis * along + outward * std::sqrt(std::max(0.0f, upper * upper - along * along)), start + axis * d};
 }
 
+constexpr Vec3 kGripWrist[2]{{-0.049f, -0.028f, 0.026f}, {0.004f, 0, 0.085f}};
+
+// Centre of a two-handed grip. Pull it towards the shoulders if either wrist
+// would be out of reach, so both hands stay attached even at steep aim angles.
+Xform gripPose(const Xform& body, const Xform& chest, float pitch, const HumanoidMotion& m) {
+    const Mat3 sight = body.r * rotX(pitch + 0.235f * m.recoil);
+    // Most of the muzzle rise happens at the wrist, not the shoulder.
+    const Vec3 reachAxis = (body.r * rotX(pitch + 0.063f * m.recoil)).z;
+    const Vec3 origin = chest.point({0.048f, 0.374f - 0.035f * (1 - m.aim) + 0.014f * m.recoil, 0});
+    float reach = 0.495f - 0.059f * m.recoil - 0.018f * m.landing;
+    for (int i = 0; i < 2; ++i) {
+        const Vec3 shoulder = chest.point({i ? 0.185f : -0.185f, 0.405f, 0});
+        const Vec3 wrist = origin + sight * kGripWrist[i] - shoulder;
+        constexpr float radius = kUpperArmLength + kForearmLength - 0.012f;
+        const float along = dot(wrist, reachAxis);
+        reach = std::min(reach, along + std::sqrt(std::max(0.0f, radius * radius - dot(wrist, wrist) + along * along)));
+    }
+    return {sight, origin - reachAxis * reach};
+}
+
 void drawRig(MeshData& mesh, const PlayerPose& pose, BodyPose b, const Xform& body,
              std::vector<ModelInstance>& parts, Vec3* flame, Vec3* muzzle) {
     const auto& a = pose.animation;
+    const auto& m = a.motion;
     const ItemDef* tool = worn(pose, kSlotTool);
     const bool aim = tool && aimed(*tool) && !pose.lying;
-    const float gait = a.move * (1 - a.air) * (1 - a.crouch);
-    const float stride = (0.25f + 0.095f * a.run) * gait;
-    const float compression = a.landing * 0.15f;
-    const float sway = 0.026f * gait * std::sin(a.stridePhase);
-    const float rise = std::sin(2 * a.stridePhase);
-    b.lean += 0.017f * b.breath - compression * 0.9f;
-    const float drop = 0.023f + compression + 0.073f * gait + 0.035f * a.air +
-                       a.crouch * 0.36f + 0.026f * gait * std::cos(2 * a.stridePhase);
-    const Xform pelvis = body.child({sway, kHipHeight - drop, 0.05f * a.crouch},
-                                    rotY(0.12f * gait * std::cos(a.stridePhase)) * rotZ(-sway));
-    const Xform chest = pelvis.child({0, 0.12f + b.breath * 0.003f, 0},
-        rotZ(-0.085f * a.lateral * gait) * rotX(b.lean) * rotY(b.chestTwist + (aim ? -0.15f : 0)));
-    const Xform head = chest.child({0, 0.42f, 0.008f}, rotX(b.neckPitch)).child({0, 0.095f, 0.004f},
-        rotY(aim ? 0.15f - b.chestTwist : 0.035f * std::sin(a.time * 0.9f)) * rotX(b.headPitch));
+    const float gait = m.move * (1 - m.air) * (1 - 0.45f * a.crouch);
+    const float pass = std::cos(m.phase);
+    const float swing = -std::sin(m.phase) * gait;
+    const float load = std::cos(2 * m.phase) * gait;
+    const float strafe = m.lateral * gait;
+    const float breathe = b.breath * (1 - m.air);
+    const float raised = tool && tool->style == ItemStyle::kPistol ? m.ready : 1;
+    const float brace = aim ? raised : 0;
+    const float shift = -pass * gait * (0.029f - 0.014f * m.jog) + 0.007f * std::sin(a.time * 0.91f) * (1 - gait);
+    const float twist = swing * m.forward * (0.12f + 0.07f * m.sprint) + 0.46f * strafe - 0.24f * m.turn;
+    const float roll = -0.048f * pass * gait - 0.036f * strafe;
+    const Mat3 hips = rotY(twist) * rotZ(roll);
+    const float drop = 0.029f + 0.061f * gait + (0.016f + 0.028f * m.jog) * load +
+                       0.152f * m.landing + 0.35f * a.crouch + 0.044f * m.air;
+    Vec3 centre{shift, kHipHeight - drop, 0.065f * a.crouch + 0.038f * m.landing};
+    // Lower the pelvis before solving either leg. A down-step or long stride
+    // must not pull the sole of the supporting foot off the ground.
+    constexpr float legReach = kThighLength + kShinLength - 0.004f;
+    for (int i = 0; i < 2; ++i) {
+        const Vec3 hip = centre + hips * Vec3{i ? 0.09f : -0.09f, -0.06f, 0};
+        const Vec3 d = hip - m.feet[i].ankle;
+        const float available = std::sqrt(std::max(0.0f, legReach * legReach - d.x * d.x - d.z * d.z));
+        centre.y -= std::max(0.0f, d.y - available);
+    }
+    const Xform pelvis = body.child(centre, hips);
+
+    // Counter-rotate the chest and keep the gaze steady. Shoulders lead during
+    // a change of heading and absorb part of the kick and the landing.
+    const float lean = b.lean + 0.014f * breathe - 0.135f * m.drive * (1 - m.air) - 0.19f * m.landing
+                     - 0.17f * m.tuck * m.air - 0.082f * brace + 0.038f * m.recoil + gait * (0.021f - 0.066f * m.forward);
+    const float bank = -0.094f * strafe - 0.128f * m.bank - 0.065f * m.turn * gait;
+    const float shoulderTurn = b.chestTwist * (1 - 0.74f * brace) + 0.085f * strafe - 0.15f * brace;
+    const Xform chest{body.r * rotZ(bank) * rotX(lean) * rotY(shoulderTurn),
+                      pelvis.point({0, 0.12f + 0.004f * breathe, 0})};
+    const float nod = 0.028f * load - 0.075f * m.landing;
+    const Xform neck = chest.child({0, 0.42f, 0.008f}, rotX(b.neckPitch - 0.65f * (lean - b.lean)));
+    const Xform head = neck.child({0, 0.095f, 0.004f},
+        rotY(-shoulderTurn + 0.032f * std::sin(a.time * 0.9f) * (1 - brace)) * rotZ(-bank * 0.72f) * rotX(b.headPitch + nod));
     placeJoint(parts, pose.rig, pelvis);
     placeJoint(parts, pose.rig + 1, chest);
     placeJoint(parts, pose.rig + 2, head);
 
-    // Carry a sidearm down at rest. Raising the wrists first keeps the elbows out of the breastplate.
-    const float raised = tool && tool->style == ItemStyle::kPistol ? std::max(a.aimBlend, 0.72f * a.move) : 1;
-    const float pitch = std::clamp(pose.pitch, -1.05f, 1.05f);
-    const Mat3 sight = body.r * rotX(pitch + a.recoil * 0.22f);
-    const Xform gun{sight, chest.point({0.07f, 0.32f + 0.016f * rise * gait, 0}) +
-                           body.dir(rotX(pitch) * Vec3{0, 0, -0.535f + a.recoil * 0.072f + gait * 0.03f})};
+    const float pitch = std::clamp(pose.pitch, -1.05f, 1.05f) - 0.32f * (1 - m.aim) * brace;
+    const Xform gun = aim ? gripPose(body, chest, pitch, m) : Xform{};
     for (int i = 0; i < 2; ++i) {
         const float side = i ? 1.0f : -1.0f;
         const int base = pose.rig + 3 + 6 * i;
@@ -790,14 +823,17 @@ void drawRig(MeshData& mesh, const PlayerPose& pose, BodyPose b, const Xform& bo
         Xform lower = upper.child({0, -kUpperArmLength, 0}, rotX(arm.elbow));
         Xform hand = lower.child({0, -kForearmLength, 0}, rotX(0.08f));
         if (aim) {
-            const Vec3 aimedWrist = gun.point({i ? 0.004f : -0.049f, i ? 0.0f : -0.028f, i ? 0.085f : 0.026f});
-            const Vec3 relaxed = chest.point({side * (0.32f + b.breath * 0.004f), -0.094f,
-                                              -0.09f + 0.046f * side * std::cos(a.stridePhase) * gait});
-            const Vec3 wrist = relaxed + (aimedWrist - relaxed) * raised;
+            // Let the free arm drive the run when the sidearm is lowered.
+            const float pump = swing * side * (i ? 0.13f : 0.25f) * (0.55f + 0.45f * m.forward);
+            const Vec3 carry = chest.point({side * (0.31f + 0.065f * m.air + 0.004f * breathe),
+                -0.086f + 0.16f * gait + 0.085f * m.air + 0.31f * pump,
+                -0.078f - 0.15f * gait - pump - 0.07f * m.air});
+            const Vec3 wrist = carry + (gun.point(kGripWrist[i]) - carry) * raised;
             const Limb armIK = bend(upper.o, wrist, body.dir({side * 0.67f, -1, 0.32f}), kUpperArmLength, kForearmLength);
             upper = frameAlong(upper.o, upper.o - armIK.joint, body.r.x);
             lower = frameAlong(armIK.joint, armIK.joint - armIK.end, body.r.x);
-            hand = {body.r * rotX(mix(0.26f, kPi * 0.5f + pitch + a.recoil * 0.22f, raised)), armIK.end};
+            const float carryPitch = 0.26f + 0.66f * gait + pump * 1.25f + 0.2f * m.air;
+            hand = {body.r * rotX(mix(carryPitch, kPi * 0.5f + pitch + m.recoil * 0.235f, raised)), armIK.end};
         }
         placeJoint(parts, base, upper);
         placeJoint(parts, base + 1, lower);
@@ -808,23 +844,13 @@ void drawRig(MeshData& mesh, const PlayerPose& pose, BodyPose b, const Xform& bo
                               : hand.child({-0.004f, -0.085f, 0}, hold), *tool, flame, &parts, muzzle);
         }
 
-        // Stance travels backwards at ground speed. During the return the toe lifts and rolls into heel contact.
-        const float phase = a.stridePhase + i * kPi;
-        const float t = phase / (2 * kPi) - std::floor(phase / (2 * kPi));
-        const float support = 0.49f - 0.11f * a.run;
-        const float swing = std::max(0.0f, (t - support) / (1 - support));
-        const float arc = std::sin(kPi * swing);
-        const float travel = stride * (t < support ? 1 - 2 * t / support : 2 * smoothstep(0, 1, swing) - 1);
+        const auto& foot = m.feet[i];
         const Vec3 hip = pelvis.point({side * 0.09f, -0.06f, 0});
-        const Vec3 target = body.point({side * (0.147f - gait * 0.028f + 0.054f * gait * std::abs(a.lateral)) +
-            std::clamp(travel * a.lateral, -0.085f, 0.085f),
-            0.055f + gait * arc * (0.105f + 0.14f * a.run) + a.air * (i ? 0.06f : 0.215f),
-            -travel * a.longitudinal + side * 0.047f * (1 - gait) + a.air * (i ? 0.17f : -0.11f)});
-        const Limb leg = bend(hip, target, body.dir({side * 0.18f, 0, -1}), kThighLength, kShinLength);
-        placeJoint(parts, base + 3, frameAlong(hip, hip - leg.joint, body.r.x));
-        placeJoint(parts, base + 4, frameAlong(leg.joint, leg.joint - leg.end, body.r.x));
-        const float toe = -0.38f * arc * gait * (1 - swing) - 0.25f * a.air;
-        placeJoint(parts, base + 5, {body.r * rotY(side * 0.11f) * rotX(toe), leg.end});
+        const Mat3 facing = body.r * rotY(foot.yaw);
+        const Limb leg = bend(hip, body.point(foot.ankle), facing * Vec3{side * 0.10f, 0, -1}, kThighLength, kShinLength);
+        placeJoint(parts, base + 3, frameAlong(hip, hip - leg.joint, facing.x));
+        placeJoint(parts, base + 4, frameAlong(leg.joint, leg.joint - leg.end, facing.x));
+        placeJoint(parts, base + 5, {facing * rotX(foot.pitch), leg.end});
     }
 }
 } // namespace
@@ -1123,15 +1149,27 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     } else if (c.weight > 0) {
         v = mix(rest, mix(kViewRaised, kViewStruck, c.strike), c.weight);
     }
-    const float walk = a.move * (1.0f - a.air);
-    v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
-             Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};
-
     if (pose.rig >= 0 && aimed(*tool)) {
-        const float roll = -0.08f * a.lateral * walk + 0.033f * std::sin(a.stridePhase) * walk;
-        v.grip = v.grip + Vec3{roll * 0.36f, 0.032f - 0.065f * a.landing + 0.025f * a.recoil,
-                               0.045f + 0.06f * a.recoil};
-        v.handle = rotZ(roll) * rotX(a.recoil * 0.26f) * v.handle;
+        // Both wrists share the weapon's frame. Step, acceleration, recoil and
+        // landing affect the view model only, never the camera or hit direction.
+        const auto& m = a.motion;
+        const float gait = m.move * (1 - m.air) * (1 - 0.7f * m.aim);
+        const float sway = std::cos(m.phase) * gait;
+        const float bob = std::cos(2 * m.phase - 0.45f) * gait;
+        const float lower = m.sprint * gait;
+        const float roll = 0.036f * sway - 0.085f * m.lateral * gait - 0.094f * m.turn - 0.19f * lower;
+        const float pitch = 0.225f * m.recoil - 0.086f * m.landing - 0.14f * lower - 0.031f * m.drive;
+        v.grip = v.grip + Vec3{0.017f * sway - 0.026f * m.turn - 0.02f * m.lateral * gait - 0.047f * lower,
+            0.032f - 0.012f * bob + 0.003f * std::sin(a.time * 1.7f) - 0.056f * m.landing +
+            0.021f * m.recoil - 0.035f * lower + 0.022f * m.air * (1 - 2 * m.tuck),
+            0.045f + 0.052f * m.recoil + 0.022f * m.drive + 0.025f * lower};
+        const Mat3 tilt = rotZ(roll) * rotX(pitch) * rotY(-0.043f * m.turn - 0.18f * lower);
+        v.handle = tilt * v.handle;
+        v.blade = tilt * v.blade;
+    } else {
+        const float walk = a.move * (1.0f - a.air);
+        v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
+                 Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};
     }
     // Axe: y along the handle, -z = edge
     const Vec3 handle = normalize(v.handle);
@@ -1143,8 +1181,7 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     if (held && pose.rig >= 0 && aimed(*tool)) {
         for (int i = 0; i < 2; ++i) {
             const int base = pose.rig + 3 + i * 6;
-            const Xform hand = axe.child({i ? 0.004f : -0.049f, i ? 0.0f : -0.028f, i ? 0.085f : 0.026f},
-                                         rotX(kPi * 0.5f));
+            const Xform hand = axe.child(kGripWrist[i], rotX(kPi * 0.5f));
             const Vec3 elbow = hand.o + cam.dir(normalize(Vec3{i ? 0.42f : -0.95f, -0.6f, 0.95f})) * kForearmLength;
             placeJoint(*held, base + 1, frameAlong(elbow, elbow - hand.o, cam.r.x));
             placeJoint(*held, base + 2, hand);

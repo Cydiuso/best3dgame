@@ -345,6 +345,29 @@ camera with `--walk` and inspect the support foot in consecutive frames. Check t
 grip with an equipped pistol. Fire a projectile and check the kick on the shooter and another
 client. To check fallback, rename one joint in a test copy and restart the match.
 
+### Checking humanoid motion
+
+The client poses these joints procedurally. It uses the displayed position and heading, with
+the movement speed as a limit. The feet follow the supporting surface independently within
+one step of the root. A foot in contact holds its place until toe-off or the limit of its
+reach. The contact also triggers its sound. Jumps use vertical velocity to choose between
+tucking and reaching for the ground. A shot raises the arms over the current stride.
+None of these poses moves the collision body or changes the direction of a shot.
+
+These commands run the CPU checks in a Linux Release build without starting a game or loading a project.
+
+```sh
+cmake --build build/linux-Release --target test_humanoid
+build/linux-Release/test_humanoid
+```
+
+In the game, use a project with an equipped pistol. Record a side view with
+`--hold w,shift --frames 100 --screenshot-from 15 --screenshot /tmp/run.bmp`.
+Use an open stretch of level ground, then try stairs. Repeat with `--hold d` and
+`--hold s`. Check the first-person grip and the other player's view during a jump and a
+shot. On landing, listen for a single impact as the knees bend. The upper body should
+recover while the feet continue their stride.
+
 ### Surface lighting on imported models
 
 Set a Blender material's custom string property `b3dSurface` to `skin` or `hair` and export
