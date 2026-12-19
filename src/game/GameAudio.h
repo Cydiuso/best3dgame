@@ -68,9 +68,10 @@ public:
     // A sound by its file name ("hit", "owl": SoundDef::file) – what the rules of a match play (node "Play sound");
     // at: from this place, otherwise right at the listener. false = no sound of that name
     bool named(std::string_view file, float gain, const Vec3* at = nullptr);
-    // The sounds of the project of the match (WAV files of its content: name with ".wav" and bytes); "Play sound" finds
-    // them first. The ones before stay in memory until the end (a voice may still play one: the mixer keeps pointers)
+    // The match gets the server's WAVs. The local title keeps its own music across sessions.
     void useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files);
+    void addTitleSound(const std::string& file, std::span<const uint8_t> bytes);
+    void music(std::string_view sound, float gain, bool title);
     void uiClick();
     void uiHover();
 
@@ -106,9 +107,13 @@ private:
         bool           heard = false;      // in the list of this frame
     };
     std::map<uint32_t, VehicleVoices> vehicles_;
-    // name (without ".wav") -> its samples; earlier sets kept (useProjectSounds)
-    std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>> projectSounds_;
-    std::vector<std::shared_ptr<const SoundBuffer>>                      retiredSounds_;
+    using Sounds = std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>>;
+    Sounds projectSounds_, titleSounds_; // names without ".wav"
+    // Keep a last reference while the mixer releases old voices. Free large samples on the game thread.
+    std::vector<std::shared_ptr<const SoundBuffer>> retiredSounds_;
+    Mixer::VoiceId musicVoice_ = 0;
+    const SoundBuffer* musicBuffer_ = nullptr;
+    float musicGain_ = 0;
 
     SoundBank            bank_;
     Mixer                mixer_;

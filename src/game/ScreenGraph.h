@@ -359,6 +359,12 @@ public:
     void setValues(const ScreenMsg& msg); // values of the rules by name
     void signal(std::string_view name, float number);
     void draw(const Frame& frame, Overlay& overlay);
+    // The title or HUD chooses once per frame. A menu drawn over the HUD may override its choice.
+    struct Music {
+        std::string_view sound;
+        float loudness = 0;
+    };
+    Music music() const { return music_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -424,6 +430,7 @@ public:
 
 private:
     LogicVm                    vm_;
+    Music                      music_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)

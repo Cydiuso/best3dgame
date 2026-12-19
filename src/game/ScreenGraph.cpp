@@ -207,6 +207,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    music_ = {};
     vm_ = LogicVm();
     values_ = {};
     colors_.clear();
@@ -292,6 +293,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
+    music_ = {};
     if (!active()) return;
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
     frame_ = &frame;
@@ -312,6 +314,7 @@ void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
 }
 
 void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
+    music_ = {};
     if (!hasTitle_) return;
     things_.clear(); // (the title stands alone: no draw() before it)
     parts_ = placed_ = usual_ = 0;
@@ -953,6 +956,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         break;
     }
+    case LogicFn::ScreenMusic:
+        music_ = {};
+        if (in[0] >= 0 && in[0] < (double)texts.size())
+            music_ = {texts[(size_t)in[0]], number(in[1], 0, 1)};
+        break;
     case LogicFn::ScreenGround: {
         if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
         const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;

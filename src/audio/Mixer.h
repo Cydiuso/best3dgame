@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -40,6 +41,8 @@ public:
 
     // sound must live as long as the mixer (the sounds live in the SoundBank)
     VoiceId play(const SoundBuffer* sound, const Play& params);
+    // Project sounds can outlive their project while a command waits or a voice fades out.
+    VoiceId play(const std::shared_ptr<const SoundBuffer>& sound, const Play& params);
     void    setGain(VoiceId voice, float gain);
     void    setPitch(VoiceId voice, float pitch); // of a running voice (an engine by its speed)
     void    setPosition(VoiceId voice, const Vec3& position);
@@ -57,12 +60,14 @@ private:
         CommandType        type;
         VoiceId            voice = 0;
         const SoundBuffer* sound = nullptr;
+        std::shared_ptr<const SoundBuffer> owner;
         Play               params;
         float              value = 0;
     };
     struct Voice {
         VoiceId            id = 0; // 0 = free
         const SoundBuffer* sound = nullptr;
+        std::shared_ptr<const SoundBuffer> owner;
         Play               params;
         double             cursor = 0;     // position in the sound (samples, fractional because of pitch)
         float              gainL = 0, gainR = 0; // current (smoothly followed) gains
@@ -71,6 +76,7 @@ private:
         bool               fresh = true;   // first block: set the gain immediately instead of fading in
     };
 
+    VoiceId enqueuePlay(Command command);
     void apply(const Command& c);
     void targetGains(const Voice& v, float& left, float& right, float& lowpass) const;
 

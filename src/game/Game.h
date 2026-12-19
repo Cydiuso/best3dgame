@@ -479,7 +479,7 @@ public:
     };
 private:
     enum class Option { Msaa, Shadows, Reflections, Clouds, Shafts, RenderScale, Shading, Display, BackgroundFps, UiScale,
-                        Volume };
+                        Volume, MusicVolume };
     Steps optionSteps(Option option) const;
     std::vector<int>        msaaSteps() const;   // 1, 2, 4 (as far as the GPU can)
     // Levels of the shadows (ShadowLevel in Game.cpp): off, shadow maps low, shadow maps, ray tracing (if the GPU can
@@ -523,6 +523,7 @@ private:
     std::string lightShaftsValue() const;
     void toggleScreenShake();
     void cycleVolume(int step = 1); // volume in steps of ten 0..100 %
+    void cycleMusicVolume(int step);
 
     void loadSettings();
     void saveSettings() const;
@@ -990,6 +991,7 @@ private:
     bool                minimapTurns_ = false;   // setting: the minimap rotates along (otherwise north up)
     bool                aiChat_ = true;          // setting: when hosting, "/ki" in the chat starts Claude Code (AiRunner)
     int                 volume_ = 70;            // master volume in percent
+    int                 musicVolume_ = 80;       // screen music, relative to the master
     int                 npcsPending_ = -1; // --stop-npcs/--run-npcs: set the switch like this as soon as possible
     Vitality            localLife_;             // only in the local game: health of the own figure
     float               localAccumulator_ = 0;   // time not yet simulated (s)

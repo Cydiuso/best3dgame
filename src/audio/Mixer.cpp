@@ -21,11 +21,20 @@ Mixer::Mixer() {
 }
 
 Mixer::VoiceId Mixer::play(const SoundBuffer* sound, const Play& params) {
-    if (!sound || sound->samples.empty()) return 0;
+    return enqueuePlay({.type = CommandType::Play, .sound = sound, .params = params});
+}
+
+Mixer::VoiceId Mixer::play(const std::shared_ptr<const SoundBuffer>& sound, const Play& params) {
+    return enqueuePlay({.type = CommandType::Play, .sound = sound.get(), .owner = sound, .params = params});
+}
+
+Mixer::VoiceId Mixer::enqueuePlay(Command command) {
+    if (!command.sound || command.sound->samples.empty()) return 0;
     std::lock_guard lock(mutex_);
     const VoiceId id = nextId_++;
     if (nextId_ == 0) nextId_ = 1;
-    pending_.push_back({.type = CommandType::Play, .voice = id, .sound = sound, .params = params});
+    command.voice = id;
+    pending_.push_back(std::move(command));
     return id;
 }
 
@@ -90,7 +99,7 @@ void Mixer::apply(const Command& c) {
             }
         }
         if (!slot) return; // all loops – practically never happens
-        *slot = Voice{.id = c.voice, .sound = c.sound, .params = c.params};
+        *slot = Voice{.id = c.voice, .sound = c.sound, .owner = c.owner, .params = c.params};
         break;
     }
     case CommandType::Gain:
@@ -159,12 +168,12 @@ void Mixer::render(float* out, int frames) {
         const std::vector<float>& s = v.sound->samples;
         const double length = (double)s.size();
         for (int i = 0; i < frames; ++i) {
-            if (v.cursor >= length - 1) {
+            if (v.cursor >= length) {
                 if (!v.params.loop) {
                     v.id = 0;
                     break;
                 }
-                v.cursor -= length - 1;
+                v.cursor = std::fmod(v.cursor, length);
             }
             if (v.stopping) {
                 targetL = targetR = 0; // fade out smoothly (kSmoothing), then release
@@ -175,7 +184,9 @@ void Mixer::render(float* out, int frames) {
             }
             const size_t k = (size_t)v.cursor;
             const float  frac = (float)(v.cursor - (double)k);
-            const float  sample = s[k] + (s[k + 1] - s[k]) * frac;
+            // Interpolate across the wrap. A loop of N samples must last exactly N frames at normal pitch.
+            const float next = k + 1 < s.size() ? s[k + 1] : (v.params.loop ? s.front() : 0.0f);
+            const float sample = s[k] + (next - s[k]) * frac;
             v.lowpassState += (sample - v.lowpassState) * lowpass;
             v.gainL += (targetL - v.gainL) * kSmoothing;
             v.gainR += (targetR - v.gainR) * kSmoothing;
@@ -183,6 +194,7 @@ void Mixer::render(float* out, int frames) {
             out[2 * i + 1] += v.lowpassState * v.gainR;
             v.cursor += v.params.pitch;
         }
+        if (!v.id) v.owner.reset();
     }
     for (int i = 0; i < frames * 2; ++i) out[i] = softClip(out[i]);
 }

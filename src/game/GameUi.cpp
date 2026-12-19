@@ -619,6 +619,9 @@ void Game::drawOptionsPage(const MenuArea& a) {
         if (int d = row(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
                         optionSteps(Option::Volume)))
             cycleVolume(d);
+        if (int d = row(tr("Music volume"), musicVolume_ > 0 ? std::format("{} %", musicVolume_) : std::string(tr("off")),
+                        optionSteps(Option::MusicVolume)))
+            cycleMusicVolume(d);
     } else {
         drawControlsOptions(x, cy, w, a.y + a.h - m);
     }
@@ -1347,6 +1350,9 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
     if (key == "volume")
         return levels(tr("Volume"), volume_ > 0 ? std::format("{} %", volume_) : std::string(tr("off")),
                       optionSteps(Option::Volume), [&](int d) { cycleVolume(d); });
+    if (key == "music_volume")
+        return levels(tr("Music volume"), musicVolume_ > 0 ? std::format("{} %", musicVolume_) : std::string(tr("off")),
+                      optionSteps(Option::MusicVolume), [&](int d) { cycleMusicVolume(d); });
     if (key == "mouse_sensitivity" || key == "mouse_vertical") { // (the arrows of a menu row: steps of 0.05)
         const bool vertical = key == "mouse_vertical";
         float& value = vertical ? mouseVertical_ : mouseSensitivity_;

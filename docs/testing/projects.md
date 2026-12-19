@@ -315,6 +315,22 @@ without a screen rune gets "Hud" of the package (the log of the game: 'Screen ru
 (defeated, seconds) and `{killer}` in a text are for a death screen of one's own. A project without any menu
 gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.
 
+## Background music
+
+Put a loopable PCM WAV in the project's `sounds/` folder. Add `screen.music` to the flow from
+`screen.title` or `screen.frame` and set `sound` to the filename without `.wav`. Keep the node
+in the flow every frame. Repeating the same name preserves the playback position, including
+at `loudness` zero. Omitting the node stops the track. The last choice in the frame wins, so
+`screen.menu` can lower the level of the same track while the pause menu is open.
+
+The title uses local files. A match uses the project's verified or downloaded sounds. For
+longer WAVs use `content installed` and keep the clients' copies in sync. Music plays locally
+and needs no timer or server messages. The player's Sound options include a separate music
+volume. Custom options pages can use `screen.setting` with the key `music_volume`.
+
+Record a full loop with `--audio-out` and mute music in the Sound options to check that effects
+remain audible. At 48 kHz, a loop of N samples should repeat every N stereo frames in the recording.
+
 ## Rotating parts of imported models
 
 Put each rotating assembly in its own glTF mesh node. Author its vertices relative to the axle

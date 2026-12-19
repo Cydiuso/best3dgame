@@ -62,6 +62,7 @@ void GameAudio::startAmbience() {
 }
 
 void GameAudio::shutdown() {
+    music({}, 0, false);
     device_.close();
     if (!recordPath_.empty() && !recorded_.empty()) {
         if (saveWavStereo(recordPath_, AudioDevice::kSampleRate, recorded_)) {
@@ -95,6 +96,7 @@ void GameAudio::play(Sound sound, Mixer::Play params, float pitchSpread) {
 
 void GameAudio::update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain) {
     if (!ready_) return;
+    std::erase_if(retiredSounds_, [](const auto& sound) { return sound.use_count() == 1; });
     listener_ = listener.position;
     world_ = world;
     mixer_.setListener(listener.position, listener.yaw);
@@ -390,18 +392,39 @@ void GameAudio::death(const Vec3& position, bool own) {
     play(Sound::Death, own ? Mixer::Play{.gain = 0.8f} : at(position, 0.85f, 3.0f, 30.0f));
 }
 
+static std::shared_ptr<const SoundBuffer> projectSound(const std::string& file, std::span<const uint8_t> bytes) {
+    auto sound = std::make_shared<SoundBuffer>();
+    if (decodeWavMono(bytes, AudioDevice::kSampleRate, sound->samples)) return sound;
+    logInfo("Sound of the project \"{}\" not readable (PCM/float WAV expected)", file);
+    return {};
+}
+
+void GameAudio::addTitleSound(const std::string& file, std::span<const uint8_t> bytes) {
+    if (auto sound = projectSound(file, bytes)) titleSounds_[file.substr(0, file.size() - 4)] = std::move(sound);
+}
+
 void GameAudio::useProjectSounds(const std::vector<std::pair<std::string, std::span<const uint8_t>>>& files) {
-    for (auto& [name, sound] : projectSounds_) retiredSounds_.push_back(sound);
+    music({}, 0, false);
+    for (auto& [name, sound] : projectSounds_)
+        if (sound.use_count() > 1) retiredSounds_.push_back(std::move(sound));
     projectSounds_.clear();
-    for (const auto& [file, bytes] : files) {
-        auto sound = std::make_shared<SoundBuffer>();
-        if (!decodeWavMono(bytes, AudioDevice::kSampleRate, sound->samples) || sound->samples.empty()) {
-            logInfo("Sound of the project \"{}\" not readable (PCM/float WAV expected)", file);
-            continue;
-        }
-        projectSounds_[file.substr(0, file.size() - 4)] = std::move(sound); // (without ".wav")
-    }
+    for (const auto& [file, bytes] : files)
+        if (auto sound = projectSound(file, bytes)) projectSounds_[file.substr(0, file.size() - 4)] = std::move(sound);
     if (!projectSounds_.empty()) logInfo("Sounds of the project: {}", projectSounds_.size());
+}
+
+void GameAudio::music(std::string_view sound, float gain, bool title) {
+    const Sounds& sounds = title ? titleSounds_ : projectSounds_;
+    const auto found = sound.empty() || !ready_ ? sounds.end() : sounds.find(sound);
+    const SoundBuffer* next = found == sounds.end() ? nullptr : found->second.get();
+    if (next != musicBuffer_) {
+        mixer_.stop(musicVoice_);
+        musicBuffer_ = next;
+        musicVoice_ = next ? mixer_.play(found->second, {.gain = gain, .loop = true}) : 0;
+    } else if (musicVoice_ && gain != musicGain_) {
+        mixer_.setGain(musicVoice_, gain);
+    }
+    musicGain_ = gain;
 }
 
 bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
@@ -409,7 +432,7 @@ bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
         if (!ready_) return true;
         const Mixer::Play params = position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain};
         if (params.positional && length(params.position - listener_) > params.maxDistance) return true;
-        mixer_.play(own->second.get(), params);
+        mixer_.play(own->second, params);
         return true;
     }
     for (int i = 0; i < (int)Sound::Count; ++i) {

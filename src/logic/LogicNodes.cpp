@@ -1020,6 +1020,10 @@ std::vector<NodeDef> buildCatalog() {
                "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
                "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
                "Click area only leaves the drawing to the graph outside menus."),
+        action("screen.music", "Background music", "Screen", LogicFn::ScreenMusic,
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
+               "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "
+               "playing. The last choice wins. Loudness 0..1 changes the level without restarting the track."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},
@@ -1201,7 +1205,7 @@ std::vector<NodeDef> buildCatalog() {
                "switch): put the ones your game needs onto its options page. On the title screen \"world:NAME\" "
                "shows the setting NAME of the project for a new world, and \"Start a world\" plays what was chosen. "
                "Setting = its key: language, "
-               "display_mode, vsync, max_fps, background_fps, interface_size, volume, screen_shake, minimap_turns, "
+               "display_mode, vsync, max_fps, background_fps, interface_size, volume, music_volume, screen_shake, minimap_turns, "
                "mouse_sensitivity, mouse_vertical, "
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
                "occlusion, color_grading; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "

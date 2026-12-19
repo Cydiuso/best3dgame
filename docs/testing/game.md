@@ -137,6 +137,8 @@ $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 
 # Sound: test runs are silent; --audio-out records the mix as WAV (check without speakers),
 # --sound really outputs it. The output names length and peak level (< 1 = nothing clips)
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav
+# Test music selection, gain, loop length and lifetime without a graphics or audio device
+cmake --build "$B" --target test_screen_music && "$B/test_screen_music"
 # Worlds (single player and hosting): test runs always with XDG_DATA_HOME into a test folder, otherwise test worlds end
 # up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.
 # Pages: --page singleplayer | new-world; --world NAME plays a world alone (creates it with --seed if new)

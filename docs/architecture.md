@@ -34,9 +34,13 @@ src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSd
 src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread; a running voice can change its
                volume and pitch: setGain, setPitch), SoundBank (each sound is made when first asked for, on another thread: want/get/ready - a game pays only for the sounds it plays) + SoundSynth
                (all sounds procedural, sounds/*.wav next to the program replaces them), WavFile. A project's own
-               sounds: WAV files of its folder "sounds" (logic/Project.h isSoundFileName, at most 2 MB each, 8 MB
-               together), sent with the content (Server::buildContent); GameAudio::useProjectSounds decodes them,
-               "Play sound" and the API command "sound" find them first by their name
+               sounds live in its "sounds" folder. Server::buildContent sends WAVs up to 2 MB each and 8 MB total,
+               or checks the local copies without those limits for "content installed". GameAudio::useProjectSounds
+               decodes them. "Play sound" and the API command "sound" find them first by name. A screen rune can
+               select one local loop per frame with screen.music. The title reads its WAVs from the project before
+               joining a server. The same selection keeps its cursor across frames and changes of loudness. The
+               music_volume setting scales just that voice below the master volume. The mixer retains project
+               samples through queued commands and fading voices so the game can release them after a session.
 src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –
                ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it
@@ -342,7 +346,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                choose; computer players and characters without a choice count as chosen: Server::hasChosen); for HUD and
                camera runes "Own movement" (a speedometer) and "Own power" / "Figure has the power". World: time of day,
                clock, clouds, wind, events day/night begins, "Play sound" (SignalMsg::Kind::Sound, GameAudio::named:
-               the built-in sounds by file name; no music and no sounds of a project yet).
+               project and built-in sounds by file name). Screen music runs locally without server events.
                Characters and cameras: runes of the kinds Character/Camera (RuneKind; file "rune 1 character" with
                lines "movement side", "figure choice", "speed", "jump", "rule KEY VALUE" / "rune 1 camera" with "view
                third", "distance", "height", "lead", "fov", "pixels"). Project::characterRune/cameraRune = the default (project.txt
@@ -462,8 +466,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                spots (GatherDef::model) and items held in the hand (ItemDef::model: models/PlayerModel addTool puts
                an instance at the hand, ModelInstance::turn); icons of items and what figures wear are the built-in
                looks. Open: skeleton animation
-               for custom models (rigid so far), behavior in the side view (enemies patrol there, and strike when their template says so), sounds and
-               music of a project, switching the HUD per player; items are named in the logic by the name of their template.
+               for custom models (rigid so far), behavior in the side view (enemies patrol there, and strike when their template says so),
+               switching the HUD per player. Items are named in the logic by the name of their template.
 src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
                off walls; MoveObstacles::drive. A vehicle collides with the outline of its body, not a circle

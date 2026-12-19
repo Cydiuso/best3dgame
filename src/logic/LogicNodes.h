@@ -333,6 +333,7 @@ enum class LogicFn : uint16_t {
     PlayerActionHeld,         // player, action name -> held
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas
     ScreenPointerPosition,    // -> x, y (interface units from top left), available
+    ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     Count,
 };
 

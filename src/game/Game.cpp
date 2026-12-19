@@ -584,6 +584,9 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
+    const bool titleMusic = title_ && screen_ == Screen::MainMenu;
+    const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::Music{};
+    audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
     audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
                   rainAmount(clock_, serverTime, worldSeed_));
@@ -898,7 +901,6 @@ int Game::end() {
 // renderer (ModelId). Loaded once, before the first world that can show one - a world without a landscape never does.
 // Call it before the models of a project are uploaded: they stand behind these and would be dropped
 // The title screen of a project: its screen rune as a match would get it, read here because no server is asked yet.
-// (Without the images of the project: they come with the content of a server - a title draws texts, boxes, buttons)
 void Game::loadTitle(const std::string& name) {
     std::string note;
     const Project project = Project::forName(name, note);
@@ -926,7 +928,17 @@ void Game::loadTitle(const std::string& name) {
     useItems(items_);
     titleGraph_.load(style, &titleSprites_);
     title_ = titleGraph_.hasTitle();
-    if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
+    if (title_) {
+        renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
+        // A title runs before any server sends its content. Only read WAVs named by music nodes.
+        for (const std::string& file : projectSoundNames(project)) {
+            const std::string stem = file.substr(0, file.size() - 4);
+            if (std::ranges::any_of(style.graph.nodes, [&](const LogicNode& node) {
+                    return node.type == "screen.music" && !node.values.empty() && node.values[0].text == stem;
+                }))
+                audio_.addTitleSound(file, projectFile(project, file));
+        }
+    }
     titleProject_ = project.name;
     titleRaces_ = Project::raceCatalogOf(project.templates);
     titleWorld_ = project.hasWorld();
@@ -3722,6 +3734,7 @@ void Game::loadSettings() {
         else if (line.starts_with("minimapturn=")) minimapTurns_ = line.substr(12) != "0";
         else if (line.starts_with("aichat=")) aiChat_ = line.substr(7) != "0";
         else if (line.starts_with("volume=")) volume_ = std::clamp(atoi(line.c_str() + 7), 0, 100);
+        else if (line.starts_with("musicvolume=")) musicVolume_ = std::clamp(atoi(line.c_str() + 12), 0, 100);
         else if (line.starts_with("monitor=")) monitor_ = line.substr(8);
         else if (line.starts_with("display=")) displayMode_ = (DisplayMode)std::clamp(atoi(line.c_str() + 8), 0, 2);
         else if (line.starts_with("vsync=")) vsync_ = line.substr(6) != "0";
@@ -3757,7 +3770,8 @@ void Game::saveSettings() const {
         << "\nshake=" << (screenShake_ ? 1 : 0) << "\nmousesens=" << std::format("{:.2f}", mouseSensitivity_)
         << "\nmousevert=" << std::format("{:.2f}", mouseVertical_)
         << "\nminimapturn=" << (minimapTurns_ ? 1 : 0) << "\naichat=" << (aiChat_ ? 1 : 0)
-        << "\nvolume=" << volume_ << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
+        << "\nvolume=" << volume_ << "\nmusicvolume=" << musicVolume_
+        << "\ndisplay=" << (int)displayMode_ << "\nvsync=" << (vsync_ ? 1 : 0)
         << "\nmaxfps=" << maxFps_ << "\nbgfps=" << backgroundFps_ << "\nuiscale=" << uiScalePercent_
         << "\nmonitor=" << monitor_ << "\n";
     if (!language_.empty()) out << "language=" << language_ << "\n";
@@ -3814,6 +3828,7 @@ Game::Steps Game::optionSteps(Option option) const {
     case Option::BackgroundFps: return positionIn(backgroundFps_, kBackgroundFpsSteps);
     case Option::UiScale: return {(uiScalePercent_ - kMinUiScale) / 10, (kMaxUiScale - kMinUiScale) / 10 + 1};
     case Option::Volume: return {volume_ / 10, 11};
+    case Option::MusicVolume: return {musicVolume_ / 10, 11};
     }
     return {};
 }
@@ -3853,6 +3868,11 @@ void Game::toggleFlying() {
 void Game::cycleVolume(int step) {
     volume_ = std::clamp((volume_ / 10 + step) * 10, 0, 100); // steps of ten, stop at the ends
     audio_.setVolume((float)volume_ / 100.0f);
+    saveSettings();
+}
+
+void Game::cycleMusicVolume(int step) {
+    musicVolume_ = std::clamp((musicVolume_ / 10 + step) * 10, 0, 100);
     saveSettings();
 }
 
