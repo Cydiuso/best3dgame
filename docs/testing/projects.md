@@ -314,3 +314,33 @@ in the inspector of a screen rune, `style PATH builtin 1|0|none` in a script. A 
 without a screen rune gets "Hud" of the package (the log of the game: 'Screen rune "Hud"'). The node `screen.defeat`
 (defeated, seconds) and `{killer}` in a text are for a death screen of one's own. A project without any menu
 gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.
+
+## Articulated humanoid models
+
+A `figure` template can name a rigid multipart GLB in `models/` with the `model` property.
+A picked humanoid uses its own template. For humanoids without a pick, set `default` to 1
+on one template. This changes their visible body only. Movement, collisions, race and inventory
+rules stay in the project. Worn clothing must be part of this body. An equipped tool still
+uses the item model at the hand. Sprouts, vehicles and seated drivers keep their built-in models.
+
+Use metres, +Y up, −Z forward and +X for the character's right. Use a separate mesh node per
+joint with the origin at the pivot, limbs hanging down and rotations applied to the mesh.
+The importer subtracts the transformed pivot from each vertex. The runtime supplies the pose
+and bone lengths. Node order is free. Missing joints fall back to the built-in body.
+
+| Node | Neutral pivot in metres |
+| --- | --- |
+| Pelvis | 0, 0.93, 0 |
+| Chest | 0, 1.05, 0 |
+| Head | 0, 1.565, 0.012 |
+| UpperArm.L / UpperArm.R | ±0.185, 1.455, 0 |
+| Forearm.L / Forearm.R | ±0.185, 1.175, 0 |
+| Hand.L / Hand.R | ±0.185, 0.92, 0 |
+| Thigh.L / Thigh.R | ±0.09, 0.87, 0 |
+| Shin.L / Shin.R | ±0.09, 0.45, 0 |
+| Foot.L / Foot.R | ±0.09, 0.05, 0 |
+
+Check the whole body with `--match --project NAME --character --skip hud`, then use a third-person
+camera with `--walk` and inspect the support foot in consecutive frames. Check the first-person
+grip with an equipped pistol. Fire a projectile and check the kick on the shooter and another
+client. To check fallback, rename one joint in a test copy and restart the match.

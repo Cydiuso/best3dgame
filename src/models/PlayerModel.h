@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 
 #include "rules/Equipment.h"
@@ -14,6 +15,10 @@ constexpr float kHurtSeconds = 0.3f; // duration of the flinch after a hit
 
 // Animation state of a figure, carried along over the frames per figure and derived from the movement
 struct PlayerAnimation {
+    float stridePhase = 0, lateral = 0, longitudinal = 1; // distance-driven gait and local direction
+    float fallSpeed = 0, impact = 0, landing = 0; // the legs compress on ground contact, then recover
+    float recoil = 0, ready = 0, aimBlend = 0; // kick, seconds of holding aim, smoothed weight
+    void fire() { recoil = 1; ready = 1.45f; }
     float phase = 0;     // step cycle (radians), one cycle = two steps
     float move = 0;      // 0 = standing, 1 = walking (smoothed)
     float run = 0;       // 0 = walking, 1 = sprinting
@@ -34,6 +39,15 @@ struct PlayerAnimation {
     void startHurt() { hurt = 0; }
 };
 
+// One GPU mesh per joint. IDs are consecutive, starting after the project's static and grid models.
+struct PlayerRigs {
+    std::vector<int> byPick;
+    int fallback = -1;
+    int find(uint8_t pick) const { return pick < byPick.size() ? byPick[pick] : fallback; }
+};
+constexpr int kPlayerJoints = 15;
+int appendPlayerRig(std::vector<ModelData>& models, size_t source);
+
 // Everything needed for the look of a figure in one frame
 struct PlayerPose {
     Vec3            feet;
@@ -45,6 +59,7 @@ struct PlayerPose {
     Race            race = Race::Human; // build, face, hair, colors
     // Lies (in bed, PlayerState::lying): on the back, the feet at feet, the head in direction yaw
     bool            lying = false;
+    int             rig = -1; // first joint model, -1 draws the built-in figure
     // Sits at the wheel of a kart: feet is then the middle of the pelvis on the seat, the body tilted with the kart
     // (pitch nose up, roll right side down – CarLook), legs stretched forwards, hands on the wheel turned by steer
     bool            seated = false;

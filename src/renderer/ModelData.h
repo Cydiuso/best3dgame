@@ -83,6 +83,13 @@ struct SurfaceMesh {
 };
 
 struct ModelData {
+    // Original mesh ranges for rigid animation, before uploading the model.
+    struct Node {
+        std::string name;
+        Vec3 pivot;
+        size_t part, vertex, vertices, index, indices;
+    };
+    std::vector<Node> nodes;
     GridLayout grid;
     ModelLight light;
     // Another size of the grid model with this number among the project's models: its one part shows the images of

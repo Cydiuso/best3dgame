@@ -667,6 +667,22 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
     const float speed = state.horizontalSpeed();
     const float k = 1.0f - std::exp(-10.0f * dt);
 
+    if (speed > 0.01f) {
+        lateral += (state.velRight / speed - lateral) * k;
+        longitudinal += (state.velForward / speed - longitudinal) * k;
+    }
+    recoil *= std::exp(-15.0f * dt);
+    ready = std::max(0.0f, ready - dt);
+    aimBlend += (smoothstep(0.0f, 0.48f, ready) - aimBlend) * (1 - std::exp(-28.0f * dt));
+    landing += (impact - landing) * (1 - std::exp(-30.0f * dt));
+    impact *= std::exp(-10.0f * dt);
+    if (state.onGround) {
+        impact = std::max(impact, std::clamp((fallSpeed - 1.5f) / 7.0f, 0.0f, 1.0f));
+        fallSpeed = 0;
+        const float cycle = (0.5f + 0.19f * run) / (0.49f - 0.11f * run);
+        stridePhase = std::remainder(stridePhase + std::min(speed / cycle, 2.85f) * dt * 2 * kPi, 2 * kPi);
+    } else fallSpeed = std::max(0.0f, -state.velY);
+
     move += (std::clamp(speed / 2.5f, 0.0f, 1.0f) - move) * k;
     run += (std::clamp((speed - 5.5f) / 3.0f, 0.0f, 1.0f) - run) * k;
     air += ((state.onGround ? 0.0f : 1.0f) - air) * (1.0f - std::exp(-12.0f * dt));
@@ -686,9 +702,136 @@ void PlayerAnimation::update(const PlayerState& state, float frameTime) {
 // ---------------------------------------------------------------------------
 // Figure
 // ---------------------------------------------------------------------------
+// Bind rigid parts by name, independently of node/material order. All parts share the
+// source texture references. Reject partial rigs so a broken file never draws half a body.
+int appendPlayerRig(std::vector<ModelData>& models, size_t source) {
+    static constexpr std::array<std::string_view, kPlayerJoints> names{
+        "Pelvis", "Chest", "Head", "UpperArm.L", "Forearm.L", "Hand.L", "Thigh.L", "Shin.L", "Foot.L",
+        "UpperArm.R", "Forearm.R", "Hand.R", "Thigh.R", "Shin.R", "Foot.R"};
+    if (source >= models.size()) return -1;
+    const ModelData& mesh = models[source];
+    std::array<ModelData, kPlayerJoints> bones;
+    for (const auto& node : mesh.nodes) {
+        const auto it = std::ranges::find(names, node.name);
+        if (it == names.end() || node.indices == 0) continue;
+        auto& dst = bones[(size_t)(it - names.begin())];
+        ModelPart part = mesh.parts[node.part];
+        part.firstIndex = (uint32_t)dst.indices.size();
+        part.indexCount = (uint32_t)node.indices;
+        dst.parts.push_back(part);
+        const uint32_t base = (uint32_t)dst.vertices.size();
+        for (size_t i = 0; i < node.vertices; ++i) {
+            ModelVertex v = mesh.vertices[node.vertex + i];
+            v.position = v.position - node.pivot;
+            dst.radius = std::max(dst.radius, length(v.position));
+            dst.vertices.push_back(v);
+        }
+        for (size_t i = 0; i < node.indices; ++i)
+            dst.indices.push_back(base + (mesh.indices[node.index + i] - (uint32_t)node.vertex));
+    }
+    for (const auto& bone : bones)
+        if (bone.empty()) return -1;
+    const int first = (int)ModelId::Count + (int)models.size();
+    for (auto& bone : bones) models.push_back(std::move(bone));
+    return first;
+}
+
+namespace {
+void placeJoint(std::vector<ModelInstance>& parts, int index, const Xform& frame) {
+    parts.push_back({.model = (ModelId)index, .position = frame.o, .turn = quatOf(frame.r)});
+}
+
+// Solve a two-link chain in the plane of the target and the preferred bend direction.
+// Return the reachable end point too, so no gaps open at full extension.
+struct Limb { Vec3 joint, end; };
+Limb bend(Vec3 start, Vec3 target, Vec3 pole, float upper, float lower) {
+    const Vec3 delta = target - start;
+    const float d = std::clamp(length(delta), std::abs(upper - lower) + 0.001f, upper + lower - 0.001f);
+    const Vec3 axis = normalize(delta);
+    const float along = (upper * upper - lower * lower + d * d) / (2 * d);
+    const Vec3 outward = normalize(pole - axis * dot(axis, pole));
+    return {start + axis * along + outward * std::sqrt(std::max(0.0f, upper * upper - along * along)), start + axis * d};
+}
+
+void drawRig(MeshData& mesh, const PlayerPose& pose, BodyPose b, const Xform& body,
+             std::vector<ModelInstance>& parts, Vec3* flame, Vec3* muzzle) {
+    const auto& a = pose.animation;
+    const ItemDef* tool = worn(pose, kSlotTool);
+    const bool aim = tool && aimed(*tool) && !pose.lying;
+    const float gait = a.move * (1 - a.air) * (1 - a.crouch);
+    const float stride = (0.25f + 0.095f * a.run) * gait;
+    const float compression = a.landing * 0.15f;
+    const float sway = 0.026f * gait * std::sin(a.stridePhase);
+    const float rise = std::sin(2 * a.stridePhase);
+    b.lean += 0.017f * b.breath - compression * 0.9f;
+    const float drop = 0.023f + compression + 0.073f * gait + 0.035f * a.air +
+                       a.crouch * 0.36f + 0.026f * gait * std::cos(2 * a.stridePhase);
+    const Xform pelvis = body.child({sway, kHipHeight - drop, 0.05f * a.crouch},
+                                    rotY(0.12f * gait * std::cos(a.stridePhase)) * rotZ(-sway));
+    const Xform chest = pelvis.child({0, 0.12f + b.breath * 0.003f, 0},
+        rotZ(-0.085f * a.lateral * gait) * rotX(b.lean) * rotY(b.chestTwist + (aim ? -0.15f : 0)));
+    const Xform head = chest.child({0, 0.42f, 0.008f}, rotX(b.neckPitch)).child({0, 0.095f, 0.004f},
+        rotY(aim ? 0.15f - b.chestTwist : 0.035f * std::sin(a.time * 0.9f)) * rotX(b.headPitch));
+    placeJoint(parts, pose.rig, pelvis);
+    placeJoint(parts, pose.rig + 1, chest);
+    placeJoint(parts, pose.rig + 2, head);
+
+    // Carry a sidearm down at rest. Raising the wrists first keeps the elbows out of the breastplate.
+    const float raised = tool && tool->style == ItemStyle::kPistol ? std::max(a.aimBlend, 0.72f * a.move) : 1;
+    const float pitch = std::clamp(pose.pitch, -1.05f, 1.05f);
+    const Mat3 sight = body.r * rotX(pitch + a.recoil * 0.22f);
+    const Xform gun{sight, chest.point({0.07f, 0.32f + 0.016f * rise * gait, 0}) +
+                           body.dir(rotX(pitch) * Vec3{0, 0, -0.535f + a.recoil * 0.072f + gait * 0.03f})};
+    for (int i = 0; i < 2; ++i) {
+        const float side = i ? 1.0f : -1.0f;
+        const int base = pose.rig + 3 + 6 * i;
+        const auto& arm = b.arms[i];
+        Xform upper = chest.child({side * 0.185f, 0.405f, 0}, rotZ(arm.roll + side * 0.09f) * rotX(arm.swing));
+        Xform lower = upper.child({0, -kUpperArmLength, 0}, rotX(arm.elbow));
+        Xform hand = lower.child({0, -kForearmLength, 0}, rotX(0.08f));
+        if (aim) {
+            const Vec3 aimedWrist = gun.point({i ? 0.004f : -0.049f, i ? 0.0f : -0.028f, i ? 0.085f : 0.026f});
+            const Vec3 relaxed = chest.point({side * (0.32f + b.breath * 0.004f), -0.094f,
+                                              -0.09f + 0.046f * side * std::cos(a.stridePhase) * gait});
+            const Vec3 wrist = relaxed + (aimedWrist - relaxed) * raised;
+            const Limb armIK = bend(upper.o, wrist, body.dir({side * 0.67f, -1, 0.32f}), kUpperArmLength, kForearmLength);
+            upper = frameAlong(upper.o, upper.o - armIK.joint, body.r.x);
+            lower = frameAlong(armIK.joint, armIK.joint - armIK.end, body.r.x);
+            hand = {body.r * rotX(mix(0.26f, kPi * 0.5f + pitch + a.recoil * 0.22f, raised)), armIK.end};
+        }
+        placeJoint(parts, base, upper);
+        placeJoint(parts, base + 1, lower);
+        placeJoint(parts, base + 2, hand);
+        if (i && tool) {
+            const Mat3 hold = heldForward(*tool) ? rotX(b.torchTilt) : rotX(b.axeTilt) * rotY(b.axeTurn) * rotZ(kPi);
+            addTool(mesh, aim ? hand.child({-0.004f, -0.085f, 0}, rotX(-kPi * 0.5f))
+                              : hand.child({-0.004f, -0.085f, 0}, hold), *tool, flame, &parts, muzzle);
+        }
+
+        // Stance travels backwards at ground speed. During the return the toe lifts and rolls into heel contact.
+        const float phase = a.stridePhase + i * kPi;
+        const float t = phase / (2 * kPi) - std::floor(phase / (2 * kPi));
+        const float support = 0.49f - 0.11f * a.run;
+        const float swing = std::max(0.0f, (t - support) / (1 - support));
+        const float arc = std::sin(kPi * swing);
+        const float travel = stride * (t < support ? 1 - 2 * t / support : 2 * smoothstep(0, 1, swing) - 1);
+        const Vec3 hip = pelvis.point({side * 0.09f, -0.06f, 0});
+        const Vec3 target = body.point({side * (0.147f - gait * 0.028f + 0.054f * gait * std::abs(a.lateral)) +
+            std::clamp(travel * a.lateral, -0.085f, 0.085f),
+            0.055f + gait * arc * (0.105f + 0.14f * a.run) + a.air * (i ? 0.06f : 0.215f),
+            -travel * a.longitudinal + side * 0.047f * (1 - gait) + a.air * (i ? 0.17f : -0.11f)});
+        const Limb leg = bend(hip, target, body.dir({side * 0.18f, 0, -1}), kThighLength, kShinLength);
+        placeJoint(parts, base + 3, frameAlong(hip, hip - leg.joint, body.r.x));
+        placeJoint(parts, base + 4, frameAlong(leg.joint, leg.joint - leg.end, body.r.x));
+        const float toe = -0.38f * arc * gait * (1 - swing) - 0.25f * a.air;
+        placeJoint(parts, base + 5, {body.r * rotY(side * 0.11f) * rotX(toe), leg.end});
+    }
+}
+} // namespace
+
 void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame, std::vector<ModelInstance>* held,
                        Vec3* muzzle) {
-    const RaceLook& look = lookOf(pose.race);
+    const RaceLook& look = lookOf(pose.rig >= 0 ? Race::Human : pose.race);
     BodyPose b = solvePose(pose);
     b.lean -= look.hunch;               // upper body forwards (negative = forwards) ...
     b.neckPitch += look.hunch * 0.8f;   // ... the head rises again, the gaze stays straight ahead
@@ -720,6 +863,8 @@ void appendPlayerModel(MeshData& mesh, const PlayerPose& pose, Vec3* torchFlame,
                          : pose.lying ? pose.feet + Vec3{0, kLyingLift, 0}
                                       : pose.feet;
     const Xform body{turn * scaled(look.bodyScale), origin};
+    if (pose.rig >= 0 && held && !pose.seated)
+        return drawRig(mesh, pose, b, body, *held, torchFlame, muzzle);
     const Xform pelvis = body.child({0, hipHeight + b.bob, 0}, rotY(b.pelvisTwist) * rotZ(b.pelvisRoll));
     const Xform chestFrame = pelvis.child({0, 0.12f, 0}, rotX(b.lean) * rotY(b.chestTwist - b.pelvisTwist * 0.5f));
     const Xform neckFrame = chestFrame.child({0, 0.42f, 0.008f}, rotX(b.neckPitch));
@@ -982,6 +1127,12 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     v.grip = v.grip + Vec3{std::sin(a.phase) * 0.012f, -std::abs(std::cos(a.phase)) * 0.018f, 0} * walk +
              Vec3{0, std::sin(a.time * 1.7f) * 0.003f, 0};
 
+    if (pose.rig >= 0 && aimed(*tool)) {
+        const float roll = -0.08f * a.lateral * walk + 0.033f * std::sin(a.stridePhase) * walk;
+        v.grip = v.grip + Vec3{roll * 0.36f, 0.032f - 0.065f * a.landing + 0.025f * a.recoil,
+                               0.045f + 0.06f * a.recoil};
+        v.handle = rotZ(roll) * rotX(a.recoil * 0.26f) * v.handle;
+    }
     // Axe: y along the handle, -z = edge
     const Vec3 handle = normalize(v.handle);
     const Vec3 bladeDir = normalize(v.blade - handle * dot(v.blade, handle));
@@ -989,6 +1140,17 @@ void appendFirstPersonTool(MeshData& mesh, const Camera& camera, const PlayerPos
     const Xform axe{cam.r * Mat3{axeX, handle, -bladeDir}, cam.point(v.grip)};
     addTool(mesh, axe, *tool, torchFlame, held, muzzle);
 
+    if (held && pose.rig >= 0 && aimed(*tool)) {
+        for (int i = 0; i < 2; ++i) {
+            const int base = pose.rig + 3 + i * 6;
+            const Xform hand = axe.child({i ? 0.004f : -0.049f, i ? 0.0f : -0.028f, i ? 0.085f : 0.026f},
+                                         rotX(kPi * 0.5f));
+            const Vec3 elbow = hand.o + cam.dir(normalize(Vec3{i ? 0.42f : -0.95f, -0.6f, 0.95f})) * kForearmLength;
+            placeJoint(*held, base + 1, frameAlong(elbow, elbow - hand.o, cam.r.x));
+            placeJoint(*held, base + 2, hand);
+        }
+        return;
+    }
     // Hand around the grip, forearm out of the picture towards the bottom right
     const ItemDef* hands = worn(pose, kSlotHands);
     const ItemDef* chest = worn(pose, kSlotChest);

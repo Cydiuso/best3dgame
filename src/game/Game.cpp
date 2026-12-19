@@ -668,7 +668,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
     muzzles_.clear();
     remotes_.appendMeshes(dynamicObjects_, &torchFlames_, &toonObjects_, [&](const RemotePlayers::Shown& p) {
         return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
-    }, &modelInstances_, &muzzles_);
+    }, &modelInstances_, &muzzles_, &playerRigs_);
     treeFx_.appendChips(dynamicObjects_);
     treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
                           [&](int tree, int index) { return actions_.pendingBillet(tree, index); });
@@ -1239,7 +1239,20 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
     projectModelFiles_ = modelSpecs(files, map, models);
     appendGridModels(models, projectModelFiles_);
+    std::map<int, int> rigs;
+    for (int& source : playerRigs_.byPick) {
+        if (source < 0) continue;
+        if (!rigs.contains(source)) rigs[source] = appendPlayerRig(models, (size_t)source);
+        source = rigs.at(source);
+    }
+    if (playerRigs_.fallback >= 0) playerRigs_.fallback = rigs.at(playerRigs_.fallback);
     renderer_.uploadModels(models, (size_t)ModelId::Count);
+    auto checkRig = [&](int& base) {
+        for (int i = 0; base >= 0 && i < kPlayerJoints; ++i)
+            if (!renderer_.hasModel((ModelId)(base + i))) base = -1;
+    };
+    checkRig(playerRigs_.fallback);
+    for (int& base : playerRigs_.byPick) checkRig(base);
     projectModelCount_ = models.size();
     for (MonsterDef& def : monsterDefs_)
         for (size_t i = 0; i < files.size(); ++i)
@@ -1485,6 +1498,7 @@ void Game::appendChoiceModels() {
                 .shirtColor = kPlayerColors[ownColorIndex()],
                 .look = ownColorIndex(),
                 .race = (Race)figure,
+                .rig = playerRigs_.find(figures[(size_t)i]),
             };
             appendPlayerModel(dynamicObjects_, pose, nullptr, &modelInstances_);
         }
@@ -2220,6 +2234,14 @@ void Game::updateNetwork(double now) {
             recipes_ = Project::recipesOf(templates);
             gatherDefs_ = Project::gatherDefsOf(templates);
             templateModelFiles_ = Project::modelFilesOf(templates);
+            playerRigs_ = {};
+            for (const auto& t : templates) {
+                if (t.base != "figure" || playerRigs_.byPick.size() >= kMaxFigures) continue;
+                auto it = std::ranges::find(templateModelFiles_, t.text("model"));
+                int source = it == templateModelFiles_.end() ? -1 : (int)(it - templateModelFiles_.begin());
+                playerRigs_.byPick.push_back(source);
+                if (t.value("default") && source >= 0) playerRigs_.fallback = source;
+            }
             std::vector<std::pair<std::string, std::span<const uint8_t>>> sounds; // (folder "sounds" of the project)
             for (const ContentPack::File& file : pack.files)
                 if (isSoundFileName(file.name)) sounds.emplace_back(file.name, file.bytes);
@@ -3037,7 +3059,11 @@ void Game::onProjectiles(const ProjectilesMsg& msg) {
         const auto gun = shot.shooter != kNoShooter ? muzzles_.find(shot.shooter) : muzzles_.end();
         const bool fromGun = gun != muzzles_.end() && length(gun->second - shot.origin) < 2.0f;
         const Vec3 from = fromGun ? gun->second : shot.origin;
-        if (fromGun) combatFx_.muzzle(from, direction);
+        if (fromGun) {
+            combatFx_.muzzle(from, direction);
+            if (shot.shooter == ownId()) ownAnimation_.fire();
+            else remotes_.recoil(shot.shooter);
+        }
         if (shot.look == ProjectileLook::Bullet) tracers_.push_back({.id = shot.id, .origin = shot.origin, .direction = direction,
                                                                      .from = from, .speed = speed});
     }

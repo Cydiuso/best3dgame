@@ -87,8 +87,11 @@ public:
     // muzzles: where the barrel of the gun in the hand of each one ends (by player id)
     void appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches = nullptr, MeshData* toon = nullptr,
                       const std::function<bool(const Shown&)>& hide = {}, std::vector<ModelInstance>* held = nullptr,
-                      std::map<uint8_t, Vec3>* muzzles = nullptr) const;
+                      std::map<uint8_t, Vec3>* muzzles = nullptr, const PlayerRigs* rigs = nullptr) const;
 
+    void recoil(uint8_t id) {
+        if (auto it = remotes_.find(id); it != remotes_.end()) it->second.animation.fire();
+    }
     const std::vector<Shown>&      shown() const { return shown_; }
     // Blows begun since the last call (clears the list)
     std::vector<Swing>             takeSwings() { return std::exchange(swings_, {}); }

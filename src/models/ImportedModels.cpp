@@ -276,6 +276,8 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             if (uvs || (part.orm && part.orm->width == 1)) maps |= kMapOrm; // one pixel needs no UVs
             const std::vector<Vec3> normals = p.normals.empty() ? computeNormals(p) : p.normals;
 
+            model.nodes.push_back({p.nodeName, p.pivot, model.parts.size(), model.vertices.size(), p.positions.size(),
+                                   model.indices.size(), p.indices.size()});
             const uint32_t base = (uint32_t)model.vertices.size();
             for (size_t i = 0; i < p.positions.size(); ++i) {
                 const Vec3& pos = p.positions[i];

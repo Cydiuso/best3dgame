@@ -226,7 +226,7 @@ constexpr float kNoMuzzle = 1e30f; // (no gun in the hand: appendPlayerModel lef
 
 void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torches, MeshData* toon,
                                  const std::function<bool(const Shown&)>& hide, std::vector<ModelInstance>* held,
-                                 std::map<uint8_t, Vec3>* muzzles) const {
+                                 std::map<uint8_t, Vec3>* muzzles, const PlayerRigs* rigs) const {
     for (const Shown& s : shown_) {
         if (s.health <= 0 || (hide && hide(s))) continue;
         const Remote& r = remotes_.at(s.id);
@@ -258,6 +258,7 @@ void RemotePlayers::appendMeshes(MeshData& mesh, std::vector<TorchFlame>* torche
             .equipment = info ? info->equipment : EquipmentIds{},
             .race = (Race)figure, // the figure of the character (otherwise that of the race)
             .lying = r.current.lying, // in bed (the direction of the bed is then in yaw)
+            .rig = rigs ? rigs->find(r.current.pick) : -1,
         }, torch ? &flame : nullptr, held, muzzles ? &muzzle : nullptr);
         if (muzzles && muzzle.x != kNoMuzzle) (*muzzles)[s.id] = muzzle;
         if (r.flash > 0) modelkit::flashVertices(mesh, first);

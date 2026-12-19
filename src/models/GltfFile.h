@@ -43,6 +43,7 @@ struct GltfImage {
 // A part of the model with one material, already in model coordinates (node transforms applied)
 struct GltfPrimitive {
     std::string           nodeName;
+    Vec3                  pivot; // node origin in model space
     std::vector<Vec3>     positions;
     std::vector<Vec3>     normals; // empty = none in the file (then compute flat from the triangles)
     std::vector<float>    tangents; // 4 per vertex (xyz tangent, w = ±1 direction of the bitangent), empty = none

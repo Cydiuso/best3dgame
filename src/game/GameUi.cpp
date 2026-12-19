@@ -1835,6 +1835,7 @@ void Game::appendOwnModel(const Camera& firstPerson, float frameTime) {
         .equipment = inventory_.view().equipment(),
         .race = player_.race(),
         .lying = lying,
+        .rig = playerRigs_.find(player_.state().pick),
     };
     // Torch in the hand: its flame glows (others see it the same way via RemotePlayers)
     const bool torch = !ownDead() && givesLight(pose.equipment[kSlotTool]);

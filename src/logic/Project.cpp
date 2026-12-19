@@ -795,6 +795,10 @@ std::span<const BaseTypeDef> baseTypes() {
                {"kart-sprout", trKey("Kart: sprout")}}},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
               PropertyKind::Text},
+             {"model", trKey("Model"), 0, 0, 0, "", trKey("Articulated humanoid GLB with named joints"),
+              PropertyKind::Model, true},
+             {"default", trKey("Default"), 0, 0, 1, "", trKey("Use this model for humanoid players without a figure choice"),
+              PropertyKind::Flag},
              {"picture", trKey("Picture in 2D"), 0, 0, 0, "",
               trKey("on a map in 2D: an image of the project (four frames side by side: standing, two steps, in the air). "
                     "Empty = the built-in look"),

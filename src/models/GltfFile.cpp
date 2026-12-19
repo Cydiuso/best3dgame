@@ -568,6 +568,7 @@ private:
             if (!attributes.has("POSITION")) continue;
             GltfPrimitive out;
             out.nodeName = node["name"].str();
+            out.pivot = transformPoint(m, {});
             out.material = prim["material"].integer(-1);
             const std::vector<float> p = readFloats((size_t)attributes["POSITION"].integer(0), 3);
             const size_t vertexCount = p.size() / 3;

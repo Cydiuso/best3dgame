@@ -249,6 +249,7 @@ private:
     // what the server has. Returns what is wrong, for the player (translated); empty = all there and the same
     std::string takeInstalledContent(struct ContentPack& pack, std::optional<Scene>& map);
     void loadSceneModels();        // scene alone (--scene with --project): its model files from the project's folder
+    PlayerRigs playerRigs_;
     size_t projectModelCount_ = 0; // this many project models are currently uploaded
     std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
