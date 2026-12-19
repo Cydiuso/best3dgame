@@ -331,7 +331,7 @@ enum class LogicFn : uint16_t {
     HurtPlayerBy,             // player, damage, by (player): hurt, caused by another player
     GroundProbe,              // x, y, radius, depth -> solid, found, height (pixel ground)
     PlayerActionHeld,         // player, action name -> held
-    ScreenGround,             // x, y, width, height, anchor
+    ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas
     ScreenPointerPosition,    // -> x, y (interface units from top left), available
     Count,
 };

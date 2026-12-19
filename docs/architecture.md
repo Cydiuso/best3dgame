@@ -163,7 +163,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                the head bumps). `match.ground_probe` queries that same live surface in metres (square overlap and
                highest surface below the centre across the same width). On a 2D map a Screen camera delegates
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
-               between other layers, with the wall of caves hidden (FlatLayer::HideWall). Side cameras keep FlatView.
+               between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
+               (RRGGBB) reveals and tints the wall where solid pixels were excavated. FlatGroundLook tags these
+               separately so the original openings still show the background. Side cameras keep FlatView.
                Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
                digStroke: standing a passage from the front of the body attack_dig m ahead, its bottom on the feet and
                a pixel higher than the body, so the figure walks through at once; crouching a shaft below the feet;

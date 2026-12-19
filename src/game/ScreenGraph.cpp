@@ -961,7 +961,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
         layer.ground = *f.ground;
         layer.lit = false;
-        layer.groundQuad(left, top, w, h, true);
+        const bool tinted = in[5] >= 0 && in[5] < (double)texts.size() && !texts[(size_t)in[5]].empty();
+        layer.groundQuad(left, top, w, h, true, tinted ? withAlpha(color(in[5]), 1) : 0);
         note(left, top, w, h);
         break;
     }

@@ -1054,9 +1054,9 @@ namespace {
 constexpr uint32_t kMaterialColors[] = {0x7A5236, 0x6E6A72, 0x9A6A3E, 0x56663A, 0x8C7A5C};
 // How far round a change the look is composed anew (pixels): the edges and the picture over the surface reach so far
 constexpr int kLookReach = 12;
-// The alpha of a texel of the image says what it is (flat.frag): 255 the ground itself, kGrownAlpha what grows over
-// it, kWallAlpha the wall behind a cave - all three are drawn whole, only the ground has edges that face the light
-constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96;
+// Pixel classes in the alpha channel (flat.frag). Only solid ground (255) has lit edges.
+// The back wall of removed material is distinct from an opening in the original map.
+constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96, kDugAlpha = 48;
 std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
 } // namespace
 
@@ -1194,9 +1194,10 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                 else if (g.material(c, r) != 0 || r > firstSolid[(size_t)(c - x0)]) {
                     // The wall behind a cave or a hole dug: of the material that was there, else of the material
                     // around it (below, else above) - darker, no edges
-                    int m = g.material(c, r) != 0 ? g.material(c, r) : floor;
+                    const int original = g.material(c, r);
+                    int m = original ? original : floor;
                     for (int k = 1; m == 0 && k <= r; ++k) m = g.material(c, r - k);
-                    put(c, r, fillOf(std::max(m, 1), pc, pr), kWallAlpha, kWall);
+                    put(c, r, fillOf(std::max(m, 1), pc, pr), original ? kDugAlpha : kWallAlpha, kWall);
                 } else {
                     put(c, r, 0, 0, kSame);
                 }

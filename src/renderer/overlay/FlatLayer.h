@@ -19,6 +19,7 @@ struct FlatQuad {
     float    flags = 0;      // FlatLayer::Flag, added up
     // A picture: where its normal map lies in the atlas (shift of u, v). A haze: the point of the plane at its top
     // left corner (m), screen pixels per m, time (s) - the shader works out where on the map each of its pixels lies
+    // Ground: optional RGBA tint of the back wall where material was dug out.
     float    fx[4] = {0, 0, 0, 0};
 };
 static_assert(sizeof(FlatQuad) == 64, "FlatQuad is uploaded as it is (FlatRenderer, flat.vert)");
@@ -121,9 +122,11 @@ struct FlatLayer {
     }
     // The ground of pixels over x, y, w, h of the screen: its image (set `ground` first), lit; its edges take the
     // light from the side they face (flat.frag works out the normal from the solid pixels around)
-    void groundQuad(float x, float y, float w, float h, bool hideWall = false) {
+    void groundQuad(float x, float y, float w, float h, bool hideWall = false, uint32_t dugTint = 0) {
         const int flags = (lit ? Lit | Normals : 0) | (hideWall ? HideWall : 0);
-        quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, (float)flags});
+        auto channel = [dugTint](int shift) { return (float)((dugTint >> shift) & 255) / 255.0f; };
+        quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, (float)flags,
+                         {channel(24), channel(16), channel(8), channel(0)}});
     }
     void addLight(float x, float y, float radius, const float color[3], float strength) {
         if ((int)lights.size() >= kMaxLights || radius <= 0) return;

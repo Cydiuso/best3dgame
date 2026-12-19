@@ -1,3 +1,4 @@
+#include "game/FlatView.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "world/PixelGround.h"
@@ -46,6 +47,23 @@ void surface() {
     check(!hole.solid && hole.height < -0.5f && hole.height > -1, "carved surface");
     ground.uncarveAll();
     check(ground.probe(0, 0, 0.1f, 2).solid, "restored ground");
+}
+
+void groundImage() {
+    PixelGround ground;
+    ground.resize(16, 16);
+    ground.materials.push_back({});
+    for (int c = 0; c < 16; ++c)
+        for (int r = 4; r < 16; ++r) ground.setMaterial(c, r, 1);
+    ground.setMaterial(3, 10, 0);
+    ScreenSprites sprites;
+    FlatGroundLook look;
+    auto alpha = [&](int c, int r) { return (*look.update(ground, sprites).rgba)[(r * 16 + c) * 4 + 3]; };
+    check(alpha(3, 0) == 0 && alpha(3, 10) == 96 && alpha(8, 8) == 255, "air, natural cave and solid ground");
+    check(ground.carve(1, 1, 0.3f) > 0, "carve in image");
+    check(alpha(8, 8) == 48 && alpha(3, 10) == 96, "dug area distinct from natural cave");
+    ground.uncarveAll();
+    check(alpha(8, 8) == 255, "restored image");
 }
 
 void runes() {
@@ -97,6 +115,19 @@ flow 4 "out" 5
     check(layer.at == 1 && layer.ground.rgba == &pixels, "ground between screen elements");
     check(layer.viewX == 340 && layer.viewY == 160 && layer.viewW == 600 && layer.viewH == 400, "scaled centre");
     check(layer.quads.size() == 1 && layer.quads[0].flags == (float)FlatLayer::HideWall, "cut out cave walls");
+    check(layer.quads[0].fx[3] == 0, "dug areas transparent by default");
+
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground 300 0
+value 2 "dug_tint" "ff0080"
+flow 1 "out" 2
+)");
+    screen.load(style);
+    Overlay tinted;
+    screen.draw(frame, tinted);
+    check(tinted.flats().size() == 1 && tinted.flats()[0].quads.size() == 1, "tinted layer");
+    const auto& tint = tinted.flats()[0].quads[0].fx;
+    check(tint[0] == 1 && tint[1] == 0 && tint[2] == 128 / 255.0f && tint[3] == 1, "dug area RGB tint");
 }
 
 void pointer() {
@@ -141,6 +172,7 @@ data 2 "y" 5 "number"
 
 int main() {
     surface();
+    groundImage();
     runes();
     pointer();
     std::puts("Screen ground OK");

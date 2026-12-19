@@ -171,6 +171,12 @@ void main() {
         // (the alpha says what a texel is, FlatGroundLook: 1 the ground, less what grows over it or the wall behind
         // a cave - drawn whole all the same; 0 air)
         coverage = tex.a > ((flags & kHideWall) != 0 ? 0.5 : 0.0) ? 1.0 : 0.0;
+        // A screen can reveal just the backing of a cut (48), leaving natural
+        // openings (96) and sky (0) clear. The surface fringe (160) stays on top.
+        if (vFx.a > 0.0 && tex.a > 0.0 && tex.a < 0.25) {
+            col.rgb *= vFx.rgb;
+            coverage = 1.0;
+        }
         // Its edges face the air: the normal leans towards the side where the air is (the air above a surface turns
         // it up to the sky, an overhang down) - inside the ground it faces the viewer
         if ((flags & kNormals) != 0 && lit && tex.a > 0.99) {

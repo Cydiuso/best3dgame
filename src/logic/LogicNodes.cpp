@@ -1022,9 +1022,11 @@ std::vector<NodeDef> buildCatalog() {
                "Click area only leaves the drawing to the graph outside menus."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
-                {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5}}, {},
+                {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},
+                {"dug_tint", "Tint of dug areas", T::Text}}, {},
                "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
-               "what was drawn behind it. Anchor like the number pad (5 = center)."),
+               "what was drawn behind it. Set a tint (RRGGBB) to show a shaded wall only where material was removed. "
+               "Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
