@@ -23,7 +23,7 @@ layout(set = 2, binding = 2) uniform sampler2D uOrm;       // R occlusion, G rou
 
 layout(location = 0) out vec4 outColor;
 
-const int kMapBaseColor = 1, kMapNormal = 2, kMapOrm = 4, kMapUnlit = 8;
+const int kMapBaseColor = 1, kMapNormal = 2, kMapOrm = 4, kMapUnlit = 8, kMapFiber = 16;
 
 // Follow the view ray into the height field. Use the original gradients throughout so
 // crossing a groove does not select a blurrier mip. Fade out subpixel and grazing relief.
@@ -79,5 +79,10 @@ void main() {
         roughness = orm.g;
         metallic = orm.b;
     }
-    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness, metallic), 1.0);
+    vec3 fiber = vec3(0);
+    if ((maps & kMapFiber) != 0) {
+        vec3 axis = vTangent.xyz - n * dot(vTangent.xyz, n);
+        if (dot(axis, axis) > 1e-6) fiber = normalize(axis);
+    }
+    outColor = vec4(shadeCharacter(albedo, material, vWorld, n, occlusion, roughness, metallic, fiber), 1.0);
 }

@@ -270,6 +270,7 @@ ModelData convert(const GltfScene& scene, std::string_view tintMaterial, const c
             if (materialOf(p) != material) continue;
             const bool uvs = !p.uvs.empty();
             uint32_t maps = unlit ? kMapUnlit : 0;
+            if (!unlit && mat.surface == GltfMaterial::Surface::Hair && !p.tangents.empty()) maps |= kMapFiber;
             if (uvs && part.baseColor) maps |= kMapBaseColor;
             if (uvs && part.normal) {
                 if (!p.tangents.empty()) maps |= kMapNormal;

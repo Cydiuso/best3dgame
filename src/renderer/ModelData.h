@@ -11,6 +11,7 @@
 // Finished models from files (glTF from Blender, see models/ImportedModels.h) with textures: loaded onto the GPU once
 // and drawn as an instance per placement (ModelRenderer). Pure CPU data without Vulkan.
 // Which textures a vertex uses (ModelVertex::maps, bits; model.frag)
+constexpr uint32_t kMapFiber = 16; // hair with an authored root-to-tip tangent
 constexpr uint32_t kMapUnlit = 8; // KHR_materials_unlit
 constexpr uint32_t kMapBaseColor = 1; // base color times texture
 constexpr uint32_t kMapNormal = 2;    // normal map (needs the tangent)

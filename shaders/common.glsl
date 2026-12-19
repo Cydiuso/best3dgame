@@ -387,7 +387,17 @@ struct PointSurface {
     vec3 view;
     vec3 specular;
     float alpha2;
+    vec3 fiber; // zero for ordinary surfaces
 };
+
+// Kajiya-Kay highlights. The outer cuticle produces a narrow reflection, with
+// a broader tinted lobe shifted the other way by scattering within the fibers.
+vec3 fiberGloss(vec3 axis, vec3 n, vec3 h, float roughness, vec3 base) {
+    float shift = dot(n, h);
+    vec2 tilt = dot(axis, h) + vec2(0.08, -0.16) * shift;
+    vec2 lobes = exp(-tilt * tilt * vec2(1.0, 0.32) / max(0.006, roughness * roughness * 0.15));
+    return (vec3(0.072) * lobes.x + (vec3(0.017) + 0.35 * base) * lobes.y) * max(shift, 0.0);
+}
 
 // A point light at world with normal n. Falloff by the square of the distance (+1 m², so it does not get infinitely
 // bright close to the flame), softly to 0 towards the range (as in UE4: (1 - (d/r)^4)^2).
@@ -406,6 +416,11 @@ vec3 pointLightAt(PointLightData p, vec3 world, vec3 n, float wrap, float throug
     if (surface.alpha2 > 0.0 && ndl > 0.0) {
         vec3 h = l + surface.view;
         h *= inversesqrt(max(dot(h, h), 1e-6));
+        if (dot(surface.fiber, surface.fiber) > 0.0) {
+            float roughness = sqrt(sqrt(surface.alpha2));
+            response += ndl * fiberGloss(surface.fiber, n, h, roughness, surface.diffuse);
+            return p.colorShadow.rgb * attenuation * response;
+        }
         float ndh = clamp(dot(n, h), 0.0, 1.0);
         // Trowbridge-Reitz distribution with Schlick visibility. At a grazing angle
         // a smooth floor reflects nearby lights in long, narrow highlights.
@@ -456,5 +471,5 @@ vec3 pointLighting(vec3 world, vec3 n, float wrap, float through, PointSurface s
 }
 
 vec3 pointLighting(vec3 world, vec3 n, float wrap, float through) {
-    return pointLighting(world, n, wrap, through, PointSurface(vec3(1), vec3(0), vec3(0), 0.0));
+    return pointLighting(world, n, wrap, through, PointSurface(vec3(1), vec3(0), vec3(0), 0.0, vec3(0)));
 }

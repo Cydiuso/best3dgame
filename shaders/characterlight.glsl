@@ -18,7 +18,7 @@ const int kGlow = 8;  // glows by itself (eyes of the forest creatures, crystal 
 // Finished color (with fog and grading) of a point world with base color albedo (linear) and normal normal.
 // occlusion: baked occlusion 0..1 (darkens ambient light and torches, 1 = none); roughness: roughness 0..1 from a
 // texture (determines gloss and its sharpness), < 0 = values of the material
-vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float occlusion, float roughness, float metallic) {
+vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float occlusion, float roughness, float metallic, vec3 fiber) {
     vec3 n = normalize(normal);
     vec3 v = normalize(scene.cameraPosTime.xyz - world);
     if (dot(n, v) < 0.0) n = -n; // inner sides (e.g. hat brim from below)
@@ -77,14 +77,17 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
     vec3 gloss = specColor * ((shininess + 8.0) / 25.0 * specular);
     // Evaluate the highlight in the same cluster traversal as the diffuse term.
     // Figures without a roughness map retain their diffuse-only local lighting.
+    bool strands = dot(fiber, fiber) > 0.0;
+    if (strands && roughness < 0.0) roughness = 0.48;
     float alpha = max(0.065, roughness * roughness);
     vec3 f0 = mix(vec3(0.04), albedo, metallic);
-    PointSurface surface = PointSurface(base, v, f0, roughness >= 0.0 ? alpha * alpha : 0.0);
+    PointSurface surface = PointSurface(base, v, f0, roughness >= 0.0 ? alpha * alpha : 0.0, fiber);
     vec3 local = pointLighting(world, n, wrap, material == kPlant ? 0.5 : 0.0, surface);
     color = addLocalLight(color, local * mix(1.0, occlusion, 0.5));
 
     float spec = pow(max(dot(n, h), 0.0), shininess) * step(0.0, ndl) * sunVisible;
-    color += gloss * kSunColor * spec;
+    if (strands) color += kSunColor * fiberGloss(fiber, n, h, roughness, base) * max(ndl, 0.0) * sunVisible;
+    else color += gloss * kSunColor * spec;
 
     // Rough metal reflects a diffuse approximation of the environment. Avoid sharp
     // horizon lines and sun halos across brushed or oxidized surfaces.
@@ -105,7 +108,7 @@ vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal, float oc
 
 // Without textures (figures, small details): no baked occlusion, gloss by material
 vec3 shadeCharacter(vec3 albedo, int material, vec3 world, vec3 normal) {
-    return shadeCharacter(albedo, material, world, normal, 1.0, -1.0, material == kMetal ? 1.0 : 0.0);
+    return shadeCharacter(albedo, material, world, normal, 1.0, -1.0, material == kMetal ? 1.0 : 0.0, vec3(0));
 }
 
 #endif

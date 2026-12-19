@@ -352,3 +352,8 @@ with **Custom Properties** enabled. The GLB material's `extras.b3dSurface` selec
 character lighting, including warm light at the skin's shadow boundary. Base colour, normal and
 ORM maps still apply. Unlit materials ignore the setting. Omitted or unknown values keep standard
 model lighting. Inspect the exported GLB in a match as Blender uses its own lighting model.
+
+For directional highlights on hair, unwrap each lock with increasing U from root to tip
+and export glTF tangents. Rotate a point light around the model and check that the highlights
+follow the locks. The sun uses the same strand direction. Without tangents the material
+keeps the ordinary hair gloss. This setting does not change opacity, geometry or animation.
