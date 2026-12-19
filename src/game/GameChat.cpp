@@ -56,8 +56,12 @@ bool Game::updateChat() {
         chatSentAt_ = time_;
     }
 
+    if (!input.isKeyHeld(VK_RETURN)) hudEnterHeld_ = false;
     if (!chatOpen_) {
-        if (input.isMouseCaptured() && !character_.isOpen() && input.wasKeyPressed(VK_RETURN)) openChat();
+        if (input.isMouseCaptured() && !character_.isOpen() && !hudEnterHeld_ && input.wasKeyPressed(VK_RETURN)) {
+            if (screenGraph_.requestConfirm()) hudEnterHeld_ = input.isKeyHeld(VK_RETURN);
+            else openChat();
+        }
         return false;
     }
     if (!input.isMouseCaptured() || character_.isOpen()) { // menu open: discard the input

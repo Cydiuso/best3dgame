@@ -1,10 +1,13 @@
 #include "game/Bindings.h"
+#include "game/ScreenGraph.h"
+#include "renderer/overlay/Overlay.h"
 #include "net/Protocol.h"
 #include "platform/Input.h"
 #include "rules/PlayStyle.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 
 namespace {
 void check(bool ok, const char* message) {
@@ -13,9 +16,43 @@ void check(bool ok, const char* message) {
         std::exit(1);
     }
 }
+
+void hudConfirmation() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.button 300 0
+value 2 "name" "Select"
+value 2 "number" 3
+value 2 "hit_only" 1
+value 2 "confirm" 1
+flow 1 "out" 2
+node 3 screen.button 600 0
+value 3 "name" "Other"
+value 3 "number" 4
+value 3 "confirm" 1
+flow 2 "out" 3
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    check(!screen.requestConfirm(), "No HUD drawn yet");
+    screen.draw({}, overlay);
+    check(screen.takePresses().empty() && screen.requestConfirm(), "Visible HUD requests Enter");
+    screen.draw({}, overlay);
+    const auto presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 3, "Enter triggers the first default button");
+    screen.draw({}, overlay);
+    check(screen.takePresses().empty(), "Confirm only once");
+    screen.clear();
+    check(!screen.requestConfirm(), "Unload releases Enter");
+}
 } // namespace
 
 int main() {
+    hudConfirmation();
     CharacterStyle style;
     for (int i = 0; i <= 16; ++i)
         parseCharacterLine({"action", std::to_string(i), std::string(1, char('a' + i))}, style);

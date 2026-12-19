@@ -417,6 +417,11 @@ public:
     void showMenuPage(int page) { menuPage_ = page; }
     const LogicVm::Stats& stats() const { return vm_.stats(); }
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
+    // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
+    bool requestConfirm() {
+        confirmPending_ = acceptsEnter_;
+        return confirmPending_;
+    }
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
     std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
     // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
@@ -445,6 +450,7 @@ private:
     std::string                shownLanguage_ = "?";
     void translate(std::span<const std::string> texts);
     std::vector<Press>         presses_;
+    bool                       acceptsEnter_ = false, confirmPending_ = false;
     std::vector<Command>       commands_;
     bool                       pointerAsked_ = false;
     std::vector<SettingStep>   settingSteps_;

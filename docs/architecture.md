@@ -800,6 +800,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the top left. In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
                network event without drawing a box. A graph can use these for a custom control, for example
                passing a slider position as its button number. The rules still validate that number.
+               With `confirm` the first such button drawn in the game HUD accepts Enter as a click while
+               visible. Otherwise Enter opens chat as usual. Menu navigation is independent of this flag.
                The menu of a match (Esc) is the project's: the event "Draw the menu" (LogicEvent::ScreenMenu)
                runs per frame while it is open, after "Draw the screen" and on top of it (ScreenGraph::drawMenu
                between ui_.begin() and ui_.end(), Game::drawProjectMenu). There a button and "Draw a setting"

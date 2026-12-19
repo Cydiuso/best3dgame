@@ -221,6 +221,7 @@ void ScreenGraph::clear() {
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
     presses_.clear();
+    acceptsEnter_ = confirmPending_ = false;
     commands_.clear();
     settingSteps_.clear();
     keys_ = {};
@@ -293,6 +294,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
+    acceptsEnter_ = false;
     music_ = {};
     if (!active()) return;
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
@@ -304,6 +306,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(LogicEvent::ScreenFrame, args, *this);
+    confirmPending_ = false;
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
@@ -913,7 +916,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only -> hovered, clicked
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm -> hovered, clicked
         out[0] = out[1] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
@@ -921,6 +924,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         bool pressed = over && f.clicked;
+        if (!menu_ && in[11]) {
+            acceptsEnter_ = true;
+            if (std::exchange(confirmPending_, false)) pressed = true;
+        }
         std::string label;
         if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
             const double numbers[2] = {in[1], 0};
