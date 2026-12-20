@@ -87,6 +87,8 @@ public:
         speedFactor_ = style.speed;
         jumpFactor_ = style.jump;
         staminaFactor_ = style.stamina;
+        if (style.actions.data() != actionLayout_) pendingTaps_ = 0;
+        actionLayout_ = style.actions.data();
         actionCount_ = style.actions.size(); // its own keys (PlayerCommand::actions; Bindings::actionHeld)
     }
     // Graph of the own character (rules/CharacterGraph.h): runs in every predicted step, as on the server
@@ -137,6 +139,8 @@ private:
     const DriveRules*         drive_ = nullptr; // movement Drive: a vehicle
     float                     speedFactor_ = 1.0f, jumpFactor_ = 1.0f, staminaFactor_ = 1.0f;
     size_t                    actionCount_ = 0;
+    const CharacterAction*    actionLayout_ = nullptr;
+    uint16_t                  pendingTaps_ = 0;
     MoveScript*               script_ = nullptr;
     int                       testAction_ = -1;
     int                       tapAction_ = -1, tapTicks_ = 0; // tapTestAction: commands it is still held in

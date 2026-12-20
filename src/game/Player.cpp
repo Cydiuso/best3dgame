@@ -98,6 +98,7 @@ void Player::reset(const PlayerState& state, bool online) {
     yaw_ = state.yaw;
     pitch_ = state.pitch;
     accumulator_ = 0;
+    pendingTaps_ = 0;
     nextSequence_ = 1;
     lastAck_ = 0;
     online_ = online;
@@ -121,6 +122,13 @@ int Player::update(const Input& input, const Bindings& keys, const World& world,
 
     correction_ = correction_ * std::exp(-kCorrectionDecay * frameTime);
 
+    // A render frame can contain both edges of an action and no simulation
+    // step. Keep that press for exactly the next command in the same context.
+    if (!input.isMouseCaptured() || input.textMode() || frozen_) pendingTaps_ = 0;
+    else {
+        for (size_t a = 0; a < actionCount_ && a < kMaxCharacterActions; ++a)
+            if (keys.actionPressed(a)) pendingTaps_ |= (uint16_t)(1u << a);
+    }
     accumulator_ = std::min(accumulator_ + frameTime, kTickDt * kMaxStepsPerFrame);
     int steps = 0;
     while (accumulator_ >= kTickDt) {
@@ -142,6 +150,8 @@ int Player::update(const Input& input, const Bindings& keys, const World& world,
         if (flying_) cmd.buttons |= kButtonFly; // also with --walk/--bot (tests)
         for (size_t a = 0; a < actionCount_ && a < kMaxCharacterActions; ++a) // the own keys of the character
             if (keys.actionHeld(a)) cmd.actions |= (uint16_t)(1u << a);
+        cmd.actions |= pendingTaps_;
+        pendingTaps_ = 0;
         if (testAction_ >= 0 && testAction_ < kMaxCharacterActions && nextSequence_ % kTickRate < 3)
             cmd.actions |= (uint16_t)(1u << testAction_);
         if (tapTicks_ > 0 && tapAction_ >= 0 && tapAction_ < kMaxCharacterActions && tapTicks_-- > 0)

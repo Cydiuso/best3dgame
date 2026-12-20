@@ -1,4 +1,6 @@
 #include "game/Bindings.h"
+#include "game/Player.h"
+#include "world/World.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "net/Protocol.h"
@@ -15,6 +17,42 @@ void check(bool ok, const char* message) {
         std::fprintf(stderr, "%s\n", message);
         std::exit(1);
     }
+}
+
+void shortTaps() {
+    Input input;
+    input.setCaptured(true);
+    CharacterStyle style;
+    parseCharacterLine({"action", "Select", "tab"}, style);
+    Bindings keys(input);
+    keys.setActions(style.actions);
+    WorldSettings settings;
+    settings.empty = true;
+    World world(42, settings);
+    Player player;
+    player.reset({}, true);
+    player.setStyle(style);
+    auto tap = [&] {
+        input.onKey(9, true);
+        input.onKey(9, false);
+        input.beginFrame();
+        player.update(input, keys, world, kTickDt * .2f);
+        input.beginFrame();
+    };
+    tap();
+    check(player.pendingCommands().empty(), "Tap fits between steps");
+    player.update(input, keys, world, kTickDt * 2);
+    const auto& commands = player.pendingCommands();
+    check(commands.size() == 2 && commands[0].actions == 1 && commands[1].actions == 0, "Tap in one command only");
+    tap();
+    input.setCaptured(false);
+    player.update(input, keys, world, kTickDt);
+    check(commands.back().actions == 0, "Opening a menu discards pending taps");
+    input.setCaptured(true);
+    tap();
+    player.reset({}, true);
+    player.update(input, keys, world, kTickDt);
+    check(commands.size() == 1 && commands.back().actions == 0, "Reset clears pending taps");
 }
 
 void hudConfirmation() {
@@ -53,6 +91,7 @@ flow 2 "out" 3
 
 int main() {
     hudConfirmation();
+    shortTaps();
     CharacterStyle style;
     for (int i = 0; i <= 16; ++i)
         parseCharacterLine({"action", std::to_string(i), std::string(1, char('a' + i))}, style);

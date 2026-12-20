@@ -85,6 +85,12 @@ bool Bindings::pressed(Command command) const {
     return std::ranges::any_of(rows_[(size_t)command].code, [&](InputCode code) { return code && input_->wasCodePressed(code); });
 }
 
+bool Bindings::actionPressed(size_t index) const {
+    const size_t row = (size_t)Command::Count + index;
+    return row < rows_.size() && input_->isMouseCaptured() && !input_->textMode() &&
+           std::ranges::any_of(rows_[row].code, [&](InputCode code) { return code && input_->wasCodePressed(code); });
+}
+
 bool Bindings::actionHeld(size_t index) const {
     const size_t row = (size_t)Command::Count + index;
     return row < rows_.size() && down(rows_[row]);

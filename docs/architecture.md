@@ -772,6 +772,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                right stick looks (Player::update), in menus the directional pad and stick are the arrow keys, A =
                Enter, B = Esc (Game::padMenuKeys). Nodes "Action is held" for camera and screen runes
                (camera.action_held, screen.action_held: LogicFn::OwnActionHeld) read the own actions on the client.
+               Player keeps a character action pressed between simulation steps for one command, even
+               if its key was released in the same frame. Leaving play or changing character clears pending taps.
                Match rules use player.action_held to read a named action from the last simulated command of a player.
                "Item in the hand" (player.holds, server: LogicFn::HoldsItem - a gun of the rules shoots only while it
                is held) and "Own item in the hand" (screen.holds: the ammunition shown only with the gun)),
