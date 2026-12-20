@@ -2268,7 +2268,9 @@ void Game::drawHud(const Camera& camera) {
         frame.scale = s; // (the screen is drawn at the scale of the HUD, its menu at that of the menus)
         frame.parts = seen ? this : nullptr;
         if (seen && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty())
-            frame.ground = &groundLook_.update(ground_, screenSprites_);
+            frame.ground = [this](int material) -> const FlatGroundImage& {
+                return groundLook_.update(ground_, screenSprites_, material);
+            };
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();

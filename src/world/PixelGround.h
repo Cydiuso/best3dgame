@@ -1,6 +1,6 @@
 #pragma once
 
-// The ground of pixels of a map in 2D (Scene::ground): terrain that is no tiles but a picture of pixels, 8 per m, one
+// The ground of pixels of a map in 2D (Scene::ground): terrain that is no tiles but a picture of pixels, 8 or 16 per m, one
 // material each (or air) - figures walk on it up and down its slopes, blows and the rules carve holes into it (as in
 // Worms or Terraria, without blocks). What a pixel is made of is the map (the editor paints it, file lines "ground",
 // "material", "groundrow" of the scene); what was carved away is the state of a match, kept in chunks of 64 x 64
@@ -19,7 +19,7 @@
 
 class PixelGround {
 public:
-    static constexpr int   kPixelsPerMeter = 8;   // as the pictures of a map in 2D (FlatView::kPixelsPerMeter)
+    static constexpr int   kPixelsPerMeter = 8;   // default, also the scale of pictures (FlatView::kPixelsPerMeter)
     static constexpr float kPixel = 1.0f / kPixelsPerMeter; // m
     static constexpr int   kChunk = 64;           // pixels per side of a chunk (its carved bits: 64 x 64 = 512 B)
     static constexpr int   kMaxWidth = 4096, kMaxHeight = 1024; // pixels (512 x 128 m)
@@ -45,8 +45,10 @@ public:
     bool  empty() const { return width_ == 0 || height_ == 0; }
     int   width() const { return width_; }   // pixels
     int   height() const { return height_; }
-    float right() const { return left + (float)width_ * kPixel; }
-    float top() const { return bottom + (float)height_ * kPixel; }
+    int   pixelsPerMeter() const { return density_; }
+    float pixelSize() const { return 1.0f / (float)density_; }
+    float right() const { return left + (float)width_ * pixelSize(); }
+    float top() const { return bottom + (float)height_ * pixelSize(); }
     // A new size (pixels; clamped to the limits), all of it air - and nothing carved
     void resize(int width, int height);
     // Material of a pixel as the map has it (0 = air; row 0 at the top), carved or not
@@ -130,6 +132,7 @@ private:
     uint64_t& crackedRow(int col, int row);
     bool      isCarved(int col, int row) const;
 
+    int                   density_ = kPixelsPerMeter; // collision grid, independent of material detail
     int                   width_ = 0, height_ = 0;
     // Material per pixel, row by row from the top. Shared by copies until one of them changes a pixel (cellsToWrite):
     // the editor keeps a copy of the scene per step of its undo, the pixels of a large ground are most of it

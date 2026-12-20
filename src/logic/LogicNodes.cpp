@@ -342,6 +342,8 @@ std::vector<NodeDef> buildCatalog() {
                {{"position", "Position", T::Vector}, {"radius", "Radius", T::Number, 1}}, {{"pixels", "Pixels", T::Number}},
                "Digs a round hole into the ground of pixels of the map (radius in m): an explosion, a trap that opens. "
                "Pixels: how many went (0: there was nothing). A new match brings the ground back."),
+        action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
+               "Restore all dug or cracked pixels from the scene without restarting the match."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "
@@ -1028,9 +1030,10 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},
-                {"dug_tint", "Tint of dug areas", T::Text}}, {},
+                {"dug_tint", "Tint of dug areas", T::Text}, {"material", "Surface material", T::Number}}, {},
                "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
                "what was drawn behind it. Set a tint (RRGGBB) to show a shaded wall only where material was removed. "
+               "Surface material selects the look of a scene material for the whole ground (0 keeps the original looks). "
                "Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},

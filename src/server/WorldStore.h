@@ -140,7 +140,7 @@ public:
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 
     // A match on a map with a ground of pixels: what was dug away (ground.txt; its size as a check - another map: none).
-    // loadGround returns the chunks it set
+    // loadGround returns the chunks it set. Refining 8 to 16 pixels per metre preserves damage at the same extent.
     int  loadGround(PixelGround& ground) const;
     bool saveGround(const PixelGround& ground, std::string& error) const;
 

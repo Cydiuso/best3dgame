@@ -102,7 +102,7 @@ enum class FlatCast : uint8_t {
 // the ground and on low decorations, softer than a block does, and leave lamps alone (a torch carried past a trunk
 // would swing a wedge of shadow about)
 
-// The colours of a ground of pixels (world/PixelGround.h) for the FlatRenderer, a picture pixel each: a solid pixel the
+// The colours of a ground of pixels (world/PixelGround.h) for the FlatRenderer, one or more texels per cell. A solid cell uses the
 // picture of its material, repeated over the plane (a hole carved into it shows what lay there all along - the earth
 // does not move with the hole); where it meets the air an edge as in hand-painted ground lit from above - a lighter
 // pixel at its top, a darker one below an overhang and at the sides, a softer second one inside -; and over the air
@@ -111,7 +111,7 @@ enum class FlatCast : uint8_t {
 class FlatGroundLook {
 public:
     // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
-    const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites);
+    const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0);
     // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
     uint32_t colorAt(int col, int row) const;
 
@@ -123,6 +123,7 @@ private:
     const PixelGround*   of_ = nullptr;    // the ground it was composed of, as it was then
     uint64_t             changes_ = 0;
     const void*          atlas_ = nullptr; // the atlas then (another project, new pictures: all anew)
+    int                  material_ = 0; // 0 uses each cell's own material
     int                  atlasRows_ = 0;
 };
 

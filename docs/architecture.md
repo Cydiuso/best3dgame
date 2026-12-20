@@ -157,10 +157,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                water.vert/water.frag (waterwaves.glsl), Ambience, GameAudio and clouds use the same wind)
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
                from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
-               PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H [DETAIL]`,
-               `material FILE`, `materialtop FILE`, `materialhard`, `materialhits 2`, `groundrow COUNT MAT ...`; 8
-               pixels per m; a hard material is never dug: bedrock; one of 2 hits - stone - is cracked by the first
-               blow and dug by the next). What is dug away and what is cracked are two bits per pixel in chunks of 64
+               PixelGround stores materials for 2D maps. The scene uses `ground L B W H [DETAIL [DENSITY]]`,
+               `material FILE`, `materialtop FILE`, `materialhard`, `materialhits 2` and `groundrow COUNT MAT ...`.
+               DENSITY sets the collision grid to 8 (default) or 16 pixels per metre. Doubling both dimensions
+               and density preserves the footprint. WorldStore expands existing damage and cracks when loading
+               an 8 px/m save at twice the resolution. Hard material stays intact. A two-hit material is cracked by the first
+               blow and dug by the next. What is dug away and what is cracked are two bits per pixel in chunks of 64
                x 64 pixels with a revision each (PixelGround::dig: along a line with a radius - a passage, a shaft, a
                round hole; carve is the round one; uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
@@ -169,10 +171,15 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
                (RRGGBB) reveals and tints the wall where solid pixels were excavated. FlatGroundLook tags these
-               separately so the original openings still show the background. Side cameras keep FlatView.
+               separately so the original openings still show the background. The optional `material` selects
+               one scene material's fill and top for all cells. Zero keeps each cell's original look. Hardness
+               and hit counts always use the underlying materials. Side cameras keep FlatView.
+               `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
+               to generate another layout without resetting timers, player values or the rest of the scene.
                DETAIL defaults to 1. Set it to 2 on maps up to 2048 pixels wide for two material texels per
                collision pixel on each axis. This changes fill and surface texture sampling only. Collision, digging,
-               saved chunks and network revisions stay on the original grid. The server advertises chunk revisions
+               saved chunks and network revisions follow DENSITY. The renderer uploads only dirty rows if it has
+               the preceding version of the texture. The server advertises chunk revisions
                on first input and every two seconds so a joining client can fetch changes made before it joined.
                Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
                digStroke: standing a passage from the front of the body attack_dig m ahead, its bottom on the feet and

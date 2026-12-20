@@ -331,7 +331,7 @@ void Editor::paintFlatGround() {
     // Along the way the mouse went since the frame before, in steps of half the radius: a fast stroke leaves no gaps
     const int   material = in.isKeyHeld(VK_SHIFT) ? 0 : std::clamp(groundMaterial_, 0, (int)g.materials.size());
     const float dx = at.x - groundFrom_.x, dy = at.y - groundFrom_.y;
-    const int   steps = std::max(1, (int)std::ceil(std::hypot(dx, dy) / std::max(groundRadius_ * 0.5f, PixelGround::kPixel)));
+    const int   steps = std::max(1, (int)std::ceil(std::hypot(dx, dy) / std::max(groundRadius_ * 0.5f, g.pixelSize())));
     for (int i = 1; i <= steps; ++i) {
         const float t = (float)i / (float)steps;
         g.paint(groundFrom_.x + dx * t, groundFrom_.y + dy * t, groundRadius_, material);
@@ -345,8 +345,8 @@ void Editor::addFlatGround() {
     const std::vector<std::string>& images = projectImages();
     g.materials = {{images.empty() ? std::string() : images.front(), {}}};
     const float left = std::floor(flatCamera_.x - 32.0f);
-    g.reframe(left, 0.0f, 64 * PixelGround::kPixelsPerMeter, 16 * PixelGround::kPixelsPerMeter);
-    for (int r = 12 * PixelGround::kPixelsPerMeter; r < g.height(); ++r) // its bottom 4 m solid, to paint on
+    g.reframe(left, 0.0f, 64 * g.pixelsPerMeter(), 16 * g.pixelsPerMeter());
+    for (int r = 12 * g.pixelsPerMeter(); r < g.height(); ++r) // its bottom 4 m solid, to paint on
         for (int c = 0; c < g.width(); ++c) g.setMaterial(c, r, 1);
     groundMaterial_ = 1;
     markChanged(false);
@@ -384,20 +384,20 @@ void Editor::flatGroundRows(float x, float& y, float w) {
                      th().textDim, S * 0.9f) + gap;
     // Where it lies and how large it is (m; growing keeps what is painted, shrinking cuts it off)
     float left = g.left, bottom = g.bottom;
-    float width = (float)g.width() * PixelGround::kPixel, height = (float)g.height() * PixelGround::kPixel;
+    float width = (float)g.width() * g.pixelSize(), height = (float)g.height() * g.pixelSize();
     bool  moved = false;
     moved |= ui_->slider(tr("Left edge"), left, -512.0f, 512.0f, std::format("{:.0f} m", left), x, y, w, 40 * S, 1.0f);
     y += 40 * S + gap;
     moved |= ui_->slider(tr("Bottom edge"), bottom, -64.0f, 64.0f, std::format("{:.0f} m", bottom), x, y, w, 40 * S, 1.0f);
     y += 40 * S + gap;
-    const float maxW = (float)PixelGround::kMaxWidth * PixelGround::kPixel, maxH = (float)PixelGround::kMaxHeight * PixelGround::kPixel;
+    const float maxW = (float)PixelGround::kMaxWidth * g.pixelSize(), maxH = (float)PixelGround::kMaxHeight * g.pixelSize();
     moved |= ui_->slider(tr("Width"), width, 4.0f, maxW, std::format("{:.0f} m", width), x, y, w, 40 * S, 1.0f);
     y += 40 * S + gap;
     moved |= ui_->slider(tr("Height"), height, 2.0f, maxH, std::format("{:.0f} m", height), x, y, w, 40 * S, 1.0f);
     y += 40 * S + gap;
     if (moved) {
-        g.reframe(left, bottom, (int)std::lround(width * PixelGround::kPixelsPerMeter),
-                  (int)std::lround(height * PixelGround::kPixelsPerMeter));
+        g.reframe(left, bottom, (int)std::lround(width * g.pixelsPerMeter()),
+                  (int)std::lround(height * g.pixelsPerMeter()));
         changed_ = true;
     }
     // Its materials: the picture that fills each (repeated) and the one that grows where air is above it

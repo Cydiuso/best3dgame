@@ -983,7 +983,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
-        layer.ground = *f.ground;
+        layer.ground = f.ground((int)number(in[6], 0, 255));
         layer.lit = false;
         const bool tinted = in[5] >= 0 && in[5] < (double)texts.size() && !texts[(size_t)in[5]].empty();
         layer.groundQuad(left, top, w, h, true, tinted ? withAlpha(color(in[5]), 1) : 0);

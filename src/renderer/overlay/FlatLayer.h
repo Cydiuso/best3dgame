@@ -51,6 +51,10 @@ struct FlatGroundImage {
     const std::vector<uint8_t>* rgba = nullptr; // width x height, row by row from the top, R G B A (sRGB); null: none
     int      width = 0, height = 0;
     uint64_t version = 0;                       // another one for every change, also of another ground
+    // Dirty rows relative to the preceding image. A renderer that missed
+    // that update must copy the complete texture.
+    uint64_t previousVersion = 0;
+    int firstRow = 0, endRow = 0;
 };
 
 struct FlatLayer {

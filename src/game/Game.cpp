@@ -1676,10 +1676,14 @@ void Game::onGround(const GroundMsg& msg) {
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     }
     GroundRequestMsg want;
-    for (size_t i = 0; i < msg.revisions.size() && want.chunks.size() < (size_t)kGroundRequestChunks; ++i) {
+    for (size_t i = 0; i < msg.revisions.size(); ++i) {
         const int index = msg.first + (int)i;
         if (index < ground_.chunkCount() && ground_.revision(index) != msg.revisions[i])
             want.chunks.push_back((uint16_t)index);
+        if (want.chunks.size() == (size_t)kGroundRequestChunks) {
+            net_.requestGround(want);
+            want.chunks.clear();
+        }
     }
     if (!want.chunks.empty()) net_.requestGround(want);
 }
@@ -2763,7 +2767,7 @@ void Game::strikeGround(const Vec3& feet, float facing, bool crouched, const Cha
     body.sideFlags = crouched ? kSideCrouched : 0;
     const SideRules::DigStroke d = side.digStroke(feet, facing, sideBodyHeight(body, side), crouched);
     auto place = [&](int col, int row) {
-        return Vec3{ground_.left + ((float)col + 0.5f) * PixelGround::kPixel, ground_.top() - ((float)row + 0.5f) * PixelGround::kPixel, 0};
+        return Vec3{ground_.left + ((float)col + 0.5f) * ground_.pixelSize(), ground_.top() - ((float)row + 0.5f) * ground_.pixelSize(), 0};
     };
     GroundStrike strike;
     int col = 0, row = 0;

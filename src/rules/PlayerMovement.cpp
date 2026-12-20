@@ -451,7 +451,7 @@ static void groundSideways(PlayerState& s, const PixelGround& g, float beforeX, 
         s.velY = std::max(s.velY, 0.0f);
         return;
     }
-    const float back = s.feet.x > beforeX ? -1.0f : 1.0f, half = PixelGround::kPixel * 0.5f;
+    const float back = s.feet.x > beforeX ? -1.0f : 1.0f, half = g.pixelSize() * 0.5f;
     float x = s.feet.x;
     for (int i = 0; i < 64 && blocked(x, s.feet.y); ++i) {
         x += back * half;

@@ -1683,7 +1683,7 @@ void Editor::runScript(int frame) {
     } else if (cmd == "ground-size") { // ground-size LEFT BOTTOM WIDTH HEIGHT (m): place and size of the ground of pixels
         float l = 0, b = 0, w = 0, h = 0;
         in >> l >> b >> w >> h;
-        scene_->ground.reframe(l, b, (int)std::lround(w * PixelGround::kPixelsPerMeter), (int)std::lround(h * PixelGround::kPixelsPerMeter));
+        scene_->ground.reframe(l, b, (int)std::lround(w * scene_->ground.pixelsPerMeter()), (int)std::lround(h * scene_->ground.pixelsPerMeter()));
         markChanged(false);
     } else if (cmd == "ground-material") { // ground-material N FILL [TOP]: picture(s) of material N (one more: a new one)
         size_t n = 0;

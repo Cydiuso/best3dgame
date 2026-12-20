@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -289,7 +290,8 @@ public:
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
         ScreenParts* parts = nullptr;
-        const FlatGroundImage* ground = nullptr;
+        // Compose lazily, once the draw node has selected a material for this frame.
+        std::function<const FlatGroundImage&(int)> ground;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {

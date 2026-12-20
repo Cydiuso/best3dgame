@@ -300,13 +300,19 @@ void FlatRenderer::updateGround(const VulkanContext& ctx, VkCommandBuffer cmd, G
                                                 ? std::as_bytes(std::span(from.rgba->data(), bytes))
                                                 : std::span<const std::byte>(clear);
     if (data.size() < bytes) return; // (a ground whose colours are not there yet)
-    const VkBuffer buffer = staging.upload(ctx, frameSlot, data);
+    const bool partial = ground.ready && from.previousVersion != 0 && from.previousVersion == ground.version &&
+                         from.firstRow >= 0 && from.endRow > from.firstRow && from.endRow <= (int)height;
+    const int first = partial ? from.firstRow : 0;
+    const uint32_t rows = partial ? (uint32_t)(from.endRow - first) : height;
+    const size_t stride = (size_t)width * 4;
+    const VkBuffer buffer = staging.upload(ctx, frameSlot, data.subspan((size_t)first * stride, rows * stride));
     barrier(cmd, ground.image, ground.ready ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0,
             VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkBufferImageCopy region{
         .imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1},
-        .imageExtent = {width, height, 1},
+        .imageOffset = {0, first, 0},
+        .imageExtent = {width, rows, 1},
     };
     vkCmdCopyBufferToImage(cmd, buffer, ground.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     barrier(cmd, ground.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,

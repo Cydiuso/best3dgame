@@ -157,7 +157,7 @@ void Server::loadMatch() {
     if (!ground_.empty()) {
         const int dug = store_.loadGround(ground_); // (what was dug away in this match)
         serverLog("Map: a ground of pixels, {} x {} ({} x {} m){}", ground_.width(), ground_.height(),
-                  (float)ground_.width() * PixelGround::kPixel, (float)ground_.height() * PixelGround::kPixel,
+                  (float)ground_.width() * ground_.pixelSize(), (float)ground_.height() * ground_.pixelSize(),
                   dug > 0 ? std::format(", {} chunks dug into", dug) : "");
     }
     loadObjects(); // shapes that stand and the live objects the logic moves (ServerRunes.cpp)

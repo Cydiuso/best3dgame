@@ -1,6 +1,7 @@
 #include "server/WorldStore.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cstdio>
@@ -532,7 +533,8 @@ int WorldStore::loadGround(PixelGround& ground) const {
     std::ifstream in(info_.dir / "ground.txt");
     if (!in) return 0;
     int set = 0;
-    bool fits = false;
+    PixelGround old;
+    PixelGround* target = nullptr;
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string key;
@@ -540,26 +542,56 @@ int WorldStore::loadGround(PixelGround& ground) const {
         if (key == "size") {
             int w = 0, h = 0;
             ls >> w >> h;
-            fits = w == ground.width() && h == ground.height();
-        } else if (key == "chunk" && fits) {
+            int density = PixelGround::kPixelsPerMeter;
+            ls >> density; // legacy saves used 8 pixels per metre
+            if (w == ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
+                target = &ground;
+            } else if (2LL * w == ground.width() && 2LL * h == ground.height() && density == 8 && ground.pixelsPerMeter() == 16) {
+                old.resize(w, h);
+                target = &old;
+            } else return 0;
+        } else if (key == "chunk" && target) {
             int index = -1;
             uint32_t revision = 0;
             ls >> index >> revision;
             std::vector<uint64_t> rows(PixelGround::kChunk, 0);
             for (uint64_t& row : rows) ls >> std::hex >> row;
-            if (!ls.fail() && index >= 0 && index < ground.chunkCount()) {
-                ground.setChunk(index, rows, {}, revision);
+            if (!ls.fail() && index >= 0 && index < target->chunkCount()) {
+                target->setChunk(index, rows, {}, revision);
                 ++set;
             }
-        } else if (key == "cracks" && fits) { // (after the line "chunk" of the same chunk)
+        } else if (key == "cracks" && target) { // (after the line "chunk" of the same chunk)
             int index = -1;
             ls >> index;
             std::vector<uint64_t> rows(PixelGround::kChunk, 0);
             for (uint64_t& row : rows) ls >> std::hex >> row;
-            if (!ls.fail() && index >= 0 && index < ground.chunkCount()) {
-                const std::span<const uint64_t> bits = ground.chunkBits(index);
-                ground.setChunk(index, std::vector<uint64_t>(bits.begin(), bits.end()), rows, ground.revision(index));
+            if (!ls.fail() && index >= 0 && index < target->chunkCount()) {
+                const std::span<const uint64_t> bits = target->chunkBits(index);
+                target->setChunk(index, std::vector<uint64_t>(bits.begin(), bits.end()), rows, target->revision(index));
             }
+        }
+    }
+    // Refining the collision grid keeps the same plane. Expand both masks
+    // into the four corresponding chunks, including partial edge chunks.
+    if (target == &old) {
+        set = 0;
+        constexpr int side = PixelGround::kChunk;
+        for (int i = 0; i < ground.chunkCount(); ++i) {
+            const int cx = i % ground.chunkCols(), cy = i / ground.chunkCols();
+            const int source = cy / 2 * old.chunkCols() + cx / 2;
+            if (!old.revision(source)) continue;
+            auto expand = [&](std::span<const uint64_t> rows) {
+                std::array<uint64_t, side> result{};
+                for (int y = 0; y < side / 2; ++y) {
+                    const uint64_t bits = rows[(cy % 2) * (side / 2) + y] >> ((cx % 2) * (side / 2));
+                    for (int x = 0; x < side / 2; ++x)
+                        if ((bits >> x) & 1) result[2 * y] |= uint64_t{3} << (2 * x);
+                    result[2 * y + 1] = result[2 * y];
+                }
+                return result;
+            };
+            ground.setChunk(i, expand(old.chunkBits(source)), expand(old.chunkCracks(source)), old.revision(source));
+            ++set;
         }
     }
     return set;
@@ -567,7 +599,7 @@ int WorldStore::loadGround(PixelGround& ground) const {
 
 bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const {
     std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
-                                  "of bits in hex)\nsize {} {}\n", ground.width(), ground.height());
+                                  "of bits in hex)\nsize {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
     for (int c = 0; c < ground.chunkCount(); ++c) {
         const std::span<const uint64_t> rows = ground.chunkBits(c), cracks = ground.chunkCracks(c);
         auto none = [](std::span<const uint64_t> w) { return std::all_of(w.begin(), w.end(), [](uint64_t r) { return r == 0; }); };

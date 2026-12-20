@@ -49,7 +49,7 @@ void PixelGround::paint(float x, float y, float radius, int material) {
     if (c0 > c1 || r0 > r1) return;
     for (int r = r0; r <= r1; ++r)
         for (int c = c0; c <= c1; ++c) {
-            const float px = left + ((float)c + 0.5f) * kPixel - x, py = top() - ((float)r + 0.5f) * kPixel - y;
+            const float px = left + ((float)c + 0.5f) * pixelSize() - x, py = top() - ((float)r + 0.5f) * pixelSize() - y;
             if (px * px + py * py <= radius * radius) set(c, r, material);
         }
     touch(c0, r0, c1 + 1, r1 + 1); // (once for the circle: the look composes only its box anew)
@@ -57,19 +57,19 @@ void PixelGround::paint(float x, float y, float radius, int material) {
 
 void PixelGround::reframe(float newLeft, float newBottom, int width, int height) {
     const PixelGround old = *this; // (shares the pixels: resize gives this one new ones)
-    left = std::round(newLeft * (float)kPixelsPerMeter) * kPixel;
-    bottom = std::round(newBottom * (float)kPixelsPerMeter) * kPixel;
+    left = std::round(newLeft * (float)pixelsPerMeter()) * pixelSize();
+    bottom = std::round(newBottom * (float)pixelsPerMeter()) * pixelSize();
     resize(width, height);
     for (int r = 0; r < height_; ++r)
         for (int c = 0; c < width_; ++c) {
-            const float x = left + ((float)c + 0.5f) * kPixel, y = top() - ((float)r + 0.5f) * kPixel;
+            const float x = left + ((float)c + 0.5f) * pixelSize(), y = top() - ((float)r + 0.5f) * pixelSize();
             if (const int m = old.material(old.colOf(x), old.rowOf(y)); m != 0) set(c, r, m);
         }
     touch(0, 0, width_, height_);
 }
 
-int PixelGround::colOf(float x) const { return (int)std::floor((x - left) * (float)kPixelsPerMeter); }
-int PixelGround::rowOf(float y) const { return (int)std::floor((top() - y) * (float)kPixelsPerMeter); }
+int PixelGround::colOf(float x) const { return (int)std::floor((x - left) * (float)pixelsPerMeter()); }
+int PixelGround::rowOf(float y) const { return (int)std::floor((top() - y) * (float)pixelsPerMeter()); }
 
 uint64_t& PixelGround::carvedRow(int col, int row) {
     const int chunk = row / kChunk * chunkCols() + col / kChunk;
@@ -85,7 +85,7 @@ bool PixelGround::firstSolid(float x0, float y0, float x1, float y1, float radiu
     for (int r = r0; r <= r1; ++r)
         for (int c = c0; c <= c1; ++c) {
             if (!solid(c, r)) continue;
-            const float px = left + ((float)c + 0.5f) * kPixel, py = top() - ((float)r + 0.5f) * kPixel;
+            const float px = left + ((float)c + 0.5f) * pixelSize(), py = top() - ((float)r + 0.5f) * pixelSize();
             const float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
             const float ex = px - (x0 + dx * t), ey = py - (y0 + dy * t);
             if (ex * ex + ey * ey > radius * radius) continue;
@@ -132,12 +132,12 @@ float PixelGround::surfaceBelow(float x0, float x1, float y, float depth) const 
     if (empty()) return kNone;
     const int c0 = std::max(colOf(x0 + kEps), 0), c1 = std::min(colOf(x1 - kEps), width_ - 1);
     if (c0 > c1) return kNone;
-    // The top of row r is top() - r / 8: the first row whose top is no higher than y, then downwards
-    const int first = std::max((int)std::ceil((top() - y) * (float)kPixelsPerMeter - kEps * kPixelsPerMeter), 0);
-    const int last = std::min((int)std::floor((top() - (y - depth)) * (float)kPixelsPerMeter), height_ - 1);
+    // The top of row r is top() - r * pixelSize(): the first row whose top is no higher than y, then downwards
+    const int first = std::max((int)std::ceil((top() - y) * (float)pixelsPerMeter() - kEps * pixelsPerMeter()), 0);
+    const int last = std::min((int)std::floor((top() - (y - depth)) * (float)pixelsPerMeter()), height_ - 1);
     for (int r = first; r <= last; ++r)
         for (int c = c0; c <= c1; ++c)
-            if (solid(c, r)) return top() - (float)r * kPixel;
+            if (solid(c, r)) return top() - (float)r * pixelSize();
     return kNone;
 }
 
@@ -148,8 +148,8 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
     depth = std::clamp(depth, 0.0f, 128.0f);
     if (x + r < left || x - r > right() || y + r < bottom || y - std::max(depth, r) > top()) return {};
     if (r <= kEps) {
-        const float edge = left + (float)colOf(x) * kPixel;
-        return {solidAt(x, y), surfaceBelow(edge, edge + kPixel, y, depth)};
+        const float edge = left + (float)colOf(x) * pixelSize();
+        return {solidAt(x, y), surfaceBelow(edge, edge + pixelSize(), y, depth)};
     }
     return {overlaps(x - r, y - r, x + r, y + r), surfaceBelow(x - r, x + r, y, depth)};
 }
@@ -157,14 +157,14 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
 float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
     if (empty()) return std::numeric_limits<float>::max();
     const int c0 = std::max(colOf(x0 + kEps), 0), c1 = std::min(colOf(x1 - kEps), width_ - 1);
-    // The bottom of row r is top() - (r + 1) / 8: the first row whose bottom is no lower than y, then upwards
-    const int first = std::min((int)std::floor((top() - y) * (float)kPixelsPerMeter + kEps * kPixelsPerMeter) - 1,
+    // The bottom of row r is top() - (r + 1) * pixelSize(): the first row whose bottom is no lower than y, then upwards
+    const int first = std::min((int)std::floor((top() - y) * (float)pixelsPerMeter() + kEps * pixelsPerMeter()) - 1,
                                height_ - 1);
-    const int last = std::max((int)std::floor((top() - (y + up)) * (float)kPixelsPerMeter), 0);
+    const int last = std::max((int)std::floor((top() - (y + up)) * (float)pixelsPerMeter()), 0);
     if (c0 <= c1)
         for (int r = first; r >= last; --r)
             for (int c = c0; c <= c1; ++c)
-                if (solid(c, r)) return top() - (float)(r + 1) * kPixel;
+                if (solid(c, r)) return top() - (float)(r + 1) * pixelSize();
     return std::numeric_limits<float>::max();
 }
 
@@ -178,7 +178,7 @@ PixelGround::Dug PixelGround::dig(float x0, float y0, float x1, float y1, float 
         for (int c = c0; c <= c1; ++c) {
             if (!solid(c, r)) continue;
             // (the distance of the pixel's middle to the nearest point of the line)
-            const float px = left + ((float)c + 0.5f) * kPixel, py = top() - ((float)r + 0.5f) * kPixel;
+            const float px = left + ((float)c + 0.5f) * pixelSize(), py = top() - ((float)r + 0.5f) * pixelSize();
             const float t = length2 > 0 ? std::clamp(((px - x0) * dx + (py - y0) * dy) / length2, 0.0f, 1.0f) : 0.0f;
             const float ex = px - (x0 + dx * t), ey = py - (y0 + dy * t);
             if (ex * ex + ey * ey > radius * radius) continue;
@@ -269,7 +269,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 
 // ---------------------------------------------------------------------------
 // File: three kinds of lines of the scene
-//   ground LEFT BOTTOM WIDTH HEIGHT [DETAIL]   (m of its bottom left corner, pixels; 8 pixels per m)
+//   ground LEFT BOTTOM WIDTH HEIGHT [DETAIL [DENSITY]]  (density: 8 or 16 pixels per m)
 //   material FILE                     (material 1, 2, ...: a picture of the project that fills it)
 //   materialtop FILE                  (of the material before: a picture that grows out of its surface)
 //   materialhard                      (the material before cannot be dug)
@@ -280,7 +280,8 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 void PixelGround::write(std::ostream& out) const {
     if (empty()) return;
     out << "ground " << left << " " << bottom << " " << width_ << " " << height_;
-    if (detail == 2) out << " 2";
+    if (detail == 2 || density_ != kPixelsPerMeter) out << " " << detail;
+    if (density_ != kPixelsPerMeter) out << " " << density_;
     out << "\n";
     for (const Material& m : materials) {
         out << "material " << m.fill << "\n";
@@ -310,9 +311,11 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         rest >> l >> b >> w >> h;
         int scale = 1;
         detail = (rest >> scale) && scale == 2 ? 2 : 1;
+        int density = kPixelsPerMeter;
+        density_ = (rest >> density) && density == 16 ? 16 : kPixelsPerMeter;
         materials.clear();
-        left = std::round(l * (float)kPixelsPerMeter) * kPixel; // (on whole pixels of the pictures)
-        bottom = std::round(b * (float)kPixelsPerMeter) * kPixel;
+        left = std::round(l * (float)pixelsPerMeter()) * pixelSize(); // (on whole pixels of the pictures)
+        bottom = std::round(b * (float)pixelsPerMeter()) * pixelSize();
         resize(w, h);
         return true;
     }

@@ -2,6 +2,11 @@
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "world/PixelGround.h"
+#include "server/WorldStore.h"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 
 #include <cstdio>
 #include <cstdlib>
@@ -49,6 +54,57 @@ void surface() {
     check(ground.probe(0, 0, 0.1f, 2).solid, "restored ground");
 }
 
+void fineGrid() {
+    PixelGround ground;
+    std::istringstream definition("-1 -1 144 144 2 16");
+    ground.readLine("ground", definition);
+    check(ground.right() == 8 && ground.top() == 8 && ground.pixelSize() == .0625f, "fine grid extent");
+    ground.setMaterial(17, 15, 1);
+    check(ground.probe(.08f, 8, 0, 1).height == 7.0625f, "half-step ledge");
+    check(!ground.probe(.04f, 8, 0, 1).solid && !ground.solidAt(.04f, 7.03f), "neighbour stays empty");
+    ground.reframe(-2, -2, 160, 160);
+    check(ground.solidAt(.08f, 7.03f) && ground.carve(.094f, 7.03f, .04f) == 1, "fine reframe and crater");
+    std::stringstream saved;
+    ground.write(saved);
+    check(saved.str().starts_with("ground -2 -2 160 160 2 16"), "write fine grid");
+    ScreenSprites sprites;
+    FlatGroundLook look;
+    const auto full = look.update(ground, sprites);
+    ground.setMaterial(33, 100, 1);
+    const auto small = look.update(ground, sprites);
+    check(small.previousVersion == full.version && small.firstRow == 176 && small.endRow == 226,
+          "upload the changed rows plus surface fringe at full material resolution");
+    std::istringstream legacy("-1 -1 80 80 2");
+    ground.readLine("ground", legacy);
+    check(ground.pixelsPerMeter() == 8 && ground.detail == 2, "legacy material detail keeps coarse collisions");
+
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-grid-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    check(fs::create_directory(path), "temporary world directory");
+    WorldStore store;
+    std::string error;
+    check(store.open(path, 42, {}, error), "open test world");
+    // A legacy save with damage on both sides of a chunk boundary.
+    std::ofstream file(path / "ground.txt");
+    file << "size 80 80\nchunk 0 7 8000000000000000";
+    for (int i = 1; i < 64; ++i) file << " 0";
+    file << "\nchunk 3 2 0";
+    for (int i = 1; i < 64; ++i) file << " 0";
+    file << "\ncracks 3 1";
+    for (int i = 1; i < 64; ++i) file << " 0";
+    file.close();
+    std::istringstream upgraded("0 0 160 160 1 16");
+    ground.readLine("ground", upgraded);
+    check(store.loadGround(ground) > 0, "load coarse world on refined map");
+    check(ground.chunkBits(1)[0] == (uint64_t{3} << 62) && ground.chunkBits(1)[1] == (uint64_t{3} << 62) &&
+          ground.cracked(128, 128) && ground.cracked(129, 129) && !ground.cracked(130, 129), "expanded masks");
+    check(store.saveGround(ground, error), "save fine grid");
+    ground.uncarveAll();
+    check(store.loadGround(ground) > 0 && ground.cracked(129, 129), "reload fine grid");
+    store.close();
+    fs::remove_all(path);
+}
+
 void groundImage() {
     PixelGround ground;
     ground.resize(16, 16);
@@ -64,6 +120,12 @@ void groundImage() {
     check(alpha(8, 8) == 48 && alpha(3, 10) == 96, "dug area distinct from natural cave");
     ground.uncarveAll();
     check(alpha(8, 8) == 255, "restored image");
+    ground.materials.push_back({});
+    const auto original = look.colorAt(8, 8);
+    look.update(ground, sprites, 2);
+    check(look.colorAt(8, 8) != original && ground.material(8, 8) == 1, "visual override keeps physics");
+    look.update(ground, sprites, 5);
+    check(look.colorAt(8, 8) == original, "unknown override falls back");
     ground.detail = 2;
     const auto& image = look.update(ground, sprites);
     check(image.width == 32 && image.height == 32 && image.rgba->size() == 32 * 32 * 4, "double material resolution");
@@ -85,6 +147,21 @@ void groundImage() {
     std::istringstream legacy("0 0 16 16");
     copy.readLine("ground", legacy);
     check(copy.detail == 1, "original scene format");
+}
+
+void fullAndPartialUpdates() {
+    PixelGround ground;
+    ground.detail = 2;
+    ground.resize(642, 420);
+    ground.paint(40, 26, 22, 1);
+    ScreenSprites sprites;
+    FlatGroundLook incremental, full;
+    incremental.update(ground, sprites);
+    ground.carve(40, 26, 3);
+    const auto& change = incremental.update(ground, sprites);
+    const auto& whole = full.update(ground, sprites);
+    check(change.endRow - change.firstRow < whole.height && *change.rgba == *whole.rgba,
+          "local change across a column boundary matches a full parallel composition");
 }
 
 void runes() {
@@ -128,11 +205,16 @@ flow 4 "out" 5
     Overlay overlay;
     const std::vector<uint8_t> pixels{15, 30, 60, 255};
     const FlatGroundImage image{&pixels, 1, 1, 10};
-    frame.ground = &image;
+    int material = -1;
+    frame.ground = [&](int selected) -> const FlatGroundImage& {
+        material = selected;
+        return image;
+    };
     frame.scale = 2;
     screen.draw(frame, overlay);
     check(overlay.flats().size() == 1 && overlay.quads().size() == 2, "one layer per screen");
     const FlatLayer& layer = overlay.flats().front();
+    check(material == 0, "use original ground materials");
     check(layer.at == 1 && layer.ground.rgba == &pixels, "ground between screen elements");
     check(layer.viewX == 340 && layer.viewY == 160 && layer.viewW == 600 && layer.viewH == 400, "scaled centre");
     check(layer.quads.size() == 1 && layer.quads[0].flags == (float)FlatLayer::HideWall, "cut out cave walls");
@@ -141,11 +223,13 @@ flow 4 "out" 5
     style.graph = graph(R"(node 1 screen.frame 0 0
 node 2 screen.ground 300 0
 value 2 "dug_tint" "ff0080"
+value 2 "material" 3
 flow 1 "out" 2
 )");
     screen.load(style);
     Overlay tinted;
     screen.draw(frame, tinted);
+    check(material == 3, "use chosen ground material");
     check(tinted.flats().size() == 1 && tinted.flats()[0].quads.size() == 1, "tinted layer");
     const auto& tint = tinted.flats()[0].quads[0].fx;
     check(tint[0] == 1 && tint[1] == 0 && tint[2] == 128 / 255.0f && tint[3] == 1, "dug area RGB tint");
@@ -193,7 +277,9 @@ data 2 "y" 5 "number"
 
 int main() {
     surface();
+    fineGrid();
     groundImage();
+    fullAndPartialUpdates();
     runes();
     pointer();
     std::puts("Screen ground OK");

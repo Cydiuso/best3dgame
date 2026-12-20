@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <future>
+#include <thread>
 #include <sstream>
 #include <string_view>
 
@@ -330,8 +332,8 @@ void FlatView::screenBackdrop(const Scene& scene) const {
     const PixelGround& g = scene.ground;
     for (const std::string& name : scene.backdrops)
         if (const auto* sprite = sprites_.find(name))
-            layer_->picture(screenX(g.left), screenY(g.top()), (float)g.width() * camera_.pixels,
-                            (float)g.height() * camera_.pixels, sprite->u0, sprite->v0, sprite->u1, sprite->v1,
+            layer_->picture(screenX(g.left), screenY(g.top()), screenX(g.right()) - screenX(g.left),
+                            screenY(g.bottom) - screenY(g.top()), sprite->u0, sprite->v0, sprite->u1, sprite->v1,
                             0xFFFFFFFF, 0, false, 0, 0, false);
 }
 
@@ -1060,19 +1062,38 @@ constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96, kDugAlpha = 48;
 std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
 } // namespace
 
-const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites) {
+const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
     const int scale = ground.detail == 2 && w <= 2048 && h <= 2048 ? 2 : 1;
-    const bool all = of_ != &ground || image_.width != w * scale || image_.height != h * scale ||
+    if (material < 0 || material > (int)ground.materials.size()) material = 0;
+    const bool all = material_ != material || of_ != &ground || image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
+    material_ = material;
     image_.width = w * scale;
     image_.height = h * scale;
     if (all) rgba_.assign((size_t)image_.width * (size_t)image_.height * 4, 0);
     if (area.x0 < area.x1 && area.y0 < area.y1) {
-        compose(ground, sprites, std::max(area.x0 - kLookReach, 0), std::max(area.y0 - kLookReach, 0),
-                std::min(area.x1 + kLookReach, w), std::min(area.y1 + kLookReach, h));
+        const int y0 = std::max(area.y0 - kLookReach, 0), y1 = std::min(area.y1 + kLookReach, h);
+        const int x0 = std::max(area.x0 - kLookReach, 0), x1 = std::min(area.x1 + kLookReach, w);
+        // A new HD map can cover millions of texels. Each column samples
+        // the immutable collision grid and writes only its own output pixels.
+        // Small edits such as impact craters stay on the calling thread.
+        const int texels = (x1 - x0) * (y1 - y0) * scale * scale;
+        const int bands = texels < 1024 * 1024 ? 1 : (int)std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+        std::vector<std::future<void>> jobs;
+        for (int i = 0; i < bands; ++i) {
+            const int a = x0 + (x1 - x0) * i / bands;
+            const int b = x0 + (x1 - x0) * (i + 1) / bands;
+            auto draw = [&, a, b] { compose(ground, sprites, a, y0, b, y1); };
+            if (i + 1 == bands) draw();
+            else jobs.push_back(std::async(draw));
+        }
+        for (auto& job : jobs) job.get();
+        image_.previousVersion = all ? 0 : image_.version;
+        image_.firstRow = y0 * scale;
+        image_.endRow = y1 * scale;
         image_.version = ++gGroundVersions;
     }
     of_ = &ground;
@@ -1150,12 +1171,13 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     };
     std::vector<Tile> fills(PixelGround::kMaxMaterials + 1), tops(PixelGround::kMaxMaterials + 1);
     for (size_t m = 0; m < g.materials.size(); ++m) {
-        fills[m + 1] = tileOf(g.materials[m].fill);
-        tops[m + 1] = tileOf(g.materials[m].top);
+        const auto& look = g.materials[material_ ? (size_t)material_ - 1 : m];
+        fills[m + 1] = tileOf(look.fill);
+        tops[m + 1] = tileOf(look.top);
     }
     // (plane-fixed: the pictures repeat from the origin of the plane, so neighbouring grounds and holes meet)
-    const int originCol = (int)std::lround(g.left * (float)PixelGround::kPixelsPerMeter);
-    const int originRow = (int)std::lround(-g.top() * (float)PixelGround::kPixelsPerMeter);
+    const int originCol = (int)std::lround(g.left * (float)g.pixelsPerMeter());
+    const int originRow = (int)std::lround(-g.top() * (float)g.pixelsPerMeter());
     const int scale = image_.width / g.width();
     auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
         uint8_t* p = rgba_.data() + ((size_t)r * (size_t)image_.width + (size_t)c) * 4;
@@ -1167,7 +1189,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     auto fillOf = [&](int m, int pc, int pr) -> uint32_t { // (the colour of material m at a pixel of the plane)
         const Tile& fill = fills[(size_t)m];
         if (fill.atlas) return fill.at(pc, pr);
-        const uint32_t c0 = kMaterialColors[(size_t)(m - 1) % std::size(kMaterialColors)];
+        const uint32_t c0 = kMaterialColors[(size_t)((material_ ? material_ : m) - 1) % std::size(kMaterialColors)];
         return (c0 >> 16 & 0xFF) | (c0 & 0xFF00) | (c0 & 0xFF) << 16; // (0xRRGGBB -> bytes R, G, B)
     };
     // The first solid row of every column (from the sky down): air below it is inside the ground - a cave - and shows
@@ -1234,14 +1256,22 @@ void FlatView::ground(const PixelGround& g, const FlatGroundImage& image, bool s
     ground_ = &g; // (pictures with the line "drape" reach down to it)
     layer_->lit = !screen;
     layer_->ground = image;
-    const float pp = camera_.pixels;
+    const float pp = camera_.pixels * kPixelsPerMeter * g.pixelSize();
     layer_->groundQuad(screenX(g.left), screenY(g.top()), (float)g.width() * pp, (float)g.height() * pp, screen);
     layer_->lit = true;
-    // Its solid pixels into the shadow mask (the mask counts from the plane's origin, rows downwards)
-    const int col0 = (int)std::lround(g.left * kPixelsPerMeter), row0 = (int)std::lround(-g.top() * kPixelsPerMeter);
-    const int r0 = std::max(layer_->row0, row0), r1 = std::min(layer_->row0 + layer_->rows, row0 + g.height());
-    const int c0 = std::max(layer_->col0, col0), c1 = std::min(layer_->col0 + layer_->cols, col0 + g.width());
+    // A shadow cell covers every fine pixel intersecting it, including
+    // partial cells when the map origin lies between two shadow samples.
+    const int step = g.pixelsPerMeter() / PixelGround::kPixelsPerMeter;
+    const int col0 = (int)std::lround(g.left * g.pixelsPerMeter());
+    const int row0 = (int)std::lround(-g.top() * g.pixelsPerMeter());
+    const int r0 = std::max(layer_->row0, (int)std::floor(-g.top() * kPixelsPerMeter));
+    const int r1 = std::min(layer_->row0 + layer_->rows, (int)std::ceil(-g.bottom * kPixelsPerMeter));
+    const int c0 = std::max(layer_->col0, (int)std::floor(g.left * kPixelsPerMeter));
+    const int c1 = std::min(layer_->col0 + layer_->cols, (int)std::ceil(g.right() * kPixelsPerMeter));
     for (int r = r0; r < r1; ++r)
-        for (int c = c0; c < c1; ++c)
-            if (g.solid(c - col0, r - row0)) layer_->mask(c, r, false);
+        for (int c = c0; c < c1; ++c) {
+            const int x = c * step - col0, y = r * step - row0;
+            if (g.solid(x, y) || (step == 2 && (g.solid(x + 1, y) || g.solid(x, y + 1) || g.solid(x + 1, y + 1))))
+                layer_->mask(c, r, false);
+        }
 }
