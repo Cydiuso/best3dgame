@@ -353,6 +353,13 @@ std::vector<NodeDef> buildCatalog() {
                {{"position", "Position", T::Vector}, {"radius", "Radius", T::Number, 1}}, {{"pixels", "Pixels", T::Number}},
                "Digs a round hole into the ground of pixels of the map (radius in m): an explosion, a trap that opens. "
                "Pixels: how many went (0: there was nothing). A new match brings the ground back."),
+        action("match.stamp_ground", "Shape pixel ground", "Match", LogicFn::StampGround,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"rx", "Horizontal radius", T::Number, 3},
+                {"ry", "Vertical radius", T::Number, 2}, {"fill", "Fill", T::Bool, 1},
+                {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
+               {{"pixels", "Pixels", T::Number}},
+               "Fill or cut an ellipse in the live terrain. The radii are in metres (up to 64). Roughness varies "
+               "the outline by up to 2 m. Set groundfill in the scene to build in empty space. Hard terrain stays intact."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
@@ -983,7 +990,8 @@ std::vector<NodeDef> buildCatalog() {
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
-              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool}},
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
+               {"secondary", "Right button held", T::Bool}},
               "Position from the top left in interface units, as in \"Size of the screen\". Without a pointer on the "
               "screen both coordinates are -1 and Available is false."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
@@ -1020,6 +1028,10 @@ std::vector<NodeDef> buildCatalog() {
               {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
               "An entry of a list of the rules (a variable with several entries) that is shown \"for a screen rune\", "
               "counted from 1."),
+        action("screen.send_button", "Send button event", "Screen", LogicFn::ScreenSendButton,
+               {{"name", "Name", T::Text}, {"number", "Number", T::Number}}, {},
+               "Sends a named button event during play without drawing a button. Use it on input changes. "
+               "Only the last button event in a frame is sent. The rules must validate the number and player."),
         action("screen.button", "Draw button", "Screen", LogicFn::ScreenButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"text", "Text", T::Text},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},

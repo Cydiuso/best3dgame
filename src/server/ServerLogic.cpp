@@ -705,6 +705,13 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[4] = result.resting;
         break;
     }
+    case LogicFn::StampGround:
+        if (std::isfinite(in[6])) {
+            out[0] = ground_.stamp((float)in[0], (float)in[1], (float)in[2], (float)in[3], in[4] != 0, (float)in[5],
+                                   (uint32_t)std::clamp(in[6], 0., 4294967295.), &groundChanged_);
+            if (out[0] > 0) groundSave_ = true;
+        }
+        break;
     case LogicFn::ResetGround:
         if (!ground_.empty() && ground_.carved()) {
             ground_.uncarveAll(&groundChanged_);

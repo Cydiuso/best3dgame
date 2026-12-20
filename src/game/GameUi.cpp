@@ -2274,6 +2274,7 @@ void Game::drawHud(const Camera& camera) {
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
         frame.clicked = pointer && input.wasMouseClicked();
+        frame.secondaryDown = pointer && input.isRightMouseDown();
         frame.wheel = pointer ? input.wheel() : 0.0f;
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);

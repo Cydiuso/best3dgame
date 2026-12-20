@@ -40,6 +40,7 @@ public:
         int         hits = 1;
     };
     int detail = 1; // Material texels per collision pixel on each axis (1 or 2).
+    int fillMaterial = 0; // groundfill: material for building in air, 0 leaves the scene subtractive only
     std::vector<Material> materials;
 
     bool  empty() const { return width_ == 0 || height_ == 0; }
@@ -51,7 +52,7 @@ public:
     float top() const { return bottom + (float)height_ * pixelSize(); }
     // A new size (pixels; clamped to the limits), all of it air - and nothing carved
     void resize(int width, int height);
-    // Material of a pixel as the map has it (0 = air; row 0 at the top), carved or not
+    // Material, including added ground. Dug pixels retain their original material for the cave wall.
     int  material(int col, int row) const;
     void setMaterial(int col, int row, int material);
     // The editor's brush: material (0 = air) in a circle (m) - the map itself, not the state of a match
@@ -90,6 +91,9 @@ public:
         int gone = 0, cracked = 0; // pixels
     };
     Dug  dig(float x0, float y0, float x1, float y1, float radius, std::vector<int>* changed = nullptr);
+    // Stamp an ellipse into the live mask. Radius and optional surface roughness in metres.
+    int stamp(float x, float y, float rx, float ry, bool fill, float roughness, uint32_t seed,
+              std::vector<int>* changed = nullptr);
     int  carve(float x, float y, float radius, std::vector<int>* changed = nullptr) { // a round hole: pixels that went
         return dig(x, y, x, y, radius, changed).gone;
     }
@@ -127,6 +131,7 @@ public:
     bool readLine(std::string_view key, std::istream& rest);
 
 private:
+    void changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed);
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
     uint64_t& carvedRow(int col, int row);      // the word of the carved bits that holds this pixel
     uint64_t& crackedRow(int col, int row);
@@ -139,7 +144,7 @@ private:
     std::shared_ptr<std::vector<uint8_t>> cells_ = std::make_shared<std::vector<uint8_t>>();
     std::vector<uint8_t>& cellsToWrite();
     void                  set(int col, int row, int material); // without noting the change (callers note it once)
-    std::vector<uint64_t> carved_;   // per chunk 64 words (rows), bit per column
+    std::vector<uint64_t> carved_;   // bit = occupancy differs from the original (dug solid or filled air)
     std::vector<uint64_t> cracked_;  // the same for the pixels a first blow has cracked
     std::vector<uint32_t> revisions_;
     uint64_t              changes_ = 0;

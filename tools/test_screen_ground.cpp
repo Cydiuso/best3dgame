@@ -100,11 +100,58 @@ void fineGrid() {
     check(store.loadGround(ground) > 0, "load coarse world on refined map");
     check(ground.chunkBits(1)[0] == (uint64_t{3} << 62) && ground.chunkBits(1)[1] == (uint64_t{3} << 62) &&
           ground.cracked(128, 128) && ground.cracked(129, 129) && !ground.cracked(130, 129), "expanded masks");
+    PixelGround wide;
+    std::istringstream expanded("0 0 256 160 1 16");
+    wide.readLine("ground", expanded);
+    wide.fillMaterial = 1;
+    wide.setMaterial(126, 0, 1);
+    check(store.loadGround(wide) > 0 && wide.chunkBits(1)[0] == (uint64_t{1} << 62) &&
+          wide.chunkBits(1)[1] == 0 && wide.cracked(128, 128), "widen and refine without filling legacy air");
     check(store.saveGround(ground, error), "save fine grid");
     ground.uncarveAll();
     check(store.loadGround(ground) > 0 && ground.cracked(129, 129), "reload fine grid");
+    std::istringstream wider("0 0 256 160 1 16");
+    ground.readLine("ground", wider);
+    check(store.loadGround(ground) > 0 && ground.cracked(129, 129) && !ground.cracked(1, 129) &&
+          ground.chunkBits(1)[0] == (uint64_t{3} << 62), "extra columns preserve the row stride of saved chunks");
     store.close();
     fs::remove_all(path);
+}
+
+void stamps() {
+    PixelGround ground;
+    std::istringstream definition("0 0 128 128 2 16");
+    ground.readLine("ground", definition);
+    ground.materials.push_back({});
+    check(!ground.stamp(4, 4, 2, 1, true, 0, 0), "building in air requires a fill material");
+    ground.fillMaterial = 1;
+    ground.setMaterial(62, 65, 1);
+    std::vector<int> changed;
+    check(ground.stamp(4, 4, 2, 1, true, .3f, 27, &changed) && changed.size() == 4, "add across four chunks");
+    check(!ground.stamp(4, 4, 2, 1, true, .3f, 27) && ground.material(64, 64) == 1, "idempotent fill");
+    PixelGround copy;
+    std::stringstream scene;
+    ground.write(scene);
+    for (std::string line, key; std::getline(scene, line);) {
+        std::istringstream input(line);
+        input >> key;
+        copy.readLine(key, input);
+    }
+    check(copy.fillMaterial == 1 && !copy.solid(64, 64), "writing the scene preserves the empty base");
+    for (int c : changed) copy.setChunk(c, ground.chunkBits(c), ground.chunkCracks(c), ground.revision(c));
+    check(copy.solid(64, 64) && copy.solid(62, 65), "chunk replay includes original and new ground");
+    ScreenSprites sprites;
+    FlatGroundLook look;
+    const auto full = *look.update(copy, sprites).rgba;
+    check(copy.carve(4, 4, .55f) > 0 && !copy.solid(64, 64) && !copy.solid(62, 65), "explosion in both kinds");
+    check(*look.update(copy, sprites).rgba != full, "visible cut");
+    copy.stamp(4, 4, 2, 1, true, .3f, 27);
+    check(*look.update(copy, sprites).rgba == full, "repair restores shape and material");
+    copy.materials[0].hard = true;
+    check(!copy.stamp(4, 4, 3, 3, false, 0, 0), "hard material survives a cut");
+    copy.uncarveAll();
+    check(!copy.solid(64, 64) && copy.solid(62, 65), "restore both changes");
+    check(!copy.stamp(1e30f, 2, 2, 2, true, 0, 1), "ignore distant stamps");
 }
 
 void rigidBody() {
@@ -294,6 +341,13 @@ flow 3 "out" 4
 data 2 "available" 4 "condition"
 flow 4 "true" 5
 data 2 "y" 5 "number"
+node 6 flow.branch 1200 0
+node 7 screen.send_button 1500 0
+value 7 "name" "Drag"
+flow 5 "out" 6
+data 2 "secondary" 6 "condition"
+flow 6 "true" 7
+data 2 "x" 7 "number"
 )");
     ScreenGraph screen;
     screen.load(style);
@@ -312,6 +366,14 @@ data 2 "y" 5 "number"
     screen.draw(frame, overlay);
     presses = screen.takePresses();
     check(presses.size() == 1 && presses[0].number == 172, "topmost hit area and scaled vertical position");
+    frame.secondaryDown = true;
+    screen.draw(frame, overlay);
+    presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 311, "a later drag overrides a click in the same frame");
+    frame.clicked = false;
+    screen.draw(frame, overlay);
+    presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 311, "a drag sends a button event without a click");
     check(overlay.quads().empty(), "custom controls do not draw default buttons");
 }
 } // namespace
@@ -319,6 +381,7 @@ data 2 "y" 5 "number"
 int main() {
     surface();
     fineGrid();
+    stamps();
     rigidBody();
     groundImage();
     fullAndPartialUpdates();

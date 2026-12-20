@@ -1195,12 +1195,14 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     // The first solid row of every column (from the sky down): air below it is inside the ground - a cave - and shows
     // the wall behind it, not the sky (as the caves of the games of this kind do); so does every pixel dug away
     std::vector<int> firstSolid((size_t)(x1 - x0), g.height());
+    // Keep the material overhead as we scan. A floating island can leave hundreds
+    // of empty rows below it, each of which otherwise searches up the entire column.
+    std::vector<int> above((size_t)(x1 - x0), 0);
     for (int c = x0; c < x1; ++c)
-        for (int r = 0; r < g.height(); ++r)
-            if (g.solid(c, r)) {
-                firstSolid[(size_t)(c - x0)] = r;
-                break;
-            }
+        for (int r = 0; r < y0; ++r) {
+            if (const int m = g.material(c, r)) above[(size_t)(c - x0)] = m;
+            if (g.solid(c, r)) firstSolid[(size_t)(c - x0)] = std::min(firstSolid[(size_t)(c - x0)], r);
+        }
     const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
     for (int r = y0; r < y1; ++r)
         for (int c = x0; c < x1; ++c) {
@@ -1222,6 +1224,8 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                         put(tx, ty, m ? fillOf(m, x, y) : 0, alpha, shade);
                     }
             };
+            const int original = g.material(c, r);
+            if (original) above[(size_t)(c - x0)] = original;
             if (!g.solid(c, r)) {
                 int floor = 0, distance = 1;
                 for (; distance <= kLookReach; ++distance)
@@ -1229,16 +1233,15 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                         floor = g.material(c, r + distance);
                         break;
                     }
-                const int original = g.material(c, r);
                 if (original || r > firstSolid[(size_t)(c - x0)]) {
-                    int m = original ? original : floor;
-                    for (int k = 1; m == 0 && k <= r; ++k) m = g.material(c, r - k);
+                    const int m = !original && floor ? floor : above[(size_t)(c - x0)];
                     paint(std::max(m, 1), original ? kDugAlpha : kWallAlpha, kWall, floor, distance);
                 } else {
                     paint(0, 0, kSame, floor, distance);
                 }
                 continue;
             }
+            firstSolid[(size_t)(c - x0)] = std::min(firstSolid[(size_t)(c - x0)], r);
             // Its edge: lit from above, an overhang and the sides darker - the next pixel in softer
             float shade = 1.0f;
             if (!g.solid(c, r - 1)) shade = 1.18f;
@@ -1247,7 +1250,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             else if (!g.solid(c, r - 2)) shade = 1.06f;
             else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
             if (g.cracked(c, r)) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
-            paint(g.material(c, r), 255, {shade, shade, shade});
+            paint(original, 255, {shade, shade, shade});
         }
 }
 

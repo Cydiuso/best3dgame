@@ -233,7 +233,7 @@ void appendScreenText(const ScreenStyle& style, std::string& out) {
 std::vector<std::string> screenButtonNames(const LogicGraph& graph) {
     std::vector<std::string> names;
     for (const LogicNode& node : graph.nodes) {
-        if (node.type != "screen.button" || node.values.empty()) continue;
+        if ((node.type != "screen.button" && node.type != "screen.send_button") || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the name)
         if (name.empty()) continue; // (a button the screen rune itself reacts to: an entry of its menu)
         if (std::ranges::find(names, name) == names.end()) names.push_back(name);

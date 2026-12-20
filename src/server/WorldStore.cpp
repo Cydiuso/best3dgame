@@ -535,6 +535,7 @@ int WorldStore::loadGround(PixelGround& ground) const {
     int set = 0;
     PixelGround old;
     PixelGround* target = nullptr;
+    bool refine = false;
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string key;
@@ -546,9 +547,13 @@ int WorldStore::loadGround(PixelGround& ground) const {
             ls >> density; // legacy saves used 8 pixels per metre
             if (w == ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
                 target = &ground;
-            } else if (2LL * w == ground.width() && 2LL * h == ground.height() && density == 8 && ground.pixelsPerMeter() == 16) {
+            } else if (w > 0 && w < ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
                 old.resize(w, h);
                 target = &old;
+            } else if (w > 0 && 2LL * w <= ground.width() && 2LL * h == ground.height() && density == 8 && ground.pixelsPerMeter() == 16) {
+                old.resize(w, h);
+                target = &old;
+                refine = true;
             } else return 0;
         } else if (key == "chunk" && target) {
             int index = -1;
@@ -571,15 +576,22 @@ int WorldStore::loadGround(PixelGround& ground) const {
             }
         }
     }
-    // Refining the collision grid keeps the same plane. Expand both masks
-    // into the four corresponding chunks, including partial edge chunks.
+    // Keep the left edge fixed when the map gains columns on the right. Refining
+    // the collision grid also expands each old chunk into four new ones.
     if (target == &old) {
         set = 0;
         constexpr int side = PixelGround::kChunk;
         for (int i = 0; i < ground.chunkCount(); ++i) {
             const int cx = i % ground.chunkCols(), cy = i / ground.chunkCols();
-            const int source = cy / 2 * old.chunkCols() + cx / 2;
+            const int scale = refine ? 2 : 1;
+            if (cx / scale >= old.chunkCols()) continue;
+            const int source = cy / scale * old.chunkCols() + cx / scale;
             if (!old.revision(source)) continue;
+            if (!refine) {
+                ground.setChunk(i, old.chunkBits(source), old.chunkCracks(source), old.revision(source));
+                ++set;
+                continue;
+            }
             auto expand = [&](std::span<const uint64_t> rows) {
                 std::array<uint64_t, side> result{};
                 for (int y = 0; y < side / 2; ++y) {
@@ -590,7 +602,14 @@ int WorldStore::loadGround(PixelGround& ground) const {
                 }
                 return result;
             };
-            ground.setChunk(i, expand(old.chunkBits(source)), expand(old.chunkCracks(source)), old.revision(source));
+            auto mask = expand(old.chunkBits(source));
+            // Legacy holes sometimes extended a pixel past a newly refined edge.
+            // Those bits must not become new ground in the empty cells.
+            if (ground.fillMaterial)
+                for (int y = 0; y < side; ++y)
+                    for (int x = 0; mask[y] && x < side; ++x)
+                        if (!ground.material(cx * side + x, cy * side + y)) mask[y] &= ~(uint64_t{1} << x);
+            ground.setChunk(i, mask, expand(old.chunkCracks(source)), old.revision(source));
             ++set;
         }
     }

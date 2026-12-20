@@ -183,6 +183,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                and hit counts always use the underlying materials. Side cameras keep FlatView.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
+               `match.stamp_ground` fills or cuts an ellipse with optional seeded roughness. Filling normally
+               restores dug material. Add `groundfill MATERIAL` after the scene's ground definition to allow
+               the rules to build in empty space as well. A set bit in the chunk mask flips the original
+               occupancy, so saved games and network updates carry additions and holes in the same format.
+               The original scene stays unchanged. Extending the right edge preserves saved chunk positions.
                DETAIL defaults to 1. Set it to 2 on maps up to 2048 pixels wide for two material texels per
                collision pixel on each axis. This changes fill and surface texture sampling only. Collision, digging,
                saved chunks and network revisions follow DENSITY. The renderer uploads only dirty rows if it has
@@ -821,7 +826,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
-               the top left. In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
+               the top left. Its secondary output reports a held right button only with an available pointer.
+               For changes such as a drag, screen.send_button sends the same event without a hit area.
+               Both nodes share one outgoing slot per frame, with the last event taking priority.
+               In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and
                network event without drawing a box. A graph can use these for a custom control, for example
                passing a slider position as its button number. The rules still validate that number.
                With `confirm` the first such button drawn in the game HUD accepts Enter as a click while

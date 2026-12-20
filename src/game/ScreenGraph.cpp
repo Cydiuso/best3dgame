@@ -455,7 +455,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     if (!frame_ || shown_.size() != texts.size()) return; // (only draw() and drawMenu() draw: they made the texts)
     const Frame& f = *frame_;
     auto color = [&](double index) { return index >= 0 && (size_t)index < colors_.size() ? colors_[(size_t)index] : 0xFFFFFFu; };
+    auto sendButton = [&] {
+        // Button events: only one per frame (the last button drawn lies on top), only a button with a name the server knows
+        const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
+        if (button >= 0) {
+            presses_.assign(1, {(uint8_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
+        }
+    };
     switch (fn) {
+    case LogicFn::ScreenSendButton:
+        if (!menu_) sendButton();
+        break;
     case LogicFn::ScreenHealth:
         out[0] = f.health;
         out[1] = f.maxHealth;
@@ -847,6 +857,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = available ? f.pointerX / f.scale : -1;
         out[1] = available ? f.pointerY / f.scale : -1;
         out[2] = available;
+        out[3] = available && f.secondaryDown;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
@@ -962,11 +973,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             }
         }
         out[1] = pressed ? 1 : 0;
-        // The click: only one per frame (the last button drawn lies on top), only a button with a name the server knows
-        const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
-        if (pressed && button >= 0) {
-            presses_.assign(1, {(uint8_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
-        }
+        if (pressed) sendButton();
         break;
     }
     case LogicFn::ScreenLanguage:
