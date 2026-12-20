@@ -1,4 +1,5 @@
 #include "game/FlatView.h"
+#include "net/Content.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "world/GroundPhysics.h"
@@ -355,6 +356,23 @@ data 2 "height" 4 "number"
     check(screen.takePresses().empty(), "a screen probe sees a hole immediately");
 }
 
+void spriteShelves() {
+    ContentPack pack;
+    auto add = [&](const std::string& name, const std::string& size) {
+        const std::string text = "pixels " + size + "\ncolor X #ffffff\nrow X\n";
+        pack.files.push_back({name + ".pix", {text.begin(), text.end()}});
+    };
+    for (int i = 0; i < 3; ++i) add("tall" + std::to_string(i), "1024 400");
+    for (int i = 0; i < 4; ++i) add("wide" + std::to_string(i), "1020 300");
+    add("small", "620 200");
+    ScreenSprites atlas;
+    atlas.build(pack);
+    const auto* small = atlas.find("small.pix");
+    const auto* tall = atlas.find("tall2.pix");
+    check(atlas.count() == 8 && atlas.height() == 704 && small && tall &&
+          small->v0 == tall->v0 && small->u0 > tall->u1, "reuse earlier shelf space without losing padding");
+}
+
 void editText() {
     ScreenStyle style;
     style.graph = graph(R"(node 1 screen.frame 0 0
@@ -504,6 +522,7 @@ int main() {
     runes();
     probeScreenGround();
     pointer();
+    spriteShelves();
     editText();
     std::puts("Screen ground OK");
 }

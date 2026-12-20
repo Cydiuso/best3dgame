@@ -1219,21 +1219,28 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         for (auto& [name, image] : flatLooks())
             if (image.valid()) images.push_back({name, std::move(image)});
     std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) { return a.image.height > b.image.height; });
-    int x = kDisc + 3, y = 1, rowHeight = kDisc;
+    // First fit in descending height order. A shorter sprite can fill the gap
+    // left by a wide image on any previous shelf without changing its height.
+    struct Shelf { int x, y; };
+    std::vector<Shelf> shelves{{kDisc + 3, 1}};
+    height_ = kDisc + 2;
     std::erase_if(images, [&](Loaded& loaded) {
         const ImageFile& image = loaded.image;
-        if (x + image.width + 1 > kAtlas) x = 1, y += rowHeight + 2, rowHeight = 0;
-        if (y + image.height + 1 > kAtlas) {
-            logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
-            return true;
+        auto shelf = std::ranges::find_if(shelves, [&](Shelf row) { return row.x + image.width + 1 <= kAtlas; });
+        if (shelf == shelves.end()) {
+            if (height_ + image.height + 2 > kAtlas) {
+                logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
+                return true;
+            }
+            shelves.push_back({1, height_ + 1});
+            shelf = std::prev(shelves.end());
         }
-        loaded.x = x, loaded.y = y;
-        rowHeight = std::max(rowHeight, image.height);
-        x += image.width + 2;
+        loaded.x = shelf->x;
+        loaded.y = shelf->y;
+        shelf->x += image.width + 2;
+        height_ = std::max(height_, loaded.y + image.height + 1);
         return false;
     });
-    // Only as high as its rows: a rune that draws circles and no image has an atlas of about 4 MB, not 64
-    height_ = std::min(y + rowHeight + 1, kAtlas);
     pixels_.assign((size_t)kAtlas * (size_t)height_, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
         return Sprite{(float)x0 / kAtlas, (float)y0 / (float)height_, (float)(x0 + w) / kAtlas, (float)(y0 + h) / (float)height_, w, h};
