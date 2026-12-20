@@ -157,7 +157,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                water.vert/water.frag (waterwaves.glsl), Ambience, GameAudio and clouds use the same wind)
                Players stay within ±1200 m (World::kPlayerLimit); slopes above ~42° cannot be walked (PlayerMovement);
                from chest depth one swims (isSwimming, from position + world – no network field; onGround stays true)
-               PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H`,
+               PixelGround: a ground of materials instead of blocks for a map in 2D (scene lines `ground L B W H [DETAIL]`,
                `material FILE`, `materialtop FILE`, `materialhard`, `materialhits 2`, `groundrow COUNT MAT ...`; 8
                pixels per m; a hard material is never dug: bedrock; one of 2 hits - stone - is cracked by the first
                blow and dug by the next). What is dug away and what is cracked are two bits per pixel in chunks of 64
@@ -170,6 +170,10 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
                (RRGGBB) reveals and tints the wall where solid pixels were excavated. FlatGroundLook tags these
                separately so the original openings still show the background. Side cameras keep FlatView.
+               DETAIL defaults to 1. Set it to 2 on maps up to 2048 pixels wide for two material texels per
+               collision pixel on each axis. This changes fill and surface texture sampling only. Collision, digging,
+               saved chunks and network revisions stay on the original grid. The server advertises chunk revisions
+               on first input and every two seconds so a joining client can fetch changes made before it joined.
                Only the server digs: a blow of a figure with the rule `attack_dig` (SideRules::
                digStroke: standing a passage from the front of the body attack_dig m ahead, its bottom on the feet and
                a pixel higher than the body, so the figure walks through at once; crouching a shaft below the feet;

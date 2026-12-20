@@ -39,6 +39,7 @@ public:
         bool        hard = false;
         int         hits = 1;
     };
+    int detail = 1; // Material texels per collision pixel on each axis (1 or 2).
     std::vector<Material> materials;
 
     bool  empty() const { return width_ == 0 || height_ == 0; }

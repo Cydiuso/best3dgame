@@ -305,11 +305,11 @@ void HudRenderer::uploadImages(const VulkanContext& ctx, std::span<const uint32_
 }
 
 void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height) {
-    if (height < 1 || rgba.size() != (size_t)kImageAtlasSize * (size_t)height) return;
+    if (height < 1 || rgba.size() != (size_t)kSpriteAtlasSize * (size_t)height) return;
     VkDevice device = ctx.device();
     VK_CHECK(vkDeviceWaitIdle(device)); // frames in flight still read the atlas
     if ((uint32_t)height == spritesHeight_) {
-        uploadWholeImage(ctx, sprites_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
+        uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), true, spritesHeight_);
         return;
     }
     // Another height (the first sprites, another project): the atlas anew, as high as its rows
@@ -317,8 +317,8 @@ void HudRenderer::uploadSprites(const VulkanContext& ctx, std::span<const uint32
     vkDestroyImage(device, sprites_, nullptr);
     vkFreeMemory(device, spritesMemory_, nullptr);
     spritesHeight_ = (uint32_t)height;
-    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kImageAtlasSize, sprites_, spritesMemory_, spritesView_, spritesHeight_);
-    uploadWholeImage(ctx, sprites_, kImageAtlasSize, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
+    createImage(ctx, VK_FORMAT_R8G8B8A8_UNORM, kSpriteAtlasSize, sprites_, spritesMemory_, spritesView_, spritesHeight_);
+    uploadWholeImage(ctx, sprites_, kSpriteAtlasSize, rgba.data(), rgba.size_bytes(), false, spritesHeight_);
     const VkDescriptorImageInfo info{.sampler = sampler_, .imageView = spritesView_,
                                      .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkWriteDescriptorSet write{

@@ -917,7 +917,10 @@ void Server::sendGround() {
         sendGroundChunks(groundChanged_, nullptr);
         groundChanged_.clear();
     }
-    if (tick_ % (2 * kTickRate) != 41) return;
+    if (tick_ % (2 * kTickRate) == 41) sendGroundRevisions(nullptr);
+}
+
+void Server::sendGroundRevisions(const Client* to) {
     GroundMsg msg;
     msg.count = (uint16_t)ground_.chunkCount();
     for (int first = 0; first < ground_.chunkCount(); first += kGroundRevisionsPerMsg) {
@@ -925,7 +928,8 @@ void Server::sendGround() {
         msg.revisions.clear();
         for (int c = first; c < std::min(ground_.chunkCount(), first + kGroundRevisionsPerMsg); ++c)
             msg.revisions.push_back(ground_.revision(c));
-        sendToAll(msg);
+        if (to) send(*to, msg);
+        else sendToAll(msg);
     }
 }
 

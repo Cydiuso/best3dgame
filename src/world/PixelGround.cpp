@@ -269,7 +269,7 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 
 // ---------------------------------------------------------------------------
 // File: three kinds of lines of the scene
-//   ground LEFT BOTTOM WIDTH HEIGHT   (m of its bottom left corner, pixels; 8 pixels per m)
+//   ground LEFT BOTTOM WIDTH HEIGHT [DETAIL]   (m of its bottom left corner, pixels; 8 pixels per m)
 //   material FILE                     (material 1, 2, ...: a picture of the project that fills it)
 //   materialtop FILE                  (of the material before: a picture that grows out of its surface)
 //   materialhard                      (the material before cannot be dug)
@@ -279,7 +279,9 @@ PixelGround::Area PixelGround::changedSince(uint64_t changes) const {
 // ---------------------------------------------------------------------------
 void PixelGround::write(std::ostream& out) const {
     if (empty()) return;
-    out << "ground " << left << " " << bottom << " " << width_ << " " << height_ << "\n";
+    out << "ground " << left << " " << bottom << " " << width_ << " " << height_;
+    if (detail == 2) out << " 2";
+    out << "\n";
     for (const Material& m : materials) {
         out << "material " << m.fill << "\n";
         if (!m.top.empty()) out << "materialtop " << m.top << "\n";
@@ -306,6 +308,8 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         float l = 0, b = 0;
         int w = 0, h = 0;
         rest >> l >> b >> w >> h;
+        int scale = 1;
+        detail = (rest >> scale) && scale == 2 ? 2 : 1;
         materials.clear();
         left = std::round(l * (float)kPixelsPerMeter) * kPixel; // (on whole pixels of the pictures)
         bottom = std::round(b * (float)kPixelsPerMeter) * kPixel;

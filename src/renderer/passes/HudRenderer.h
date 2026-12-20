@@ -32,10 +32,11 @@ public:
     void uploadFont(const VulkanContext& ctx);
     // Color images (Overlay::image): whole atlas kImageAtlasSize² as RGBA bytes (sRGB-encoded); waits for the GPU
     static constexpr uint32_t kImageAtlasSize = 2048;
+    static constexpr uint32_t kSpriteAtlasSize = 4096;
     void uploadImages(const VulkanContext& ctx, std::span<const uint32_t> rgba);
     // The images of the screen rune of a project (Overlay::sprite): a second atlas of the same size, so the game
     // inside the editor does not overwrite the editor's thumbnails; waits for the GPU
-    // (kImageAtlasSize wide and height rows high: the atlas is as high as the sprites need)
+    // (kSpriteAtlasSize wide and height rows high: the atlas is as high as the sprites need)
     void uploadSprites(const VulkanContext& ctx, std::span<const uint32_t> rgba, int height);
 
     // target: 0 = the main window, 1.. = a further window drawn in the same frame (each needs its own buffer)

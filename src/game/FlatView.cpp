@@ -1062,10 +1062,14 @@ std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own ve
 
 const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites) {
     const int w = ground.width(), h = ground.height();
-    const bool all = of_ != &ground || image_.width != w || image_.height != h ||
+    // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
+    const int scale = ground.detail == 2 && w <= 2048 && h <= 2048 ? 2 : 1;
+    const bool all = of_ != &ground || image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
-    if (all) rgba_.assign((size_t)w * (size_t)h * 4, 0);
+    image_.width = w * scale;
+    image_.height = h * scale;
+    if (all) rgba_.assign((size_t)image_.width * (size_t)image_.height * 4, 0);
     if (area.x0 < area.x1 && area.y0 < area.y1) {
         compose(ground, sprites, std::max(area.x0 - kLookReach, 0), std::max(area.y0 - kLookReach, 0),
                 std::min(area.x1 + kLookReach, w), std::min(area.y1 + kLookReach, h));
@@ -1076,8 +1080,6 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
     atlas_ = sprites.pixels().data();
     atlasRows_ = sprites.height();
     image_.rgba = &rgba_;
-    image_.width = w;
-    image_.height = h;
     return image_;
 }
 
@@ -1114,7 +1116,8 @@ static float crackShade(int pc, int pr) {
 
 uint32_t FlatGroundLook::colorAt(int col, int row) const {
     if (!of_ || col < 0 || row < 0 || col >= of_->width() || row >= of_->height()) return 0;
-    const size_t i = ((size_t)row * (size_t)of_->width() + (size_t)col) * 4;
+    const int scale = image_.width / of_->width();
+    const size_t i = ((size_t)(row * scale) * (size_t)image_.width + (size_t)(col * scale)) * 4;
     if (i + 3 >= rgba_.size()) return 0;
     return (uint32_t)rgba_[i] << 24 | (uint32_t)rgba_[i + 1] << 16 | (uint32_t)rgba_[i + 2] << 8 | 0xFFu;
 }
@@ -1153,8 +1156,9 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     // (plane-fixed: the pictures repeat from the origin of the plane, so neighbouring grounds and holes meet)
     const int originCol = (int)std::lround(g.left * (float)PixelGround::kPixelsPerMeter);
     const int originRow = (int)std::lround(-g.top() * (float)PixelGround::kPixelsPerMeter);
+    const int scale = image_.width / g.width();
     auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
-        uint8_t* p = rgba_.data() + ((size_t)r * (size_t)g.width() + (size_t)c) * 4;
+        uint8_t* p = rgba_.data() + ((size_t)r * (size_t)image_.width + (size_t)c) * 4;
         p[0] = (uint8_t)std::clamp((float)(rgb & 0xFF) * shade.x, 0.0f, 255.0f);
         p[1] = (uint8_t)std::clamp((float)(rgb >> 8 & 0xFF) * shade.y, 0.0f, 255.0f);
         p[2] = (uint8_t)std::clamp((float)(rgb >> 16 & 0xFF) * shade.z, 0.0f, 255.0f);
@@ -1178,33 +1182,41 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
     for (int r = y0; r < y1; ++r)
         for (int c = x0; c < x1; ++c) {
-            const int pc = c + originCol, pr = r + originRow; // (the pixel of the plane)
+            const int pc = c + originCol, pr = r + originRow;
+            auto paint = [&](int m, uint32_t alpha, Vec3 shade, int floor = 0, int distance = 0) {
+                const Tile& top = tops[(size_t)floor];
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx) {
+                        const int x = pc * scale + dx, y = pr * scale + dy;
+                        const int tx = c * scale + dx, ty = r * scale + dy;
+                        const int row = top.h - distance * scale + dy;
+                        if (top.atlas && row >= 0) {
+                            const uint32_t grown = top.at(x, row);
+                            if (grown >> 24 >= 128) {
+                                put(tx, ty, grown, kGrownAlpha, kSame);
+                                continue;
+                            }
+                        }
+                        put(tx, ty, m ? fillOf(m, x, y) : 0, alpha, shade);
+                    }
+            };
             if (!g.solid(c, r)) {
-                // Air: what grows out of a surface below it (the picture's bottom row stands on the surface)
-                uint32_t grown = 0;
-                int floor = 0; // (the material of the first solid pixel below, within the reach)
-                for (int k = 1; k <= kLookReach; ++k) {
-                    if (!g.solid(c, r + k)) continue;
-                    floor = g.material(c, r + k);
-                    const Tile& top = tops[(size_t)floor];
-                    if (top.atlas && k <= top.h) grown = top.at(pc, top.h - k);
-                    break;
-                }
-                if (grown >> 24 >= 128) put(c, r, grown, kGrownAlpha, kSame);
-                else if (g.material(c, r) != 0 || r > firstSolid[(size_t)(c - x0)]) {
-                    // The wall behind a cave or a hole dug: of the material that was there, else of the material
-                    // around it (below, else above) - darker, no edges
-                    const int original = g.material(c, r);
+                int floor = 0, distance = 1;
+                for (; distance <= kLookReach; ++distance)
+                    if (g.solid(c, r + distance)) {
+                        floor = g.material(c, r + distance);
+                        break;
+                    }
+                const int original = g.material(c, r);
+                if (original || r > firstSolid[(size_t)(c - x0)]) {
                     int m = original ? original : floor;
                     for (int k = 1; m == 0 && k <= r; ++k) m = g.material(c, r - k);
-                    put(c, r, fillOf(std::max(m, 1), pc, pr), original ? kDugAlpha : kWallAlpha, kWall);
+                    paint(std::max(m, 1), original ? kDugAlpha : kWallAlpha, kWall, floor, distance);
                 } else {
-                    put(c, r, 0, 0, kSame);
+                    paint(0, 0, kSame, floor, distance);
                 }
                 continue;
             }
-            const int m = g.material(c, r);
-            const uint32_t rgb = fillOf(m, pc, pr);
             // Its edge: lit from above, an overhang and the sides darker - the next pixel in softer
             float shade = 1.0f;
             if (!g.solid(c, r - 1)) shade = 1.18f;
@@ -1213,7 +1225,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             else if (!g.solid(c, r - 2)) shade = 1.06f;
             else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
             if (g.cracked(c, r)) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
-            put(c, r, rgb, 255, {shade, shade, shade});
+            paint(g.material(c, r), 255, {shade, shade, shade});
         }
 }
 

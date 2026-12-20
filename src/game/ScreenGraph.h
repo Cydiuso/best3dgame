@@ -62,11 +62,11 @@ protected:
     ~ScreenSettings() = default;
 };
 
-// The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kImageAtlasSize wide and as
+// The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kSpriteAtlasSize wide and as
 // high as its rows need (at most as high as wide)
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
 // rune names (they come with the content of the server; the editor reads its folder "images"), and a white disc the
-// node "Draw circle" tints. Images larger than 1024 pixels are halved until they fit.
+// node "Draw circle" tints. Images larger than 2048 pixels are halved until they fit.
 class ScreenSprites {
 public:
     struct Sprite {

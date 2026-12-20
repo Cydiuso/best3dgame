@@ -586,6 +586,9 @@ void Server::sendContent(const Client& client, const ContentRequestMsg& request)
 }
 
 void Server::handleInput(Client& client, const InputMsg& msg, double now) {
+    // A match can modify the map before anyone joins. Advertise the current
+    // chunks on first input as well as during periodic packet-loss recovery.
+    if (client.lastClientTimeAt == 0 && !ground_.empty()) sendGroundRevisions(&client);
     if (msg.clientTimeMs - client.lastClientTimeMs < 0x80000000u || client.lastClientTimeAt == 0) {
         client.lastClientTimeMs = msg.clientTimeMs;
         client.lastClientTimeAt = now;

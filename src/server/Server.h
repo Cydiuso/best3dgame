@@ -555,6 +555,7 @@ private:
     int         carveGround(float x, float y, float radius); // a round hole; pixels that went
     int         digGround(float x0, float y0, float x1, float y1, float radius); // along a line (PixelGround::dig)
     void        sendGround();                                     // changed chunks, every 2 s all revisions
+    void        sendGroundRevisions(const Client* to);
     void        sendGroundChunks(std::span<const int> chunks, const Client* to); // to: one client, else all
     void        handleDebugMatch(Client& client, int what, double now);
     void        sendMatch();

@@ -1035,9 +1035,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
 // ScreenSprites: the images of a screen rune in one atlas
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
-constexpr int kAtlas = (int)HudRenderer::kImageAtlasSize;
+constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize;
 constexpr int kDisc = 256;          // pixels of the white disc
-constexpr int kMaxSpriteSide = 1024; // a larger image is halved until it fits
+constexpr int kMaxSpriteSide = 2048; // a larger image is halved until it fits
 
 // An image of the project as RGBA bytes, halved (mean of 2 x 2) until no side is longer than kMaxSpriteSide
 ImageFile shrunk(ImageFile image) {
@@ -1113,7 +1113,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         x += image.width + 2;
         return false;
     });
-    // Only as high as its rows: a rune that draws circles and no image has an atlas of 2 MB, not 16
+    // Only as high as its rows: a rune that draws circles and no image has an atlas of about 4 MB, not 64
     height_ = std::min(y + rowHeight + 1, kAtlas);
     pixels_.assign((size_t)kAtlas * (size_t)height_, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {

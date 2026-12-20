@@ -64,6 +64,27 @@ void groundImage() {
     check(alpha(8, 8) == 48 && alpha(3, 10) == 96, "dug area distinct from natural cave");
     ground.uncarveAll();
     check(alpha(8, 8) == 255, "restored image");
+    ground.detail = 2;
+    const auto& image = look.update(ground, sprites);
+    check(image.width == 32 && image.height == 32 && image.rgba->size() == 32 * 32 * 4, "double material resolution");
+    const auto before = *image.rgba;
+    ground.carve(1, 1, 0.3f);
+    look.update(ground, sprites);
+    check((*image.rgba)[(17 * 32 + 17) * 4 + 3] == 48, "carve covers full collision pixel");
+    ground.uncarveAll();
+    check(*look.update(ground, sprites).rgba == before, "restored detailed material");
+    std::stringstream saved;
+    ground.write(saved);
+    PixelGround copy;
+    for (std::string line, key; std::getline(saved, line);) {
+        std::istringstream input(line);
+        input >> key;
+        copy.readLine(key, input);
+    }
+    check(copy.detail == 2 && copy.solid(8, 8) && !copy.solid(3, 10), "detail round trip");
+    std::istringstream legacy("0 0 16 16");
+    copy.readLine("ground", legacy);
+    check(copy.detail == 1, "original scene format");
 }
 
 void runes() {
