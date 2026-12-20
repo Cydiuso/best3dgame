@@ -19,12 +19,23 @@ layout(location = 1) flat in vec4 vColor;
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    // u from 2: from the image atlas (Overlay::image shifts the coordinates by 2), from 4: from the sprite atlas
-    // (Overlay::sprite); color = image times tint
+    // Overlay offsets u by 2 for images, 4 for sprites and 6 for pixel art.
+    vec2 footprint = fwidth(vUv);
     vec4 col = vColor;
     float coverage;
     if (vUv.x >= 3.5) {
-        vec4 tex = texture(sprites, vUv - vec2(4.0, 0.0));
+        bool sharp = vUv.x >= 5.5;
+        vec2 uv = vUv - vec2(sharp ? 6.0 : 4.0, 0.0);
+        if (sharp) {
+            // Blend adjacent texels only where a screen pixel straddles their
+            // boundary. At native size or smaller this reduces to linear sampling.
+            vec2 size = vec2(textureSize(sprites, 0));
+            vec2 span = clamp(footprint * size, 0.0001, 1.0);
+            vec2 p = uv * size;
+            vec2 f = fract(p);
+            uv = (floor(p) + 0.5 + (f - clamp(f, 0.5 * span, 1.0 - 0.5 * span)) / span) / size;
+        }
+        vec4 tex = texture(sprites, uv);
         col.rgb *= tex.rgb;
         coverage = tex.a;
     } else if (vUv.x >= 1.5) {

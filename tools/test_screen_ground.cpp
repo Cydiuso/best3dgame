@@ -438,6 +438,52 @@ void spriteShelves() {
     const auto* tall = atlas.find("tall2.pix");
     check(atlas.count() == 8 && atlas.height() == 704 && small && tall &&
           small->v0 == tall->v0 && small->u0 > tall->u1, "reuse earlier shelf space without losing padding");
+    add("under", "740 198");
+    add("beside", "120 198");
+    atlas.build(pack);
+    small = atlas.find("small.pix");
+    const auto* under = atlas.find("under.pix");
+    const auto* beside = atlas.find("beside.pix");
+    const auto* wide = atlas.find("wide0.pix");
+    check(atlas.count() == 10 && atlas.height() == 704 && small && under && beside && wide &&
+          under->u0 == small->u0 && under->v0 > small->v1 && under->v1 < wide->v0 &&
+          beside->u0 > small->u1 && beside->v0 == small->v0, "reuse space below a short sprite and beside it");
+}
+
+void spriteSampling() {
+    const std::string text = "pixels 24 12\ncolor X #ffffff\nrow X\n";
+    ContentPack pack;
+    pack.files.push_back({"pair.pix", {text.begin(), text.end()}});
+    ScreenSprites atlas;
+    atlas.build(pack);
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.image 300 0
+value 2 "image" "pair.pix"
+value 2 "columns" 2
+value 2 "frame" 2
+value 2 "width" 81.5
+value 2 "mirror" 1
+node 3 screen.image 600 0
+value 3 "image" "pair.pix"
+value 3 "columns" 2
+value 3 "frame" 2
+value 3 "width" 81.5
+value 3 "mirror" 1
+value 3 "pixel_art" 1
+flow 1 "out" 2
+flow 2 "out" 3
+)");
+    ScreenGraph screen;
+    screen.load(style, &atlas);
+    Overlay overlay;
+    screen.draw({}, overlay);
+    const auto quads = overlay.quads();
+    check(quads.size() == 2, "draw a sprite with each filter");
+    const auto& a = quads[0];
+    const auto& b = quads[1];
+    check(a.u0 > 4 && a.u0 < 5 && a.u0 > a.u1 && b.u0 == a.u0 + 2 && b.u1 == a.u1 + 2 &&
+          a.v0 == b.v0 && a.v1 == b.v1 && a.w == b.w && a.h == b.h, "pixel art keeps the same mirrored sprite frame");
 }
 
 void editText() {
@@ -591,6 +637,7 @@ int main() {
     probeScreenGround();
     pointer();
     spriteShelves();
+    spriteSampling();
     editText();
     std::puts("Screen ground OK");
 }

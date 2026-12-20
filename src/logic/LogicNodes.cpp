@@ -1094,14 +1094,14 @@ std::vector<NodeDef> buildCatalog() {
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
                 {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1},
                 {"turn", "Turn", T::Number}, {"mirror", "Mirror", T::Bool}, {"columns", "Columns", T::Number, 1},
-                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}},
+                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"pixel_art", "Pixel art", T::Bool}},
                {},
                "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
                "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
                "= it follows the other. The color tints it (white = as it is). Turn: degrees clockwise about its middle; "
                "mirror: left and right swapped (a figure that walks the other way). An image of several pictures in a "
                "grid (a sprite sheet): columns and rows say how it is divided, frame which picture is drawn (1 = top "
-               "left, row by row) - with \"Frame of an animation\" it plays."),
+               "left, row by row) - with \"Frame of an animation\" it plays. Pixel art keeps edges sharp when magnified."),
         value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
               {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
               {{"frame", "Frame", T::Number}},

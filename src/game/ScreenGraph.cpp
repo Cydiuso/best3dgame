@@ -1110,7 +1110,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame
+    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
@@ -1133,7 +1133,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[5], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
         const float turn = std::isfinite(in[8]) ? (float)std::remainder(in[8], 360.0) * 0.017453292f : 0.0f; // radians
-        overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn);
+        overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0);
         note(left, top, w, h);
         break;
     }
@@ -1220,26 +1220,34 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         for (auto& [name, image] : flatLooks())
             if (image.valid()) images.push_back({name, std::move(image)});
     std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) { return a.image.height > b.image.height; });
-    // First fit in descending height order. A shorter sprite can fill the gap
-    // left by a wide image on any previous shelf without changing its height.
-    struct Shelf { int x, y; };
-    std::vector<Shelf> shelves{{kDisc + 3, 1}};
-    height_ = kDisc + 2;
+    // Every shelf describes a free strip from x to the right edge. When a
+    // shorter picture fits, keep the space underneath for later pictures too.
+    struct Shelf { int x, y, height; };
+    const int first = images.empty() ? kDisc : std::max(kDisc, images.front().image.height);
+    std::vector<Shelf> shelves{{kDisc + 3, 1, first}};
+    height_ = first + 2;
     std::erase_if(images, [&](Loaded& loaded) {
         const ImageFile& image = loaded.image;
-        auto shelf = std::ranges::find_if(shelves, [&](Shelf row) { return row.x + image.width + 1 <= kAtlas; });
+        auto shelf = std::ranges::find_if(shelves, [&](Shelf row) {
+            return row.height >= image.height && row.x + image.width + 1 <= kAtlas;
+        });
         if (shelf == shelves.end()) {
             if (height_ + image.height + 2 > kAtlas) {
                 logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
                 return true;
             }
-            shelves.push_back({1, height_ + 1});
+            shelves.push_back({1, height_ + 1, image.height});
+            height_ += image.height + 2;
             shelf = std::prev(shelves.end());
         }
         loaded.x = shelf->x;
         loaded.y = shelf->y;
         shelf->x += image.width + 2;
-        height_ = std::max(height_, loaded.y + image.height + 1);
+        const int room = shelf->height - image.height - 2;
+        if (room > 0) {
+            shelf->height = image.height;
+            shelves.insert(shelf, {loaded.x, loaded.y + image.height + 2, room});
+        }
         return false;
     });
     pixels_.assign((size_t)kAtlas * (size_t)height_, 0u);

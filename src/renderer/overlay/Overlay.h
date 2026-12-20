@@ -43,8 +43,9 @@ public:
     // Color image from the sprite atlas (Renderer::uploadScreenSprites: what a screen rune draws), like image()
     // (angle: turned about its center, radians clockwise; u0 > u1 mirrors it)
     void sprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
-                float angle = 0) {
-        push({x, y, w, h, u0 + 4.0f, v0, u1 + 4.0f, v1, tint, angle}); // u from 4 = sprite atlas (hud.frag)
+                float angle = 0, bool pixelArt = false) {
+        const float base = pixelArt ? 6.0f : 4.0f; // sprite atlas with sharp or linear sampling (hud.frag)
+        push({x, y, w, h, u0 + base, v0, u1 + base, v1, tint, angle});
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // Vertical gradient from topRgba to bottomRgba, like gradientH
