@@ -873,7 +873,7 @@ void Server::handleSideSwing(Client& client, double now) {
     // below the feet (SideRules::digStroke; stone of 2 hits is only cracked by the first blow)
     if (side->attackDig > 0 && !ground_.empty()) {
         const SideRules::DigStroke d = side->digStroke(feet, facing, tall, crouched);
-        digGround(d.x0, d.y0, d.x1, d.y1, d.radius);
+        digGround(d.x0, d.y0, d.x1, d.y1, std::min(d.radius, 8.0f));
     }
     if (crouched || side->attackDamage <= 0) return; // (a blow that only digs, or one below the feet: no enemy)
     for (Monster& m : monsters_) {
@@ -899,11 +899,13 @@ void Server::handleSideSwing(Client& client, double now) {
 }
 
 int Server::carveGround(float x, float y, float radius) {
-    return digGround(x, y, x, y, radius);
+    // Scripted blasts can span the whole map. Keep the smaller limit for melee strokes.
+    const float span = std::hypot(ground_.right() - ground_.left, ground_.top() - ground_.bottom);
+    return digGround(x, y, x, y, std::min(radius, std::max(8.0f, span)));
 }
 
 int Server::digGround(float x0, float y0, float x1, float y1, float radius) {
-    const PixelGround::Dug dug = ground_.dig(x0, y0, x1, y1, std::clamp(radius, 0.0f, 8.0f), &groundChanged_);
+    const PixelGround::Dug dug = ground_.dig(x0, y0, x1, y1, radius, &groundChanged_);
     if (dug.gone > 0 || dug.cracked > 0) groundSave_ = true;
     return dug.gone;
 }
