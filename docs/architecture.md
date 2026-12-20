@@ -12,8 +12,8 @@ src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 argument
                InputCode (everything a command can be bound to as one number: keys = Windows virtual key codes
                1..255 including the mouse buttons, the gamepad from 0x100 – buttons, directional pad, triggers and
                the four directions of each stick; table inputCodes() with the key for files ("w", "space",
-               "mouse-right", "pad-a") and the displayed name. Esc, Enter, Backspace, the F keys and the gamepad's
-               Start are not in it: they are fixed)
+               "mouse-right", "pad-a") and the displayed name. Projects can bind F5 during play. Esc, Enter,
+               Backspace, the other function keys and the gamepad's Start remain reserved)
 src/math/      Math.h (Vec3, Mat4, ...), Noise.h, Random.h – deterministic, the same on client and server
 src/platform/  Window.h: one interface; Window.cpp = Win32 + raw input, WindowSdl.cpp = SDL3 (Linux)
                Further windows of the same program (createExtra, editor: a tab in its own window): with the frame of

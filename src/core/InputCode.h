@@ -62,7 +62,7 @@ struct InputCodeDef {
     bool        literal = false; // the name is the same in every language ("W", "Num 4")
 };
 std::span<const InputCodeDef> inputCodes();                       // everything that can be bound
-const InputCodeDef*           findInputCode(InputCode code);      // nullptr: cannot be bound (Esc, Enter, F keys ...)
+const InputCodeDef*           findInputCode(InputCode code);      // nullptr: cannot be bound (Esc, Enter, F1 ...)
 InputCode                     inputCodeFromKey(std::string_view key); // 0 = unknown
 const char*                   inputCodeKey(InputCode code);       // "-" for none or unknown
 const char*                   inputCodeName(InputCode code);      // displayed, English; "" for none or unknown

@@ -8,13 +8,14 @@
 
 namespace {
 // Keys with a name of their own. Not here on purpose: Esc and the gamepad's Start (always the menu), Enter (chat),
-// Backspace ("no key" where a key is chosen), F1..F12 (debug tools of the engine)
+// Backspace ("no key" where a key is chosen), function keys reserved by the engine (F5 is available during play).
 constexpr InputCodeDef kNamed[] = {
     {0x20, "space", trKey("Space")},
     {0x10, "shift", trKey("Shift")},
     {0x11, "ctrl", trKey("Ctrl")},
     {0x12, "alt", trKey("Alt")},
     {0x09, "tab", trKey("Tab")},
+    {0x74, "f5", "F5", true},
     {0x25, "left", trKey("Left arrow")},
     {0x27, "right", trKey("Right arrow")},
     {0x26, "up", trKey("Up arrow")},

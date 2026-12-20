@@ -19,11 +19,11 @@ void check(bool ok, const char* message) {
     }
 }
 
-void shortTaps() {
+void shortTaps(const char* key, int code) {
     Input input;
     input.setCaptured(true);
     CharacterStyle style;
-    parseCharacterLine({"action", "Select", "tab"}, style);
+    parseCharacterLine({"action", "Select", key}, style);
     Bindings keys(input);
     keys.setActions(style.actions);
     WorldSettings settings;
@@ -33,8 +33,8 @@ void shortTaps() {
     player.reset({}, true);
     player.setStyle(style);
     auto tap = [&] {
-        input.onKey(9, true);
-        input.onKey(9, false);
+        input.onKey(code, true);
+        input.onKey(code, false);
         input.beginFrame();
         player.update(input, keys, world, kTickDt * .2f);
         input.beginFrame();
@@ -91,7 +91,9 @@ flow 2 "out" 3
 
 int main() {
     hudConfirmation();
-    shortTaps();
+    shortTaps("tab", 9);
+    shortTaps("f5", 0x74);
+    check(inputCodeFromKey("f4") == 0, "Reserved debug shortcut");
     CharacterStyle style;
     for (int i = 0; i <= 16; ++i)
         parseCharacterLine({"action", std::to_string(i), std::string(1, char('a' + i))}, style);
