@@ -222,10 +222,17 @@ void Server::handleUseObject(Client& client, int object) {
     fireObjectLogic(LogicEvent::ObjectUsed, object, {(double)(&client - clients_.data()), logicTextOf(o.name)});
 }
 
-void Server::handleButton(Client& client, int button, int number) {
+void Server::handleButton(Client& client, const PlayerAction& action) {
+    const int button = action.target;
     const std::vector<std::string> names = screenButtonNames(styles_.screen.graph); // (a few nodes: only on a click)
     if (button < 0 || (size_t)button >= names.size()) return;
-    fireLogic(LogicEvent::ButtonPressed, {(double)(&client - clients_.data()), logicTextOf(names[(size_t)button]), (double)number});
+    const double player = (double)(&client - clients_.data()), name = logicTextOf(names[(size_t)button]);
+    if (action.kind == PlayerAction::Kind::SubmitText) {
+        fireLogic(LogicEvent::TextSubmitted, {player, name, (double)action.posX, (double)action.letters.size()});
+        logicQueue_.back().letters = action.letters;
+    } else {
+        fireLogic(LogicEvent::ButtonPressed, {player, name, (double)action.posX});
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -524,6 +531,9 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
     }
 
     // --- Players ---
+    case LogicFn::InputLetter:
+        out[0] = in[0] >= 1 && in[0] <= (double)inputLetters_.size() ? (unsigned char)inputLetters_[(size_t)in[0] - 1] : 0;
+        break;
     case LogicFn::PlayerValue:
         out[0] = 0;
         if (Client* c = player(in[0]))

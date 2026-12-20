@@ -41,6 +41,7 @@ public:
             if (pressed) return true;
         return false;
     }
+    bool textFieldClicked() const { return frameClicked_; } // allow changing fields while text mode blocks gameplay
     bool wasMouseClicked() const { return !textMode_ && frameClicked_; }   // left button pressed
     bool wasMouseReleased() const { return frameReleased_; }               // left button released
     bool isMouseDown() const { return !textMode_ && !swallowed_ && mouseDown_; } // left button held

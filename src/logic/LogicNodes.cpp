@@ -587,6 +587,12 @@ std::vector<NodeDef> buildCatalog() {
               {{"player", "Player", T::Player}},
               "A player confirmed the choice at the start of their character (a figure of the jump and run, the car or "
               "a kart) - also when they change it later with C. E.g. start a countdown once everyone has chosen."),
+        event("event.text_submitted", "Player submitted text", LogicEvent::TextSubmitted, {{"name", "Name", T::Text}},
+              {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"number", "Number", T::Number}, {"length", "Length", T::Number}},
+              "A HUD text field submitted a line. Check the player, number and length before storing any letters."),
+        value("match.input_letter", "Submitted letter", "Match", LogicFn::InputLetter,
+              {{"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
+              "Character code at this position in the submitted line, from 1. Zero past the end or outside the event."),
         event("event.button_pressed", "Player pressed a button", LogicEvent::ButtonPressed, {{"name", "Name", T::Text}},
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"number", "Number", T::Number}},
               "A player clicked a button the screen rune draws (node \"Draw button\"; name empty = any). The number is "
@@ -1034,6 +1040,15 @@ std::vector<NodeDef> buildCatalog() {
               {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
               "An entry of a list of the rules (a variable with several entries) that is shown \"for a screen rune\", "
               "counted from 1."),
+        action("screen.edit_text", "Edit text in the HUD", "Screen", LogicFn::ScreenEditText,
+               {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"list", "List", T::Text},
+                {"index", "Index", T::Number, 1}, {"length", "Length", T::Number, 12},
+                {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 200},
+                {"height", "Height", T::Number, 42}, {"anchor", "Anchor", T::Number, 5}, {"size", "Size", T::Number, 1}},
+               {{"focused", "Focused", T::Bool}},
+               "Click to edit up to 32 Latin-1 letters from a public list starting at Index. Enter or clicking away "
+               "submits the change to the rules. Esc cancels. Draw the saved letters with {letters NAME} using "
+               "the first number as the starting index and the second as the length."),
         action("screen.send_button", "Send button event", "Screen", LogicFn::ScreenSendButton,
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}}, {},
                "Sends a named button event during play without drawing a button. Use it on input changes. "

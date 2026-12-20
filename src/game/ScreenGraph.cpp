@@ -92,8 +92,34 @@ std::string_view lineAt(std::span<const ScreenGraph::Frame::Line> lines, double 
 // key of the action NAME of the own character, or of the command NAME of the game ("{key jump}"); "{setting KEY}" what
 // is chosen for a setting of the program ("Draw a setting"); "{field NAME}" what
 // was typed into the text field NAME ("Draw a text field" anywhere on the screen, e.g. a name on another page)
+// The HUD font covers Latin-1. Keep one code per list entry and convert to UTF-8 only for drawing.
+std::string listLetters(const ScreenMsg& values, std::string_view name, double index, double length) {
+    std::string line;
+    if (!(index >= 1 && index <= kMaxScreenListEntries)) return line;
+    const size_t limit = (size_t)number(length, 0, kMaxFieldLetters);
+    for (const auto& list : values.lists) {
+        if (list.name != name) continue;
+        for (size_t j = (size_t)index - 1; j < list.entries.size() && line.size() < limit; ++j) {
+            const float c = list.entries[j];
+            if (!(c >= 32 && c <= 255) || !isFieldLetter((char32_t)c)) break;
+            line.push_back((char)(unsigned char)c);
+        }
+        break;
+    }
+    return line;
+}
+
+std::string letterText(std::string_view letters) {
+    std::string text;
+    for (unsigned char c : letters) {
+        if (c >= 128) text.push_back((char)(0xC0 | (c >> 6)));
+        text.push_back((char)(c < 128 ? c : 0x80 | (c & 63)));
+    }
+    return text;
+}
+
 std::string filled(std::string_view pattern, const double numbers[2], const ScreenGraph::Frame& f,
-                   std::span<const std::pair<std::string, std::string>> fields) {
+                   std::span<const std::pair<std::string, std::string>> fields, const ScreenMsg& values) {
     std::string out;
     int used = 0;
     for (size_t pos = 0; pos < pattern.size();) {
@@ -170,6 +196,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             ScreenSettings::Shown shown;
             if (f.settings && f.settings->settingShown(what.substr(8), shown))
                 out += shown.isSwitch ? std::string(shown.on ? tr("On") : tr("Off")) : shown.value;
+        } else if (what.starts_with("letters ")) {
+            out += letterText(listLetters(values, what.substr(8), numbers[0], numbers[1]));
         } else if (what.starts_with("field ")) {
             for (const auto& [name, text] : fields)
                 if (name == what.substr(6)) out += text;
@@ -208,6 +236,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    edit_.reset();
+    submission_.reset();
     music_ = {};
     vm_ = LogicVm();
     values_ = {};
@@ -313,11 +343,76 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = false;
     things_.clear();
     const double args[2] = {frame.seconds, frame.time};
+    if (edit_) {
+        edit_->seen = false;
+        if (!frame.pointerAvailable() || frame.typing || frame.editCancel) finishEdit(false);
+    }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
+    if (edit_ && !edit_->seen) finishEdit(frame.clicked);
     confirmPending_ = false;
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
+}
+
+void ScreenGraph::finishEdit(bool submit) {
+    if (submit && edit_ && edit_->line.letters != edit_->original)
+        submission_ = std::move(edit_->line);
+    edit_.reset();
+}
+
+void ScreenGraph::editField(const double* in, double* out, std::span<const std::string> texts) {
+    out[0] = 0;
+    if (menu_ || ++drawn_ > kMaxDraws || !(in[0] >= 0 && in[0] < (double)buttonOfText_.size()) ||
+        !(in[2] >= 0 && in[2] < (double)texts.size())) return;
+    const int field = buttonOfText_[(size_t)in[0]];
+    if (field < 0) return;
+    const auto id = (int16_t)number(in[1], -32000, 32000);
+    const auto limit = (size_t)number(in[4], 1, kMaxFieldLetters);
+    const Frame& f = *frame_;
+    const float w = number(in[7], 1, 4000) * f.scale, h = number(in[8], 1, 4000) * f.scale;
+    float x, y;
+    place(f, in[9], number(in[5], -4000, 4000), number(in[6], -4000, 4000), w, h, x, y);
+    const bool over = f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
+    const std::string saved = listLetters(values_, texts[(size_t)in[2]], in[3], (double)limit);
+    bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
+    if (f.clicked && over && !focus && !f.typing && f.pointerAvailable()) {
+        finishEdit(true);
+        edit_ = Edit{{(uint8_t)field, id, saved}, saved};
+        focus = true;
+    } else if (focus) {
+        auto& line = edit_->line.letters;
+        if (f.editBack && !line.empty()) {
+            if (edit_->selected || f.editClear) line.clear();
+            else line.pop_back();
+            edit_->selected = false;
+        }
+        for (size_t pos = 0; pos < f.typed.size();) {
+            const auto c = nextCodepoint(f.typed, pos);
+            if (!isFieldLetter(c)) continue;
+            if (std::exchange(edit_->selected, false)) line.clear();
+            if (line.size() < limit) line.push_back((char)c);
+        }
+        if (f.editEnter || (f.clicked && !over)) {
+            finishEdit(true);
+            focus = false;
+        } else if (f.clicked) edit_->selected = false;
+    }
+    if (focus) edit_->seen = true;
+    out[0] = focus;
+    const std::string text = letterText(focus ? edit_->line.letters : saved);
+    const float pad = 12 * f.scale, room = std::max(1.0f, w - 2*pad);
+    const float size = std::min(number(in[10], 0.4, 6) * f.scale,
+                                room / std::max(1.0f, Overlay::textWidth(text, 1, FontStyle::Bold)));
+    const float width = Overlay::textWidth(text, size, FontStyle::Bold), line = Overlay::lineHeight(size);
+    const float top = y + (h-line)/2;
+    overlay_->rect(x, y, w, h, withAlpha(look_.field, .98f));
+    overlay_->outline(x, y, w, h, std::max(1.0f, 2 * f.scale), withAlpha(focus || over ? look_.accent : look_.border, 1));
+    if (focus && edit_->selected) overlay_->rect(x+pad, top, width, line, withAlpha(look_.accent, .4f));
+    overlay_->text(x+pad, top, text, withAlpha(look_.text, 1), size, true, FontStyle::Bold);
+    if (focus && std::fmod(f.time, 1.0) < .65)
+        overlay_->rect(x+pad+width, top, std::max(1.0f, 2*f.scale), line, withAlpha(look_.accent, 1));
+    note(x, y, w, h);
 }
 
 void ScreenGraph::drawMenu(const Frame& frame, Overlay& overlay, Ui& ui) {
@@ -840,6 +935,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (f.settings && in[0] >= 0 && (size_t)in[0] < texts.size() && std::isfinite(in[1]) && in[1] != 0)
             settingSteps_.push_back({texts[(size_t)in[0]], in[1] > 0 ? 1 : -1});
         break;
+    case LogicFn::ScreenEditText:
+        editField(in, out, texts);
+        break;
     case LogicFn::ScreenTextField: { // name, text, x, y, width, height, anchor -> Enter was pressed
         out[0] = 0;
         if (!menu_ || in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
@@ -872,7 +970,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float size = number(in[2], 0.4, 6.0) * f.scale;
         const int font = (int)number(in[3], 0.0, 2.0);
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
-        out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f, fields_), size, style) / f.scale;
+        out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f, fields_, values_), size, style) / f.scale;
         break;
     }
     case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width, wrap -> height
@@ -884,7 +982,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
         // Width: at most so wide (units), longer is cut and ends with "..." (0 = as long as it is)
         const double most = number(in[9], 0.0, 8000.0);
-        std::string text = filled(shown_[(size_t)in[0]], numbers, f, fields_);
+        std::string text = filled(shown_[(size_t)in[0]], numbers, f, fields_, values_);
         // Wrap (with a width): broken into lines at spaces instead of cut - the block is placed as a whole, each line
         // aligned like the anchor (left, middle or right); out: its height in units, to put the next thing below it
         if (most > 0 && std::isfinite(in[10]) && in[10] != 0) {
@@ -953,7 +1051,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         std::string label;
         if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
             const double numbers[2] = {in[1], 0};
-            label = filled(shown_[(size_t)in[2]], numbers, f, fields_);
+            label = filled(shown_[(size_t)in[2]], numbers, f, fields_, values_);
         }
         const uint32_t ground = color(in[8]);
         out[0] = over ? 1 : 0;

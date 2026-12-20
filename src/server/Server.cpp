@@ -659,8 +659,8 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
             handleUseObject(client, a.index);
             continue;
         }
-        if (a.kind == PlayerAction::Kind::Button) {
-            handleButton(client, a.target, a.posX);
+        if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) {
+            handleButton(client, a);
             continue;
         }
         if (a.kind == PlayerAction::Kind::LieDown) {

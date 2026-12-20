@@ -8,6 +8,7 @@
 static_assert(std::endian::native == std::endian::little, "the protocol writes little endian directly");
 // Largest messages: full player list with equipment, forest
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
+static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 15 + kMaxPlayerActions * (9 + kMaxFieldLetters) <= kMaxPacketSize);
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
 // Snapshot: header, clock (time, moon phase) + per player id, state (8 floats, ground, stamina), blows, health,
 // revivals, attacker, time until back
@@ -266,9 +267,10 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                         w.u16(a.index);
                     } else if (a.kind == PlayerAction::Kind::Craft) {
                         w.u8(a.to);
-                    } else if (a.kind == PlayerAction::Kind::Button) { // which button, its number
+                    } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) { // which button, its number
                         w.u8(a.target);
                         w.u16((uint16_t)a.posX);
+                        if (a.kind == PlayerAction::Kind::SubmitText) w.str(a.letters, kMaxFieldLetters);
                     } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
                         w.u16((uint16_t)a.posX);
                         w.u16((uint16_t)a.posZ);
@@ -367,9 +369,15 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
                 a.index = r.u16();
             } else if (a.kind == PlayerAction::Kind::Craft) {
                 a.to = r.u8();
-            } else if (a.kind == PlayerAction::Kind::Button) {
+            } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) {
                 a.target = r.u8();
                 a.posX = (int16_t)r.u16();
+                if (a.kind == PlayerAction::Kind::SubmitText) {
+                    a.letters = r.str();
+                    if (a.letters.size() > kMaxFieldLetters) return std::nullopt;
+                    for (unsigned char c : a.letters)
+                        if (!isFieldLetter(c)) return std::nullopt;
+                }
             } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
                 a.posX = (int16_t)r.u16();
                 a.posZ = (int16_t)r.u16();

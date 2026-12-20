@@ -176,6 +176,7 @@ enum class LogicEvent : uint8_t {
     ScreenMenu,     // seconds since the last frame, time (s): every picture while the menu of the game is open
     ScreenTitle,    // seconds since the last frame, time (s): every picture of the title screen of a game started alone
     ScreenCharacter, // seconds since the last frame, time (s): every picture while the character view is open
+    TextSubmitted,     // player, field name, number, length (letter codes available for this event)
     Count,
 };
 
@@ -339,6 +340,8 @@ enum class LogicFn : uint16_t {
     StepGroundBody,           // feet, velocity, dimensions and settings -> new feet, velocity and resting flag
     ScreenSendButton,         // name, number -> the same single action channel as a clicked button
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels
+    InputLetter,              // position -> character code in the submitted text
+    ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     Count,
 };
 

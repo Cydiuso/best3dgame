@@ -45,9 +45,13 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 87; // 87: 16 character actions in input and player state
+constexpr uint16_t kProtocolVersion = 88; // 88: reliable HUD text submissions
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
+constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
+constexpr bool isFieldLetter(char32_t c) {
+    return (c >= 32 && c <= 126) || (c >= 161 && c <= 255 && c != 173);
+}
 constexpr int      kMaxNameBytes = 20;          // UTF-8
 constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // server ticks between snapshots (60/2 = 30 Hz)
@@ -152,14 +156,15 @@ struct PlayerAction {
         /* 13, 14: free (once: the bed, moving the nexus) */ Gather = 15, Mine = 16, Craft = 17, PlaceStructure = 18,
         RemoveStructure = 19,
         PickBillet = 20, LieDown = 21, ChooseFigure = 22, UseObject = 23,
-        Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27, DebugRain = 28, DebugMist = 29
+        Button = 24, Swing = 25, ChooseRace = 26, ChooseSide = 27, DebugRain = 28, DebugMist = 29, SubmitText = 30
     };
-    static constexpr uint8_t kLastKind = 29;
+    static constexpr uint8_t kLastKind = 30;
     uint32_t sequence = 0; // sequential per connection, from 1
     Kind     kind = Kind::Move;
     uint8_t  from = 0, to = 0;
     uint16_t index = 0; // which tree, enemy, spot, structure or object (per kind, see above)
     uint8_t  target = 0;
+    std::string letters{}; // SubmitText: same target and posX as Button, printable Latin-1 only
     int16_t  posX = 0, posZ = 0; // PlaceStructure: cell, or position in dm
 };
 

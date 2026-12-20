@@ -2275,7 +2275,15 @@ void Game::drawHud(const Camera& camera) {
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;
         frame.pointerY = pointer ? input.mouseY() : -1.0f;
-        frame.clicked = pointer && input.wasMouseClicked();
+        const bool editing = screenGraph_.editing();
+        frame.clicked = pointer && !chatOpen_ && input.textFieldClicked();
+        if (editing && pointer && !chatOpen_) {
+            frame.typed = input.typedText();
+            frame.editBack = input.wasKeyPressed(VK_BACK);
+            frame.editClear = input.isKeyHeld(VK_CONTROL) && frame.editBack;
+            frame.editEnter = input.wasKeyPressed(VK_RETURN);
+            frame.editCancel = input.wasKeyPressed(VK_ESCAPE);
+        }
         frame.secondaryDown = pointer && input.isRightMouseDown();
         frame.wheel = pointer ? input.wheel() : 0.0f;
         fillChoiceFrame(frame, camera);
@@ -2293,6 +2301,9 @@ void Game::drawHud(const Camera& camera) {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);
         }
+        if (screenGraph_.editing()) window_.requestTextInput();
+        if (!chatOpen_ && (editing || screenGraph_.editing())) window_.input().setTextMode(screenGraph_.editing());
+        if (auto line = screenGraph_.takeSubmission()) actions_.submitText(line->field, line->number, line->letters);
         window_.setPointerHidden(screenGraph_.hidesPointer() && !chatOpen_);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);

@@ -163,6 +163,9 @@ public:
         float   pointerX = -1, pointerY = -1;
         bool pointerAvailable() const { return pointerX >= 0 && pointerX < width && pointerY >= 0 && pointerY < height; }
         bool    clicked = false, secondaryDown = false;
+        // Only the focused HUD field receives committed text, never chat or menu input.
+        std::string_view typed;
+        bool editBack = false, editClear = false, editEnter = false, editCancel = false;
         float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
         // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
         // "{port}" its UDP port, "{address}" where a client is connected to, "{internet}" and "{network}" the
@@ -425,6 +428,13 @@ public:
     std::string projectText(const std::string& english) const;
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
+    struct Submission {
+        uint8_t field;
+        int16_t number;
+        std::string letters;
+    };
+    bool editing() const { return edit_.has_value(); }
+    std::optional<Submission> takeSubmission() { return std::exchange(submission_, std::nullopt); }
     bool requestConfirm() {
         confirmPending_ = acceptsEnter_;
         return confirmPending_;
@@ -441,6 +451,15 @@ public:
     void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
 
 private:
+    struct Edit {
+        Submission line;
+        std::string original;
+        bool selected = true, seen = false;
+    };
+    std::optional<Edit> edit_;
+    std::optional<Submission> submission_;
+    void finishEdit(bool submit);
+    void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
     Music                      music_;
     ScreenMsg                  values_; // what the rules show: single values and lists

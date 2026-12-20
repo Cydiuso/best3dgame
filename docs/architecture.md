@@ -833,6 +833,15 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the top left. Its secondary output reports a held right button only with an available pointer.
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
+               A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
+               A click selects the current line, Enter or a click elsewhere commits it, and Esc cancels it.
+               Only a changed, committed line travels as a reliable SubmitText action. The rules receive
+               `event.text_submitted` and read `match.input_letter` at positions 1 through Length. Validate
+               the player, field number and length before storing the codes in a saved, public list. The
+               32-character limit fits the Input packet even with a full queue. The character set follows
+               the HUD font (printable Latin-1). In screen text, `{letters LIST}` reads the named list from
+               the first number for at most the second number of entries, stopping at zero. Inserted letters
+               are literal and stay the same across languages.
                For changes such as a drag, screen.send_button sends the same event without a hit area.
                Both nodes share one outgoing slot per frame, with the last event taking priority.
                In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and

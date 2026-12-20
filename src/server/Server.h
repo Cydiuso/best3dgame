@@ -228,6 +228,7 @@ private:
         LogicEvent event = LogicEvent::Count;
         uint8_t    count = 0;
         double     args[4] = {};
+        std::string letters{}; // TextSubmitted only, copied with the pending event
         // Who hears it (LogicScope): -1 = everyone. only: just this program (the timer of an object rune);
         // templateKind: an event of an enemy of this template; object: an event of this live object
         int        only = -1, templateKind = -1, object = -1;
@@ -268,7 +269,7 @@ private:
     int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
     void        handleUseObject(Client& client, int object);
     // A button of the screen rune (number of its name among screenButtonNames) -> event "Player pressed a button"
-    void        handleButton(Client& client, int button, int number);
+    void        handleButton(Client& client, const PlayerAction& action);
     void        mergeBoxes();                       // boxes_ = structures in the grid + blocks of the map + live blocks; furniture_
     LiveObjects               live_;
     std::vector<ObjectMotion> motions_;            // per live object
@@ -347,6 +348,7 @@ private:
     std::string               mapRune_;        // rune of the map (empty = none, or it did not compile)
     std::vector<MonsterDef>   monsterDefs_;    // per template (index = MonsterKind)
     std::vector<PendingEvent> logicQueue_;
+    std::string_view inputLetters_; // valid while the corresponding rule runs
     std::vector<LogicTimer>   timers_;
     double                    logicNow_ = 0;   // time of the current tick (for the nodes)
     int                       phaseIndex_ = 0; // phase of the project (ModePhase)

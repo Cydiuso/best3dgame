@@ -355,6 +355,75 @@ data 2 "height" 4 "number"
     check(screen.takePresses().empty(), "a screen probe sees a hole immediately");
 }
 
+void editText() {
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.edit_text 300 0
+value 2 "name" "Line"
+value 2 "number" 7
+value 2 "list" "Letters"
+value 2 "index" 2
+value 2 "length" 4
+node 3 screen.button 600 0
+value 3 "name" "Save"
+value 3 "x" 300
+flow 1 "out" 2
+flow 2 "out" 3
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    screen.setValues({.lists = {{"Letters", {0, 80, 105, 112, 0}}}});
+    ScreenGraph::Frame frame;
+    Overlay overlay;
+    frame.pointerX = frame.width/2;
+    frame.pointerY = frame.height/2;
+    frame.clicked = true;
+    screen.draw(frame, overlay);
+    check(screen.editing(), "focus a text field");
+    frame.clicked = false;
+    frame.typed = "Ölö!?";
+    screen.draw(frame, overlay);
+    check(!screen.takeSubmission(), "typing alone is local");
+    frame.typed = "";
+    frame.editBack = true;
+    screen.draw(frame, overlay);
+    frame.editBack = false;
+    frame.pointerX += 300;
+    frame.clicked = true;
+    screen.draw(frame, overlay);
+    auto line = screen.takeSubmission();
+    check(line && line->field == 0 && line->number == 7 && line->letters == "\xD6l\xF6" && !screen.editing(),
+          "clicking away commits one edited line with a character limit");
+    auto presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].button == 1, "clicking away also activates the target button");
+    frame.pointerX -= 300;
+    screen.draw(frame, overlay);
+    frame.clicked = false;
+    frame.typed = "new";
+    frame.editCancel = true;
+    screen.draw(frame, overlay);
+    check(!screen.editing() && !screen.takeSubmission(), "escape cancels");
+    frame.editCancel = false;
+    frame.clicked = true;
+    screen.draw(frame, overlay);
+    frame.clicked = false;
+    frame.editEnter = true;
+    screen.draw(frame, overlay);
+    const auto submitted = screen.takeSubmission();
+    check(!screen.editing() && submitted && submitted->letters == "new", "enter commits");
+    InputMsg msg;
+    msg.commands.resize(kMaxCommandsPerPacket);
+    msg.actions.resize(kMaxPlayerActions, {.kind = PlayerAction::Kind::SubmitText, .target = line->field,
+                                        .letters = std::string(kMaxFieldLetters, (char)214), .posX = line->number});
+    auto packet = encode(ClientMessage{msg});
+    auto received = decodeClientMessage(packet);
+    check(packet.size() <= kMaxPacketSize && received && std::get<InputMsg>(*received).actions.back().letters ==
+              msg.actions.back().letters && std::get<InputMsg>(*received).actions.front().posX == 7,
+          "field identity and every letter fit in a full input packet");
+    msg.actions[0].letters = "a\nb";
+    check(!decodeClientMessage(encode(ClientMessage{msg})), "reject control codes");
+}
+
 void pointer() {
     ScreenStyle style;
     style.graph = graph(R"(node 1 screen.frame 0 0
@@ -435,5 +504,6 @@ int main() {
     runes();
     probeScreenGround();
     pointer();
+    editText();
     std::puts("Screen ground OK");
 }
