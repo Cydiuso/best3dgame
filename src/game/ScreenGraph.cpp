@@ -18,6 +18,7 @@
 #include "renderer/passes/HudRenderer.h"
 #include "rules/Equipment.h"
 #include "ui/Ui.h"
+#include "world/PixelGround.h"
 
 namespace {
 // Texts, bars and boxes per frame: a loop that draws without end stops here (the HUD of the package "Standard"
@@ -984,6 +985,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (in[0] >= 0 && in[0] < (double)texts.size())
             music_ = {texts[(size_t)in[0]], number(in[1], 0, 1)};
         break;
+    case LogicFn::GroundProbe: {
+        out[0] = out[1] = out[2] = 0;
+        if (!f.terrain) break;
+        const auto hit = f.terrain->probe((float)in[0], (float)in[1], (float)in[2], (float)in[3]);
+        out[0] = hit.solid;
+        out[1] = hit.height != PixelGround::kNone;
+        if (out[1]) out[2] = hit.height;
+        break;
+    }
     case LogicFn::ScreenGround: {
         if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
         const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;

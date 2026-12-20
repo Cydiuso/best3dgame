@@ -825,6 +825,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the server fires "Player pressed a button" (Server::handleButton, API `button`). A button also says
                "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
+               On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
+               It has the same outputs as `match.ground_probe` and returns empty space without a map.
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
                the top left. Its secondary output reports a held right button only with an available pointer.
                For changes such as a drag, screen.send_button sends the same event without a hit area.

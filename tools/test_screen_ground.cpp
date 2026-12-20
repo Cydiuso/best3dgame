@@ -323,6 +323,38 @@ flow 1 "out" 2
     check(tint[0] == 1 && tint[1] == 0 && tint[2] == 128 / 255.0f && tint[3] == 1, "dug area RGB tint");
 }
 
+void probeScreenGround() {
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground_probe 0 100
+value 2 "x" 2
+value 2 "y" 6
+node 3 flow.branch 300 0
+node 4 screen.send_button 600 0
+value 4 "name" "Height"
+flow 1 "out" 3
+data 2 "solid" 3 "condition"
+flow 3 "true" 4
+data 2 "height" 4 "number"
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    ScreenGraph::Frame frame;
+    Overlay overlay;
+    screen.draw(frame, overlay);
+    check(screen.takePresses().empty(), "a screen without a pixel map probes empty space");
+    PixelGround terrain;
+    terrain.resize(64, 64);
+    terrain.setMaterial(16, 16, 1);
+    frame.terrain = &terrain;
+    screen.draw(frame, overlay);
+    const auto events = screen.takePresses();
+    check(events.size() == 1 && events[0].number == 6, "screen reads the live ground in world coordinates");
+    terrain.carve(2, 6, .3f);
+    screen.draw(frame, overlay);
+    check(screen.takePresses().empty(), "a screen probe sees a hole immediately");
+}
+
 void pointer() {
     ScreenStyle style;
     style.graph = graph(R"(node 1 screen.frame 0 0
@@ -386,6 +418,7 @@ int main() {
     groundImage();
     fullAndPartialUpdates();
     runes();
+    probeScreenGround();
     pointer();
     std::puts("Screen ground OK");
 }

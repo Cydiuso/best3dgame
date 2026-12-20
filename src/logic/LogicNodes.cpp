@@ -989,6 +989,12 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
+        value("screen.ground_probe", "Probe pixel ground", "Screen", LogicFn::GroundProbe,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
+               {"depth", "Depth", T::Number, 64}},
+              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number}},
+              "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m)."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}},

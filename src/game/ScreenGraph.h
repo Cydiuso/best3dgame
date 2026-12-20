@@ -23,6 +23,7 @@ struct ContentPack;
 struct Inventory;
 struct UiTheme;
 struct FlatGroundImage;
+class PixelGround;
 
 // The screen (event "Draw the screen": the HUD) is drawn smaller than the menus: at this share of the scale of the
 // interface (Game::hudScale; the editor's page "Screen" shows it the same way)
@@ -290,6 +291,7 @@ public:
         ScreenSettings* settings = nullptr;
         // The parts of the built-in HUD (node "Draw a part of the built-in HUD"; only in the game)
         ScreenParts* parts = nullptr;
+        const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
         std::function<const FlatGroundImage&(int)> ground;
     };
