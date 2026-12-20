@@ -25,6 +25,7 @@
 #include "rules/NpcAi.h"
 #include "rules/PlayerMovement.h"
 #include "world/LogPhysics.h"
+#include "world/GroundPhysics.h"
 #include "world/World.h"
 #include "math/Random.h"
 #include "net/Protocol.h"
@@ -623,6 +624,7 @@ private:
     std::set<uint32_t>   guardsDefeated_;        // of them defeated (object numbers), saved in match.txt
     std::vector<BoxCollider> blockBoxes_;        // blocks of the map (fixed; are part of boxes_)
     PixelGround              ground_;            // the ground of pixels of a map in 2D, with what was carved away
+    GroundPhysics            groundPhysics_;     // Jolt scratch space for bodies stepped by the rules
     std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)

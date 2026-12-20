@@ -215,6 +215,8 @@ set(COMMON_SOURCES
   src/world/Grass.cpp
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
   src/world/PixelGround.h
+  src/world/GroundPhysics.cpp
+  src/world/GroundPhysics.h
   src/world/Grass.h
   src/world/OcclusionMap.cpp
   src/world/OcclusionMap.h

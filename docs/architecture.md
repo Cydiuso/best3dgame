@@ -167,7 +167,14 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                round hole; carve is the round one; uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
                the head bumps). `match.ground_probe` queries that same live surface in metres (square overlap and
-               highest surface below the centre across the same width). On a 2D map a Screen camera delegates
+               highest surface below the centre across the same width).
+               `match.step_ground_body` advances an upright box against the live mask on the server. GroundPhysics
+               combines nearby runs of solid pixels into static boxes and lets Jolt integrate the moving body
+               in the XY plane with continuous collision detection. Each call covers up to 0.1 s in substeps of
+               at most 1/120 s. Supply the foot centre, velocity (up to 48 m/s per axis), half width (0.05–2 m),
+               height (0.1–4 m), downward gravity (0–64 m/s²), restitution and friction. The rune keeps the returned
+               position and velocity between calls and can save them. Bodies interact only with the ground.
+               On a 2D map a Screen camera delegates
                composition to the screen rune. Its `screen.ground` draws the whole live ground at the chosen rectangle
                between other layers, with the wall of caves hidden (FlatLayer::HideWall). The optional `dug_tint`
                (RRGGBB) reveals and tints the wall where solid pixels were excavated. FlatGroundLook tags these

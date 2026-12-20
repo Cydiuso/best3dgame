@@ -336,6 +336,7 @@ enum class LogicFn : uint16_t {
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
     ResetGround,              // restore the scene ground without restarting the match
+    StepGroundBody,           // feet, velocity, dimensions and settings -> new feet, velocity and resting flag
     Count,
 };
 

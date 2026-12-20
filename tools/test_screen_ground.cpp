@@ -1,10 +1,12 @@
 #include "game/FlatView.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
+#include "world/GroundPhysics.h"
 #include "world/PixelGround.h"
 #include "server/WorldStore.h"
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -105,6 +107,40 @@ void fineGrid() {
     fs::remove_all(path);
 }
 
+void rigidBody() {
+    GroundPhysics physics;
+    const GroundPhysics::Settings settings{.4, 1, .1, 24, .3, .7};
+    for (int density : {8, 16}) {
+        PixelGround g;
+        std::istringstream definition("-8 -2 " + std::to_string(16 * density) + " " +
+                                      std::to_string(12 * density) + " 1 " + std::to_string(density));
+        g.readLine("ground", definition);
+        // A one-pixel platform, wall and ceiling. A fast body travels several pixels per substep.
+        for (int c = 0; c < g.width(); ++c) {
+            g.setMaterial(c, 10 * density, 1);
+            g.setMaterial(c, 5 * density - 1, 1);
+        }
+        for (int r = 5 * density; r < 10 * density; ++r) g.setMaterial(11 * density, r, 1);
+        const auto lift = physics.step(g, {-2, 0, 5, 12}, settings);
+        check(lift.body.x > -1.51 && lift.body.y > 1 && lift.body.vy < 10 && !lift.resting, "Jolt launch");
+        const auto wall = physics.step(g, {0, 1, 46, 0}, settings);
+        check(wall.body.x < 2.61 && wall.body.vx < 0, "wall rebounds without tunnelling");
+        const auto head = physics.step(g, {0, 2, 0, 42}, settings);
+        check(head.body.y < 4.01 && head.body.vy < 0, "ceiling rebounds");
+        auto fall = physics.step(g, {0, 2, 2, -42}, settings);
+        check(fall.body.y > 0 && fall.body.vy > 0, "rebound from one-pixel platform");
+        for (int i = 0; !fall.resting && i < 40; ++i) fall = physics.step(g, fall.body, settings);
+        check(fall.resting && fall.body.y == 0 && fall.body.vx == 0 && fall.body.vy == 0, "come to rest at feet");
+        g.carve(0, 0, 1);
+        const auto drop = physics.step(g, {0, 0, 0, 0}, settings);
+        check(!drop.resting && drop.body.y < -.1 && drop.body.vy < -2, "fall through newly carved ground");
+        g.uncarveAll();
+        check(physics.step(g, {0, 0, 0, 0}, settings).resting, "restored ground supports the body again");
+        const auto again = physics.step(g, {-2, 0, 5, 12}, settings);
+        check(again.body.x == lift.body.x && again.body.y == lift.body.y, "isolated step after other bodies");
+    }
+}
+
 void groundImage() {
     PixelGround ground;
     ground.resize(16, 16);
@@ -171,11 +207,16 @@ value 2 "name" "Move"
 node 3 match.ground_probe 0 400
 node 4 flow.branch 300 0
 node 5 flow.branch 600 0
+node 6 match.step_ground_body 900 0
+node 7 flow.branch 1200 0
 flow 1 "out" 4
 data 1 "player" 2 "player"
 data 2 "held" 4 "condition"
 flow 4 "true" 5
 data 3 "solid" 5 "condition"
+flow 5 "true" 6
+flow 6 "out" 7
+data 6 "resting" 7 "condition"
 )");
     std::string text;
     rules.appendText(text);
@@ -278,6 +319,7 @@ data 2 "y" 5 "number"
 int main() {
     surface();
     fineGrid();
+    rigidBody();
     groundImage();
     fullAndPartialUpdates();
     runes();

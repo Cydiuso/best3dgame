@@ -335,6 +335,17 @@ std::vector<NodeDef> buildCatalog() {
               {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number}},
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
               "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m)."),
+        action("match.step_ground_body", "Move body on pixel ground", "Match", LogicFn::StepGroundBody,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"vx", "Velocity X", T::Number},
+                {"vy", "Velocity Y", T::Number}, {"half_width", "Half width", T::Number, .5},
+                {"height", "Height", T::Number, 1}, {"seconds", "Seconds", T::Number, .1},
+                {"gravity", "Gravity", T::Number, 9.81}, {"bounce", "Restitution", T::Number, .2},
+                {"friction", "Friction", T::Number, .6}},
+               {{"next_x", "x", T::Number}, {"next_y", "y", T::Number}, {"next_vx", "Velocity X", T::Number},
+                {"next_vy", "Velocity Y", T::Number}, {"resting", "At rest", T::Bool}},
+               "Advance one upright box against the current pixel ground with Jolt for up to 0.1 s. "
+               "Use the centre of its feet in metres, velocity in m/s and downward gravity in m/s². "
+               "Keep the new position and velocity for the next step. Restitution and friction range from 0 to 1."),
         value("player.action_held", "Player holds action", "Players", LogicFn::PlayerActionHeld,
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"held", "Held", T::Bool}},
               "True while the named character action is held in the player's last simulated input."),

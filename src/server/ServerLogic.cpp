@@ -695,6 +695,16 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[2] = out[1] ? hit.height : 0;
         break;
     }
+    case LogicFn::StepGroundBody: {
+        const auto result = groundPhysics_.step(ground_, {in[0], in[1], in[2], in[3]},
+                                                {in[4], in[5], in[6], in[7], in[8], in[9]});
+        out[0] = result.body.x;
+        out[1] = result.body.y;
+        out[2] = result.body.vx;
+        out[3] = result.body.vy;
+        out[4] = result.resting;
+        break;
+    }
     case LogicFn::ResetGround:
         if (!ground_.empty() && ground_.carved()) {
             ground_.uncarveAll(&groundChanged_);
