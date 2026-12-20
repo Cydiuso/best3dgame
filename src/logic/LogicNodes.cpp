@@ -332,9 +332,11 @@ std::vector<NodeDef> buildCatalog() {
         value("match.ground_probe", "Probe pixel ground", "Match", LogicFn::GroundProbe,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
                {"depth", "Depth", T::Number, 64}},
-              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number}},
+              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number},
+               {"frame", "Frame", T::Number}},
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
-              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m)."),
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
+              "Frame is the brush frame there, or zero for bare ground."),
         action("match.step_ground_body", "Move body on pixel ground", "Match", LogicFn::StepGroundBody,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"vx", "Velocity X", T::Number},
                 {"vy", "Velocity Y", T::Number}, {"half_width", "Half width", T::Number, .5},
@@ -358,8 +360,14 @@ std::vector<NodeDef> buildCatalog() {
                 {"ry", "Vertical radius", T::Number, 2}, {"fill", "Fill", T::Bool, 1},
                 {"roughness", "Roughness", T::Number}, {"seed", "Seed", T::Number}},
                {{"pixels", "Pixels", T::Number}},
-               "Fill or cut an ellipse in the live terrain. The radii are in metres (up to 64). Roughness varies "
+               "Fill or cut an ellipse in the live terrain. The radii are in metres (up to 128). Roughness varies "
                "the outline by up to 2 m. Set groundfill in the scene to build in empty space. Hard terrain stays intact."),
+        action("match.stamp_picture", "Stamp terrain picture", "Match", LogicFn::StampPicture,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 5},
+                {"height", "Height", T::Number, 5}, {"frame", "Frame", T::Number, 1}, {"mirror", "Mirror", T::Bool}},
+               {{"pixels", "Pixels", T::Number}},
+               "Fill the ground with a frame of the scene brush. Place its bottom centre in metres. "
+               "The rectangle must fit the ground. Reset ground clears all pictures (up to 24)."),
         action("match.reset_ground", "Restore pixel ground", "Match", LogicFn::ResetGround, {}, {},
                "Restore all dug or cracked pixels from the scene without restarting the match."),
         action("match.restart", "Start a new match", "Match", LogicFn::RestartMatch, {}, {},
@@ -998,9 +1006,11 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.ground_probe", "Probe pixel ground", "Screen", LogicFn::GroundProbe,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
                {"depth", "Depth", T::Number, 64}},
-              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number}},
+              {{"solid", "Solid", T::Bool}, {"found", "Found", T::Bool}, {"height", "Height", T::Number},
+               {"frame", "Frame", T::Number}},
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
-              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m)."),
+              "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
+              "Frame is the brush frame there, or zero for bare ground."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}},

@@ -25,7 +25,7 @@ static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPe
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 // GroundMsg: either revisions or chunks (the server never sends both in one), and the largest chunk (2 + 4 + 2 x (8 + 512) B)
 // always fits into kGroundChunkBytes
-static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 <= kMaxPacketSize);
+static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
 static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
@@ -682,6 +682,14 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 const size_t revisions = std::min<size_t>(m.revisions.size(), kGroundRevisionsPerMsg);
                 w.u16((uint16_t)revisions);
                 for (size_t i = 0; i < revisions; ++i) w.u32(m.revisions[i]);
+                if (revisions && !m.first) {
+                    const size_t count = std::min<size_t>(m.prints.size(), kGroundStamps);
+                    w.u8((uint8_t)count);
+                    for (size_t i = 0; i < count; ++i) {
+                        const auto& p = m.prints[i];
+                        w.u16(p.x), w.u16(p.y), w.u16((uint16_t)p.width), w.u16(p.height), w.u8(p.frame);
+                    }
+                }
                 // (the chunks as long as they fit - the server fills a message only so far, this is the guard)
                 size_t chunks = 0, bytes = 0;
                 while (chunks < m.chunks.size() && chunks < 255 && bytes + groundChunkBytes(m.chunks[chunks]) <= kGroundChunkBytes)
@@ -1056,6 +1064,12 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         if (revisions > kGroundRevisionsPerMsg) return std::nullopt;
         m.revisions.resize((size_t)revisions);
         for (uint32_t& v : m.revisions) v = r.u32();
+        if (revisions && !m.first) {
+            const int count = r.u8();
+            if (count > kGroundStamps) return std::nullopt;
+            for (int i = 0; i < count; ++i)
+                m.prints.push_back({r.u16(), r.u16(), (int16_t)r.u16(), r.u16(), r.u8()});
+        }
         const int chunks = r.u8();
         m.chunks.resize((size_t)chunks);
         for (GroundMsg::Chunk& c : m.chunks) {

@@ -115,8 +115,75 @@ void fineGrid() {
     ground.readLine("ground", wider);
     check(store.loadGround(ground) > 0 && ground.cracked(129, 129) && !ground.cracked(1, 129) &&
           ground.chunkBits(1)[0] == (uint64_t{3} << 62), "extra columns preserve the row stride of saved chunks");
+    std::istringstream taller("0 0 3072 1024 2 16");
+    ground.readLine("ground", taller);
+    check(store.loadGround(ground) > 0 && ground.cracked(129, 993) &&
+          ground.chunkBits(13 * 48 + 1)[32] == (uint64_t{3} << 62), "preserve a lower-left origin across partial chunks");
+    ScreenSprites atlas;
+    FlatGroundLook wideLook;
+    const auto& image = wideLook.update(ground, atlas);
+    check(image.width == 6144 && image.height == 2048, "wide map retains full material detail");
     store.close();
     fs::remove_all(path);
+}
+
+void pictures() {
+    PixelGround ground;
+    auto read = [&](std::string key, std::string value) {
+        std::istringstream data(value);
+        check(ground.readLine(key, data), "ground picture line");
+    };
+    read("ground", "0 0 128 128 2 16");
+    read("groundfill", "1");
+    read("material", "plain");
+    read("groundbrush", "2 1 2 2 sample.pix");
+    read("brushrow", "a");
+    read("brushrow", "f");
+    std::stringstream scene;
+    ground.write(scene);
+    for (std::string line, key; std::getline(scene, line);) {
+        std::istringstream row(line);
+        row >> key;
+        ground.readLine(key, row);
+    }
+    check(!ground.print(1, 2, 4, 4, 1, false) && !ground.print(4, 2, 4, 4, 3, false) &&
+          !ground.print(4, 2, NAN, 4, 1, false), "invalid placements have no effect");
+    std::vector<int> changed;
+    check(ground.print(4, 2, 4, 4, 2, true, &changed) == 3072 && changed.size() == 4 &&
+          !ground.solidAt(3, 5) && ground.solidAt(5, 5) && ground.solidAt(3, 3), "mirrored mask across chunks");
+    check(ground.probe(5, 8, .2f, 4).frame == 2 && ground.probe(3, 8, 0, 3).frame == 0,
+          "surface probe finds ink on a mirrored frame and passes through air");
+    ContentPack pack;
+    const std::string sprite = "pixels 4 2\ncolor X #ff0000\ncolor Y #00ff00\nrow X.Y.\nrow XXYY\n";
+    pack.files.push_back({"sample.pix", {sprite.begin(), sprite.end()}});
+    ScreenSprites atlas;
+    atlas.build(pack);
+    FlatGroundLook look;
+    look.update(ground, atlas);
+    check(look.colorAt(80, 48) == 0x00ff00ff, "brush frame replaces the terrain fill");
+    check(ground.carve(5, 5, .25f) > 0 && !ground.solidAt(5, 5), "blast damages picture");
+    look.update(ground, atlas);
+    check(look.colorAt(80, 48) != 0x00ff00ff && look.colorAt(80, 80) == 0x00ff00ff, "only surviving ink remains");
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("b3d-print-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    check(fs::create_directory(path), "temporary print save");
+    WorldStore store;
+    std::string error;
+    const auto prints = ground.prints();
+    check(store.open(path, 42, {}, error) && store.saveGround(ground, error), "save damaged picture");
+    ground.uncarveAll();
+    check(ground.prints().empty() && !ground.solidAt(3, 3), "reset clears the picture");
+    check(store.loadGround(ground) && ground.prints() == prints && !ground.solidAt(5, 5) && ground.solidAt(5, 3),
+          "reloaded picture has same hole");
+    store.close();
+    fs::remove_all(path);
+    GroundMsg msg;
+    msg.revisions.resize(kGroundRevisionsPerMsg, 17);
+    msg.prints.resize(kGroundStamps, prints[0]);
+    const auto packet = encode(ServerMessage{msg});
+    const auto decoded = decodeServerMessage(packet);
+    check(packet.size() <= kMaxPacketSize && decoded && std::get<GroundMsg>(*decoded).prints == msg.prints,
+          "full revision page carries all mirrored pictures");
 }
 
 void stamps() {
@@ -518,6 +585,7 @@ int main() {
     stamps();
     rigidBody();
     groundImage();
+    pictures();
     fullAndPartialUpdates();
     runes();
     probeScreenGround();

@@ -628,6 +628,7 @@ private:
     PixelGround              ground_;            // the ground of pixels of a map in 2D, with what was carved away
     GroundPhysics            groundPhysics_;     // Jolt scratch space for bodies stepped by the rules
     std::vector<int>         groundChanged_;     // its chunks that changed in this tick (they go to all at once)
+    std::vector<GroundStamp> sentPrints_;
     bool                     groundSave_ = false; // something was dug since the last save (ground.txt)
     std::vector<ShapeCollider> shapes_;          // shapes of the map with collision (fixed; only for players)
     std::vector<ScenePickup> pickups_;           // pickups of the map

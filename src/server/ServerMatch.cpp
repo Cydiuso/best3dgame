@@ -917,11 +917,15 @@ void Server::sendGround() {
         sendGroundChunks(groundChanged_, nullptr);
         groundChanged_.clear();
     }
-    if (tick_ % (2 * kTickRate) == 41) sendGroundRevisions(nullptr);
+    if (tick_ % (2 * kTickRate) == 41 || sentPrints_ != ground_.prints()) {
+        sentPrints_ = ground_.prints();
+        sendGroundRevisions(nullptr);
+    }
 }
 
 void Server::sendGroundRevisions(const Client* to) {
     GroundMsg msg;
+    msg.prints = ground_.prints();
     msg.count = (uint16_t)ground_.chunkCount();
     for (int first = 0; first < ground_.chunkCount(); first += kGroundRevisionsPerMsg) {
         msg.first = (uint16_t)first;

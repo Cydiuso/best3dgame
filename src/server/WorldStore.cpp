@@ -536,6 +536,7 @@ int WorldStore::loadGround(PixelGround& ground) const {
     PixelGround old;
     PixelGround* target = nullptr;
     bool refine = false;
+    std::vector<GroundStamp> prints;
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string key;
@@ -547,14 +548,27 @@ int WorldStore::loadGround(PixelGround& ground) const {
             ls >> density; // legacy saves used 8 pixels per metre
             if (w == ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
                 target = &ground;
-            } else if (w > 0 && w < ground.width() && h == ground.height() && density == ground.pixelsPerMeter()) {
+            } else if (w > 0 && h > 0 && w <= ground.width() && h <= ground.height() && density == ground.pixelsPerMeter()) {
                 old.resize(w, h);
                 target = &old;
-            } else if (w > 0 && 2LL * w <= ground.width() && 2LL * h == ground.height() && density == 8 && ground.pixelsPerMeter() == 16) {
+            } else if (w > 0 && h > 0 && 2LL * w <= ground.width() && 2LL * h <= ground.height() && density == 8 && ground.pixelsPerMeter() == 16) {
                 old.resize(w, h);
                 target = &old;
                 refine = true;
             } else return 0;
+        } else if (key == "print" && target && prints.size() < kGroundStamps) {
+            GroundStamp p;
+            unsigned frame;
+            if (ls >> p.x >> p.y >> p.width >> p.height >> frame && frame <= 255) {
+                p.frame = (uint8_t)frame;
+                if (p.x + std::abs((int)p.width) > target->width() || p.y + p.height > target->height()) continue;
+                const int scale = refine ? 2 : 1;
+                p.x *= scale;
+                p.y = (uint16_t)(ground.height() - (target->height() - p.y) * scale);
+                p.width *= scale;
+                p.height *= scale;
+                if (ground.validPrint(p)) prints.push_back(p);
+            }
         } else if (key == "chunk" && target) {
             int index = -1;
             uint32_t revision = 0;
@@ -576,49 +590,55 @@ int WorldStore::loadGround(PixelGround& ground) const {
             }
         }
     }
-    // Keep the left edge fixed when the map gains columns on the right. Refining
-    // the collision grid also expands each old chunk into four new ones.
+    // Keep the bottom left corner fixed. New rows above the old scene need
+    // not be a multiple of the chunk height, so remap each scanline.
     if (target == &old) {
         set = 0;
         constexpr int side = PixelGround::kChunk;
+        const int scale = refine ? 2 : 1;
+        const int offset = ground.height() - old.height() * scale;
         for (int i = 0; i < ground.chunkCount(); ++i) {
             const int cx = i % ground.chunkCols(), cy = i / ground.chunkCols();
-            const int scale = refine ? 2 : 1;
-            if (cx / scale >= old.chunkCols()) continue;
-            const int source = cy / scale * old.chunkCols() + cx / scale;
-            if (!old.revision(source)) continue;
-            if (!refine) {
-                ground.setChunk(i, old.chunkBits(source), old.chunkCracks(source), old.revision(source));
-                ++set;
-                continue;
-            }
-            auto expand = [&](std::span<const uint64_t> rows) {
-                std::array<uint64_t, side> result{};
-                for (int y = 0; y < side / 2; ++y) {
-                    const uint64_t bits = rows[(cy % 2) * (side / 2) + y] >> ((cx % 2) * (side / 2));
+            if (cx * side >= old.width() * scale) continue;
+            uint32_t revision = 0;
+            std::array<uint64_t, side> mask{}, cracks{};
+            for (int y = 0; y < side; ++y) {
+                const int row = cy * side + y;
+                if (row < offset || row >= ground.height()) continue;
+                const int oy = (row - offset) / scale;
+                const int source = oy / side * old.chunkCols() + cx / scale;
+                if (!old.revision(source)) continue;
+                revision = std::max(revision, old.revision(source));
+                auto line = [&](std::span<const uint64_t> rows) {
+                    const uint64_t bits = rows[(size_t)(oy % side)];
+                    if (!refine) return bits;
+                    const int start = (cx % 2) * (side / 2);
+                    uint64_t expanded = 0;
                     for (int x = 0; x < side / 2; ++x)
-                        if ((bits >> x) & 1) result[2 * y] |= uint64_t{3} << (2 * x);
-                    result[2 * y + 1] = result[2 * y];
-                }
-                return result;
-            };
-            auto mask = expand(old.chunkBits(source));
-            // Legacy holes sometimes extended a pixel past a newly refined edge.
-            // Those bits must not become new ground in the empty cells.
-            if (ground.fillMaterial)
-                for (int y = 0; y < side; ++y)
-                    for (int x = 0; mask[y] && x < side; ++x)
-                        if (!ground.material(cx * side + x, cy * side + y)) mask[y] &= ~(uint64_t{1} << x);
-            ground.setChunk(i, mask, expand(old.chunkCracks(source)), old.revision(source));
+                        if ((bits >> (start + x)) & 1) expanded |= uint64_t{3} << (2 * x);
+                    return expanded;
+                };
+                mask[y] = line(old.chunkBits(source));
+                cracks[y] = line(old.chunkCracks(source));
+                // Old subtractive holes outside a refined outline must not add ground.
+                if (refine && ground.fillMaterial && mask[y])
+                    for (int x = 0; x < side; ++x)
+                        if (!ground.material(cx * side + x, row)) mask[y] &= ~(uint64_t{1} << x);
+            }
+            if (!revision) continue;
+            ground.setChunk(i, mask, cracks, revision);
             ++set;
         }
     }
+    if (target) ground.setPrints(prints);
     return set;
 }
 
 bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const {
     std::string out = std::format("# best3dgame ground of pixels: what was dug away (chunk index revision, 64 rows "
                                   "of bits in hex)\nsize {} {} {}\n", ground.width(), ground.height(), ground.pixelsPerMeter());
+    for (const auto& p : ground.prints())
+        out += std::format("print {} {} {} {} {}\n", p.x, p.y, p.width, p.height, p.frame);
     for (int c = 0; c < ground.chunkCount(); ++c) {
         const std::span<const uint64_t> rows = ground.chunkBits(c), cracks = ground.chunkCracks(c);
         auto none = [](std::span<const uint64_t> w) { return std::all_of(w.begin(), w.end(), [](uint64_t r) { return r == 0; }); };

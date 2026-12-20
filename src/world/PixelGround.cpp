@@ -14,6 +14,7 @@ std::atomic<uint64_t> gStates{0}; // (the numbers of the states of all grounds: 
 } // namespace
 
 void PixelGround::resize(int width, int height) {
+    prints_.clear();
     width_ = std::clamp(width, 0, kMaxWidth);
     height_ = std::clamp(height, 0, kMaxHeight);
     cells_ = std::make_shared<std::vector<uint8_t>>((size_t)width_ * (size_t)height_, (uint8_t)0);
@@ -150,11 +151,22 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
     const float r = std::clamp(radius, 0.0f, 2.0f);
     depth = std::clamp(depth, 0.0f, 128.0f);
     if (x + r < left || x - r > right() || y + r < bottom || y - std::max(depth, r) > top()) return {};
-    if (r <= kEps) {
-        const float edge = left + (float)colOf(x) * pixelSize();
-        return {solidAt(x, y), surfaceBelow(edge, edge + pixelSize(), y, depth)};
+    const float lo = r <= kEps ? left + (float)colOf(x) * pixelSize() : x - r;
+    const float hi = r <= kEps ? lo + pixelSize() : x + r;
+    Probe hit{r <= kEps ? solidAt(x, y) : overlaps(lo, y - r, hi, y + r), surfaceBelow(lo, hi, y, depth)};
+    if (hit.height == kNone || prints_.empty()) return hit;
+    const int row = rowOf(hit.height - pixelSize() * .5f);
+    for (auto it = prints_.rbegin(); it != prints_.rend(); ++it) {
+        const auto& p = *it;
+        if (row < p.y || row >= p.y + p.height) continue;
+        const int end = std::min(p.x + std::abs((int)p.width), colOf(hi - kEps) + 1);
+        for (int c = std::max((int)p.x, colOf(lo + kEps)); c < end; ++c)
+            if (solid(c, row) && brush_->mask[(size_t)brush_->sample(p, c - p.x, row - p.y)]) {
+                hit.frame = p.frame;
+                return hit;
+            }
     }
-    return {overlaps(x - r, y - r, x + r, y + r), surfaceBelow(x - r, x + r, y, depth)};
+    return hit;
 }
 
 float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
@@ -207,8 +219,8 @@ int PixelGround::stamp(float x, float y, float rx, float ry, bool fill, float ro
                        std::vector<int>* changed) {
     if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(rx) || !std::isfinite(ry) ||
         !std::isfinite(roughness) || rx < .01f || ry < .01f) return 0;
-    rx = std::min(rx, 64.f);
-    ry = std::min(ry, 64.f);
+    rx = std::min(rx, 128.f);
+    ry = std::min(ry, 128.f);
     const float noise = std::clamp(roughness, 0.f, std::min(2.f, ry));
     if (x + rx < left || x - rx > right() || y + ry + noise < bottom || y - ry - noise > top()) return 0;
     const int c0 = std::max(colOf(x - rx), 0), c1 = std::min(colOf(x + rx), width_ - 1);
@@ -236,6 +248,54 @@ int PixelGround::stamp(float x, float y, float rx, float ry, bool fill, float ro
     return count;
 }
 
+int PixelGround::Brush::sample(const GroundStamp& stamp, int x, int y) const {
+    const int width = std::abs((int)stamp.width);
+    int u = (2 * x + 1) * w / (2 * width);
+    if (stamp.width < 0) u = w - 1 - u;
+    const int v = (2 * y + 1) * h / (2 * stamp.height);
+    const int cell = stamp.frame - 1;
+    return (cell / cols * h + v) * (cols * w) + cell % cols * w + u;
+}
+
+bool PixelGround::validPrint(const GroundStamp& p) const {
+    return p.frame && p.frame <= brush_->cols * brush_->rows && p.width && p.height &&
+           p.x + std::abs((int)p.width) <= width_ && p.y + p.height <= height_;
+}
+
+void PixelGround::setPrints(std::span<const GroundStamp> prints) {
+    if (prints.size() > kGroundStamps || std::ranges::equal(prints_, prints)) return;
+    for (const auto& p : prints) if (!validPrint(p)) return;
+    prints_.assign(prints.begin(), prints.end());
+    touch(0, 0, width_, height_);
+}
+
+int PixelGround::print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed) {
+    if (prints_.size() >= kGroundStamps || !fillMaterial || frame < 1 || frame > brush_->cols * brush_->rows ||
+        !(x >= left && x <= right() && y >= bottom && y < top() && width > 0 && width <= width_ * pixelSize() &&
+          height > 0 && height <= height_ * pixelSize())) return 0;
+    const int w = (int)std::lround(width * density_), h = (int)std::lround(height * density_);
+    const int x0 = (int)std::lround((x - left) * density_ - w * .5f);
+    const int y0 = (int)std::lround((top() - y) * density_) - h;
+    if (x0 < 0 || y0 < 0 || !w || !h || x0 + w > width_ || y0 + h > height_) return 0;
+    const GroundStamp p{(uint16_t)x0, (uint16_t)y0, (int16_t)(mirror ? -w : w), (uint16_t)h, (uint8_t)frame};
+    int count = 0;
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) {
+            if (!brush_->mask[(size_t)brush_->sample(p, i, j)]) continue;
+            const int c = x0 + i, r = y0 + j;
+            if (solid(c, r)) continue;
+            const uint64_t bit = uint64_t{1} << (c % kChunk);
+            carvedRow(c, r) ^= bit;
+            crackedRow(c, r) &= ~bit;
+            ++count;
+        }
+    if (count) {
+        prints_.push_back(p);
+        changedArea(x0, y0, x0 + w - 1, y0 + h - 1, changed);
+    }
+    return count;
+}
+
 void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed) {
     // (every chunk the shape touches gets a new revision, also where nothing changed: cheap, and simple to follow)
     for (int cy = r0 / kChunk; cy <= r1 / kChunk; ++cy)
@@ -248,6 +308,7 @@ void PixelGround::changedArea(int c0, int r0, int c1, int r1, std::vector<int>* 
 }
 
 void PixelGround::uncarveAll(std::vector<int>* changed) {
+    prints_.clear();
     for (int chunk = 0; chunk < chunkCount(); ++chunk) {
         uint64_t* rows = carved_.data() + (size_t)chunk * kChunk;
         uint64_t* cracks = cracked_.data() + (size_t)chunk * kChunk;
@@ -263,7 +324,7 @@ void PixelGround::uncarveAll(std::vector<int>* changed) {
 
 bool PixelGround::carved() const {
     auto any = [](const std::vector<uint64_t>& v) { return std::any_of(v.begin(), v.end(), [](uint64_t w) { return w != 0; }); };
-    return any(carved_) || any(cracked_);
+    return !prints_.empty() || any(carved_) || any(cracked_);
 }
 
 std::span<const uint64_t> PixelGround::chunkBits(int chunk) const {
@@ -324,6 +385,21 @@ void PixelGround::write(std::ostream& out) const {
     if (density_ != kPixelsPerMeter) out << " " << density_;
     out << "\n";
     if (fillMaterial) out << "groundfill " << fillMaterial << "\n";
+    if (!brush_->mask.empty()) {
+        const auto& b = *brush_;
+        out << "groundbrush " << b.cols << " " << b.rows << " " << b.w << " " << b.h << " " << b.image << "\n";
+        const int stride = b.cols * b.w;
+        for (int y = 0; y < b.rows * b.h; ++y) {
+            out << "brushrow ";
+            for (int x = 0; x < stride; x += 4) {
+                int bits = 0;
+                for (int i = 0; i < 4 && x + i < stride; ++i)
+                    bits |= b.mask[(size_t)(y * stride + x + i)] << (3 - i);
+                out << "0123456789abcdef"[bits];
+            }
+            out << "\n";
+        }
+    }
     for (const Material& m : materials) {
         out << "material " << m.fill << "\n";
         if (!m.top.empty()) out << "materialtop " << m.top << "\n";
@@ -355,10 +431,37 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
         int density = kPixelsPerMeter;
         density_ = (rest >> density) && density == 16 ? 16 : kPixelsPerMeter;
         fillMaterial = 0;
+        brush_ = std::make_shared<Brush>();
+        brushRow_ = 0;
         materials.clear();
         left = std::round(l * (float)pixelsPerMeter()) * pixelSize(); // (on whole pixels of the pictures)
         bottom = std::round(b * (float)pixelsPerMeter()) * pixelSize();
         resize(w, h);
+        return true;
+    }
+    if (key == "groundbrush") {
+        Brush b;
+        if (rest >> b.cols >> b.rows >> b.w >> b.h && std::getline(rest >> std::ws, b.image) &&
+            b.cols > 0 && b.rows > 0 && b.cols <= 255 / b.rows && b.w > 0 && b.h > 0 &&
+            b.w <= 2048 / b.cols && b.h <= 2048 / b.rows) {
+            b.mask.resize((size_t)(b.cols * b.rows * b.w * b.h));
+            brush_ = std::make_shared<Brush>(std::move(b));
+            brushRow_ = 0;
+        }
+        return true;
+    }
+    if (key == "brushrow") {
+        const int stride = brush_->cols * brush_->w;
+        if (brushRow_ >= brush_->rows * brush_->h) return true;
+        if (!brush_.unique()) brush_ = std::make_shared<Brush>(*brush_);
+        const int start = brushRow_++ * stride;
+        std::string hex;
+        if (rest >> hex && hex.size() == (size_t)(stride + 3) / 4) {
+            for (int i = 0; i < stride; ++i) {
+                const auto n = std::string_view("0123456789abcdef").find(hex[(size_t)i / 4]);
+                if (n != std::string_view::npos) brush_->mask[(size_t)(start + i)] = (n >> (3 - i % 4)) & 1;
+            }
+        }
         return true;
     }
     if (key == "groundfill") {

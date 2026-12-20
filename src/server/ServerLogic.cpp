@@ -695,6 +695,7 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[0] = hit.solid;
         out[1] = hit.height != PixelGround::kNone;
         out[2] = out[1] ? hit.height : 0;
+        out[3] = hit.frame;
         break;
     }
     case LogicFn::StepGroundBody: {
@@ -713,6 +714,12 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
                                    (uint32_t)std::clamp(in[6], 0., 4294967295.), &groundChanged_);
             if (out[0] > 0) groundSave_ = true;
         }
+        break;
+    case LogicFn::StampPicture:
+        out[0] = in[4] >= 1 && in[4] <= 255
+            ? ground_.print((float)in[0], (float)in[1], (float)in[2], (float)in[3], (int)in[4], in[5] != 0, &groundChanged_)
+            : 0;
+        if (out[0] > 0) groundSave_ = true;
         break;
     case LogicFn::ResetGround:
         if (!ground_.empty() && ground_.carved()) {

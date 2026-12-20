@@ -15,6 +15,7 @@
 #include "rules/Match.h"
 #include "rules/Resources.h"
 #include "world/DayCycle.h"
+#include "world/GroundStamp.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
 #include "world/Forest.h"
@@ -45,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 88; // 88: reliable HUD text submissions
+constexpr uint16_t kProtocolVersion = 89; // 89: pixel ground picture placements
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -69,7 +70,7 @@ constexpr int      kMaxChatBytes = 120;         // UTF-8 per chat line
 constexpr int      kChatLinesPerMsg = 6;        // the newest lines per ChatMsg
 constexpr int      kContentChunk = 1200;        // bytes per ContentMsg (content chunk)
 constexpr int      kContentChunksPerRequest = 16; // a ContentRequestMsg requests at most this many chunks
-constexpr int      kGroundRevisionsPerMsg = 300; // revisions of the chunks of a ground of pixels per GroundMsg
+constexpr int      kGroundRevisionsPerMsg = 280; // first revision page also carries picture placements
 constexpr int      kGroundChunkBytes = 1100;     // the chunks of a GroundMsg take at most this (one always fits)
 constexpr int      kGroundRequestChunks = 32;    // chunks a GroundRequestMsg asks for at most
 
@@ -452,6 +453,7 @@ struct GroundMsg {
     uint16_t              first = 0;     // the revisions are those of the chunks first, first + 1 ...
     std::vector<uint32_t> revisions;
     std::vector<Chunk>    chunks;
+    std::vector<GroundStamp> prints; // full list on the first revision page, including empty
 };
 // Bytes a chunk takes in a GroundMsg (the server fills a message up to kGroundChunkBytes)
 size_t groundChunkBytes(const GroundMsg::Chunk& chunk);

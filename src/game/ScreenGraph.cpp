@@ -1088,19 +1088,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             music_ = {texts[(size_t)in[0]], number(in[1], 0, 1)};
         break;
     case LogicFn::GroundProbe: {
-        out[0] = out[1] = out[2] = 0;
+        out[0] = out[1] = out[2] = out[3] = 0;
         if (!f.terrain) break;
         const auto hit = f.terrain->probe((float)in[0], (float)in[1], (float)in[2], (float)in[3]);
         out[0] = hit.solid;
         out[1] = hit.height != PixelGround::kNone;
         if (out[1]) out[2] = hit.height;
+        out[3] = hit.frame;
         break;
     }
     case LogicFn::ScreenGround: {
         if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
-        const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;
+        const float w = number(in[2], 1.0, 16384.0) * f.scale, h = number(in[3], 1.0, 16384.0) * f.scale;
         float left, top;
-        place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
+        place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
         layer.ground = f.ground((int)number(in[6], 0, 255));
         layer.lit = false;

@@ -496,6 +496,7 @@ void Server::buildContent() {
         if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);
     };
     if (scene_ && scene_->flat) {
+        add(scene_->ground.brush().image);
         for (const std::string& backdrop : scene_->backdrops) add(backdrop);
         for (const SceneEntity& e : scene_->entities) add(e.picture);
         for (const PixelGround::Material& m : scene_->ground.materials) { // (a ground of pixels: its materials)

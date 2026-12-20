@@ -1655,6 +1655,7 @@ void Game::updateLiveObjects(float dt) {
 // FlatGroundLook); of its revisions, the chunks that differ are asked for - a lost packet, a client that joined later
 void Game::onGround(const GroundMsg& msg) {
     if (ground_.empty() || msg.count != ground_.chunkCount()) return; // (another map)
+    if (!msg.first && !msg.revisions.empty()) ground_.setPrints(msg.prints);
     for (const GroundMsg::Chunk& c : msg.chunks) {
         // (what changed in it: pixels dug or cracked now - the colour the look still has from before)
         const std::span<const uint64_t> bits = ground_.chunkBits(c.index), cracks = ground_.chunkCracks(c.index);

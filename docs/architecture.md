@@ -167,7 +167,8 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                round hole; carve is the round one; uncarveAll brings the map's ground back). The rules of the side view collide with it pixel for pixel
                (MoveObstacles::ground: a step up to kLedgeLift 0.35 m, snapped down on the ground while not jumping,
                the head bumps). `match.ground_probe` queries that same live surface in metres (square overlap and
-               highest surface below the centre across the same width).
+               highest surface below the centre across the same width). The frame output identifies a
+               picture at that surface, or zero for bare ground. The screen probe has the same outputs.
                `match.step_ground_body` advances an upright box against the live mask on the server. GroundPhysics
                combines nearby runs of solid pixels into static boxes and lets Jolt integrate the moving body
                in the XY plane with continuous collision detection. Each call covers up to 0.1 s in substeps of
@@ -187,8 +188,17 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                restores dug material. Add `groundfill MATERIAL` after the scene's ground definition to allow
                the rules to build in empty space as well. A set bit in the chunk mask flips the original
                occupancy, so saved games and network updates carry additions and holes in the same format.
-               The original scene stays unchanged. Extending the right edge preserves saved chunk positions.
-               DETAIL defaults to 1. Set it to 2 on maps up to 2048 pixels wide for two material texels per
+               Extending the right or top edge preserves saved positions relative to the bottom left.
+               `groundbrush COLUMNS ROWS CELL_WIDTH CELL_HEIGHT FILE` defines a sheet of up to 255 frames.
+               Follow it with one `brushrow HEX` per image row from the top. Each lowercase hex digit
+               describes four consecutive pixels, most significant bit first, padded with zeros on the right.
+               Generate these bits from the sheet alpha so headless servers can stamp the same silhouette.
+               `match.stamp_picture` fills this mask at a bottom centre and size in metres with an optional
+               horizontal flip. Choose a frame counting from one in reading order. Place up to 24 pictures
+               inside a ground with a fill material. Resetting the ground removes them. Saves and the first
+               page of chunk revisions include the print positions. The ordinary collision bits control which
+               pixels display the image, so holes appear immediately and stay open on rejoin.
+               DETAIL defaults to 1. Set it to 2 for two material texels per
                collision pixel on each axis. This changes fill and surface texture sampling only. Collision, digging,
                saved chunks and network revisions follow DENSITY. The renderer uploads only dirty rows if it has
                the preceding version of the texture. The server advertises chunk revisions

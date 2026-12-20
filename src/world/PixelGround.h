@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "world/GroundStamp.h"
 
 class PixelGround {
 public:
@@ -42,6 +43,19 @@ public:
     int detail = 1; // Material texels per collision pixel on each axis (1 or 2).
     int fillMaterial = 0; // groundfill: material for building in air, 0 leaves the scene subtractive only
     std::vector<Material> materials;
+
+    // The scene carries the alpha mask so dedicated servers need no image decoder.
+    struct Brush {
+        std::string image;
+        int cols = 0, rows = 0, w = 0, h = 0;
+        std::vector<uint8_t> mask;
+        int sample(const GroundStamp& stamp, int x, int y) const;
+    };
+    const Brush& brush() const { return *brush_; }
+    const std::vector<GroundStamp>& prints() const { return prints_; }
+    bool validPrint(const GroundStamp& print) const;
+    void setPrints(std::span<const GroundStamp> prints);
+    int print(float x, float y, float width, float height, int frame, bool mirror, std::vector<int>* changed = nullptr);
 
     bool  empty() const { return width_ == 0 || height_ == 0; }
     int   width() const { return width_; }   // pixels
@@ -77,6 +91,7 @@ public:
     struct Probe {
         bool  solid = false;
         float height = kNone;
+        int frame = 0; // brush frame at the highest surface, zero for plain ground
     };
     Probe probe(float x, float y, float radius, float depth) const;
     // The lowest bottom of a solid pixel between x0 and x1 no lower than y and at most up above it; +max if none
@@ -131,6 +146,9 @@ public:
     bool readLine(std::string_view key, std::istream& rest);
 
 private:
+    std::shared_ptr<Brush> brush_ = std::make_shared<Brush>();
+    std::vector<GroundStamp> prints_;
+    int brushRow_ = 0;
     void changedArea(int c0, int r0, int c1, int r1, std::vector<int>* changed);
     void touch(int x0, int y0, int x1, int y1); // pixels changed (for the look)
     uint64_t& carvedRow(int col, int row);      // the word of the carved bits that holds this pixel

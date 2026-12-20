@@ -1065,7 +1065,7 @@ std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own ve
 const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
-    const int scale = ground.detail == 2 && w <= 2048 && h <= 2048 ? 2 : 1;
+    const int scale = ground.detail == 2 ? 2 : 1;
     if (material < 0 || material > (int)ground.materials.size()) material = 0;
     const bool all = material_ != material || of_ != &ground || image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
@@ -1179,6 +1179,30 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     const int originCol = (int)std::lround(g.left * (float)g.pixelsPerMeter());
     const int originRow = (int)std::lround(-g.top() * (float)g.pixelsPerMeter());
     const int scale = image_.width / g.width();
+    // Sample exactly the same texel centres as the server. Keep the ink
+    // separate from occupancy, so carving needs no sprite-specific updates.
+    const auto& brush = g.brush();
+    std::vector<uint32_t> ink;
+    const int inkBottom = std::min(g.height(), y1 + kLookReach);
+    auto index = [&](int c, int r) { return (size_t)((r - y0) * (x1 - x0) + c - x0); };
+    if (!g.prints().empty()) {
+        const auto sheet = tileOf(brush.image);
+        const int stride = brush.cols * brush.w;
+        if (sheet.atlas && sheet.w == stride && sheet.h == brush.rows * brush.h) {
+            for (const auto& p : g.prints()) {
+                const int endX = std::min(x1, p.x + std::abs((int)p.width));
+                const int endY = std::min(inkBottom, p.y + p.height);
+                if (p.x >= x1 || p.y >= inkBottom || endX <= x0 || endY <= y0) continue;
+                if (ink.empty()) ink.resize((size_t)(x1 - x0) * (size_t)(inkBottom - y0));
+                for (int r = std::max(y0, (int)p.y); r < endY; ++r)
+                    for (int c = std::max(x0, (int)p.x); c < endX; ++c) {
+                        const int cell = brush.sample(p, c - p.x, r - p.y);
+                        if (brush.mask[(size_t)cell])
+                            ink[index(c, r)] = sheet.at(cell % stride, cell / stride) | 0xff000000u;
+                    }
+            }
+        }
+    }
     auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
         uint8_t* p = rgba_.data() + ((size_t)r * (size_t)image_.width + (size_t)c) * 4;
         p[0] = (uint8_t)std::clamp((float)(rgb & 0xFF) * shade.x, 0.0f, 255.0f);
@@ -1230,7 +1254,7 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                 int floor = 0, distance = 1;
                 for (; distance <= kLookReach; ++distance)
                     if (g.solid(c, r + distance)) {
-                        floor = g.material(c, r + distance);
+                        if (ink.empty() || !ink[index(c, r + distance)]) floor = g.material(c, r + distance);
                         break;
                     }
                 if (original || r > firstSolid[(size_t)(c - x0)]) {
@@ -1250,7 +1274,11 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             else if (!g.solid(c, r - 2)) shade = 1.06f;
             else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
             if (g.cracked(c, r)) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
-            paint(original, 255, {shade, shade, shade});
+            if (!ink.empty() && ink[index(c, r)]) {
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx)
+                        put(c * scale + dx, r * scale + dy, ink[index(c, r)], 255, {shade, shade, shade});
+            } else paint(original, 255, {shade, shade, shade});
         }
 }
 

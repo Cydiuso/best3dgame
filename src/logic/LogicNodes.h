@@ -342,6 +342,7 @@ enum class LogicFn : uint16_t {
     StampGround,              // centre, horizontal and vertical radii, fill, roughness, seed -> changed pixels
     InputLetter,              // position -> character code in the submitted text
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
+    StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     Count,
 };
 
