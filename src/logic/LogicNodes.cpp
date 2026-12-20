@@ -1243,10 +1243,11 @@ std::vector<NodeDef> buildCatalog() {
                "render_scale, shader_detail, antialiasing, shadows, water_reflection, clouds, light_shafts, bloom, "
                "occlusion, color_grading; ai_chat (only for the host: \"Exists\" tells). Text = another name for it "
                "(empty = the one of the game, translated). Only in \"Draw the menu\"."),
-        action("screen.pointer", "Mouse pointer", "Screen", LogicFn::ScreenPointer, {}, {},
-               "While the screen runs this in every picture, the mouse is a pointer for its buttons instead of turning "
-               "the view - e.g. only while the key of the list is held (\"Lines of the game\"). A screen that always "
-               "wants one says so in its settings (pointer)."),
+        action("screen.pointer", "Mouse pointer", "Screen", LogicFn::ScreenPointer,
+               {{"hidden", "Hide cursor", T::Bool}}, {},
+               "Use the mouse for screen controls while this node runs each frame. A screen can also enable pointer "
+               "input in its settings. Hide cursor hides the system cursor for this frame and keeps position, "
+               "buttons and wheel available."),
         action("screen.open_menu", "Open the menu", "Menu", LogicFn::ScreenOpenMenu, {}, {},
                "Opens the menu of the game as Esc does (e.g. a button on the screen of a game played with the pointer)."),
         action("screen.close_menu", "Close the menu", "Menu", LogicFn::ScreenCloseMenu, {}, {},

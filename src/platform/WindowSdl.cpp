@@ -432,15 +432,25 @@ void Window::setMouseCaptured(bool captured) {
     }
     if (captured && !hasFocus()) return;
     if (captured == input_.isMouseCaptured()) return;
+    if (!captured) setPointerHidden(false);
     input_.setCaptured(captured);
-    // hides the cursor and keeps it inside the window (pointer mode: the cursor stays and moves freely)
+    // Relative mode hides and confines the cursor. Absolute input stays free to move.
     SDL_SetWindowRelativeMouseMode(window_, captured && !input_.isPointer());
 }
 
 void Window::setMousePointer(bool pointer) {
     if (pointer == input_.isPointer()) return;
+    if (!pointer) setPointerHidden(false);
     input_.setPointer(pointer);
     if (window_ && !hidden_ && input_.isMouseCaptured()) SDL_SetWindowRelativeMouseMode(window_, !pointer);
+}
+
+void Window::setPointerHidden(bool hidden) {
+    // SDL cursor visibility is shared by all windows, including extra editor windows.
+    hidden = hidden && window_ && !hidden_ && input_.isMouseCaptured() && input_.isPointer() &&
+             SDL_GetMouseFocus() == window_;
+    if (hidden == pointerHidden_) return;
+    if (hidden ? SDL_HideCursor() : SDL_ShowCursor()) pointerHidden_ = hidden;
 }
 
 std::string Window::clipboardText() const {
@@ -576,6 +586,7 @@ void Window::handleEvent(const void* e) {
         }
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        setPointerHidden(false);
         if (!titleBarArmedAt(cursorX_, cursorY_)) noteTitleBarPress(); // Wayland, see noteTitleBarPress
         break;
     case SDL_EVENT_MOUSE_WHEEL:

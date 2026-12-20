@@ -519,7 +519,7 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                distance, height, lead, view angle and a graph, or "Only the screen (2D)" (CameraView::Screen: no picture
                of the world at all – Game::screenView skips building it, appendPlayingScene, and the renderer only
                clears the image and draws the overlay, FrameData::screenOnly; the figure stays unseen in the world);
-               ScreenStyle = the screen rune of the project (graph, built-in HUD on/off, "pointer": the mouse is a visible
+               ScreenStyle = the screen rune of the project (graph, built-in HUD on/off, "pointer": the mouse is an absolute
                pointer while playing instead of turning the view – Window::setMousePointer, Input::isPointer, its clicks
                then belong to the buttons of the HUD, not to blows or building); PlayStyles = the table of a match,
                text for the content.
@@ -831,6 +831,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
                the top left. Its secondary output reports a held right button only with an available pointer.
+               The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
+               the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
                For changes such as a drag, screen.send_button sends the same event without a hit area.
                Both nodes share one outgoing slot per frame, with the last event taking priority.
                In gameplay a `screen.button` with `hit_only` keeps its hit area, hover, click and

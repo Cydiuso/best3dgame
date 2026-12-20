@@ -376,10 +376,13 @@ data 2 "y" 5 "number"
 node 6 flow.branch 1200 0
 node 7 screen.send_button 1500 0
 value 7 "name" "Drag"
+node 8 screen.pointer 1800 0
+value 8 "hidden" 1
 flow 5 "out" 6
 data 2 "secondary" 6 "condition"
 flow 6 "true" 7
 data 2 "x" 7 "number"
+flow 7 "out" 8
 )");
     ScreenGraph screen;
     screen.load(style);
@@ -402,11 +405,23 @@ data 2 "x" 7 "number"
     screen.draw(frame, overlay);
     presses = screen.takePresses();
     check(presses.size() == 1 && presses[0].number == 311, "a later drag overrides a click in the same frame");
+    check(screen.asksPointer() && screen.hidesPointer(), "hide the cursor while keeping absolute input");
     frame.clicked = false;
     screen.draw(frame, overlay);
     presses = screen.takePresses();
     check(presses.size() == 1 && presses[0].number == 311, "a drag sends a button event without a click");
     check(overlay.quads().empty(), "custom controls do not draw default buttons");
+    frame.secondaryDown = false;
+    screen.draw(frame, overlay);
+    check(!screen.hidesPointer(), "cursor visibility resets each frame");
+
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.pointer 300 0
+flow 1 "out" 2
+)");
+    screen.load(style);
+    screen.draw(frame, overlay);
+    check(screen.asksPointer() && !screen.hidesPointer(), "existing pointer nodes keep the cursor visible");
 }
 } // namespace
 

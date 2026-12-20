@@ -23,7 +23,7 @@ public:
     // Windows virtual key code, e.g. 'W', VK_SPACE, VK_SHIFT
     bool isKeyDown(int virtualKey) const { return captured_ && passes(virtualKey) && keys_[virtualKey & 0xFF]; }
     bool isMouseCaptured() const { return captured_; }
-    // Pointer mode (Window::setMousePointer): the game is active but the mouse is a visible pointer – its motion turns
+    // Pointer mode (Window::setMousePointer): the game is active but the mouse is an absolute pointer – its motion turns
     // nothing (mouseDeltaX/Y stay 0), the position counts (mouseX/Y)
     bool isPointer() const { return pointer_; }
 

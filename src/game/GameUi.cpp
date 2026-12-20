@@ -2293,6 +2293,7 @@ void Game::drawHud(const Camera& camera) {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);
         }
+        window_.setPointerHidden(screenGraph_.hidesPointer() && !chatOpen_);
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)

@@ -161,6 +161,7 @@ public:
         // The mouse pointer (pixels; ScreenStyle::pointer) and whether the left button went down in this frame: buttons
         // light up under it and take the click. Without a pointer (-1) nothing can be clicked
         float   pointerX = -1, pointerY = -1;
+        bool pointerAvailable() const { return pointerX >= 0 && pointerX < width && pointerY >= 0 && pointerY < height; }
         bool    clicked = false, secondaryDown = false;
         float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
         // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
@@ -352,6 +353,7 @@ public:
     bool drawsVitals() const { return ownVitals_; }
     bool drawsAim() const { return ownAim_; } // ... "Target ahead": the cross of part 11
     bool asksPointer() const { return pointerAsked_; } // node "Mouse pointer" in the last picture
+    bool hidesPointer() const { return pointerHidden_; }
     bool drawsPouch() const { return ownPouch_; }
     // The colors of its menu (node "Colors of the menu"; 0xRRGGBB) and the theme of the interface made of them, for a
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
@@ -457,7 +459,7 @@ private:
     std::vector<Press>         presses_;
     bool                       acceptsEnter_ = false, confirmPending_ = false;
     std::vector<Command>       commands_;
-    bool                       pointerAsked_ = false;
+    bool                       pointerAsked_ = false, pointerHidden_ = false;
     std::vector<SettingStep>   settingSteps_;
     KeyRequest                 keys_;
     bool                       recording_ = false;

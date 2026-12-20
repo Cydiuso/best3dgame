@@ -302,6 +302,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     acceptsEnter_ = false;
+    pointerHidden_ = false;
     music_ = {};
     if (!active()) return;
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
@@ -414,7 +415,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     // What an entry of the menu does: the game carries it out after the graph (takeCommands)
     switch (fn) {
     case LogicFn::ScreenOpenMenu: commands_.push_back(Command::OpenMenu); return;
-    case LogicFn::ScreenPointer: pointerAsked_ = true; return;
+    case LogicFn::ScreenPointer:
+        pointerAsked_ = true;
+        if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && frame_->pointerAvailable();
+        return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)
@@ -854,7 +858,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = f.height / f.scale;
         break;
     case LogicFn::ScreenPointerPosition: {
-        const bool available = f.pointerX >= 0 && f.pointerX < f.width && f.pointerY >= 0 && f.pointerY < f.height;
+        const bool available = f.pointerAvailable();
         out[0] = available ? f.pointerX / f.scale : -1;
         out[1] = available ? f.pointerY / f.scale : -1;
         out[2] = available;

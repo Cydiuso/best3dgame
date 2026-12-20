@@ -79,9 +79,11 @@ public:
     int clientHeight() const;
     // Capturing only works when the window has focus
     void setMouseCaptured(bool captured);
-    // While captured, show the mouse as a pointer instead of hiding it for turning the view (a HUD with buttons:
+    // While captured, use absolute pointer input instead of turning the view (a HUD with buttons:
     // ScreenStyle::pointer). Cheap when nothing changes: call it every frame
     void setMousePointer(bool pointer);
+    // Hide only the system cursor during pointer input. Releasing capture restores it.
+    void setPointerHidden(bool hidden);
     bool hasFocus() const;
 
     // A text field has focus: call every frame while typing should be possible. Only then is the system's text input
@@ -191,6 +193,7 @@ private:
 #endif
     mutable bool textInputRequested_ = false;
     CursorShape  cursorShape_ = CursorShape::Arrow;
+    bool         pointerHidden_ = false;
     bool         extra_ = false; // created by createExtra: does not pump messages, does not end the window system
     std::vector<std::string> droppedFiles_;
     std::string  appId_ = "best3dgame";
