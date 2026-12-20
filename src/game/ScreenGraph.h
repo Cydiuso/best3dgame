@@ -416,6 +416,7 @@ public:
     const std::vector<Thing>& things() const { return things_; }
     void showMenuPage(int page) { menuPage_ = page; }
     const LogicVm::Stats& stats() const { return vm_.stats(); }
+    std::string projectText(const std::string& english) const;
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
     bool requestConfirm() {

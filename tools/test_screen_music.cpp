@@ -1,4 +1,6 @@
 #include "audio/Mixer.h"
+#include "core/Text.h"
+#include "logic/Project.h"
 #include "game/ScreenGraph.h"
 #include "renderer/overlay/Overlay.h"
 #include "ui/Ui.h"
@@ -52,6 +54,42 @@ flow 5 "out" 6
     check(screen.music().sound.empty(), "old track forgotten on unload");
 }
 
+void language() {
+    Project project;
+    project.settings.push_back({"Mode", {{"Two players", 1}}});
+    project.languages.push_back({"de", {{"Mode", "Modus"}, {"Two players", "Zwei Spieler"}}});
+    Rune rune;
+    rune.kind = RuneKind::Screen;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.language 0 100
+value 2 "code" "de"
+node 3 flow.branch 300 0
+data 2 "matches" 3 "condition"
+flow 1 "out" 3
+node 4 screen.music 600 0
+value 4 "sound" "Localized"
+flow 3 "true" 4
+node 5 screen.title 0 400
+node 6 screen.setting 300 400
+value 6 "setting" "world:Mode"
+flow 5 "out" 6
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!rune.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(project.screenStyle(rune));
+    Overlay overlay;
+    setLanguage("de");
+    screen.draw({}, overlay);
+    check(screen.music().sound == "Localized", "Language-specific graph branch");
+    check(screen.projectText("Mode") == "Modus" && screen.projectText("Two players") == "Zwei Spieler",
+          "World setting label and option");
+    setLanguage("en");
+    screen.draw({}, overlay);
+    check(screen.music().sound.empty() && screen.projectText("Mode") == "Mode", "Switch language without reloading");
+}
+
 void playback() {
     Mixer mixer;
     auto clip = std::make_shared<SoundBuffer>();
@@ -79,6 +117,7 @@ void playback() {
 
 int main() {
     selection();
+    language();
     playback();
     std::puts("Screen music OK");
 }

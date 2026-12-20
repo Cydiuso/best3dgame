@@ -1591,6 +1591,12 @@ ScreenStyle Project::screenStyle(const Rune& rune, std::vector<GraphSource>* sou
     for (const LogicNode& node : style.graph.nodes)
         for (const PinValue& value : node.values)
             if (!value.text.empty()) drawn.push_back(value.text);
+    // A title screen reads the label and choices of world settings dynamically.
+    for (const auto& setting : settings) {
+        if (std::ranges::find(drawn, "world:" + setting.name) == drawn.end()) continue;
+        drawn.push_back(setting.name);
+        for (const auto& option : setting.options) drawn.push_back(option.label);
+    }
     for (const Language& language : languages)
         for (const auto& [english, text] : language.texts)
             if (std::ranges::find(drawn, english) != drawn.end() &&

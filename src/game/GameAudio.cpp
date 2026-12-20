@@ -6,6 +6,7 @@
 #include "audio/WavFile.h"
 #include "core/Log.h"
 #include "core/System.h"
+#include "core/Text.h"
 #include "world/GroundSurface.h"
 #include "world/World.h"
 
@@ -428,7 +429,11 @@ void GameAudio::music(std::string_view sound, float gain, bool title) {
 }
 
 bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
-    if (const auto own = projectSounds_.find(file); own != projectSounds_.end()) { // the project's own first
+    // The server sends a single cue. Each client chooses its own recording at playback time.
+    auto own = projectSounds_.find(file);
+    if (own != projectSounds_.end()) {
+        const auto variant = projectSounds_.find(own->first + "." + currentLanguage());
+        if (variant != projectSounds_.end()) own = variant;
         if (!ready_) return true;
         const Mixer::Play params = position ? at(*position, gain, 3.0f, 45.0f) : Mixer::Play{.gain = gain};
         if (params.positional && length(params.position - listener_) > params.maxDistance) return true;

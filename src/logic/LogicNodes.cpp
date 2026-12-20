@@ -1260,6 +1260,10 @@ std::vector<NodeDef> buildCatalog() {
               "text names the side). By someone: whether someone defeated it - {killer} in a text names who. The "
               "rune \"Defeat\" of the package \"Standard\" draws the death screen with it (the rune \"Basics\" uses "
               "it); part 5 of the built-in HUD is the older one."),
+        value("screen.language", "Uses language", "Screen", LogicFn::ScreenLanguage,
+              {{"code", "Language code", T::Text, 0, "en"}}, {{"matches", "Matches", T::Bool}},
+              "True if the player uses this language code (for example de). Use for localized pictures or animations. "
+              "Translate screen text in the project's language files."),
         value("screen.lines", "Lines of the game", "Screen", LogicFn::ScreenLines, {},
               {{"players", "Players", T::Number}, {"messages", "Messages", T::Number}, {"chat", "Chat lines", T::Number},
                {"list", "List key held", T::Bool}, {"typing", "Typing", T::Bool}, {"bottom", "Messages end", T::Number}},

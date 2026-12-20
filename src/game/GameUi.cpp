@@ -1312,7 +1312,8 @@ bool Game::setting(std::string_view key, ScreenSettings::Shown* shown, int step,
             int& option = titleOptions_[i];
             const int count = (int)setting.options.size();
             option = std::clamp(option, 0, count - 1);
-            return levels(setting.name, setting.options[(size_t)option].label, {option, count},
+            return levels(titleGraph_.projectText(setting.name), titleGraph_.projectText(setting.options[(size_t)option].label),
+                          {option, count},
                           [&](int d) { option = std::clamp(option + d, 0, count - 1); }); // (stops at the ends)
         }
         return false;

@@ -275,6 +275,12 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
 
 void ScreenGraph::setValues(const ScreenMsg& msg) { values_ = msg; }
 
+std::string ScreenGraph::projectText(const std::string& english) const {
+    for (const auto& t : translations_)
+        if (t.language == currentLanguage() && t.english == english) return t.text;
+    return english;
+}
+
 void ScreenGraph::translate(std::span<const std::string> texts) {
     shownLanguage_ = currentLanguage();
     shown_.assign(texts.begin(), texts.end());
@@ -963,6 +969,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         break;
     }
+    case LogicFn::ScreenLanguage:
+        out[0] = in[0] >= 0 && (size_t)in[0] < texts.size() && texts[(size_t)in[0]] == currentLanguage();
+        break;
     case LogicFn::ScreenMusic:
         music_ = {};
         if (in[0] >= 0 && in[0] < (double)texts.size())

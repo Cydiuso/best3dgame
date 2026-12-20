@@ -146,7 +146,7 @@ struct GameMode {
 // engine brings no such setting itself: the menu "New world" shows those of the chosen project, a server takes them
 // as --setting NAME=NUMBER.
 struct SettingOption {
-    std::string label; // as the player reads it (content of the project, not translated)
+    std::string label; // project text (translated by the title screen)
     double      value = 0;
 };
 struct ProjectSetting {

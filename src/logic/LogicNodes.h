@@ -334,6 +334,7 @@ enum class LogicFn : uint16_t {
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas
     ScreenPointerPosition,    // -> x, y (interface units from top left), available
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
+    ScreenLanguage,           // language code -> whether the client uses this language
     Count,
 };
 

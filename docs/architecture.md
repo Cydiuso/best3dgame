@@ -284,9 +284,12 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                Language files of a project (folder "lang", CODE.txt with lines "English" = "Translation";
                Project::languages, those of the packages behind its own) say what the texts of its screen rune
                are called – Project::screenStyle puts those the graph draws into ScreenStyle::translations
-               (content lines "say CODE ENGLISH TEXT"), the client shows them in the language of the player. The
+               (content lines "say CODE ENGLISH TEXT"). This includes the label and options of a project
+               setting referenced by the title screen as `world:NAME`. The client translates these texts when
+               drawing. Use `screen.language` with a language code for pictures or animations that depend on
+               the player's language. Switching languages does not require reloading a graph.
 
-               server compiles them one after the other, each with the texts of those before (compileLogic texts: the
+               The server compiles them one after the other, each with the texts of those before (compileLogic texts: the
                same numbers for timer and volume names in all programs, Server::logicTexts_), and runs one LogicVm per
                rune (Server::logics_, logicRunes_): every event goes to all, variables of all are saved and in the API
                `logic` ("runes", "map_rune")/`variable`; log "Rune ... [of the map]". A rune with errors or one that is
@@ -346,7 +349,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                choose; computer players and characters without a choice count as chosen: Server::hasChosen); for HUD and
                camera runes "Own movement" (a speedometer) and "Own power" / "Figure has the power". World: time of day,
                clock, clouds, wind, events day/night begins, "Play sound" (SignalMsg::Kind::Sound, GameAudio::named:
-               project and built-in sounds by file name). Screen music runs locally without server events.
+               project and built-in sounds by file name). For a named project sound, clients prefer
+               `sounds/NAME.CODE.wav` for their current language and fall back to `sounds/NAME.wav`.
+               Include the base file with every localized cue. The server sends the same cue name to all
+               players. Screen music runs locally without server events and uses the exact name in the graph.
                Characters and cameras: runes of the kinds Character/Camera (RuneKind; file "rune 1 character" with
                lines "movement side", "figure choice", "speed", "jump", "rule KEY VALUE" / "rune 1 camera" with "view
                third", "distance", "height", "lead", "fov", "pixels"). Project::characterRune/cameraRune = the default (project.txt
