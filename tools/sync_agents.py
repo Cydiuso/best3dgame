@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The corresponding Codex model, effort and role instructions live in each TOML.
 CLAUDE_MODELS = {
     'code_scout': 'haiku', 'qa_tester': 'haiku', 'code_reviewer': 'sonnet',
-    'art_director': 'sonnet', 'asset_builder': 'sonnet', 'ui_designer': 'sonnet',
+    'art_director': 'sonnet', 'asset_builder': 'opus', 'ui_designer': 'sonnet',
     'audio_designer': 'sonnet', 'gameplay_designer': 'sonnet',
     'performance_engineer': 'sonnet', 'engine_architect': 'opus',
 }

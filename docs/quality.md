@@ -30,7 +30,7 @@ writer to a generator and all its outputs. Independent roles can run in parallel
 | performance_engineer | GPT-6.2 Sol, high effort | Sonnet |
 | engine_architect | GPT-6.3 Astra | Opus |
 | art_director | GPT-6.3 Astra | Sonnet for review |
-| asset_builder | GPT-6.3 Astra | Sonnet coordinates Codex CLI with GPT-6.3 Astra |
+| asset_builder | GPT-6.3 Astra | Opus coordinates Codex CLI with GPT-6.3 Astra |
 
 Graphic asset work includes 2D and 3D source edits, procedural art and textures. Claude
 Code needs the local Codex CLI on PATH, signed in with model access, and permission to run
