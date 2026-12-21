@@ -360,6 +360,7 @@ public:
     // page of the engine opened from the menu (the key bindings): it keeps the look of the game
     struct Colors {
         uint32_t text = 0xF2EBDD, accent = 0xE8BE6A, field = 0x0B0907, border = 0x5A4632; // (the look of the engine)
+        float radius = 0; // menu settings, in UI units
     };
     const Colors& colors() const { return look_; }
     UiTheme       pageTheme() const;
@@ -438,6 +439,11 @@ public:
         confirmPending_ = acceptsEnter_;
         return confirmPending_;
     }
+    bool requestCancel() {
+        cancelPending_ = acceptsEscape_;
+        if (cancelPending_) confirmPending_ = false;
+        return cancelPending_;
+    }
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
     std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
     // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
@@ -475,6 +481,7 @@ private:
     void translate(std::span<const std::string> texts);
     std::vector<Press>         presses_;
     bool                       acceptsEnter_ = false, confirmPending_ = false;
+    bool                       acceptsEscape_ = false, cancelPending_ = false;
     std::vector<Command>       commands_;
     bool                       pointerAsked_ = false, pointerHidden_ = false;
     std::vector<SettingStep>   settingSteps_;

@@ -24,6 +24,7 @@ constexpr float kNameTagRange = 70.0f; // m, farther away the tag disappears in 
 // The colors of panels and of the texts on them: those of the engine - or, for a page the menu of a project opens
 // (the key bindings), those of that menu (Game::drawPauseMenu sets them for the time it draws the page)
 struct PageLook {
+    float radius = 0;
     uint32_t panel = UiColor::kPanel, border = UiColor::kPanelBorder;
     uint32_t text = UiColor::kText, textDim = UiColor::kTextDim, accent = UiColor::kAccent;
 };
@@ -31,6 +32,12 @@ PageLook pageLook;
 
 // Panel with frame, centered
 void panel(Overlay& o, float x, float y, float w, float h, float s) {
+    if (pageLook.radius > 0) {
+        const float radius = pageLook.radius * 2 * s;
+        o.roundedRect(x, y, w, h, radius, pageLook.panel);
+        o.roundedRect(x, y, w, h, radius, pageLook.border, std::max(1.f, s));
+        return;
+    }
     o.rect(x, y, w, h, pageLook.panel);
     o.outline(x, y, w, h, std::max(1.0f, s), pageLook.border);
 }
@@ -1121,7 +1128,8 @@ void Game::drawPauseMenu() {
     auto opaque = [](uint32_t rgb, uint32_t alpha = 0xFF) { return rgb << 8 | alpha; };
     const UiTheme engine = ui_.theme();
     ui_.setTheme(menuGraph().pageTheme());
-    pageLook = {.panel = opaque(colors.field, 0xF4), .border = opaque(colors.border), .text = opaque(colors.text),
+    pageLook = {.radius = colors.radius, .panel = opaque(colors.field, 0xF4),
+                .border = opaque(colors.border), .text = opaque(colors.text),
                 .textDim = ui_.theme().textDim, .accent = opaque(colors.accent)};
     // the same page as in the main menu, "Back" below it
     const float bh = 30 * s, gap = 10 * s;

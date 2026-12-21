@@ -916,7 +916,15 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                network event without drawing a box. A graph can use these for a custom control, for example
                passing a slider position as its button number. The rules still validate that number.
                With `confirm` the first such button drawn in the game HUD accepts Enter as a click while
-               visible. Otherwise Enter opens chat as usual. Menu navigation is independent of this flag.
+               visible. Otherwise Enter opens chat as usual. The first visible HUD button with
+               `cancel` similarly accepts Escape before the game opens the pause menu or releases
+               the editor mouse. Chat, character view and text editing keep their own Escape handling.
+               The HUD opts in each frame. These flags do not affect menu navigation.
+               Both `screen.button` and `screen.edit_text` accept a corner `radius` in screen units.
+               Native menu buttons with `primary` use the accent fill and contrasting text. Their
+               focus outline follows the same rounded contour. Hit areas remain rectangular.
+               Set `screen.colors.radius` in UI units for native settings rows and default menu
+               buttons, including the built-in options page. A button can supply its own radius.
                The menu of a match (Esc) is the project's: the event "Draw the menu" (LogicEvent::ScreenMenu)
                runs per frame while it is open, after "Draw the screen" and on top of it (ScreenGraph::drawMenu
                between ui_.begin() and ui_.end(), Game::drawProjectMenu). There a button and "Draw a setting"

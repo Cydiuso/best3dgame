@@ -1075,7 +1075,8 @@ std::vector<NodeDef> buildCatalog() {
                {{"name", "Name", T::Text}, {"number", "Number", T::Number}, {"list", "List", T::Text},
                 {"index", "Index", T::Number, 1}, {"length", "Length", T::Number, 12},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 200},
-                {"height", "Height", T::Number, 42}, {"anchor", "Anchor", T::Number, 5}, {"size", "Size", T::Number, 1}},
+                {"height", "Height", T::Number, 42}, {"anchor", "Anchor", T::Number, 5}, {"size", "Size", T::Number, 1},
+                {"radius", "Corner radius", T::Number}},
                {{"focused", "Focused", T::Bool}},
                "Click to edit up to 32 Latin-1 letters from a public list starting at Index. Enter or clicking away "
                "submits the change to the rules. Esc cancels. Draw the saved letters with {letters NAME} using "
@@ -1089,7 +1090,9 @@ std::vector<NodeDef> buildCatalog() {
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
                 {"height", "Height", T::Number, 40}, {"anchor", "Anchor", T::Number, 5},
                 {"color", "Color", T::Text, 0, "2a3038"}, {"size", "Size", T::Number, 1},
-                {"hit_only", "Click area only in game", T::Bool}, {"confirm", "Accept Enter in game", T::Bool}},
+                {"hit_only", "Click area only in game", T::Bool}, {"confirm", "Accept Enter in game", T::Bool},
+                {"cancel", "Accept Esc in game", T::Bool}, {"radius", "Corner radius", T::Number},
+                {"primary", "Primary menu button", T::Bool}},
                {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool}},
                "A box with a text that the player can click (while playing the screen rune needs \"Mouse pointer\"). With a "
                "name the rules get the event \"Player pressed a button\" with its name and number. \"Clicked\" is true in "
@@ -1097,7 +1100,8 @@ std::vector<NodeDef> buildCatalog() {
                "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
                "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
                "Click area only leaves the drawing to the graph outside menus. Accept Enter in game makes the first "
-               "such button drawn in the HUD take Enter in place of opening chat."),
+               "such button drawn in the HUD take Enter in place of opening chat."
+               " Accept Esc in game does the same for Esc before pausing."),
         action("screen.sound", "HUD sound", "Screen", LogicFn::ScreenSound,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "
@@ -1289,7 +1293,8 @@ std::vector<NodeDef> buildCatalog() {
                "numbers are yours: draw every page behind a comparison with \"Page of the menu\"."),
         action("screen.colors", "Colors of the menu", "Menu", LogicFn::ScreenColors,
                {{"text", "Text", T::Text, 0, "f2ebdd"}, {"accent", "Highlight", T::Text, 0, "e8be6a"},
-                {"field", "Ground", T::Text, 0, "0b0907"}, {"border", "Border", T::Text, 0, "5a4632"}},
+                {"field", "Ground", T::Text, 0, "0b0907"}, {"border", "Border", T::Text, 0, "5a4632"},
+                {"radius", "Corner radius", T::Number}},
                {},
                "The colors of the buttons and settings drawn after it: their text, the highlight (the chosen one, a "
                "set switch), the ground of a setting and its border. A button brings its own ground. Put it at the "

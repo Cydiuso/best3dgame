@@ -39,6 +39,7 @@ struct UiTheme {
     uint32_t rowHot = 0xFFE6B414;           // highlight of menu entries and rows (laid over the ground)
     uint32_t stepDot = 0x8C7A62FF;          // level dots that are not selected (visible on a highlighted row too)
     uint32_t arrowBox = 0x7A6650FF;         // border of the arrow buttons
+    float radius = 0; // setting rows and default button corners, in UI units
     uint32_t card = 0x1C1712E0, cardSelected = 0x3A2A18F0;
 };
 
@@ -72,7 +73,7 @@ public:
     const UiTheme& theme() const { return theme_; }
 
     // primary: the one main action of a bar or page (filled in accent color)
-    bool button(std::string_view label, float x, float y, float w, float h, bool primary = false);
+    bool button(std::string_view label, float x, float y, float w, float h, bool primary = false, float radius = 0);
     // The size of the labels of the next buttons, times the scale (1 = as every button; a screen rune's "Size")
     void setLabelSize(float factor) { labelSize_ = factor; }
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
@@ -127,6 +128,7 @@ public:
     float scale() const { return scale_; }
 
 private:
+    void fieldRow(float x, float y, float w, float h, bool hot, bool focused);
     bool hovered(float x, float y, float w, float h) const;
     bool report(int index, bool hot, bool triggered); // remembers highlight and triggering, returns triggered
     // Show focus or trigger with Enter only while the keyboard is being used – otherwise the first button would always

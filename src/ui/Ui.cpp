@@ -79,20 +79,26 @@ bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
     return false;
 }
 
-bool Ui::button(std::string_view label, float x, float y, float w, float h, bool primary) {
+bool Ui::button(std::string_view label, float x, float y, float w, float h, bool primary, float radius) {
     const int index = count_++;
     record(label, "", x, y, w, h);
     bool clicked = takeFocusAndClick(index, x, y, w, h);
     bool focused = keyboardFocus(index);
     bool hot = focused || hovered(x, y, w, h);
 
-    if (primary) {
-        overlay_->rect(x, y, w, h, theme_.accent);
-        if (hot) overlay_->rect(x, y, w, h, 0xFFFFFF30); // a little lighter under the mouse
-    } else {
-        overlay_->rect(x, y, w, h, hot ? theme_.buttonHot : theme_.button);
+    if (radius == 0) radius = theme_.radius * scale_;
+    const auto fill = [&](uint32_t color) {
+        if (radius > 0) overlay_->roundedRect(x, y, w, h, radius, color);
+        else overlay_->rect(x, y, w, h, color);
+    };
+    fill(primary ? theme_.accent : hot ? theme_.buttonHot : theme_.button);
+    if (primary && hot) fill(0xFFFFFF30);
+    if (focused) {
+        const float edge = std::max(1.0f, scale_);
+        if (radius > 0)
+            overlay_->roundedRect(x, y, w, h, radius, primary ? theme_.onAccent : theme_.fieldBorderFocus, edge);
+        else overlay_->outline(x, y, w, h, edge, theme_.fieldBorderFocus);
     }
-    if (focused) overlay_->outline(x, y, w, h, std::max(1.0f, scale_), theme_.fieldBorderFocus);
     // A label wider than the button: a little smaller (down to 3/4), then cut with "..." - never over its edges (a
     // longer word of another language, a name of a key)
     const float room = w - 8 * scale_;
@@ -144,6 +150,20 @@ bool Ui::tab(std::string_view label, float x, float y, float w, float h, bool se
 
 float Ui::choiceArrowWidth() const { return Overlay::textWidth(">", scale_, FontStyle::Bold) + 18 * scale_; }
 
+void Ui::fieldRow(float x, float y, float w, float h, bool hot, bool focused) {
+    const float radius = theme_.radius * scale_;
+    const uint32_t border = focused ? theme_.fieldBorderFocus : theme_.fieldBorder;
+    if (radius > 0) {
+        overlay_->roundedRect(x, y, w, h, radius, theme_.field);
+        if (hot) overlay_->roundedRect(x, y, w, h, radius, theme_.rowHot);
+        overlay_->roundedRect(x, y, w, h, radius, border, std::max(1.f, scale_));
+    } else {
+        overlay_->rect(x, y, w, h, theme_.field);
+        if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
+        overlay_->outline(x, y, w, h, std::max(1.f, scale_), border);
+    }
+}
+
 int Ui::choice(std::string_view label, std::string_view value, float x, float y, float w, float h, int position,
                int count, float valueWidth) {
     const int index = count_++;
@@ -156,9 +176,7 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     // With a level display the text sits somewhat higher, the dots below it
     const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f - (steps ? 3 * s : 0);
 
-    overlay_->rect(x, y, w, h, theme_.field);
-    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    fieldRow(x, y, w, h, hot, focused);
     overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
 
     // On the right the value between two arrow buttons "<" (back) and ">" (forward). The buttons are separate areas:
@@ -252,9 +270,7 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     const bool hot = focused || hovered(x, y, w, h);
     const float s = scale_, textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
 
-    overlay_->rect(x, y, w, h, theme_.field);
-    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    fieldRow(x, y, w, h, hot, focused);
     overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
 
     // Box on the right, square; checked with a filled core in accent color. Lighter border under the mouse, filled when
@@ -308,9 +324,7 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
     }
     const bool hot = focused || dragging_ == index || hovered(x, y, w, h);
 
-    overlay_->rect(x, y, w, h, theme_.field);
-    if (hot) overlay_->rect(x, y, w, h, theme_.rowHot);
-    overlay_->outline(x, y, w, h, std::max(1.0f, s), focused ? theme_.fieldBorderFocus : theme_.fieldBorder);
+    fieldRow(x, y, w, h, hot, focused);
     overlay_->text(x + 12 * s, textY, label, hot ? theme_.text : theme_.textDim, s);
     const float t = std::clamp((value - min) / (max - min), 0.0f, 1.0f);
     const float lineH = std::max(2.0f, 3 * s);

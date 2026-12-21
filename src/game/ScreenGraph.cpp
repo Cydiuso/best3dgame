@@ -25,6 +25,17 @@ namespace {
 // alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines)
 constexpr int kMaxDraws = 400;
 
+void controlBox(Overlay& overlay, float x, float y, float w, float h, float radius,
+                uint32_t fill, uint32_t border, float edge) {
+    if (radius > 0) {
+        overlay.roundedRect(x, y, w, h, radius, fill);
+        overlay.roundedRect(x, y, w, h, radius, border, edge);
+    } else {
+        overlay.rect(x, y, w, h, fill);
+        overlay.outline(x, y, w, h, edge, border);
+    }
+}
+
 // A value from the graph as float: never infinity or NaN into the overlay
 float number(double value, double low, double high) {
     return std::isfinite(value) ? (float)std::clamp(value, low, high) : 0.0f;
@@ -259,6 +270,7 @@ void ScreenGraph::clear() {
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
     presses_.clear();
     acceptsEnter_ = confirmPending_ = false;
+    acceptsEscape_ = cancelPending_ = false;
     commands_.clear();
     settingSteps_.clear();
     keys_ = {};
@@ -337,7 +349,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     effect_ = {};
-    acceptsEnter_ = false;
+    acceptsEnter_ = acceptsEscape_ = false;
     pointerHidden_ = false;
     music_ = {};
     if (!active()) return;
@@ -355,7 +367,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked);
-    confirmPending_ = false;
+    confirmPending_ = cancelPending_ = false;
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
@@ -412,8 +424,9 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
                                 room / std::max(1.0f, Overlay::textWidth(text, 1, FontStyle::Bold)));
     const float width = Overlay::textWidth(text, size, FontStyle::Bold), line = Overlay::lineHeight(size);
     const float top = y + (h-line)/2;
-    overlay_->rect(x, y, w, h, withAlpha(look_.field, .98f));
-    overlay_->outline(x, y, w, h, std::max(1.0f, 2 * f.scale), withAlpha(focus || over ? look_.accent : look_.border, 1));
+    const float radius = number(in[11], 0, 4000) * f.scale;
+    controlBox(*overlay_, x, y, w, h, radius, withAlpha(look_.field, .98f),
+               withAlpha(focus || over ? look_.accent : look_.border, 1), std::max(1.0f, 2 * f.scale));
     if (focus && edit_->selected) overlay_->rect(x+pad, top, width, line, withAlpha(look_.accent, .4f));
     overlay_->text(x+pad, top, text, withAlpha(look_.text, 1), size, true, FontStyle::Bold);
     if (focus && std::fmod(f.time, 1.0) < .65)
@@ -473,6 +486,7 @@ UiTheme ScreenGraph::themeFor(uint32_t button) const {
         return out;
     };
     UiTheme theme;
+    theme.radius = look_.radius;
     theme.text = withAlpha(look_.text, 1.0f);
     theme.textDim = withAlpha(mix(look_.text, look_.field, 0.3f), 1.0f);
     theme.accent = withAlpha(look_.accent, 1.0f);
@@ -882,8 +896,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, r - l, b - t);
         break;
     }
-    case LogicFn::ScreenColors: // text, highlight, ground of a row, border
-        look_ = {color(in[0]), color(in[1]), color(in[2]), color(in[3])};
+    case LogicFn::ScreenColors: // text, highlight, ground of a row, border, radius
+        look_ = {color(in[0]), color(in[1]), color(in[2]), color(in[3]), number(in[4], 0, 4000)};
         break;
     case LogicFn::ScreenSetting: { // setting, text, x, y, width, height, anchor -> there
         out[0] = 0;
@@ -1054,7 +1068,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm -> hovered, clicked
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm, cancel, radius, primary -> hovered, clicked
         out[0] = out[1] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
@@ -1066,6 +1080,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             acceptsEnter_ = true;
             if (std::exchange(confirmPending_, false)) pressed = true;
         }
+        if (!menu_ && in[12]) {
+            acceptsEscape_ = true;
+            if (std::exchange(cancelPending_, false)) pressed = true;
+        }
+        const float radius = number(in[13], 0, 4000) * f.scale;
         std::string label;
         if (in[2] >= 0 && (size_t)in[2] < texts.size() && !texts[(size_t)in[2]].empty()) {
             const double numbers[2] = {in[1], 0};
@@ -1079,13 +1098,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             lastButton_ = ground;
             menu_->setTheme(themeFor(ground));
             menu_->setLabelSize(number(in[9], 0.4, 6.0));
-            pressed = menu_->button(label, left, top, w, h);
+            pressed = menu_->button(label, left, top, w, h, in[14] != 0, radius);
             menu_->setLabelSize(1);
         } else if (!in[10]) {
             // Under the pointer a bit lighter, with a frame in the highlight color
-            overlay_->rect(left, top, w, h, withAlpha(over ? lighter(ground) : ground, 0.92f));
-            const float edge = std::max(1.0f, std::round(f.scale));
-            overlay_->outline(left, top, w, h, edge, withAlpha(over ? look_.accent : look_.border, 1.0f));
+            controlBox(*overlay_, left, top, w, h, radius, withAlpha(over ? lighter(ground) : ground, 0.92f),
+                       withAlpha(over ? look_.accent : look_.border, 1.0f), std::max(1.0f, std::round(f.scale)));
             if (!label.empty()) {
                 const float size = number(in[9], 0.4, 6.0) * f.scale;
                 overlay_->text(left + (w - Overlay::textWidth(label, size, FontStyle::Bold)) * 0.5f,

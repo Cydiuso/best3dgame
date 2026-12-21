@@ -691,8 +691,10 @@ value 2 "number" 7
 value 2 "list" "Letters"
 value 2 "index" 2
 value 2 "length" 4
+value 2 "radius" 9
 node 3 screen.button 600 0
 value 3 "name" "Save"
+value 3 "radius" 11
 value 3 "x" 300
 flow 1 "out" 2
 flow 2 "out" 3
@@ -707,6 +709,9 @@ flow 2 "out" 3
     frame.clicked = true;
     screen.draw(frame, overlay);
     check(screen.editing(), "focus a text field");
+    const auto& q = overlay.quads();
+    check(q.size() >= 4 && q[0].u0 == -1 && q[0].v0 == 9 && q[1].v0 == 9 &&
+          q.back().u0 == -1 && q.back().v0 == 11, "text field and button draw rounded fills and focus strokes");
     frame.clicked = false;
     frame.typed = "Ölö!?";
     screen.draw(frame, overlay);
@@ -763,6 +768,7 @@ node 5 screen.button 900 0
 value 5 "name" "Slider"
 value 5 "width" 40
 value 5 "hit_only" 1
+value 5 "cancel" 1
 flow 1 "out" 3
 data 2 "x" 3 "number"
 flow 3 "out" 4
@@ -788,6 +794,7 @@ flow 7 "out" 8
     Overlay overlay;
     screen.draw(frame, overlay);
     check(screen.drawn() == 1 && screen.takePresses().empty(), "absent pointer");
+    check(!screen.requestCancel(), "a hidden control leaves Escape to the pause menu");
     frame.pointerX = 540;
     frame.pointerY = 344;
     screen.draw(frame, overlay);
@@ -810,6 +817,16 @@ flow 7 "out" 8
     frame.secondaryDown = false;
     screen.draw(frame, overlay);
     check(!screen.hidesPointer(), "cursor visibility resets each frame");
+    check(screen.requestCancel(), "a visible cancel button consumes Escape");
+    screen.draw(frame, overlay);
+    presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 172, "Escape presses the cancel button without clicking");
+    screen.draw(frame, overlay);
+    check(screen.takePresses().empty(), "Escape fires once");
+    frame.pointerX = -1;
+    screen.draw(frame, overlay);
+    check(!screen.requestCancel(), "a dismissed control releases Escape");
+    frame.pointerX = 622;
 
     style.graph = graph(R"(node 1 screen.frame 0 0
 node 2 screen.pointer_position 0 200

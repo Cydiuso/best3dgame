@@ -310,7 +310,7 @@ private:
     void addChatLocal(ChatLine::Kind kind, std::string from, std::string text);
     void drawChat(float s, float bottom, bool inputOnly = false); // inputOnly: only the line where one types (part 12)
     bool                                        chatOpen_ = false;
-    bool                                        hudEnterHeld_ = false;
+    bool                                        hudEnterHeld_ = false, escapeHeld_ = false;
     std::string                                 chatInput_;
     std::vector<ChatEntry>                      chatLines_;
     std::vector<std::pair<uint32_t, std::string>> chatPending_; // unacknowledged (number, text)

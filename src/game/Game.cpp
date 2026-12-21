@@ -2503,12 +2503,15 @@ void Game::updateNetwork(double now) {
 void Game::updatePlaying(float dt, double now) {
     const Input& input = window_.input();
     const bool captured = input.isMouseCaptured();
+    // A held key can produce repeated key-down events after a modal has closed.
+    const bool escape = input.wasKeyPressed(VK_ESCAPE) && !escapeHeld_;
+    escapeHeld_ = input.isKeyHeld(VK_ESCAPE);
     const bool chatTookEsc = updateChat(); // Enter: chat (in text mode the game sees no other keys)
 
     // C opens/closes the character view. Esc closes it (or puts a held item back), otherwise Esc switches between game
     // and pause menu. Losing focus also releases the mouse.
     if (character_.isOpen()) {
-        if (input.wasKeyPressed(VK_ESCAPE)) {
+        if (escape) {
             if (character_.isHolding()) character_.cancelHold();
             else closeCharacter();
         } else if (bindings_.pressed(Command::Character)) {
@@ -2521,7 +2524,7 @@ void Game::updatePlaying(float dt, double now) {
         choiceSince_ = time_;
     } else if (bindings_.pressed(Command::Character) && !chatOpen_) {
         openCharacter();
-    } else if (!chatTookEsc && input.wasKeyPressed(VK_ESCAPE)) {
+    } else if (escape && !chatTookEsc && !(captured && screenGraph_.requestCancel())) {
         if (!captured && debugPanel_) toggleDebugPanel(); // debug panel closed, keep playing
         else if (!captured && pauseOptions_) pauseOptions_ = false; // back to the pause menu
         // The menu on another page than its first: back to that one
