@@ -28,7 +28,7 @@ layout(location = 5) flat in float vAngle;
 
 layout(location = 0) out vec4 outColor;
 
-const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6; // FlatLayer::Kind
+const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6, kFragment = 7; // FlatLayer::Kind
 const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16, kBlendTiles = 32;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
@@ -518,6 +518,40 @@ void main() {
     if (kind == kWater || kind == kClouds) {
         vec4 paint = kind == kWater ? ocean() : clouds();
         outColor = vec4(shaded(paint.rgb, vec3(0, 0, 1), false, false, false), paint.a);
+        return;
+    }
+    if (kind == kFragment) {
+        // Freeze the source patch at the cut. In contrast to the ground
+        // itself, the moving piece is independent of the current air mask.
+        vec2 q = vUv * 2.0 - 1.0;
+        float skew = fract(vFx.x * 23.17 + vFx.y * 31.7) - 0.5;
+        float edge = max(max(abs(q.x + q.y * skew * 0.37), abs(q.y)),
+                         max(abs(q.x + q.y * 0.72) * 0.79, abs(q.y - q.x * 0.81) * (0.74 + skew * 0.19)));
+        float alpha = vColor.a * (1.0 - smoothstep(0.94 - fwidth(edge), 1.0, edge));
+        if (alpha <= 0.0) discard;
+        vec2 source = vFx.xy + (vUv - 0.5) * vFx.zw;
+        vec3 rgb, n = vec3(0, 0, 1);
+        if ((flags & kNormals) != 0) {
+            rockMaterial(source, 1.2, (flags & kBlendTiles) != 0, rgb, n);
+        } else {
+            vec4 cut = textureLod(sprites, source, 0.0);
+            rgb = cut.rgb;
+            alpha *= cut.a;
+        }
+        // A narrow bevel catches sky and impact light as the face turns.
+        float c = cos(vAngle), s = sin(vAngle);
+        n = normalize(n + vec3(q.x, -q.y, 0.0) * smoothstep(0.56, 1.0, edge) * 1.8);
+        n.xy = mat2(c, -s, s, c) * n.xy;
+        if (layer.sky.z >= 0.0) {
+            float key = max(0.0, dot(n, normalize(vec3(layer.sky.xy, 0.55))));
+            rgb *= mix(vec3(0.42, 0.51, 0.76), vec3(0.89, 0.90, 0.92), layer.sky.z) + 0.46 * key;
+        }
+        if (layer.origin.w > 0.0) {
+            Lamp lamp = layer.lamps[0];
+            float glow = max(0.0, 1.0 - length(lamp.place.xy - gl_FragCoord.xy) / lamp.place.z);
+            rgb += (rgb + 0.15) * lamp.color.rgb * (0.57 * lamp.place.w * glow * glow);
+        }
+        outColor = vec4(shaded(clamp(rgb, 0.0, 1.0), n, false, false, false), alpha);
         return;
     }
     if (kind == kGround && layer.fillParams.z > 0.0) {

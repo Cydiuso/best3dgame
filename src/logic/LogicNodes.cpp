@@ -1126,6 +1126,14 @@ std::vector<NodeDef> buildCatalog() {
                 {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
                "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
                "from the centre, daylight and cloud cover from 0 to 1."),
+        action("screen.ground_debris", "Draw ground fragments", "Screen", LogicFn::ScreenGroundDebris,
+               {{"event", "Event ID", T::Number}, {"elapsed", "Elapsed seconds", T::Number, -1},
+                {"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 3},
+                {"count", "Count", T::Number, 18}, {"gravity", "Gravity", T::Number, 24},
+                {"speed", "Speed", T::Number, 14}, {"lifetime", "Lifetime", T::Number, 1.2}},
+               {}, "Call once per frame after Draw pixel ground. Change Event ID before each impact. Negative elapsed "
+               "seconds record the original ground. From zero, removed pieces within Radius (metres) fly and bounce "
+               "until Lifetime (seconds). Up to 48 local pieces, speed in m/s, gravity in m/s squared."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},

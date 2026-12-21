@@ -88,6 +88,7 @@ public:
         layer.viewH = h;
         return layer;
     }
+    FlatLayer* lastFlat() { return flatCount_ ? &flats_[flatCount_ - 1] : nullptr; }
     std::span<const FlatLayer> flats() const { return {flats_.data(), flatCount_}; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }

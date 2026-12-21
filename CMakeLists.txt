@@ -611,6 +611,7 @@ set(SOURCES
   src/game/CameraGraph.cpp
   src/game/CameraGraph.h
   src/game/ScreenGraph.cpp
+  src/game/GroundDebris.cpp
   src/game/ScreenGraph.h
   src/game/FlatView.cpp
   src/game/FlatView.h

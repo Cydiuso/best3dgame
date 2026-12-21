@@ -253,6 +253,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    debris_ = {};
     effect_ = {};
     edit_.reset();
     submission_.reset();
@@ -360,6 +361,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = false;
     things_.clear();
+    drewDebris_ = false;
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
         edit_->seen = false;
@@ -1194,6 +1196,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                                -halfW, top - horizon, halfW, bottom - horizon, tint, 0, (float)kind, 0,
                                {offset, density, time, (float)front}});
         note(0, (top + halfH) * unit, f.width, (bottom - top) * unit);
+        break;
+    }
+    case LogicFn::ScreenGroundDebris: {
+        FlatLayer* land = overlay_->lastFlat();
+        if (drewDebris_ || !land || !land->ground.rgba || land->quads.empty() || !f.terrain ||
+            f.terrain->empty() || ++drawn_ > kMaxDraws) break;
+        drewDebris_ = true;
+        debris_.draw(*land, *f.terrain, sprites_, {
+            number(in[0], -16777216, 16777216), number(in[1], -1, 60),
+            number(in[2], -65536, 65536), number(in[3], -65536, 65536), number(in[4], 0, 64),
+            (int)number(in[5], 0, 48), number(in[6], 0, 200), number(in[7], 0, 80), number(in[8], 0, 5)});
         break;
     }
     case LogicFn::ScreenGround: {

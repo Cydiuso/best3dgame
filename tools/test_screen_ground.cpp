@@ -549,6 +549,53 @@ flow 6 "out" 7
     check(scene.flats().size() == 3 && !scene.flats().back().shoreLayersBack, "open water has no foam mask");
 }
 
+void groundFragments() {
+    PixelGround ground;
+    ground.resize(96, 96);
+    for (int c = 0; c < 96; ++c)
+        for (int r = 32; r < 96; ++r) ground.setMaterial(c, r, 1);
+    GroundDebris pieces;
+    GroundDebris::Impact hit{1, -1, 6, 8, 2, 20, 24, 10, 1.25f};
+    FlatLayer land;
+    land.ground.width = land.ground.height = 192;
+    land.ground.fillScale = 2;
+    land.ground.blendTiles = true;
+    land.groundQuad(0, 0, 192, 192);
+    auto draw = [&](float elapsed) {
+        land.quads.resize(1);
+        hit.elapsed = elapsed;
+        pieces.draw(land, ground, nullptr, hit);
+    };
+    draw(-1);
+    draw(0);
+    check(land.quads.size() == 1, "no debris until the actual cut arrives");
+    ground.carve(6, 8, 2);
+    draw(.05f);
+    const auto burst = land.quads;
+    check(burst.size() > 5 && burst.size() <= 21 && burst[0].kind == FlatLayer::Ground,
+          "late cut emits a bounded burst without replacing the shoreline");
+    for (size_t i = 1; i < burst.size(); ++i) {
+        const auto& q = burst[i];
+        const float x = q.fx[0] / 16, y = 12 - q.fx[1] / 16;
+        check(q.kind == FlatLayer::Fragment && y < 8 && !ground.solidAt(x, y) &&
+              ((int)q.flags & FlatLayer::BlendTiles), "sample the cut, excluding air and surviving rock");
+    }
+    draw(.05f);
+    check(land.quads.size() == burst.size() && land.quads[1].y == burst[1].y, "no duplicates or motion while paused");
+    draw(.25f);
+    check(land.quads[1].y < burst[1].y && land.quads[1].angle != burst[1].angle, "rise and spin");
+    draw(1.2f);
+    check((land.quads[1].color & 255) < 80, "fade before expiry");
+    for (size_t i = 1; i < land.quads.size(); ++i)
+        check(land.quads[i].y < 96, "collide with the floor beneath the crater");
+    draw(1.25f);
+    check(land.quads.size() == 1, "remove expired pieces");
+    ++hit.event;
+    draw(-1);
+    draw(.1f);
+    check(land.quads.size() == 1, "no replay of an old hole on the next event");
+}
+
 void probeScreenGround() {
     ScreenStyle style;
     style.graph = graph(R"(node 1 screen.frame 0 0
@@ -976,6 +1023,7 @@ int main() {
     fullAndPartialUpdates();
     mappedGround();
     runes();
+    groundFragments();
     probeScreenGround();
     pointer();
     screenTextShadow();

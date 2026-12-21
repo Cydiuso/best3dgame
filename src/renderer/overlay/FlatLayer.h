@@ -63,7 +63,7 @@ struct FlatGroundImage {
 };
 
 struct FlatLayer {
-    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6 };
+    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6, Fragment = 7 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16, BlendTiles = 32 };

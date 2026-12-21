@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "game/GroundDebris.h"
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
 #include "math/Random.h"
@@ -469,6 +470,8 @@ private:
     AudioCue                   music_, effect_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
+    GroundDebris               debris_;
+    bool                       drewDebris_ = false;
     const ScreenSprites*       sprites_ = nullptr;   // all images (the pictures of figures to choose)
     std::optional<int>         chosenFigure_, shownFigure_, craft_, chosenRace_, chosenSide_;
     std::vector<uint32_t>      colors_; // per text of the program: its color if it is one ("#RRGGBB"), otherwise white
