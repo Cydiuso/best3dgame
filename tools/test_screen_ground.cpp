@@ -581,6 +581,32 @@ data 2 "height" 4 "number"
     check(screen.takePresses().empty(), "a screen probe sees a hole immediately");
 }
 
+void screenTextShadow() {
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.text 300 0
+value 2 "text" "A"
+node 3 screen.text 600 0
+value 3 "text" "A"
+value 3 "shadow" 0
+node 4 screen.text 900 0
+value 4 "text" "A"
+value 4 "shadow" 0
+value 4 "wrap" 1
+value 4 "width" 80
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    screen.draw({}, overlay);
+    const auto& q = overlay.quads();
+    check(q.size() == 4 && q[0].color != q[1].color && q[1].color == q[2].color && q[2].color == q[3].color,
+          "text keeps its default shadow and can omit it for single lines and wrapped paragraphs");
+}
+
 void screenShapes() {
     ScreenStyle style;
     style.graph = graph(R"(node 1 screen.frame 0 0
@@ -923,6 +949,7 @@ int main() {
     runes();
     probeScreenGround();
     pointer();
+    screenTextShadow();
     screenShapes();
     spriteShelves();
     spriteSampling();
