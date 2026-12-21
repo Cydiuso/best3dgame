@@ -68,6 +68,12 @@ public:
     // Thread-safe (e.g. from the Ctrl+C handler)
     void requestStop() { stop_ = true; }
 
+    // A private host can suspend its whole simulation, including packet processing.
+    void setPaused(bool paused) {
+        paused_ = paused;
+        if (!paused) paused_.notify_one();
+    }
+
     // Thread-safe: line from the console, executed in the next tick
     void queueConsoleLine(std::string line);
 
@@ -641,6 +647,9 @@ private:
     bool                 resourcesDirty_ = true;
     std::vector<BoxCollider> boxes_;             // boxes of the structures in the grid, the blocks of the map, live blocks
 
+    double simulationSeconds() const;
+    double                   pausedSeconds_ = 0; // owned by the server thread
+    std::atomic<bool>        paused_{false};
     std::atomic<bool>        stop_{false};
     std::mutex               consoleMutex_;
     std::vector<std::string> consoleLines_;

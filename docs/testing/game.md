@@ -19,6 +19,16 @@ $B/best3dgame --hidden --frames 60 --test-size 3840 2160 --screenshot /tmp/uhd.b
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --screenshot-from 20 --screenshot /tmp/s.bmp  # every picture from 20 on: /tmp/s_0020.bmp ...
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
+# Local pause regression. Only 90 frames of play should advance the saved clock (about 1.5 s).
+# The second run starts and ends in the menu. Both sky.txt times must match.
+world=$(mktemp -d)
+$B/best3dgame --hidden --world "$world" --menu --frames 180 --ui "wait 30; key esc; wait 90; key esc" --screenshot "$world/first.bmp"
+before=$(grep '^time=' "$world/sky.txt")
+$B/best3dgame --hidden --world "$world" --menu --frames 130 --screenshot "$world/second.bmp"
+test "$before" = "$(grep '^time=' "$world/sky.txt")"
+# In a solo match, pause for over 11 real seconds, visit Options and resume. Check
+# that the timer continues from the paused value without a timeout. Repeat with
+# --host and a dedicated server connection. Both multiplayer timers keep advancing.
 $B/best3dgame --project CannonWorms --title-page 2 --frames 60 --screenshot /tmp/t.bmp # title of a project, page 2 of its menu
 $B/best3dgame --project CannonWorms --continue "CannonWorms 3" --frames 200 --screenshot /tmp/c.bmp # continue a saved world
 $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # also multiplayer, options

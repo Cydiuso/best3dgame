@@ -28,6 +28,9 @@ public:
     void stop();
 
     bool     isRunning() const { return thread_.joinable(); }
+    void setPaused(bool paused) {
+        if (server_) server_->setPaused(paused);
+    }
     // Console command to the server (thread-safe), e.g. "ai on"
     void     consoleLine(std::string line) {
         if (server_) server_->queueConsoleLine(std::move(line));

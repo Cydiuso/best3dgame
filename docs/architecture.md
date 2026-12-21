@@ -925,6 +925,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                focus outline follows the same rounded contour. Hit areas remain rectangular.
                Set `screen.colors.radius` in UI units for native settings rows and default menu
                buttons, including the built-in options page. A button can supply its own radius.
+               Game::pauseMenuVisible gates the Esc menu and its settings pages. Single-player
+               pauses the game clock, player updates and local network time while the menu
+               uses uiTime_. A private match also suspends its HostedServer before processing
+               inputs or ticks. Server::simulationSeconds excludes that wait from deadlines
+               and saved durations. Stopping the host wakes the thread before joining it.
+               Multiplayer hosts and remote clients keep running regardless of player count.
                The menu of a match (Esc) is the project's: the event "Draw the menu" (LogicEvent::ScreenMenu)
                runs per frame while it is open, after "Draw the screen" and on top of it (ScreenGraph::drawMenu
                between ui_.begin() and ui_.end(), Game::drawProjectMenu). There a button and "Draw a setting"

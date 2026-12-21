@@ -82,7 +82,7 @@ A world is its own save state (the world, your figure, equipment and bag); it sa
 | G                | D-pad up           | build mode (Tab: next structure, R: turn, right click: tear down) |
 | Tab              | Back               | player list (online)                                       |
 | Enter            |                    | chat (online)                                              |
-| Esc              | Start              | menu of the game                                           |
+| Esc              | Start              | open the menu and pause single-player games                |
 | F2, F3, F4, F9   |                    | debug: panel, coordinates, flying, stop the NPC            |
 
 A project adds the keys of its character – in *Verteidigung* **V** votes "ready", **B** places your bed and **N**

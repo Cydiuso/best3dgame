@@ -414,8 +414,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Locally the game time (felling, trunks, physics) then also runs in fixed steps; not online (the network needs
     // the real time)
     const bool fixedStep = options_.maxFrames > 0 && !options_.screenshotPath.empty() && !options_.realTime;
-    const float dt = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
-    now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
+    frameSeconds_ = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
+    uiTime_ += frameSeconds_;
+    const bool paused = singlePlayerPaused();
+    const float dt = paused ? 0.0f : frameSeconds_;
+    if (!paused) now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;
     time_ += dt;
     // CPU time = frame time without the waiting for GPU and display in the last drawFrame
     fps_.addFrame(frameTime, std::max(frameTime - renderer_.lastWaitSeconds() - limiterWait_, 0.0f),
@@ -523,7 +526,6 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         break;
     }
     case Screen::Playing: {
-        frameSeconds_ = dt;
         updatePlaying(dt, now_);
         Camera firstPerson = viewCamera();
         if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
@@ -575,11 +577,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
-        // Test runs without --menu show the game (headless the mouse cannot be captured)
         else if (debugPanel_) drawDebugPanel();
-        // (inside the editor the free mouse belongs to the editor: the menu only on a second Esc)
-        else if (!window_.input().isMouseCaptured() && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu))
-            drawPauseMenu(); // can end the session
+        else if (pauseMenuVisible()) drawPauseMenu(); // can end the session
         if (screen_ == Screen::Playing) drawPerformance();
         break;
     }
@@ -603,7 +602,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
     audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
-    audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
+    audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
                   rainAmount(clock_, serverTime, worldSeed_));
 
     const bool grass = options_.grass && (screen_ != Screen::Viewer || viewerGrass_);
@@ -2086,6 +2085,7 @@ void Game::startOnline(const std::string& address) {
     if (options_.hasSpawn) net_.requestSpawn(options_.spawnX, options_.spawnZ, radians(options_.yawDegrees), options_.spawnY);
     if (!net_.connect(address, nameInput_, playerKey_, race_, faction_, now_)) {
         host_.stop();
+        hostSolo_ = false;
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
         if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld(); // (the menu's picture)
@@ -2223,6 +2223,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (mode_ == Mode::Online || screen_ == Screen::Connecting) net_.disconnect();
     host_.stop(); // after signing off: saves and sends the remaining players away with a message
     hostSolo_ = false;
+    pauseShown_ = false;
     match_.clear();
     resetChat();
     remotes_.clear();
@@ -2500,6 +2501,17 @@ void Game::updateNetwork(double now) {
     }
 }
 
+bool Game::pauseMenuVisible() const {
+    // In the editor Esc first releases the mouse. Headless runs opt into the menu with --menu.
+    return screen_ == Screen::Playing && !window_.input().isMouseCaptured() && !character_.isOpen() &&
+           !debugPanel_ && (embedded_ ? pauseMenu_ : options_.maxFrames == 0 || options_.showMenu);
+}
+
+bool Game::singlePlayerPaused() const {
+    // A hosted multiplayer world keeps running even before a second player connects.
+    return (mode_ == Mode::Local || hostSolo_) && pauseMenuVisible();
+}
+
 void Game::updatePlaying(float dt, double now) {
     const Input& input = window_.input();
     const bool captured = input.isMouseCaptured();
@@ -2535,12 +2547,28 @@ void Game::updatePlaying(float dt, double now) {
         else if (embedded_) pauseMenu_ = !pauseMenu_;
         else window_.setMouseCaptured(!captured);
     }
+    if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
+    // Keep menu navigation active even when the simulation below is suspended.
+    if (openDebugPanel_ && !window_.input().isMouseCaptured()) { // --page debug
+        openDebugPanel_ = false;
+        debugPanel_ = true;
+    }
+    const bool paused = pauseMenuVisible();
+    if (paused && !pauseShown_) {
+        ui_.focus(0);
+        pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-options
+        optionsOnlyControls_ = false;
+        menuGraph().menuOpened(); // the menu begins on its first page
+    }
+    if (hostSolo_ && paused != pauseShown_) host_.setPaused(paused);
+    pauseShown_ = paused;
+    if (singlePlayerPaused()) return;
+
     // Quick bar: keys 1..6 (also with the character view open, not in the pause menu)
     if (captured || character_.isOpen())
         for (int i = 0; i < kHotbarSlots; ++i)
             if (bindings_.pressed((Command)((int)Command::Hotbar1 + i))) useHotbar(i);
     if (input.wasKeyPressed(VK_F1 + 8)) toggleNpcs(); // F9: debug, like the button in the pause menu
-    if (input.wasKeyPressed(VK_F1 + 1) && !character_.isOpen()) toggleDebugPanel(); // F2
     if (input.wasKeyPressed(VK_F1 + 2)) toggleCameraInfo(); // F3
     if (input.wasKeyPressed(VK_F1 + 3)) toggleFlying(); // F4
     if (player_.flying() && !ownCharacter().fly) player_.setFlying(false); // (a character without it was given)
@@ -2668,7 +2696,6 @@ void Game::updatePlaying(float dt, double now) {
         if (sideView() || choosingVehicle()) updateCharacterChoice();
     }
 
-    // Keep simulating while paused too (without input): online the world keeps running after all
     player_.setMouseSpeed(mouseSensitivity_, mouseSensitivity_ * mouseVertical_); // (the options may change them)
     int steps = player_.update(input, bindings_, *world_, dt);
     // (a world without a landscape has no figure to move: inputs only when something changes - NetClient::sendInput)
@@ -2708,20 +2735,6 @@ void Game::updatePlaying(float dt, double now) {
             if (sideView()) // (its blow into the ground shows as the own one does)
                 strikeGround(p->feet, std::sin(p->yaw) >= 0 ? 1.0f : -1.0f, p->crouched, playStyles_.character(p->character), false);
         }
-
-    // The pause menu starts with "Weiterspielen" every time
-    if (openDebugPanel_ && !window_.input().isMouseCaptured()) { // --page debug
-        openDebugPanel_ = false;
-        debugPanel_ = true;
-    }
-    const bool paused = !window_.input().isMouseCaptured() && !character_.isOpen() && !debugPanel_;
-    if (paused && !pauseShown_) {
-        ui_.focus(0);
-        pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-optionen
-        optionsOnlyControls_ = false;
-        menuGraph().menuOpened(); // the menu begins on its first page
-    }
-    pauseShown_ = paused;
 }
 
 // ---------------------------------------------------------------------------

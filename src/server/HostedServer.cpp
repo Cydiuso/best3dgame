@@ -21,6 +21,7 @@ bool HostedServer::start(const std::filesystem::path& worldDir, uint32_t seed, c
 void HostedServer::stop() {
     if (thread_.joinable()) {
         server_->requestStop();
+        server_->setPaused(false); // leaving directly from the pause menu must wake the thread
         thread_.join();
     }
     server_.reset();

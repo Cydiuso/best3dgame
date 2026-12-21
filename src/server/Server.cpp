@@ -112,6 +112,9 @@ void Server::queueConsoleLine(std::string line) {
 
 bool Server::open(std::string& error) { return socket_.isOpen() || socket_.open(config_.port, error); }
 
+// Ticks, player timeouts and absolute deadlines in save data all use this clock.
+double Server::simulationSeconds() const { return nowSeconds() - pausedSeconds_; }
+
 int Server::run() {
     useItems(items_); // (the thread the server runs on computes with the items and races of its project)
     useRaces(races_);
@@ -137,7 +140,7 @@ int Server::run() {
                   scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
                   scene_->structures(world_.terrain()).size());
     }
-    loadForest(nowSeconds());
+    loadForest(simulationSeconds());
     const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock();
     if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
@@ -145,13 +148,21 @@ int Server::run() {
     if (config_.consoleHelp)
         serverLog("Commands: status, save, kick <id|name>, quit, restart (the match from the start)   (Ctrl+C quits as well)");
 
-    double nextTick = nowSeconds();
+    double nextTick = simulationSeconds();
     while (!stop_) {
-        double now = nowSeconds();
+        double now = simulationSeconds();
         int waitMs = (int)((nextTick - now) * 1000.0);
         if (waitMs > 0) socket_.waitReadable(waitMs); // wakes up immediately on incoming packets
 
-        now = nowSeconds();
+        // Input packets can move players directly. Suspend before reading them, not just
+        // before tick(). Subtract the wait so neither deadlines nor nextTick catch up.
+        if (paused_) {
+            const double start = nowSeconds();
+            paused_.wait(true);
+            pausedSeconds_ += nowSeconds() - start;
+            continue;
+        }
+        now = simulationSeconds();
         receivePackets(now);
         executeConsoleCommands();
 
@@ -175,7 +186,7 @@ int Server::run() {
                   stats.seconds * 1000.0, stats.aborted ? std::format(", {} aborted", stats.aborted) : std::string());
     }
     if (vehicleBumps_) serverLog("Vehicles: {} shoves between vehicles", vehicleBumps_);
-    saveForest(nowSeconds());
+    saveForest(simulationSeconds());
     saveClock();
     saveMatch();
     int saved = 0;
@@ -1475,7 +1486,7 @@ void Server::dropClient(Client& client, const std::string& reason, bool notify) 
         serverLog("{} {} disappears ({})", client.bot ? "Computer player" : "NPC", client.name, plainText(reason));
         return;
     }
-    savePlayer(client, nowSeconds());
+    savePlayer(client, simulationSeconds());
     if (notify) {
         // The message is unreliable, hence several times
         for (int i = 0; i < 3; ++i) send(client, ServerDisconnectMsg{reason});
@@ -1542,16 +1553,16 @@ void Server::executeConsoleCommands() {
             }
             serverLog("AI in the chat (Claude Code): {}", aiAuto_ ? "on" : "off");
         } else if (command == "save") {
-            saveForest(nowSeconds());
-            int saved = saveAll(nowSeconds());
+            saveForest(simulationSeconds());
+            int saved = saveAll(simulationSeconds());
             serverLog("{} save states saved in {}", saved, pathToUtf8(store_.dir()));
         } else if (command == "status" || command == "list") {
             serverLog("{} | port {} | seed {} | {}/{} players", config_.name, config_.port, world_.seed(),
                       activeCount(), config_.maxPlayers);
             serverLog("World: {} | created {} | {} players saved | {} of {} trees felled",
                       pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),
-                      forest_.felledTrees(nowSeconds()).size(), forest_.size());
-            double now = nowSeconds();
+                      forest_.felledTrees(simulationSeconds()).size(), forest_.size());
+            double now = simulationSeconds();
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];
                 if (!c.active) continue;
@@ -1570,7 +1581,7 @@ void Server::executeConsoleCommands() {
             if (target) dropClient(*target, trKey("Removed from the server"), true);
             else serverLog("No player \"{}\" found.", who);
         } else if (command == "restart") {
-            resetMatch(nowSeconds()); // the match from the start
+            resetMatch(simulationSeconds()); // the match from the start
         } else if (command == "help" || command == "?") {
             serverLog("Commands: status, save, kick <id|name>, quit, restart - and every command of the server API "
                       "(\"api help\" lists them, e.g. \"spawn 10 0 40\")");
@@ -1582,7 +1593,7 @@ void Server::executeConsoleCommands() {
             std::getline(in, args);
             if (const size_t first = args.find_first_not_of(' '); first != std::string::npos) args.erase(0, first);
             else args.clear();
-            serverLog("API {}: {}", command, adminCommand(command, args, nowSeconds()));
+            serverLog("API {}: {}", command, adminCommand(command, args, simulationSeconds()));
         }
     }
 }

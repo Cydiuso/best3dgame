@@ -276,6 +276,8 @@ private:
                       bool solo = false);
     void leaveSession(std::string message, bool isError);
     void updateNetwork(double now);
+    bool pauseMenuVisible() const;
+    bool singlePlayerPaused() const;
     void updatePlaying(float dt, double now);
     void notify(std::string text, uint32_t color = UiColor::kText);
     void openCharacter();
@@ -813,8 +815,9 @@ private:
     Screen              uiScreen_ = Screen::Playing; // for which screen the UI focus applies
     Mode                mode_ = Mode::Local;
     MenuPage            menuPage_ = MenuPage::None;
-    double              now_ = 0;  // seconds since start, unshortened (time base for the network)
-    float               time_ = 0; // game time (animations, UI)
+    double              now_ = 0;  // unshortened network time, suspended with the private server
+    float               time_ = 0; // simulation and animation time
+    float               uiTime_ = 0; // menu animations continue during a local pause
     float               playingSince_ = 0;
     // Menu background: still camera at a random place; except in test runs different places at every start
     Camera              menuSpot_;

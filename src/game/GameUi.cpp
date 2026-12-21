@@ -318,7 +318,7 @@ void Game::drawMainMenu() {
         drawTitleScreen();
         return;
     }
-    ui_.begin(overlay_, window_.input(), window_, uiScale(), time_);
+    ui_.begin(overlay_, window_.input(), window_, uiScale(), uiTime_);
     MenuCommand command = MenuCommand::None;
     const MenuArea area = drawMenuFrame(command);
     switch (menuPage_) {
@@ -366,7 +366,7 @@ Game::MenuArea Game::viewerViewPanel() const {
 }
 
 void Game::drawViewer() {
-    ui_.begin(overlay_, window_.input(), window_, uiScale(), time_);
+    ui_.begin(overlay_, window_.input(), window_, uiScale(), uiTime_);
     const float s = uiScale(), m = kPagePadding * s, bh = kRowHeight * s, lh = Overlay::lineHeight(s);
     const float row = bh + 4 * s;
     Overlay& o = overlay_;
@@ -830,7 +830,7 @@ std::string settingsSummary(const WorldSettings& w) {
 void Game::drawWorldsMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
     MenuCommand command = MenuCommand::None;
     const MenuArea a = drawMenuFrame(command);
     const bool hosting = worldsPurpose_ == WorldsPurpose::Host;
@@ -916,7 +916,7 @@ void Game::drawWorldsMenu() {
 void Game::drawNewWorldMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
     MenuCommand command = MenuCommand::None;
     const MenuArea a = drawMenuFrame(command);
     const bool hosting = worldsPurpose_ == WorldsPurpose::Host;
@@ -1086,7 +1086,7 @@ void Game::drawConnecting() {
     const float s = uiScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
 
     o.rect(0, 0, W, H, 0x00000050);
     const float pw = std::min(W - 32 * s, 460 * s), ph = 130 * s;
@@ -1108,7 +1108,7 @@ void Game::drawConnecting() {
 }
 
 // ---------------------------------------------------------------------------
-// Pause menu (the game keeps running, the mouse is free)
+// Pause menu (only multiplayer keeps running in the background)
 // ---------------------------------------------------------------------------
 // The menu is a screen rune (event "Draw the menu", game/ScreenGraph.h): it draws the entries and its pages and says
 // what an entry does. The engine brings no menu in C++ - only pages a rune may open: its options (here; a project
@@ -1121,7 +1121,7 @@ void Game::drawPauseMenu() {
     const float s = uiScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
     o.rect(0, 0, W, H, 0x00000068);
     // A page of the engine, in the colors of the menu it was opened from
     const ScreenGraph::Colors& colors = menuGraph().colors();
@@ -1190,10 +1190,12 @@ void Game::drawProjectMenu() {
     frame.released = input.wasMouseReleased();
     frame.wheel = input.wheel();
     frame.settings = this;
+    frame.time = uiTime_;
+    frame.seconds = frameSeconds_;
     fillKeysFrame(frame);
     ScreenGraph& menu = menuGraph();
     const int page = menu.menuPage();
-    ui_.begin(overlay_, input, window_, uiScale(), time_);
+    ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
     menu.drawMenu(frame, overlay_, ui_);
     ui_.end();
     if (menu.menuPage() != page) ui_.focus(0); // another page: its first entry
@@ -1244,7 +1246,7 @@ void Game::drawTitleScreen() {
     frame.races = screenRaces_;
     if (titleFlat_) drawTitleFlatMap(); // (its level lies under the title)
     const int page = titleGraph_.menuPage();
-    ui_.begin(overlay_, input, window_, uiScale(), time_);
+    ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
     titleGraph_.drawTitle(frame, overlay_, ui_);
     ui_.end();
     // What went wrong (the server does not answer ...): at the bottom, in the middle
@@ -1476,7 +1478,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .width = (float)viewWidth(),
             .height = (float)viewHeight(),
             .scale = uiScale(),
-            .seconds = frameSeconds_,
+            .seconds = singlePlayerPaused() ? 0.0f : frameSeconds_,
             .time = time_,
             .actions = ownCharacter().actions,
             .actionsHeld = ownActionsHeld(),
@@ -1577,7 +1579,7 @@ void Game::drawDebugPanel() {
     const float s = uiScale() * 0.9f;
     const float W = (float)viewWidth();
     Overlay& o = overlay_;
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
 
     // Only what this world has: sky, weather, water and the picture belong to a valley in 3D, the figure and the
     // collision to any world; a game on the screen has none of it. What a project needs for trying out its own game
@@ -1738,7 +1740,7 @@ void Game::drawCharacterScreen() {
         frame.pointerX = window_.input().mouseX(); // (for "Mouse wheel over an area": the list scrolls)
         frame.pointerY = window_.input().mouseY();
         frame.wheel = window_.input().wheel();
-        ui_.begin(overlay_, window_.input(), window_, s, time_);
+        ui_.begin(overlay_, window_.input(), window_, s, uiTime_);
         screenGraph_.drawCharacter(frame, overlay_, ui_);
         ui_.end();
         if (const std::optional<int> recipe = screenGraph_.takeCraft()) actions_.craftRecipe((uint8_t)(*recipe - 1));
@@ -1788,7 +1790,7 @@ void Game::drawCrafting(float s) {
     const float h = std::min(H - 32 * s, m + lh + 8 * s + (float)list.size() * (rowH + gap) + m);
     const float y = std::max(16 * s, (H - h) * 0.5f);
     panel(o, x, y, w, h, s);
-    ui_.begin(o, window_.input(), window_, s, time_);
+    ui_.begin(o, window_.input(), window_, s, uiTime_);
     float cy = y + m;
     o.text(x + m, cy, tr("Craft"), UiColor::kAccent, s, true, FontStyle::Bold);
     cy += lh + 8 * s;

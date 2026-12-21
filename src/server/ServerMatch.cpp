@@ -172,7 +172,7 @@ void Server::loadMatch() {
     // Gathering spots: what the templates of the project say (the clients compute the same: Game::loadResources)
     resources_ = generateResources(world_, gatherDefs_, scene_ ? scene_->resources(world_.terrain()) : std::vector<PlacedGather>{});
     resourceField_.reset(resources_.size());
-    const double now = nowSeconds();
+    const double now = simulationSeconds();
     for (const ResourceField::Taken& t : store_.loadResources(resources_.size())) resourceField_.restore(t.node, t.regrowIn, now);
     if (!resources_.empty()) serverLog("Match: {} gathering spots", resources_.size());
     const MatchRecord record = store_.loadMatch();
@@ -331,7 +331,7 @@ void Server::saveMatch() {
     record.guardsDefeated.assign(guardsDefeated_.begin(), guardsDefeated_.end());
     std::string error;
     if (!store_.saveMatch(record, error)) serverLog("ERROR saving the match: {}", error);
-    if (!store_.saveResources(resourceField_.takenNodes(nowSeconds()), resources_.size(), error))
+    if (!store_.saveResources(resourceField_.takenNodes(simulationSeconds()), resources_.size(), error))
         serverLog("ERROR saving the gathering spots: {}", error);
     if (groundSave_) {
         groundSave_ = false;
