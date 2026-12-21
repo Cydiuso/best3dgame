@@ -585,7 +585,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
     const bool titleMusic = title_ && screen_ == Screen::MainMenu;
-    const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::Music{};
+    const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
     audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
     audio_.update(dt, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
@@ -4074,10 +4074,15 @@ void Game::runUiScript(int frame) {
         input.onKey(key, true);
         input.onKey(key, false);
     };
-    if (verb == "click-at") { // click-at X Y: a click at that pixel of the window (e.g. a button of the screen rune)
+    if (verb == "click-at" || verb == "press-at" || verb == "move-at" || verb == "release-at") {
         float x = 0, y = 0;
         std::istringstream(arg) >> x >> y;
-        click(x, y);
+        if (verb == "click-at") click(x, y);
+        else {
+            // Scripts run after beginFrame. Inject both the edge and held state in this frame.
+            input.onCursor(x, y);
+            if (verb != "move-at") input.injectMouseButton(verb == "press-at");
+        }
     } else if (verb == "wheel-at") { // wheel-at X Y N: the pointer to that pixel, the wheel N notches (+ = up)
         float x = 0, y = 0, notches = 1;
         std::istringstream(arg) >> x >> y >> notches;

@@ -840,7 +840,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
-               the top left. Its secondary output reports a held right button only with an available pointer.
+               the top left. Its primary and secondary outputs report the held left and right buttons.
+               The pressed and released outputs are edges of the left button and may both be true on a short tap.
+               All four outputs are false without a pointer. Cancel a drag when the pointer becomes unavailable.
+               A HUD can trigger one local sound per frame with `screen.sound` without changing the music.
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.

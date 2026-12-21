@@ -162,7 +162,7 @@ public:
         // light up under it and take the click. Without a pointer (-1) nothing can be clicked
         float   pointerX = -1, pointerY = -1;
         bool pointerAvailable() const { return pointerX >= 0 && pointerX < width && pointerY >= 0 && pointerY < height; }
-        bool    clicked = false, secondaryDown = false;
+        bool    clicked = false, secondaryDown = false, primaryDown = false, released = false;
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;
@@ -369,11 +369,12 @@ public:
     void signal(std::string_view name, float number);
     void draw(const Frame& frame, Overlay& overlay);
     // The title or HUD chooses once per frame. A menu drawn over the HUD may override its choice.
-    struct Music {
+    struct AudioCue {
         std::string_view sound;
         float loudness = 0;
     };
-    Music music() const { return music_; }
+    AudioCue music() const { return music_; }
+    AudioCue effect() const { return effect_; }
     // The menu of the project: the graph has the event "Draw the menu"; drawMenu runs it (after draw(), on top of it)
     // between ui.begin() and ui.end() - its buttons and settings are widgets of that interface. menuOpened(): the menu
     // appears anew, on its page 0. menuBack(): Esc - true if it led from another page back to page 0
@@ -461,7 +462,7 @@ private:
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
-    Music                      music_;
+    AudioCue                   music_, effect_;
     ScreenMsg                  values_; // what the rules show: single values and lists
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     ScreenSprites::Sprite      disc_;                // the white disc of "Draw circle" (width 0 = none)

@@ -622,6 +622,55 @@ flow 1 "out" 2
     screen.load(style);
     screen.draw(frame, overlay);
     check(screen.asksPointer() && !screen.hidesPointer(), "existing pointer nodes keep the cursor visible");
+
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.pointer_position 0 200
+node 3 flow.branch 300 0
+node 4 screen.sound 600 0
+value 4 "sound" "Start"
+value 4 "loudness" 0.4
+node 5 flow.branch 900 0
+node 6 screen.send_button 1200 0
+value 6 "name" "Drag"
+node 7 flow.branch 1500 0
+node 8 screen.send_button 1800 0
+value 8 "name" "Drop"
+value 8 "number" 22
+node 9 flow.sequence 0 400
+flow 1 "out" 9
+flow 9 "then1" 3
+data 2 "pressed" 3 "condition"
+flow 3 "true" 4
+flow 9 "then2" 5
+data 2 "primary" 5 "condition"
+flow 5 "true" 6
+flow 9 "then3" 7
+data 2 "released" 7 "condition"
+flow 7 "true" 8
+)");
+    screen.load(style);
+    frame.clicked = frame.primaryDown = true;
+    screen.draw(frame, overlay);
+    check(screen.effect().sound == "Start" && screen.effect().loudness == .4f && screen.takePresses().size() == 1,
+          "press plays local effect and starts drag");
+    frame.clicked = false;
+    screen.draw(frame, overlay);
+    check(screen.effect().sound.empty() && screen.takePresses().size() == 1, "held without repeating press");
+    frame.primaryDown = false;
+    frame.released = true;
+    screen.draw(frame, overlay);
+    presses = screen.takePresses();
+    check(presses.size() == 1 && presses[0].number == 22, "explicit release");
+    frame.clicked = true;
+    screen.draw(frame, overlay);
+    check(screen.effect().sound == "Start" && screen.takePresses().size() == 1, "tap within a frame");
+    frame.typing = true;
+    screen.draw(frame, overlay);
+    check(screen.effect().sound.empty() && screen.takePresses().empty(), "chat consumes pointer actions");
+    frame.typing = false;
+    frame.pointerX = -1;
+    screen.draw(frame, overlay);
+    check(screen.effect().sound.empty() && screen.takePresses().empty(), "no edges without pointer");
 }
 } // namespace
 

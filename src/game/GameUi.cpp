@@ -1178,6 +1178,8 @@ void Game::drawProjectMenu() {
     frame.pointerX = input.mouseX();
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();
+    frame.primaryDown = input.isMouseDown();
+    frame.released = input.wasMouseReleased();
     frame.wheel = input.wheel();
     frame.settings = this;
     fillKeysFrame(frame);
@@ -1213,6 +1215,8 @@ void Game::drawTitleScreen() {
     frame.pointerX = input.mouseX();
     frame.pointerY = input.mouseY();
     frame.clicked = input.wasMouseClicked();
+    frame.primaryDown = input.isMouseDown();
+    frame.released = input.wasMouseReleased();
     frame.wheel = input.wheel();
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
@@ -2285,6 +2289,8 @@ void Game::drawHud(const Camera& camera) {
             frame.editCancel = input.wasKeyPressed(VK_ESCAPE);
         }
         frame.secondaryDown = pointer && input.isRightMouseDown();
+        frame.primaryDown = pointer && input.isMouseDown();
+        frame.released = pointer && input.wasMouseReleased();
         frame.wheel = pointer ? input.wheel() : 0.0f;
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);
@@ -2297,6 +2303,8 @@ void Game::drawHud(const Camera& camera) {
                      .hint = screenAimHint_};
         if (seen) {
             screenGraph_.draw(frame, o);
+            if (const auto cue = screenGraph_.effect(); !cue.sound.empty() && cue.loudness > 0)
+                audio_.named(cue.sound, cue.loudness);
         } else {
             unseenScreen_.clear();
             screenGraph_.draw(frame, unseenScreen_);

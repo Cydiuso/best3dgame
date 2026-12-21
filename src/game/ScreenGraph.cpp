@@ -236,6 +236,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
 } // namespace
 
 void ScreenGraph::clear() {
+    effect_ = {};
     edit_.reset();
     submission_.reset();
     music_ = {};
@@ -331,6 +332,7 @@ void ScreenGraph::signal(std::string_view name, float value) {
 }
 
 void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
+    effect_ = {};
     acceptsEnter_ = false;
     pointerHidden_ = false;
     music_ = {};
@@ -961,6 +963,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[1] = available ? f.pointerY / f.scale : -1;
         out[2] = available;
         out[3] = available && f.secondaryDown;
+        out[4] = available && !f.typing && f.primaryDown;
+        out[5] = available && !f.typing && f.clicked;
+        out[6] = available && !f.typing && f.released;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
@@ -1082,11 +1087,14 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenLanguage:
         out[0] = in[0] >= 0 && (size_t)in[0] < texts.size() && texts[(size_t)in[0]] == currentLanguage();
         break;
-    case LogicFn::ScreenMusic:
-        music_ = {};
+    case LogicFn::ScreenSound:
+    case LogicFn::ScreenMusic: {
+        auto& cue = fn == LogicFn::ScreenMusic ? music_ : effect_;
+        cue = {};
         if (in[0] >= 0 && in[0] < (double)texts.size())
-            music_ = {texts[(size_t)in[0]], number(in[1], 0, 1)};
+            cue = {texts[(size_t)in[0]], number(in[1], 0, 1)};
         break;
+    }
     case LogicFn::GroundProbe: {
         out[0] = out[1] = out[2] = out[3] = 0;
         if (!f.terrain) break;

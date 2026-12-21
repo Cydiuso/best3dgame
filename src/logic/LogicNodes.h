@@ -333,7 +333,7 @@ enum class LogicFn : uint16_t {
     GroundProbe,              // x, y, radius, depth -> solid, found, height (pixel ground)
     PlayerActionHeld,         // player, action name -> held
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas, material override
-    ScreenPointerPosition,    // -> x, y (interface units from top left), available, secondary button held
+    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
     ResetGround,              // restore the scene ground without restarting the match
@@ -343,6 +343,7 @@ enum class LogicFn : uint16_t {
     InputLetter,              // position -> character code in the submitted text
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
+    ScreenSound,              // sound (project WAV), loudness: local HUD effect
     Count,
 };
 

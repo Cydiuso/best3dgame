@@ -1013,7 +1013,8 @@ std::vector<NodeDef> buildCatalog() {
               "Frame is the brush frame there, or zero for bare ground."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
-               {"secondary", "Right button held", T::Bool}},
+               {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
+               {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool}},
               "Position from the top left in interface units, as in \"Size of the screen\". Without a pointer on the "
               "screen both coordinates are -1 and Available is false."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
@@ -1077,6 +1078,10 @@ std::vector<NodeDef> buildCatalog() {
                "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
                "Click area only leaves the drawing to the graph outside menus. Accept Enter in game makes the first "
                "such button drawn in the HUD take Enter in place of opening chat."),
+        action("screen.sound", "HUD sound", "Screen", LogicFn::ScreenSound,
+               {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
+               "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "
+               "Only the last sound requested in each frame plays."),
         action("screen.music", "Background music", "Screen", LogicFn::ScreenMusic,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "
