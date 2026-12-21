@@ -11,13 +11,13 @@
 
 // 2D UI over the 3D scene: rectangles and text in screen pixels (top left = 0, 0).
 // The game fills it per frame, the HudRenderer draws it in order.
-// Colors are sRGB as 0xRRGGBBAA. Every rectangle reads from the font atlas (see Font.h): characters their coverage,
-// plain rectangles a white block.
+// Colors are sRGB as 0xRRGGBBAA. The font atlas supplies glyph coverage and solid white for plain boxes.
+// Rounded shapes use local pixel coordinates instead of an atlas.
 // The picture of a map in 2D is no interface but lies in the same order: Overlay::beginFlat opens a FlatLayer that is
 // drawn (by the FlatRenderer) before every quad that follows.
 struct OverlayQuad {
     float    x, y, w, h;
-    float    u0, v0, u1, v1; // section in the font atlas (0..1)
+    float    u0, v0, u1, v1; // atlas UVs, or -1, radius, stroke, share for analytic shapes
     uint32_t color;
     float    angle = 0;      // turned about its center, radians, clockwise on the screen (an image of a screen rune)
     // Pressed flat after turning: the share it loses along the direction squashAngle (radians, clockwise from the
@@ -37,6 +37,10 @@ public:
     }
 
     void rect(float x, float y, float w, float h, uint32_t rgba);
+    // Radius and inset stroke in pixels. Zero stroke fills the shape. A partial
+    // circle sweeps clockwise from the top, with share in [0,1].
+    void roundedRect(float x, float y, float w, float h, float radius, uint32_t rgba,
+                     float stroke = 0, float share = 1);
     void outline(float x, float y, float w, float h, float thickness, uint32_t rgba);
     // Horizontal gradient from leftRgba to rightRgba (made of narrow strips, steps pieces)
     // Color image from the image atlas (Renderer::uploadUiImages): section u0..u1, v0..v1 (0..1), times tint (sRGB)

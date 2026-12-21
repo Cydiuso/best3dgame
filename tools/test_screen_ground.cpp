@@ -581,6 +581,44 @@ data 2 "height" 4 "number"
     check(screen.takePresses().empty(), "a screen probe sees a hole immediately");
 }
 
+void screenShapes() {
+    ScreenStyle style;
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.box 300 0
+node 3 screen.box 600 0
+value 3 "width" 80
+value 3 "height" 20
+value 3 "radius" 50
+value 3 "border" 1.5
+value 3 "border_opacity" 0.5
+node 4 screen.circle 900 0
+value 4 "size" 25
+value 4 "stroke" 2
+value 4 "share" 0.75
+node 5 screen.circle 1200 0
+value 5 "share" 0
+node 6 screen.circle 1500 0
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
+)");
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    ScreenGraph::Frame frame;
+    frame.scale = 2;
+    screen.draw(frame, overlay);
+    const auto& q = overlay.quads();
+    check(q.size() == 5 && q[0].u0 >= 0, "plain boxes keep their fast path and an empty arc draws nothing");
+    check(q[1].u0 == -1 && q[1].w == 160 && q[1].h == 40 && q[1].v0 == 20 && q[1].u1 == 0,
+          "corner radius cannot exceed half the shorter side");
+    check(q[2].v0 == 20 && q[2].u1 == 3 && (q[2].color & 255) == 128, "scaled translucent inside stroke");
+    check(q[3].w == 50 && q[3].v0 == 25 && q[3].u1 == 4 && q[3].v1 == .75f, "scaled partial ring");
+    check(q[4].v0 == 40 && q[4].u1 == 0 && q[4].v1 == 1, "default disc works without a sprite atlas");
+}
+
 void spriteShelves() {
     ContentPack pack;
     auto add = [&](const std::string& name, const std::string& size) {
@@ -596,7 +634,7 @@ void spriteShelves() {
     const auto* tall = atlas.find("tall2.pix");
     check(atlas.count() == 8 && atlas.height() == 704 && small && tall &&
           small->v0 == tall->v0 && small->u0 > tall->u1, "reuse earlier shelf space without losing padding");
-    add("under", "740 198");
+    add("under", "920 198");
     add("beside", "120 198");
     atlas.build(pack);
     small = atlas.find("small.pix");
@@ -868,6 +906,7 @@ int main() {
     runes();
     probeScreenGround();
     pointer();
+    screenShapes();
     spriteShelves();
     spriteSampling();
     editText();

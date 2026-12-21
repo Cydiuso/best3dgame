@@ -1063,9 +1063,10 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.box", "Draw box", "Screen", LogicFn::ScreenBox,
                {{"x", "x", T::Number, 8}, {"y", "y", T::Number, 8}, {"width", "Width", T::Number, 200}, {"height", "Height", T::Number, 60},
                 {"anchor", "Anchor", T::Number, 7}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number, 0.6},
-                {"border", "Border", T::Number}, {"border_color", "Border color", T::Text, 0, "5a4632"}},
-               {}, "A filled rectangle as the ground for texts and bars. Draw it first. Border: a line of this width "
-               "(units; at least one pixel) along its edge, inside it, in the border color (0 = none)."),
+                {"border", "Border", T::Number}, {"border_color", "Border color", T::Text, 0, "5a4632"},
+                {"radius", "Corner radius", T::Number}, {"border_opacity", "Border opacity", T::Number, 1}},
+               {}, "A filled rectangle with optional rounded corners. Radius and inside border width use interface units. "
+               "Zero radius gives square corners. Border opacity is independent of the fill."),
         value("screen.entry", "Entry of a list of the match", "Screen", LogicFn::ScreenEntry,
               {{"name", "Name", T::Text}, {"index", "Index", T::Number, 1}}, {{"value", "Value", T::Number}},
               "An entry of a list of the rules (a variable with several entries) that is shown \"for a screen rune\", "
@@ -1167,8 +1168,9 @@ std::vector<NodeDef> buildCatalog() {
               "has no such state. For the frame of \"Draw image\" (one row, as many columns as it has pictures)."),
         action("screen.circle", "Draw circle", "Screen", LogicFn::ScreenCircle,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"size", "Size", T::Number, 40},
-                {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1}},
-               {}, "A filled circle of this diameter: a game piece, a light, a dot. A ring is a circle with a smaller one on it."),
+                {"anchor", "Anchor", T::Number, 5}, {"color", "Color", T::Text, 0, "e0b050"}, {"opacity", "Opacity", T::Number, 1},
+                {"stroke", "Stroke width", T::Number}, {"share", "Share", T::Number, 1}},
+               {}, "Draw a disc or set a stroke width for a ring. Share (0 to 1) draws part of the circle clockwise from the top."),
 
         // The menu of the game (Esc) is drawn by the project: the same nodes as for the screen, and what an entry does
         event("screen.menu", "Draw the menu", LogicEvent::ScreenMenu, {},

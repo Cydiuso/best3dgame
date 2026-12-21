@@ -15,6 +15,8 @@ layout(set = 0, binding = 2) uniform sampler2D sprites;
 
 layout(location = 0) in vec2 vUv;
 layout(location = 1) flat in vec4 vColor;
+layout(location = 2) flat in vec4 vBox;
+layout(location = 3) flat in vec2 vArc;
 
 layout(location = 0) out vec4 outColor;
 
@@ -23,7 +25,20 @@ void main() {
     vec2 footprint = fwidth(vUv);
     vec4 col = vColor;
     float coverage;
-    if (vUv.x >= 3.5) {
+    if (vBox.x > 0.0) {
+        // Signed distance to a rounded rectangle. Equal sides and a radius of
+        // half the width give a disc. The transition is one screen pixel wide.
+        vec2 q = abs(vUv) - vBox.xy + vBox.z;
+        float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - vBox.z;
+        if (vBox.w > 0.0) d = max(d, -d - vBox.w);
+        if (vArc != vec2(0.0)) {
+            // Intersect the two radial half planes up to half a turn, then
+            // take their union. Both ends get the same AA as the outer edge.
+            float end = vArc.x * vUv.y - vArc.y * vUv.x;
+            d = max(d, vArc.x >= 0.0 ? max(-vUv.x, end) : min(-vUv.x, end));
+        }
+        coverage = clamp(0.5 - d, 0.0, 1.0);
+    } else if (vUv.x >= 3.5) {
         bool sharp = vUv.x >= 5.5;
         vec2 uv = vUv - vec2(sharp ? 6.0 : 4.0, 0.0);
         if (sharp) {

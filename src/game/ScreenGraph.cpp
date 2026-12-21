@@ -254,7 +254,6 @@ void ScreenGraph::clear() {
     shownLanguage_ = "?";
     buttonOfText_.clear();
     imageOfText_.clear();
-    disc_ = {};
     sprites_ = nullptr;
     chosenFigure_ = shownFigure_ = chosenRace_ = chosenSide_ = std::nullopt;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = false;
@@ -293,7 +292,6 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
         buttonOfText_.push_back(it == buttons.end() || buttons.size() > 255 ? -1 : (int)(it - buttons.begin()));
     }
     // Which text names which image file
-    if (sprites) disc_ = sprites->disc();
     sprites_ = sprites;
     for (const std::string& text : program.texts) {
         const ScreenSprites::Sprite* sprite = sprites ? sprites->find(text) : nullptr;
@@ -1036,16 +1034,23 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity, border, border color
+    case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity, border, border color, radius, border opacity
         if (++drawn_ > kMaxDraws) break;
         const float limit = backdropLimit(f);
         const float w = number(in[2], 1.0, limit) * f.scale, h = number(in[3], 1.0, limit) * f.scale;
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
-        overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
-        if (std::isfinite(in[7]) && in[7] > 0) // (whole pixels, at least one: a thin line stays sharp at every size)
-            overlay_->outline(left, top, w, h, std::max(1.0f, std::round(number(in[7], 0.0, 100.0) * f.scale)),
-                              color(in[8]) << 8 | 0xFF);
+        const auto fill = withAlpha(color(in[5]), number(in[6], 0, 1));
+        const float radius = number(in[9], 0, limit) * f.scale;
+        if (radius > 0) overlay_->roundedRect(left, top, w, h, radius, fill);
+        else overlay_->rect(left, top, w, h, fill);
+        if (const float border = number(in[7], 0, 100) * f.scale; border > 0) {
+            const auto ink = withAlpha(color(in[8]), number(in[10], 0, 1));
+            if (radius > 0 || in[10] < 1)
+                overlay_->roundedRect(left, top, w, h, radius, ink, std::max(1.f, border));
+            else
+                overlay_->outline(left, top, w, h, std::max(1.f, std::round(border)), ink);
+        }
         note(left, top, w, h);
         break;
     }
@@ -1239,13 +1244,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenCircle: { // x, y, size, anchor, color, opacity
-        if (++drawn_ > kMaxDraws || disc_.width <= 0) break;
+    case LogicFn::ScreenCircle: { // x, y, size, anchor, color, opacity, stroke, share
+        if (++drawn_ > kMaxDraws) break;
         const float size = number(in[2], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[3], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), size, size, left, top);
-        overlay_->sprite(left, top, size, size, disc_.u0, disc_.v0, disc_.u1, disc_.v1,
-                         withAlpha(color(in[4]), number(in[5], 0.0, 1.0)));
+        overlay_->roundedRect(left, top, size, size, size * .5f, withAlpha(color(in[4]), number(in[5], 0, 1)),
+                              number(in[6], 0, 4000) * f.scale, number(in[7], 0, 1));
         note(left, top, size, size);
         break;
     }
@@ -1258,7 +1263,6 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize;
-constexpr int kDisc = 256;          // pixels of the white disc
 constexpr int kMaxAtlasHeight = 8192;
 
 // An image of the project as RGBA bytes, halved (mean of 2 x 2) until no side is longer than maxSpriteSide
@@ -1304,7 +1308,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     const int maxHeight = std::min(kMaxAtlasHeight, imageLimit);
     const int maxSpriteSide = maxHeight < kMaxAtlasHeight ? 2048 : 3840;
     sprites_.clear();
-    // The images in rows ("shelves"), the tallest first; the first row begins next to the disc. One pixel of room
+    // The images in rows ("shelves"), the tallest first. One pixel of room
     // around everything in the atlas
     struct Loaded {
         std::string name;
@@ -1330,8 +1334,8 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     // Every shelf describes a free strip from x to the right edge. When a
     // shorter picture fits, keep the space underneath for later pictures too.
     struct Shelf { int x, y, height; };
-    const int first = images.empty() ? kDisc : std::max(kDisc, images.front().image.height);
-    std::vector<Shelf> shelves{{kDisc + 3, 1, first}};
+    const int first = images.empty() ? 1 : images.front().image.height;
+    std::vector<Shelf> shelves{{1, 1, first}};
     height_ = first + 2;
     std::erase_if(images, [&](Loaded& loaded) {
         const ImageFile& image = loaded.image;
@@ -1361,14 +1365,6 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     auto rect = [&](int x0, int y0, int w, int h) {
         return Sprite{(float)x0 / kAtlas, (float)y0 / (float)height_, (float)(x0 + w) / kAtlas, (float)(y0 + h) / (float)height_, w, h};
     };
-    // The disc: white, its edge one pixel soft (the rune tints it)
-    for (int py = 0; py < kDisc; ++py)
-        for (int px = 0; px < kDisc; ++px) {
-            const float dx = (float)px + 0.5f - kDisc * 0.5f, dy = (float)py + 0.5f - kDisc * 0.5f;
-            const float cover = std::clamp(kDisc * 0.5f - std::sqrt(dx * dx + dy * dy), 0.0f, 1.0f);
-            pixels_[(size_t)(py + 1) * kAtlas + (size_t)(px + 1)] = 0x00FFFFFFu | (uint32_t)std::lround(cover * 255.0f) << 24;
-        }
-    disc_ = rect(1, 1, kDisc, kDisc);
     for (const Loaded& loaded : images) {
         const ImageFile& image = loaded.image;
         for (int row = 0; row < image.height; ++row)

@@ -16,6 +16,8 @@ layout(location = 4) in vec2 inSquash; // x: share pressed flat along a directio
 
 layout(location = 0) out vec2 vUv;
 layout(location = 1) flat out vec4 vColor;
+layout(location = 2) flat out vec4 vBox; // half size, radius and inset stroke, in pixels
+layout(location = 3) flat out vec2 vArc; // end of sweep, or zero for a full shape
 
 const vec2 kCorners[6] = vec2[6](
     vec2(0, 0), vec2(1, 0), vec2(1, 1),
@@ -35,7 +37,21 @@ void main() {
         float keep = 1.0 - clamp(inSquash.x, -0.9, 0.9);
         px = center + along * dot(d, along) * keep + across * dot(d, across) / keep;
     }
-    vUv = mix(inUv.xy, inUv.zw, corner);
+    vBox = vec4(0.0);
+    vArc = vec2(0.0);
+    if (inUv.x < 0.0) {
+        // Extend the quad by a pixel for antialiasing at fractional positions.
+        // Keep the requested bounds for the actual distance calculation.
+        px += 2.0 * corner - 1.0;
+        vUv = (corner - 0.5) * (inRect.zw + 2.0);
+        vBox = vec4(0.5 * inRect.zw, inUv.yz);
+        if (inUv.w < 1.0) {
+            float angle = 6.28318530718 * inUv.w;
+            vArc = vec2(sin(angle), -cos(angle));
+        }
+    } else {
+        vUv = mix(inUv.xy, inUv.zw, corner);
+    }
     vColor = inColor;
     gl_Position = vec4(px / pc.screen * 2.0 - 1.0, 0.0, 1.0);
 }

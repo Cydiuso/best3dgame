@@ -869,9 +869,13 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
                names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,
                turned in hud.vert; on a map in 2D flat.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the
-               math node "Frame of an animation" picks it by the time), "Draw circle" a filled
-               circle; both are sprites from ScreenSprites (same file): the images packed into one atlas next to
-               a white disc, uploaded once per project to a second image atlas of the HudRenderer
+               math node "Frame of an animation" picks it by the time). "Draw box" accepts a corner radius
+               and an independent border opacity. "Draw circle" draws a disc, a ring with a positive stroke
+               width, or a clockwise portion of either from twelve o'clock using share (0 to 1). The HUD shaders
+               calculate pixel coverage from signed distance. Overlay::roundedRect stores radius, stroke and
+               share instead of texture coordinates with a negative first UV component. Plain rectangles keep
+               the original white atlas texel. ScreenSprites packs project images into a separate atlas
+               uploaded once per project to the HudRenderer
                (Renderer::uploadScreenSprites, Overlay::sprite). It grows by shelf up to 4096 × 8192 RGBA
                texels (128 MiB), capped by the device limit. Images above 3840 pixels per side are halved
                until they fit (2048 on devices below the full atlas limit). Separate storage keeps the

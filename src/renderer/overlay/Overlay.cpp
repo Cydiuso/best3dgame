@@ -68,6 +68,15 @@ void Overlay::rect(float x, float y, float w, float h, uint32_t rgba) {
     push({x, y, w, h, uv, uv, uv, uv, rgba});
 }
 
+void Overlay::roundedRect(float x, float y, float w, float h, float radius, uint32_t rgba,
+                          float stroke, float share) {
+    if (w <= 0 || h <= 0 || share <= 0 || (rgba & 0xFF) == 0) return;
+    const float half = std::min(w, h) * .5f;
+    // A stroke covering the whole interior is a fill, including its centre.
+    if (stroke >= half) stroke = 0;
+    push({x, y, w, h, -1, std::clamp(radius, 0.f, half), stroke, std::min(1.f, share), rgba});
+}
+
 void Overlay::outline(float x, float y, float w, float h, float t, uint32_t rgba) {
     rect(x, y, w, t, rgba);
     rect(x, y + h - t, w, t, rgba);
