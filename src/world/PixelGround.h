@@ -94,6 +94,13 @@ public:
         int frame = 0; // brush frame at the highest surface, zero for plain ground
     };
     Probe probe(float x, float y, float radius, float depth) const;
+    // Where a circle (m; radius up to 2) lies in solid ground: a round body pressed against a wall, a wheel on a slope
+    struct Contact {
+        bool  touching = false;
+        float direction = 0; // from the middle to the ground it lies in, degrees: 0 = right, 90 = up (-180 .. 180)
+        float depth = 0;     // how far the rim is in the ground there (m): the radius minus the nearest solid pixel
+    };
+    Contact contact(float x, float y, float radius) const;
     // The lowest bottom of a solid pixel between x0 and x1 no lower than y and at most up above it; +max if none
     float ceilingAbove(float x0, float x1, float y, float up) const;
 

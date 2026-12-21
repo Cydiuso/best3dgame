@@ -20,6 +20,9 @@ struct OverlayQuad {
     float    u0, v0, u1, v1; // section in the font atlas (0..1)
     uint32_t color;
     float    angle = 0;      // turned about its center, radians, clockwise on the screen (an image of a screen rune)
+    // Pressed flat after turning: the share it loses along the direction squashAngle (radians, clockwise from the
+    // right on the screen); across it grows by as much, so its area stays. Negative stretches it. 0: most of them
+    float    squash = 0, squashAngle = 0;
 };
 
 class Overlay {
@@ -41,11 +44,11 @@ public:
         push({x, y, w, h, u0 + 2.0f, v0, u1 + 2.0f, v1, tint}); // u from 2 = image atlas (hud.frag)
     }
     // Color image from the sprite atlas (Renderer::uploadScreenSprites: what a screen rune draws), like image()
-    // (angle: turned about its center, radians clockwise; u0 > u1 mirrors it)
+    // (angle: turned about its center, radians clockwise; u0 > u1 mirrors it; squash, squashAngle: see OverlayQuad)
     void sprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t tint = 0xFFFFFFFF,
-                float angle = 0, bool pixelArt = false) {
+                float angle = 0, bool pixelArt = false, float squash = 0, float squashAngle = 0) {
         const float base = pixelArt ? 6.0f : 4.0f; // sprite atlas with sharp or linear sampling (hud.frag)
-        push({x, y, w, h, u0 + base, v0, u1 + base, v1, tint, angle});
+        push({x, y, w, h, u0 + base, v0, u1 + base, v1, tint, angle, squash, squashAngle});
     }
     void gradientH(float x, float y, float w, float h, uint32_t leftRgba, uint32_t rightRgba, int steps = 32);
     // Vertical gradient from topRgba to bottomRgba, like gradientH

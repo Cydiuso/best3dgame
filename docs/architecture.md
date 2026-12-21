@@ -169,6 +169,9 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                the head bumps). `match.ground_probe` queries that same live surface in metres (square overlap and
                highest surface below the centre across the same width). The frame output identifies a
                picture at that surface, or zero for bare ground. The screen probe has the same outputs.
+               `match.ground_contact` (PixelGround::contact, API `ground_contact`) says where a circle lies in the
+               ground: the direction from its middle to the ground inside it (the deeper a pixel the heavier, so it
+               turns smoothly) and how deep its rim is there - a round body pressed against a wall.
                `match.step_ground_body` advances an upright box against the live mask on the server. GroundPhysics
                combines nearby runs of solid pixels into static boxes and lets Jolt integrate the moving body
                in the XY plane with continuous collision detection. Each call covers up to 0.1 s in substeps of
@@ -846,6 +849,11 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
+               `screen.ground_contact` is the circle query of the rules on that local mask. "Draw image" can squash
+               its picture after turning it (pins Squash and Squash direction; OverlayQuad::squash, applied in
+               hud.vert about the middle of the quad with the area kept): with both a screen rune presses a round
+               figure flat where it lies in the ground and lets it spring back - only the picture, the rules keep
+               their own body.
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
                the top left. Its primary and secondary outputs report the held left and right buttons.
                The pressed and released outputs are edges of the left button and may both be true on a short tap.

@@ -700,6 +700,13 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[3] = hit.frame;
         break;
     }
+    case LogicFn::GroundContact: {
+        const auto hit = ground_.contact((float)in[0], (float)in[1], (float)in[2]);
+        out[0] = hit.touching;
+        out[1] = hit.direction;
+        out[2] = hit.depth;
+        break;
+    }
     case LogicFn::StepGroundBody: {
         const auto result = groundPhysics_.step(ground_, {in[0], in[1], in[2], in[3]},
                                                 {in[4], in[5], in[6], in[7], in[8], in[9]});

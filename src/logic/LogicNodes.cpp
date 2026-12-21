@@ -339,6 +339,12 @@ std::vector<NodeDef> buildCatalog() {
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
               "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
               "Frame is the brush frame there, or zero for bare ground."),
+        value("match.ground_contact", "Contact with pixel ground", "Match", LogicFn::GroundContact,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
+              {{"touching", "Touching", T::Bool}, {"direction", "Direction", T::Number}, {"depth", "Depth", T::Number}},
+              "Where a circle around x,y (radius up to 2 m) lies in solid ground of the current 2D map: a round body "
+              "pressed against a wall, a wheel on a slope. Direction: from its middle to that ground in degrees (0 = "
+              "right, 90 = up, -90 = down). Depth: how far its rim is in the ground there (m, 0 to the radius)."),
         action("match.step_ground_body", "Move body on pixel ground", "Match", LogicFn::StepGroundBody,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"vx", "Velocity X", T::Number},
                 {"vy", "Velocity Y", T::Number}, {"half_width", "Half width", T::Number, .5},
@@ -1017,6 +1023,12 @@ std::vector<NodeDef> buildCatalog() {
               "Solid if the square around x,y touches solid ground on the current 2D map (radius 0 to 2 m). "
               "Found and Height give the highest solid pixel at or below y across that width, down to Depth (0 to 128 m). "
               "Frame is the brush frame there, or zero for bare ground."),
+        value("screen.ground_contact", "Contact with pixel ground", "Screen", LogicFn::GroundContact,
+              {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 1}},
+              {{"touching", "Touching", T::Bool}, {"direction", "Direction", T::Number}, {"depth", "Depth", T::Number}},
+              "Where a circle around x,y (radius up to 2 m) lies in solid ground of the current 2D map: a round body "
+              "pressed against a wall, a wheel on a slope. Direction: from its middle to that ground in degrees (0 = "
+              "right, 90 = up, -90 = down). Depth: how far its rim is in the ground there (m, 0 to the radius)."),
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
@@ -1106,14 +1118,19 @@ std::vector<NodeDef> buildCatalog() {
                 {"height", "Height", T::Number}, {"anchor", "Anchor", T::Number, 5},
                 {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1},
                 {"turn", "Turn", T::Number}, {"mirror", "Mirror", T::Bool}, {"columns", "Columns", T::Number, 1},
-                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"pixel_art", "Pixel art", T::Bool}},
+                {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"pixel_art", "Pixel art", T::Bool},
+                {"squash", "Squash", T::Number}, {"squash_direction", "Squash direction", T::Number}},
                {},
                "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
                "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
                "= it follows the other. The color tints it (white = as it is). Turn: degrees clockwise about its middle; "
                "mirror: left and right swapped (a figure that walks the other way). An image of several pictures in a "
                "grid (a sprite sheet): columns and rows say how it is divided, frame which picture is drawn (1 = top "
-               "left, row by row) - with \"Frame of an animation\" it plays. Pixel art keeps edges sharp when magnified."),
+               "left, row by row) - with \"Frame of an animation\" it plays. Pixel art keeps edges sharp when magnified. "
+               "Squash presses it flat after turning: the share it loses along the squash direction (0.2 = a fifth "
+               "flatter; degrees clockwise like Turn, 0 = along the width of the screen, 90 = along its height), and "
+               "across it grows by as much, so its area stays - a ball pressed against a wall. Negative stretches it "
+               "(-0.9 to 0.9)."),
         value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
               {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
               {{"frame", "Frame", T::Number}},

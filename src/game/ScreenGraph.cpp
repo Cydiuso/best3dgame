@@ -1106,6 +1106,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[3] = hit.frame;
         break;
     }
+    case LogicFn::GroundContact: {
+        out[0] = out[1] = out[2] = 0;
+        if (!f.terrain) break;
+        const auto hit = f.terrain->contact((float)in[0], (float)in[1], (float)in[2]);
+        out[0] = hit.touching;
+        out[1] = hit.direction;
+        out[2] = hit.depth;
+        break;
+    }
     case LogicFn::ScreenGround: {
         if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
         const float w = number(in[2], 1.0, 16384.0) * f.scale, h = number(in[3], 1.0, 16384.0) * f.scale;
@@ -1119,7 +1128,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art
+    case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
+                                 // squash, squash direction
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
@@ -1142,7 +1152,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[5], number(in[1], -4000.0, 4000.0), number(in[2], -4000.0, 4000.0), w, h, left, top);
         const float turn = std::isfinite(in[8]) ? (float)std::remainder(in[8], 360.0) * 0.017453292f : 0.0f; // radians
-        overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0);
+        // Pressed flat along a direction of the screen (degrees clockwise like the turn; the shader keeps its area)
+        const float squash = std::isfinite(in[14]) ? (float)std::clamp(in[14], -0.9, 0.9) : 0.0f;
+        const float squashAngle = std::isfinite(in[15]) ? (float)std::remainder(in[15], 360.0) * 0.017453292f : 0.0f;
+        overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0,
+                         squash, squashAngle);
         note(left, top, w, h);
         break;
     }

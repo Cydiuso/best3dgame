@@ -38,6 +38,7 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, uv)},
     {.location = 2, .binding = 0, .format = VK_FORMAT_R8G8B8A8_UNORM, .offset = (uint32_t)offsetof(HudRenderer::Instance, color)},
     {.location = 3, .binding = 0, .format = VK_FORMAT_R32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, angle)},
+    {.location = 4, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = (uint32_t)offsetof(HudRenderer::Instance, squash)},
 };
 
 // Image in GPU memory with a view (for font and image atlas)
@@ -386,7 +387,8 @@ void HudRenderer::upload(const VulkanContext& ctx, int frameSlot, const Overlay&
         // 0xRRGGBBAA -> bytes R, G, B, A in memory
         const uint32_t color = ((q.color >> 24) & 0xFF) | ((q.color >> 8) & 0xFF00) | ((q.color << 8) & 0xFF0000) |
                                ((q.color & 0xFF) << 24);
-        instances_.push_back({.rect = {q.x, q.y, q.w, q.h}, .uv = {q.u0, q.v0, q.u1, q.v1}, .color = color, .angle = q.angle});
+        instances_.push_back({.rect = {q.x, q.y, q.w, q.h}, .uv = {q.u0, q.v0, q.u1, q.v1}, .color = color, .angle = q.angle,
+                              .squash = {q.squash, q.squashAngle}});
     }
     const int t = std::clamp(target, 0, kMaxTargets - 1);
     uploaded_[t] = buffers_[t].upload(ctx, frameSlot, std::as_bytes(std::span(instances_)));

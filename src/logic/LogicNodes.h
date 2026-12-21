@@ -240,7 +240,8 @@ enum class LogicFn : uint16_t {
     ScreenText, ScreenBar, ScreenBox,
     ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
     ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size, hit only -> hovered, clicked
-    ScreenImage,                 // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art
+    ScreenImage,                 // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
+                                 // squash, squash direction
     ScreenCircle,                // x, y, size, anchor, color, opacity
     // Graphs on the client (camera, HUD): an action of the own character is held
     OwnActionHeld,
@@ -345,6 +346,7 @@ enum class LogicFn : uint16_t {
     ScreenEditText,           // named, editable field in a pointer HUD, populated from a numeric list
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     ScreenSound,              // sound (project WAV), loudness: local HUD effect
+    GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
     Count,
 };
 

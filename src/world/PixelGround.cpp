@@ -169,6 +169,37 @@ PixelGround::Probe PixelGround::probe(float x, float y, float radius, float dept
     return hit;
 }
 
+PixelGround::Contact PixelGround::contact(float x, float y, float radius) const {
+    if (empty() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(radius)) return {};
+    const float r = std::clamp(radius, 0.0f, 2.0f);
+    if (r <= kEps || x + r < left || x - r > right() || y + r < bottom || y - r > top()) return {};
+    // (at most 64 x 64 pixels: 2 m at 16 pixels per metre)
+    const int c0 = std::max(colOf(x - r), 0), c1 = std::min(colOf(x + r), width_ - 1);
+    const int r0 = std::max(rowOf(y + r), 0), r1 = std::min(rowOf(y - r), height_ - 1);
+    const float size = pixelSize();
+    // The direction is the middle of all the ground inside the circle, the deeper the heavier: it turns smoothly
+    // while the circle moves, where the nearest pixel alone would jump from one to the next.
+    float sumX = 0, sumY = 0, nearest = r, nearX = 0, nearY = 0;
+    for (int row = r0; row <= r1; ++row) {
+        for (int col = c0; col <= c1; ++col) {
+            if (!solid(col, row)) continue;
+            const float px = left + (float)col * size, py = top() - (float)(row + 1) * size; // its bottom left corner
+            const float dx = std::clamp(x, px, px + size) - x, dy = std::clamp(y, py, py + size) - y; // nearest point
+            const float distance = std::sqrt(dx * dx + dy * dy);
+            if (distance >= r) continue;
+            const float mx = px + size * 0.5f - x, my = py + size * 0.5f - y;
+            const float weight = r - distance;
+            sumX += mx * weight;
+            sumY += my * weight;
+            if (distance < nearest) nearest = distance, nearX = mx, nearY = my;
+        }
+    }
+    if (nearest >= r) return {};
+    // Ground on all sides (in a narrow shaft, or the middle itself is in it) has no middle to one side
+    if (sumX * sumX + sumY * sumY < 1e-8f) sumX = nearX, sumY = nearY;
+    return {true, std::atan2(sumY, sumX) * 57.29578f, r - nearest};
+}
+
 float PixelGround::ceilingAbove(float x0, float x1, float y, float up) const {
     if (empty()) return std::numeric_limits<float>::max();
     const int c0 = std::max(colOf(x0 + kEps), 0), c1 = std::min(colOf(x1 - kEps), width_ - 1);
