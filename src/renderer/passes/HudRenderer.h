@@ -57,8 +57,9 @@ public:
         uint32_t color;   // RGBA8 (sRGB)
         float    angle;   // radians, clockwise about the center of rect
         float    squash[2]; // share pressed flat (0 = none) along a direction (radians, clockwise from the right)
+        float    fadeX; // local horizontal edge fade
     };
-    static_assert(sizeof(Instance) == 48, "Instance must be tightly packed (hud.vert)");
+    static_assert(sizeof(Instance) == 52, "Instance must be tightly packed (hud.vert)");
 
 private:
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;

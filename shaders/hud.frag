@@ -17,6 +17,7 @@ layout(location = 0) in vec2 vUv;
 layout(location = 1) flat in vec4 vColor;
 layout(location = 2) flat in vec4 vBox;
 layout(location = 3) flat in vec2 vArc;
+layout(location = 4) in vec2 vFade;
 
 layout(location = 0) out vec4 outColor;
 
@@ -53,6 +54,7 @@ void main() {
         vec4 tex = texture(sprites, uv);
         col.rgb *= tex.rgb;
         coverage = tex.a;
+        if (vFade.y > 0.0) coverage *= smoothstep(0.0, vFade.y, min(vFade.x, 1.0 - vFade.x));
     } else if (vUv.x >= 1.5) {
         vec4 tex = texture(images, vUv - vec2(2.0, 0.0));
         col.rgb *= tex.rgb;

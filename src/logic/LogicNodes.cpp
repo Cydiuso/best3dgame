@@ -1151,7 +1151,9 @@ std::vector<NodeDef> buildCatalog() {
                 {"color", "Color", T::Text, 0, "ffffff"}, {"opacity", "Opacity", T::Number, 1},
                 {"turn", "Turn", T::Number}, {"mirror", "Mirror", T::Bool}, {"columns", "Columns", T::Number, 1},
                 {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"pixel_art", "Pixel art", T::Bool},
-                {"squash", "Squash", T::Number}, {"squash_direction", "Squash direction", T::Number}},
+                {"squash", "Squash", T::Number}, {"squash_direction", "Squash direction", T::Number},
+                {"crop_x", "Crop start", T::Number}, {"crop_width", "Crop width", T::Number, 1},
+                {"fade_x", "Horizontal fade", T::Number}},
                {},
                "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
                "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
@@ -1162,7 +1164,8 @@ std::vector<NodeDef> buildCatalog() {
                "Squash presses it flat after turning: the share it loses along the squash direction (0.2 = a fifth "
                "flatter; degrees clockwise like Turn, 0 = along the width of the screen, 90 = along its height), and "
                "across it grows by as much, so its area stays - a ball pressed against a wall. Negative stretches it "
-               "(-0.9 to 0.9)."),
+               "(-0.9 to 0.9). Crop start and width select fractions of the frame before mirroring. Horizontal fade "
+               "softens both edges over this fraction of the displayed width (0 to 0.5)."),
         value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
               {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
               {{"frame", "Frame", T::Number}},

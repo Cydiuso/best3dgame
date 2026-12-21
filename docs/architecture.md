@@ -893,6 +893,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                hud.vert about the middle of the quad with the area kept): with both a screen rune presses a round
                figure flat where it lies in the ground and lets it spring back - only the picture, the rules keep
                their own body.
+               On `screen.image`, `crop_x` and `crop_width` select a horizontal source window as fractions
+               of the chosen frame before mirroring. Its start is clamped to keep the entire window in frame.
+               Automatic sizing uses the cropped aspect ratio. The optional `fade_x` softens alpha along
+               each side over that fraction of the displayed width (0–0.5), independent of atlas coordinates.
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
                the top left. Its primary and secondary outputs report the held left and right buttons.
                The pressed and released outputs are edges of the left button and may both be true on a short tap.

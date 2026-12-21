@@ -1231,7 +1231,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
-                                 // squash, squash direction
+                                 // squash, squash direction, crop start, crop width, horizontal fade
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
@@ -1241,10 +1241,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const int frame = std::clamp((int)number(in[12], 1.0, 4096.0), 1, columns * rows) - 1;
         const float du = (sprite.u1 - sprite.u0) / (float)columns, dv = (sprite.v1 - sprite.v0) / (float)rows;
         float u0 = sprite.u0 + du * (float)(frame % columns), v0 = sprite.v0 + dv * (float)(frame / columns);
-        float u1 = u0 + du, v1 = v0 + dv;
+        // Select the source window within one frame. Mirroring reverses that same window.
+        const float cropWidth = number(in[17], 0, 1);
+        const float cropX = number(in[16], 0, 1.0f - cropWidth);
+        if (cropWidth <= 0) break;
+        u0 += du * cropX;
+        float u1 = u0 + du * cropWidth, v1 = v0 + dv;
         if (in[9] != 0) std::swap(u0, u1); // mirrored: left and right swapped
         // Both 0: as large as the picture; one 0: it follows the other
-        const float pictureW = (float)sprite.width / (float)columns, pictureH = (float)sprite.height / (float)rows;
+        const float pictureW = (float)sprite.width * cropWidth / (float)columns, pictureH = (float)sprite.height / (float)rows;
         const float limit = backdropLimit(f);
         float w = number(in[3], 0.0, limit), h = number(in[4], 0.0, limit);
         const float aspect = pictureW / pictureH;
@@ -1259,7 +1264,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float squash = std::isfinite(in[14]) ? (float)std::clamp(in[14], -0.9, 0.9) : 0.0f;
         const float squashAngle = std::isfinite(in[15]) ? (float)std::remainder(in[15], 360.0) * 0.017453292f : 0.0f;
         overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0,
-                         squash, squashAngle);
+                         squash, squashAngle, number(in[18], 0, .5));
         note(left, top, w, h);
         break;
     }

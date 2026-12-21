@@ -693,19 +693,48 @@ value 3 "frame" 2
 value 3 "width" 81.5
 value 3 "mirror" 1
 value 3 "pixel_art" 1
+node 4 screen.image 900 0
+value 4 "image" "pair.pix"
+value 4 "columns" 2
+value 4 "frame" 2
+value 4 "mirror" 1
+value 4 "crop_x" 0.125
+value 4 "crop_width" 0.5
+value 4 "fade_x" 0.18
+node 5 screen.image 1200 0
+value 5 "image" "pair.pix"
+value 5 "columns" 2
+value 5 "frame" 2
+value 5 "height" 80
+value 5 "crop_x" 1
+value 5 "crop_width" 0.25
+value 5 "fade_x" 0.8
+node 6 screen.image 1500 0
+value 6 "image" "pair.pix"
+value 6 "crop_width" 0
 flow 1 "out" 2
 flow 2 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
 )");
     ScreenGraph screen;
     screen.load(style, &atlas);
     Overlay overlay;
     screen.draw({}, overlay);
     const auto quads = overlay.quads();
-    check(quads.size() == 2, "draw a sprite with each filter");
+    check(quads.size() == 4, "draw both filters and both crops, skipping empty source windows");
     const auto& a = quads[0];
     const auto& b = quads[1];
     check(a.u0 > 4 && a.u0 < 5 && a.u0 > a.u1 && b.u0 == a.u0 + 2 && b.u1 == a.u1 + 2 &&
           a.v0 == b.v0 && a.v1 == b.v1 && a.w == b.w && a.h == b.h, "pixel art keeps the same mirrored sprite frame");
+    const auto& crop = quads[2];
+    const auto& edge = quads[3];
+    const float du = a.u0 - a.u1;
+    check(a.fadeX == 0 && crop.fadeX == .18f && crop.w == 6 && crop.h == 12 &&
+          crop.u0 == a.u1 + .625f * du && crop.u1 == a.u1 + .125f * du, "crop before mirroring within the selected frame");
+    check(edge.w == 20 && edge.h == 80 && edge.u1 == a.u0 && edge.u0 == a.u0 - .25f * du &&
+          edge.fadeX == .5f, "clamp the start and fade without shrinking the requested source window");
 }
 
 void editText() {
