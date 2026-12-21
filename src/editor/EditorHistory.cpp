@@ -3,8 +3,8 @@
 // As in other editors every change can be taken back (Ctrl+Z) and brought back (Ctrl+Y, Ctrl+Shift+Z). The tools do
 // not report their changes: the editor notices them itself. Whenever input has come to rest (mouse released, a key
 // pressed, a text field left) it writes scene and project as text – the same text that gets saved – and compares it
-// with the one of the last step. If it differs, the state before becomes a step. That costs well below a millisecond
-// and only happens after input, never per frame while nothing is done.
+// with the one of the last step. If it differs, the state before becomes a step. Writing large graphs can be
+// expensive, so only editor input should trigger this work.
 //
 // A step holds the scene (its objects and settings) and the project (templates, runes, folders, assets) as they were;
 // what did not change is shared with the steps around it. The heights of a custom map are too many for that: sculpting
@@ -37,6 +37,8 @@ void Editor::resetHistory() {
 }
 
 void Editor::noteInput() {
+    // Called before updatePlayInEditor consumes the game's clicks, holds and keys.
+    if (gameOwnsInput()) return;
     const Input& in = window_->input();
     if (in.wasMouseClicked() || in.wasMouseReleased() || in.wasRightClicked() || in.isMouseDown() || in.anyKeyPressed() ||
         in.wheel() != 0 || !in.typedText().empty())
@@ -56,7 +58,8 @@ void Editor::updateHistory(bool force) {
     const bool busy = in.isMouseDown() || looking_ || gizmoDrag_ != Handle::None || logicDrag_ != LogicDrag::None || dividerDrag_ >= 0 ||
                       (ui_->typing() && !in.wasKeyPressed(VK_RETURN)) || (!drawingWindow_ && tabWindowsBusy());
     if (!force && busy) return;
-    if (!force && !historyPending_ && time_ < historyCheckAt_) return; // (now and then anyway: nothing must slip through)
+    // Defer the idle safety check during play, but still record pending edits from other windows.
+    if (!force && !historyPending_ && (time_ < historyCheckAt_ || gameOwnsInput())) return;
     historyPending_ = false;
     historyCheckAt_ = time_ + 1.0;
 

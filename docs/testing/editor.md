@@ -24,6 +24,13 @@ should start at `0 20 30`. For a normal session, move the view, close without sa
 the same scene and check that the view returns. A different project with the same scene name
 must have its own view.
 
+To check input during embedded play, use a project with a large logic graph and run
+`--hidden --novsync --frames 390 --script "play-mode editor; play; wait 30; press-at 780 300; wait 30; move-at 820 280; wait 40; release-at 820 280; wait 10; play-stop"`.
+The left button stays down between press and release. While the game owns input, frame times
+should stay close to idle and the editor should never serialize a history snapshot for the hold.
+For an undo check, run this script with `--new flat` and prepend `place block.grass 3 0; place block.grass 7 0;`.
+Append `; undo; undo; redo`. Only the first added block should remain in the scene tree.
+
 --script "place ASSET X Z; place enemy X Z TEMPLATE; browse FOLDER; sculpt raise|lower|smooth|flatten X Z RADIUS S;
 parent ID PARENT; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last);
 color ID N (color of its row, 0..8); fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row);

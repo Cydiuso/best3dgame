@@ -1391,6 +1391,7 @@ private:
     void startPlayInEditor(bool project);  // project: the match of the project, otherwise the open scene alone
     void stopPlayInEditor();
     void updatePlayInEditor();             // one frame of the game (instead of the workspace)
+    bool gameOwnsInput() const;
     std::unique_ptr<Game> game_;
     // PlayMode::Fullscreen plays the same way, with the window of the editor borderless over the whole screen and
     // nothing of the editor drawn - no second program that starts a GPU and a window of its own

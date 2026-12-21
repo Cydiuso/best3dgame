@@ -104,6 +104,12 @@ void Editor::stopPlayInEditor() {
     say(tr("Back in the editor"));
 }
 
+bool Editor::gameOwnsInput() const {
+    // Detached rune windows and the live logic canvas still edit the project during play.
+    return game_ && !drawingWindow_ && page_ == Page::Editor && !optionsOpen_ &&
+           (gameFullscreen_ || (workspace_ != Workspace::Logic && window_->input().isMouseCaptured()));
+}
+
 // One frame of the game – in the area of the scene where it is shown in the editor (another tab: the whole workspace).
 // First in the frame: while the game has the mouse, the editor around it sees no input
 void Editor::updatePlayInEditor() {
@@ -153,7 +159,7 @@ void Editor::updatePlayInEditor() {
         return;
     }
     // the keys and the mouse belong to the game
-    if (window_->input().isMouseCaptured() || gameFullscreen_) in.swallowFrame();
+    if (gameOwnsInput()) in.swallowFrame();
 }
 
 // What the match played in the editor did in the rune shown (logic/LogicWatch.h). Only while the graph is the one the

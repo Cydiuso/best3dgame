@@ -1219,7 +1219,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
 //   wait N (N steps in which nothing happens, e.g. until a game started with "play" runs),
-//   click-at X Y, type TEXT, press enter|esc|tab (mouse and keys of the editor's interface),
+//   click-at|press-at|move-at|release-at X Y, type TEXT, press enter|esc|tab (mouse and keys of the editor's interface),
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
 //   copy, cut, paste (the selection; pasted 2 m next to where it was copied),
 //   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
@@ -1237,14 +1237,15 @@ void Editor::runScript(int frame) {
     // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
     // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
     // press enter|esc|tab (one key)
-    if (cmd == "click-at" || cmd == "type" || cmd == "press") {
+    if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
+        cmd == "type" || cmd == "press") {
         Input& input = window_->input();
-        if (cmd == "click-at") {
+        if (cmd.ends_with("-at")) {
             float x = 0, y = 0;
             in >> x >> y;
-            input.onCursor(x, y);
-            input.onClick(x, y);
-            input.onRelease(x, y);
+            if (cmd == "click-at" || cmd == "press-at") input.onClick(x, y);
+            if (cmd == "click-at" || cmd == "release-at") input.onRelease(x, y);
+            if (cmd == "move-at") input.onCursor(x, y);
         } else if (cmd == "type") {
             std::string text;
             std::getline(in >> std::ws, text);
@@ -1260,6 +1261,8 @@ void Editor::runScript(int frame) {
         }
         return;
     }
+    // Direct commands bypass noteInput. Simulated mouse and key events above go through it as usual.
+    historyPending_ = true;
     if (runProjectScript(scriptSteps_[(size_t)index])) return; // logic and templates (EditorLogic.cpp)
     if (cmd == "open") {
         std::string name;
@@ -1861,10 +1864,7 @@ int Editor::run(const EditorOptions& options) {
             measured += frameTime;
             ++measuredFrames;
         }
-        if (!scriptSteps_.empty() && !busy) {
-            runScript(frames);
-            historyPending_ = true;
-        }
+        if (!scriptSteps_.empty() && !busy) runScript(frames);
         // Files dragged onto the window: a model becomes an asset of the open project
         for (const std::string& file : window_->takeDroppedFiles())
             if (page_ == Page::Projects) dropOnProjects(std::filesystem::path(std::u8string(file.begin(), file.end())));
