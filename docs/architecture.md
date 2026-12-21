@@ -185,6 +185,15 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                separately so the original openings still show the background. The optional `material` selects
                one scene material's fill and top for all cells. Zero keeps each cell's original look. Hardness
                and hit counts always use the underlying materials. Side cameras keep FlatView.
+               With a selected material and positive `fill_scale`, the screen samples its repeating RGB fill
+               directly from the sprite atlas at DENSITY × DETAIL × fill_scale texels per metre. The first
+               frame's alpha is height. `relief` scales its gradient. The top strip uses the composed density.
+               Its first 12 collision rows grow above a ledge, up to 12 more blend into the surface below.
+               FlatGroundLook keeps coverage, stamped pictures and cracked cells in the dirty-row image.
+               Its alpha values 160..255 blend from painted colour to atlas fill. The default scale of zero
+               keeps the original pixel rendering. In mapped mode a screen can add a local light each frame.
+               Set `light_x`, `light_y` and `light_radius` in world metres, `light_strength` from 0 to 8 and
+               `light_color` as RRGGBB. Moving this light leaves the cached image and simulation untouched.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
                `match.stamp_ground` fills or cuts an ellipse with optional seeded roughness. Filling normally

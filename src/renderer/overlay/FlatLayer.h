@@ -55,6 +55,10 @@ struct FlatGroundImage {
     // that update must copy the complete texture.
     uint64_t previousVersion = 0;
     int firstRow = 0, endRow = 0;
+    // A single material override lets the screen sample its fill directly from the atlas.
+    int fillX = 0, fillY = 0, fillW = 0, fillH = 0;
+    int originCol = 0, originRow = 0; // plane coordinates of the top left in composed texels
+    float fillScale = 0, relief = 0;  // chosen on the layer copy, independent of image version
 };
 
 struct FlatLayer {

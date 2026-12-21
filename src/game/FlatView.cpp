@@ -1056,26 +1056,45 @@ namespace {
 constexpr uint32_t kMaterialColors[] = {0x7A5236, 0x6E6A72, 0x9A6A3E, 0x56663A, 0x8C7A5C};
 // How far round a change the look is composed anew (pixels): the edges and the picture over the surface reach so far
 constexpr int kLookReach = 12;
-// Pixel classes in the alpha channel (flat.frag). Only solid ground (255) has lit edges.
+// Pixel classes in the alpha channel (flat.frag). With direct fill sampling 160..255
+// encodes the transition from completely painted (top, stamps, cracks) to bare fill.
 // The back wall of removed material is distinct from an opening in the original map.
 constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96, kDugAlpha = 48;
 std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
 } // namespace
 
-const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material) {
+const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material, bool mapped) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
     const int scale = ground.detail == 2 ? 2 : 1;
     if (material < 0 || material > (int)ground.materials.size()) material = 0;
-    const bool all = material_ != material || of_ != &ground || image_.width != w * scale || image_.height != h * scale ||
+    const auto* fill = mapped && material ? sprites.find(ground.materials[(size_t)material - 1].fill) : nullptr;
+    mapped = fill && sprites.height() > 0 && fill->width >= std::max(fill->frames, 1);
+    const bool all = mapped_ != mapped || material_ != material || of_ != &ground ||
+                     image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
+    mapped_ = mapped;
     material_ = material;
     image_.width = w * scale;
     image_.height = h * scale;
-    if (all) rgba_.assign((size_t)image_.width * (size_t)image_.height * 4, 0);
+    if (all) {
+        rgba_.assign((size_t)image_.width * (size_t)image_.height * 4, 0);
+        image_.fillW = image_.fillH = 0;
+        if (mapped) {
+            const size_t stride = sprites.pixels().size() / (size_t)sprites.height();
+            image_.fillX = (int)std::lround(fill->u0 * (float)stride);
+            image_.fillY = (int)std::lround(fill->v0 * (float)sprites.height());
+            image_.fillW = fill->width / std::max(fill->frames, 1);
+            image_.fillH = fill->height;
+            image_.originCol = (int)std::lround(ground.left * (float)ground.pixelsPerMeter()) * scale;
+            image_.originRow = (int)std::lround(-ground.top() * (float)ground.pixelsPerMeter()) * scale;
+        }
+    }
     if (area.x0 < area.x1 && area.y0 < area.y1) {
-        const int y0 = std::max(area.y0 - kLookReach, 0), y1 = std::min(area.y1 + kLookReach, h);
+        // The mapped fringe also checks the row immediately beneath its root.
+        const int y0 = std::max(area.y0 - kLookReach - (mapped ? 1 : 0), 0);
+        const int y1 = std::min(area.y1 + kLookReach, h);
         const int x0 = std::max(area.x0 - kLookReach, 0), x1 = std::min(area.x1 + kLookReach, w);
         // A new HD map can cover millions of texels. Each column samples
         // the immutable collision grid and writes only its own output pixels.
@@ -1227,6 +1246,22 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             if (const int m = g.material(c, r)) above[(size_t)(c - x0)] = m;
             if (g.solid(c, r)) firstSolid[(size_t)(c - x0)] = std::min(firstSolid[(size_t)(c - x0)], r);
         }
+    // A tall top on a mapped material wraps over its lip. Count from the last
+    // opening, including just above a partial update. Stamped pixels keep their ink.
+    std::vector<int> depth((size_t)(x1 - x0), kLookReach);
+    std::vector<int> nextAir(depth.size(), y0);
+    if (mapped_)
+        for (int c = x0; c < x1; ++c)
+            for (int d = 1; d <= kLookReach; ++d)
+                if (!g.solid(c, y0 - d)) {
+                    depth[(size_t)(c - x0)] = d - 1;
+                    break;
+                }
+    // A one-column step on the face of a cliff cannot support a tuft.
+    // Test the same footprint for the strip above and below the surface.
+    auto ledge = [&](int c, int r) {
+        return g.solid(c - 1, r + 1) && g.solid(c + 1, r + 1);
+    };
     const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
     for (int r = y0; r < y1; ++r)
         for (int c = x0; c < x1; ++c) {
@@ -1237,7 +1272,8 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                     for (int dx = 0; dx < scale; ++dx) {
                         const int x = pc * scale + dx, y = pr * scale + dy;
                         const int tx = c * scale + dx, ty = r * scale + dy;
-                        const int row = top.h - distance * scale + dy;
+                        const int lip = mapped_ ? std::min(top.h, kLookReach * scale) : top.h;
+                        const int row = lip - distance * scale + dy;
                         if (top.atlas && row >= 0) {
                             const uint32_t grown = top.at(x, row);
                             if (grown >> 24 >= 128) {
@@ -1250,13 +1286,16 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             };
             const int original = g.material(c, r);
             if (original) above[(size_t)(c - x0)] = original;
+            int& below = depth[(size_t)(c - x0)];
             if (!g.solid(c, r)) {
+                below = 0;
                 int floor = 0, distance = 1;
                 for (; distance <= kLookReach; ++distance)
                     if (g.solid(c, r + distance)) {
                         if (ink.empty() || !ink[index(c, r + distance)]) floor = g.material(c, r + distance);
                         break;
                     }
+                if (mapped_ && floor && !ledge(c, r + distance)) floor = 0;
                 if (original || r > firstSolid[(size_t)(c - x0)]) {
                     const int m = !original && floor ? floor : above[(size_t)(c - x0)];
                     paint(std::max(m, 1), original ? kDugAlpha : kWallAlpha, kWall, floor, distance);
@@ -1273,12 +1312,41 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             else if (!g.solid(c - 1, r) || !g.solid(c + 1, r)) shade = 0.74f;
             else if (!g.solid(c, r - 2)) shade = 1.06f;
             else if (!g.solid(c, r + 2) || !g.solid(c - 2, r) || !g.solid(c + 2, r)) shade = 0.88f;
-            if (g.cracked(c, r)) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
-            if (!ink.empty() && ink[index(c, r)]) {
+            const bool cracked = g.cracked(c, r);
+            if (cracked) shade *= crackShade(pc, pr); // (a blow has cracked it: the next one digs it)
+            const bool stamped = !ink.empty() && ink[index(c, r)];
+            const auto& top = tops[(size_t)original];
+            if (stamped) {
                 for (int dy = 0; dy < scale; ++dy)
                     for (int dx = 0; dx < scale; ++dx)
-                        put(c * scale + dx, r * scale + dy, ink[index(c, r)], 255, {shade, shade, shade});
-            } else paint(original, 255, {shade, shade, shade});
+                        put(c * scale + dx, r * scale + dy, ink[index(c, r)], mapped_ ? kGrownAlpha : 255,
+                            {shade, shade, shade});
+            } else if (mapped_ && !cracked && below < kLookReach && top.h > kLookReach * scale &&
+                       ledge(c, r - below)) {
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx) {
+                        const int row = (kLookReach + below) * scale + dy;
+                        const uint32_t cover = row < top.h ? top.at(pc * scale + dx, row) : 0;
+                        const uint32_t alpha = 255 - (cover >> 24) * (255 - kGrownAlpha) / 255;
+                        put(c * scale + dx, r * scale + dy, cover, alpha, kSame);
+                    }
+            } else if (mapped_ && !cracked) {
+                // Wrap the underside in shadow. Advance a sliding window once per
+                // column instead of searching all twelve rows at every pixel.
+                int& gap = nextAir[(size_t)(c - x0)];
+                gap = std::max(gap, r + 1);
+                while (gap <= r + kLookReach && g.solid(c, gap)) ++gap;
+                const float distance = (float)(gap - r - 1) / kLookReach;
+                const float shadow = (1 - distance) * (1 - distance) * 0.58f;
+                const float amount = std::max(shadow, 1.0f - shade);
+                if (amount > 0) {
+                    const uint32_t alpha = 255 - (uint32_t)(amount * (255 - kGrownAlpha));
+                    for (int dy = 0; dy < scale; ++dy)
+                        for (int dx = 0; dx < scale; ++dx)
+                            put(c * scale + dx, r * scale + dy, 0x201408, alpha, kSame);
+                } else paint(original, 255, kSame);
+            } else paint(original, mapped_ ? kGrownAlpha : 255, {shade, shade, shade});
+            ++below;
         }
 }
 

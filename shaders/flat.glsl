@@ -19,6 +19,8 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     vec4  voidColor;    // rgb (sRGB): below the level, what a pit fades into
     ivec4 mask;         // first column and row, columns and rows of the shadow mask (0 columns: none)
     ivec4 lightMap;     // first column and row, columns and rows of the light image (picture pixels of the view)
+    ivec4 fillRect;     // x, y, width, height in the sprite atlas
+    vec4  fillParams;   // plane origin in composed texels, fill scale, relief
     Lamp  lamps[16];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
 } layer;

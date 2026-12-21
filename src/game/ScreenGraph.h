@@ -296,7 +296,7 @@ public:
         ScreenParts* parts = nullptr;
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
-        std::function<const FlatGroundImage&(int)> ground;
+        std::function<const FlatGroundImage&(int, bool)> ground;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {

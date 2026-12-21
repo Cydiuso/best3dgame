@@ -1108,10 +1108,16 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},
-                {"dug_tint", "Tint of dug areas", T::Text}, {"material", "Surface material", T::Number}}, {},
+                {"dug_tint", "Tint of dug areas", T::Text}, {"material", "Surface material", T::Number},
+                {"fill_scale", "Fill resolution", T::Number}, {"relief", "Relief", T::Number},
+                {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number},
+                {"light_radius", "Light radius", T::Number}, {"light_strength", "Light strength", T::Number},
+                {"light_color", "Light color", T::Text}}, {},
                "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
                "what was drawn behind it. Set a tint (RRGGBB) to show a shaded wall only where material was removed. "
                "Surface material selects the look of a scene material for the whole ground (0 keeps the original looks). "
+               "With a selected material, positive fill resolution samples its image directly (2 doubles texels per metre). "
+               "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,
                {{"image", "Image", T::Text}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},

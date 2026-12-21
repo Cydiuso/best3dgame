@@ -56,12 +56,14 @@ public:
         float   voidColor[4];    // sRGB
         int32_t mask[4];         // first column and row, columns and rows
         int32_t lightMap[4];     // first column and row, columns and rows of the light image
+        int32_t fillRect[4];     // atlas pixels x, y, width, height
+        float   fillParams[4];   // plane origin in texels, fill scale and relief
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 656, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 688, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

@@ -370,6 +370,15 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         std::copy(l.ambient, l.ambient + 3, head.ambient);
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);
         std::copy(l.sun, l.sun + 3, head.sun);
+        const FlatGroundImage& image = layer.ground;
+        head.fillRect[0] = image.fillX;
+        head.fillRect[1] = image.fillY;
+        head.fillRect[2] = image.fillW;
+        head.fillRect[3] = image.fillH;
+        head.fillParams[0] = (float)image.originCol;
+        head.fillParams[1] = (float)image.originRow;
+        head.fillParams[2] = image.fillScale;
+        head.fillParams[3] = image.relief;
         const size_t words = ((size_t)layer.cols * (size_t)layer.rows + 31) / 32;
         const bool masked = words > 0 && layer.solid.size() >= words && layer.shade.size() >= words;
         head.mask[0] = layer.col0;
@@ -405,11 +414,16 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         // (the slot's last frame is done - the renderer waited for its fence - so its sets may be written again)
         LightImage& light = lights_[t][i];
         const VkExtent2D lightExtent{2u * (uint32_t)lightCols, (uint32_t)lightRows}; // (two fields side by side)
-        ensureLight(ctx, light, lightExtent.width, lightExtent.height);
+        // Screen-only ground can use a local light directly, without the shadow pass.
+        // Look at each recorded quad, since the current drawing state can change between them.
+        const bool needsMap = std::any_of(layer.quads.begin(), layer.quads.end(), [](const FlatQuad& q) {
+            return ((int)q.flags & FlatLayer::Lit) != 0;
+        });
+        if (needsMap) ensureLight(ctx, light, lightExtent.width, lightExtent.height);
         const VkDescriptorSet set = sets_[t][frameSlot][i], lightSet = lightSets_[t][frameSlot][i];
         const VkDescriptorImageInfo imageInfo{.sampler = sampler, .imageView = sprites,
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        const VkDescriptorImageInfo lightInfo{.sampler = sampler, .imageView = light.view,
+        const VkDescriptorImageInfo lightInfo{.sampler = sampler, .imageView = needsMap ? light.view : sprites,
                                               .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo bufferInfo{.buffer = data, .offset = 0, .range = VK_WHOLE_SIZE};
         // Its ground of pixels (or the see-through one: the binding is never empty)
@@ -431,8 +445,10 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = lightSet, .dstBinding = 0, .descriptorCount = 1,
              .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bufferInfo},
         };
-        vkUpdateDescriptorSets(ctx.device(), (uint32_t)std::size(writes), writes, 0, nullptr);
+        const uint32_t count = (uint32_t)std::size(writes) - (needsMap ? 0u : 1u);
+        vkUpdateDescriptorSets(ctx.device(), count, writes, 0, nullptr);
         shown.layers[i].set = set;
+        if (!needsMap) continue;
 
         // The light image of this frame: what it held is of no use (the map has moved)
         barrier(cmd, light.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,

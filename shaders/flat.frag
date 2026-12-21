@@ -137,7 +137,75 @@ vec3 shaded(vec3 srgb, vec3 n, bool lit, bool shadows, bool behind) {
     return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
 }
 
+// A screen can use a finer repeating fill than its destructible mask. Alpha in the fill
+// is height, independent of coverage. Clamp filtered samples to the tile inside the atlas.
+vec4 fillAt(vec2 p) {
+    vec2 size = vec2(layer.fillRect.zw);
+    vec2 at = vec2(layer.fillRect.xy) + clamp(mod(p, size), vec2(0.5), size - 0.5);
+    return textureLod(sprites, at / vec2(textureSize(sprites, 0)), 0.0);
+}
+
+vec4 reliefGround(float span) {
+    ivec2 size = textureSize(ground, 0);
+    vec2 p = vUv * vec2(size);
+    ivec2 at = ivec2(floor(p - 0.5));
+    vec2 f = fract(p - 0.5);
+    // A single gather locates the edges. Decode each class before interpolating:
+    // averaging air and a natural cave must never produce a tinted dug wall.
+    vec4 tag = textureGather(ground, (vec2(at) + 1.0) / vec2(size), 3).wzxy;
+    vec4 weights = vec4(1.0 - f.x, f.x, 1.0 - f.x, f.x) * vec4(1.0 - f.y, 1.0 - f.y, f.y, f.y);
+    vec4 ink = step(0.5, tag);
+    vec4 dug = step(0.125, tag) - step(0.25, tag);
+    float coverage = dot(weights, ink + dug * vFx.a);
+    if (coverage <= 0.0) discard;
+    vec4 fill = clamp((tag * 255.0 - 160.0) / 95.0, 0.0, 1.0);
+    float rock = dot(weights, fill);
+    vec3 rgb = vec3(0);
+    if (rock < coverage) {
+        vec4 paint = weights * (ink - fill);
+        vec4 wall = weights * dug * vFx.a;
+        vec2 corner = (vec2(at) + 0.5) / vec2(size);
+        rgb = textureLod(ground, corner, 0.0).rgb * (paint.x + wall.x * vFx.rgb)
+            + textureLodOffset(ground, corner, 0.0, ivec2(1, 0)).rgb * (paint.y + wall.y * vFx.rgb)
+            + textureLodOffset(ground, corner, 0.0, ivec2(0, 1)).rgb * (paint.z + wall.z * vFx.rgb)
+            + textureLodOffset(ground, corner, 0.0, ivec2(1, 1)).rgb * (paint.w + wall.w * vFx.rgb);
+    }
+    vec3 n = vec3(0, 0, 1);
+    if (rock > 0.0) {
+        vec2 uv = (p + layer.fillParams.xy) * layer.fillParams.z;
+        // Gently bend the strata in plane space so adjacent repeats do not line up.
+        uv += vec2(48, 34) * sin(uv.yx * vec2(0.0043, 0.0031));
+        // A triangle around the sample gives a centred height gradient and
+        // area filtering for the distant view with the same three fetches.
+        float radius = clamp(span * 0.45, 0.5, 2.5);
+        vec4 l = fillAt(uv + vec2(-0.866, 0.5) * radius);
+        vec4 r = fillAt(uv + vec2(0.866, 0.5) * radius);
+        vec4 u = fillAt(uv - vec2(0.0, radius));
+        vec3 base = (l.rgb + r.rgb + u.rgb) / 3.0;
+        vec2 slope = vec2((l.a - r.a) * 0.57735, (l.a + r.a - 2.0 * u.a) / 3.0);
+        n = normalize(vec3(slope * (4.0 * layer.fillParams.w / radius), 1.0));
+        float sun = dot(n, vec3(-0.54, 0.72, 0.435));
+        vec3 light = vec3(0.82, 0.86, 0.91) + vec3(0.43, 0.36, 0.26) * sun;
+        rgb += rock * base * light;
+    }
+    rgb /= coverage;
+    if (layer.origin.w > 0.0) {
+        Lamp lamp = layer.lamps[0];
+        vec2 delta = (lamp.place.xy - gl_FragCoord.xy) / lamp.place.z;
+        float falloff = max(0.0, 1.0 - length(delta));
+        vec3 direction = normalize(vec3(delta.x, -delta.y, 0.28));
+        float diffuse = 0.25 + 0.75 * max(0.0, dot(n, direction));
+        rgb += (rgb + 0.18) * lamp.color.rgb * (lamp.place.w * falloff * falloff * diffuse);
+    }
+    return vec4(shaded(clamp(rgb, 0.0, 1.0), n, false, false, false), coverage);
+}
+
 void main() {
+    if (int(vKind.x + 0.5) == kGround && layer.fillParams.z > 0.0) {
+        float span = fwidth(vUv.x) * float(textureSize(ground, 0).x) * layer.fillParams.z;
+        outColor = reliefGround(span);
+        return;
+    }
     int kind = int(vKind.x + 0.5), flags = int(vKind.y + 0.5);
     bool lit = (flags & kLit) != 0;
     if (kind == kHazeBehind || kind == kHazeFront) {

@@ -1121,7 +1121,21 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
-        layer.ground = f.ground((int)number(in[6], 0, 255));
+        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0);
+        if (in[7] > 0 && layer.ground.fillW > 0 && layer.ground.fillH > 0) {
+            layer.ground.fillScale = number(in[7], 0.125, 8);
+            layer.ground.relief = number(in[8], 0, 4);
+            if (f.terrain && !f.terrain->empty() && in[11] > 0 && in[12] > 0) {
+                const PixelGround& g = *f.terrain;
+                const float ppm = w / (g.right() - g.left);
+                const float x = left + (number(in[9], -65536, 65536) - g.left) * ppm;
+                const float y = top + (g.top() - number(in[10], -65536, 65536)) * h / (g.top() - g.bottom);
+                const uint32_t rgb = color(in[13]);
+                const float light[] = {(float)(rgb >> 16) / 255, (float)((rgb >> 8) & 255) / 255,
+                                       (float)(rgb & 255) / 255};
+                layer.addLight(x, y, number(in[11], 0, 1024) * ppm, light, number(in[12], 0, 8));
+            }
+        }
         layer.lit = false;
         const bool tinted = in[5] >= 0 && in[5] < (double)texts.size() && !texts[(size_t)in[5]].empty();
         layer.groundQuad(left, top, w, h, true, tinted ? withAlpha(color(in[5]), 1) : 0);

@@ -315,6 +315,36 @@ void fullAndPartialUpdates() {
           "local change across a column boundary matches a full parallel composition");
 }
 
+void mappedGround() {
+    PixelGround ground;
+    ground.resize(64, 96);
+    ground.left = -3;
+    ground.materials.push_back({"tile.pix", "top.pix"});
+    for (int c = 0; c < 64; ++c)
+        for (int r = 32; r < 96; ++r) ground.setMaterial(c, r, 1);
+    ContentPack pack;
+    const std::string tile = "pixels 2 1\ncolor X #884422\nrow XX\n";
+    std::string top = "pixels 1 24\ncolor X #00ff00\n";
+    for (int i = 0; i < 24; ++i) top += i < 11 ? "row .\n" : "row X\n";
+    pack.files.push_back({"tile.pix", {tile.begin(), tile.end()}});
+    pack.files.push_back({"top.pix", {top.begin(), top.end()}});
+    ScreenSprites atlas;
+    atlas.build(pack);
+    FlatGroundLook look, fresh;
+    const auto mapped = look.update(ground, atlas, 1, true);
+    check(mapped.fillW == 2 && mapped.fillH == 1 && mapped.originCol == -24 && mapped.originRow == -96,
+          "mapped tile retains its plane origin");
+    check(look.colorAt(20, 32) == 0x00ff00ff && look.colorAt(20, 44) != 0x00ff00ff,
+          "surface extends twelve cells into the fill");
+    check(look.update(ground, atlas, 1, true).version == mapped.version, "reuse the ground between light changes");
+    ground.carve(1, 5, 0.75f);
+    const auto& change = look.update(ground, atlas, 1, true);
+    check(change.previousVersion == mapped.version && *change.rgba == *fresh.update(ground, atlas, 1, true).rgba,
+          "local crater with overlapping surface matches complete redraw");
+    check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(20, 32) != 0x00ff00ff, "restore legacy fill");
+    check(look.update(ground, atlas, 2, true).fillW == 0, "missing material uses original image");
+}
+
 void runes() {
     const auto rules = graph(R"(node 1 event.player_joined 0 0
 node 2 player.action_held 0 200
@@ -360,9 +390,9 @@ flow 4 "out" 5
     check(empty.flats().empty() && empty.quads().size() == 2, "screen with no ground");
     Overlay overlay;
     const std::vector<uint8_t> pixels{15, 30, 60, 255};
-    const FlatGroundImage image{&pixels, 1, 1, 10};
+    FlatGroundImage image{&pixels, 1, 1, 10};
     int material = -1;
-    frame.ground = [&](int selected) -> const FlatGroundImage& {
+    frame.ground = [&](int selected, bool) -> const FlatGroundImage& {
         material = selected;
         return image;
     };
@@ -389,6 +419,34 @@ flow 1 "out" 2
     check(tinted.flats().size() == 1 && tinted.flats()[0].quads.size() == 1, "tinted layer");
     const auto& tint = tinted.flats()[0].quads[0].fx;
     check(tint[0] == 1 && tint[1] == 0 && tint[2] == 128 / 255.0f && tint[3] == 1, "dug area RGB tint");
+
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.ground 300 0
+value 2 "material" 1
+value 2 "width" 80
+value 2 "height" 80
+value 2 "fill_scale" 2
+value 2 "relief" 1.5
+value 2 "light_x" 2
+value 2 "light_y" 6
+value 2 "light_radius" 3
+value 2 "light_strength" 2
+value 2 "light_color" "ff0080"
+flow 1 "out" 2
+)");
+    screen.load(style);
+    PixelGround ground;
+    ground.resize(64, 64);
+    frame.terrain = &ground;
+    image.fillW = image.fillH = 8;
+    Overlay lit;
+    screen.draw(frame, lit);
+    const auto& surface = lit.flats().front();
+    check(surface.ground.fillScale == 2 && surface.ground.relief == 1.5f && image.fillScale == 0,
+          "per-frame relief leaves cached ground unchanged");
+    check(surface.lights.size() == 1 && surface.lights[0].x == 600 && surface.lights[0].y == 320 &&
+          surface.lights[0].radius == 60 && surface.lights[0].strength == 2 && surface.lights[0].color[1] == 0 &&
+          surface.lights[0].color[2] == 128 / 255.0f, "ground light follows scaled map in world metres");
 }
 
 void probeScreenGround() {
@@ -705,6 +763,7 @@ int main() {
     groundImage();
     pictures();
     fullAndPartialUpdates();
+    mappedGround();
     runes();
     probeScreenGround();
     pointer();
