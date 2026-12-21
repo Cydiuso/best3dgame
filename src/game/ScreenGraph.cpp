@@ -30,6 +30,12 @@ float number(double value, double low, double high) {
     return std::isfinite(value) ? (float)std::clamp(value, low, high) : 0.0f;
 }
 
+// At small HUD scales even a single ultrawide viewport can exceed 4000 units.
+// Let backdrops cover the longer axis with room for parallax on either side.
+float backdropLimit(const ScreenGraph::Frame& f) {
+    return std::max(4000.0f, 2 * std::max(f.width, f.height) / std::max(f.scale, 0.001f));
+}
+
 // Top left corner of a box of w x h pixels that sits x, y units from the anchor inside the screen. Anchor as on the
 // number pad: 7 8 9 top, 4 5 6 middle, 1 2 3 bottom; left, center, right
 void place(const ScreenGraph::Frame& f, double anchor, float x, float y, float w, float h, float& left, float& top) {
@@ -1032,7 +1038,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     }
     case LogicFn::ScreenBox: { // x, y, width, height, anchor, color, opacity, border, border color
         if (++drawn_ > kMaxDraws) break;
-        const float w = number(in[2], 1.0, 4000.0) * f.scale, h = number(in[3], 1.0, 4000.0) * f.scale;
+        const float limit = backdropLimit(f);
+        const float w = number(in[2], 1.0, limit) * f.scale, h = number(in[3], 1.0, limit) * f.scale;
         float left, top;
         place(f, in[4], number(in[0], -4000.0, 4000.0), number(in[1], -4000.0, 4000.0), w, h, left, top);
         overlay_->rect(left, top, w, h, withAlpha(color(in[5]), number(in[6], 0.0, 1.0)));
@@ -1214,7 +1221,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (in[9] != 0) std::swap(u0, u1); // mirrored: left and right swapped
         // Both 0: as large as the picture; one 0: it follows the other
         const float pictureW = (float)sprite.width / (float)columns, pictureH = (float)sprite.height / (float)rows;
-        float w = number(in[3], 0.0, 4000.0), h = number(in[4], 0.0, 4000.0);
+        const float limit = backdropLimit(f);
+        float w = number(in[3], 0.0, limit), h = number(in[4], 0.0, limit);
         const float aspect = pictureW / pictureH;
         if (w <= 0 && h <= 0) w = pictureW, h = pictureH;
         else if (w <= 0) w = h * aspect;
