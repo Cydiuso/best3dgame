@@ -94,6 +94,7 @@
 //   --cirrus M            cirrus 0..1 fixed (0 none), -1 = change by themselves
 //   --wind S              wind strength 0..1 fixed (0 calm, 0.3 breeze, 1 storm), -1 = changes with the weather
 //   --novsync             do not tie the frame rate to the monitor (measure performance)
+//   --test-size W H       request a window size for frame-limited tests (default 1280 720)
 //   --hidden              test runs: no window on the screen (rendering and --screenshot work as usual)
 //   --sound               output sound in test mode too (test runs are otherwise silent)
 //   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
@@ -142,6 +143,9 @@ int runGame(const std::vector<std::string>& args) {
         if (strcmp(a, "--frames") == 0) {
             options.maxFrames = atoi(arg(++i));
             setHeadless(true);
+        } else if (strcmp(a, "--test-size") == 0) {
+            options.testWidth = std::clamp(atoi(arg(++i)), 320, 8192);
+            options.testHeight = std::clamp(atoi(arg(++i)), 240, 8192);
         } else if (strcmp(a, "--screenshot") == 0) {
             options.screenshotPath = arg(++i);
         } else if (strcmp(a, "--screenshot-from") == 0) {

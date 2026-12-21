@@ -59,6 +59,7 @@
 
 struct GameOptions {
     int         maxFrames = 0;    // > 0: exit after this many frames (test mode)
+    int         testWidth = 1280, testHeight = 720; // initial window size in frame-limited tests
     std::string screenshotPath;   // save the image of the last frame (only with maxFrames)
     int         screenshotFrom = 0; // > 0: every frame from this one on (screenshotPath with the number of the frame)
     bool        hasSpawn = false; // --pos given

@@ -127,6 +127,31 @@ void fineGrid() {
     fs::remove_all(path);
 }
 
+void detailedPrint() {
+    PixelGround ground;
+    ground.resize(16, 16);
+    ground.detail = 2;
+    ground.fillMaterial = 1;
+    ground.materials.push_back({});
+    std::istringstream brush("1 1 4 2 sample.pix"), rows("f f");
+    check(ground.readLine("groundbrush", brush) && ground.readLine("brushrow", rows) &&
+          ground.readLine("brushrow", rows), "detailed brush");
+    ContentPack pack;
+    const std::string sprite = "pixels 4 2\ncolor X #ff0000\ncolor Y #00ff00\nrow XYXY\nrow XYXY\n";
+    pack.files.push_back({"sample.pix", {sprite.begin(), sprite.end()}});
+    ScreenSprites atlas;
+    atlas.build(pack);
+    FlatGroundLook look;
+    for (bool mirror : {false, true}) {
+        ground.uncarveAll();
+        check(ground.print(1, 1, .25f, .125f, 1, mirror) == 2, "two occupied cells");
+        const auto& pixels = *look.update(ground, atlas).rgba;
+        const int start = (14 * 32 + 14) * 4;
+        check(pixels[start + mirror] > 200 && pixels[start + 4 + !mirror] > 200 &&
+              !pixels[start + !mirror] && !pixels[start + 4 + mirror], "two brush colours per occupied cell");
+    }
+}
+
 void pictures() {
     PixelGround ground;
     auto read = [&](std::string key, std::string value) {
@@ -343,6 +368,21 @@ void mappedGround() {
           "local crater with overlapping surface matches complete redraw");
     check(look.update(ground, atlas, 1).fillW == 0 && look.colorAt(20, 32) != 0x00ff00ff, "restore legacy fill");
     check(look.update(ground, atlas, 2, true).fillW == 0, "missing material uses original image");
+
+    ground.fillMaterial = 1;
+    std::istringstream brush("1 1 2 1 tile.pix"), row("c");
+    ground.readLine("groundbrush", brush);
+    ground.readLine("brushrow", row);
+    check(ground.print(0, 8, 2, 4, 1, false) > 0, "picture planted on the ledge");
+    look.update(ground, atlas, 1, true);
+    const auto bare = look.colorAt(24, 31);
+    look.update(ground, atlas, 1, true, true);
+    check(bare == 0x884422ff && look.colorAt(24, 31) == 0x00cf00ff && look.colorAt(24, 30) == bare,
+          "surface crosses only the foot of the supported picture when enabled");
+    ground.setMaterial(24, 32, 0);
+    const auto& cut = look.update(ground, atlas, 1, true, true);
+    check(look.colorAt(24, 31) != 0x00cf00ff && *cut.rgba == *fresh.update(ground, atlas, 1, true, true).rgba,
+          "a cut below the picture removes the cover, also in partial updates");
 }
 
 void runes() {
@@ -392,8 +432,10 @@ flow 4 "out" 5
     const std::vector<uint8_t> pixels{15, 30, 60, 255};
     FlatGroundImage image{&pixels, 1, 1, 10};
     int material = -1;
-    frame.ground = [&](int selected, bool) -> const FlatGroundImage& {
+    bool coverBases = false;
+    frame.ground = [&](int selected, bool, bool cover) -> const FlatGroundImage& {
         material = selected;
+        coverBases = cover;
         return image;
     };
     frame.scale = 2;
@@ -452,6 +494,7 @@ flow 1 "out" 2
 node 2 screen.clouds 300 0
 value 2 "drift" 20
 value 2 "cover" 0.65
+value 2 "haze_tint" "ffcc99"
 node 3 screen.water 600 0
 value 3 "horizon" 80
 value 3 "waterline" 120
@@ -461,6 +504,8 @@ value 4 "material" 1
 value 4 "fill_scale" 2
 value 4 "sun_angle" 90
 value 4 "daylight" 0.35
+value 4 "blend_tiles" 1
+value 4 "cover_bases" 1
 node 5 screen.water 1200 0
 value 5 "front" 1
 node 6 screen.clouds 1500 0
@@ -478,11 +523,13 @@ flow 6 "out" 7
     const auto& layers = scene.flats();
     check(layers.size() == 4, "one cloud layer and two water passes can surround a ground");
     check(layers[0].quads[0].kind == FlatLayer::Clouds && layers[0].quads[0].fx[0] == 40 &&
-          layers[0].sky.cover == 0.65f, "cloud drift follows screen scale");
+          layers[0].sky.cover == 0.65f && layers[0].light.hazeTint[2] == 0.6f, "cloud drift follows screen scale");
     check(layers[1].quads[0].kind == FlatLayer::Water && layers[1].quads[0].fx[0] == 42 &&
           layers[1].quads[0].fx[1] == 32 && layers[1].sky.cover == 80, "project metres between horizon and shore");
     check(layers[2].ground.rgba == &pixels && layers[2].sky.daylight == 0.35f &&
           std::abs(layers[2].sky.x) < 0.001 && layers[2].sky.y == 1, "overhead key light");
+    check(coverBases && layers[2].ground.blendTiles && !image.blendTiles &&
+          ((int)layers[2].quads[0].flags & FlatLayer::BlendTiles), "tile blending belongs to this draw only");
     check(layers[3].quads[0].kind == FlatLayer::Water && layers[3].quads[0].fx[3] == 1, "near water pass");
 }
 
@@ -798,6 +845,7 @@ int main() {
     stamps();
     rigidBody();
     groundImage();
+    detailedPrint();
     pictures();
     fullAndPartialUpdates();
     mappedGround();

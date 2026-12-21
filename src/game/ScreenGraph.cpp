@@ -1139,6 +1139,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         layer.lit = false;
         layer.sky = {number(in[key], -16384, 16384) * scale, number(in[key + 1], -16384, 16384) * scale - horizon,
                      number(in[key + 2], 0, 1), water ? line - horizon : number(in[5], 0, 1)};
+        const uint32_t haze = color(in[water ? 10 : 6]);
+        for (int i = 0; i < 3; ++i) layer.light.hazeTint[i] = (float)((haze >> (16 - 8 * i)) & 255) / 255;
         const float time = number(in[water ? 4 : 0], -1e7, 1e7);
         const float offset = water ? number(in[2], -65536, 65536) : number(in[1], -1e7, 1e7) * scale;
         const float density = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : halfH * 2;
@@ -1157,10 +1159,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
         FlatLayer& layer = overlay_->beginFlat(left, top, w, h);
-        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0);
+        layer.ground = f.ground((int)number(in[6], 0, 255), in[7] > 0, in[17] != 0);
         if (in[7] > 0 && layer.ground.fillW > 0 && layer.ground.fillH > 0) {
             layer.ground.fillScale = number(in[7], 0.125, 8);
             layer.ground.relief = number(in[8], 0, 4);
+            layer.ground.blendTiles = in[16] != 0 && layer.ground.fillH % 2 == 0;
             if (in[15] >= 0) {
                 const float angle = number(in[14], 0, 180) * 0.017453293f;
                 layer.sky = {-std::cos(angle), std::sin(angle), number(in[15], 0, 1)};
@@ -1234,11 +1237,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
 namespace {
 constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize;
 constexpr int kDisc = 256;          // pixels of the white disc
-constexpr int kMaxSpriteSide = 2048; // a larger image is halved until it fits
+constexpr int kMaxAtlasHeight = 8192;
 
-// An image of the project as RGBA bytes, halved (mean of 2 x 2) until no side is longer than kMaxSpriteSide
-ImageFile shrunk(ImageFile image) {
-    while (image.width > kMaxSpriteSide || image.height > kMaxSpriteSide) {
+// An image of the project as RGBA bytes, halved (mean of 2 x 2) until no side is longer than maxSpriteSide
+ImageFile shrunk(ImageFile image, int maxSpriteSide) {
+    while (image.width > maxSpriteSide || image.height > maxSpriteSide) {
         ImageFile half{.width = std::max(image.width / 2, 1), .height = std::max(image.height / 2, 1), .channels = 4};
         half.pixels.resize((size_t)half.width * half.height * 4);
         for (int y = 0; y < half.height; ++y)
@@ -1275,7 +1278,9 @@ ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
 }
 } // namespace
 
-void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip) {
+void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip, int imageLimit) {
+    const int maxHeight = std::min(kMaxAtlasHeight, imageLimit);
+    const int maxSpriteSide = maxHeight < kMaxAtlasHeight ? 2048 : 3840;
     sprites_.clear();
     // The images in rows ("shelves"), the tallest first; the first row begins next to the disc. One pixel of room
     // around everything in the atlas
@@ -1289,14 +1294,17 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
         if (!isImageFileName(file.name) || std::ranges::find(skip, file.name) != skip.end()) continue;
         ImageFile image = decodeImageFile(file.bytes, 4);
         if (!image.image.empty()) image = withPixelsOf(std::move(image), pack); // (a picture drawn as another file)
-        image = shrunk(std::move(image));
+        image = shrunk(std::move(image), maxSpriteSide);
         if (!image.valid()) logInfo("Screen rune: the image \"{}\" cannot be read", file.name);
         else images.push_back({file.name, std::move(image)});
     }
     if (withFlatLooks)
         for (auto& [name, image] : flatLooks())
             if (image.valid()) images.push_back({name, std::move(image)});
-    std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) { return a.image.height > b.image.height; });
+    std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) {
+        if (a.image.height != b.image.height) return a.image.height > b.image.height;
+        return a.image.width > b.image.width;
+    });
     // Every shelf describes a free strip from x to the right edge. When a
     // shorter picture fits, keep the space underneath for later pictures too.
     struct Shelf { int x, y, height; };
@@ -1309,7 +1317,7 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
             return row.height >= image.height && row.x + image.width + 1 <= kAtlas;
         });
         if (shelf == shelves.end()) {
-            if (height_ + image.height + 2 > kAtlas) {
+            if (height_ + image.height + 2 > maxHeight) {
                 logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
                 return true;
             }

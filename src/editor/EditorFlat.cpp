@@ -538,7 +538,7 @@ void Editor::ensureFlatSprites() {
         pack.files.push_back({name, std::move(bytes)});
     }
     if (flatSpritesFresh_ && key == flatImagesKey_) return;
-    screenSprites_.build(pack, true);
+    screenSprites_.build(pack, true, {}, renderer_.imageLimit());
     renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
     flatImagesKey_ = key;
     flatSpritesFresh_ = true;

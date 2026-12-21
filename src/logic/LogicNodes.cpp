@@ -1110,13 +1110,13 @@ std::vector<NodeDef> buildCatalog() {
                 {"camera_x", "Camera x", T::Number}, {"ppm", "Pixels per metre", T::Number, 16},
                 {"time", "Time", T::Number}, {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number, -180},
                 {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
-                {"front", "Foreground", T::Bool}}, {},
+                {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x is in metres, time in seconds."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},
-                {"cover", "Cloud cover", T::Number, 0.5}}, {},
+                {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
                "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
                "from the centre, daylight and cloud cover from 0 to 1."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
@@ -1127,12 +1127,15 @@ std::vector<NodeDef> buildCatalog() {
                 {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number},
                 {"light_radius", "Light radius", T::Number}, {"light_strength", "Light strength", T::Number},
                 {"light_color", "Light color", T::Text}, {"sun_angle", "Sky angle", T::Number},
-                {"daylight", "Daylight", T::Number, -1}}, {},
+                {"daylight", "Daylight", T::Number, -1}, {"blend_tiles", "Blend two tiles", T::Bool},
+                {"cover_bases", "Cover picture bases", T::Bool}}, {},
                "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
                "what was drawn behind it. Set a tint (RRGGBB) to show a shaded wall only where material was removed. "
                "Surface material selects the look of a scene material for the whole ground (0 keeps the original looks). "
                "With a selected material, positive fill resolution samples its image directly (2 doubles texels per metre). "
                "With daylight from 0 to 1 the light travels left to right at angles 0 to 180 degrees. "
+               "Blend two tiles uses two equal-height variants stacked vertically in the fill image. "
+               "Cover picture bases draws the surface strip across the foot of supported pictures. "
                "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,

@@ -29,7 +29,7 @@ layout(location = 5) flat in float vAngle;
 layout(location = 0) out vec4 outColor;
 
 const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6; // FlatLayer::Kind
-const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16;               // FlatLayer::Flag
+const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16, kBlendTiles = 32;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
 // Units: m on the plane of the map; a picture has 8 pixels per m (FlatView::kPixelsPerMeter). The haze begins
@@ -139,14 +139,16 @@ vec3 shaded(vec3 srgb, vec3 n, bool lit, bool shadows, bool behind) {
 
 // Two wind-driven decks. Rotate successive noise fields so the banks
 // change shape over time without following the axes of the sampling grid.
-float cloudMass(vec2 p, float t) {
+float cloudMass(vec2 p, float t, int octaves) {
     const mat2 turn = mat2(1.72, 1.16, -1.16, 1.72);
     vec2 shift = t * vec2(0.018, 0.012);
     float mass = 0.52 * valueNoise(p);
     p = turn * p;
     mass += 0.27 * valueNoise(p + shift);
+    if (octaves == 2) return mass / 0.79;
     p = turn * p;
     mass += 0.14 * valueNoise(p - shift.yx * 1.5);
+    if (octaves == 3) return mass / 0.93;
     return mass + 0.07 * valueNoise(turn * p + shift * 2.3);
 }
 
@@ -155,20 +157,27 @@ vec4 clouds() {
     float y = vUv.y / vFx.y;
     float cover = layer.sky.w;
     vec2 p = vec2(vUv.x - vFx.x, vUv.y);
-    float distant = cloudMass((p + vec2(vFx.x * 0.52, 89)) / vec2(260, 47), t * 0.73);
-    float mass = cloudMass(p / vec2(332, 109) + vec2(18.5, 6.7), t);
+    float distant = cloudMass((p + vec2(vFx.x * 0.52, 89)) / vec2(260, 54), t * 0.73, 3);
+    vec2 scale = vec2(310, 127);
+    vec2 bank = p / scale + vec2(18.5, 6.7);
+    float mass = cloudMass(bank, t, 4);
+    float haze = smoothstep(0.45, 0.69, distant + (cover - 0.5) * 0.55) * 0.42;
+    float dense = smoothstep(0.485, 0.63, mass + (cover - 0.5) * 0.62);
+    float alpha = (dense * 0.81 + haze * (1.0 - dense)) * (1.0 - smoothstep(0.31, 0.68, y));
+    if (alpha <= 0.0 || cover <= 0.0) discard;
     vec2 toLight = layer.sky.xy - vUv;
     float evening = 1.0 - abs(2.0 * day - 1.0);
     // The thin up-light edge picks up the colour of the passing disc.
-    vec2 slope = vec2(dFdx(mass) / dFdx(vUv.x), dFdy(mass) / dFdy(vUv.y));
+    // Evaluate the neighbouring density in sky units. Screen derivatives
+    // can be undefined on clipped triangles and vary with resolution.
     vec2 key = toLight * inversesqrt(2500.0 + dot(toLight, toLight));
-    float rim = clamp(0.61 + (0.54 - mass) * 2.2 - 20.0 * dot(slope, key) * (1.0 - evening), 0.0, 1.0);
-    float haze = smoothstep(0.45, 0.69, distant + (cover - 0.5) * 0.55) * 0.42;
-    float dense = smoothstep(0.46, 0.65, mass + (cover - 0.5) * 0.62);
-    float alpha = (dense * 0.81 + haze * (1.0 - dense)) * (1.0 - smoothstep(0.31, 0.68, y));
+    float slope = cloudMass(bank + 11.0 * key / scale, t, 2) - mass;
+    float rim = clamp(0.61 + (0.54 - mass) * 2.2 - 2.5 * slope * (1.0 - evening), 0.0, 1.0);
     vec3 shade = mix(vec3(0.13, 0.14, 0.27), vec3(0.51, 0.69, 0.83), day);
     vec3 lit = mix(vec3(0.48, 0.39, 0.59), vec3(1.0, 0.98, 0.90), day);
-    lit = mix(lit, vec3(1.0, 0.68, 0.36), evening);
+    vec3 tint = mix(vec3(1.0), layer.hazeTint.rgb, day);
+    shade = mix(shade, vec3(0.72) * tint, 1.0 - min(tint.b, tint.g));
+    lit = mix(lit * mix(tint, vec3(1), 0.32), vec3(1.0, 0.68, 0.36), evening);
     shade = mix(shade, vec3(0.36, 0.23, 0.40), evening);
     float glow = exp(-dot(toLight, toLight) / 40500.0) * (1.0 - evening);
     return vec4(mix(shade, lit, clamp(rim + glow * 0.55, 0.0, 1.0)), alpha * smoothstep(0.0, 0.25, cover));
@@ -190,7 +199,11 @@ vec4 ocean() {
     float amplitude = min(0.20 * ppm, 4.0);
     if (abs(shore) <= 1.47 * amplitude + 2.4)
         shore -= (sin(x * 0.34 + t * 1.05) + 0.47 * sin(x * 0.81 - t * 1.45)) * amplitude;
-    if ((shore >= 0.0) != (vFx.w > 0.5)) discard;
+    // Let the far pass underlap the whole antialiased edge. The near
+    // pass then blends once over the island or the matching distant wave.
+    float feather = max(0.40, 0.72 * fwidth(shore));
+    bool front = vFx.w > 0.5;
+    if (front ? shore <= -feather : shore >= feather) discard;
     // Intersect a pinhole-camera ray with y=0. At the play plane z=focal/ppm,
     // a metre in the water projects to exactly one metre of the level.
     const float focal = 810.0;
@@ -210,7 +223,7 @@ vec4 ocean() {
     vec3 reflected = reflect(-eye, n);
     float day = layer.sky.z;
     float sunset = 1.0 - abs(2.0 * day - 1.0);
-    vec3 haze = mix(vec3(0.61, 0.44, 0.62), vec3(0.72, 0.88, 0.90), day);
+    vec3 haze = mix(vec3(0.61, 0.44, 0.62), vec3(0.72, 0.88, 0.90) * layer.hazeTint.rgb, day);
     haze = mix(haze, vec3(0.94, 0.55, 0.37), sunset);
     vec3 deep = mix(vec3(0.11, 0.095, 0.32), vColor.rgb, day);
     deep = mix(deep, vec3(0.22, 0.16, 0.27), sunset * 0.48);
@@ -232,19 +245,31 @@ vec4 ocean() {
     water += shine * path * smoothstep(0.0, 117.0, -layer.sky.y) * mix(1.0, 0.43, smoothstep(0.88, 1.55, 1.0 / depth));
     water = mix(haze, water, smoothstep(0.0, 0.73, 1.0 / depth));
     // A broken bright lip marks the plane where the player meets the water.
-    if (vFx.w > 0.5) water += haze * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.14 + 0.36 * ripple);
-    return vec4(water, smoothstep(0.0, 9.0, vUv.y));
+    float coverage = smoothstep(0.0, 9.0, vUv.y);
+    if (front) {
+        water += haze * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.14 + 0.36 * ripple);
+        coverage *= smoothstep(-feather, feather, shore);
+    }
+    return vec4(water, coverage);
 }
 
 // A screen can use a finer repeating fill than its destructible mask. Alpha in the fill
 // is height, independent of coverage. Clamp filtered samples to the tile inside the atlas.
-vec4 fillAt(vec2 p) {
-    vec2 size = vec2(layer.fillRect.zw);
+vec4 fillAt(vec2 p, vec2 size, float row) {
     vec2 at = vec2(layer.fillRect.xy) + clamp(mod(p, size), vec2(0.5), size - 0.5);
+    at.y += row;
     return textureLod(sprites, at / vec2(textureSize(sprites, 0)), 0.0);
 }
 
-vec4 reliefGround(float span) {
+// Combine the albedo and height of three taps together. Use the same
+// blend for all taps so the boundary never becomes a synthetic ridge.
+void materialSamples(vec2 uv, vec2 tile, float row, float radius, out vec4 l, out vec4 r, out vec4 u) {
+    l = fillAt(uv + vec2(-0.866, 0.5) * radius, tile, row);
+    r = fillAt(uv + vec2(0.866, 0.5) * radius, tile, row);
+    u = fillAt(uv - vec2(0.0, radius), tile, row);
+}
+
+vec4 reliefGround(float span, bool blendTiles) {
     ivec2 size = textureSize(ground, 0);
     vec2 p = vUv * vec2(size);
     ivec2 at = ivec2(floor(p - 0.5));
@@ -272,18 +297,41 @@ vec4 reliefGround(float span) {
     vec3 n = vec3(0, 0, 1);
     if (rock > 0.0) {
         vec2 uv = (p + layer.fillParams.xy) * layer.fillParams.z;
-        // Gently bend the strata in plane space so adjacent repeats do not line up.
-        if (layer.sky.z >= 0.0) {
-            vec2 bend = vec2(valueNoise(uv * 0.0014), valueNoise(uv * 0.0012 + 47.0));
-            uv += (bend - 0.5) * vec2(245, 163);
-        }
-        uv += vec2(48, 34) * sin(uv.yx * vec2(0.0043, 0.0031));
-        // A triangle around the sample gives a centred height gradient and
-        // area filtering for the distant view with the same three fetches.
+        vec2 tile = vec2(layer.fillRect.zw);
         float radius = clamp(span * 0.45, 0.5, 2.5);
-        vec4 l = fillAt(uv + vec2(-0.866, 0.5) * radius);
-        vec4 r = fillAt(uv + vec2(0.866, 0.5) * radius);
-        vec4 u = fillAt(uv - vec2(0.0, radius));
+        vec4 l, r, u;
+        if (blendTiles) {
+            // Patch sizes, offsets and colour are fixed in the world. Sample
+            // an independent section of the second painting in each region.
+            tile.y *= 0.5;
+            vec2 region = uv / vec2(740.0, 527.0);
+            float wash = valueNoise(region + 33.5);
+            float patchMix = 0.66 * valueNoise(region) + 0.24 * valueNoise(region * 2.43 + 0.7)
+                           + 0.10 * valueNoise(region * 9.8);
+            vec2 bend = vec2(wash, valueNoise(region.yx + 71.2)) - 0.5;
+            materialSamples(uv + bend * 129.0, tile, 0.0, radius, l, r, u);
+            // Skip the second painting where even its tallest relief cannot reach the blend.
+            float threshold = patchMix - 0.23 * (l.a + r.a + u.a) / 3.0;
+            if (threshold + 0.23 > 0.50) {
+                vec4 l2, r2, u2;
+                materialSamples(uv * vec2(0.79, 0.88) - bend * 131.0 + tile * 0.41, tile, tile.y, radius, l2, r2, u2);
+                float weight = smoothstep(0.50, 0.60, threshold + 0.23 * (l2.a + r2.a + u2.a) / 3.0);
+                l = mix(l, l2, weight);
+                r = mix(r, r2, weight);
+                u = mix(u, u2, weight);
+            }
+            vec3 stain = mix(vec3(0.79, 0.84, 0.91), vec3(1.13, 1.08, 1.02), wash);
+            l.rgb *= stain;
+            r.rgb *= stain;
+            u.rgb *= stain;
+        } else {
+            if (layer.sky.z >= 0.0) {
+                vec2 bend = vec2(valueNoise(uv * 0.0014), valueNoise(uv * 0.0012 + 47.0));
+                uv += (bend - 0.5) * vec2(245, 163);
+            }
+            uv += vec2(48, 34) * sin(uv.yx * vec2(0.0043, 0.0031));
+            materialSamples(uv, tile, 0.0, radius, l, r, u);
+        }
         vec3 base = (l.rgb + r.rgb + u.rgb) / 3.0;
         vec2 slope = vec2((l.a - r.a) * 0.57735, (l.a + r.a - 2.0 * u.a) / 3.0);
         n = normalize(vec3(slope * (4.0 * layer.fillParams.w / radius), 1.0));
@@ -332,7 +380,7 @@ void main() {
     }
     if (kind == kGround && layer.fillParams.z > 0.0) {
         float span = fwidth(vUv.x) * float(textureSize(ground, 0).x) * layer.fillParams.z;
-        outColor = reliefGround(span);
+        outColor = reliefGround(span, (flags & kBlendTiles) != 0);
         return;
     }
     bool lit = (flags & kLit) != 0;

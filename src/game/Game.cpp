@@ -253,7 +253,7 @@ bool Game::begin(const GameOptions& options) {
             window_.create("best3dgame", 1280, 720, monitor_, options.windowed ? DisplayMode::Windowed : displayMode_);
         // Test run in fullscreen (--fullscreen): measure performance at the resolution of the screen
         else if (options.fullscreen) window_.create("best3dgame", 1280, 720, monitor_, DisplayMode::Borderless);
-        else window_.create("best3dgame", 1280, 720);
+        else window_.create("best3dgame", options.testWidth, options.testHeight);
         if (options.msaa > 0) msaa_ = options.msaa;
         if (options.shadows >= 0) {
             shadows_ = shadowModeFromSetting(options.shadows);
@@ -936,7 +936,7 @@ void Game::loadTitle(const std::string& name) {
         std::vector<uint8_t> bytes = projectImage(project, file);
         if (!bytes.empty()) images.files.push_back({file, std::move(bytes)});
     }
-    titleSprites_.build(images, flat.has_value()); // (with the built-in looks of a map in 2D)
+    titleSprites_.build(images, flat.has_value(), {}, renderer_.imageLimit()); // (with the built-in looks of a map in 2D)
     // Its items too: the screen rune may name them (an icon, what is in the hand) - a match replaces them with those
     // the server sends
     items_ = Project::itemCatalogOf(project.templates);
@@ -2335,7 +2335,7 @@ void Game::updateNetwork(double now) {
                         for (const std::string& file : material.images())
                             if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
                 }
-                screenSprites_.build(pack, flat, ofMaterials);
+                screenSprites_.build(pack, flat, ofMaterials, renderer_.imageLimit());
                 renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }

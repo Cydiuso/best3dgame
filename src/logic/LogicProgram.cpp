@@ -47,7 +47,7 @@ std::string entryName(const LogicProgram::Variable& v, int index) {
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
-constexpr int      kMaxNativeInputs = 16, kMaxNativeOutputs = 8;
+constexpr int      kMaxNativeInputs = 20, kMaxNativeOutputs = 8;
 
 class Compiler {
 public:

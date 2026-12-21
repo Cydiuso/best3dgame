@@ -1065,18 +1065,21 @@ constexpr uint32_t kGrownAlpha = 160, kWallAlpha = 96, kDugAlpha = 48;
 std::atomic<uint64_t> gGroundVersions{0}; // (every image of a ground its own versions: another ground never "is" one)
 } // namespace
 
-const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material, bool mapped) {
+const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const ScreenSprites& sprites, int material,
+                                              bool mapped, bool coverBases) {
     const int w = ground.width(), h = ground.height();
     // Bound the composed texture independently of map size. Dirty areas stay in collision pixels.
     const int scale = ground.detail == 2 ? 2 : 1;
     if (material < 0 || material > (int)ground.materials.size()) material = 0;
     const auto* fill = mapped && material ? sprites.find(ground.materials[(size_t)material - 1].fill) : nullptr;
     mapped = fill && sprites.height() > 0 && fill->width >= std::max(fill->frames, 1);
-    const bool all = mapped_ != mapped || material_ != material || of_ != &ground ||
+    coverBases = mapped && coverBases;
+    const bool all = mapped_ != mapped || coverBases_ != coverBases || material_ != material || of_ != &ground ||
                      image_.width != w * scale || image_.height != h * scale ||
                      atlas_ != (const void*)sprites.pixels().data() || atlasRows_ != sprites.height();
     PixelGround::Area area = all ? PixelGround::Area{0, 0, w, h} : ground.changedSince(changes_);
     mapped_ = mapped;
+    coverBases_ = coverBases;
     material_ = material;
     image_.width = w * scale;
     image_.height = h * scale;
@@ -1200,28 +1203,26 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
     const int originCol = (int)std::lround(g.left * (float)g.pixelsPerMeter());
     const int originRow = (int)std::lround(-g.top() * (float)g.pixelsPerMeter());
     const int scale = image_.width / g.width();
-    // Sample exactly the same texel centres as the server. Keep the ink
-    // separate from occupancy, so carving needs no sprite-specific updates.
+    // Decide coverage at the same cell centres as the server. Keep the
+    // topmost stamp index so its colours can use the full composed resolution.
     const auto& brush = g.brush();
-    std::vector<uint32_t> ink;
+    const auto sheet = tileOf(brush.image);
+    const int stride = brush.cols * brush.w;
+    std::vector<uint8_t> ink;
+    static_assert(kGroundStamps <= 255);
     const int inkBottom = std::min(g.height(), y1 + kLookReach);
     auto index = [&](int c, int r) { return (size_t)((r - y0) * (x1 - x0) + c - x0); };
-    if (!g.prints().empty()) {
-        const auto sheet = tileOf(brush.image);
-        const int stride = brush.cols * brush.w;
-        if (sheet.atlas && sheet.w == stride && sheet.h == brush.rows * brush.h) {
-            for (const auto& p : g.prints()) {
-                const int endX = std::min(x1, p.x + std::abs((int)p.width));
-                const int endY = std::min(inkBottom, p.y + p.height);
-                if (p.x >= x1 || p.y >= inkBottom || endX <= x0 || endY <= y0) continue;
-                if (ink.empty()) ink.resize((size_t)(x1 - x0) * (size_t)(inkBottom - y0));
-                for (int r = std::max(y0, (int)p.y); r < endY; ++r)
-                    for (int c = std::max(x0, (int)p.x); c < endX; ++c) {
-                        const int cell = brush.sample(p, c - p.x, r - p.y);
-                        if (brush.mask[(size_t)cell])
-                            ink[index(c, r)] = sheet.at(cell % stride, cell / stride) | 0xff000000u;
-                    }
-            }
+    if (sheet.atlas && sheet.w == stride && sheet.h == brush.rows * brush.h) {
+        for (size_t i = 0; i < g.prints().size(); ++i) {
+            const auto& p = g.prints()[i];
+            const int endX = std::min(x1, p.x + std::abs((int)p.width));
+            const int endY = std::min(inkBottom, p.y + p.height);
+            if (p.x >= x1 || p.y >= inkBottom || endX <= x0 || endY <= y0) continue;
+            if (ink.empty()) ink.resize((size_t)(x1 - x0) * (size_t)(inkBottom - y0));
+            for (int r = std::max(y0, (int)p.y); r < endY; ++r)
+                for (int c = std::max(x0, (int)p.x); c < endX; ++c)
+                    if (brush.mask[(size_t)brush.sample(p, c - p.x, r - p.y)])
+                        ink[index(c, r)] = (uint8_t)(i + 1);
         }
     }
     auto put = [&](int c, int r, uint32_t rgb, uint32_t a, Vec3 shade) {
@@ -1336,10 +1337,30 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             const bool stamped = !ink.empty() && ink[index(c, r)];
             const auto& top = tops[(size_t)original];
             if (stamped) {
+                const auto& stamp = g.prints()[ink[index(c, r)] - 1];
+                const int x = c - stamp.x, y = r - stamp.y;
+                const int center = brush.sample(stamp, x, y);
+                auto detail = stamp;
+                detail.width = (int16_t)(stamp.width * scale);
+                detail.height = (uint16_t)(stamp.height * scale);
                 for (int dy = 0; dy < scale; ++dy)
-                    for (int dx = 0; dx < scale; ++dx)
-                        put(c * scale + dx, r * scale + dy, ink[index(c, r)], mapped_ ? kGrownAlpha : 255,
-                            {shade, shade, shade});
+                    for (int dx = 0; dx < scale; ++dx) {
+                        int cell = brush.sample(detail, x * scale + dx, y * scale + dy);
+                        if (!brush.mask[(size_t)cell]) {
+                            // Follow the fine outline on exposed edges. Keep at least
+                            // the centre sample in a thin strand, and never hollow
+                            // out a solid cell surrounded by other solid cells.
+                            if (mapped_ && scale == 2 &&
+                                (!g.solid(c + dx * 2 - 1, r) || !g.solid(c, r + dy * 2 - 1)) &&
+                                brush.mask[(size_t)brush.sample(detail, x * 2 + 1 - dx, y * 2 + 1 - dy)]) {
+                                put(c * scale + dx, r * scale + dy, 0, 0, kSame);
+                                continue;
+                            }
+                            cell = center;
+                        }
+                        put(c * scale + dx, r * scale + dy, sheet.at(cell % stride, cell / stride),
+                            mapped_ ? kGrownAlpha : 255, {shade, shade, shade});
+                    }
             } else if (mapped_ && !cracked && below < kDrapeDepth && top.h > kLookReach * scale) {
                 const Lip edge = ledge(c, r - below);
                 for (int dy = 0; dy < scale; ++dy)
@@ -1367,6 +1388,58 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             } else paint(original, mapped_ ? kGrownAlpha : 255, {shade, shade, shade});
             ++below;
         }
+    if (!coverBases_ || !sheet.atlas || sheet.w != stride || sheet.h != brush.rows * brush.h) return;
+    // Carry the same strip over the foot of a picture and down the rock.
+    // Read support directly from the mask, also when a dirty band begins
+    // below the stamp. Never grow across air or an excavated cell.
+    const auto& strip = tops[(size_t)material_];
+    if (!strip.atlas || strip.h <= kLookReach * scale) return;
+    for (const auto& stamp : g.prints()) {
+        const int end = stamp.y + stamp.height;
+        if (stamp.height < 2 * kLookReach || end + kDrapeDepth <= y0 || end - 2 * kLookReach >= y1) continue;
+        const int right = std::min(x1, stamp.x + std::abs((int)stamp.width));
+        for (int c = std::max(x0, (int)stamp.x); c < right; ++c) {
+            int foot = end;
+            while (foot > end - kLookReach && !brush.mask[(size_t)brush.sample(stamp, c - stamp.x, foot - stamp.y - 1)])
+                --foot;
+            if (foot == end - kLookReach || !g.solid(c, foot) || !g.solid(c, foot - 1)) continue;
+            // Fade out along the actual contour, including at the edges of
+            // this worker's band. A straight side would reveal the stamp.
+            auto inside = [&](int x) {
+                return x >= 0 && x < std::abs((int)stamp.width) &&
+                       brush.mask[(size_t)brush.sample(stamp, x, stamp.height - kLookReach)];
+            };
+            const int x = c - stamp.x;
+            int edge = 1;
+            while (edge < kLipRadius && inside(x - edge) && inside(x + edge)) ++edge;
+            const float taper = (float)std::min(edge, foot - end + kLookReach) / kLipRadius;
+            const int start = foot - kLookReach + (kLipRadius - edge);
+            int upper = foot, lower = foot;
+            while (upper > start && g.solid(c, upper - 1)) --upper;
+            while (lower < foot + kDrapeDepth && g.solid(c, lower)) ++lower;
+            for (int r = std::max(upper, y0); r < std::min(lower, y1); ++r) {
+                if (g.cracked(c, r)) continue;
+                for (int dy = 0; dy < scale; ++dy)
+                    for (int dx = 0; dx < scale; ++dx) {
+                        const int row = (r - start) * scale + dy;
+                        if (row >= strip.h) continue;
+                        const uint32_t cover = strip.at((originCol + c) * scale + dx, row);
+                        const float opacity = taper * (float)(cover >> 24) / 255;
+                        if (opacity <= 0) continue;
+                        // Alpha encodes the share of the underlying tile. Keep
+                        // the two painted colours weighted by their coverage.
+                        auto* pixel = rgba_.data() + ((size_t)(r * scale + dy) * image_.width + c * scale + dx) * 4;
+                        if (pixel[3] < kGrownAlpha) continue;
+                        const float paint = (1 - opacity) * (255 - pixel[3]) / (255 - kGrownAlpha);
+                        for (int k = 0; k < 3; ++k) {
+                            const float surface = (float)((cover >> (8 * k)) & 255) * 0.81f;
+                            pixel[k] = (uint8_t)std::lround((paint * pixel[k] + opacity * surface) / (paint + opacity));
+                        }
+                        pixel[3] = (uint8_t)std::lround(255 - (255 - kGrownAlpha) * (opacity + paint));
+                    }
+            }
+        }
+    }
 }
 
 void FlatView::ground(const PixelGround& g, const FlatGroundImage& image, bool screen) const {

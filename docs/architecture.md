@@ -187,7 +187,11 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                and hit counts always use the underlying materials. Side cameras keep FlatView.
                With a selected material and positive `fill_scale`, the screen samples its repeating RGB fill
                directly from the sprite atlas at DENSITY × DETAIL × fill_scale texels per metre. The first
-               frame's alpha is height. `relief` scales its gradient. The top strip uses the composed density.
+               frame's alpha is height. `relief` scales its gradient. With `blend_tiles` the fill holds two
+               equal-height variants one above the other. The shader mixes them in world space according
+               to their heights. The top strip and printed pictures use the composed density. Printed
+               pictures retain the server's cell coverage. With `cover_bases` a tall surface strip can
+               grow across the supported foot of a picture and breaks at air or damage.
                Its first 12 collision rows grow above a ledge, up to 36 more blend into the surface below.
                The lip follows the local mean height across 13 columns and fades on steep walls.
                FlatGroundLook keeps coverage, stamped pictures and cracked cells in the dirty-row image.
@@ -199,11 +203,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                in degrees from the left horizon (0) through the zenith (90) to the right horizon (180).
                The default negative daylight retains the fixed light. Supply the same daylight and the
                disc position to `screen.clouds` and `screen.water`. These nodes take seconds and screen
-               offsets from the centre, with positive y down. Cloud drift moves two evolving noise fields.
+               offsets from the centre, with positive y down. Both accept `haze_tint` (RRGGBB, default
+               white) for daylight. Cloud drift moves two evolving noise fields.
                Draw the clouds over a clear sky, then distant scenery and water. Draw water again with
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
                camera x in metres, pixels per metre, time and lighting. The shader intersects view rays
-               with a horizontal plane and clips at the same moving crest in each pass. The physics
+               with a horizontal plane. The front pass feathers the crest over the far pass. The physics
                surface stays under game control. Each screen supports one pass of each kind.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
@@ -859,8 +864,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                math node "Frame of an animation" picks it by the time), "Draw circle" a filled
                circle; both are sprites from ScreenSprites (same file): the images packed into one atlas next to
                a white disc, uploaded once per project to a second image atlas of the HudRenderer
-               (Renderer::uploadScreenSprites, Overlay::sprite: 16 MB of GPU memory; its own atlas so the game
-               inside the editor leaves the editor's thumbnails alone); ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
+               (Renderer::uploadScreenSprites, Overlay::sprite). It grows by shelf up to 4096 × 8192 RGBA
+               texels (128 MiB), capped by the device limit. Images above 3840 pixels per side are halved
+               until they fit (2048 on devices below the full atlas limit). Separate storage keeps the
+               editor's thumbnails intact during play. ScreenStyle::builtin off hides the built-in HUD – vitals, action bar, minimap;
                buttons: "Draw button" draws a box with a text that lights up under the pointer, a click is a Press
                (number of its name among screenButtonNames – the same list on client and server, from the graph in the
                content – and the number of the button) that Game::drawHud sends as PlayerAction::Kind::Button;

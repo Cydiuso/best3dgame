@@ -111,7 +111,8 @@ enum class FlatCast : uint8_t {
 class FlatGroundLook {
 public:
     // Up to date with the ground and the pictures; the image to give the layer (FlatView::ground)
-    const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0, bool mapped = false);
+    const FlatGroundImage& update(const PixelGround& ground, const ScreenSprites& sprites, int material = 0,
+                                 bool mapped = false, bool coverBases = false);
     // The colour composed at a pixel of the ground (sRGB 0xRRGGBBAA; 0 outside or not composed yet)
     uint32_t colorAt(int col, int row) const;
 
@@ -124,6 +125,7 @@ private:
     uint64_t             changes_ = 0;
     const void*          atlas_ = nullptr; // the atlas then (another project, new pictures: all anew)
     bool                 mapped_ = false; // top may extend into the fill (screen.ground)
+    bool                 coverBases_ = false; // grow the upper strip across rooted pictures
     int                  material_ = 0; // 0 uses each cell's own material
     int                  atlasRows_ = 0;
 };

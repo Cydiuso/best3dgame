@@ -2273,8 +2273,8 @@ void Game::drawHud(const Camera& camera) {
         frame.parts = seen ? this : nullptr;
         if (seen && flatMap() && ownCamera().view == CameraView::Screen && !ground_.empty()) {
             frame.terrain = &ground_;
-            frame.ground = [this](int material, bool mapped) -> const FlatGroundImage& {
-                return groundLook_.update(ground_, screenSprites_, material, mapped);
+            frame.ground = [this](int material, bool mapped, bool coverBases) -> const FlatGroundImage& {
+                return groundLook_.update(ground_, screenSprites_, material, mapped, coverBases);
             };
         }
         frame.pointerX = pointer ? input.mouseX() : -1.0f;

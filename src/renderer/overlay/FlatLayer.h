@@ -58,6 +58,7 @@ struct FlatGroundImage {
     // A single material override lets the screen sample its fill directly from the atlas.
     int fillX = 0, fillY = 0, fillW = 0, fillH = 0;
     int originCol = 0, originRow = 0; // plane coordinates of the top left in composed texels
+    bool blendTiles = false; // two equal-height variants stacked in the fill image
     float fillScale = 0, relief = 0;  // chosen on the layer copy, independent of image version
 };
 
@@ -65,7 +66,7 @@ struct FlatLayer {
     enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
-    enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16 };
+    enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16, BlendTiles = 32 };
     static constexpr int kMaxLights = 16;
 
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
@@ -134,7 +135,7 @@ struct FlatLayer {
     // The ground of pixels over x, y, w, h of the screen: its image (set `ground` first), lit; its edges take the
     // light from the side they face (flat.frag works out the normal from the solid pixels around)
     void groundQuad(float x, float y, float w, float h, bool hideWall = false, uint32_t dugTint = 0) {
-        const int flags = (lit ? Lit | Normals : 0) | (hideWall ? HideWall : 0);
+        const int flags = (lit ? Lit | Normals : 0) | (hideWall ? HideWall : 0) | (ground.blendTiles ? BlendTiles : 0);
         auto channel = [dugTint](int shift) { return (float)((dugTint >> shift) & 255) / 255.0f; };
         quads.push_back({x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF, 0, (float)Ground, (float)flags,
                          {channel(24), channel(16), channel(8), channel(0)}});

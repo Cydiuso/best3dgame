@@ -15,6 +15,7 @@ instead of the NVIDIA card (the log line "GPU: ..." says which one), so its fram
 
 ```sh
 B=build/linux-Release
+$B/best3dgame --hidden --frames 60 --test-size 3840 2160 --screenshot /tmp/uhd.bmp  # request UHD, check the logged swapchain size
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --screenshot-from 20 --screenshot /tmp/s.bmp  # every picture from 20 on: /tmp/s_0020.bmp ...
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp

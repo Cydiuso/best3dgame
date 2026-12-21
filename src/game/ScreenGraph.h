@@ -65,10 +65,10 @@ protected:
 };
 
 // The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kSpriteAtlasSize wide and as
-// high as its rows need (at most as high as wide)
+// high as its rows need (up to 8192 rows)
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
 // rune names (they come with the content of the server; the editor reads its folder "images"), and a white disc the
-// node "Draw circle" tints. Images larger than 2048 pixels are halved until they fit.
+// node "Draw circle" tints. Images larger than 3840 pixels are halved until they fit.
 class ScreenSprites {
 public:
     struct Sprite {
@@ -86,7 +86,8 @@ public:
     // longer fits are left out (the log names them). flatLooks: also the built-in looks of a map in 2D
     // (game/FlatView.h, "look:NAME"). skip: images among them that are not for the screen (those only a material of
     // the map names: textures of the renderer, and large)
-    void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {});
+    void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
+               int imageLimit = 8192);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
     const Sprite& disc() const { return disc_; }
     // The atlas as RGBA bytes, height() rows (empty before build())
@@ -296,7 +297,7 @@ public:
         ScreenParts* parts = nullptr;
         const PixelGround* terrain = nullptr; // read-only snapshot for screen.ground_probe, in world coordinates
         // Compose lazily, once the draw node has selected a material for this frame.
-        std::function<const FlatGroundImage&(int, bool)> ground;
+        std::function<const FlatGroundImage&(int, bool, bool)> ground;
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
