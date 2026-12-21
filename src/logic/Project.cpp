@@ -450,6 +450,13 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             }
             else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
             else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
+            else if (w[0] == "play" && w.size() > 1) { // play map | title [PAGE] | save NAME
+                double page = 0;
+                p.playStart = w[1] == "title" ? Project::PlayStart::Title : w[1] == "save" ? Project::PlayStart::Save : Project::PlayStart::Map;
+                if (p.playStart == Project::PlayStart::Title && w.size() > 2 && parseNumberText(w[2], page))
+                    p.playPage = (int)std::clamp(page, 0.0, 99.0);
+                if (p.playStart == Project::PlayStart::Save) p.playSave = w.size() > 2 ? w[2] : std::string();
+            }
             else if (w[0] == "opponents" && w.size() > 1) {
                 double count = 0;
                 if (parseNumberText(w[1], count)) p.opponents = (int)std::clamp(count, 0.0, (double)Project::kMaxOpponents);
@@ -1798,6 +1805,11 @@ static std::string projectFileText(const Project& p) {
     if (!p.sendContent)
         projectText += "# Map, models, images and sounds: every player has the project, the server sends none of them\n"
                        "content installed\n";
+    if (p.playStart != Project::PlayStart::Map)
+        projectText += "# How \"Play\" of the editor starts the game: play map | title [PAGE] | save NAME\n";
+    if (p.playStart == Project::PlayStart::Title)
+        projectText += p.playPage > 0 ? std::format("play title {}\n", p.playPage) : std::string("play title\n");
+    if (p.playStart == Project::PlayStart::Save) projectText += std::format("play save {}\n", quoteText(p.playSave));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
     if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));

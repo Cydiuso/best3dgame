@@ -1296,6 +1296,11 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                into the section (Overlay::append) and gives the game the mouse from that corner (Input::setOrigin).
                Meanwhile the editor draws only its bars; Shift+F5 or "Stop" ends it (also the game's "Quit" / leaving
                the session), then the editor loads its scene, models and graphics levels into the renderer again.
+               Where it starts is the project's (Project::playStart, project.txt `play map|title [PAGE]|save NAME`):
+               the map = a test world on the scene being edited; the title = GameOptions::title, the embedded game
+               loads the project's title and its background world as the program does and ends only by "Quit" there
+               (leaving a match goes back to the title); a save = GameOptions::continueWorld. The window mode passes
+               --title-page / --continue.
                It plays what the editor has, unsaved changes included: Project::setInMemory / setSceneInMemory hand
                copies to Project::forName and loadSceneNamed in this process (server thread and game) while it runs.
                New code in Game: never window_.clientWidth() (viewWidth), never window_.requestClose() (quitGame).

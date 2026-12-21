@@ -24,7 +24,14 @@ void Editor::startPlayInEditor(bool project) {
     if (!project || project_.hasWorld()) useEngineModels();
     GameOptions options;
     options.project = project_.name;
-    if (project) {
+    using Start = Project::PlayStart;
+    if (project && project_.playStart != Start::Map) {
+        // As a player starts it (the project's "play" line): its title, maybe on a page of its menu, or a save of it
+        // continued - the worlds are the player's own ones, not a test world
+        options.title = true;
+        if (project_.playStart == Start::Title) options.titlePage = project_.playPage;
+        else options.continueWorld = project_.playSave;
+    } else if (project) {
         // A test world of the project as with "In a window": every trial starts with a new match
         const std::filesystem::path world =
             userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
@@ -64,7 +71,11 @@ void Editor::startPlayInEditor(bool project) {
         window_->setDisplayMode(DisplayMode::Borderless);
         window_->setTitleBarArea(0, 0, 0); // (no strip that moves the window while the game has all of it)
     }
-    logInfo("Editor: playing in the editor ({}), started in {:.0f} ms", project ? "match of the project" : "scene alone",
+    logInfo("Editor: playing in the editor ({}), started in {:.0f} ms",
+            !project                                  ? "scene alone"
+            : project_.playStart == Start::Title      ? "title of the project"
+            : project_.playStart == Start::Save       ? "save of the project"
+                                                      : "match of the project",
             clock.tick() * 1000.0f);
 
 }

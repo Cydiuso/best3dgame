@@ -328,6 +328,11 @@ void Editor::playProject() {
         }
     } else {
         std::vector<std::string> args{"--world", utf8Of(world), "--match", "--project", project_.name};
+        // As a player starts it (the project's "play" line): its title or a save of it, not the test world
+        if (project_.playStart == Project::PlayStart::Title)
+            args = {"--project", project_.name, "--title-page", std::to_string(project_.playPage)};
+        else if (project_.playStart == Project::PlayStart::Save)
+            args = {"--project", project_.name, "--continue", project_.playSave};
         for (std::string& a : playArguments()) args.push_back(std::move(a));
         if (startProcess(program, args, logs / "play.log", playProcess_, error))
             status_ = tr("The game is starting with the project ") + project_.name;
@@ -479,6 +484,12 @@ bool Editor::runProjectScript(const std::string& step) {
         projectChanged();
     } else if (w[0] == "content" && w.size() > 1) { // content send|installed: who brings map and files to a player
         project_.sendContent = w[1] != "installed";
+        projectChanged();
+    } else if (w[0] == "play-start" && w.size() > 1) { // play-start map | title [PAGE] | save NAME: how "Play" starts
+        using Start = Project::PlayStart;
+        project_.playStart = w[1] == "title" ? Start::Title : w[1] == "save" ? Start::Save : Start::Map;
+        project_.playPage = project_.playStart == Start::Title && w.size() > 2 ? std::clamp((int)number(2), 0, 99) : 0;
+        project_.playSave = project_.playStart == Start::Save && w.size() > 2 ? w[2] : std::string();
         projectChanged();
     } else if (w[0] == "project-scroll" && w.size() > 1) { // project-scroll UNITS: the page Project, this far down
         projectPageScroll_ = (float)number(1) * s();

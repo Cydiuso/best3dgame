@@ -178,7 +178,8 @@ int Game::run(const GameOptions& options) {
     return end();
 }
 
-// Inside the editor: the section of the editor's window is the game's screen; leaving the session ends the game
+// Inside the editor: the section of the editor's window is the game's screen; leaving the session ends the game -
+// unless it started at the title of its project ("play title"): then it goes back there, and "Quit" ends it
 bool Game::frame(const View& view, FrameData& out) {
     view_ = {view.x, view.y, std::max(view.w, 1), std::max(view.h, 1)};
     // Quickly in and out: a click into the game takes the mouse again (its menu, the bag, the chat keep it free); the
@@ -195,7 +196,8 @@ bool Game::frame(const View& view, FrameData& out) {
     const bool more = frameUpdate(out, draw);
     if (!draw) out = FrameData{.camera = out.camera, .overlay = &overlay_};
     // (connecting to its own server comes first; back in the main menu = the session was left or could not start)
-    return more && !quit_ && screen_ != Screen::MainMenu && screen_ != Screen::Worlds && screen_ != Screen::NewWorld;
+    const bool menu = screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld;
+    return more && !quit_ && (!menu || (title_ && options_.title && screen_ == Screen::MainMenu));
 }
 
 bool Game::begin(const GameOptions& options) {
@@ -300,15 +302,20 @@ bool Game::begin(const GameOptions& options) {
     // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted).
     // Started straight into a world of a server (--world, --host, --connect): nothing but a bare ground until that
     // world arrives - the valley is the picture of the main menu and of no project (leaveSession loads it for the menu)
-    if (!embedded_ && !options.project.empty() && !options.host && !options.hostMenu && options.hostWorld.empty() &&
-        options.connectAddress.empty() && options.sceneName.empty() && options.worldCode.empty() && !options.viewer &&
-        options.menuPage.empty())
+    // (inside the editor only when its project says "play title": otherwise it plays a match right away)
+    if ((!embedded_ || options.title) && !options.project.empty() && !options.host && !options.hostMenu &&
+        options.hostWorld.empty() && options.connectAddress.empty() && options.sceneName.empty() &&
+        options.worldCode.empty() && !options.viewer && options.menuPage.empty()) {
         loadTitle(options.project);
-    if (options.sceneName.empty() && !embedded_) {
+        if (title_ && options.titlePage > 0) titleGraph_.showMenuPage(options.titlePage);
+    }
+    if (options.sceneName.empty() && (!embedded_ || title_)) {
         WorldSettings background;
         background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty() || bareTitle();
         // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
-        if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
+        // (inside the editor its renderer has them: reading the files again would cost most of a second)
+        if (embedded_) engineModels_ = true;
+        else if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
         if (titleMap_ && !background.empty) loadMenuWorld();
         else loadWorld(kLocalSeed, background, options.testWorld);
@@ -352,6 +359,14 @@ bool Game::begin(const GameOptions& options) {
     else if (options.menuPage == "new-world") {
         openWorlds(WorldsPurpose::Singleplayer);
         openNewWorld();
+    } else if (!options.continueWorld.empty()) { // --continue NAME: a saved world of the project, as its title would
+        if (title_) startTitleWorld({options.continueWorld});
+        else {
+            GameOptions asMatch = options;
+            asMatch.match = true;
+            const std::filesystem::path dir = hostWorldPath(options.continueWorld);
+            startLocal(&dir, options.seed.value_or(kLocalSeed), cliWorldSettings(asMatch));
+        }
     } else if (options.host)
         startHosting(hostWorldPath(options.hostWorld.empty() ? kDefaultHostWorld : options.hostWorld),
                      options.seed.value_or(kLocalSeed), cliWorldSettings(options));
@@ -2073,7 +2088,7 @@ void Game::startOnline(const std::string& address) {
         host_.stop();
         menuMessage_ = trText(net_.error()); // packed text from the network code (core/Text.h)
         menuMessageIsError_ = true;
-        if (worldSettings_.empty && !embedded_ && !bareTitle()) loadMenuWorld(); // (the menu's picture)
+        if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld(); // (the menu's picture)
         return;
     }
     screen_ = Screen::Connecting;
@@ -2199,7 +2214,7 @@ void Game::leaveSession(std::string message, bool isError) {
     audio_.useProjectSounds({});
     // The menu shows the valley behind it: a world without a landscape (or the bare ground of a start straight into a
     // world) is no picture for it
-    if (worldSettings_.empty && !embedded_ && !bareTitle()) loadMenuWorld();
+    if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     // ... with its images: the match put those of its content into the renderer
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());

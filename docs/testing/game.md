@@ -18,6 +18,8 @@ B=build/linux-Release
 $B/best3dgame --frames 200 --screenshot /tmp/shot.bmp      # local; exit 2 = validation errors
 $B/best3dgame --frames 60 --screenshot-from 20 --screenshot /tmp/s.bmp  # every picture from 20 on: /tmp/s_0020.bmp ...
 $B/best3dgame --frames 60 --menu --screenshot /tmp/menu.bmp
+$B/best3dgame --project CannonWorms --title-page 2 --frames 60 --screenshot /tmp/t.bmp # title of a project, page 2 of its menu
+$B/best3dgame --project CannonWorms --continue "CannonWorms 3" --frames 200 --screenshot /tmp/c.bmp # continue a saved world
 $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # also multiplayer, options
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,

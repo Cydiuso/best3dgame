@@ -9,8 +9,10 @@
 #include <cmath>
 #include <format>
 
+#include "core/System.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
+#include "server/WorldStore.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
 
@@ -148,6 +150,45 @@ float Editor::drawProjectColumn(float x, float y, float w) {
                          : tr("Nothing of map, models, images and sounds is sent: every player needs the project in "
                               "their projects folder, exactly as the server has it (whoever has another copy is told "
                               "so). The files may be as large as they like."),
+                     th().textDim, S * 0.9f) + 3 * gap;
+
+    // How "Play" of the editor starts the game: a match on the map, or as a player starts it
+    using Start = Project::PlayStart;
+    static const char* const kStarts[] = {trKey("The map"), trKey("The title"), trKey("A save")};
+    if (const int step = ui_->choice(tr("Play starts"), tr(kStarts[(int)project_.playStart]), x, y, w, rowH,
+                                     (int)project_.playStart, 3)) {
+        project_.playStart = (Start)std::clamp((int)project_.playStart + step, 0, 2);
+        projectChanged();
+    }
+    y += rowH + gap;
+    if (project_.playStart == Start::Title) {
+        float page = (float)project_.playPage;
+        if (numberField(tr("Page of the menu"), page, x, y, w, rowH, labelW + 60 * S)) {
+            project_.playPage = std::clamp((int)std::lround(page), 0, 99);
+            projectChanged();
+        }
+        y += rowH + gap;
+    } else if (project_.playStart == Start::Save) {
+        // (the saved worlds of this project: those its title lists)
+        std::vector<std::string> saves;
+        for (const WorldInfo& info : WorldStore::list(userDataDir() / "best3dgame" / "worlds"))
+            if (info.projectNamed && info.project == project_.name) saves.push_back(pathToUtf8(info.dir.filename()));
+        if (pickName(tr("Save##game"), project_.playSave, saves, nullptr, x, y, w)) projectChanged();
+        if (saves.empty()) {
+            overlay_->text(x, y + (rowH - Overlay::lineHeight(S)) * 0.5f, tr("No save of this project yet"), th().textDim, S);
+            y += rowH + gap;
+        }
+    }
+    y += wrappedText(*overlay_, x, y, w,
+                     project_.playStart == Start::Map
+                         ? tr("\"Play\" starts a new match on the map (or plays a scene alone) - a test world that "
+                              "begins anew each time.")
+                     : project_.playStart == Start::Title
+                         ? tr("\"Play\" starts the game as a player does: at the title of the screen rune, on this page "
+                              "of its menu (0 = its first). Leaving a match leads back there, \"Quit\" back to the "
+                              "editor. The worlds are your own saves.")
+                         : tr("\"Play\" continues this save of the project, as its title would. Leaving the match leads "
+                              "to the title, \"Quit\" back to the editor."),
                      th().textDim, S * 0.9f) + 3 * gap;
 
     // Sides: all together, or the factions the players choose - with a computer opponent if wanted

@@ -298,7 +298,8 @@ void Editor::playScene() {
     if (!scene_) return;
     // If the scene is the map of the loaded project, both belong together: play as a match with its rules and play
     // style (otherwise e.g. a jump-and-run level would run without side view, as a scene alone)
-    if (!project_.map.empty() && project_.map == scene_->name) {
+    // So does a project that starts as a player starts it (its "play" line: title or save) - always that way
+    if ((!project_.map.empty() && project_.map == scene_->name) || project_.playStart != Project::PlayStart::Map) {
         playProject();
         return;
     }

@@ -119,6 +119,9 @@ struct GameOptions {
     bool        fly = false;        // --fly: start flying (F4)
     bool        match = false;      // --match: new worlds are matches of a project (not the bare valley)
     std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
+    int         titlePage = 0;      // --title-page N: the title of the project opens on this page of its menu
+    std::string continueWorld;      // --continue NAME: continue this saved world of the project, as its title would
+    bool        title = false;      // inside the editor: start as a player does, at the title of the project
     std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
     bool        ready = false;      // --ready: tap the first action of the character once (a vote "ready")
     bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)

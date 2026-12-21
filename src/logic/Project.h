@@ -278,6 +278,14 @@ struct Project {
     // copy is missing or differs is told so. Without a download the files may be as large as they like.
     // project.txt "content send|installed"
     bool                       sendContent = true;
+    // How "Play" of the editor starts the game: a match on the map being edited (a new test world each time, the
+    // standard), the game as a player starts it (the title of its screen rune, on a page of its menu: 0 = its first),
+    // or a saved world of it, continued - leaving that match leads to the title, its "Quit" back to the editor.
+    // project.txt "play map" / "play title [PAGE]" / "play save NAME"
+    enum class PlayStart { Map, Title, Save };
+    PlayStart                  playStart = PlayStart::Map;
+    int                        playPage = 0;
+    std::string                playSave;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
     // What a match plays in when the project names no map: the valley the engine makes from the seed of the world

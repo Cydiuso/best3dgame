@@ -231,6 +231,10 @@ int runGame(const std::vector<std::string>& args) {
             options.walk = true;
         } else if (strcmp(a, "--project") == 0) {
             options.project = arg(++i);
+        } else if (strcmp(a, "--title-page") == 0 && i + 1 < argc) {
+            options.titlePage = std::clamp(atoi(arg(++i)), 0, 99);
+        } else if (strcmp(a, "--continue") == 0 && i + 1 < argc) {
+            options.continueWorld = arg(++i);
         } else if (strcmp(a, "--setting") == 0 && i + 1 < argc) { // --setting NAME=NUMBER
             const std::string text = arg(++i);
             const size_t equals = text.rfind('=');
