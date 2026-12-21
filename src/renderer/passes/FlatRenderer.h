@@ -28,7 +28,7 @@ public:
     // target: as for the HudRenderer (0 = the main window, 1.. = further windows); an overlay shows at most
     // kMaxLayers maps (the editor's own view or that of the game it plays - more are not drawn)
     static constexpr int kMaxTargets = 5;
-    static constexpr int kMaxLayers = 2;
+    static constexpr int kMaxLayers = 5; // editor, clouds, distant water, ground, near water
 
     void init(const VulkanContext& ctx);
     void destroy(VkDevice device);
@@ -58,12 +58,13 @@ public:
         int32_t lightMap[4];     // first column and row, columns and rows of the light image
         int32_t fillRect[4];     // atlas pixels x, y, width, height
         float   fillParams[4];   // plane origin in texels, fill scale and relief
+        float   sky[4];          // light direction or position, daylight, cloud cover
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 688, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 704, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

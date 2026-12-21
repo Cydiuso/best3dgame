@@ -28,7 +28,7 @@ layout(location = 5) flat in float vAngle;
 
 layout(location = 0) out vec4 outColor;
 
-const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4; // FlatLayer::Kind
+const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6; // FlatLayer::Kind
 const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
@@ -137,6 +137,105 @@ vec3 shaded(vec3 srgb, vec3 n, bool lit, bool shadows, bool behind) {
     return pc.srgbTarget > 0.5 ? linear : pow(linear, vec3(1.0 / 2.2)); // (an sRGB target converts when writing)
 }
 
+// Two wind-driven decks. Rotate successive noise fields so the banks
+// change shape over time without following the axes of the sampling grid.
+float cloudMass(vec2 p, float t) {
+    const mat2 turn = mat2(1.72, 1.16, -1.16, 1.72);
+    vec2 shift = t * vec2(0.018, 0.012);
+    float mass = 0.52 * valueNoise(p);
+    p = turn * p;
+    mass += 0.27 * valueNoise(p + shift);
+    p = turn * p;
+    mass += 0.14 * valueNoise(p - shift.yx * 1.5);
+    return mass + 0.07 * valueNoise(turn * p + shift * 2.3);
+}
+
+vec4 clouds() {
+    float t = vFx.z, day = layer.sky.z;
+    float y = vUv.y / vFx.y;
+    float cover = layer.sky.w;
+    vec2 p = vec2(vUv.x - vFx.x, vUv.y);
+    float distant = cloudMass((p + vec2(vFx.x * 0.52, 89)) / vec2(260, 47), t * 0.73);
+    float mass = cloudMass(p / vec2(332, 109) + vec2(18.5, 6.7), t);
+    vec2 toLight = layer.sky.xy - vUv;
+    float evening = 1.0 - abs(2.0 * day - 1.0);
+    // The thin up-light edge picks up the colour of the passing disc.
+    vec2 slope = vec2(dFdx(mass) / dFdx(vUv.x), dFdy(mass) / dFdy(vUv.y));
+    vec2 key = toLight * inversesqrt(2500.0 + dot(toLight, toLight));
+    float rim = clamp(0.61 + (0.54 - mass) * 2.2 - 20.0 * dot(slope, key) * (1.0 - evening), 0.0, 1.0);
+    float haze = smoothstep(0.45, 0.69, distant + (cover - 0.5) * 0.55) * 0.42;
+    float dense = smoothstep(0.46, 0.65, mass + (cover - 0.5) * 0.62);
+    float alpha = (dense * 0.81 + haze * (1.0 - dense)) * (1.0 - smoothstep(0.31, 0.68, y));
+    vec3 shade = mix(vec3(0.13, 0.14, 0.27), vec3(0.51, 0.69, 0.83), day);
+    vec3 lit = mix(vec3(0.48, 0.39, 0.59), vec3(1.0, 0.98, 0.90), day);
+    lit = mix(lit, vec3(1.0, 0.68, 0.36), evening);
+    shade = mix(shade, vec3(0.36, 0.23, 0.40), evening);
+    float glow = exp(-dot(toLight, toLight) / 40500.0) * (1.0 - evening);
+    return vec4(mix(shade, lit, clamp(rim + glow * 0.55, 0.0, 1.0)), alpha * smoothstep(0.0, 0.25, cover));
+}
+
+// Waves live in metres on the XZ plane. Sum the analytic derivatives of
+// crossing waves so the reflected sky moves with the slopes of the surface.
+vec2 waveSlope(vec2 p, float t) {
+    vec4 a = vec4(dot(p, vec2(0.23, 0.87)), dot(p, vec2(-0.49, 1.2)),
+                  dot(p, vec2(0.99, 2.6)), dot(p, vec2(1.38, -3.1))) + t * vec4(1.31, 1.65, 2.1, 2.54);
+    vec4 c = cos(a) * vec4(0.10, 0.072, 0.036, 0.021);
+    return vec2(dot(c, vec4(0.23, -0.49, 0.99, 1.38)), dot(c, vec4(0.87, 1.2, 2.6, -3.1)));
+}
+
+vec4 ocean() {
+    float t = vFx.z, ppm = vFx.y, height = layer.sky.w;
+    float x = vFx.x + vUv.x / ppm;
+    float shore = vUv.y - height;
+    float amplitude = min(0.20 * ppm, 4.0);
+    if (abs(shore) <= 1.47 * amplitude + 2.4)
+        shore -= (sin(x * 0.34 + t * 1.05) + 0.47 * sin(x * 0.81 - t * 1.45)) * amplitude;
+    if ((shore >= 0.0) != (vFx.w > 0.5)) discard;
+    // Intersect a pinhole-camera ray with y=0. At the play plane z=focal/ppm,
+    // a metre in the water projects to exactly one metre of the level.
+    const float focal = 810.0;
+    float depth = height / max(vUv.y, 0.5);
+    vec2 p = vec2(vFx.x + vUv.x * depth / ppm, focal * (depth - 1.0) / ppm);
+    // Long swells with broad patches of sky reflection. The short waves
+    // fade into the distance before they shrink to subpixel highlights.
+    p *= vec2(0.31, 0.125);
+    t *= 0.53;
+    vec2 warp = waveSlope(p * 0.55, t * 0.64);
+    vec2 slope = waveSlope(p + warp * 2.65, t);
+    float near = smoothstep(0.03, 0.68, 1.0 / depth);
+    slope += waveSlope(p * 3.3 - warp, t * 1.52) * (0.44 * near);
+    vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+    vec3 eye = normalize(vec3(-vUv.x, vUv.y, -focal));
+    vec3 light = normalize(vec3(layer.sky.x, -layer.sky.y, focal));
+    vec3 reflected = reflect(-eye, n);
+    float day = layer.sky.z;
+    float sunset = 1.0 - abs(2.0 * day - 1.0);
+    vec3 haze = mix(vec3(0.61, 0.44, 0.62), vec3(0.72, 0.88, 0.90), day);
+    haze = mix(haze, vec3(0.94, 0.55, 0.37), sunset);
+    vec3 deep = mix(vec3(0.11, 0.095, 0.32), vColor.rgb, day);
+    deep = mix(deep, vec3(0.22, 0.16, 0.27), sunset * 0.48);
+    // Break the reflection into broad painted facets. Their boundaries
+    // advect with the swell instead of sliding across it as a screen tint.
+    vec2 patchUV = p * vec2(0.64, 0.88) + warp * 1.8;
+    float patchLight = valueNoise(patchUV - vec2(t * 0.13, 0)) * 0.70
+                     + valueNoise(patchUV * 2.7 + slope + vec2(0, t * 0.32)) * 0.30;
+    float ripple = smoothstep(-0.08, 0.19, slope.y + warp.y * 0.45);
+    float facets = smoothstep(0.53, 0.62, patchLight + 0.15 * slope.y);
+    float fresnel = pow(1.0 - clamp(abs(dot(n, eye)), 0.0, 1.0), 4.0);
+    vec3 water = mix(deep, haze, 0.045 + 0.17 * fresnel + 0.18 * ripple + 0.26 * facets * near);
+    vec3 shine = mix(vec3(0.56, 0.75, 1.0), vec3(1.0, 0.93, 0.64), day);
+    shine = mix(shine, vec3(1.0, 0.53, 0.19), sunset);
+    float alignment = clamp(dot(light, reflected), 0.0, 1.0);
+    float glint = pow(alignment, 260.0) + 0.29 * pow(alignment, 52.0);
+    float sunPath = exp(-abs(vUv.x - layer.sky.x + 155.0 * slope.x) / 78.0);
+    float path = 0.32 * glint + sunPath * (0.05 + 0.21 * ripple);
+    water += shine * path * smoothstep(0.0, 117.0, -layer.sky.y) * mix(1.0, 0.43, smoothstep(0.88, 1.55, 1.0 / depth));
+    water = mix(haze, water, smoothstep(0.0, 0.73, 1.0 / depth));
+    // A broken bright lip marks the plane where the player meets the water.
+    if (vFx.w > 0.5) water += haze * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.14 + 0.36 * ripple);
+    return vec4(water, smoothstep(0.0, 9.0, vUv.y));
+}
+
 // A screen can use a finer repeating fill than its destructible mask. Alpha in the fill
 // is height, independent of coverage. Clamp filtered samples to the tile inside the atlas.
 vec4 fillAt(vec2 p) {
@@ -174,6 +273,10 @@ vec4 reliefGround(float span) {
     if (rock > 0.0) {
         vec2 uv = (p + layer.fillParams.xy) * layer.fillParams.z;
         // Gently bend the strata in plane space so adjacent repeats do not line up.
+        if (layer.sky.z >= 0.0) {
+            vec2 bend = vec2(valueNoise(uv * 0.0014), valueNoise(uv * 0.0012 + 47.0));
+            uv += (bend - 0.5) * vec2(245, 163);
+        }
         uv += vec2(48, 34) * sin(uv.yx * vec2(0.0043, 0.0031));
         // A triangle around the sample gives a centred height gradient and
         // area filtering for the distant view with the same three fetches.
@@ -186,9 +289,29 @@ vec4 reliefGround(float span) {
         n = normalize(vec3(slope * (4.0 * layer.fillParams.w / radius), 1.0));
         float sun = dot(n, vec3(-0.54, 0.72, 0.435));
         vec3 light = vec3(0.82, 0.86, 0.91) + vec3(0.43, 0.36, 0.26) * sun;
-        rgb += rock * base * light;
+        rgb += rock * base * (layer.sky.z < 0.0 ? light : vec3(1.0));
     }
     rgb /= coverage;
+    if (layer.sky.z >= 0.0) {
+        float day = layer.sky.z;
+        float sunset = 1.0 - abs(2.0 * day - 1.0);
+        // Catch the moving key on exposed ledges and deepen the undersides.
+        vec2 key = layer.sky.xy;
+        vec2 du = vec2(13.0, 0.0) / vec2(size), dv = vec2(0.0, 13.0) / vec2(size);
+        float above = textureLod(ground, vUv - dv, 0.0).a;
+        float below = textureLod(ground, vUv + dv, 0.0).a;
+        float left = textureLod(ground, vUv - du, 0.0).a;
+        float right = textureLod(ground, vUv + du, 0.0).a;
+        vec3 face = normalize(n + vec3(left - right, below - above, 0) * 0.76);
+        float diffuse = max(dot(face, normalize(vec3(key, 0.54))), 0.0) * smoothstep(0.0, 0.30, key.y);
+        vec3 ambient = mix(vec3(0.39, 0.41, 0.67), vec3(0.79, 0.84, 0.87), day);
+        vec3 beam = mix(vec3(0.24, 0.67, 0.92), vec3(0.53, 0.45, 0.32), day);
+        ambient += sunset * vec3(0.15, 0.025, -0.075);
+        beam = mix(beam, vec3(0.87, 0.43, 0.16), sunset);
+        rgb *= ambient + beam * diffuse;
+        rgb += vec3(0.029, 0.028, 0.077) * (1.0 - day);
+        rgb += vec3(0.015, 0.11, 0.24) * (1.0 - day) * diffuse * max(0.0, below - above);
+    }
     if (layer.origin.w > 0.0) {
         Lamp lamp = layer.lamps[0];
         vec2 delta = (lamp.place.xy - gl_FragCoord.xy) / lamp.place.z;
@@ -201,12 +324,17 @@ vec4 reliefGround(float span) {
 }
 
 void main() {
-    if (int(vKind.x + 0.5) == kGround && layer.fillParams.z > 0.0) {
+    int kind = int(vKind.x + 0.5), flags = int(vKind.y + 0.5);
+    if (kind == kWater || kind == kClouds) {
+        vec4 paint = kind == kWater ? ocean() : clouds();
+        outColor = vec4(shaded(paint.rgb, vec3(0, 0, 1), false, false, false), paint.a);
+        return;
+    }
+    if (kind == kGround && layer.fillParams.z > 0.0) {
         float span = fwidth(vUv.x) * float(textureSize(ground, 0).x) * layer.fillParams.z;
         outColor = reliefGround(span);
         return;
     }
-    int kind = int(vKind.x + 0.5), flags = int(vKind.y + 0.5);
     bool lit = (flags & kLit) != 0;
     if (kind == kHazeBehind || kind == kHazeFront) {
         vec4 h = haze(kind == kHazeFront ? 1.0 : 0.0, lit);

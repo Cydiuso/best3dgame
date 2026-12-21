@@ -1056,6 +1056,8 @@ namespace {
 constexpr uint32_t kMaterialColors[] = {0x7A5236, 0x6E6A72, 0x9A6A3E, 0x56663A, 0x8C7A5C};
 // How far round a change the look is composed anew (pixels): the edges and the picture over the surface reach so far
 constexpr int kLookReach = 12;
+constexpr int kLipRadius = 6; // smooth a mapped strip across small steps
+constexpr int kDrapeDepth = 36; // collision rows below a mapped ledge
 // Pixel classes in the alpha channel (flat.frag). With direct fill sampling 160..255
 // encodes the transition from completely painted (top, stamps, cracks) to bare fill.
 // The back wall of removed material is distinct from an opening in the original map.
@@ -1092,9 +1094,9 @@ const FlatGroundImage& FlatGroundLook::update(const PixelGround& ground, const S
         }
     }
     if (area.x0 < area.x1 && area.y0 < area.y1) {
-        // The mapped fringe also checks the row immediately beneath its root.
-        const int y0 = std::max(area.y0 - kLookReach - (mapped ? 1 : 0), 0);
-        const int y1 = std::min(area.y1 + kLookReach, h);
+        // A mapped lip reads neighbouring columns either side of the root.
+        const int y0 = std::max(area.y0 - kLookReach - (mapped ? kLipRadius : 0), 0);
+        const int y1 = std::min(area.y1 + (mapped ? kDrapeDepth + kLipRadius : kLookReach), h);
         const int x0 = std::max(area.x0 - kLookReach, 0), x1 = std::min(area.x1 + kLookReach, w);
         // A new HD map can cover millions of texels. Each column samples
         // the immutable collision grid and writes only its own output pixels.
@@ -1248,19 +1250,36 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
         }
     // A tall top on a mapped material wraps over its lip. Count from the last
     // opening, including just above a partial update. Stamped pixels keep their ink.
-    std::vector<int> depth((size_t)(x1 - x0), kLookReach);
+    std::vector<int> depth((size_t)(x1 - x0), kDrapeDepth);
     std::vector<int> nextAir(depth.size(), y0);
     if (mapped_)
         for (int c = x0; c < x1; ++c)
-            for (int d = 1; d <= kLookReach; ++d)
+            for (int d = 1; d <= kDrapeDepth; ++d)
                 if (!g.solid(c, y0 - d)) {
                     depth[(size_t)(c - x0)] = d - 1;
                     break;
                 }
-    // A one-column step on the face of a cliff cannot support a tuft.
-    // Test the same footprint for the strip above and below the surface.
-    auto ledge = [&](int c, int r) {
-        return g.solid(c - 1, r + 1) && g.solid(c + 1, r + 1);
+    // Anchor the strip to a local mean surface. A single high pixel would
+    // otherwise pull an entire blade or snow bank up into a vertical streak.
+    // Fade down to bare rock as the shelf loses support at a vertical cliff.
+    struct Lip { int root = -1, offset = 0, strength = 0; };
+    std::vector<Lip> lips(depth.size());
+    auto ledge = [&](int c, int root) -> Lip {
+        auto& lip = lips[(size_t)(c - x0)];
+        if (lip.root != root) {
+            int sum = 0, support = 0;
+            for (int x = c - kLipRadius; x <= c + kLipRadius; ++x) {
+                int d = 0;
+                while (d < kLipRadius && !g.solid(x, root + d)) ++d;
+                if (d == 0)
+                    while (d > -kLipRadius && g.solid(x, root + d - 1)) --d;
+                sum += d;
+                if (d < kLipRadius) ++support;
+            }
+            const float mean = (float)sum / (2 * kLipRadius + 1);
+            lip = {root, (int)std::lround(mean * scale), std::clamp((support - kLipRadius - 1) * 51, 0, 255)};
+        }
+        return lip;
     };
     const Vec3 kSame{1, 1, 1}, kWall{0.34f, 0.33f, 0.4f}; // (the wall: dark, leaning to the blue of shadows)
     for (int r = y0; r < y1; ++r)
@@ -1268,13 +1287,14 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
             const int pc = c + originCol, pr = r + originRow;
             auto paint = [&](int m, uint32_t alpha, Vec3 shade, int floor = 0, int distance = 0) {
                 const Tile& top = tops[(size_t)floor];
+                const Lip edge = mapped_ && floor ? ledge(c, r + distance) : Lip{-1, 0, 255};
                 for (int dy = 0; dy < scale; ++dy)
                     for (int dx = 0; dx < scale; ++dx) {
                         const int x = pc * scale + dx, y = pr * scale + dy;
                         const int tx = c * scale + dx, ty = r * scale + dy;
                         const int lip = mapped_ ? std::min(top.h, kLookReach * scale) : top.h;
-                        const int row = lip - distance * scale + dy;
-                        if (top.atlas && row >= 0) {
+                        const int row = lip - distance * scale + dy - edge.offset;
+                        if (top.atlas && row >= 0 && row < top.h && edge.strength >= 128) {
                             const uint32_t grown = top.at(x, row);
                             if (grown >> 24 >= 128) {
                                 put(tx, ty, grown, kGrownAlpha, kSame);
@@ -1295,7 +1315,6 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                         if (ink.empty() || !ink[index(c, r + distance)]) floor = g.material(c, r + distance);
                         break;
                     }
-                if (mapped_ && floor && !ledge(c, r + distance)) floor = 0;
                 if (original || r > firstSolid[(size_t)(c - x0)]) {
                     const int m = !original && floor ? floor : above[(size_t)(c - x0)];
                     paint(std::max(m, 1), original ? kDugAlpha : kWallAlpha, kWall, floor, distance);
@@ -1321,13 +1340,13 @@ void FlatGroundLook::compose(const PixelGround& g, const ScreenSprites& sprites,
                     for (int dx = 0; dx < scale; ++dx)
                         put(c * scale + dx, r * scale + dy, ink[index(c, r)], mapped_ ? kGrownAlpha : 255,
                             {shade, shade, shade});
-            } else if (mapped_ && !cracked && below < kLookReach && top.h > kLookReach * scale &&
-                       ledge(c, r - below)) {
+            } else if (mapped_ && !cracked && below < kDrapeDepth && top.h > kLookReach * scale) {
+                const Lip edge = ledge(c, r - below);
                 for (int dy = 0; dy < scale; ++dy)
                     for (int dx = 0; dx < scale; ++dx) {
-                        const int row = (kLookReach + below) * scale + dy;
+                        const int row = (kLookReach + below) * scale + dy - edge.offset;
                         const uint32_t cover = row < top.h ? top.at(pc * scale + dx, row) : 0;
-                        const uint32_t alpha = 255 - (cover >> 24) * (255 - kGrownAlpha) / 255;
+                        const uint32_t alpha = 255 - (cover >> 24) * edge.strength * (255 - kGrownAlpha) / (255 * 255);
                         put(c * scale + dx, r * scale + dy, cover, alpha, kSame);
                     }
             } else if (mapped_ && !cracked) {

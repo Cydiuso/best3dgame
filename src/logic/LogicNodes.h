@@ -347,6 +347,8 @@ enum class LogicFn : uint16_t {
     StampPicture,             // bottom centre, size, frame, mirror -> filled pixels
     ScreenSound,              // sound (project WAV), loudness: local HUD effect
     GroundContact,            // x, y, radius -> touching, direction, depth (a circle on the pixel ground)
+    ScreenClouds,             // layered moving clouds with directional lighting
+    ScreenWater,              // perspective water plane in front of or behind the play plane
     Count,
 };
 

@@ -62,7 +62,7 @@ struct FlatGroundImage {
 };
 
 struct FlatLayer {
-    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4 };
+    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16 };
@@ -71,6 +71,8 @@ struct FlatLayer {
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
     float  viewX = 0, viewY = 0, viewW = 0, viewH = 0; // the rectangle of the screen it is clipped to (pixels)
     FlatLighting           light;
+    // Ground uses a direction, clouds and water a light position relative to the view.
+    struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
     std::vector<FlatLight> lights; // at most kMaxLights
     // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
     // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands
@@ -85,6 +87,7 @@ struct FlatLayer {
         lights.clear();
         quads.clear();
         ground = {};
+        sky = {};
         col0 = row0 = cols = rows = 0;
         lit = true;
     }

@@ -1105,6 +1105,20 @@ std::vector<NodeDef> buildCatalog() {
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Loop a WAV from the project's sounds folder. Use the name without .wav. Run every frame to keep "
                "playing. The last choice wins. Loudness 0..1 changes the level without restarting the track."),
+        action("screen.water", "Draw water plane", "Screen", LogicFn::ScreenWater,
+               {{"horizon", "Horizon", T::Number}, {"waterline", "Waterline", T::Number, 200},
+                {"camera_x", "Camera x", T::Number}, {"ppm", "Pixels per metre", T::Number, 16},
+                {"time", "Time", T::Number}, {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number, -180},
+                {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
+                {"front", "Foreground", T::Bool}}, {},
+               "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
+               "for the near surface. Positions are offsets from screen centre. Camera x is in metres, time in seconds."),
+        action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
+               {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
+                {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},
+                {"cover", "Cloud cover", T::Number, 0.5}}, {},
+               "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
+               "from the centre, daylight and cloud cover from 0 to 1."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},
@@ -1112,11 +1126,13 @@ std::vector<NodeDef> buildCatalog() {
                 {"fill_scale", "Fill resolution", T::Number}, {"relief", "Relief", T::Number},
                 {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number},
                 {"light_radius", "Light radius", T::Number}, {"light_strength", "Light strength", T::Number},
-                {"light_color", "Light color", T::Text}}, {},
+                {"light_color", "Light color", T::Text}, {"sun_angle", "Sky angle", T::Number},
+                {"daylight", "Daylight", T::Number, -1}}, {},
                "With a Screen camera on a 2D map, draw the whole pixel ground once in this rectangle. Holes show "
                "what was drawn behind it. Set a tint (RRGGBB) to show a shaded wall only where material was removed. "
                "Surface material selects the look of a scene material for the whole ground (0 keeps the original looks). "
                "With a selected material, positive fill resolution samples its image directly (2 doubles texels per metre). "
+               "With daylight from 0 to 1 the light travels left to right at angles 0 to 180 degrees. "
                "Relief uses alpha as height. Light position and radius are in world metres, color is RRGGBB. "
                "Anchor like the number pad (5 = center)."),
         action("screen.image", "Draw image", "Screen", LogicFn::ScreenImage,

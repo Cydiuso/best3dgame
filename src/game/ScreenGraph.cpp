@@ -1115,8 +1115,44 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[2] = hit.depth;
         break;
     }
+    case LogicFn::ScreenClouds:
+    case LogicFn::ScreenWater: {
+        const bool water = fn == LogicFn::ScreenWater;
+        const bool front = water && in[9] != 0;
+        const int kind = water ? FlatLayer::Water : FlatLayer::Clouds;
+        // Allow one of each pass. The editor may subsequently append this whole view.
+        if (++drawn_ > kMaxDraws || std::ranges::any_of(overlay_->flats(), [&](const FlatLayer& l) {
+                return !l.quads.empty() && l.quads.front().kind == (float)kind && l.quads.front().fx[3] == (float)front;
+            })) break;
+        // Work in a centred 1280 x 720 safe frame. Quad-local coordinates also
+        // survive embedding the game in a translated editor viewport.
+        const float unit = std::max(0.001f, std::min(f.width / 1280, f.height / 720));
+        const float scale = f.scale / unit;
+        const float halfW = f.width / (2 * unit), halfH = f.height / (2 * unit);
+        const float horizon = water ? number(in[0], -16384, 16384) * scale : -halfH;
+        const float line = water ? std::max(horizon + 1, number(in[1], -16384, 16384) * scale) : halfH;
+        const float top = std::clamp(front ? line - 8 : horizon, -halfH, halfH);
+        // Clouds fade completely by 68% of the view height (flat.frag).
+        const float bottom = water ? std::clamp(front ? halfH : line + 8, top, halfH) : 0.36f * halfH;
+        const int key = water ? 5 : 2;
+        FlatLayer& layer = overlay_->beginFlat(0, 0, f.width, f.height);
+        layer.lit = false;
+        layer.sky = {number(in[key], -16384, 16384) * scale, number(in[key + 1], -16384, 16384) * scale - horizon,
+                     number(in[key + 2], 0, 1), water ? line - horizon : number(in[5], 0, 1)};
+        const float time = number(in[water ? 4 : 0], -1e7, 1e7);
+        const float offset = water ? number(in[2], -65536, 65536) : number(in[1], -1e7, 1e7) * scale;
+        const float density = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : halfH * 2;
+        const uint32_t tint = water ? withAlpha(color(in[8]), 1) : 0xFFFFFFFFu;
+        layer.quads.push_back({0, (top + halfH) * unit, f.width, (bottom - top) * unit,
+                               -halfW, top - horizon, halfW, bottom - horizon, tint, 0, (float)kind, 0,
+                               {offset, density, time, (float)front}});
+        note(0, (top + halfH) * unit, f.width, (bottom - top) * unit);
+        break;
+    }
     case LogicFn::ScreenGround: {
-        if (!f.ground || !overlay_->flats().empty() || ++drawn_ > kMaxDraws) break;
+        if (!f.ground || ++drawn_ > kMaxDraws || std::ranges::any_of(overlay_->flats(), [](const FlatLayer& l) {
+                return l.ground.rgba != nullptr;
+            })) break;
         const float w = number(in[2], 1.0, 16384.0) * f.scale, h = number(in[3], 1.0, 16384.0) * f.scale;
         float left, top;
         place(f, in[4], number(in[0], -16384.0, 16384.0), number(in[1], -16384.0, 16384.0), w, h, left, top);
@@ -1125,6 +1161,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (in[7] > 0 && layer.ground.fillW > 0 && layer.ground.fillH > 0) {
             layer.ground.fillScale = number(in[7], 0.125, 8);
             layer.ground.relief = number(in[8], 0, 4);
+            if (in[15] >= 0) {
+                const float angle = number(in[14], 0, 180) * 0.017453293f;
+                layer.sky = {-std::cos(angle), std::sin(angle), number(in[15], 0, 1)};
+            }
             if (f.terrain && !f.terrain->empty() && in[11] > 0 && in[12] > 0) {
                 const PixelGround& g = *f.terrain;
                 const float ppm = w / (g.right() - g.left);

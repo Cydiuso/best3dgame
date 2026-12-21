@@ -324,8 +324,8 @@ void mappedGround() {
         for (int r = 32; r < 96; ++r) ground.setMaterial(c, r, 1);
     ContentPack pack;
     const std::string tile = "pixels 2 1\ncolor X #884422\nrow XX\n";
-    std::string top = "pixels 1 24\ncolor X #00ff00\n";
-    for (int i = 0; i < 24; ++i) top += i < 11 ? "row .\n" : "row X\n";
+    std::string top = "pixels 1 48\ncolor X #00ff00\n";
+    for (int i = 0; i < 48; ++i) top += i < 11 ? "row .\n" : "row X\n";
     pack.files.push_back({"tile.pix", {tile.begin(), tile.end()}});
     pack.files.push_back({"top.pix", {top.begin(), top.end()}});
     ScreenSprites atlas;
@@ -334,8 +334,8 @@ void mappedGround() {
     const auto mapped = look.update(ground, atlas, 1, true);
     check(mapped.fillW == 2 && mapped.fillH == 1 && mapped.originCol == -24 && mapped.originRow == -96,
           "mapped tile retains its plane origin");
-    check(look.colorAt(20, 32) == 0x00ff00ff && look.colorAt(20, 44) != 0x00ff00ff,
-          "surface extends twelve cells into the fill");
+    check(look.colorAt(20, 32) == 0x00ff00ff && look.colorAt(20, 67) == 0x00ff00ff && look.colorAt(20, 68) != 0x00ff00ff,
+          "surface extends thirty-six cells into the fill");
     check(look.update(ground, atlas, 1, true).version == mapped.version, "reuse the ground between light changes");
     ground.carve(1, 5, 0.75f);
     const auto& change = look.update(ground, atlas, 1, true);
@@ -447,6 +447,43 @@ flow 1 "out" 2
     check(surface.lights.size() == 1 && surface.lights[0].x == 600 && surface.lights[0].y == 320 &&
           surface.lights[0].radius == 60 && surface.lights[0].strength == 2 && surface.lights[0].color[1] == 0 &&
           surface.lights[0].color[2] == 128 / 255.0f, "ground light follows scaled map in world metres");
+    check(surface.sky.daylight == -1, "legacy fill keeps its default lighting");
+    style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.clouds 300 0
+value 2 "drift" 20
+value 2 "cover" 0.65
+node 3 screen.water 600 0
+value 3 "horizon" 80
+value 3 "waterline" 120
+value 3 "camera_x" 42
+node 4 screen.ground 900 0
+value 4 "material" 1
+value 4 "fill_scale" 2
+value 4 "sun_angle" 90
+value 4 "daylight" 0.35
+node 5 screen.water 1200 0
+value 5 "front" 1
+node 6 screen.clouds 1500 0
+node 7 screen.water 1800 0
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
+flow 6 "out" 7
+)");
+    screen.load(style);
+    Overlay scene;
+    screen.draw(frame, scene);
+    const auto& layers = scene.flats();
+    check(layers.size() == 4, "one cloud layer and two water passes can surround a ground");
+    check(layers[0].quads[0].kind == FlatLayer::Clouds && layers[0].quads[0].fx[0] == 40 &&
+          layers[0].sky.cover == 0.65f, "cloud drift follows screen scale");
+    check(layers[1].quads[0].kind == FlatLayer::Water && layers[1].quads[0].fx[0] == 42 &&
+          layers[1].quads[0].fx[1] == 32 && layers[1].sky.cover == 80, "project metres between horizon and shore");
+    check(layers[2].ground.rgba == &pixels && layers[2].sky.daylight == 0.35f &&
+          std::abs(layers[2].sky.x) < 0.001 && layers[2].sky.y == 1, "overhead key light");
+    check(layers[3].quads[0].kind == FlatLayer::Water && layers[3].quads[0].fx[3] == 1, "near water pass");
 }
 
 void probeScreenGround() {

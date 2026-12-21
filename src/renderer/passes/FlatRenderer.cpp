@@ -379,6 +379,10 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.fillParams[1] = (float)image.originRow;
         head.fillParams[2] = image.fillScale;
         head.fillParams[3] = image.relief;
+        head.sky[0] = layer.sky.x;
+        head.sky[1] = layer.sky.y;
+        head.sky[2] = layer.sky.daylight;
+        head.sky[3] = layer.sky.cover;
         const size_t words = ((size_t)layer.cols * (size_t)layer.rows + 31) / 32;
         const bool masked = words > 0 && layer.solid.size() >= words && layer.shade.size() >= words;
         head.mask[0] = layer.col0;
