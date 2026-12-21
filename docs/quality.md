@@ -30,14 +30,15 @@ writer to a generator and all its outputs. Independent roles can run in parallel
 | performance_engineer | GPT-6.2 Sol, high effort | Sonnet |
 | engine_architect | GPT-6.3 Astra | Opus |
 | art_director | GPT-6.3 Astra | Sonnet for review |
-| asset_builder | GPT-6.3 Astra | Opus coordinates Codex CLI with GPT-6.3 Astra |
+| asset_builder | GPT-6.3 Astra | Opus |
 
-Graphic asset work includes 2D and 3D source edits, procedural art and textures. Claude
-Code needs the local Codex CLI on PATH, signed in with model access, and permission to run
-the bridge. It sends a scoped task to Codex in the selected checkout. Codex usage is billed
-or metered separately from Claude. The bridge uses workspace-write with subagents off,
-no permission bypass and no automatic retry with another model. The script checks the role
-and executable with `python tools/asset_task.py --dry-run` without submitting a job.
+Graphic asset work includes 2D and 3D source edits, procedural art and textures. Each
+provider makes it with its own model from the table. When the user asks for artwork by
+Codex from a Claude Code session, `python tools/asset_task.py` hands a scoped brief to the
+local Codex CLI. It needs the CLI on PATH, signed in with model access. Codex usage is
+billed or metered separately from Claude. The bridge uses workspace-write with subagents
+off, no permission bypass and no automatic retry with another model. `--dry-run` checks
+the role and executable without submitting a job.
 Visual generation tools can still use their own rendering or image models.
 
 ### Maintaining the definitions

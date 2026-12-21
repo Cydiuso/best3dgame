@@ -28,11 +28,12 @@ Run benchmarks apart from builds. Do simple lookups and small obvious fixes dire
 - Use code_scout for repository-wide searches, unfamiliar paths and locating tests.
 - Use code_reviewer for requested reviews and a focused review of substantial changes before
   committing. Supply the intended behavior and scoped diff or commit range.
-- Delegate graphic asset creation and editing to one asset_builder using gpt-6.3-astra.
+- Delegate graphic asset creation and editing to one asset_builder: gpt-6.3-astra in Codex, Opus in Claude Code.
   This includes sprites, UI graphics, textures, animation, materials, 3D models and generators.
   Give it the references or a visual brief and the entire iteration including previews and checks.
-  Avoid a duplicate scout. In Claude Code the asset-builder coordinates the local Codex CLI
-  through tools/asset_task.py. Do not silently substitute another model for asset creation.
+  Avoid a duplicate scout. In Claude Code the asset-builder makes the artwork itself.
+  Use the Codex CLI through tools/asset_task.py only when the user asks for it. Do not
+  silently substitute another model for asset creation.
 - Use gameplay_designer for substantial mechanics, controls, AI or balancing work.
 - Use ui_designer for substantial HUD, menu, navigation or accessibility work.
 - Use audio_designer for sound creation, music, voice or mixing work.
