@@ -186,7 +186,9 @@ others (without HTTPS: only in the home network or via a VPN). `--autostart` sta
 
 ## Developing
 
-There are no automatic tests; game, editor and server are checked in a headless test mode:
+Run `python tools/quality.py --only check` after configuring Release. See the [quality workflow](docs/quality.md)
+for project tests, screenshot comparisons, frame budgets and shared Claude Code and Codex roles.
+For individual checks, game, editor and server also support test mode.
 
 ```sh
 ./build/linux-Release/best3dgame --hidden --frames 200 --screenshot /tmp/shot.bmp

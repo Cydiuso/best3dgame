@@ -4,12 +4,12 @@ Test runs of the game: graphics, world, network, combat, trees, match flags, cha
 viewer, water, sound, worlds, measuring. Overview and the rules for every test run: CLAUDE.md "Building and testing";
 editor: [editor.md](editor.md), projects: [projects.md](projects.md), the built-in examples: [examples.md](examples.md).
 
-There are no automatic tests; checking is done with the test mode (runs headless without input). Add `--hidden` to
+See [automated checks](../quality.md) for the scripted suites. For individual checks use the test mode. Add `--hidden` to
 every test run of game and editor (not written out in the examples below): then no window appears on the screen
 (Linux: SDL's "offscreen" video driver, Windows: the window is never shown) and nothing pops up over what the user is
 doing – rendering and `--screenshot` work as usual, and the window has exactly the size of a test run (1280 x 720,
 editor 1600 x 900; a desktop with window rules may resize a visible one). Leave it out when the window itself is the
-subject (`--fullscreen`, display mode, presentation, several windows) and **when measuring**: a hidden run draws to a
+subject (`--fullscreen`, display mode, presentation, several windows) and **for requested on-screen measurements**: a hidden run draws to a
 surface without a screen, and not every GPU offers that – on the developer's machine it then runs on the integrated GPU
 instead of the NVIDIA card (the log line "GPU: ..." says which one), so its frame times say nothing about the real one:
 

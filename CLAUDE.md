@@ -1,5 +1,7 @@
 # CLAUDE.md – guide for best3dgame
 
+@AGENTS.md
+
 Own engine in C++20 + Vulkan 1.3, game and dedicated server, Windows and Linux.
 Source code, comments, logs, file formats, command line, server API, documentation and commit messages are
 **in English**. The user interface (everything the player sees: menus, HUD, chat messages of the game, editor) is
@@ -109,12 +111,12 @@ multilingual: the English text stands in the source and is the key, every furthe
 build-android.bat          # build the Android APK, install it on the phone and start it (./build-android.sh; android/README.md)
 ```
 
-There are no automatic tests; checking is done with the test mode (runs headless without input). Add `--hidden` to
+See [the automated quality workflow](docs/quality.md) for engine tests, project checks, image comparisons and timings. Add `--hidden` to
 every test run of game and editor (not written out in the examples below): then no window appears on the screen
 (Linux: SDL's "offscreen" video driver, Windows: the window is never shown) and nothing pops up over what the user is
 doing – rendering and `--screenshot` work as usual, and the window has exactly the size of a test run (1280 x 720,
 editor 1600 x 900; a desktop with window rules may resize a visible one). Leave it out when the window itself is the
-subject (`--fullscreen`, display mode, presentation, several windows) and **when measuring**: a hidden run draws to a
+subject (`--fullscreen`, display mode, presentation, several windows) and **for requested on-screen measurements**: a hidden run draws to a
 surface without a screen, and not every GPU offers that – on the developer's machine it then runs on the integrated GPU
 instead of the NVIDIA card (the log line "GPU: ..." says which one), so its frame times say nothing about the real one.
 
@@ -141,7 +143,7 @@ Rules for every test run:
 - Runs with `--screenshot` compute with fixed 1/60 s per frame (pixel-identical, reproducible); without it in real time.
   Online movement with `--realtime`, otherwise the client runs away from the server.
 - Test runs take over the user's saved graphics levels – for comparisons give `--shading`, `--shadows`,
-  `--render-scale` explicitly. The output names ms per frame and the GPU time; measure without `--hidden`.
+  `--render-scale` explicitly. The output names ms per frame and the GPU time; use visible runs only for requested display measurements.
 - Targeted testing only reproducibly: build the scene in the test world (`--testworld`, `placeTestTrees` in
   src/world/Trees.cpp) and look there with `--cam`; compare before/after with the same commands.
 - Look at screenshots (BMP, convert to PNG) to check visuals. Check UI pages at 50 % and 130 % and with `--lang de`.

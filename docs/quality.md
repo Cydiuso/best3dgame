@@ -1,0 +1,95 @@
+# Development with Codex and Claude Code
+
+Open the trusted engine or game checkout as the working directory. Start a fresh session
+after updating project instructions. Codex reads AGENTS.md. Claude Code imports the same
+file from CLAUDE.md. Give a normal task such as "Fix the inventory at narrow widths."
+The lead selects relevant roles and runs the applicable checks. This is agent guidance,
+not an operating system watcher. Editing a file in an IDE or creating a Git commit by
+hand does not start an AI session, charge tokens or run a benchmark.
+
+## What to read
+
+Use [the engine rules](../CLAUDE.md) for cross-platform and multiplayer constraints,
+[architecture](architecture.md) for implementation boundaries, [testing](testing/)
+for manual reproductions and [TODO](TODO.md) for pending work. For a game, first read
+its own docs/INDEX.md when present. Keep the project's design and control decisions
+there. Use its artwork references when evaluating a capture.
+
+## Roles and model selection
+
+The lead stays on the model selected by the user. Task descriptions and scoped prompts
+are versioned under .codex/agents. Claude Code uses .claude/agents and hyphenated names.
+Only delegate work with a concrete deliverable. Reuse an agent for follow-ups. Assign one
+writer to a generator and all its outputs. Independent roles can run in parallel.
+
+| Role | Codex | Claude Code |
+| --- | --- | --- |
+| code_scout, qa_tester | GPT-6 Luna | Haiku |
+| code_reviewer | GPT-6 Luna, high effort | Sonnet |
+| gameplay_designer, ui_designer, audio_designer | GPT-6.2 Sol | Sonnet |
+| performance_engineer | GPT-6.2 Sol, high effort | Sonnet |
+| engine_architect | GPT-6.3 Astra | Opus |
+| art_director | GPT-6.3 Astra | Sonnet for review |
+| asset_builder | GPT-6.3 Astra | Sonnet coordinates Codex CLI with GPT-6.3 Astra |
+
+Graphic asset work includes 2D and 3D source edits, procedural art and textures. Claude
+Code needs the local Codex CLI on PATH, signed in with model access, and permission to run
+the bridge. It sends a scoped task to Codex in the selected checkout. Codex usage is billed
+or metered separately from Claude. The bridge uses workspace-write with subagents off,
+no permission bypass and no automatic retry with another model. The script checks the role
+and executable with `python tools/asset_task.py --dry-run` without submitting a job.
+Visual generation tools can still use their own rendering or image models.
+
+### Maintaining the definitions
+
+Edit the native Codex TOMLs and the Claude mapping in tools/sync_agents.py. Run
+`python tools/sync_agents.py` to check parity. For an opted-in game add `--project PATH`.
+Review local changes first. Adding `--write` replaces the managed role files, the quality
+skill and the graphics bridge. Each repository owns its AGENTS.md, CLAUDE.md and
+.codex/config.toml. The sync tool leaves those files untouched. Commit the generated files in each repository.
+No setup command or symlink is necessary for users cloning the committed definitions.
+Other shared skills stay under .claude/skills with matching .agents/skills discovery files.
+
+## Automated checks
+
+Use Python 3.11+ from the engine directory. Configure Release once with `./build.sh` or
+`build.bat`. On Windows use the x64 Visual Studio developer shell with Ninja available.
+Visual checks use Pillow, also used by the art tools. Project generators and tests may
+need additional packages listed in the game. Use only a trusted checkout because the
+runner builds and executes its tests.
+
+```sh
+python tools/quality.py --only check
+python tools/quality.py --project ../best3dgame_projects/CannonWorms
+python tools/quality.py --project ../best3dgame_projects/CannonWorms --only visual perf --baseline PATH_TO_PREVIOUS_REPORT
+```
+
+With no project the runner checks the engine and renders the test world. A project may
+provide tools/test_project.py and tools/game_test.cpp. The latter links the Release
+build of b3d_common and Jolt. Check runs also cover the workflow itself and six engine
+targets for skeletons, glTF motion, input, ground, music and projectile decals.
+Networked changes still require a dedicated server and client run per [game testing](testing/game.md).
+
+Each run writes a fresh directory in build/quality with a JSON report, logs and any captures.
+Game data, configuration and worlds use a temporary directory. Hidden screenshots use
+1280 × 720. Review the PNG files and any diff images, especially when random terrain,
+frame times or languages differ. Only compare matching views. Performance runs use
+real time without screenshots or VSync. All automatic runs are hidden. Their timing measures
+offscreen work and can use a different GPU. For a requested display benchmark, add
+`--only perf --visible-perf`. This opens a window for each repetition. Compare only within
+the same mode and check the reported adapter before drawing conclusions about gameplay. The report lists each GPU,
+frame average and longest frame for the second half of a run. The default gate checks the
+median of three averages against 16.67 ms and, if supplied, a matching baseline plus 15%.
+Change these via `--runs`, `--max-ms` and `--tolerance`. Compare spikes in the logs even
+when the median passes. A different GPU, resolution or benchmark recipe invalidates a
+timing comparison. Run without other workloads.
+
+### Per-project recipes
+
+Declare named `visual` entries and one `perf` entry in tools/quality.json. A scenario
+accepts `frames`, `lang` and `ui` as in [the test mode](testing/game.md). Visual
+entries can pair a project-relative `reference` image and a fixed `region` of
+[left, top, right, bottom] with `max_error`, a mean absolute channel difference in
+0–255. Pick a stable panel or HUD element so a wrong screen fails even on a random map.
+Always inspect the actual image before changing thresholds. No reference is updated
+automatically. Extend the scenario list when adding a screen that needs ongoing coverage.
