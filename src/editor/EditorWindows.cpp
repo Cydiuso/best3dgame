@@ -123,6 +123,7 @@ void Editor::closeTabWindow(size_t index) {
     if (index >= tabWindows_.size()) return;
     const TabWindow& tab = *tabWindows_[index];
     if (&tab != drawingWindow_) keepRuneView(tab.rune, tab.view.x, tab.view.y, tab.view.zoom); // (for opening it again)
+    if (scrollDragWindow_ == &tab) scrollDrag_ = nullptr; // (its bar was held)
     renderer_.removeOverlayWindow(tabWindows_[index]->shown);
     tabWindows_[index]->window.destroy();
     tabWindows_.erase(tabWindows_.begin() + (std::ptrdiff_t)index);

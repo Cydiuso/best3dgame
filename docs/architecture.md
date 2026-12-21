@@ -1185,7 +1185,9 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (saveAll, Ctrl+S), "Play (F5)" = play(); the arrow beside it chooses how the game starts – Editor::PlayMode: in
                the editor, a window, full screen, or online with a local server and two players – and that choice is what F5 does
                (saved as "play-mode"); while a game it started has the focus the editor draws ~15 pictures per s), the workspace between contentTop() and contentBottom(), status bar (say() = message,
-               hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); every
+               hint_ = what mouse and keys do here, figures_ on the right). Areas have a title strip (panelHeader); what is
+               longer than its area is a scrollArea() (EditorChrome.cpp: mouse wheel and a bar that can be dragged, used
+               by every list and page except the drop-down lists that pop up); every
                edge between two areas is a divider() the user drags – sizes per kind of tab in size_[] (Editor::Size),
                saved by name in userDataDir()/editor/panels.txt together with the options, the projects opened last,
                "maximized" and "monitor" (not in test runs). Options (EditorMenu.cpp drawOptionsPage, a page of its own
@@ -1337,7 +1339,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Visual Studio – "Project" always first and only as its icon (its name under the mouse; the button of
                the title bar only says "Project", the window title names it), "Scene" always, every rune and template
                opened with a cross to close (or the middle mouse button on the tab); all but the project can be dragged to another place (tabDrag_, moveTab); the kind of the active tab is the workspace (workspace_: Scene, Project, Logic = its rune
-               runeOpen_, Templates = its template); a rune tab keeps the section of its canvas, and a rune opened again
+               runeOpen_, Templates = its template, Translations); a rune tab keeps the section of its canvas, and a rune opened again
                shows the spot it was left at (Editor::runeViews_, per project and rune, saved in panels.txt as "rune-view").
                Tabs in their own window (EditorWindows.cpp, Editor::TabWindow): a rune tab leaves the main window by
                "Open in its own window" (right click on the tab) or by dragging it down out of the bar, and comes back
@@ -1379,6 +1381,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                with "used by": project, open scene; the tab of a camera is the canvas with the nodes of the camera
                side, its view and values in the inspector while no node is selected: drawCameraInspector); game mode name and phases; runes of the project (state of their compilation, add, remove,
                new; the rune of the map if the open scene is it) and templates – a click opens them in a tab.
+               The texts of the project in other languages have a tab of their own, "Translations"
+               (drawTranslationsWorkspace; the page Project only says how far each language is): a table with the
+               language, a search and "only without translation"; only the rows in view are drawn, Ui::skip keeps the
+               numbers of the others so that Tab goes on to them. Undo knows them (projectStateText).
                Editor::compileProject compiles the rune shown (errors at the canvas) and every rune of a match
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –

@@ -9,7 +9,7 @@ B=build/linux-Release
 
 Project (visual logic and templates, src/logic): editor with `--workspace project|logic|templates` and `--project NAME`
 (loads it; a name without a project begins as a copy of the example "Verteidigung" – that is what the recipes below
-build on; an empty project: `new-project NAME`). Script steps: `workspace scene|project|logic|templates`
+build on; an empty project: `new-project NAME`). Script steps: `workspace scene|project|logic|templates|translations`
 (opens that tab: logic = the first rune of the project, templates = the template chosen last), `close-tab`, `move-tab
 POSITION` (the active tab to this place; 1 = right after the project), `detach-tab` (the active rune tab into a window
 of its own; a test run with `--screenshot F` also writes its picture as `F.window.bmp`, the output names "Tab window:
@@ -40,7 +40,8 @@ its graph instead of its values; nodes go into it like into any rune), `screen-r
 `project-screen PATH|-`; objects of the scene for the logic: `live ID 0|1`, `usable ID 0|1`, `hint ID TEXT|-` (what using it does: "Breaker: switch on" at the cross), `object-rune ID PATH|-`;
 `property TEMPLATE behavior PATH|-` (behavior rune of its enemies); `goto-rune N` (inspector of a selected volume or
 live object, list "Used in runes": like a click on entry N – opens the rune at that node, Editor::drawRuneUses); `view X Y LEVEL` (scale level 0..12, 10 = 100 %), `translate CODE "ENGLISH" "TEXT"` (the
-project's own translation, as on the project page under "Translations"; "" takes it away - saved to lang/CODE.txt),
+project's own translation, as in the tab "Translations"; "" takes it away - saved to lang/CODE.txt), `translations [CODE [all|missing ["SEARCH"]]]` (opens that tab with this language, filter and search; the log at the
+end says how many texts there are, are missing and are shown, which row has the keyboard and how far it is scrolled),
 `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
 gather; in a template tab: open its tab),
 `property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,

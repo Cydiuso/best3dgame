@@ -558,8 +558,8 @@ void Editor::drawProjectCards(float x0, float y0, float w, float h, std::string&
         if (search.empty() || lowered(projectList_[i].name).find(search) != std::string::npos) shown.push_back(i);
     const int rows = ((int)shown.size() + columns - 1) / columns;
     const bool over = in.mouseX() >= x0 && in.mouseX() < x0 + w && in.mouseY() >= y0 && in.mouseY() < y0 + h;
-    if (over && in.wheel() != 0) projectScroll_ -= in.wheel() * (cardH + gap) * 0.5f;
-    projectScroll_ = std::clamp(projectScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) + pad - gap - (h - pad)));
+    scrollArea(projectScroll_, (float)rows * (cardH + gap) + 2 * pad - gap, x0, y0 + line, w - line, h - 2 * line,
+               (cardH + gap) * 0.5f); // (the bar lies in the padding)
     if (shown.empty())
         overlay_->text(x0 + pad, y0 + pad, search.empty() ? tr("No projects in this folder yet") : tr("No project fits the search"),
                        th().textDim, S);
@@ -688,9 +688,8 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     overlay_->outline(x0, listTop, listW, bottom - listTop, line, th().border);
     const float rowsTop = panelHeader(x0 + line, listTop + line, listW - 2 * line, tr("Open a scene")), rowsBottom = bottom - line;
     const float rowH = 34 * S;
-    const bool overList = in.mouseX() >= x0 && in.mouseX() < x0 + listW && in.mouseY() >= rowsTop && in.mouseY() < rowsBottom;
-    if (overList && in.wheel() != 0) sceneListScroll_ -= in.wheel() * rowH * 2;
-    sceneListScroll_ = std::clamp(sceneListScroll_, 0.0f, std::max(0.0f, (float)sceneList_.size() * rowH - (rowsBottom - rowsTop)));
+    const float bar = scrollArea(sceneListScroll_, (float)sceneList_.size() * rowH, x0, rowsTop, listW - line, rowsBottom - rowsTop);
+    const bool overList = !scrollDrag_ && in.mouseX() >= x0 && in.mouseX() < x0 + listW - bar && in.mouseY() >= rowsTop && in.mouseY() < rowsBottom;
     if (sceneList_.empty()) overlay_->text(x0 + 14 * S, rowsTop + 10 * S, tr("(none saved yet)"), th().textDim, S);
     std::string open;
     for (size_t i = 0; i < sceneList_.size(); ++i) {
@@ -699,11 +698,11 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
         if (ry < rowsTop - 1 || ry + rowH > rowsBottom + 1) continue;
         const bool current = scene_ && !thumbnails() && scene_->name == name;
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (current) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().selection);
-        else if (hot) overlay_->rect(x0 + line, ry, listW - 2 * line, rowH, th().hover);
-        overlay_->rect(x0 + line, ry + rowH - line, listW - 2 * line, line, th().border);
+        if (current) overlay_->rect(x0 + line, ry, listW - bar - 2 * line, rowH, th().selection);
+        else if (hot) overlay_->rect(x0 + line, ry, listW - bar - 2 * line, rowH, th().hover);
+        overlay_->rect(x0 + line, ry + rowH - line, listW - bar - 2 * line, line, th().border);
         const float textY = ry + (rowH - Overlay::lineHeight(S)) * 0.5f;
-        float right = x0 + listW - 14 * S;
+        float right = x0 + listW - bar - 14 * S;
         if (name == project_.map) {
             const std::string& badge = tr("Map of the project");
             right -= Overlay::textWidth(badge, S * 0.9f);

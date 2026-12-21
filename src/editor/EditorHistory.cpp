@@ -11,6 +11,7 @@
 // marks the terrain as touched, and the step keeps only the patch that differs (before and after).
 #include <algorithm>
 #include <cstring>
+#include <format>
 
 #include "core/Log.h"
 #include "core/Text.h"
@@ -33,7 +34,16 @@ void Editor::resetHistory() {
         if (scene_->grid) historyHeights_ = scene_->grid->heights;
     }
     historyNow_.project = std::make_shared<const Project>(project_);
-    historyProjectText_ = project_.text();
+    historyProjectText_ = projectStateText();
+}
+
+// The project as text to see whether it changed: project.txt does not hold its translations (files of their own)
+std::string Editor::projectStateText() const {
+    std::string text = project_.text();
+    for (const Project::Language& language : project_.languages)
+        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
+            text += std::format("{}\t{}\t{}\n", language.code, language.texts[i].first, language.texts[i].second);
+    return text;
 }
 
 void Editor::noteInput() {
@@ -101,7 +111,7 @@ void Editor::updateHistory(bool force) {
         }
         terrainTouched_ = false;
     }
-    if (std::string text = project_.text(); text != historyProjectText_) {
+    if (std::string text = projectStateText(); text != historyProjectText_) {
         historyProjectText_ = std::move(text);
         historyNow_.project = std::make_shared<const Project>(project_);
         if (step.what.empty()) step.what = "project";
@@ -149,7 +159,14 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     ui_->focus(-1);
     editLabel_.clear();
     if (projectDiffers) {
+        const std::vector<Project::Language> languages = std::move(project_.languages);
         project_ = *step.state.project;
+        for (const Project::Language& was : languages) { // one that has no own text any more: saving empties its file
+            if (was.own == 0 && !was.emptied) continue;
+            auto now = std::ranges::find(project_.languages, was.code, &Project::Language::code);
+            if (now == project_.languages.end()) now = project_.languages.insert(now, Project::Language{.code = was.code});
+            now->emptied = now->own == 0;
+        }
         projectDirty_ = true;
         keepTabsAfterRestore();
         reloadProjectModels();
@@ -183,7 +200,7 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     }
     historyNow_ = step.state;
     historySceneText_ = scene_ ? scene_->text() : std::string();
-    historyProjectText_ = project_.text();
+    historyProjectText_ = projectStateText();
     historyPending_ = false;
     terrainTouched_ = false;
     ++projectRevision_; // (every window that shows a rune compiles anew)

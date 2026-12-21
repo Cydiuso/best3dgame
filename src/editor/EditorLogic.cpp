@@ -391,6 +391,11 @@ void Editor::logProjectSummary() const {
     for (size_t i = 0; i < tabs_.size(); ++i)
         tabs += std::format("{}{}{}", tabs.empty() ? "" : ", ", i == activeTab_ ? "*" : "", tabLabel(tabs_[i]));
     logInfo("Editor tabs: {}", tabs);
+    if (workspace_ == Workspace::Translations) { // (as last drawn)
+        const std::string& code = languages()[(size_t)translationLanguage_].code;
+        logInfo("Translations \"{}\": {} texts, {} missing, {} shown, row {} has the keyboard, scrolled {:.0f}", code, translationTexts_.size(),
+                untranslated(code, translationTexts_), translationShown_.size(), translationRow_, translationScroll_ / s());
+    }
     for (const auto& window : tabWindows_) logInfo("Tab window: {}", window->rune);
     if (const Rune* shown = project_.findRune(runeOpen_)) {
         if (!logicGraph().comments.empty()) logInfo("Rune \"{}\" shown: {} comments", runeOpen_, logicGraph().comments.size());
@@ -445,8 +450,16 @@ bool Editor::runProjectScript(const std::string& step) {
         project_.name = w[1];
     } else if (w[0] == "save-project") {
         saveProject();
-    } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as on the project page)
+    } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as in the tab "Translations")
         setTranslation(w[1], w[2], w[3]);
+    } else if (w[0] == "translations") { // translations [CODE [all|missing ["SEARCH"]]]: opens the tab, filtered like this
+        openTab(Workspace::Translations);
+        const std::vector<Language>& all = languages();
+        if (const auto at = w.size() > 1 ? std::ranges::find(all, w[1], &Language::code) : all.end(); at != all.end())
+            translationLanguage_ = (int)(at - all.begin());
+        translationMissing_ = w.size() > 2 && w[2] == "missing";
+        translationSearch_ = w.size() > 3 ? w[3] : std::string();
+        translationScroll_ = 0;
     } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
@@ -1041,10 +1054,10 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
             rows.push_back({&def, nullptr});
         }
     }
-    const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= listTop &&
-                          in.mouseY() < listBottom;
-    if (overList && in.wheel() != 0) paletteScroll_ -= in.wheel() * rowH * 3;
-    paletteScroll_ = std::clamp(paletteScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (listBottom - listTop)));
+    const float bar = scrollArea(paletteScroll_, (float)rows.size() * rowH, x, listTop, w - kGrip, listBottom - listTop);
+    const float rowW = bar > 0 ? w - kGrip - bar : w - line; // (the bar keeps clear of the edge that changes the width)
+    const bool overList = !dividerBusy() && !scrollDrag_ && in.mouseX() >= x && in.mouseX() < x + rowW &&
+                          in.mouseY() >= listTop && in.mouseY() < listBottom;
     for (size_t i = 0; i < rows.size(); ++i) {
         const float ry = listTop + (float)i * rowH - paletteScroll_;
         if (ry < listTop - 1 || ry + rowH > listBottom + 1) continue;
@@ -1054,8 +1067,8 @@ void Editor::drawLogicPalette(float x, float y, float w, float h) {
             continue;
         }
         const bool hot = overList && in.mouseY() >= ry && in.mouseY() < ry + rowH;
-        if (hot) overlay_->rect(x + 2 * S, ry, w - 4 * S, rowH, th().hover);
-        overlay_->text(x + kPad * S + 14 * S, ry + 1 * S, fitText(tr(rows[i].def->name), w - 2 * kPad * S - 14 * S, S), th().text, S);
+        if (hot) overlay_->rect(x + 2 * S, ry, rowW - 4 * S, rowH, th().hover);
+        overlay_->text(x + kPad * S + 14 * S, ry + 1 * S, fitText(tr(rows[i].def->name), rowW - 2 * kPad * S - 14 * S, S), th().text, S);
         if (hot && in.wasMouseClicked()) {
             ui_->focus(-1);
             addLogicNode(*rows[i].def);
@@ -1587,35 +1600,35 @@ void Editor::drawTemplatesWorkspace() {
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
     // Left: list of the templates (a click opens one in its tab). Longer than the area – a project with items, recipes
-    // and gathering spots has dozens –: the mouse wheel scrolls
+    // and gathering spots has dozens –: it scrolls
     float y = y0 + 8 * S;
     const float listTop = y;
-    if (!dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW && in.mouseY() >= y0 && in.mouseY() < H && in.wheel() != 0)
-        templateListScroll_ -= in.wheel() * 66 * S;
-    templateListScroll_ = std::clamp(templateListScroll_, 0.0f, std::max(0.0f, templateListHeight_ - (H - listTop - 8 * S)));
+    // (the bar keeps clear of the edge, which is dragged to change the width)
+    const float listBar = scrollArea(templateListScroll_, templateListHeight_ + 8 * S, 0, y0, listW - kGrip, H - y0);
+    const float listRight = listBar > 0 ? listW - kGrip - listBar : listW;
     y -= templateListScroll_;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
         const bool selected = (int)i == templateSelected_;
-        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listW - 2 * S && in.mouseY() >= std::max(y, y0) &&
+        const bool hot = !dividerBusy() && in.mouseX() >= 0 && in.mouseX() < listRight - 2 * S && in.mouseY() >= std::max(y, y0) &&
                          in.mouseY() < y + 22 * S;
-        if (selected) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().selection);
-        else if (hot) overlay_->rect(2 * S, y, listW - 4 * S, 22 * S, th().hover);
+        if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
+        else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
         overlay_->text(kPad * S, y + 3 * S, project_.templates[i].name, th().text, S);
         const std::string kind = itemType ? tr(itemType->name) : "?";
-        overlay_->text(listW - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
+        overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             openTab(Workspace::Templates, project_.templates[i].name);
             return;
         }
     }
     y += gap;
-    if (ui_->button(tr("+ Enemy"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
+    if (ui_->button(tr("+ Enemy"), kPad * S, y, listRight - 2 * kPad * S, rowH)) {
         openTab(Workspace::Templates, addTemplate("enemy"));
         return;
     }
     y += rowH + gap;
-    if (ui_->button(tr("+ Structure"), kPad * S, y, listW - 2 * kPad * S, rowH)) {
+    if (ui_->button(tr("+ Structure"), kPad * S, y, listRight - 2 * kPad * S, rowH)) {
         openTab(Workspace::Templates, addTemplate("structure"));
         return;
     }
@@ -1623,7 +1636,7 @@ void Editor::drawTemplatesWorkspace() {
              {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"},
              {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}}) {
         y += rowH + gap;
-        if (ui_->button(label, kPad * S, y, listW - 2 * kPad * S, rowH)) {
+        if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
             openTab(Workspace::Templates, addTemplate(base));
             return;
         }
@@ -1636,12 +1649,10 @@ void Editor::drawTemplatesWorkspace() {
     if (!chosen) return;
     AssetTemplate& t = project_.templates[(size_t)templateSelected_];
     y = y0 + 14 * S;
-    // Longer than the area (a structure has many values, a large interface shows few rows): the mouse wheel scrolls.
+    // Longer than the area (a structure has many values, a large interface shows few rows): it scrolls.
     // The title strip is drawn once more at the end, above what has scrolled under it; the status bar covers the bottom
     const float valuesTop = y;
-    if (!dividerBusy() && in.mouseX() >= listW && in.mouseX() < valuesEnd && in.mouseY() >= y0 && in.mouseY() < H && in.wheel() != 0)
-        templateScroll_ -= in.wheel() * 48 * S;
-    templateScroll_ = std::clamp(templateScroll_, 0.0f, std::max(0.0f, templateHeight_ - (H - valuesTop - 8 * S)));
+    scrollArea(templateScroll_, templateHeight_ + (valuesTop - y0) + 8 * S, listW, y0, valuesEnd - listW - kGrip, H - y0);
     y -= templateScroll_;
     struct Finish { // on every way out: remember the height, cover the strip
         Editor& editor;

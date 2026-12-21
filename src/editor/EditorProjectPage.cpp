@@ -2,12 +2,15 @@
 //
 // Everything that belongs to the project as a whole, in three columns: the project (name, map, play style with its
 // rules), the game mode (name, phases) and what runs and appears in it (the runes every match runs, in their order; the
-// templates). Runes and templates open in tabs of their own from here. Longer than the window (rules of the side view
-// open): the mouse wheel scrolls the page.
+// templates). Runes, templates and the translations open in tabs of their own from here. Longer than the window: the
+// page scrolls. Also here: the tab "Translations", the texts of the project in other languages as a table.
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <format>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
 
 #include "core/System.h"
 #include "core/Text.h"
@@ -15,6 +18,7 @@
 #include "server/WorldStore.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
+#include "platform/Keys.h"
 
 using namespace logic_ui;
 
@@ -43,9 +47,7 @@ void Editor::drawProjectWorkspace() {
     const float S = s(), W = (float)window_->clientWidth(), top = contentTop(), bottom = contentBottom();
     panelGround(0, top, W, bottom - top);
     const float pageTop = top + std::round(kHeaderH * S);
-    const Input& in = window_->input();
-    if (in.mouseY() >= pageTop && in.mouseY() < bottom && in.wheel() != 0) projectPageScroll_ -= in.wheel() * 48 * S;
-    projectPageScroll_ = std::clamp(projectPageScroll_, 0.0f, std::max(0.0f, projectPageHeight_ - (bottom - pageTop)));
+    scrollArea(projectPageScroll_, projectPageHeight_, 0, pageTop, W, bottom - pageTop); // (the bar lies in the margin)
 
     // Three columns of the same width, centered; the page gets no wider than reading needs
     const float margin = 16 * S, gap = 20 * S;
@@ -291,6 +293,7 @@ void Editor::setTranslation(const std::string& code, const std::string& english,
         if (text.empty()) {
             language->texts.erase(at);
             --language->own;
+            language->emptied = language->own == 0;
         } else {
             at->second = text;
         }
@@ -301,25 +304,31 @@ void Editor::setTranslation(const std::string& code, const std::string& english,
     projectChanged();
 }
 
-// Project page: what the screen runes of the project draw, in another language (its file lang/CODE.txt; saving writes
-// it). The texts are those of the text pins of nodes "Draw ..." and the text inputs of building blocks ("Run a rune":
-// an entry of the menu) - words of a package it uses are translated by the package already and shown dim below
-float Editor::drawTranslations(float x, float y, float w) {
-    const float S = s(), rowH = kRowH * S, gap = 6 * S;
-    overlay_->text(x, y, tr("Translations"), th().accent, S, true, FontStyle::Bold);
-    y += 22 * S;
-    // Every language of the game, English too: a project written in another language (the examples are German)
-    // is translated into English the same way (lang/en.txt)
-    const std::vector<Language>& all = languages();
-    translationLanguage_ = std::clamp(translationLanguage_, 0, (int)all.size() - 1);
-    if (const int d = ui_->choice(tr("Language"), all[(size_t)translationLanguage_].name, x, y, w, rowH,
-                                  translationLanguage_, (int)all.size()))
-        translationLanguage_ = std::clamp(translationLanguage_ + d, 0, (int)all.size() - 1);
-    y += rowH + gap;
-    const std::string& code = all[(size_t)translationLanguage_].code;
+namespace {
+// A color a building block takes as text: "#3A3270", "f7f2e6" (without # only with a digit in it: "Decade" is a word)
+bool isColorText(std::string_view text) {
+    const bool marked = text.starts_with('#');
+    if (marked) text.remove_prefix(1);
+    return std::ranges::all_of(text, [](char c) { return std::isxdigit((unsigned char)c) != 0; }) &&
+           (marked || (text.size() == 6 && std::ranges::any_of(text, [](char c) { return c >= '0' && c <= '9'; })));
+}
+} // namespace
 
-    // The texts its screen runes draw, each once, in the order of the runes
-    std::vector<std::string> texts;
+// All texts of the project there are to translate, each once: those its screen runes draw (the text pins of nodes
+// "Draw ..." and the text inputs of building blocks, "Run a rune": an entry of the menu) in the order of the runes, then
+// what its language files name besides (a text a rule sends, an option of a setting). Collected anew after a change of
+// the project, but not while a text is being typed: a row must not vanish under the caret
+const std::vector<std::string>& Editor::translationTexts() {
+    const bool other = translationDocuments_ != documents_;
+    if (!other && (translationRevision_ == projectRevision_ || ui_->typing())) return translationTexts_;
+    translationRevision_ = projectRevision_;
+    translationDocuments_ = documents_;
+    const std::vector<std::string> before = std::exchange(translationTexts_, {});
+    if (other) translationExtras_.clear();
+    std::unordered_set<std::string> known;
+    auto add = [&](const std::string& text) {
+        if (known.insert(text).second) translationTexts_.push_back(text);
+    };
     for (const Rune& rune : project_.runes) {
         if (rune.side() != NodeDomain::Screen) continue;
         for (const LogicNode& node : rune.graph.nodes) {
@@ -331,43 +340,202 @@ float Editor::drawTranslations(float x, float y, float w) {
                 if (pins[i].type != PinType::Text || text.empty() || (draws && std::string_view(pins[i].key) != "text"))
                     continue;
                 if (std::ranges::none_of(text, [](char c) { return std::isalpha((unsigned char)c); })) continue;
-                if (text[0] == '#' && std::ranges::all_of(text.substr(1), [](char c) { return std::isxdigit((unsigned char)c); }))
-                    continue; // (a color: "#3A3270")
-                if (std::ranges::find(texts, text) == texts.end()) texts.push_back(text);
+                if (isColorText(text)) continue;
+                add(text);
             }
         }
     }
-    if (texts.empty()) {
-        y += wrappedText(*overlay_, x, y, w, tr("The screen runes of the project draw no texts yet."), th().textDim, S * 0.9f);
-        return y;
-    }
-    auto language = std::ranges::find(project_.languages, code, &Project::Language::code);
-    auto translated = [&](const std::string& english, bool own) -> const std::string* {
-        if (language == project_.languages.end()) return nullptr;
-        const size_t from = own ? 0 : language->own, to = own ? language->own : language->texts.size();
-        for (size_t i = from; i < to && i < language->texts.size(); ++i)
-            if (language->texts[i].first == english) return &language->texts[i].second;
-        return nullptr;
-    };
-    for (const std::string& english : texts) {
-        overlay_->text(x, y, fitText(english, w, S * 0.9f), th().textDim, S * 0.9f);
-        y += 18 * S;
-        const std::string* own = translated(english, true);
-        std::string value = own ? *own : std::string();
-        ui_->textField({}, value, 200, x, y, w, rowH);
-        if (value != (own ? *own : std::string())) {
-            setTranslation(code, english, value); // (may move or erase what `own` pointed at)
-            language = std::ranges::find(project_.languages, code, &Project::Language::code);
+    for (const Project::Language& language : project_.languages)
+        for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
+            if (const std::string& text = language.texts[i].first; !known.contains(text) && std::ranges::find(translationExtras_, text) == translationExtras_.end())
+                translationExtras_.push_back(text);
+    for (const std::string& text : translationExtras_) add(text); // (also one whose field was just emptied: it stays to be filled)
+    if (translationTexts_ != before) translationShownFor_.clear(); // the table is made anew
+    return translationTexts_;
+}
+
+namespace {
+// The words a project has for its texts in one language, by the English text: its own and those of its packages.
+// Points into the project: only for use at once
+struct Words {
+    std::unordered_map<std::string_view, const std::string*> own, packages;
+    Words(const Project& project, std::string_view code) {
+        for (const Project::Language& language : project.languages) {
+            if (language.code != code) continue;
+            for (size_t i = 0; i < language.texts.size(); ++i) // (the first one counts, as in the game)
+                if (!language.texts[i].second.empty())
+                    (i < language.own ? own : packages).try_emplace(language.texts[i].first, &language.texts[i].second);
         }
-        y += rowH;
-        if (value.empty()) // a package's word for it, if it has one
-            if (const std::string* theirs = translated(english, false)) {
-                overlay_->text(x, y + 2 * S, fitText(trf("From a package: {}", *theirs), w, S * 0.85f), th().textDim, S * 0.85f);
-                y += 16 * S;
-            }
-        y += gap;
     }
-    return y;
+    const std::string* find(const std::unordered_map<std::string_view, const std::string*>& in, const std::string& text) const {
+        const auto it = in.find(text);
+        return it == in.end() ? nullptr : it->second;
+    }
+    bool has(const std::string& text) const { return own.contains(text) || packages.contains(text); }
+};
+} // namespace
+
+int Editor::untranslated(const std::string& code, const std::vector<std::string>& texts) const {
+    const Words words(project_, code);
+    return (int)std::ranges::count_if(texts, [&](const std::string& text) { return !words.has(text); });
+}
+
+// Project page: which languages the project has words for and how far they are; the texts have a tab of their own
+float Editor::drawTranslationsSummary(float x, float y, float w) {
+    const float S = s(), rowH = kRowH * S;
+    overlay_->text(x, y, tr("Translations"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::vector<std::string>& texts = translationTexts();
+    if (texts.empty()) return y + wrappedText(*overlay_, x, y, w, tr("The screen runes of the project draw no texts yet."), th().textDim, S * 0.9f);
+    bool any = false;
+    for (const Language& language : languages()) {
+        const auto of = std::ranges::find(project_.languages, language.code, &Project::Language::code);
+        if (of == project_.languages.end() || of->own == 0) continue;
+        any = true;
+        const int missing = untranslated(language.code, texts);
+        const std::string state = trf("{} of {} translated", (long long)texts.size() - missing, (long long)texts.size());
+        const float stateW = Overlay::textWidth(state, S);
+        overlay_->text(x, y, fitText(language.name, w - stateW - 12 * S, S), th().text, S);
+        overlay_->text(x + w - stateW, y, state, missing ? th().textDim : th().ok, S);
+        y += 20 * S;
+    }
+    if (!any) {
+        overlay_->text(x, y, fitText(tr("No text is translated yet."), w, S), th().textDim, S);
+        y += 20 * S;
+    }
+    y += 4 * S;
+    if (ui_->button(tr("Open the translations"), x, y, w, rowH)) openTab(Workspace::Translations);
+    return y + rowH;
+}
+
+// Tab "Translations": a table of all texts of the project – on the left the text, on the right its field in the chosen
+// language (written to lang/CODE.txt when saving). Words of a package the project uses count as translated; they stand
+// dim in the empty field. Only the rows in view are drawn, a project has hundreds
+void Editor::drawTranslationsWorkspace() {
+    const float S = s(), W = (float)window_->clientWidth(), top = contentTop(), bottom = contentBottom();
+    const float rowH = kRowH * S, gap = 6 * S, margin = 16 * S, line = std::max(1.0f, std::round(S));
+    const Input& in = window_->input();
+    panelGround(0, top, W, bottom - top);
+    float y = panelHeader(0, top, W, tr("Translations")) + 8 * S;
+    // Every language of the game, English too: a project written in another language (the examples are German)
+    // is translated into English the same way (lang/en.txt)
+    const std::vector<Language>& all = languages();
+    translationLanguage_ = std::clamp(translationLanguage_, 0, (int)all.size() - 1);
+    const float w = std::min(W - 2 * margin, 1300 * S), x = std::round((W - w) * 0.5f);
+
+    // Language, filter, search; how far the language is
+    float tx = x;
+    const float languageW = 230 * S, searchW = 230 * S, iconW = kIconSize * S;
+    if (const int d = ui_->choice(tr("Language"), all[(size_t)translationLanguage_].name, tx, y, languageW, rowH,
+                                  translationLanguage_, (int)all.size())) {
+        translationLanguage_ = std::clamp(translationLanguage_ + d, 0, (int)all.size() - 1);
+        translationScroll_ = 0;
+    }
+    tx += languageW + 2 * gap;
+    const std::string onlyMissing = tr("Only without translation");
+    const float missingW = Overlay::textWidth(onlyMissing, S) + 44 * S;
+    if (ui_->checkbox(onlyMissing, translationMissing_, tx, y, missingW, rowH)) translationMissing_ = !translationMissing_;
+    tx += missingW + 2 * gap;
+    ui_->textField("", translationSearch_, 60, tx, y, searchW, rowH, iconW + 5 * S);
+    iconCentered(Icon::Search, tx + iconW * 0.5f, y + rowH * 0.5f, th().textDim);
+    if (translationSearch_.empty())
+        overlay_->text(tx + iconW + 11 * S, y + (rowH - Overlay::lineHeight(S)) * 0.5f, tr("Search"), th().textDim, S);
+    tx += searchW + 2 * gap;
+
+    const std::string code = all[(size_t)translationLanguage_].code;
+    const std::vector<std::string>& texts = translationTexts();
+    const Words words(project_, code);
+    const auto missing = std::ranges::count_if(texts, [&](const std::string& text) { return !words.has(text); });
+    figures_ = trf("{} of {} translated", (long long)texts.size() - missing, (long long)texts.size());
+    figuresColor_ = missing ? th().textDim : th().ok;
+    if (const float room = x + w - tx; room > 60 * S) {
+        const std::string shown = fitText(figures_, room, S);
+        overlay_->text(x + w - Overlay::textWidth(shown, S), y + (rowH - Overlay::lineHeight(S)) * 0.5f, shown, figuresColor_, S);
+    }
+    hint_ = tr("Tab or Enter: next text  ·  mouse wheel, bar, Page up/down: scroll  ·  saved with the project");
+    y += rowH + 8 * S;
+
+    // What language, filter and search leave. Made only when one of them changes: a text that gets its translation under
+    // the filter "without" stays in its row until then
+    const std::string shownFor = std::format("{}\n{}\n{}\n{}\n{}", documents_, texts.size(), code, translationMissing_, translationSearch_);
+    if (shownFor != translationShownFor_) {
+        translationShownFor_ = shownFor;
+        translationShown_.clear();
+        for (const std::string& text : texts) {
+            if (translationMissing_ && words.has(text)) continue;
+            const std::string* own = words.find(words.own, text);
+            if (!containsIgnoreCase(text, translationSearch_) && !(own && containsIgnoreCase(*own, translationSearch_))) continue;
+            translationShown_.push_back(text);
+        }
+    }
+
+    // Head of the table
+    const float headH = std::round(kHeaderH * S), textW = std::floor(w * 0.46f), fieldX = x + textW + gap;
+    overlay_->rect(x, y, w, headH, th().header);
+    const float headY = y + (headH - Overlay::lineHeight(S)) * 0.5f;
+    overlay_->text(x + 6 * S, headY, tr("Text in the project"), th().textDim, S, true, FontStyle::Bold);
+    overlay_->text(fieldX + 6 * S, headY, all[(size_t)translationLanguage_].name, th().textDim, S, true, FontStyle::Bold);
+    y += headH + 2 * S;
+    const int count = (int)translationShown_.size();
+    if (count == 0) {
+        translationRow_ = -1;
+        wrappedText(*overlay_, x + 6 * S, y + 4 * S, w - 12 * S,
+                    texts.empty()                 ? tr("The screen runes of the project draw no texts yet.")
+                    : translationSearch_.empty() ? tr("Every text has a translation in this language.")
+                                                 : tr("No text fits the search."),
+                    th().textDim, S);
+        return;
+    }
+
+    // The rows: always whole ones, from `first` on
+    const float stepH = std::round(rowH + 4 * S), listH = bottom - 6 * S - y;
+    const int   visible = std::max(1, (int)(listH / stepH));
+    const float viewH = (float)visible * stepH;
+    const int   firstField = ui_->nextIndex(), focused = ui_->focused() - firstField;
+    const int   row = ui_->typing() && focused >= 0 && focused < count ? focused : -1;
+    if (row != translationRow_ && translationRow_ >= 0) updateHistory(true); // each text typed is a step to undo
+    if (row >= 0 && row != translationRow_) // Tab or Enter went on to a row outside of the view: it comes into view
+        translationScroll_ = std::clamp(translationScroll_, (float)(row - visible + 1) * stepH, (float)row * stepH);
+    if (in.wasKeyPressed(VK_NEXT)) translationScroll_ += viewH - stepH;
+    if (in.wasKeyPressed(VK_PRIOR)) translationScroll_ -= viewH - stepH;
+    const float bar = scrollArea(translationScroll_, (float)count * stepH, x, y, w, viewH);
+    const int   first = std::clamp((int)std::lround(translationScroll_ / stepH), 0, std::max(0, count - visible));
+    const int   last = std::min(count, first + visible);
+    if (row >= 0 && (row < first || row >= last)) ui_->focus(-1); // scrolled away: nobody types into a row he does not see
+    translationRow_ = row;
+
+    const float fieldW = x + w - fieldX - (bar > 0 ? bar + gap : 0);
+    std::string english, changed; // (written after the rows: they show what `words` points at)
+    bool edited = false, next = false;
+    ui_->skip(first);
+    for (int i = first; i < last; ++i, y += stepH) {
+        const std::string& text = translationShown_[(size_t)i];
+        const bool  hot = !scrollDrag_ && in.mouseX() >= x && in.mouseX() < fieldX + fieldW && in.mouseY() >= y && in.mouseY() < y + stepH;
+        const float textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
+        if (hot) overlay_->rect(x, y - 2 * S, fieldX + fieldW - x, stepH, th().hover);
+        const std::string* own = words.find(words.own, text);
+        const std::string* theirs = words.find(words.packages, text);
+        if (!own && !theirs) overlay_->rect(x, y, 3 * S, rowH, th().accent); // still to do
+        overlay_->text(x + 8 * S, textY, fitText(text, textW - 12 * S, S), th().text, S);
+        if (hot && Overlay::textWidth(text, S) > textW - 12 * S) hint_ = text; // shortened: whole in the status bar
+        const std::string before = own ? *own : std::string();
+        std::string value = before;
+        const bool typingHere = ui_->focused() == ui_->nextIndex();
+        next |= ui_->textField({}, value, 400, fieldX, y, fieldW, rowH, 0.01f); // (no label in front)
+        if (value.empty() && !typingHere) {
+            const std::string pale = theirs ? trf("From a package: {}", *theirs) : tr("not translated");
+            overlay_->text(fieldX + 6 * S, textY, fitText(pale, fieldW - 12 * S, S), (th().textDim & 0xFFFFFF00u) | 0xA0, S);
+        }
+        if (value != before) {
+            english = text;
+            changed = value;
+            edited = true;
+        }
+    }
+    ui_->skip(count - last);
+    overlay_->rect(x, y, fieldX + fieldW - x, line, th().border);
+    if (next && row >= 0) ui_->focus(firstField + std::min(row + 1, count - 1)); // Enter: on to the next text
+    if (edited) setTranslation(code, english, changed);
 }
 
 // Project page: the packages - collections of runes for several projects (logic/Project.h; a package is no
@@ -667,5 +835,5 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     else if (ui_->button(tr("+ Faction"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
     else if (ui_->button(tr("+ Material"), x + 2 * (third + gap), y, third, rowH))
         openTab(Workspace::Templates, addTemplate("material"));
-    return drawTranslations(x, y + rowH + 18 * S, w);
+    return drawTranslationsSummary(x, y + rowH + 18 * S, w);
 }

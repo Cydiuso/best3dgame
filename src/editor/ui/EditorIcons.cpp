@@ -57,6 +57,9 @@ const char kScene[] = {
 const char kTemplate[] = {
 #include "icon-template.svg.inc"
 };
+const char kTranslation[] = {
+#include "icon-translation.svg.inc"
+};
 const char kCharacter[] = {
 #include "icon-character.svg.inc"
 };
@@ -151,6 +154,7 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"rune", kRune},
     {"scene", kScene},
     {"template", kTemplate},
+    {"translation", kTranslation},
     {"character", kCharacter},
     {"camera", kCamera},
     {"screen", kScreen},

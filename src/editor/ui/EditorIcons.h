@@ -22,6 +22,7 @@ enum class Icon {
     Rune,     // a rune (graph of visual logic, logic/Project.h)
     Scene,    // a scene (map)
     Template, // a template (asset with properties)
+    Translation, // the texts of the project in other languages
     Character, // a rune of the kind Character (movement and figure)
     Camera,   // a rune of the kind Camera
     Screen,   // a rune of the kind Screen

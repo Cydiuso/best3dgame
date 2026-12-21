@@ -1270,10 +1270,11 @@ void Editor::drawAssets() {
                           in.mouseY() < y0 + h0;
     bool overCard = false;
     if (cardH >= 40 * S) { // (a lower area has no room for cards)
-        const int perRow = std::max(1, (int)((gw - 2 * pad + gap) / (cardW + gap)));
-        const int rows = ((int)entries.size() + perRow - 1) / perRow;
-        if (overGrid && in.wheel() != 0) assetScroll_ -= in.wheel() * (cardH + gap);
-        assetScroll_ = std::clamp(assetScroll_, 0.0f, std::max(0.0f, (float)rows * (cardH + gap) - gap - (gridBottom - gridTop)));
+        auto columns = [&](float room) { return std::max(1, (int)((room - 2 * pad + gap) / (cardW + gap))); };
+        auto contentOf = [&](int perRow) { return (float)(((int)entries.size() + perRow - 1) / perRow) * (cardH + gap) - gap; };
+        int perRow = columns(gw); // (with a bar there may be room for one less; it keeps clear of the inspector's edge)
+        if (contentOf(perRow) > gridBottom - gridTop) perRow = columns(gw - kGrip - kScrollBarW * S);
+        scrollArea(assetScroll_, contentOf(perRow), gx, gridTop, gw - kGrip, gridBottom - gridTop, cardH + gap);
         if (entries.empty())
             overlay_->text(gx + pad + 2 * S, gridTop + 2 * S,
                           fitText(searching   ? (inProject ? tr("Nothing in the project fits the search.") : tr("Nothing fits the search."))
@@ -1439,7 +1440,7 @@ void Editor::drawAssets() {
         tipPinned_ = true;
     }
     if (overGrid && !overCard && in.wasRightClicked() && inProject) newEntryMenu();
-    if (overGrid && !overCard && in.wasMouseClicked()) cardChosen_.clear(); // a click on empty space: no card chosen
+    if (overGrid && !overCard && !scrollDrag_ && in.wasMouseClicked()) cardChosen_.clear(); // a click on empty space: no card chosen
 
     // Keys for the chosen card (no object is selected then; the engine's assets are not renamed or deleted)
     AssetEntry chosen;
@@ -1551,9 +1552,9 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
     }
 
     const float top = y + 4 * S, bottom = y + h - 4 * S;
-    const bool over = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= top && in.mouseY() < bottom;
-    if (over && in.wheel() != 0) assetTreeScroll_ -= in.wheel() * rowH * 3;
-    assetTreeScroll_ = std::clamp(assetTreeScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (bottom - top)));
+    const float bar = scrollArea(assetTreeScroll_, (float)rows.size() * rowH, x, top, w - kGrip, bottom - top);
+    if (bar > 0) w -= kGrip + bar; // the rows end before the bar, the bar before the edge that changes the width
+    const bool over = !dividerBusy() && !scrollDrag_ && in.mouseX() >= x && in.mouseX() < x + w - line && in.mouseY() >= top && in.mouseY() < bottom;
     const bool searching = !assetSearch_.empty() || (inProject && assetFilter_ != AssetFilter::All);
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];

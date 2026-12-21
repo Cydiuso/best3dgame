@@ -131,8 +131,7 @@ void Editor::drawStyleWorkspace() {
     panelGround(0, top, W, bottom - top);
     const float pageTop = top + std::round(kHeaderH * S);
     const Input& in = window_->input();
-    if (in.mouseY() >= pageTop && in.mouseY() < bottom && in.wheel() != 0) styleScroll_ -= in.wheel() * 48 * S;
-    styleScroll_ = std::clamp(styleScroll_, 0.0f, std::max(0.0f, styleHeight_ - (bottom - pageTop)));
+    scrollArea(styleScroll_, styleHeight_, 0, pageTop, W, bottom - pageTop); // (the bar lies in the margin)
 
     const float margin = 16 * S, gap = 28 * S;
     const float colW = std::floor(std::min(440 * S, (W - 2 * margin - gap) / 2));

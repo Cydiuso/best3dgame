@@ -1888,7 +1888,8 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     }
     // Its own texts in other languages (lang/CODE.txt), not those of the packages it uses
     for (const Language& language : languages) {
-        if (language.own == 0) continue;
+        // (without own texts its file is left alone, unless they were taken away here: else they would be back)
+        if (language.own == 0 && !(language.emptied && fs::exists(dir / "lang" / pathOf(language.code + ".txt"), ec))) continue;
         std::string text = "# best3dgame language file of a project: the texts its screen runes draw\n"
                            "# (lines \"English\" = \"Translation\", as assets/lang)\n";
         for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)

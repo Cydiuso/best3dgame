@@ -146,7 +146,8 @@ void Editor::revealInTree(uint32_t id) {
 }
 
 void Editor::drawSceneTree() {
-    const float S = s(), x = 0, y = contentTop(), w = viewLeft(), h = contentBottom() - y;
+    const float S = s(), x = 0, y = contentTop(), h = contentBottom() - y;
+    float w = viewLeft(); // (from the list on without its bar)
     const float line = std::max(1.0f, std::round(S));
     const Input& in = window_->input();
     panelGround(x, y, w, h);
@@ -210,14 +211,14 @@ void Editor::drawSceneTree() {
         if (selected_ && wanted.empty()) revealInTree(selected_);
         treeRevealed_ = selected_;
     }
-    const bool overList = !dividerBusy() && in.mouseX() >= x && in.mouseX() < x + w - 2 * S && in.mouseY() >= listTop &&
-                          in.mouseY() < listBottom;
-    if (overList && in.wheel() != 0) treeScroll_ -= in.wheel() * rowH * 3;
     if (treeDragging_) { // dragging near the upper or lower end scrolls on
         if (in.mouseY() < listTop + rowH) treeScroll_ -= 6 * S;
         if (in.mouseY() > listBottom - rowH) treeScroll_ += 6 * S;
     }
-    treeScroll_ = std::clamp(treeScroll_, 0.0f, std::max(0.0f, (float)rows.size() * rowH - (listBottom - listTop)));
+    const float bar = scrollArea(treeScroll_, (float)rows.size() * rowH, x, listTop, w - kGrip, listBottom - listTop);
+    if (bar > 0) w -= kGrip + bar; // the rows end before the bar, the bar before the edge that changes the width
+    const bool overList = !dividerBusy() && !scrollDrag_ && in.mouseX() >= x && in.mouseX() < x + w - 2 * S &&
+                          in.mouseY() >= listTop && in.mouseY() < listBottom;
     if (rows.empty())
         overlay_->text(x + kPad * S, listTop + 4 * S,
                       fitText(wanted.empty() ? tr("(empty - choose an asset below)") : tr("No object has this in its name"),

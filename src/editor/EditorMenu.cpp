@@ -436,13 +436,7 @@ void Editor::drawOptionsPage() {
 
     // Scrolling: as far as the rows reach
     const float contentH = y + optionsScroll_ - listTop, room = listBottom - listTop;
-    const bool overList = in.mouseX() >= colX && in.mouseX() < colX + colW && in.mouseY() >= listTop && in.mouseY() < listBottom;
-    if (overList && in.wheel() != 0) optionsScroll_ -= in.wheel() * (rh + rg) * 2;
-    optionsScroll_ = std::clamp(optionsScroll_, 0.0f, std::max(0.0f, contentH - room));
-    if (contentH > room) { // mark at the right edge: where you are
-        const float barH = room * room / contentH, barY = listTop + (room - barH) * optionsScroll_ / (contentH - room);
-        overlay_->rect(colX + colW - line - 4 * S, barY, 3 * S, barH, th().ui.fieldBorder);
-    }
+    scrollArea(optionsScroll_, contentH, colX, listTop, colW - line, room);
 
     // Foot: message, otherwise where the settings lie
     overlay_->rect(colX + line, listBottom, colW - 2 * line, line, th().border);

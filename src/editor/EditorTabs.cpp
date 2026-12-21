@@ -2,7 +2,7 @@
 //
 // The main bar shows the open documents as tabs, as in the editors of Unreal or Visual Studio: the project always first
 // and only as its icon, the scene always, behind them every rune and template opened – a double click on its card in
-// the asset browser or a click in the lists of the page Project. Project and scene cannot be closed. Every tab but the
+// the asset browser or a click in the lists of the page Project – and the translations of the project. Project and scene cannot be closed. Every tab but the
 // project can be dragged to another place (it moves as soon as the mouse passes the middle of a neighbor). The active
 // tab decides what the workspace shows; a rune tab keeps the section of its canvas while another one is active, and a
 // rune opened again shows the spot it was left at (runeViews_, kept with the settings).
@@ -95,6 +95,7 @@ void Editor::enterTab(size_t index) {
         logicZoom_ = tab.zoom;
     }
     if (tab.kind == Workspace::Templates) templateSelected_ = project_.templateIndex(tab.name);
+    if (tab.kind == Workspace::Translations) translationShownFor_.clear(); // (filtered anew)
     compileProject();
 }
 
@@ -191,6 +192,7 @@ std::string Editor::tabLabel(const DocTab& tab) const {
     case Workspace::Project: return tr("Project");
     case Workspace::Logic: return tab.name.substr(tab.name.rfind('/') == std::string::npos ? 0 : tab.name.rfind('/') + 1);
     case Workspace::Templates: return tab.name;
+    case Workspace::Translations: return tr("Translations");
     }
     return {};
 }
@@ -268,7 +270,8 @@ void Editor::drawTabs(float x, float right) {
         const Icon kind = tab.kind == Workspace::Scene     ? Icon::Scene
                           : tab.kind == Workspace::Project ? Icon::Project
                           : tab.kind == Workspace::Logic   ? (project_.findRune(tab.name) ? runeIcon(project_.findRune(tab.name)->kind) : Icon::Rune)
-                                                           : Icon::Template;
+                          : tab.kind == Workspace::Translations ? Icon::Translation
+                                                                : Icon::Template;
         const uint32_t color = selected ? th().text : hot ? th().text : th().textDim;
         if (iconOnly(tab)) { // the project: only its icon; its name under the mouse
             iconCentered(kind, x + w * 0.5f, top + H * 0.5f, selected ? th().accent : color);
@@ -316,7 +319,7 @@ void Editor::drawTabs(float x, float right) {
     }
 }
 
-// Script steps for the tabs (--script): workspace scene|project|logic|templates (logic: the first rune of the project,
+// Script steps for the tabs (--script): workspace scene|project|logic|templates|translations (logic: the first rune of the project,
 // templates: the template chosen last or the first), close-tab (the active one), move-tab POSITION (the active one),
 // detach-tab (the active rune tab into its own window; a test run with --screenshot F also writes F.window.bmp),
 // dock-tab (the first tab window back), tab-menu
@@ -333,7 +336,7 @@ bool Editor::runTabScript(const std::vector<std::string>& w) {
             if ((size_t)index < project_.templates.size()) openTab(Workspace::Templates, project_.templates[(size_t)index].name);
             else openTab(Workspace::Project);
         } else {
-            openTab(w[1] == "project" ? Workspace::Project : Workspace::Scene);
+            openTab(w[1] == "project" ? Workspace::Project : w[1] == "translations" ? Workspace::Translations : Workspace::Scene);
         }
     } else if (w[0] == "close-tab") {
         closeTab(activeTab_);

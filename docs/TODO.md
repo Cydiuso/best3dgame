@@ -55,9 +55,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   with font size 125 in 1600 x 900: its buttons run past the bottom); the preview knows only the
   start values of the rules (no countdown, full bar, won match to try); a thing whose place is computed cannot be
   moved; the figure choice shows pictures in 2D only (no models; vehicles without a picture).
-- **Translations of a project** (project page, Editor::drawTranslations): the texts are the text pins of nodes
+- **Translations of a project** (tab "Translations", Editor::translationTexts): the texts are the text pins of nodes
   "Draw ..." and the text inputs of building blocks of its own screen runes - a text a rule sends or a variable holds
-  is not listed; no search or filter for a long list; typing was tried by script (`translate`), not with real keys.
+  is only listed once a language file names it; the table does not say which rune draws a text; saving writes a
+  language file anew, comments a user wrote into it are lost.
 - **Packages**: the asset browser shows each package the project uses as a folder "@NAME" with its runes (open,
   "Make it my own"; nothing is renamed, moved, deleted or made there); a package itself cannot be renamed or deleted
   in the editor, packages of packages are not loaded, no version, Undo does not reach a package.

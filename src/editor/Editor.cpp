@@ -483,7 +483,7 @@ void Editor::setGrassBare() {
 // ---------------------------------------------------------------------------------------------------------------------
 bool Editor::overViewport() const {
     const Input& in = window_->input();
-    if (dividerBusy() || scenesOpen_) return false; // belongs to the edge
+    if (dividerBusy() || scrollDrag_ || scenesOpen_) return false; // belongs to the edge, to the bar that is held
     return in.mouseX() >= viewLeft() && in.mouseX() < viewRight() && in.mouseY() >= viewTop() &&
            in.mouseY() < viewBottom();
 }
@@ -1220,7 +1220,8 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //   scenes), save-all (button "Save"), menu (open the menu of the title bar), options (open the options),
 //   ui-scale PERCENT, font-size PERCENT, graphics NAME LEVEL (options)
 //   wait N (N steps in which nothing happens, e.g. until a game started with "play" runs),
-//   click-at|press-at|move-at|release-at X Y, type TEXT, press enter|esc|tab (mouse and keys of the editor's interface),
+//   click-at|press-at|move-at|release-at X Y, wheel-at X Y NOTCHES, type TEXT, press enter|esc|tab (mouse and keys of
+//   the editor's interface),
 //   undo, redo; move ID PARENT [BEFORE] (list of the objects: below PARENT, in front of BEFORE; 0 = top level / last),
 //   copy, cut, paste (the selection; pasted 2 m next to where it was copied),
 //   fold ID / hide ID / lock ID (toggle the arrow, the eye, the lock of a row), tree-search [TEXT],
@@ -1237,16 +1238,17 @@ void Editor::runScript(int frame) {
     logInfo("Editor script: {}", scriptSteps_[(size_t)index]);
     // The mouse and the keyboard of the editor's own interface, as a person would use them (tests of widgets):
     // click-at X Y (a click at that pixel of the window), type TEXT (characters into the field with focus),
-    // press enter|esc|tab (one key)
+    // press enter|esc|tab (one key), wheel-at X Y NOTCHES (the wheel over that pixel, negative = down)
     if (cmd == "click-at" || cmd == "press-at" || cmd == "move-at" || cmd == "release-at" ||
-        cmd == "type" || cmd == "press") {
+        cmd == "wheel-at" || cmd == "type" || cmd == "press") {
         Input& input = window_->input();
         if (cmd.ends_with("-at")) {
             float x = 0, y = 0;
             in >> x >> y;
             if (cmd == "click-at" || cmd == "press-at") input.onClick(x, y);
             if (cmd == "click-at" || cmd == "release-at") input.onRelease(x, y);
-            if (cmd == "move-at") input.onCursor(x, y);
+            if (cmd == "move-at" || cmd == "wheel-at") input.onCursor(x, y);
+            if (float notches = 0; cmd == "wheel-at" && in >> notches) input.onWheel(notches);
         } else if (cmd == "type") {
             std::string text;
             std::getline(in >> std::ws, text);
@@ -1918,6 +1920,7 @@ int Editor::run(const EditorOptions& options) {
             else if (workspace_ == Workspace::Logic) drawLogicWorkspace();
             else if (workspace_ == Workspace::Templates) drawTemplatesWorkspace();
             else if (workspace_ == Workspace::Project) drawProjectWorkspace();
+            else if (workspace_ == Workspace::Translations) drawTranslationsWorkspace();
             else drawSceneWorkspace(dt);
             drawMainBar();
             drawStatusBar();

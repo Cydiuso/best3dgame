@@ -87,7 +87,10 @@ void Editor::resetSizes() {
     std::copy(std::begin(kDefaults), std::end(kDefaults), std::begin(size_));
 }
 
-void Editor::beginDividers() { dividerHot_ = -1; }
+void Editor::beginDividers() {
+    dividerHot_ = -1;
+    if (scrollDrag_ && scrollDragWindow_ == drawingWindow_ && !window_->input().isMouseDown()) scrollDrag_ = nullptr;
+}
 
 void Editor::divider(Size which, bool vertical, float edge, float from, float to, float grows, float lo, float hi) {
     const Input& in = window_->input();
@@ -125,6 +128,40 @@ void Editor::drawDividers() {
     if (dividerHot_ < 0) return;
     overlay_->rect(dividerRect_[0], dividerRect_[1], dividerRect_[2], dividerRect_[3],
                   dividerDrag_ >= 0 ? th().accent : th().splitter);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Scrolling areas
+// ---------------------------------------------------------------------------------------------------------------------
+float Editor::scrollArea(float& scroll, float content, float x, float y, float w, float h, float wheelStep) {
+    const Input& in = window_->input();
+    const float  S = s(), most = std::max(0.0f, content - h); // how far it goes
+    const bool   dragging = scrollDrag_ && scrollDragWindow_ == drawingWindow_;
+    const bool   over = !dragging && !dividerBusy() && !looking_ && in.mouseX() >= x && in.mouseX() < x + w &&
+                      in.mouseY() >= y && in.mouseY() < y + h;
+    if (over) scroll -= in.wheel() * (wheelStep > 0 ? wheelStep : std::max(3 * kRowH * S, h * 0.2f));
+    scroll = std::clamp(scroll, 0.0f, most);
+    if (most < 1 || h < 1) return 0;
+
+    // The thumb is as long as the share that is visible, but never too small to grab
+    const float barW = std::round(kScrollBarW * S), barX = x + w - barW;
+    const float thumbH = std::min(h, std::max(h * h / content, 28 * S)), travel = std::max(1.0f, h - thumbH);
+    const bool  overBar = over && in.mouseX() >= barX;
+    if (overBar && in.wasMouseClicked()) {
+        const float onThumb = in.mouseY() - (y + travel * scroll / most);
+        scrollGrab_ = onThumb >= 0 && onThumb < thumbH ? onThumb : thumbH * 0.5f; // (beside it: its middle comes here)
+        scrollDrag_ = &scroll;
+        scrollDragWindow_ = drawingWindow_;
+        ui_->focus(-1);
+    }
+    const bool held = scrollDrag_ == &scroll && scrollDragWindow_ == drawingWindow_;
+    if (held) scroll = std::clamp((in.mouseY() - scrollGrab_ - y) / travel * most, 0.0f, most);
+
+    const float inset = std::max(1.0f, std::round(2 * S));
+    overlay_->rect(barX, y, barW, h, th().window);
+    overlay_->rect(barX + inset, y + travel * scroll / most, barW - 2 * inset, thumbH,
+                  held ? th().accent : overBar ? th().textDim : (th().textDim & 0xFFFFFF00u) | 0x90);
+    return barW;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

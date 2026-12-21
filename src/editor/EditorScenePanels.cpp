@@ -382,15 +382,14 @@ void Editor::drawInspector() {
     const float line = std::max(1.0f, std::round(S));
     panelGround(x0, y0, w0, h0);
     overlay_->rect(x0, y0, line, h0, th().border);
-    const float x = x0 + line + kPad * S, w = w0 - line - 2 * kPad * S, rowH = kRowH * S, gap = 6 * S;
+    const float x = x0 + line + kPad * S, rowH = kRowH * S, gap = 6 * S;
     float y = panelHeader(x0 + line, y0, w0 - line, tr("Inspector")) + 8 * S;
-    // Longer than the area (e.g. a shape with all its values): the mouse wheel scrolls. The title strip is drawn once
+    // Longer than the area (e.g. a shape with all its values): it scrolls. The title strip is drawn once
     // more at the end, above what has scrolled under it; the status bar covers the bottom
     const float top = y;
-    const Input& in = window_->input();
-    if (!dividerBusy() && !looking_ && in.mouseX() >= x0 && in.mouseY() >= y0 && in.mouseY() < y0 + h0 && in.wheel() != 0)
-        inspectorScroll_ -= in.wheel() * 48 * S;
-    inspectorScroll_ = std::clamp(inspectorScroll_, 0.0f, std::max(0.0f, inspectorHeight_ - (contentBottom() - top - 8 * S)));
+    const float listTop = y0 + std::round(kHeaderH * S);
+    const float bar = scrollArea(inspectorScroll_, inspectorHeight_ + (top - listTop) + 8 * S, x0 + line, listTop, w0 - line, y0 + h0 - listTop);
+    const float w = w0 - line - 2 * kPad * S - (bar > 0 ? bar - 4 * S : 0); // (the bar takes part of the padding)
     y -= inspectorScroll_;
     struct Finish { // on every way out: remember the height, cover the strip
         Editor& editor;

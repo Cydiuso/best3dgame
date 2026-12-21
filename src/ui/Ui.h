@@ -109,8 +109,12 @@ public:
                    float labelWidth = 0);
 
     void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
+    int  focused() const { return focus_; }
     // Index the next widget of this frame gets
     int  nextIndex() const { return count_; }
+    // Widgets of a long list that are not drawn because they are scrolled out: they keep their numbers, so Tab goes
+    // on to them and the focus stays with its row while the list scrolls
+    void skip(int widgets) { count_ += widgets; }
     // Puts the keyboard into the text field that comes next (renaming in place). Call it every frame before the
     // field: caret and selection stay with it even if widgets before it come and go. selectAll: the first time, the
     // whole text is selected – typing replaces it

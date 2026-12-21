@@ -396,7 +396,8 @@ embed_project_images(funkstille FunkstilleImages)
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template character camera screen chevron-right eye eye-off lock search prefab model crosshair check
+    options quit rune scene template translation character camera screen chevron-right eye eye-off lock search prefab model
+    crosshair check
     group volume tree light spawn rock wall road star crystal house cone)
 set(EDITOR_ICON_INCS)
 foreach(name ${EDITOR_ICONS})

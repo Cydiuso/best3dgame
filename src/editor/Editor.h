@@ -550,10 +550,10 @@ private:
     bool       treesPending_ = false; // slider in the inspector dragged: upload the trees on release
 
     // --- Tabs (EditorTabs.cpp): the documents of the main bar – the project always first (only its icon), the scene
-    // always, runes and templates once opened (double click in the asset browser, lists on the page Project); those can
-    // be closed. All but the project can be dragged to another place. The active tab decides the workspace: Logic
+    // always, runes, templates and the translations once opened (double click in the asset browser, page Project); those
+    // can be closed. All but the project can be dragged to another place. The active tab decides the workspace: Logic
     // shows its rune, Templates its template ---
-    enum class Workspace { Scene, Project, Logic, Templates };
+    enum class Workspace { Scene, Project, Logic, Templates, Translations };
     struct DocTab {
         Workspace   kind = Workspace::Scene;
         std::string name;                 // rune: its path; template: its name
@@ -573,7 +573,7 @@ private:
     void openTab(Workspace kind, const std::string& name = {}); // the tab of it (new if not open yet) becomes active
     void activateTab(size_t index);
     void closeTab(size_t index);           // the scene and the project stay
-    static bool tabClosable(const DocTab& tab) { return tab.kind == Workspace::Logic || tab.kind == Workspace::Templates; }
+    static bool tabClosable(const DocTab& tab) { return tab.kind != Workspace::Scene && tab.kind != Workspace::Project; }
     void moveTab(size_t from, size_t to);  // to another place in the bar (the project stays first)
     void resetTabs();                      // only the project and the scene, the scene active
     void enterTab(size_t index);           // take over what the tab shows (activateTab without keeping the old view)
@@ -829,9 +829,24 @@ private:
     int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
     void setScreenBuiltinHud(Rune& rune, int shows);
     float drawPackages(float x, float y, float w);        // project page: the packages and their runes
-    float drawTranslations(float x, float y, float w);    // project page: the texts its screen runes draw, translated
+    // --- Tab "Translations" (EditorProjectPage.cpp): the texts of the project in other languages, a table ---
+    float drawTranslationsSummary(float x, float y, float w); // project page: how far they are, opens the tab
+    void  drawTranslationsWorkspace();
+    const std::vector<std::string>& translationTexts();   // all texts there are to translate, each once
+    // How many of these texts a language has no word for (neither the project nor its packages)
+    int   untranslated(const std::string& code, const std::vector<std::string>& texts) const;
     void  setTranslation(const std::string& code, const std::string& english, const std::string& text); // "" = none
     int   translationLanguage_ = 1;                       // the language shown there (index in languages(): 0 English, 1 the next)
+    bool  translationMissing_ = false;                    // only the texts without a translation
+    std::string translationSearch_;
+    float translationScroll_ = 0;
+    int   translationRow_ = -1;                           // the row with the keyboard in the last frame
+    std::vector<std::string> translationTexts_;           // the texts and the state of the project they are from ...
+    std::vector<std::string> translationExtras_;          // ... of them those only the language files name
+    uint64_t translationRevision_ = 0;
+    int      translationDocuments_ = -1;
+    std::vector<std::string> translationShown_;           // ... those that language, filter and search leave, and
+    std::string              translationShownFor_;        // for which (a text just translated stays until this changes)
     std::string newPackageName_, newPackageFolder_;       // ... "New package": its name, the folder of runes it takes
     std::vector<std::string> packageChoices_;             // the packages there are (Project::installedPackages) ...
     double      packageChoicesAt_ = -10;                  // ... and when they were listed last
@@ -1170,6 +1185,7 @@ private:
     std::vector<HistoryStep> undo_, redo_;
     HistoryState       historyNow_;
     std::string        historySceneText_, historyProjectText_; // what historyNow_ looks like as text
+    std::string        projectStateText() const;               // ... that of the project now, with its translations
     std::vector<float> historyHeights_;   // heights of the custom map at the last step
     bool               historyPending_ = false; // input since the last comparison
     bool               terrainTouched_ = false; // sculpted since the last step
@@ -1272,6 +1288,14 @@ private:
     void beginDividers();           // start of the frame
     void drawDividers();            // highlight the edge under the mouse or while dragging (above the areas)
     bool dividerBusy() const { return dividerHot_ >= 0 || dividerDrag_ >= 0; }
+    // Scrolling area x, y, w, h (pixels) with `content` pixels of height in it: the mouse wheel over it and the bar at
+    // its right edge move `scroll`. The bar can be dragged, a click beside its thumb jumps there. Returns the width of
+    // the bar, 0 if everything fits: the content keeps clear of it. Call after the ground, before the content.
+    // wheelStep: pixels per notch (0: a fifth of the area, at least three rows)
+    float scrollArea(float& scroll, float content, float x, float y, float w, float h, float wheelStep = 0);
+    const float* scrollDrag_ = nullptr;       // the scroll value whose bar is held, in which window ...
+    const void*  scrollDragWindow_ = nullptr; // (nullptr: the main window)
+    float        scrollGrab_ = 0;             // ... and where on the thumb the mouse holds it (pixels)
     void loadSettings();
     void saveSettings() const;
     void  resetSizes();             // the sizes the editor comes with
