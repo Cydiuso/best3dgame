@@ -1,4 +1,5 @@
 #include "core/Text.h"
+#include "logic/LogicFormula.h"
 #include "logic/LogicGraph.h"
 
 #include <algorithm>
@@ -46,6 +47,7 @@ const RunePart* LogicGraph::part(std::string_view path) const {
 }
 
 namespace {
+int pinIndex(const std::vector<PinDef>& pins, std::string_view key); // (below, with the file)
 // The pins of "Run a rune": one per variable the rune marks as input (or as output), named like it, with its start
 // value as the default - from the parts the project told the graph, otherwise from the variables of that rune in this
 // graph itself (LogicVariable::owner). (The names point into the graph: they live as long as it is not changed)
@@ -176,6 +178,7 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
     if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Input);
+    if (def->kind == NodeKind::Formula) return formulaInputs(node.param);
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
     if (def->kind == NodeKind::SetVariable) return {{"value", trKey("Value"), type}};
@@ -188,6 +191,7 @@ std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
     if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Output);
+    if (def->kind == NodeKind::Formula) return formulaOutputs(node.param);
     if (def->kind == NodeKind::GetVariable || def->kind == NodeKind::GetEntry) {
         const LogicVariable* var = variable(node.param);
         return {{"value", trKey("Value"), var ? var->type : PinType::Number}};
@@ -262,6 +266,25 @@ void LogicGraph::disconnectInput(uint32_t node, uint8_t pin, bool exec) {
 
 void LogicGraph::disconnectOutput(uint32_t node, uint8_t pin, bool exec) {
     std::erase_if(links, [&](const LogicLink& l) { return l.from == node && l.fromPin == pin && l.exec == exec; });
+}
+
+void LogicGraph::setFormula(LogicNode& node, std::string text) {
+    const std::vector<PinDef> before = inputs(node);
+    node.param = std::move(text);
+    const std::vector<PinDef> after = inputs(node);
+    auto now = [&](size_t old) { return (size_t)pinIndex(after, before[old].key); }; // (-1 = gone)
+    std::vector<PinValue> values(after.size());
+    for (size_t i = 0; i < after.size(); ++i) values[i] = {after[i].value, after[i].text};
+    for (size_t i = 0; i < before.size() && i < node.values.size(); ++i)
+        if (const size_t at = now(i); at < after.size()) values[at] = node.values[i];
+    node.values = std::move(values);
+    std::erase_if(links, [&](LogicLink& l) {
+        if (l.exec || l.to != node.id) return false;
+        const size_t at = l.toPin < before.size() ? now(l.toPin) : (size_t)-1;
+        if (at >= after.size() || after[at].type != before[l.toPin].type) return true;
+        l.toPin = (uint8_t)at;
+        return false;
+    });
 }
 
 const LogicLink* LogicGraph::inputLink(uint32_t node, uint8_t pin) const {
@@ -384,6 +407,10 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
         if (v.pin != LogicVariable::Pin::None) out += v.pin == LogicVariable::Pin::Input ? " in" : " out";
         if (!v.owner.empty()) out += " of " + quoteText(v.owner);
         if (v.size > 1) out += std::format(" list={}", v.size);
+        if (v.size > 1 && !v.values.empty()) {
+            out += " values=";
+            for (size_t i = 0; i < v.values.size() && i < (size_t)v.size; ++i) out += (i ? "," : "") + numberText(v.values[i]);
+        }
         if (v.saved) out += " saved";
         if (v.show != LogicVariable::Show::None) out += std::format(" show={}", showName(v.show));
         out += "\n";
@@ -444,6 +471,16 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             else if (w[i] == "of" && i + 1 < w.size()) v.owner = w[++i];
             else if (w[i].starts_with("list=") && parseNumberText(std::string_view(w[i]).substr(5), entries))
                 v.size = (int)std::clamp(entries, 1.0, (double)kMaxListEntries);
+            else if (w[i].starts_with("values=")) {
+                std::string_view rest = std::string_view(w[i]).substr(7);
+                while (!rest.empty() && v.values.size() < (size_t)kMaxListEntries) {
+                    const size_t comma = std::min(rest.find(','), rest.size());
+                    double value = 0;
+                    if (!parseNumberText(rest.substr(0, comma), value)) return error = "values=NUMBER,NUMBER,...", false;
+                    v.values.push_back(value);
+                    rest.remove_prefix(std::min(comma + 1, rest.size()));
+                }
+            }
             else if (w[i] == "show=screen" || w[i] == "show=hud" || w[i] == "show=round" || w[i] == "show=rounds") v.show = LogicVariable::Show::Screen;
         }
         variables.push_back(std::move(v));

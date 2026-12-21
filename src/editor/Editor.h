@@ -762,6 +762,12 @@ private:
     std::vector<uint32_t> commentCarry_, commentCarryComments_; // nodes and comments that move along while dragging
     uint32_t              commentClicked_ = 0;                   // (a second click on the title soon after renames it)
     double                commentClickAt_ = -10;
+    // The text of the selected node "Formula" while it is typed: the node takes it once it is a whole formula (so a
+    // half-typed one does not drop the links at its letters). Taken anew when the node or its text changes elsewhere
+    uint32_t              formulaNode_ = 0;
+    std::string           formulaEdit_, formulaSynced_;
+    // The same for the start values of the entries of the selected list (numbers separated by spaces)
+    std::string           listValuesOf_, listValuesEdit_, listValuesSynced_;
     void drawLogicComments(const CanvasFrame& c);
     uint32_t commentAt(const CanvasFrame& c, float mx, float my, bool& corner) const; // title or corner under the mouse
     std::vector<uint32_t> nodesInComment(const LogicComment& comment) const;          // those that lie in it entirely

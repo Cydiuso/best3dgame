@@ -13,6 +13,7 @@
 #include "editor/ui/EditorHints.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
+#include "logic/LogicFormula.h"
 
 #include <algorithm>
 #include <cmath>
@@ -488,6 +489,11 @@ bool Editor::runProjectScript(const std::string& step) {
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
         if (!logicSelected_) logInfo("Editor script: unknown node kind {}", w[1]);
         projectChanged();
+    } else if (w[0] == "formula" && w.size() >= 3) { // formula NODE TEXT: new text of a node "Formula" (as typed)
+        if (LogicNode* node = graph.find((uint32_t)number(1)); node && node->type == "math.formula") {
+            graph.setFormula(*node, w[2]);
+            projectChanged();
+        }
     } else if (w[0] == "value" || w[0] == "flow" || w[0] == "data") { // as in a .rune file
         std::string error;
         if (!graph.parseLine(w, error)) logInfo("Editor script: {}", error);
@@ -978,6 +984,7 @@ void Editor::addLogicNode(const NodeDef& def) {
         }
         param = graph.variables[(size_t)std::clamp(variableSelected_, 0, (int)graph.variables.size() - 1)].name;
     }
+    if (def.kind == NodeKind::Formula) param = "a + b"; // (a formula that works, to type over)
     // Into the middle of the visible section, every further one a bit offset
     const float viewW = (logicView_[2] - logicView_[0]) / z, viewH = (logicView_[3] - logicView_[1]) / z;
     const float shift = (float)(graph.nodes.size() % 6) * 20;
@@ -1244,6 +1251,19 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 return;
             }
         }
+        if (def->kind == NodeKind::Formula) {
+            if (formulaNode_ != node->id || formulaSynced_ != node->param)
+                formulaNode_ = node->id, formulaEdit_ = formulaSynced_ = node->param;
+            ui_->textField(tr("Formula"), formulaEdit_, 400, x, y, w, rowH, labelW);
+            y += rowH + gap;
+            if (const Formula parsed = parseFormula(formulaEdit_); !parsed.error.empty()) {
+                y += wrappedText(*overlay_, x, y, w, trText(parsed.error), th().error, S * 0.9f) + gap;
+            } else if (formulaEdit_ != node->param) {
+                graph.setFormula(*node, formulaEdit_);
+                formulaSynced_ = node->param;
+                projectChanged();
+            }
+        }
         drawNodeValues(graph, *node, x, y, w);
         y += gap;
         if (ui_->button(tr("Duplicate (Ctrl+D)"), x, y, w, rowH)) {
@@ -1313,6 +1333,33 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
             projectChanged();
         }
         if (pinSlots(v.type) == 1) y += rowH + gap;
+        // A list of numbers or truths may start with a value of its own in each entry (a table): typed one after the
+        // other, separated by spaces; the entries after them start with the start value
+        if (v.size > 1 && plain) {
+            std::string shown;
+            for (size_t i = 0; i < v.values.size(); ++i) shown += (i ? " " : "") + numberText(v.values[i]);
+            if (listValuesOf_ != v.name || listValuesSynced_ != shown) listValuesOf_ = v.name, listValuesEdit_ = listValuesSynced_ = shown;
+            ui_->textField(tr("Entries' values"), listValuesEdit_, 4096, x, y, w, rowH, labelW);
+            y += rowH + gap;
+            std::vector<double> values;
+            bool                whole = true;
+            std::istringstream  words(listValuesEdit_);
+            for (std::string word; words >> word && values.size() < (size_t)v.size;) {
+                double value = 0;
+                whole = whole && parseNumberText(word, value);
+                values.push_back(value);
+            }
+            if (!whole) {
+                overlay_->text(x, y, tr("Numbers separated by spaces"), th().error, S * 0.9f);
+                y += 18 * S + gap;
+            } else if (values != v.values) {
+                v.values = std::move(values);
+                std::string now;
+                for (size_t i = 0; i < v.values.size(); ++i) now += (i ? " " : "") + numberText(v.values[i]);
+                listValuesSynced_ = now;
+                projectChanged();
+            }
+        }
         // A pin of this rune for a rune that runs it (node "Run a rune")
         static constexpr const char* kPins[] = {trKey("no"), trKey("Input##pin"), trKey("Output##pin")};
         if (const int step = ui_->choice(tr("Pin of the rune"), tr(kPins[(int)v.pin]), x, y, w, rowH, (int)v.pin, 3); step != 0) {

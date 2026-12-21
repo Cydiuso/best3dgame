@@ -17,7 +17,7 @@ RUNE"), `dock-tab` (the first tab window back into the main window), `tab-menu` 
 tab), `project
 NAME`, `node KIND X Y [VARIABLE]` (into the rune of the active tab; new nodes count from the highest number + 1, in the
 rune GameMode of the example from 143),
-`value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
+`formula NO "TEXT"` (the text of a node "Formula", as typed in the inspector), `value NO "PIN" VALUE`, `flow FROM "OUTPUT" TO`, `data FROM "OUTPUT" TO "INPUT"` (as in a .rune file; pins by their key,
 e.g. `template`, `b`, `out`), `suggest NO PIN X Y` (drop a link from this pin on the canvas: opens the list of fitting
 nodes; `in` = the exec input), `suggest-pick TEXT` (choose the row with this text or node key), `delete-node NO`, `select-node NO`, `select-variable NAME` (its values in the inspector), `select-nodes NO [NO ...]`, `copy-nodes`, `cut-nodes`, `duplicate-nodes`,
 `delete-nodes` (the selected ones), `paste-nodes X Y` (also into the rune of another tab), comments: `comment X Y W H

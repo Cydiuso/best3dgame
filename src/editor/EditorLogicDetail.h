@@ -127,6 +127,11 @@ inline NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node, const
     l.execOut = graph.execOutputs(node);
     l.title = tr(l.def->name);
     if (!node.param.empty()) l.title += ": " + node.param;
+    if (l.def->kind == NodeKind::Formula && codepointCount(node.param) > 64) { // (the whole text in the inspector)
+        std::string shortened = tr(l.def->name) + ": " + node.param;
+        while (codepointCount(shortened) > 64 + 2 + codepointCount(tr(l.def->name))) popLastCodepoint(shortened);
+        l.title = shortened + "...";
+    }
     const bool filter = l.def->kind == NodeKind::Event;
     float rowsWidth = 0;
     for (size_t i = 0; i < l.in.size(); ++i) {

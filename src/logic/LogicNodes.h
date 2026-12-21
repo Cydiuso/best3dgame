@@ -64,6 +64,7 @@ enum class NodeKind : uint8_t {
     CustomEvent,    // custom event (name in the node), triggered by the node "Eigenes Ereignis auslösen"
     Action,         // does something, then continues at the exec output
     Pure,           // only computes (no flow): evaluated when an action needs the value
+    Formula,        // computes a line of arithmetic (LogicNode::param, logic/LogicFormula.h): like Pure, pins from the text
     Branch,         // branch: true / false
     Sequence,       // sequence: then 1, then 2, then 3 one after the other
     ForEachPlayer,  // loop over all players
@@ -384,7 +385,7 @@ const char*              oldSettingNode(std::string_view key);
 // Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {
     return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::RunEntry &&
-           kind != NodeKind::Pure && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
+           kind != NodeKind::Pure && kind != NodeKind::Formula && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
 }
 // (a node "Run a rune" has more: the exits of its rune, LogicGraph::execOutputs)
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names

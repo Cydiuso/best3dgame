@@ -9,6 +9,7 @@
 
 #include "core/Log.h"
 #include "core/Text.h"
+#include "logic/LogicFormula.h"
 
 const LogicProgram::Variable* LogicProgram::variable(std::string_view name) const {
     for (const Variable& v : variables)
@@ -140,8 +141,11 @@ private:
             const bool plain = v.type == PinType::Number || v.type == PinType::Bool;
             p_.variables.push_back({v.name, v.type, newRegister(start), (uint16_t)size, v.saved && plain,
                                     plain ? v.show : LogicVariable::Show::None});
-            // the further entries of a list follow the first, the further parts of a place or a vector too
-            for (int e = 1; e < size * slots; ++e) newRegister(slots > 1 ? 0 : start);
+            // the further entries of a list follow the first (each with its own start value if it has one: a table),
+            // the further parts of a place or a vector too
+            if (plain && size > 1 && !v.values.empty()) p_.registers.back() = v.values[0];
+            for (int e = 1; e < size * slots; ++e)
+                newRegister(slots > 1 ? 0 : plain && (size_t)e < v.values.size() ? v.values[(size_t)e] : start);
         }
     }
 
@@ -166,6 +170,8 @@ private:
             const bool usesVariable = nodeUsesVariable(kind);
             const bool entryNode = kind == NodeKind::GetEntry || kind == NodeKind::SetEntry;
             const LogicProgram::Variable* var = usesVariable ? p_.variable(node.param) : nullptr;
+            if (kind == NodeKind::Formula)
+                if (const Formula f = parseFormula(node.param); !f.error.empty()) error(info, f.error);
             if (kind == NodeKind::RunRune && !g_.canRun(node.param))
                 error(info, node.param.empty() ? trKey("No rune chosen") : packText("The rune \"{}\" does not exist", node.param));
             if (usesVariable && !var) {
@@ -325,7 +331,41 @@ private:
         emit(LogicOp::Native, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], ops);
     }
 
+    // A formula: its steps one after the other into registers of its own, the last into the output of the node
+    void emitFormula(const Info& info) {
+        const Formula f = parseFormula(info.node->param);
+        if (!f.error.empty() || info.outReg.empty()) return; // (reported in collectNodes)
+        // (the registers between the steps are the node's own: the same each time it is computed again)
+        std::vector<uint16_t>& scratch = formulaRegisters_[info.node->id];
+        std::vector<uint16_t>  reg(f.terms.size(), 0);
+        size_t                 next = 0;
+        for (size_t t = 0; t < f.terms.size(); ++t) {
+            const Formula::Term& term = f.terms[t];
+            if (term.kind == Formula::Term::Kind::Number) {
+                reg[t] = constant(term.value);
+            } else if (term.kind == Formula::Term::Kind::Input) {
+                reg[t] = (size_t)term.input < info.inReg.size() ? info.inReg[(size_t)term.input] : constant(0);
+            } else {
+                if ((int)t == f.root) {
+                    reg[t] = info.outReg[0];
+                } else {
+                    if (next == scratch.size()) scratch.push_back(newRegister());
+                    reg[t] = scratch[next++];
+                }
+                std::vector<uint32_t> ops;
+                for (int i = 0; i < term.count; ++i) ops.push_back(reg[(size_t)term.args[i]]);
+                emit(term.op, reg[t], ops);
+            }
+        }
+        if (f.terms[(size_t)f.root].kind != Formula::Term::Kind::Op) // (only a number or a letter)
+            emit(LogicOp::Move, info.outReg[0], {reg[(size_t)f.root]});
+    }
+
     void emitOperation(const Info& info) {
+        if (info.def->kind == NodeKind::Formula) {
+            emitFormula(info);
+            return;
+        }
         if (info.def->kind == NodeKind::GetEntry) { // (the variable exists: collectNodes reported it otherwise)
             const LogicProgram::Variable* list = p_.variable(info.node->param);
             emit(LogicOp::Entry, info.outReg[0], {list->reg, list->size, info.inReg[0]});
@@ -340,7 +380,8 @@ private:
         for (int from : info.inFrom) {
             if (from < 0) continue;
             const Info& source = infos_[(size_t)from];
-            const bool computed = source.def->kind == NodeKind::Pure || source.def->kind == NodeKind::GetEntry;
+            const bool computed = source.def->kind == NodeKind::Pure || source.def->kind == NodeKind::Formula ||
+                                  source.def->kind == NodeKind::GetEntry;
             if (!computed || source.fold == Fold::Constant || !done.insert(from).second) continue;
             emitPureInputs(source, done);
             const uint32_t user = std::exchange(current_, source.node->id);
@@ -577,6 +618,7 @@ private:
     std::vector<Info>       infos_;
     std::map<uint32_t, int> byId_;
     std::map<double, uint16_t> constants_;
+    std::map<uint32_t, std::vector<uint16_t>> formulaRegisters_; // registers between the steps of a formula, by node
     std::map<std::pair<std::string, std::string>, uint16_t> exits_;
     std::vector<std::pair<size_t, int>> fixups_;
     std::vector<int>        pending_;

@@ -242,6 +242,8 @@ set(COMMON_SOURCES
   src/net/Socket.h
 
   # Visual logic and projects (templates, game mode as a graph): editor, game and server
+  src/logic/LogicFormula.cpp
+  src/logic/LogicFormula.h
   src/logic/LogicNodes.cpp
   src/logic/LogicNodes.h
   src/logic/LogicGraph.cpp

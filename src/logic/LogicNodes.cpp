@@ -157,6 +157,7 @@ std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     static const char* const kLoop[] = {trKey("Loop"), trKey("Done")};
     switch (kind) {
     case NodeKind::Pure:
+    case NodeKind::Formula:
     case NodeKind::GetVariable:
     case NodeKind::GetEntry: return std::span<const char* const>(kNone, 0);
     case NodeKind::Branch: return kBranch;
@@ -174,6 +175,7 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     static const char* const kLoop[] = {"loop", "done"};
     switch (kind) {
     case NodeKind::Pure:
+    case NodeKind::Formula:
     case NodeKind::GetVariable:
     case NodeKind::GetEntry: return std::span<const char* const>(kOne, 0);
     case NodeKind::Branch: return kBranch;
@@ -800,6 +802,10 @@ std::vector<NodeDef> buildCatalog() {
               "Where it is now (m), whether a movement is running and whether it is shown."),
 
         // ---------------------------------------------------------------------------------------------- Math
+        flow("math.formula", "Formula", "Math", K::Formula, {}, {},
+             "One line of math in place of many nodes, e.g. a*a + b*b or a > 0 and b < c. The letters a to z are its "
+             "inputs. + - * / % ^, comparisons, and, or, not, min, max, abs, floor, ceil, round, sqrt, sin, cos "
+             "(degrees), clamp(x, from, to), lerp(a, b, share), if(condition, then, otherwise)."),
         math("math.add", "A + B", "Math", LogicOp::Add, {a, b}, {result}, ""),
         math("math.sub", "A - B", "Math", LogicOp::Sub, {a, b}, {result}, ""),
         math("math.mul", "A x B", "Math", LogicOp::Mul, {a, {"b", "B", T::Number, 1}}, {result}, ""),

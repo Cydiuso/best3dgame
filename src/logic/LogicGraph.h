@@ -57,6 +57,9 @@ struct LogicVariable {
     // Entries: 1 = one value; more = a list (nodes "Entry of a list", "Set entry of a list"; e.g. the fields of a board).
     // Elsewhere (saving, HUD, server API) its entries are named NAME[1], NAME[2], ... (logic/LogicProgram.h entryName)
     int         size = 1;
+    // A list may start with a value of its own in each entry (a table: names, sizes, a board to begin with): these
+    // for the first entries, value for the rest. file: values=1,2,3
+    std::vector<double> values;
     bool        saved = false;          // saved with the match
     Show        show = Show::None;
 };
@@ -125,6 +128,9 @@ struct LogicGraph {
     void        disconnectInput(uint32_t node, uint8_t pin, bool exec);  // everything that arrives there
     void        disconnectOutput(uint32_t node, uint8_t pin, bool exec); // everything that leaves there
     const LogicLink* inputLink(uint32_t node, uint8_t pin) const;        // data link at this input
+    // New text of a node "Formula": links and fixed values stay at the letter they were at (a letter it no longer
+    // uses loses them)
+    void setFormula(LogicNode& node, std::string text);
 
     // Takes the nodes, links and variables of another graph in (a rune that uses another: Project::graphOf). Its nodes
     // get numbers behind those of this graph; a variable both name is one variable (the first one says its start

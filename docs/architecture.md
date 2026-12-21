@@ -237,7 +237,9 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                before the action when needed, branches as jumps, loops and sequences as calls), LogicVm runs it per
                event (at most kLogicBudget instructions).
                Lists: a variable with more than one entry (LogicVariable::size, file "variable NAME number 0 list=9",
-               at most kMaxListEntries; editor: "Entries") occupies that many registers in a row; the nodes "Entry of a
+               at most kMaxListEntries; editor: "Entries"; a table starts with a value of its own per entry:
+               LogicVariable::values, file "values=1,2,3", editor "Entries' values", the rest have the start value)
+               occupies that many registers in a row; the nodes "Entry of a
                list" / "Set entry of a list" (NodeKind::GetEntry/SetEntry -> LogicOp::Entry/SetEntry with the first
                register and the count as operands, index from 1, outside the list 0 / nothing) read and write one,
                "Set variable" fills all. Outside the rules every entry is a value of its own named NAME[INDEX]
@@ -267,6 +269,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                sine/cosine, remainder, blend, noise (smooth random curve), approach (frame-rate independent following),
                vectors (make/split, add, scale, blend, "Move along the axes" of a view direction, direction from
                angles, angles to a point); evalLogicOp with up to kLogicOpInputs/kLogicOpOutputs values.
+               The node "Formula" (math.formula, NodeKind::Formula, logic/LogicFormula.h): a line of arithmetic and
+               comparisons in LogicNode::param ("a*a + b*b", "a > 0 and not b", min/max/clamp/if ...) in place of a
+               tree of math nodes; its pins are the letters a..z it uses (a truth where it is used as one), the
+               compiler emits the same LogicOps the math nodes would (emitFormula, its own registers between the
+               steps; fixed parts folded while parsing). LogicGraph::setFormula keeps links and values at their letter.
                Runes (Rune in Project.h): all visual logic lives in runes – graphs with nodes, links and their own
                variables, in folders (projects/NAME/runes/FOLDER/NAME.rune, folders as directories, also empty ones;
                Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). The
