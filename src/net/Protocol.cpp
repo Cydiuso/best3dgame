@@ -730,7 +730,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Screen);
                 w.u16(m.update);
                 w.u8(m.part);
-                w.u8(m.parts);
+                w.u8((uint8_t)(m.parts | (m.full ? 0x80 : 0)));
                 const size_t count = std::min<size_t>(m.values.size(), kMaxScreenValues);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
@@ -1113,7 +1113,9 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         ScreenMsg m;
         m.update = r.u16();
         m.part = r.u8();
-        m.parts = r.u8();
+        const uint8_t parts = r.u8();
+        m.parts = parts & 0x7F;
+        m.full = (parts & 0x80) != 0;
         if (m.parts < 1 || m.parts > kMaxScreenParts || m.part >= m.parts) return std::nullopt;
         const int count = r.u8();
         if (count > kMaxScreenValues) return std::nullopt;

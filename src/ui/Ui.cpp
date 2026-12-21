@@ -23,6 +23,29 @@ std::string fitValue(std::string_view value, float maxWidth, float s) {
 }
 } // namespace
 
+int widgetBeside(std::span<const WidgetPlace> places, int from, int dx, int dy) {
+    const auto at = std::ranges::find(places, from, &WidgetPlace::index);
+    if (at == places.end()) return -1;
+    int best = -1;
+    float bestWay = 0;
+    for (const WidgetPlace& p : places) {
+        // Along the arrow: from the edge here to the edge there; they may overlap by a quarter of the smaller one
+        const float ahead = dx > 0   ? p.x - (at->x + at->w)
+                            : dx < 0 ? at->x - (p.x + p.w)
+                            : dy > 0 ? p.y - (at->y + at->h)
+                                     : at->y - (p.y + p.h);
+        if (p.index == from || ahead < -0.25f * (dx != 0 ? std::min(at->w, p.w) : std::min(at->h, p.h))) continue;
+        // Across it: the gap between the two (0 = side by side), and a little for how far the middles are apart
+        const float gap = dx != 0 ? std::max({p.y - (at->y + at->h), at->y - (p.y + p.h), 0.0f})
+                                  : std::max({p.x - (at->x + at->w), at->x - (p.x + p.w), 0.0f});
+        const float aside = dx != 0 ? std::abs(p.y + p.h * 0.5f - at->y - at->h * 0.5f)
+                                    : std::abs(p.x + p.w * 0.5f - at->x - at->w * 0.5f);
+        const float way = std::max(ahead, 0.0f) + 3 * gap + 0.1f * aside;
+        if (best < 0 || way < bestWay) best = p.index, bestWay = way;
+    }
+    return best;
+}
+
 void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float scale, float time) {
     overlay_ = &overlay;
     input_ = &input;
@@ -37,6 +60,9 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
 
     bool shift = input.isKeyHeld(VK_SHIFT);
     move_ = 0;
+    tab_ = input.wasKeyPressed(VK_TAB);
+    sidewaysUsed_ = byPlace_ = false;
+    places_.clear();
     if (input.wasKeyPressed(VK_DOWN) || (input.wasKeyPressed(VK_TAB) && !shift)) move_ = 1;
     if (input.wasKeyPressed(VK_UP) || (input.wasKeyPressed(VK_TAB) && shift)) move_ = -1;
     enter_ = input.wasKeyPressed(VK_RETURN);
@@ -54,6 +80,15 @@ void Ui::end() {
     typing_ = typingNow_;
     typingNow_ = false;
     if (count_ == 0) return;
+    if (byPlace_ && !tab_ && !inert_) {
+        if (sideways_ != 0 && !sidewaysUsed_) {
+            keyboardMode_ = true;
+            if (const int to = widgetBeside(places_, focus_, sideways_, 0); to >= 0) focus_ = to;
+        } else if (move_ != 0) {
+            // (nothing further that way: on in the order, from the last one to the first)
+            if (const int to = widgetBeside(places_, focus_, 0, move_); to >= 0) focus_ = to, move_ = 0;
+        }
+    }
     if (focus_ < 0 && move_ == 0) return; // nothing selected (editor: click into the scene) stays that way
     focus_ = ((focus_ + move_) % count_ + count_) % count_;
 }
@@ -71,6 +106,7 @@ bool Ui::hovered(float x, float y, float w, float h) const {
 }
 
 bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
+    places_.push_back({x, y, w, h, index});
     if (input_->wasMouseClicked() && hovered(x, y, w, h)) {
         focus_ = index;
         move_ = 0;
@@ -252,6 +288,7 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     } else if (focus_ == index && enter_) { // Enter even without visible focus
         step = 1;
     } else if (focused && sideways_ != 0) {
+        sidewaysUsed_ = true;
         step = sideways_;
     }
     if (step != 0) { // let the used arrow light up briefly
@@ -290,6 +327,7 @@ bool Ui::checkbox(std::string_view label, bool checked, float x, float y, float 
     }
     record(label, checked ? "on" : "off", x, y, w, h);
 
+    if (focused && sideways_ != 0) sidewaysUsed_ = true;
     const bool toggled = clicked || (focus_ == index && enter_) || (focused && sideways_ != 0);
     if (toggled) {
         flashIndex_ = index;
@@ -318,6 +356,7 @@ bool Ui::slider(std::string_view label, float& value, float min, float max, std:
     }
     const bool focused = keyboardFocus(index);
     if (focused && step > 0 && sideways_ != 0) { // arrow keys: one step further
+        sidewaysUsed_ = true;
         const float next = std::clamp(value + step * (float)sideways_, min, max);
         changed = next != value;
         value = next;
@@ -363,7 +402,7 @@ bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, 
     const float textY = y + (h - Overlay::lineHeight(s)) * 0.5f;
     const float fx = x + labelW, fw = w - labelW, textX = fx + 6 * s, room = std::max(fw - 14 * s, 1.0f);
     if (focused) {
-        typingNow_ = true;
+        typingNow_ = sidewaysUsed_ = true; // (left and right move its caret)
         window_->requestTextInput();
         if (textOwner_ != index) { // the keyboard is new in this field
             textOwner_ = index;

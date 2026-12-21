@@ -239,7 +239,7 @@ enum class LogicFn : uint16_t {
     ScreenHealth, ScreenStamina, ScreenValue, ScreenMatch, ScreenItemCount, ScreenSize,
     ScreenText, ScreenBar, ScreenBox,
     ScreenEntry,                 // name, index -> value: an entry of a list of the rules shown "for a screen rune"
-    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size, hit only -> hovered, clicked
+    ScreenButton,                // name, number, label, x, y, width, height, anchor, color, size, hit only -> hovered, clicked, focused
     ScreenImage,                 // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
                                  // squash, squash direction
     ScreenCircle,                // x, y, size, anchor, color, opacity
@@ -357,6 +357,7 @@ enum class LogicFn : uint16_t {
     ScreenJoinGame,           // place: join that game
     ScreenSaveValue,          // place, name of a variable, entry -> its number in that saved world
     ScreenCopy,               // text: into the clipboard
+    ScreenButtonKeys,         // the arrow keys choose the buttons of the HUD in this picture
     Count,
 };
 

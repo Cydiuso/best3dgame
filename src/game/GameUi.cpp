@@ -1283,7 +1283,7 @@ void Game::drawTitleScreen() {
     std::optional<std::string> join = titleGraph_.takeJoin();
     if (join) // (the code of a game in the own network stands for its address)
         if (const std::optional<NetAddress> address = parseJoinCode(*join)) join = address->toString();
-    if (titleGraph_.takeGamesAsked()) gameFinder_.update(uiTime_);
+    if (titleGraph_.takeGamesAsked() && !start && !join) gameFinder_.update(uiTime_); // (not on into a match)
     else if (gameFinder_.running()) gameFinder_.stop();
     if (const std::optional<std::string> text = titleGraph_.takeCopy()) window_.setClipboardText(*text);
     for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {
@@ -2319,6 +2319,12 @@ void Game::drawHud(const Camera& camera) {
         frame.primaryDown = pointer && input.isMouseDown();
         frame.released = pointer && input.wasMouseReleased();
         frame.wheel = pointer ? input.wheel() : 0.0f;
+        if (pointer && !chatOpen_ && !editing) { // (buttons chosen by keys)
+            const auto pressed = [&](int key) { return input.wasKeyPressed(key) ? 1 : 0; };
+            frame.arrowX = pressed(VK_RIGHT) - pressed(VK_LEFT);
+            frame.arrowY = pressed(VK_DOWN) - pressed(VK_UP);
+            frame.tab = pressed(VK_TAB) * (input.isKeyHeld(VK_SHIFT) ? -1 : 1);
+        }
         fillChoiceFrame(frame, camera);
         fillMarksFrame(frame, camera);
         fillVitalsFrame(frame, s);

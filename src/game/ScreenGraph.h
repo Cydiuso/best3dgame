@@ -16,10 +16,10 @@
 #include "renderer/image/ImageFile.h" // PictureCells
 #include "net/Protocol.h"
 #include "rules/PlayStyle.h"
+#include "ui/Ui.h"
 
 class Bindings;
 class Overlay;
-class Ui;
 struct ContentPack;
 struct Inventory;
 struct UiTheme;
@@ -165,6 +165,8 @@ public:
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;
+        // Arrow keys (-1/+1) and Tab pressed in this frame, for buttons chosen by keys (node "Buttons by keys")
+        int  arrowX = 0, arrowY = 0, tab = 0;
         float   wheel = 0; // the mouse wheel in this frame, notches (positive = turned away from the player)
         // How this player plays (node "Session") and what a text can name of it: "{world}" the world or the server,
         // "{port}" its UDP port, "{address}" where a client is connected to, "{internet}" and "{network}" the
@@ -462,6 +464,10 @@ public:
         if (cancelPending_) confirmPending_ = false;
         return cancelPending_;
     }
+    // What a gamepad may press for the HUD: its buttons are chosen by keys, and Enter or Esc has somewhere to go
+    bool buttonsByKeys() const { return byKeys_; }
+    bool takesEnter() const { return acceptsEnter_; }
+    bool takesEscape() const { return acceptsEscape_; }
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
     std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
     // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
@@ -489,6 +495,7 @@ private:
     std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
     int                        valuesUpdate_ = -1; // number of the update shown last
     void applyValues(const ScreenMsg& msg);
+    void forgetValues();
     // Per text of the program: where the value and the list of that name stand in values_ (-1 = none) - a graph reads
     // thousands of entries per picture. Made anew when a name joins
     std::vector<int>           valueOfText_, listOfText_;
@@ -510,6 +517,12 @@ private:
     std::vector<Press>         presses_;
     bool                       acceptsEnter_ = false, confirmPending_ = false;
     bool                       acceptsEscape_ = false, cancelPending_ = false;
+    // Buttons of the HUD chosen by keys: asked for in this picture, in the last one; which one, whether it shows
+    bool                       keysAsked_ = false, byKeys_ = false, keysShown_ = false;
+    int                        keyFocus_ = 0;
+    float                      keysPointerX_ = -1, keysPointerY_ = -1; // the pointer when the keys were used last
+    std::vector<WidgetPlace>   buttons_; // the buttons of this picture
+    void                       moveKeyFocus(const Frame& frame);
     std::vector<Command>       commands_;
     bool                       pointerAsked_ = false, pointerHidden_ = false;
     std::vector<SettingStep>   settingSteps_;

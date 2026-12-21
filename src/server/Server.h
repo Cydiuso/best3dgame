@@ -338,6 +338,7 @@ private:
     double*     playerValue(Client& c, const std::string& name, bool create);
     void        noteShownValues(double now);
     void        resetVariables();
+    WorldStore::KeptValues keptValues();
     void        keepVariables();
     void        sendScreenValues(Client& c, double now);
     // The variables of the rules shown "for a screen rune" as they are, and since when (sendScreenValues)

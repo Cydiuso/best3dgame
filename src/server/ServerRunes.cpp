@@ -513,12 +513,14 @@ void Server::sendScreenValues(Client& c, double now) {
         serverLog("ERROR: the rules show more values \"for a screen rune\" than fit into {} packets of {} bytes, {} values and "
                   "{} lists - some are missing", kMaxScreenParts, kMaxScreenBytes, kMaxScreenValues, kMaxScreenLists);
     }
-    if (parts.size() == 1 && parts[0].values.empty() && parts[0].lists.empty()) return;
+    // (nothing to say - only that there is nothing any more, if there was something)
+    if (parts.size() == 1 && parts[0].values.empty() && parts[0].lists.empty() && (!full || c.screenUpdate == 0)) return;
     if (++c.screenUpdate == 0) c.screenUpdate = 1; // (0 = without a number: the preview of the editor)
     for (size_t i = 0; i < parts.size(); ++i) {
         parts[i].update = c.screenUpdate;
         parts[i].part = (uint8_t)i;
         parts[i].parts = (uint8_t)parts.size();
+        parts[i].full = full;
         send(c, parts[i]);
     }
 }

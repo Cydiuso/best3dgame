@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 94; // 94: the values for a screen rune come in parts, only what changed
+constexpr uint16_t kProtocolVersion = 95; // 95: an update with all values for a screen rune says so
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -428,6 +428,7 @@ struct ScreenMsg {
     };
     uint16_t           update = 0;           // number of the update this belongs to
     uint8_t            part = 0, parts = 1;  // which of its packets this is
+    bool               full = false;         // all values there are: what it does not name is gone
     std::vector<Value> values;
     std::vector<List>  lists;
     static int bytesOf(const Value& value) { return 1 + (int)std::min<size_t>(value.name.size(), kMaxScreenNameBytes) + 4; }

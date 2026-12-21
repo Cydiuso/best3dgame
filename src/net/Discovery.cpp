@@ -142,7 +142,7 @@ void GameFinder::stop() {
 }
 
 std::string joinCode(const NetAddress& address) {
-    if (!address.isIPv4() || address.port < kDefaultPort || address.port >= kDefaultPort + kGamePorts) return {};
+    if (!address.isIPv4() || !address.isLocalNetwork() || address.port < kDefaultPort || address.port >= kDefaultPort + kGamePorts) return {};
     uint64_t value = 0;
     for (int i = 12; i < 16; ++i) value = value << 8 | address.ip[(size_t)i];
     value = value << 5 | (uint64_t)(address.port - kDefaultPort);
@@ -172,5 +172,7 @@ std::optional<NetAddress> parseJoinCode(std::string_view text) {
     if (port >= kGamePorts) return std::nullopt;
     const uint32_t ip = (uint32_t)(value >> 8);
     const uint8_t bytes[4] = {(uint8_t)(ip >> 24), (uint8_t)(ip >> 16), (uint8_t)(ip >> 8), (uint8_t)ip};
-    return NetAddress::fromIPv4(bytes, (uint16_t)(kDefaultPort + port));
+    // (codes are for the own network; a host name of eight letters hardly ever names an address there)
+    const NetAddress address = NetAddress::fromIPv4(bytes, (uint16_t)(kDefaultPort + port));
+    return address.isLocalNetwork() ? std::optional(address) : std::nullopt;
 }

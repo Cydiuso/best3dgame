@@ -1102,15 +1102,21 @@ std::vector<NodeDef> buildCatalog() {
                 {"hit_only", "Click area only in game", T::Bool}, {"confirm", "Accept Enter in game", T::Bool},
                 {"cancel", "Accept Esc in game", T::Bool}, {"radius", "Corner radius", T::Number},
                 {"primary", "Primary menu button", T::Bool}},
-               {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool}},
+               {{"hovered", "Mouse over it", T::Bool}, {"pressed", "Clicked", T::Bool},
+                {"focused", "Chosen by keys", T::Bool}},
                "A box with a text that the player can click (while playing the screen rune needs \"Mouse pointer\"). With a "
                "name the rules get the event \"Player pressed a button\" with its name and number. \"Clicked\" is true in "
                "the picture of the click: what the screen itself does then (a branch behind the button), e.g. an entry of "
                "the menu - such a button needs no name. In the menu the arrow keys and Enter (a gamepad: the stick and A) "
-               "choose a button too. {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
+               "choose a button too, the arrows by where the buttons lie; while playing they do with \"Buttons by keys\". "
+               "\"Chosen by keys\" is true for the button they stand on (to draw it raised). {} in the text is replaced by the number. Anchor like the number pad (5 = center). "
                "Click area only leaves the drawing to the graph outside menus. Accept Enter in game makes the first "
                "such button drawn in the HUD take Enter in place of opening chat."
                " Accept Esc in game does the same for Esc before pausing."),
+        action("screen.button_keys", "Buttons by keys", "Screen", LogicFn::ScreenButtonKeys, {}, {},
+               "While this node runs in every picture, the arrow keys, Tab and Enter (a gamepad: the stick and A) choose "
+               "the buttons of \"Draw button\" while playing as in a menu - for a page of the screen on which nothing is "
+               "played, e.g. a lobby. The keys still reach the actions of the character. The mouse takes over when it moves."),
         action("screen.sound", "HUD sound", "Screen", LogicFn::ScreenSound,
                {{"sound", "Sound", T::Text}, {"loudness", "Loudness", T::Number, 1}}, {},
                "Play a local sound once in the game HUD. Use a project WAV name without .wav. Trigger on an event. "

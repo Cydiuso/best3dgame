@@ -267,6 +267,7 @@ void Server::loadMatch() {
         // another phase)
         kept_ = WorldStore::loadKept(store_.project());
         resetVariables();
+        kept_ = keptValues(); // (with those the file does not have: only what changes from here on is written)
         enterPhase(0, -1.0f, false);
         fireLogic(LogicEvent::MatchStart);
         runLogic(now);
@@ -278,20 +279,18 @@ void Server::loadMatch() {
                 logicQueue_.back().only = (int)v;
             }
         // Saved match: variables and the phase in which it continues (without "Phase beginnt")
+        const WorldStore::KeptValues lastKept = WorldStore::loadKept(store_.project());
         const std::vector<ModePhase>& phases = project_.mode.phases;
         for (size_t index = 0; index < logics_.size(); ++index) { // every rune of the match: variables by name
             LogicVm& vm = logics_[index];
             if (logicScopes_[index].object >= 0) continue;
             for (const auto& [name, value] : record.variables) // (an entry of a list as NAME[INDEX])
                 if (const auto [v, entry] = vm.program().value(name); v && v->saved) vm.setValue(*v, value, entry);
+            for (const auto& [name, value] : lastKept) // (kept, but not in the save of the match)
+                if (const auto [v, entry] = vm.program().value(name); v && v->kept && !v->saved) vm.setValue(*v, value, entry);
         }
         // (an older match brings older looks: only what is changed from here on is kept for new worlds)
-        for (size_t index = 0; index < logics_.size(); ++index)
-            if (logicScopes_[index].object < 0)
-                logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
-                    if (v.kept) kept_.emplace_back(std::move(name), value);
-                });
-        std::ranges::sort(kept_);
+        kept_ = keptValues();
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
         const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
@@ -327,19 +326,31 @@ void Server::resetVariables() {
     }
 }
 
-// What the rules keep for the next worlds of the project (LogicVariable::kept), written when it has changed
-void Server::keepVariables() {
+// What the rules keep for the next worlds of the project (LogicVariable::kept) as it is now, by name
+WorldStore::KeptValues Server::keptValues() {
     WorldStore::KeptValues values;
     for (size_t index = 0; index < logics_.size(); ++index)
         if (logicScopes_[index].object < 0)
             logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
                 if (v.kept) values.emplace_back(std::move(name), value);
             });
-    std::ranges::sort(values); // (as loadKept has them)
-    if (values.empty() || values == kept_) return;
+    std::ranges::sort(values);
+    return values;
+}
+
+// ... written when it has changed: only what this match changed goes into the file, the rest of it stays as another
+// world of the project may have left it since
+void Server::keepVariables() {
+    WorldStore::KeptValues values = keptValues();
+    if (values == kept_) return;
+    const std::map<std::string, double> before(kept_.begin(), kept_.end());
+    const WorldStore::KeptValues stored = WorldStore::loadKept(store_.project());
+    std::map<std::string, double> file(stored.begin(), stored.end());
+    for (const auto& [name, value] : values)
+        if (const auto it = before.find(name); it == before.end() || it->second != value) file[name] = value;
     kept_ = std::move(values);
     std::string error;
-    if (!WorldStore::saveKept(store_.project(), kept_, error)) serverLog("ERROR saving what the rules keep: {}", error);
+    if (!WorldStore::saveKept(store_.project(), {file.begin(), file.end()}, error)) serverLog("ERROR saving what the rules keep: {}", error);
 }
 
 void Server::saveMatch() {
@@ -403,6 +414,7 @@ void Server::resetMatch(double now) {
     for (Client& c : clients_) {
         c.values.clear();
         c.screenDirty = true;
+        c.screenFullAt = -100; // (all values go out: those of the old match are gone)
     }
     keepVariables(); // (the new match begins with them again)
     resetVariables();

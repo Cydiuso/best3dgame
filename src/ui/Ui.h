@@ -4,6 +4,7 @@
 #include <vector>
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,6 +43,15 @@ struct UiTheme {
     float radius = 0; // setting rows and default button corners, in UI units
     uint32_t card = 0x1C1712E0, cardSelected = 0x3A2A18F0;
 };
+
+// Where a widget lies (pixels) and its number in the order of drawing
+struct WidgetPlace {
+    float x = 0, y = 0, w = 0, h = 0;
+    int   index = 0;
+};
+// The widget an arrow key leads to from widget "from": the nearest one on that side (dx or dy = -1/+1), rather one
+// straight ahead than one further aside. -1 = there is none
+int widgetBeside(std::span<const WidgetPlace> places, int from, int dx, int dy);
 
 // Very simple immediate-mode UI: widgets are called anew every frame and return right away whether they were triggered.
 // Operated by mouse or keyboard (Tab/arrows switch, Enter triggers, typing writes into the selected text field, Ctrl+V
@@ -110,6 +120,11 @@ public:
 
     void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
     int  focused() const { return focus_; }
+    // The keys chose this widget and it shows that (not while the mouse is used)
+    bool chosenByKeys(int index) const { return keyboardFocus(index); }
+    // For this picture the arrow keys choose by where the widgets lie (cards side by side, columns) instead of by their
+    // order. Left and right still step a setting that has the focus; Tab goes through all in their order
+    void arrowsByPlace() { byPlace_ = true; }
     // Index the next widget of this frame gets
     int  nextIndex() const { return count_; }
     // Widgets of a long list that are not drawn because they are scrolled out: they keep their numbers, so Tab goes
@@ -152,6 +167,10 @@ private:
     int           move_ = 0;
     bool          enter_ = false;
     int           sideways_ = 0; // arrow key left/right in this frame (-1/+1)
+    bool          sidewaysUsed_ = false; // a widget took it
+    bool          tab_ = false;          // move_ comes from Tab
+    bool          byPlace_ = false;      // arrowsByPlace
+    std::vector<WidgetPlace> places_;    // the widgets of this picture
     std::vector<WidgetInfo> widgets_, lastWidgets_;
     void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1,
                 float nextX = -1) {

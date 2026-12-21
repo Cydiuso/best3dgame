@@ -355,12 +355,21 @@ void ScreenGraph::setValues(const ScreenMsg& msg) {
         }
         if (std::ranges::none_of(valueParts_, [&](const ScreenMsg& m) { return m.part == msg.part; })) valueParts_.push_back(msg);
         if (valueParts_.size() < msg.parts) return;
+        if (msg.full) forgetValues();
         for (const ScreenMsg& part : valueParts_) applyValues(part);
         valueParts_.clear();
     } else {
+        if (msg.full) forgetValues();
         applyValues(msg);
     }
     valuesUpdate_ = msg.update;
+}
+
+// An update with all there is: what it does not name is gone (a new match forgets the values of the players)
+void ScreenGraph::forgetValues() {
+    values_.values.clear();
+    values_.lists.clear();
+    valueNamesFresh_ = false;
 }
 
 void ScreenGraph::applyValues(const ScreenMsg& msg) {
@@ -429,7 +438,8 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
-    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = false;
+    ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
+    buttons_.clear();
     things_.clear();
     drewDebris_ = false;
     const double args[2] = {frame.seconds, frame.time};
@@ -440,9 +450,31 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     vm_.run(LogicEvent::ScreenFrame, args, *this);
     if (edit_ && !edit_->seen) finishEdit(frame.clicked);
     confirmPending_ = cancelPending_ = false;
+    moveKeyFocus(frame);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
+}
+
+// The arrow keys go on to another button of the HUD, for the next picture
+void ScreenGraph::moveKeyFocus(const Frame& f) {
+    if (!keysAsked_ || !byKeys_) { // (switched on: it begins at the first button)
+        byKeys_ = keysAsked_;
+        keysShown_ = false;
+        keyFocus_ = 0;
+        return;
+    }
+    const auto known = [&] { return std::ranges::find(buttons_, keyFocus_, &WidgetPlace::index) != buttons_.end(); };
+    if (!known()) keyFocus_ = 0; // (another page with fewer buttons)
+    if (f.clicked || f.pointerX != keysPointerX_ || f.pointerY != keysPointerY_) keysShown_ = false;
+    keysPointerX_ = f.pointerX, keysPointerY_ = f.pointerY;
+    if (buttons_.empty() || edit_ || (f.arrowX == 0 && f.arrowY == 0 && f.tab == 0)) return;
+    if (!std::exchange(keysShown_, true)) return; // the first press only shows where they are
+    const int count = (int)buttons_.size(), order = f.tab != 0 ? f.tab : f.arrowY;
+    if (const int to = f.tab == 0 ? widgetBeside(buttons_, keyFocus_, f.arrowX, f.arrowX != 0 ? 0 : f.arrowY) : -1; to >= 0)
+        keyFocus_ = to;
+    else if (f.tab != 0 || f.arrowX == 0) // nothing further that way: on in the order of drawing
+        keyFocus_ = ((keyFocus_ + order) % count + count) % count;
 }
 
 void ScreenGraph::finishEdit(bool submit) {
@@ -535,6 +567,7 @@ void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay
     frame_ = &frame;
     overlay_ = &overlay;
     menu_ = &ui;
+    ui.arrowsByPlace();
     const double args[2] = {frame.seconds, frame.time};
     vm_.run(event, args, *this);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
@@ -605,6 +638,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         pointerAsked_ = true;
         if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && frame_->pointerAvailable();
         return;
+    case LogicFn::ScreenButtonKeys: keysAsked_ = !menu_; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
     // (from the next picture on: the page drawn after this one in the same run would get the same click - a button
     // of it at the place of the one just clicked would be pressed too)
@@ -1168,15 +1202,23 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         break;
     }
-    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm, cancel, radius, primary -> hovered, clicked
-        out[0] = out[1] = 0;
+    case LogicFn::ScreenButton: { // name, number, text, x, y, width, height, anchor, color, size, hit only, confirm, cancel, radius, primary -> hovered, clicked, focused
+        out[0] = out[1] = out[2] = 0;
         if (++drawn_ > kMaxDraws) break;
         const float w = number(in[5], 1.0, 4000.0) * f.scale, h = number(in[6], 1.0, 4000.0) * f.scale;
         float left, top;
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         bool pressed = over && f.clicked;
-        if (!menu_ && in[11]) {
+        bool chosen = false; // by the keys
+        if (!menu_) {
+            const int index = (int)buttons_.size();
+            buttons_.push_back({left, top, w, h, index});
+            if (pressed) keyFocus_ = index;
+            chosen = byKeys_ && keysShown_ && keyFocus_ == index;
+        }
+        // Enter: the button the keys stand on, as long as they are used, otherwise the default one
+        if (!menu_ && (byKeys_ && keysShown_ ? chosen : in[11] != 0)) {
             acceptsEnter_ = true;
             if (std::exchange(confirmPending_, false)) pressed = true;
         }
@@ -1198,12 +1240,13 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             lastButton_ = ground;
             menu_->setTheme(themeFor(ground));
             menu_->setLabelSize(number(in[9], 0.4, 6.0));
+            chosen = menu_->chosenByKeys(menu_->nextIndex());
             pressed = menu_->button(label, left, top, w, h, in[14] != 0, radius);
             menu_->setLabelSize(1);
         } else if (!in[10]) {
             // Under the pointer a bit lighter, with a frame in the highlight color
-            controlBox(*overlay_, left, top, w, h, radius, withAlpha(over ? lighter(ground) : ground, 0.92f),
-                       withAlpha(over ? look_.accent : look_.border, 1.0f), std::max(1.0f, std::round(f.scale)));
+            controlBox(*overlay_, left, top, w, h, radius, withAlpha(over || chosen ? lighter(ground) : ground, 0.92f),
+                       withAlpha(over || chosen ? look_.accent : look_.border, 1.0f), std::max(1.0f, std::round(f.scale)));
             if (!label.empty()) {
                 const float size = number(in[9], 0.4, 6.0) * f.scale;
                 overlay_->text(left + (w - Overlay::textWidth(label, size, FontStyle::Bold)) * 0.5f,
@@ -1212,6 +1255,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             }
         }
         out[1] = pressed ? 1 : 0;
+        out[2] = chosen ? 1 : 0;
         if (pressed) sendButton();
         break;
     }

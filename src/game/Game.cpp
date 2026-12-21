@@ -2523,8 +2523,9 @@ bool Game::pauseMenuVisible() const {
 }
 
 bool Game::singlePlayerPaused() const {
-    // A hosted multiplayer world keeps running even before a second player connects.
-    return (mode_ == Mode::Local || hostSolo_) && pauseMenuVisible();
+    // A hosted multiplayer world keeps running even before a second player connects. A button of the menu that the rules
+    // must hear of lets a match alone run on until they have answered
+    return (mode_ == Mode::Local || (hostSolo_ && uiTime_ >= runsUntil_)) && pauseMenuVisible();
 }
 
 void Game::updatePlaying(float dt, double now) {
@@ -2578,11 +2579,10 @@ void Game::updatePlaying(float dt, double now) {
     if (host_.isRunning() && hostSolo_ != host_.alone()) { // the rules opened the match to others, or closed it again
         hostSolo_ = !hostSolo_;
         hostAddresses_ = hostSolo_ ? LocalAddresses{} : localAddresses();
-        if (!hostSolo_) host_.setPaused(false);
-        else if (paused && pauseShown_) host_.setPaused(true);
         logInfo("The match is {}", hostSolo_ ? "closed: nobody else can join" : "open: others can join");
     }
-    if (hostSolo_ && paused != pauseShown_) host_.setPaused(paused);
+    if (!actions_.pending().empty()) runsUntil_ = uiTime_ + 0.3f; // s: also the answer for the screen comes in that time
+    if (host_.isRunning()) host_.setPaused(singlePlayerPaused());
     pauseShown_ = paused;
     if (singlePlayerPaused()) return;
 
@@ -3850,7 +3850,11 @@ void Game::padMenuKeys() {
     Input& input = window_.input();
     if (bindRow_ >= 0) return; // the options wait for a button to bind
     if (input.wasCodePressed(input::kPadStart)) input.injectPress(VK_ESCAPE);
-    if (input.isMouseCaptured()) return;
+    if (input.isMouseCaptured()) { // playing: only for buttons of the HUD that are chosen by keys
+        if (!screenGraph_.buttonsByKeys() || chatOpen_) return;
+        if (input.wasCodePressed(input::kPadA) && !screenGraph_.takesEnter()) return;
+        if (input.wasCodePressed(input::kPadB) && !screenGraph_.takesEscape()) return;
+    }
     static constexpr std::pair<InputCode, int> kKeys[] = {
         {input::kPadUp, VK_UP},       {input::kPadLeftStickUp, VK_UP},       {input::kPadDown, VK_DOWN},
         {input::kPadLeftStickDown, VK_DOWN}, {input::kPadLeft, VK_LEFT},     {input::kPadLeftStickLeft, VK_LEFT},

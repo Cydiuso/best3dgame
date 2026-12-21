@@ -830,6 +830,7 @@ private:
     const World*        menuSpotWorld_ = nullptr;    // for which world the place was chosen
     Random              menuRandom_{1};
     bool                pauseShown_ = false;
+    float               runsUntil_ = 0; // uiTime_ until which a match alone runs on under its menu (singlePlayerPaused)
     bool                pauseOptions_ = false; // the page "Optionen" is open in the pause menu
     bool                optionsOnlyControls_ = false; // ... and shows only the key bindings (a project draws the rest)
     // What a text of the screen rune can name of the session ("{world}", "{port}", "{address}", "{internet}",

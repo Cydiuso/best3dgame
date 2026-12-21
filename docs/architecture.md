@@ -896,6 +896,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the server fires "Player pressed a button" (Server::handleButton, API `button`). A button also says
                "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
+               By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside), Tab
+               goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
+               through Game::padMenuKeys). "Chosen by keys" tells the graph which button it is.
                On a 2D screen map, `screen.ground_probe` reads the local pixel mask in world coordinates.
                It has the same outputs as `match.ground_probe` and returns empty space without a map.
                `screen.ground_contact` is the circle query of the rules on that local mask. "Draw image" can squash
@@ -1715,9 +1718,11 @@ src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerMatch.cpp: building bl
                phase, variables, start place and structures saved in match.txt, a fight not (after loading the phase before applies).
                A variable that is kept (LogicVariable::kept, "Keep for new worlds") is also written to kept/PROJECT.txt
                beside the worlds whenever it changed: every new match begins with it (Server::resetVariables, keepVariables).
+               Only what a match changed is written, so an older world does not bring back what newer ones left behind.
                Who may join: a world started alone is a hosted server for 8 that begins closed (ServerConfig::joinable);
                the node "Let others join" opens it - then Game shows addresses and its menu no longer stops the
-               time (Server::alone) - or closes it, on a server of its own too. API: let_join
+               time (Server::alone) - or closes it, on a server of its own too. API: let_join. A named button of the
+               menu lets a stopped match run on for a moment, so its rules hear of it (Game::singlePlayerPaused).
                A match only exists on the server: the single-player game starts a server inside the game for it,
                Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
                single player: Game::startLocal/saveLocal, the same worlds as when hosting),

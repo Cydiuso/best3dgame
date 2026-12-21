@@ -705,6 +705,11 @@ add_executable(test_screen_music EXCLUDE_FROM_ALL tools/test_screen_music.cpp)
 apply_project_options(test_screen_music)
 target_link_libraries(test_screen_music PRIVATE b3d_client)
 
+# Buttons chosen by keys and the values of a match on a screen rune, without a window.
+add_executable(test_screen_buttons EXCLUDE_FROM_ALL tools/test_screen_buttons.cpp)
+apply_project_options(test_screen_buttons)
+target_link_libraries(test_screen_buttons PRIVATE b3d_client)
+
 # Projectile protocol, visual hit testing and decal lifetime without Vulkan.
 add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)
