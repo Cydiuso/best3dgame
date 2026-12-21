@@ -999,7 +999,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = Overlay::textWidth(filled(shown_[(size_t)in[0]], numbers, f, fields_, values_), size, style) / f.scale;
         break;
     }
-    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width, wrap, shadow -> height
+    case LogicFn::ScreenText: { // text, number, x, y, anchor, size, color, second number, font, width, wrap, shadow, opacity -> height
         if (in[0] < 0 || (size_t)in[0] >= texts.size() || ++drawn_ > kMaxDraws) break;
         const double numbers[2] = {in[1], in[7]};
         const float size = number(in[5], 0.4, 6.0) * f.scale;
@@ -1007,6 +1007,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const int font = (int)number(in[8], 0.0, 2.0);
         const FontStyle style = font == 1 ? FontStyle::Regular : font == 2 ? FontStyle::Title : FontStyle::Bold;
         const bool shadow = in[11] != 0;
+        const uint32_t ink = withAlpha(color(in[6]), number(in[12], 0, 1));
         // Width: at most so wide (units), longer is cut and ends with "..." (0 = as long as it is)
         const double most = number(in[9], 0.0, 8000.0);
         std::string text = filled(shown_[(size_t)in[0]], numbers, f, fields_, values_);
@@ -1025,7 +1026,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             for (size_t i = 0; i < lines.size(); ++i) {
                 const float lw = Overlay::textWidth(lines[i], size, style);
                 const float x = column == 0 ? left : column == 1 ? left + (w - lw) * 0.5f : left + w - lw;
-                overlay_->text(x, top + line * (float)i, lines[i], withAlpha(color(in[6]), 1.0f), size, shadow, style);
+                overlay_->text(x, top + line * (float)i, lines[i], ink, size, shadow, style);
             }
             note(left, top, w, h);
             out[0] = h / f.scale;
@@ -1035,7 +1036,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
-        overlay_->text(left, top, text, withAlpha(color(in[6]), 1.0f), size, shadow, style);
+        overlay_->text(left, top, text, ink, size, shadow, style);
         note(left, top, w, h);
         out[0] = h / f.scale;
         break;

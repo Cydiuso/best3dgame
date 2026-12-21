@@ -641,17 +641,29 @@ value 4 "text" "A"
 value 4 "shadow" 0
 value 4 "wrap" 1
 value 4 "width" 80
+node 5 screen.text 1200 0
+value 5 "text" "A"
+value 5 "opacity" 0.5
+node 6 screen.text 1500 0
+value 6 "text" "A"
+value 6 "opacity" 0.5
+value 6 "wrap" 1
+value 6 "width" 80
 flow 1 "out" 2
 flow 2 "out" 3
 flow 3 "out" 4
+flow 4 "out" 5
+flow 5 "out" 6
 )");
     ScreenGraph screen;
     screen.load(style);
     Overlay overlay;
     screen.draw({}, overlay);
     const auto& q = overlay.quads();
-    check(q.size() == 4 && q[0].color != q[1].color && q[1].color == q[2].color && q[2].color == q[3].color,
+    check(q.size() == 8 && q[0].color != q[1].color && q[1].color == q[2].color && q[2].color == q[3].color,
           "text keeps its default shadow and can omit it for single lines and wrapped paragraphs");
+    check((q[1].color & 255) == 255 && (q[4].color & 255) == 96 && (q[5].color & 255) == 128 &&
+          q[4].color == q[6].color && q[5].color == q[7].color, "text opacity also fades the shadow with or without wrapping");
 }
 
 void screenShapes() {

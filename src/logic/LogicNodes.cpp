@@ -1040,7 +1040,7 @@ std::vector<NodeDef> buildCatalog() {
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},
                 {"number2", "Second number", T::Number}, {"font", "Font", T::Number}, {"width", "Width", T::Number},
-                {"wrap", "Wrap", T::Bool}, {"shadow", "Text shadow", T::Bool, 1}},
+                {"wrap", "Wrap", T::Bool}, {"shadow", "Text shadow", T::Bool, 1}, {"opacity", "Opacity", T::Number, 1}},
                {{"height", "Height", T::Number}},
                "{} in the text is replaced by the number, a second {} by the second number; {m:ss} writes a number "
                "as minutes and seconds. Font: 0 = bold, 1 = regular, 2 = the serif of titles. {key NAME} names the key the player chose for the action NAME of their "

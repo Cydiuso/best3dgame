@@ -921,6 +921,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the HUD font (printable Latin-1). In screen text, `{letters LIST}` reads the named list from
                the first number for at most the second number of entries, stopping at zero. Inserted letters
                are literal and stay the same across languages.
+               The optional `opacity` input on `screen.text` defaults to 1 and fades glyphs and shadows
+               together without changing text measurement or wrapping.
                The optional `shadow` input on `screen.text` defaults to true. Disable it for dark type
                on a light panel. It applies to both fitted and wrapped text without changing text metrics.
                For changes such as a drag, screen.send_button sends the same event without a hit area.
