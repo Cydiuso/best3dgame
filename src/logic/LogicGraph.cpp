@@ -412,6 +412,7 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
             for (size_t i = 0; i < v.values.size() && i < (size_t)v.size; ++i) out += (i ? "," : "") + numberText(v.values[i]);
         }
         if (v.saved) out += " saved";
+        if (v.kept) out += " kept";
         if (v.show != LogicVariable::Show::None) out += std::format(" show={}", showName(v.show));
         out += "\n";
     }
@@ -466,6 +467,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         for (size_t i = 4; i < w.size(); ++i) {
             double entries = 0;
             if (w[i] == "saved") v.saved = true;
+            else if (w[i] == "kept") v.kept = true;
             else if (w[i] == "in") v.pin = LogicVariable::Pin::Input;
             else if (w[i] == "out") v.pin = LogicVariable::Pin::Output;
             else if (w[i] == "of" && i + 1 < w.size()) v.owner = w[++i];

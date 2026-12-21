@@ -350,6 +350,13 @@ enum class LogicFn : uint16_t {
     ScreenClouds,             // layered moving clouds with directional lighting
     ScreenWater,              // perspective water plane in front of or behind the play plane
     ScreenGroundDebris,       // pieces of a removed area of the pixel ground
+    LetJoin,                  // others can join (server)
+    TellSearchers,            // four numbers for those who look for a game (net/Discovery.h)
+    ScreenNetworkGames,       // -> how many games of the project were found in the own network, whether they can be looked for
+    ScreenNetworkGame,        // place -> exists, players, most players, hosted, four numbers of its rules
+    ScreenJoinGame,           // place: join that game
+    ScreenSaveValue,          // place, name of a variable, entry -> its number in that saved world
+    ScreenCopy,               // text: into the clipboard
     Count,
 };
 

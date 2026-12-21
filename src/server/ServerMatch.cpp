@@ -265,7 +265,8 @@ void Server::loadMatch() {
     if (!record.exists) {
         // New world: the match is in its first phase; the rule "New match begins" sets start values (and may choose
         // another phase)
-        for (LogicVm& vm : logics_) vm.resetVariables();
+        kept_ = WorldStore::loadKept(store_.project());
+        resetVariables();
         enterPhase(0, -1.0f, false);
         fireLogic(LogicEvent::MatchStart);
         runLogic(now);
@@ -284,6 +285,13 @@ void Server::loadMatch() {
             for (const auto& [name, value] : record.variables) // (an entry of a list as NAME[INDEX])
                 if (const auto [v, entry] = vm.program().value(name); v && v->saved) vm.setValue(*v, value, entry);
         }
+        // (an older match brings older looks: only what is changed from here on is kept for new worlds)
+        for (size_t index = 0; index < logics_.size(); ++index)
+            if (logicScopes_[index].object < 0)
+                logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+                    if (v.kept) kept_.emplace_back(std::move(name), value);
+                });
+        std::ranges::sort(kept_);
         auto named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.name == record.phaseName; });
         if (named == phases.end()) named = std::ranges::find_if(phases, [&](const ModePhase& p) { return p.kind == record.phase; });
         const int phase = named == phases.end() ? 0 : (int)(named - phases.begin());
@@ -308,7 +316,34 @@ void Server::loadMatch() {
     if (built > 0) serverLog("Match: {} structures built by players", built);
 }
 
+// The variables as the rules declare them, those they keep for the next worlds as they were last
+void Server::resetVariables() {
+    for (size_t index = 0; index < logics_.size(); ++index) {
+        LogicVm& vm = logics_[index];
+        vm.resetVariables();
+        if (logicScopes_[index].object >= 0) continue;
+        for (const auto& [name, value] : kept_)
+            if (const auto [v, entry] = vm.program().value(name); v && v->kept) vm.setValue(*v, value, entry);
+    }
+}
+
+// What the rules keep for the next worlds of the project (LogicVariable::kept), written when it has changed
+void Server::keepVariables() {
+    WorldStore::KeptValues values;
+    for (size_t index = 0; index < logics_.size(); ++index)
+        if (logicScopes_[index].object < 0)
+            logics_[index].forEachValue([&](const LogicProgram::Variable& v, int, std::string name, double value) {
+                if (v.kept) values.emplace_back(std::move(name), value);
+            });
+    std::ranges::sort(values); // (as loadKept has them)
+    if (values.empty() || values == kept_) return;
+    kept_ = std::move(values);
+    std::string error;
+    if (!WorldStore::saveKept(store_.project(), kept_, error)) serverLog("ERROR saving what the rules keep: {}", error);
+}
+
 void Server::saveMatch() {
+    keepVariables();
     const ModePhase& resume = project_.mode.phases[(size_t)resumePhase_];
     MatchRecord record{
         .phase = resume.kind,
@@ -369,7 +404,8 @@ void Server::resetMatch(double now) {
         c.values.clear();
         c.screenDirty = true;
     }
-    for (LogicVm& vm : logics_) vm.resetVariables();
+    keepVariables(); // (the new match begins with them again)
+    resetVariables();
     enterPhase(0, -1.0f, false); // the first phase, unless the rule below chooses another
     fireLogic(LogicEvent::MatchStart);
     runLogic(now);

@@ -52,7 +52,13 @@ src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), 
                Game::takeInstalledContent takes them from the own copy (Project::forName, loadSceneNamed) and leaves
                the session with a message if the project is missing or a file differs. No download limit applies
                to such a project (kMaxModelFileBytes, kMaxImageFileBytes, kMaxSoundFileBytes, kMaxContentBytes are
-               only for what is sent); the server API `logic` names "content": send|installed
+               only for what is sent); the server API `logic` names "content": send|installed.
+               Discovery: a title screen that asks for "Games in the network" looks for them (GameFinder: every 1.5 s
+               a question to the ports 8172..8191 of this computer and by IPv4 broadcast; the answer names host or
+               server, project, players and four numbers of the rules, never longer than the question, only for
+               addresses of the own network, 40/s); joinCode / parseJoinCode: IPv4 address and port as 8 letters
+               ("K7QM-2XRD", text {code}), accepted by "Join a server". It only leads into the own network - over the
+               internet friends need the address ({internet}); there is no server that would mediate
 --- shared (b3d_common, also in the server) ---
 src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap, Forest (felling trees in chop points,
                chopping up a lying trunk with kLogChops blows -> firewood billets (up to 10 per tree: 0..7 from
@@ -869,7 +875,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the server tells the players if the rules show more); "Draw image" draws an
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
                names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,
-               turned in hud.vert; on a map in 2D flat.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the
+               turned in hud.vert; on a map in 2D flat.vert), mirrored (u swapped), cropped, with
+               rounded corners (OverlayQuad::radius, not with turn or squash; drawn smaller than it is hud.frag takes the
+               mean of up to 4 x 4 taps: the atlas has no mipmaps) or one picture of a sprite sheet (columns x rows, frame; the
                math node "Frame of an animation" picks it by the time). "Draw box" accepts a corner radius
                and an independent border opacity. "Draw circle" draws a disc, a ring with a positive stroke
                width, or a clockwise portion of either from twelve o'clock using share (0 to 1). The HUD shaders
@@ -971,8 +979,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                host); a change is applied after the graph (takeSettingSteps), also one of "Change a setting" - with
                "Value of a setting" (switch, on, position, count) a rune draws a control of its own: the options of a game are the
                choice of its project – a game on the screen shows no shadows. "Session" tells online/hosting/
-               players/ping, a text names "{world}", "{port}", "{internet}", "{network}" (what friends of a host
-               enter) and "{address}"; "Time and weather" hour, clouds and wind. The engine has no menu in C++:
+               players/ping, a text names "{world}", "{port}", "{internet}", "{network}", "{code}" (what friends of a host
+               enter) and "{address}" ("Copy a text" puts one into the clipboard); "Time and weather" hour, clouds and wind. The engine has no menu in C++:
                the menu is always a screen rune (Game::menuGraph) – the project's, otherwise one of the package
                "Standard" (logic/Project.h: "Menu" for a project
                whose screen rune has no event "Draw the menu"; nobody may be caught in a match). The first
@@ -980,8 +988,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                project's too: the event "Draw the title screen" (LogicEvent::ScreenTitle, ScreenGraph::drawTitle -
                the same code as the menu) with the nodes "Start a world" (with "New world": the next free name,
                freeWorldName), "Continue a world", "Saved worlds" (Game::readTitleSaves: WorldStore::list of
-               the project, last played first, read when the title is shown again), "Join a server" and "Draw a
-               text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
+               the project, last played first, read when the title is shown again), "Value of a saved world" (a saved
+               variable from its match.txt, Game::titleSaveValue; text {save_letters NAME COUNT}), "Join a server", "Games in
+               the network", "Join a game of the network" (net/Discovery) and "Draw a text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
                the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
                settings of the project the title chose ("Draw a setting" with the key "world:NAME":
                Game::setting, titleSettings_/titleOptions_). Behind the title stands the project's map in 3D
@@ -1704,6 +1713,11 @@ src/server/    Server (60 Hz tick, snapshots 30 Hz; ServerMatch.cpp: building bl
                templates and map for the clients), reports the events to the logic (fireLogic queues, runLogic runs at
                fixed spots of the tick – never in the loop over the enemies) and implements the nodes (logicCall);
                phase, variables, start place and structures saved in match.txt, a fight not (after loading the phase before applies).
+               A variable that is kept (LogicVariable::kept, "Keep for new worlds") is also written to kept/PROJECT.txt
+               beside the worlds whenever it changed: every new match begins with it (Server::resetVariables, keepVariables).
+               Who may join: a world started alone is a hosted server for 8 that begins closed (ServerConfig::joinable);
+               the node "Let others join" opens it - then Game shows addresses and its menu no longer stops the
+               time (Server::alone) - or closes it, on a server of its own too. API: let_join
                A match only exists on the server: the single-player game starts a server inside the game for it,
                Game::startHosting with solo), WorldStore (text files, atomic saving, lock; also the save state in
                single player: Game::startLocal/saveLocal, the same worlds as when hosting),

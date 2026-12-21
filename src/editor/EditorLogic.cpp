@@ -1325,7 +1325,7 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         if (const int step = ui_->choice(tr("Kind"), tr(pinTypeName(v.type)), x, y, w, rowH, kindAt, kKindCount);
             step != 0) {
             v.type = kKinds[std::clamp(kindAt + step, 0, kKindCount - 1)];
-            if (pinNeedsLink(v.type)) v.value = 0, v.saved = false, v.show = LogicVariable::Show::None;
+            if (pinNeedsLink(v.type)) v.value = 0, v.saved = v.kept = false, v.show = LogicVariable::Show::None;
             if (pinSlots(v.type) > 1) v.size = 1;
             projectChanged();
         }
@@ -1394,6 +1394,11 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
         if (plain) { // (a text, a player, a place: their numbers mean nothing outside the run)
             if (ui_->checkbox(tr("Save with the match"), v.saved, x, y, w, rowH)) {
                 v.saved = !v.saved;
+                projectChanged();
+            }
+            y += rowH + gap;
+            if (ui_->checkbox(tr("Keep for new worlds"), v.kept, x, y, w, rowH)) {
+                v.kept = !v.kept;
                 projectChanged();
             }
             y += rowH + gap;

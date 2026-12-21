@@ -18,6 +18,7 @@ layout(location = 1) flat in vec4 vColor;
 layout(location = 2) flat in vec4 vBox;
 layout(location = 3) flat in vec2 vArc;
 layout(location = 4) in vec2 vFade;
+layout(location = 5) in vec2 vLocal;
 
 layout(location = 0) out vec4 outColor;
 
@@ -51,10 +52,32 @@ void main() {
             vec2 f = fract(p);
             uv = (floor(p) + 0.5 + (f - clamp(f, 0.5 * span, 1.0 - 0.5 * span)) / span) / size;
         }
-        vec4 tex = texture(sprites, uv);
+        vec4 tex;
+        vec2 texels = footprint * vec2(textureSize(sprites, 0)); // of the image under one screen pixel
+        if (!sharp && max(texels.x, texels.y) > 1.3) {
+            // Drawn smaller than it is: the mean of the texels under the pixel (the atlas has no mipmaps), by alpha
+            // so the colour of transparent texels does not show at an edge. Up to 4 x 4 bilinear taps
+            ivec2 taps = ivec2(clamp(ceil(texels * 0.6), 1.0, 4.0));
+            vec3 colour = vec3(0.0);
+            float alpha = 0.0;
+            for (int y = 0; y < taps.y; ++y)
+                for (int x = 0; x < taps.x; ++x) {
+                    vec2 offset = (vec2(x, y) + 0.5) / vec2(taps) - 0.5;
+                    vec4 one = textureLod(sprites, uv + offset * footprint, 0.0);
+                    colour += one.rgb * one.a;
+                    alpha += one.a;
+                }
+            tex = vec4(colour / max(alpha, 0.0001), alpha / float(taps.x * taps.y));
+        } else {
+            tex = texture(sprites, uv);
+        }
         col.rgb *= tex.rgb;
         coverage = tex.a;
         if (vFade.y > 0.0) coverage *= smoothstep(0.0, vFade.y, min(vFade.x, 1.0 - vFade.x));
+        if (vBox.x < 0.0) { // rounded corners
+            vec2 q = abs(vLocal) + vBox.xy + vBox.z;
+            coverage *= clamp(0.5 - (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - vBox.z), 0.0, 1.0);
+        }
     } else if (vUv.x >= 1.5) {
         vec4 tex = texture(images, vUv - vec2(2.0, 0.0));
         col.rgb *= tex.rgb;

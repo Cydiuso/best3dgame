@@ -236,6 +236,7 @@ set(COMMON_SOURCES
   src/world/WorldSettings.h
 
   src/net/Protocol.cpp
+  src/net/Discovery.cpp
   src/net/Content.cpp
   src/net/Protocol.h
   src/net/Socket.cpp
@@ -708,6 +709,11 @@ target_link_libraries(test_screen_music PRIVATE b3d_client)
 add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)
 target_link_libraries(test_bullet_holes PRIVATE b3d_client)
+
+# Finding games in the network and join codes
+add_executable(test_discovery EXCLUDE_FROM_ALL tools/test_discovery.cpp)
+apply_project_options(test_discovery)
+target_link_libraries(test_discovery PRIVATE b3d_common)
 
 # --- Szenen-Editor (Karten bauen wie in Unreal/Unity, src/editor) ---
 add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp src/editor/Editor.h src/editor/EditorFlat.cpp

@@ -1,6 +1,7 @@
 #include "scene/Prefabs.h"
 #include "server/Server.h"
 
+#include <random>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -102,6 +103,14 @@ Server::Server(const ServerConfig& config, WorldStore& store)
       rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
     aiAuto_ = config.ai;
     config_.maxPlayers = std::clamp(config.maxPlayers, 1, kMaxPlayers); // humans; the slots beyond are for bots
+    joinable_ = config.joinable;
+    alone_ = !joinable_;
+    announcement_ = {.id = std::random_device{}(),
+                     .protocol = kProtocolVersion,
+                     .maxPlayers = config_.maxPlayers,
+                     .hosted = !config.hostName.empty(),
+                     .name = config.hostName.empty() ? config.name : config.hostName,
+                     .project = store.project()};
     forest_.reset(world_.trees().size());
 }
 
@@ -168,6 +177,8 @@ int Server::run() {
 
         if (now - nextTick > 0.25) nextTick = now; // behind (e.g. stopped): do not catch up
         while (now >= nextTick) {
+            alone_ = !joinable_ && activeCount() <= 1;
+            if (tick_ % kTickRate == 0) answersLeft_ = 40;
             tick(now);
             nextTick += kTickDt;
         }
@@ -204,6 +215,10 @@ void Server::receivePackets(double now) {
     NetAddress from, local;
     for (int n; (n = socket_.receive(from, buffer, &local)) >= 0;) {
         if (handleAdminPacket(from, local, std::span(buffer, (size_t)n), now)) continue; // host's AI (ServerChat.cpp)
+        if (const auto nonce = decodeGameQuery(std::span(buffer, (size_t)n))) { // somebody looks for games
+            answerGameQuery(from, local, *nonce);
+            continue;
+        }
         auto message = decodeClientMessage(std::span(buffer, (size_t)n));
         if (!message) continue;
 
@@ -237,6 +252,14 @@ void Server::receivePackets(double now) {
     }
 }
 
+// Only for the own network, and not more than anybody needs: 40 answers per second
+void Server::answerGameQuery(const NetAddress& from, const NetAddress& local, uint32_t nonce) {
+    if (!joinable_ || !from.isLocalNetwork() || answersLeft_ <= 0) return;
+    --answersLeft_;
+    announcement_.players = activeCount();
+    socket_.send(from, encodeGameAnnouncement(nonce, announcement_), &local);
+}
+
 void Server::handleConnect(const NetAddress& from, const NetAddress& local, const ConnectMsg& msg, double now) {
     if (msg.version != kProtocolVersion) {
         send(from, local, RejectMsg{packText("Wrong version: the server has protocol {}, the client {}.", kProtocolVersion,
@@ -262,6 +285,12 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     for (Client& other : clients_)
         if (other.active && other.key == msg.playerKey)
             dropClient(other, trKey("Someone signed in with this player elsewhere."), true);
+
+    if (!joinable_ && activeCount() > 0) { // (the first one always gets in: it is the player's own world)
+        send(from, local, RejectMsg{trKey("Nobody can join this game right now.")});
+        serverLog("Connection from {} rejected: the match is closed", from.toString());
+        return;
+    }
 
     auto slot = clients_.end();
     if (activeCount() < config_.maxPlayers) {

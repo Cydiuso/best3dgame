@@ -215,6 +215,18 @@ NetAddress NetAddress::fromIPv4(const uint8_t bytes[4], uint16_t port) {
     return a;
 }
 
+bool NetAddress::isLoopback() const {
+    static constexpr std::array<uint8_t, 16> kV6{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    return ip == kV6 || (isIPv4() && ip[12] == 127); // ::ffff:127.x.x.x
+}
+
+bool NetAddress::isLocalNetwork() const {
+    if (isLoopback()) return true;
+    if (!isIPv4()) return (ip[0] == 0xFE && (ip[1] & 0xC0) == 0x80) || (ip[0] & 0xFE) == 0xFC; // fe80::/10, fc00::/7
+    const uint8_t a = ip[12], b = ip[13];
+    return a == 10 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) || (a == 169 && b == 254);
+}
+
 std::string NetAddress::toString() const {
     if (isIPv4()) return std::format("{}:{}", ipText(AF_INET, ip.data() + 12), port);
     return std::format("[{}]:{}", ipText(AF_INET6, ip.data()), port);
@@ -285,11 +297,21 @@ LocalAddresses localAddresses() {
     return result;
 }
 
-bool UdpSocket::open(uint16_t port, std::string& error) {
+// Prefer an IPv6 socket that handles IPv4 too; without IPv6 on the machine plain IPv4
+bool UdpSocket::open(uint16_t port, std::string& error) { return openSocket(true, port, error); }
+
+bool UdpSocket::openBroadcast(std::string& error) {
+    if (!openSocket(false, 0, error)) return false;
+    int on = 1;
+    if (setsockopt((SOCKET)socket_, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof on) == 0) return true;
+    error = packText("The socket could not be created (error {}).", WSAGetLastError());
     close();
-    // Prefer an IPv6 socket that handles IPv4 too; without IPv6 on the machine plain IPv4
-    bool ipv6 = true;
-    SOCKET s = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    return false;
+}
+
+bool UdpSocket::openSocket(bool ipv6, uint16_t port, std::string& error) {
+    close();
+    SOCKET s = ipv6 ? ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP) : INVALID_SOCKET;
     if (s != INVALID_SOCKET) {
         int v6only = 0;
         if (setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&v6only), sizeof v6only) != 0) {

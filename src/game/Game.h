@@ -50,6 +50,7 @@
 #include "ui/Ui.h"
 #include "world/World.h"
 #include "math/Random.h"
+#include "net/Discovery.h"
 #include "net/NetClient.h"
 #include "net/Socket.h"
 #include "platform/Window.h"
@@ -683,6 +684,10 @@ private:
     void loadTitle(const std::string& project);
     void drawTitleScreen();
     void startTitleWorld(const ScreenGraph::Start& start);
+    double titleSaveValue(int place, std::string_view name, int entry);
+    std::map<int, std::unordered_map<std::string, double>> titleSaveValues_; // by the place in titleSaves_
+    GameFinder                                             gameFinder_;      // games in the network, while the title asks
+    std::vector<ScreenGraph::Frame::FoundGame>             titleGames_;
     bool                      standardLoaded_ = false;
     float                     partNoticesBottom_ = 0; // where the notices end above the quick bar a screen rune drew
     ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them
@@ -829,7 +834,7 @@ private:
     bool                optionsOnlyControls_ = false; // ... and shows only the key bindings (a project draws the rest)
     // What a text of the screen rune can name of the session ("{world}", "{port}", "{address}", "{internet}",
     // "{network}"; screenFrame)
-    std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_;
+    std::string         screenWorld_, screenPort_, screenAddress_, screenInternet_, screenNetwork_, screenCode_;
     // The lists a screen rune can draw itself (ScreenGraph::Frame players, messages, chat), filled per picture
     std::vector<ScreenGraph::Frame::Line> screenPlayers_, screenMessages_, screenChat_;
     float                                 screenMessagesBottom_ = 70; // where the messages end (units from the bottom)

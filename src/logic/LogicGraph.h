@@ -61,6 +61,8 @@ struct LogicVariable {
     // for the first entries, value for the rest. file: values=1,2,3
     std::vector<double> values;
     bool        saved = false;          // saved with the match
+    bool        kept = false;           // kept for the next worlds of the project: a new match begins with the values the
+                                        // last one had (WorldStore::loadKept) - e.g. the looks players gave their team
     Show        show = Show::None;
 };
 

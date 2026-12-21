@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "net/Discovery.h"
 #include "logic/Project.h"
 #include "core/Text.h"
 #include "rules/Combat.h"
@@ -40,6 +41,8 @@ struct ServerConfig {
     uint16_t    port = kDefaultPort;
     int         maxPlayers = 16;
     std::string name = "best3dgame Server";
+    std::string hostName;       // the player who hosts it in the game (empty: a server of its own)
+    bool        joinable = true; // others can join from the start (a world started alone: once the rules allow it)
     // Reason the players see when the server is shut down
     std::string shutdownMessage = trKey("The server was shut down.");
     bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
@@ -73,6 +76,9 @@ public:
         paused_ = paused;
         if (!paused) paused_.notify_one();
     }
+
+    // Thread-safe: nobody else is here and nobody may join - the player of a hosted server is alone
+    bool alone() const { return alone_; }
 
     // Thread-safe: line from the console, executed in the next tick
     void queueConsoleLine(std::string line);
@@ -331,6 +337,8 @@ private:
     // Values of a player by name, and what goes to the screen rune of a client
     double*     playerValue(Client& c, const std::string& name, bool create);
     void        noteShownValues(double now);
+    void        resetVariables();
+    void        keepVariables();
     void        sendScreenValues(Client& c, double now);
     // The variables of the rules shown "for a screen rune" as they are, and since when (sendScreenValues)
     struct ShownVariable {
@@ -339,6 +347,13 @@ private:
         double             changedAt = -100;
     };
     std::vector<ShownVariable> shown_;
+    WorldStore::KeptValues     kept_; // what the rules keep for new worlds, as it was last read or written
+    // Who may join (node "Let others join") and what the rules tell those who look for a game (net/Discovery.h)
+    bool                       joinable_ = true;
+    std::atomic<bool>          alone_ = false;
+    GameAnnouncement           announcement_;
+    int                        answersLeft_ = 0; // to those who look, per second
+    void        answerGameQuery(const NetAddress& from, const NetAddress& local, uint32_t nonce);
     double                     shownChangedAt_ = -100;
     // What changed goes out with every update for this long (s), in case one is lost; then only with the full ones
     static constexpr double    kScreenRepeatSeconds = 0.35;

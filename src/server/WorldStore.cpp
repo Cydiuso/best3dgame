@@ -678,6 +678,41 @@ bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_
                            error);
 }
 
+namespace {
+// Files named after a project: only characters that work as a file name everywhere
+fs::path keptPath(const std::string& project) {
+    std::string name;
+    for (char c : project) name += (unsigned char)c < 0x20 || std::string_view("<>:\"/\\|?*.").find(c) != std::string_view::npos ? '_' : c;
+    return userDataDir() / "kept" / pathFromUtf8(name + ".txt");
+}
+WorldStore::KeptValues variablesOf(const KeyValues& file) {
+    WorldStore::KeptValues out;
+    double number = 0;
+    for (const auto& [key, value] : file) // variables of the logic: var.NAME=value
+        if (key.starts_with("var.") && parseNumber(value, number)) out.emplace_back(key.substr(4), number);
+    return out;
+}
+} // namespace
+
+WorldStore::KeptValues WorldStore::loadKept(const std::string& project) {
+    KeyValues v;
+    if (project.empty() || !readKeyValues(keptPath(project), v)) return {};
+    return variablesOf(v);
+}
+
+bool WorldStore::saveKept(const std::string& project, const KeptValues& values, std::string& error) {
+    std::string text = "# What the rules of the project keep for new worlds (var.NAME or var.NAME[ENTRY]=number)\n";
+    for (const auto& [name, value] : values) text += std::format("var.{}={}\n", name, value);
+    std::error_code ec;
+    fs::create_directories(keptPath(project).parent_path(), ec);
+    return writeFileAtomic(keptPath(project), text, error);
+}
+
+WorldStore::KeptValues WorldStore::savedVariables(const fs::path& worldDir) {
+    KeyValues v;
+    return readKeyValues(worldDir / "match.txt", v) ? variablesOf(v) : KeptValues{};
+}
+
 MatchRecord WorldStore::loadMatch() const {
     MatchRecord d;
     KeyValues v;
@@ -687,10 +722,7 @@ MatchRecord WorldStore::loadMatch() const {
     d.phaseName = v["phaseName"];
     float seconds = 0;
     if (parseNumber(v["phaseSeconds"], seconds) && seconds < 100000.0f) d.phaseSeconds = seconds;
-    for (const auto& [key, value] : v) { // variables of the logic: var.NAME=value
-        double number = 0;
-        if (key.starts_with("var.") && parseNumber(value, number)) d.variables.emplace_back(key.substr(4), number);
-    }
+    d.variables = variablesOf(v);
     unsigned phase = 0, health = 100;
     if (parseNumber(v["phase"], phase) && phase <= (unsigned)PhaseKind::Lost) d.phase = (PhaseKind)phase;
     if (d.phase == PhaseKind::Attack) d.phase = PhaseKind::Prepare; // the attack starts anew (see MatchRecord)

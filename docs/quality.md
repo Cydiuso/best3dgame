@@ -66,9 +66,11 @@ python tools/quality.py --project ../best3dgame_projects/CannonWorms --only visu
 ```
 
 With no project the runner checks the engine and renders the test world. A project may
-provide tools/test_project.py and tools/game_test.cpp. The latter links the Release
-build of b3d_common and Jolt. Check runs also cover the workflow itself and six engine
-targets for skeletons, glTF motion, input, ground, music and projectile decals.
+provide tools/test_project.py and any number of tools/NAME_test.cpp. Each of the latter links
+the Release build of b3d_common and Jolt and runs in the project folder. Check runs also cover
+the workflow itself and seven engine targets for skeletons, glTF motion, input, ground, music,
+projectile decals and finding games in the network. Independent checks and captures run at the
+same time, measurements always alone.
 Networked changes still require a dedicated server and client run per [game testing](testing/game.md).
 
 Each run writes a fresh directory in build/quality with a JSON report, logs and any captures.

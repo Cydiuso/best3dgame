@@ -204,6 +204,23 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const ScreenGraph::Frame::Save& save = f.saves[(size_t)place - 1];
                 out += what == "save" ? save.name : save.played.empty() ? std::string("-") : save.played;
             }
+        } else if (what == "game") {
+            const double place = numbers[std::min(used++, 1)];
+            if (std::isfinite(place) && place >= 1 && place < (double)f.games.size() + 1) out += f.games[(size_t)place - 1].name;
+        } else if (what.starts_with("save_letters ")) { // NAME COUNT of a saved world: its place, the first entry
+            const std::string_view rest = what.substr(13);
+            const size_t space = rest.rfind(' ');
+            double count = 0;
+            if (space != std::string_view::npos && parseNumberText(rest.substr(space + 1), count) && f.saveValue &&
+                std::isfinite(numbers[0]) && std::isfinite(numbers[1])) {
+                std::string letters;
+                for (int i = 0; i < (int)std::clamp(count, 0.0, 64.0); ++i) {
+                    const double c = f.saveValue((int)numbers[0], rest.substr(0, space), (int)numbers[1] + i);
+                    if (!(c >= 32 && c <= 255) || !isFieldLetter((char32_t)c)) break;
+                    letters.push_back((char)(unsigned char)c);
+                }
+                out += letterText(letters);
+            }
         } else if (what.starts_with("key ")) {
             std::string key;
             for (size_t a = 0; a < f.actions.size() && a < f.actionKeys.size(); ++a)
@@ -231,6 +248,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.internet;
         } else if (what == "network") {
             out += f.network;
+        } else if (what == "code") {
+            out += f.code;
         } else if (what == "killer") {
             out += f.killer;
         } else if (what == "camp") {
@@ -610,6 +629,33 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         return;
     case LogicFn::ScreenJoinServer: // the text field with the address
         if (in[0] >= 0 && (size_t)in[0] < texts.size()) join_ = field(texts[(size_t)in[0]]);
+        return;
+    case LogicFn::ScreenNetworkGames:
+        gamesAsked_ = true;
+        out[0] = (double)(frame_ ? frame_->games.size() : 0);
+        return;
+    case LogicFn::ScreenNetworkGame: { // place
+        const bool exists = frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->games.size() + 1;
+        const Frame::FoundGame game = exists ? frame_->games[(size_t)in[0] - 1] : Frame::FoundGame{};
+        out[0] = exists, out[1] = game.players, out[2] = game.maxPlayers, out[3] = game.hosted;
+        for (size_t i = 0; i < game.info.size(); ++i) out[4 + i] = game.info[i];
+        return;
+    }
+    case LogicFn::ScreenJoinGame: // place
+        if (frame_ && std::isfinite(in[0]) && in[0] >= 1 && in[0] < (double)frame_->games.size() + 1)
+            join_ = frame_->games[(size_t)in[0] - 1].address;
+        return;
+    case LogicFn::ScreenSaveValue: // place, name of a variable, entry
+        out[0] = 0;
+        if (frame_ && frame_->saveValue && std::isfinite(in[0]) && std::isfinite(in[2]) && in[1] >= 0 && (size_t)in[1] < texts.size())
+            out[0] = frame_->saveValue((int)std::clamp(in[0], 0.0, 1e6), texts[(size_t)in[1]], (int)std::clamp(in[2], 0.0, 1e6));
+        return;
+    case LogicFn::ScreenCopy: // text
+        if (frame_ && in[0] >= 0 && (size_t)in[0] < texts.size())
+            {
+            const double none[2] = {0, 0};
+            copy_ = filled(shown_[(size_t)in[0]], none, *frame_, fields_, values_);
+        }
         return;
     case LogicFn::ScreenLeave: commands_.push_back(Command::Leave); return;
     case LogicFn::ScreenQuit: commands_.push_back(Command::Quit); return;
@@ -1296,7 +1342,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenImage: { // image, x, y, width, height, anchor, color, opacity, turn, mirror, columns, rows, frame, pixel_art,
-                                 // squash, squash direction, crop start, crop width, horizontal fade
+                                 // squash, squash direction, crop start, crop width, horizontal fade, crop top,
+                                 // crop height, corner radius
         if (++drawn_ > kMaxDraws) break;
         const ScreenSprites::Sprite none;
         const ScreenSprites::Sprite& sprite = in[0] >= 0 && (size_t)in[0] < imageOfText_.size() ? imageOfText_[(size_t)in[0]] : none;
@@ -1309,12 +1356,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // Select the source window within one frame. Mirroring reverses that same window.
         const float cropWidth = number(in[17], 0, 1);
         const float cropX = number(in[16], 0, 1.0f - cropWidth);
-        if (cropWidth <= 0) break;
+        const float cropHeight = number(in[20], 0, 1);
+        const float cropY = number(in[19], 0, 1.0f - cropHeight);
+        if (cropWidth <= 0 || cropHeight <= 0) break;
         u0 += du * cropX;
-        float u1 = u0 + du * cropWidth, v1 = v0 + dv;
+        v0 += dv * cropY;
+        float u1 = u0 + du * cropWidth, v1 = v0 + dv * cropHeight;
         if (in[9] != 0) std::swap(u0, u1); // mirrored: left and right swapped
         // Both 0: as large as the picture; one 0: it follows the other
-        const float pictureW = (float)sprite.width * cropWidth / (float)columns, pictureH = (float)sprite.height / (float)rows;
+        const float pictureW = (float)sprite.width * cropWidth / (float)columns, pictureH = (float)sprite.height * cropHeight / (float)rows;
         const float limit = backdropLimit(f);
         float w = number(in[3], 0.0, limit), h = number(in[4], 0.0, limit);
         const float aspect = pictureW / pictureH;
@@ -1329,7 +1379,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float squash = std::isfinite(in[14]) ? (float)std::clamp(in[14], -0.9, 0.9) : 0.0f;
         const float squashAngle = std::isfinite(in[15]) ? (float)std::remainder(in[15], 360.0) * 0.017453292f : 0.0f;
         overlay_->sprite(left, top, w, h, u0, v0, u1, v1, withAlpha(color(in[6]), number(in[7], 0.0, 1.0)), turn, in[13] != 0,
-                         squash, squashAngle, number(in[18], 0, .5));
+                         squash, squashAngle, number(in[18], 0, .5), turn == 0 && squash == 0 ? number(in[21], 0, 4000) * f.scale : 0);
         note(left, top, w, h);
         break;
     }

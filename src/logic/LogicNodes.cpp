@@ -382,6 +382,15 @@ std::vector<NodeDef> buildCatalog() {
                "After this pass of the rules the match goes back to the start: enemies, guards, pickups, timers, the "
                "objects of the map, the values of the players and the variables; then \"New match begins\" runs "
                "(the players stay where they are and keep what they carry)."),
+        action("match.let_join", "Let others join", "Match", LogicFn::LetJoin, {{"open", "Others can join", T::Bool, 1}}, {},
+               "Whether new players may join this match from now on. A world started alone begins closed, a hosted one and "
+               "a server open. Closed, nobody new gets in (who is there stays), and the game is not found in the "
+               "network; open, a match started alone becomes a hosted one: its menu no longer stops the time."),
+        action("match.tell_searchers", "Tell those who look for a game", "Match", LogicFn::TellSearchers,
+               {{"info1", "Number 1", T::Number}, {"info2", "Number 2", T::Number}, {"info3", "Number 3", T::Number},
+                {"info4", "Number 4", T::Number}}, {},
+               "Four numbers a title screen can show of this match in its list of the games in the network (node \"Game in "
+               "the network\"): what they mean the project decides, e.g. the map and how many places are free."),
         action("match.announce", "Message to everyone", "Match", LogicFn::Announce, {{"text", "Text", T::Text}, {"number", "Number", T::Number}},
                {}, "Line in the chat of all players. {} in the text is replaced by the number."),
         action("match.announce_player", "Message about a player", "Match", LogicFn::AnnouncePlayer,
@@ -1163,7 +1172,8 @@ std::vector<NodeDef> buildCatalog() {
                 {"rows", "Rows", T::Number, 1}, {"frame", "Frame", T::Number, 1}, {"pixel_art", "Pixel art", T::Bool},
                 {"squash", "Squash", T::Number}, {"squash_direction", "Squash direction", T::Number},
                 {"crop_x", "Crop start", T::Number}, {"crop_width", "Crop width", T::Number, 1},
-                {"fade_x", "Horizontal fade", T::Number}},
+                {"fade_x", "Horizontal fade", T::Number}, {"crop_y", "Crop top", T::Number},
+                {"crop_height", "Crop height", T::Number, 1}, {"radius", "Corner radius", T::Number}},
                {},
                "An image file of the project (PNG, JPG or BMP in its folder \"images\"; drop the file onto the editor), by "
                "its file name. Width and height in units of the interface: both 0 = as large as the image, one of them 0 "
@@ -1174,8 +1184,9 @@ std::vector<NodeDef> buildCatalog() {
                "Squash presses it flat after turning: the share it loses along the squash direction (0.2 = a fifth "
                "flatter; degrees clockwise like Turn, 0 = along the width of the screen, 90 = along its height), and "
                "across it grows by as much, so its area stays - a ball pressed against a wall. Negative stretches it "
-               "(-0.9 to 0.9). Crop start and width select fractions of the frame before mirroring. Horizontal fade "
-               "softens both edges over this fraction of the displayed width (0 to 0.5)."),
+               "(-0.9 to 0.9). Crop start and width, top and height select fractions of the frame before mirroring. Horizontal "
+               "fade softens both edges over this fraction of the displayed width (0 to 0.5). Corner radius (units) rounds "
+               "the corners of an image without turn and squash, as those of a box."),
         value("screen.image_frame", "Frame of a state of an image", "Screen", LogicFn::ScreenImageFrame,
               {{"image", "Image", T::Text}, {"state", "State", T::Text, 0, "idle"}, {"time", "Time", T::Number}},
               {{"frame", "Frame", T::Number}},
@@ -1264,7 +1275,33 @@ std::vector<NodeDef> buildCatalog() {
         action("screen.join_server", "Join a server", "Menu", LogicFn::ScreenJoinServer,
                {{"field", "Text field", T::Text, 0, "address"}}, {},
                "Connects to the server whose address the player typed into the text field of this name (\"Draw a text "
-               "field\"): a name or an IP address, with \":port\" if it is not the standard one. Only on the title screen."),
+               "field\"): the code of a game in the own network ({code} of its host), a name or an IP address, with "
+               "\":port\" if it is not the standard one. Only on the title screen."),
+        value("screen.network_games", "Games in the network", "Menu", LogicFn::ScreenNetworkGames, {},
+              {{"count", "Count", T::Number}},
+              "How many games of this project others can join were found in the own network (and on this computer). The "
+              "title screen looks for them as long as it asks for this. \"Game in the network\" says more of each, "
+              "\"Draw text\" with {game} and a place writes its name, \"Join a game of the network\" joins it."),
+        value("screen.network_game", "Game in the network", "Menu", LogicFn::ScreenNetworkGame,
+              {{"place", "Place", T::Number, 1}},
+              {{"exists", "There is one", T::Bool}, {"players", "Players", T::Number}, {"most", "Most players", T::Number},
+               {"hosted", "A player hosts it", T::Bool}, {"info1", "Number 1", T::Number}, {"info2", "Number 2", T::Number},
+               {"info3", "Number 3", T::Number}, {"info4", "Number 4", T::Number}},
+              "The game at this place of \"Games in the network\" (from 1): its players, whether a player hosts it ({game} "
+              "is then the name of that player, otherwise that of the server) and what its rules tell (\"Tell those who "
+              "look for a game\")."),
+        action("screen.join_game", "Join a game of the network", "Menu", LogicFn::ScreenJoinGame,
+               {{"place", "Place", T::Number, 1}}, {},
+               "Joins the game at this place of \"Games in the network\". Only on the title screen."),
+        value("screen.save_value", "Value of a saved world", "Menu", LogicFn::ScreenSaveValue,
+              {{"place", "Place", T::Number, 1}, {"name", "Variable", T::Text}, {"entry", "Entry", T::Number, 1}},
+              {{"value", "Value", T::Number}},
+              "What a saved variable of the rules is in the saved world at this place of \"Saved worlds\" (0 = it has none "
+              "of that name; entry: of a list) - e.g. to show whose turn it is before the match goes on. {save_letters "
+              "NAME COUNT} in a text writes so many entries of a list of that world as letters: its numbers are the place "
+              "and the first entry. Only on the title screen."),
+        action("screen.copy", "Copy a text", "Menu", LogicFn::ScreenCopy, {{"text", "Text", T::Text}}, {},
+               "Puts the text into the clipboard, with its placeholders filled in - e.g. {code} or {internet} for friends."),
         action("screen.text_field", "Draw a text field", "Menu", LogicFn::ScreenTextField,
                {{"name", "Name", T::Text, 0, "address"}, {"text", "Text", T::Text}, {"x", "x", T::Number},
                 {"y", "y", T::Number}, {"width", "Width", T::Number, 420}, {"height", "Height", T::Number, 30},
@@ -1365,7 +1402,8 @@ std::vector<NodeDef> buildCatalog() {
                {"ping", "Ping", T::Number}},
               "How this player plays: online on a server, hosting it for others, how many players are there, the ping in "
               "ms. A text names the rest: {world} the world or the server, {port} its UDP port, {internet} and {network} "
-              "the addresses friends of a host enter (- = none), {address} the server a client is connected to."),
+              "the addresses friends of a host enter (- = none), {code} a short code for friends in the own network, "
+              "{address} the server a client is connected to."),
         action("screen.show_part", "Show a part of the built-in HUD", "Screen", LogicFn::ScreenShowPart,
                {{"part", "Part", T::Number, 1}}, {},
                "What the game itself draws into the picture are parts, and the screen shows those this graph asks for, "

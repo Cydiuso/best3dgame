@@ -30,12 +30,6 @@ constexpr double kAiOfflineSeconds = 30.0;  // if the MCP server does not ask fo
 constexpr size_t kMaxAiQueue = 20;
 constexpr double kAiThinkingSeconds = 90.0; // "AI is thinking" ends at the latest then (in case no answer comes)
 
-bool isLoopback(const NetAddress& a) {
-    static constexpr std::array<uint8_t, 16> kV6Loopback{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-    if (a.ip == kV6Loopback) return true;
-    return a.isIPv4() && a.ip[12] == 127; // ::ffff:127.x.x.x
-}
-
 std::string jsonString(std::string_view s) {
     std::string out = "\"";
     for (char c : s) {
@@ -167,7 +161,7 @@ bool Server::handleAdminPacket(const NetAddress& from, const NetAddress& local, 
                                double now) {
     if (packet.size() < kAdminMagic.size() || memcmp(packet.data(), kAdminMagic.data(), kAdminMagic.size()) != 0)
         return false;
-    if (!isLoopback(from)) return true; // from outside: discard silently
+    if (!from.isLoopback()) return true; // from outside: discard silently
     std::string args(reinterpret_cast<const char*>(packet.data()) + kAdminMagic.size(), packet.size() - kAdminMagic.size());
     const std::string request = nextWord(args), command = nextWord(args);
     const std::string reply = std::format("B3DAI {} {}", request, adminCommand(command, args, now));
@@ -1264,6 +1258,19 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.saveClock();
              s.saveMatch();
              return ok(std::format("\"saved\":{}", saved));
+         }},
+        {"let_join", "[0|1]", "Whether new players can join: without an argument how it is, 0 closes the game, 1 opens it "
+                              "(the rules may change it again)", [](Server& s, std::string& args, double) {
+             int open = -1;
+             if (!args.empty()) {
+                 if (!number(args, open) || open < 0 || open > 1) return fail("Specify 0 or 1.");
+                 s.joinable_ = open == 1;
+                 serverLog("API: others can{} join", s.joinable_ ? "" : "not");
+             }
+             std::string infos;
+             for (float info : s.announcement_.info) infos += std::format("{}{}", infos.empty() ? "" : ",", info);
+             return ok(std::format("\"open\":{},\"alone\":{},\"infos\":[{}]", s.joinable_ ? "true" : "false",
+                                   s.alone_ ? "true" : "false", infos));
          }},
         {"kick", "PLAYER_ID", "Remove a player from the server", [](Server& s, std::string& args, double) {
              int player = -1;

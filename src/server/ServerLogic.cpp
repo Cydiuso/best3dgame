@@ -443,6 +443,10 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         if (match_.phase != PhaseKind::Won && match_.phase != PhaseKind::Lost)
             fireLogic(LogicEvent::PhaseTimeUp, {(double)phaseIndex_});
         break;
+    case LogicFn::LetJoin: joinable_ = in[0] != 0; break;
+    case LogicFn::TellSearchers:
+        for (int i = 0; i < GameAnnouncement::kInfos; ++i) announcement_.info[(size_t)i] = std::isfinite(in[i]) ? (float)in[i] : 0.0f;
+        break;
     case LogicFn::RestartMatch: restartRequested_ = true; break; // resetMatch runs the rules itself: after this pass
     case LogicFn::Announce: addChatLine(ChatLine::Kind::System, "", withNumber(text(in[0]), in[1]), now); break;
     case LogicFn::AnnouncePlayer: {

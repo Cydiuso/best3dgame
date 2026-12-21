@@ -32,6 +32,8 @@ struct NetAddress {
 
     // "1.2.3.4:8172" or "[2001:db8::1]:8172"
     std::string toString() const;
+    bool isLoopback() const;     // this computer
+    bool isLocalNetwork() const; // this computer or the own network (private and link-local addresses)
     bool operator==(const NetAddress&) const = default;
 };
 
@@ -56,6 +58,8 @@ public:
 
     // port = 0: any free port (client). Listens on IPv6 and IPv4.
     bool open(uint16_t port, std::string& error);
+    // Any free port, IPv4 only, and packets may go to 255.255.255.255: everybody in the own network
+    bool openBroadcast(std::string& error);
     void close();
     bool isOpen() const { return socket_ != kInvalid; }
 
@@ -71,6 +75,8 @@ public:
     void waitReadable(int timeoutMs) const;
 
 private:
+    bool openSocket(bool ipv6, uint16_t port, std::string& error);
+
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
     uintptr_t socket_ = kInvalid; // SOCKET or file descriptor
     bool      ipv6_ = false;      // dual-stack socket; false = IPv4 only (no IPv6 on this machine)

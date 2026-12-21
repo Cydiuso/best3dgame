@@ -1051,6 +1051,19 @@ void Game::readTitleSaves() {
     for (const WorldInfo& info : worlds)
         if (info.projectNamed && info.project == titleProject_) // (an older world without one is no save of it)
             titleSaves_.push_back({worldDisplayName(info.dir), info.lastPlayed, info.players});
+    titleSaveValues_.clear();
+}
+
+// What the rules saved in the world at this place of the list (read when it is first asked for)
+double Game::titleSaveValue(int place, std::string_view name, int entry) {
+    if (place < 1 || place > (int)titleSaves_.size()) return 0;
+    auto [world, fresh] = titleSaveValues_.try_emplace(place);
+    if (fresh)
+        for (auto& [key, value] : WorldStore::savedVariables(hostWorldPath(titleSaves_[(size_t)place - 1].name)))
+            world->second.emplace(std::move(key), value);
+    auto found = world->second.find(std::format("{}[{}]", name, entry));
+    if (found == world->second.end() && entry == 1) found = world->second.find(std::string(name));
+    return found == world->second.end() ? 0.0 : found->second;
 }
 
 // Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune)
@@ -2171,9 +2184,11 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
     // Name (≤ 20 B) and world (≤ 24 B) fit together into the 64 B for the server name
     ServerConfig config{
         .port = kDefaultPort,
-        .maxPlayers = solo ? 1 : 8,
+        .maxPlayers = 8,
         .name = solo ? trf("Single game · {}", worldDisplayName(worldDir))
                      : trf("Game of {} · {}", nameInput_, worldDisplayName(worldDir)),
+        .hostName = nameInput_,
+        .joinable = !solo, // (a world started alone: others can join once its rules say so - node "Let others join")
         .shutdownMessage = trKey("The host ended the game."), // the clients translate it
         .consoleHelp = false,
         .ai = aiChat_,
@@ -2559,6 +2574,13 @@ void Game::updatePlaying(float dt, double now) {
         pauseOptions_ = std::exchange(openPauseOptions_, false); // --page pause-options
         optionsOnlyControls_ = false;
         menuGraph().menuOpened(); // the menu begins on its first page
+    }
+    if (host_.isRunning() && hostSolo_ != host_.alone()) { // the rules opened the match to others, or closed it again
+        hostSolo_ = !hostSolo_;
+        hostAddresses_ = hostSolo_ ? LocalAddresses{} : localAddresses();
+        if (!hostSolo_) host_.setPaused(false);
+        else if (paused && pauseShown_) host_.setPaused(true);
+        logInfo("The match is {}", hostSolo_ ? "closed: nobody else can join" : "open: others can join");
     }
     if (hostSolo_ && paused != pauseShown_) host_.setPaused(paused);
     pauseShown_ = paused;

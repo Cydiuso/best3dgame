@@ -47,7 +47,7 @@ std::string entryName(const LogicProgram::Variable& v, int index) {
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
-constexpr int      kMaxNativeInputs = 20, kMaxNativeOutputs = 8;
+constexpr int      kMaxNativeInputs = 24, kMaxNativeOutputs = 8;
 
 class Compiler {
 public:
@@ -140,7 +140,7 @@ private:
             // nothing outside this run, so they are not saved and not shown; nor are places and vectors)
             const bool plain = v.type == PinType::Number || v.type == PinType::Bool;
             p_.variables.push_back({v.name, v.type, newRegister(start), (uint16_t)size, v.saved && plain,
-                                    plain ? v.show : LogicVariable::Show::None});
+                                    plain ? v.show : LogicVariable::Show::None, v.kept && plain});
             // the further entries of a list follow the first (each with its own start value if it has one: a table),
             // the further parts of a place or a vector too
             if (plain && size > 1 && !v.values.empty()) p_.registers.back() = v.values[0];

@@ -1231,6 +1231,12 @@ void Game::drawTitleScreen() {
     frame.settings = this;
     if (!titleSavesRead_) readTitleSaves();
     frame.saves = titleSaves_;
+    frame.saveValue = [this](int place, std::string_view name, int entry) { return titleSaveValue(place, name, entry); };
+    titleGames_.clear();
+    for (const GameFinder::Game& game : gameFinder_.games())
+        if (game.project == titleProject_ && game.protocol == kProtocolVersion)
+            titleGames_.push_back({game.name, game.address.toString(), game.players, game.maxPlayers, game.hosted, game.info});
+    frame.games = titleGames_;
     fillKeysFrame(frame);
     // The races of the project (nodes "Races to choose", "Choose a race"): before a world the choice is the wish the
     // game brings to the server (race_, kept in the settings) - the server gives it if its project offers it
@@ -1274,7 +1280,12 @@ void Game::drawTitleScreen() {
         }
     }
     const std::optional<ScreenGraph::Start> start = titleGraph_.takeStart();
-    const std::optional<std::string> join = titleGraph_.takeJoin();
+    std::optional<std::string> join = titleGraph_.takeJoin();
+    if (join) // (the code of a game in the own network stands for its address)
+        if (const std::optional<NetAddress> address = parseJoinCode(*join)) join = address->toString();
+    if (titleGraph_.takeGamesAsked()) gameFinder_.update(uiTime_);
+    else if (gameFinder_.running()) gameFinder_.stop();
+    if (const std::optional<std::string> text = titleGraph_.takeCopy()) window_.setClipboardText(*text);
     for (const ScreenGraph::Command command : titleGraph_.takeCommands()) {
         using C = ScreenGraph::Command;
         if (command == C::Quit) {
@@ -1438,6 +1449,9 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     screenPort_ = hosting ? std::format("{}", host_.port()) : "-";
     screenInternet_ = hosting && !hostAddresses_.ipv6.empty() ? std::format("[{}]:{}", hostAddresses_.ipv6, host_.port()) : "-";
     screenNetwork_ = hosting && !hostAddresses_.ipv4.empty() ? std::format("{}:{}", hostAddresses_.ipv4, host_.port()) : "-";
+    screenCode_ = "-";
+    if (NetAddress address; hosting && !hostAddresses_.ipv4.empty())
+        if (std::string error; resolveAddress(screenNetwork_, kDefaultPort, address, error)) screenCode_ = joinCode(address);
     screenAddress_ = online && !hosting ? net_.addressText() : "-";
     const double skyTime = remotes_.serverSeconds().value_or(time_);
     // The player list, the messages and the chat lines (newest first) for a rune that draws them itself
@@ -1497,6 +1511,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
             .address = screenAddress_,
             .internet = screenInternet_,
             .network = screenNetwork_,
+            .code = screenCode_,
             .defeated = ownDead(),
             .reviveSeconds = ownReviveSeconds(), // (the server says it: the rules may bring a player back sooner)
             .defeatedFor = ownDead() ? time_ - deadSince_ : 0.0f,
@@ -1544,6 +1559,7 @@ void Game::drawHudPart(int part, Overlay& into, float scale) {
 
 // What nodes of the screen rune asked for while it ran (an entry of its menu, a button on its screen)
 void Game::runScreenCommands(ScreenGraph& graph) {
+    if (const std::optional<std::string> text = graph.takeCopy()) window_.setClipboardText(*text);
     auto openMenu = [&] {
         window_.setMouseCaptured(false);
         if (embedded_) pauseMenu_ = true; // (inside the editor a free mouse alone does not open the menu)

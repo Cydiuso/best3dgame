@@ -59,6 +59,7 @@ struct LogicProgram {
         int registers() const { return size * pinSlots(type); }
         bool                saved = false;
         LogicVariable::Show show = LogicVariable::Show::None;
+        bool                kept = false;
     };
     std::vector<uint32_t>    code;
     std::vector<double>      registers; // start values

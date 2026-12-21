@@ -36,6 +36,7 @@ public:
         if (server_) server_->queueConsoleLine(std::move(line));
     }
     uint16_t port() const { return port_; }
+    bool     alone() const { return server_ && server_->alone(); } // nobody else is there or may join
     // Folder name of the hosted world (UTF-8), empty if nothing runs
     std::string worldName() const { return isRunning() ? pathToUtf8(store_.dir().filename()) : std::string(); }
 

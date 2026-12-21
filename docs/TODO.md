@@ -191,3 +191,7 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no
   "send what is small, check what is large". The checksum is FNV-1a with 32 bits (enough to notice a different copy,
   no protection against a deliberately forged one).
+- **Playing over the internet**: a host still needs a reachable address (IPv6 without a closed firewall, or a forwarded
+  port). There is no server that mediates between two players behind routers (hole punching, a relay) and no list of
+  games beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
+  broadcast of the main network interface: with several networks (VPN, virtual machines) others may not be asked.

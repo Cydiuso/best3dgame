@@ -156,6 +156,15 @@ public:
     MatchRecord loadMatch() const;
     bool          saveMatch(const MatchRecord& record, std::string& error) const;
 
+    // What the rules keep for the next worlds of this project (LogicVariable::kept): NAME or NAME[ENTRY] with its
+    // number, one file per project for all worlds of this computer
+    using KeptValues = std::vector<std::pair<std::string, double>>;
+    static KeptValues loadKept(const std::string& project);
+    static bool       saveKept(const std::string& project, const KeptValues& values, std::string& error);
+
+    // The saved variables of the rules of a world that is not open (match.txt; empty: none) - for the title screen
+    static KeptValues savedVariables(const std::filesystem::path& worldDir);
+
     // Time of day and moon phase (new world: morning, full moon)
     WorldClock loadClock() const;
     bool       hasClock() const; // false = new world, the clock has never been saved

@@ -1,5 +1,6 @@
 """Local quality checks for best3dgame and an optional trusted project."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == 'nt'
 EXE = '.exe' if WINDOWS else ''
 TESTS = ('test_humanoid', 'test_model_motion', 'test_character_actions', 'test_screen_ground',
-         'test_screen_music', 'test_bullet_holes')
+         'test_screen_music', 'test_bullet_holes', 'test_discovery')
 SUMMARY = re.compile(r'(\d+) frames, (\d+) validation errors, ([\d.]+) ms per frame '
                      r'\(second half, longest ([\d.]+) ms\), GPU ([-\d.]+) ms')
 
@@ -76,6 +77,13 @@ def compare_perf(before, after, tolerance):
         raise ValueError(f'Frame time regression above {tolerance}%')
 
 
+def together(jobs, workers):
+    """Run independent checks at the same time. All of them finish, then the first failure counts."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        running = [pool.submit(*job) for job in jobs]
+        return [job.result() for job in running]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, help='Trusted checkout containing project.txt')
@@ -125,16 +133,16 @@ def main():
             run('build', ['cmake', '--build', build, '--config', 'Release', '--parallel', '6',
                           '--target', *targets], timeout=1200)
             if 'check' in args.only:
-                for target in TESTS:
-                    run(target, [build/(target+EXE)])
+                jobs = [(run, target, [build/(target+EXE)]) for target in TESTS]
                 if project:
                     python_test = project/'tools/test_project.py'
                     if python_test.is_file():
-                        run('project', [sys.executable, '-B', python_test], project)
-                    source = project/'tools/game_test.cpp'
-                    if source.is_file():
-                        game_test = work/('game_test'+EXE)
-                        jolt = build/'_deps/joltphysics-build'
+                        jobs.append((run, 'project', [sys.executable, '-B', python_test], project))
+                    jolt = build/'_deps/joltphysics-build'
+                    def native(source): # tools/NAME_test.cpp of the project: compile and run it there
+                        folder = work/source.stem # (cl.exe leaves its object file where it runs)
+                        folder.mkdir()
+                        game_test = folder/(source.stem+EXE)
                         if WINDOWS:
                             cmd = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2',
                                    '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib',
@@ -142,8 +150,10 @@ def main():
                         else:
                             cmd = [os.environ.get('CXX','c++'), '-std=c++20', '-O1', '-I'+str(ROOT/'src'),
                                    source, build/'libb3d_common.a', jolt/'libJolt.a', '-pthread', '-o', game_test]
-                        run('compile-game-test', cmd, work)
-                        run('gameplay', [game_test], project)
+                        run('compile-'+source.stem, cmd, folder)
+                        run(source.stem, [game_test], project)
+                    jobs += [(native, source) for source in sorted((project/'tools').glob('*_test.cpp'))]
+                together(jobs, 6)
             config = {}
             if project and ('visual' in args.only or 'perf' in args.only):
                 config_path = project/'tools/quality.json'
@@ -179,13 +189,14 @@ def main():
                 shots = config.get('visual', {'default': {}})
                 if not shots:
                     raise ValueError('No visual scenarios')
-                for name, scenario in shots.items():
-                    if not re.fullmatch('[a-z][a-z0-9_-]*', name):
-                        raise ValueError('Invalid capture name')
+                if not all(re.fullmatch('[a-z][a-z0-9_-]*', name) for name in shots):
+                    raise ValueError('Invalid capture name')
+                def shoot(name, scenario): # (fixed 1/60 s per frame: others running beside it change no pixel)
                     info = play('shot-'+name, scenario, True)
                     info.update(capture(out/('shot-'+name+'.bmp'), args.baseline, project, scenario))
                     info['scenario'] = scenario
                     report['captures'][name] = info
+                together([(shoot, name, scenario) for name, scenario in shots.items()], 3)
             if 'perf' in args.only:
                 scenario = config.get('perf', {})
                 runs = [play('bench-'+str(i+1), scenario, False) for i in range(args.runs)]

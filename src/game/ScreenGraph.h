@@ -172,6 +172,7 @@ public:
         bool    online = false, hosting = false;
         int     players = 1, pingMs = 0;
         std::string_view world, port, address, internet, network;
+        std::string_view code; // for friends in the own network (net/Discovery.h joinCode; "-" = none)
         // The own figure is defeated, the seconds until it comes back, and who defeated it ("{killer}" in a text;
         // node "Own defeat")
         bool    defeated = false;
@@ -223,6 +224,17 @@ public:
             int         players = 0;
         };
         std::span<const Save> saves;
+        // A saved variable of the rules in the saved world at a place (from 1), by its name and entry (from 1); 0 = none
+        std::function<double(int place, std::string_view name, int entry)> saveValue;
+        // The games of the project found in the own network (title screen: nodes "Games in the network", "Game in the
+        // network"; {game} of a text): address - what joins it, info - what its rules tell
+        struct FoundGame {
+            std::string          name, address;
+            int                  players = 0, maxPlayers = 0;
+            bool                 hosted = false;
+            std::array<float, 4> info{};
+        };
+        std::span<const FoundGame> games;
         // The choice of a figure of the own character (nodes "Figure choice", "Figure to choose"; {figure} and
         // {figure_text} of a text): the figures offered, in order. x, y: where the feet of its model stand in the
         // picture (units of the interface from the top left; -1 = not in the picture: a map in 2D). picture: the image
@@ -403,6 +415,9 @@ public:
         float x = 0, y = 0, z = 0, yaw = 0, pitch = 0;
     };
     std::optional<TitleCamera> takeTitleCamera() { return std::exchange(titleCamera_, std::nullopt); }
+    std::optional<std::string> takeCopy() { return std::exchange(copy_, std::nullopt); } // for the clipboard
+    // The graph asked for the games in the network in the last picture: the game looks for them then
+    bool takeGamesAsked() { return std::exchange(gamesAsked_, false); }
     std::optional<std::string> takeJoin() { return std::exchange(join_, std::nullopt); } // the address typed
     std::vector<Command>     takeCommands() { return std::exchange(commands_, {}); }
     std::vector<SettingStep> takeSettingSteps() { return std::exchange(settingSteps_, {}); }
@@ -514,6 +529,8 @@ private:
     std::optional<std::string> deleteWorld_;
     std::optional<TitleCamera> titleCamera_;
     std::optional<std::string> join_;
+    std::optional<std::string> copy_;
+    bool gamesAsked_ = false;
     // What the player typed into the text fields (node "Draw a text field"), by the name of the field
     std::vector<std::pair<std::string, std::string>> fields_;
     std::string& field(std::string_view name);
