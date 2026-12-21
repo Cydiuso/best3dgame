@@ -1604,7 +1604,7 @@ void Editor::drawTemplatesWorkspace() {
     float y = y0 + 8 * S;
     const float listTop = y;
     // (the bar keeps clear of the edge, which is dragged to change the width)
-    const float listBar = scrollArea(templateListScroll_, templateListHeight_ + 8 * S, 0, y0, listW - kGrip, H - y0);
+    const float listBar = scrollArea(templateListScroll_, templateListHeight_ + 16 * S, 0, y0, listW - kGrip, H - y0);
     const float listRight = listBar > 0 ? listW - kGrip - listBar : listW;
     y -= templateListScroll_;
     for (size_t i = 0; i < project_.templates.size(); ++i, y += 22 * S) {
@@ -1614,8 +1614,9 @@ void Editor::drawTemplatesWorkspace() {
         if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
         else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
-        overlay_->text(kPad * S, y + 3 * S, project_.templates[i].name, th().text, S);
         const std::string kind = itemType ? tr(itemType->name) : "?";
+        const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
+        overlay_->text(kPad * S, y + 3 * S, fitText(project_.templates[i].name, nameW, S), th().text, S);
         overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             openTab(Workspace::Templates, project_.templates[i].name);
