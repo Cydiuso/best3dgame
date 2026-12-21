@@ -2,9 +2,11 @@
 #include "logic/LogicGraph.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cstdlib>
 #include <cmath>
 #include <format>
+#include <unordered_map>
 #include <utility>
 
 LogicNode* LogicGraph::find(uint32_t id) {
@@ -362,6 +364,20 @@ std::string_view variableKindWord(PinType type) {
 } // namespace
 
 void LogicGraph::appendText(std::string& out, bool withComments) const {
+    // History writes the whole graph after editor input. Index this snapshot once instead of
+    // scanning every link for each pin and every node for both ends of each link.
+    struct NodeInfo {
+        const LogicNode* node;
+        std::bitset<256> connected; // LogicLink::toPin is a byte
+    };
+    std::unordered_map<uint32_t, NodeInfo> index;
+    index.reserve(nodes.size());
+    for (const LogicNode& n : nodes) index.try_emplace(n.id, NodeInfo{&n, {}});
+    for (const LogicLink& l : links) {
+        if (l.exec) continue;
+        if (auto it = index.find(l.to); it != index.end()) it->second.connected.set(l.toPin);
+    }
+
     for (const LogicVariable& v : variables) {
         out += std::format("variable {} {} {}", quoteText(v.name), variableKindWord(v.type),
                            v.type == PinType::Text ? quoteText(v.text) : numberText(pinNeedsLink(v.type) ? 0 : v.value));
@@ -377,8 +393,9 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
         if (!n.param.empty()) out += " " + quoteText(n.param);
         out += "\n";
         const std::vector<PinDef> pins = inputs(n);
+        const auto& connected = index.at(n.id).connected;
         for (size_t i = 0; i < pins.size() && i < n.values.size(); ++i) {
-            if (inputLink(n.id, (uint8_t)i)) continue; // connected: the fixed value does not count
+            if (connected.test((uint8_t)i)) continue; // connected: the fixed value does not count
             const PinValue& v = n.values[i];
             if (pinIsNamed(pins[i].type)) {
                 if (v.text != pins[i].text) out += std::format("value {} {} {}\n", n.id, quoteText(pins[i].key), quoteText(v.text));
@@ -388,9 +405,10 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
         }
     }
     for (const LogicLink& l : links) {
-        const LogicNode *from = find(l.from), *to = find(l.to);
-        const NodeDef* def = from ? findNodeDef(from->type) : nullptr;
-        if (!def || !to) continue;
+        const auto source = index.find(l.from), target = index.find(l.to);
+        if (source == index.end() || target == index.end()) continue;
+        const LogicNode *from = source->second.node, *to = target->second.node;
+        if (!findNodeDef(from->type)) continue;
         if (l.exec) {
             const std::vector<std::string> outs = execOutputKeys(*from);
             if (l.fromPin < outs.size()) out += std::format("flow {} {} {}\n", l.from, quoteText(outs[l.fromPin]), l.to);
