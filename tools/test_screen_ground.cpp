@@ -616,6 +616,29 @@ flow 7 "out" 8
     check(!screen.hidesPointer(), "cursor visibility resets each frame");
 
     style.graph = graph(R"(node 1 screen.frame 0 0
+node 2 screen.pointer_position 0 200
+node 3 flow.branch 300 0
+node 4 screen.send_button 600 0
+value 4 "name" "Context"
+flow 1 "out" 3
+data 2 "secondary_pressed" 3 "condition"
+flow 3 "true" 4
+)");
+    screen.load(style);
+    frame.secondaryPressed = true;
+    screen.draw(frame, overlay);
+    check(screen.takePresses().size() == 1, "short right tap with the button already up");
+    frame.typing = true;
+    screen.draw(frame, overlay);
+    check(screen.takePresses().empty(), "no right click during chat");
+    frame.typing = false;
+    frame.secondaryPressed = false;
+    frame.secondaryDown = true;
+    screen.draw(frame, overlay);
+    check(screen.takePresses().empty(), "holding the right button does not repeat the press");
+    frame.secondaryDown = false;
+
+    style.graph = graph(R"(node 1 screen.frame 0 0
 node 2 screen.pointer 300 0
 flow 1 "out" 2
 )");

@@ -334,7 +334,7 @@ enum class LogicFn : uint16_t {
     GroundProbe,              // x, y, radius, depth -> solid, found, height (pixel ground)
     PlayerActionHeld,         // player, action name -> held
     ScreenGround,             // x, y, width, height, anchor, optional tint of dug areas, material override
-    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released
+    ScreenPointerPosition,    // -> x, y, available, secondary held, primary held, pressed, released, secondary pressed
     ScreenMusic,              // sound (project WAV), loudness: loop for this screen
     ScreenLanguage,           // language code -> whether the client uses this language
     ResetGround,              // restore the scene ground without restarting the match

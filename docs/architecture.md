@@ -849,7 +849,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                A screen can read `screen.pointer_position` in the same units as `screen.size`, measured from
                the top left. Its primary and secondary outputs report the held left and right buttons.
                The pressed and released outputs are edges of the left button and may both be true on a short tap.
-               All four outputs are false without a pointer. Cancel a drag when the pointer becomes unavailable.
+               `secondary_pressed` reports a right press for one frame, including a tap that has already ended.
+               All five button outputs are false without a pointer. Cancel a drag when the pointer becomes unavailable.
                A HUD can trigger one local sound per frame with `screen.sound` without changing the music.
                The optional `hidden` input on `screen.pointer` hides the system cursor inside the game view for
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.

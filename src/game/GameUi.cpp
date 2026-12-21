@@ -2289,6 +2289,7 @@ void Game::drawHud(const Camera& camera) {
             frame.editCancel = input.wasKeyPressed(VK_ESCAPE);
         }
         frame.secondaryDown = pointer && input.isRightMouseDown();
+        frame.secondaryPressed = pointer && !chatOpen_ && input.wasRightClicked();
         frame.primaryDown = pointer && input.isMouseDown();
         frame.released = pointer && input.wasMouseReleased();
         frame.wheel = pointer ? input.wheel() : 0.0f;

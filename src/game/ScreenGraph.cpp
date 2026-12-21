@@ -966,6 +966,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[4] = available && !f.typing && f.primaryDown;
         out[5] = available && !f.typing && f.clicked;
         out[6] = available && !f.typing && f.released;
+        out[7] = available && !f.typing && f.secondaryPressed;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)

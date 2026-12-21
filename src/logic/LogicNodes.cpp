@@ -1020,7 +1020,8 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.pointer_position", "Pointer position", "Screen", LogicFn::ScreenPointerPosition, {},
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"available", "Available", T::Bool},
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
-               {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool}},
+               {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool},
+               {"secondary_pressed", "Right button pressed", T::Bool}},
               "Position from the top left in interface units, as in \"Size of the screen\". Without a pointer on the "
               "screen both coordinates are -1 and Available is false."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,

@@ -158,11 +158,10 @@ public:
         float   speed = 0, forward = 0;
         bool    onGround = true;
         uint8_t powers = 0;
-        // The mouse pointer (pixels; ScreenStyle::pointer) and whether the left button went down in this frame: buttons
-        // light up under it and take the click. Without a pointer (-1) nothing can be clicked
+        // Pointer coordinates in pixels. Presses can arrive between frames even when neither button is held.
         float   pointerX = -1, pointerY = -1;
         bool pointerAvailable() const { return pointerX >= 0 && pointerX < width && pointerY >= 0 && pointerY < height; }
-        bool    clicked = false, secondaryDown = false, primaryDown = false, released = false;
+        bool    clicked = false, secondaryDown = false, primaryDown = false, released = false, secondaryPressed = false;
         // Only the focused HUD field receives committed text, never chat or menu input.
         std::string_view typed;
         bool editBack = false, editClear = false, editEnter = false, editCancel = false;
