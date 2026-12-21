@@ -20,7 +20,7 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     ivec4 mask;         // first column and row, columns and rows of the shadow mask (0 columns: none)
     ivec4 lightMap;     // first column and row, columns and rows of the light image (picture pixels of the view)
     ivec4 fillRect;     // x, y, width, height in the sprite atlas
-    vec4  fillParams;   // plane origin in composed texels, fill scale, relief
+    vec4  fillParams;   // ground: texel origin, scale, relief. Front water: ground rect in screen pixels
     vec4  sky;          // xy light direction or position, z daylight (-1 off), w cloud cover
     Lamp  lamps[16];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades

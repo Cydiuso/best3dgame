@@ -1137,6 +1137,15 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const int key = water ? 5 : 2;
         FlatLayer& layer = overlay_->beginFlat(0, 0, f.width, f.height);
         layer.lit = false;
+        if (front) {
+            const auto layers = overlay_->flats();
+            for (size_t back = 1; back < layers.size(); ++back) {
+                if (layers[layers.size() - 1 - back].ground.rgba) {
+                    layer.shoreLayersBack = (int)back;
+                    break;
+                }
+            }
+        }
         layer.sky = {number(in[key], -16384, 16384) * scale, number(in[key + 1], -16384, 16384) * scale - horizon,
                      number(in[key + 2], 0, 1), water ? line - horizon : number(in[5], 0, 1)};
         const uint32_t haze = color(in[water ? 10 : 6]);

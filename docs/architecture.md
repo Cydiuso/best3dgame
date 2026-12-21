@@ -204,12 +204,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                The default negative daylight retains the fixed light. Supply the same daylight and the
                disc position to `screen.clouds` and `screen.water`. These nodes take seconds and screen
                offsets from the centre, with positive y down. Both accept `haze_tint` (RRGGBB, default
-               white) for daylight. Cloud drift moves two evolving noise fields.
+               white) for daylight. Cloud drift moves two evolving noise fields. Their shared lattice
+               corners use integer coordinates before conversion to float. Keep the hash arithmetic
+               precise so adjacent cells agree even when the fractional part is near zero.
                Draw the clouds over a clear sky, then distant scenery and water. Draw water again with
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
                camera x in metres, pixels per metre, time and lighting. The shader intersects view rays
-               with a horizontal plane. The front pass feathers the crest over the far pass. The physics
-               surface stays under game control. Each screen supports one pass of each kind.
+               with a horizontal plane. The front pass feathers the crest over the far pass. It samples
+               the earlier ground texture in the translated ground rectangle to place foam over solid
+               cells only. With no ground the water continues uninterrupted. The physics surface stays
+               under game control. Each screen supports one pass of each kind.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
                `match.stamp_ground` fills or cuts an ellipse with optional seeded roughness. Filling normally

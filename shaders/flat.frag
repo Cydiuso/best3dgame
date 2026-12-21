@@ -38,16 +38,21 @@ const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16, kB
 // a pit smoothly into the colour of the void (layer.voidColor, FlatView::level's rect below y = 0) by y = 0, and in
 // front everything darkens smoothly with depth
 
-float hash12(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
+// Adjacent cells must evaluate a shared corner identically. Reassociating
+// (i + 1) * k as i * k + k can wrap the final fract from ~1 to 0 at (18, 35).
+float hash12(ivec2 cell) {
+    precise vec3 q = fract(vec3(cell.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
+    precise float value = (q.x + q.y) * q.z;
+    return fract(value);
 }
 
 float valueNoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
+    ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+    return mix(mix(hash12(i), hash12(i + ivec2(1, 0)), f.x),
+               mix(hash12(i + ivec2(0, 1)), hash12(i + ivec2(1, 1)), f.x), f.y);
 }
 
 // Ordered dither 4 x 4 (0..1): the steps of the haze break up into a pattern of picture pixels, as in the pixel art
@@ -244,10 +249,17 @@ vec4 ocean() {
     float path = 0.32 * glint + sunPath * (0.05 + 0.21 * ripple);
     water += shine * path * smoothstep(0.0, 117.0, -layer.sky.y) * mix(1.0, 0.43, smoothstep(0.88, 1.55, 1.0 / depth));
     water = mix(haze, water, smoothstep(0.0, 0.73, 1.0 / depth));
-    // A broken bright lip marks the plane where the player meets the water.
+    // The two passes must have identical colour on open water. Add foam
+    // only where the crest covers solid ground (alpha tags 160..255).
     float coverage = smoothstep(0.0, 9.0, vUv.y);
     if (front) {
-        water += haze * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.14 + 0.36 * ripple);
+        if (shore < 2.4 && all(greaterThan(layer.fillParams.zw, vec2(0)))) {
+            vec2 uv = (gl_FragCoord.xy - layer.fillParams.xy) / layer.fillParams.zw;
+            if (all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1)))) {
+                float land = smoothstep(0.40, 0.62, textureLod(ground, uv, 0.0).a);
+                water += haze * land * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.14 + 0.36 * ripple);
+            }
+        }
         coverage *= smoothstep(-feather, feather, shore);
     }
     return vec4(water, coverage);

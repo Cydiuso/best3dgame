@@ -531,6 +531,18 @@ flow 6 "out" 7
     check(coverBases && layers[2].ground.blendTiles && !image.blendTiles &&
           ((int)layers[2].quads[0].flags & FlatLayer::BlendTiles), "tile blending belongs to this draw only");
     check(layers[3].quads[0].kind == FlatLayer::Water && layers[3].quads[0].fx[3] == 1, "near water pass");
+    check(!layers[1].shoreLayersBack && layers[3].shoreLayersBack == 1, "only front water samples the island");
+    Overlay editor;
+    editor.beginFlat(0, 0, 800, 600);
+    editor.append(scene, 30, 42);
+    const auto embedded = editor.flats();
+    const auto& shore = embedded[embedded.size() - 1 - embedded.back().shoreLayersBack];
+    check(shore.ground.rgba == &pixels && shore.quads.front().x == layers[2].quads.front().x + 30 &&
+          shore.quads.front().y == layers[2].quads.front().y + 42, "shore follows the translated editor view");
+    frame.ground = {};
+    scene.clear();
+    screen.draw(frame, scene);
+    check(scene.flats().size() == 3 && !scene.flats().back().shoreLayersBack, "open water has no foam mask");
 }
 
 void probeScreenGround() {

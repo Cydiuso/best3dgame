@@ -379,6 +379,21 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.fillParams[1] = (float)image.originRow;
         head.fillParams[2] = image.fillScale;
         head.fillParams[3] = image.relief;
+        // The earlier ground already has a texture for this target. Bind
+        // it read-only for the crest without a second upload or a copy.
+        int shore = -1;
+        if (layer.shoreLayersBack > 0 && layer.shoreLayersBack <= i) {
+            const int index = i - layer.shoreLayersBack;
+            const auto& land = layers[(size_t)index];
+            if (land.ground.rgba && !land.quads.empty()) {
+                shore = index;
+                const FlatQuad& rect = land.quads.front();
+                head.fillParams[0] = rect.x;
+                head.fillParams[1] = rect.y;
+                head.fillParams[2] = rect.w;
+                head.fillParams[3] = rect.h;
+            }
+        }
         head.sky[0] = layer.sky.x;
         head.sky[1] = layer.sky.y;
         head.sky[2] = layer.sky.daylight;
@@ -435,7 +450,8 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         updateGround(ctx, cmd, ground, layer.ground.rgba ? layer.ground : FlatGroundImage{.width = 1, .height = 1},
                      groundStaging_[layer.ground.rgba ? (size_t)(t * kMaxLayers + i) : groundStaging_.size() - 1],
                      frameSlot);
-        const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = ground.view,
+        const VkImageView groundView = shore >= 0 ? grounds_[t][shore].view : ground.view;
+        const VkDescriptorImageInfo groundInfo{.sampler = sampler, .imageView = groundView,
                                                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkWriteDescriptorSet writes[] = {
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = set, .dstBinding = 0, .descriptorCount = 1,

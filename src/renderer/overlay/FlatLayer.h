@@ -82,12 +82,16 @@ struct FlatLayer {
     std::vector<uint32_t>  solid, shade;
     std::vector<FlatQuad>  quads;
     FlatGroundImage        ground; // the ground of pixels its quads of kind Ground show (at most one per layer)
+    // Relative distance to the ground layer whose mask clips shore foam.
+    // Relative indexing survives appending the game view to the editor.
+    int shoreLayersBack = 0;
     bool lit = true; // what is drawn from now on is lit
 
     void reset() {
         lights.clear();
         quads.clear();
         ground = {};
+        shoreLayersBack = 0;
         sky = {};
         col0 = row0 = cols = rows = 0;
         lit = true;
