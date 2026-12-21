@@ -66,7 +66,7 @@ protected:
 };
 
 // The images a screen rune draws (Overlay::sprite), packed into one atlas HudRenderer::kSpriteAtlasSize wide and as
-// high as its rows need (up to 8192 rows)
+// high as its rows need (up to 12288 rows or the limit of the GPU, then the largest images are halved)
 // that the renderer gets once per project (Renderer::uploadScreenSprites): the image files of the project that the
 // rune names (they come with the content of the server; the editor reads its folder "images").
 // Images larger than 3840 pixels are halved until they fit.
@@ -88,7 +88,7 @@ public:
     // (game/FlatView.h, "look:NAME"). skip: images among them that are not for the screen (those only a material of
     // the map names: textures of the renderer, and large)
     void build(const ContentPack& pack, bool flatLooks = false, std::span<const std::string> skip = {},
-               int imageLimit = 8192);
+               int imageLimit = 12288);
     const Sprite* find(std::string_view name) const; // nullptr = no such image
     // The atlas as RGBA bytes, height() rows (empty before build())
     const std::vector<uint32_t>& pixels() const { return pixels_; }

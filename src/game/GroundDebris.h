@@ -14,6 +14,7 @@ public:
         float event, elapsed, x, y, radius;
         int count;
         float gravity, speed, lifetime;
+        float smallest = .36f, largest = 1.15f; // width of a piece (m)
     };
     void draw(FlatLayer& layer, const PixelGround& ground, const ScreenSprites* atlas, Impact impact);
 

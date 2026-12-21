@@ -594,6 +594,24 @@ void groundFragments() {
     draw(-1);
     draw(.1f);
     check(land.quads.size() == 1, "no replay of an old hole on the next event");
+
+    // A wide range of sizes gives crumbs and lumps, all within the range.
+    ground.uncarveAll();
+    hit = {.event = 3, .elapsed = -1, .x = 6, .y = 8, .radius = 5, .count = 48, .gravity = 24, .speed = 10,
+           .lifetime = 2.4f, .smallest = .15f, .largest = 1.8f};
+    draw(-1);
+    ground.carve(6, 8, 5);
+    draw(.02f);
+    int crumbs = 0, lumps = 0;
+    for (size_t i = 1; i < land.quads.size(); ++i) {
+        const float w = land.quads[i].w / 16;
+        check(w >= .149f && w <= 1.801f, "piece size within the asked range");
+        crumbs += w < .5f;
+        lumps += w > 1;
+    }
+    check(lumps >= 3 && crumbs > lumps, "many crumbs and a few lumps");
+    draw(2.f);
+    check(land.quads.size() > 20 && (land.quads[1].color & 255) > 100, "a longer lifetime keeps the pieces visible");
 }
 
 void probeScreenGround() {
@@ -729,6 +747,12 @@ void spriteShelves() {
     check(atlas.count() == 10 && atlas.height() == 704 && small && under && beside && wide &&
           under->u0 == small->u0 && under->v0 > small->v1 && under->v1 < wide->v0 &&
           beside->u0 > small->u1 && beside->v0 == small->v0, "reuse space below a short sprite and beside it");
+    // Too few rows for all of them: the largest shrink, none is missing
+    atlas.build(pack, false, {}, 500);
+    small = atlas.find("small.pix");
+    tall = atlas.find("tall0.pix");
+    check(atlas.count() == 10 && atlas.height() <= 500 && small && tall && small->width == 620 && tall->width == 512 &&
+          tall->height == 200, "halve the largest images instead of leaving out the last");
 }
 
 void spriteSampling() {

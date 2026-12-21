@@ -38,7 +38,11 @@ void GroundDebris::draw(FlatLayer& layer, const PixelGround& ground, const Scree
             const float x = hit.x + dx * hit.radius, y = hit.y + dy * hit.radius;
             const int c = ground.colOf(x), r = ground.rowOf(y);
             if (!before_.solid(c, r) || ground.solid(c, r)) continue;
-            float w = std::min(hit.radius * .42f, rng.range(.36f, 1.15f));
+            // Rock breaks into a few big lumps and many crumbs. The lumps come
+            // first while there is room, the crumbs fill the gaps between them.
+            const float grade = std::pow(1 - ((float)pieces_.size() + rng.range(0, 1)) / (float)hit.count, 1.35f);
+            const float ratio = std::max(1.f, hit.largest / hit.smallest);
+            float w = std::min(hit.radius * .42f, hit.smallest * std::pow(ratio, grade));
             float h = w * rng.range(.56f, 1.08f);
             if (std::ranges::any_of(pieces_, [&](const Piece& p) {
                 const float a = p.x - x, b = p.y - y;
@@ -46,9 +50,11 @@ void GroundDebris::draw(FlatLayer& layer, const PixelGround& ground, const Scree
             })) continue;
             // Keep the material anchored to the source point while the
             // fragment moves. The shader uses the ground's exact tile blend.
-            Piece p{x, y, (dx * .88f + rng.range(-.42f, .42f)) * hit.speed,
-                    (rng.range(.42f, 1.15f) + .22f * dy) * hit.speed, w, h,
-                    0, rng.range(-12, 12), (x - ground.left) * density * scale,
+            // The same blast throws a heavy lump less far and turns it slower.
+            const float push = hit.speed * (1.15f - .45f * grade);
+            Piece p{x, y, (dx * .88f + rng.range(-.42f, .42f)) * push,
+                    (rng.range(.42f, 1.15f) + .22f * dy) * push, w, h,
+                    0, rng.range(-12, 12) * (1.25f - .7f * grade), (x - ground.left) * density * scale,
                     (ground.top() - y) * density * scale, w * density * scale, h * density * scale, false};
             // Printed scenery has its own paint, including mirrored stamps.
             if (sheet) for (auto it = before_.prints().rbegin(); it != before_.prints().rend(); ++it) {

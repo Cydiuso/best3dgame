@@ -1130,10 +1130,12 @@ std::vector<NodeDef> buildCatalog() {
                {{"event", "Event ID", T::Number}, {"elapsed", "Elapsed seconds", T::Number, -1},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 3},
                 {"count", "Count", T::Number, 18}, {"gravity", "Gravity", T::Number, 24},
-                {"speed", "Speed", T::Number, 14}, {"lifetime", "Lifetime", T::Number, 1.2}},
+                {"speed", "Speed", T::Number, 14}, {"lifetime", "Lifetime", T::Number, 1.2},
+                {"smallest", "Smallest piece", T::Number, 0.36}, {"largest", "Largest piece", T::Number, 1.15}},
                {}, "Call once per frame after Draw pixel ground. Change Event ID before each impact. Negative elapsed "
                "seconds record the original ground. From zero, removed pieces within Radius (metres) fly and bounce "
-               "until Lifetime (seconds). Up to 48 local pieces, speed in m/s, gravity in m/s squared."),
+               "until Lifetime (seconds). Up to 48 local pieces, speed in m/s, gravity in m/s squared. "
+               "Pieces are Smallest to Largest piece (metres) wide, most of them small, and large ones fly slower."),
         action("screen.ground", "Draw pixel ground", "Screen", LogicFn::ScreenGround,
                {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 1280},
                 {"height", "Height", T::Number, 720}, {"anchor", "Anchor", T::Number, 5},

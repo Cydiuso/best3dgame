@@ -1207,7 +1207,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         debris_.draw(*land, *f.terrain, sprites_, {
             number(in[0], -16777216, 16777216), number(in[1], -1, 60),
             number(in[2], -65536, 65536), number(in[3], -65536, 65536), number(in[4], 0, 64),
-            (int)number(in[5], 0, 48), number(in[6], 0, 200), number(in[7], 0, 80), number(in[8], 0, 5)});
+            (int)number(in[5], 0, 48), number(in[6], 0, 200), number(in[7], 0, 80), number(in[8], 0, 5),
+            number(in[9], .05, 8), number(in[10], .05, 8)});
         break;
     }
     case LogicFn::ScreenGround: {
@@ -1301,28 +1302,31 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
 // ---------------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr int kAtlas = (int)HudRenderer::kSpriteAtlasSize;
-constexpr int kMaxAtlasHeight = 8192;
+constexpr int kMaxAtlasHeight = 12288; // 192 MiB
 
-// An image of the project as RGBA bytes, halved (mean of 2 x 2) until no side is longer than maxSpriteSide
+// Half the size (mean of 2 x 2)
+ImageFile halved(ImageFile image) {
+    ImageFile half{.width = std::max(image.width / 2, 1), .height = std::max(image.height / 2, 1), .channels = 4};
+    half.pixels.resize((size_t)half.width * half.height * 4);
+    for (int y = 0; y < half.height; ++y)
+        for (int x = 0; x < half.width; ++x)
+            for (int c = 0; c < 4; ++c) {
+                int sum = 0;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx)
+                        sum += image.pixels[((size_t)std::min(2 * y + dy, image.height - 1) * image.width +
+                                             (size_t)std::min(2 * x + dx, image.width - 1)) * 4 + (size_t)c];
+                half.pixels[((size_t)y * half.width + (size_t)x) * 4 + (size_t)c] = (uint8_t)(sum / 4);
+            }
+    half.frames = image.frames; // (the cells stay where they were, at half the size)
+    half.cells = std::move(image.cells);
+    for (PictureHand& h : half.cells.hands) h.x /= 2, h.y /= 2;
+    return half;
+}
+
+// An image of the project as RGBA bytes, halved until no side is longer than maxSpriteSide
 ImageFile shrunk(ImageFile image, int maxSpriteSide) {
-    while (image.width > maxSpriteSide || image.height > maxSpriteSide) {
-        ImageFile half{.width = std::max(image.width / 2, 1), .height = std::max(image.height / 2, 1), .channels = 4};
-        half.pixels.resize((size_t)half.width * half.height * 4);
-        for (int y = 0; y < half.height; ++y)
-            for (int x = 0; x < half.width; ++x)
-                for (int c = 0; c < 4; ++c) {
-                    int sum = 0;
-                    for (int dy = 0; dy < 2; ++dy)
-                        for (int dx = 0; dx < 2; ++dx)
-                            sum += image.pixels[((size_t)std::min(2 * y + dy, image.height - 1) * image.width +
-                                                 (size_t)std::min(2 * x + dx, image.width - 1)) * 4 + (size_t)c];
-                    half.pixels[((size_t)y * half.width + (size_t)x) * 4 + (size_t)c] = (uint8_t)(sum / 4);
-                }
-        half.frames = image.frames; // (the cells stay where they were, at half the size)
-        half.cells = std::move(image.cells);
-        for (PictureHand& h : half.cells.hands) h.x /= 2, h.y /= 2;
-        image = std::move(half);
-    }
+    while (image.width > maxSpriteSide || image.height > maxSpriteSide) image = halved(std::move(image));
     return image;
 }
 
@@ -1344,7 +1348,7 @@ ImageFile withPixelsOf(ImageFile picture, const ContentPack& pack) {
 
 void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span<const std::string> skip, int imageLimit) {
     const int maxHeight = std::min(kMaxAtlasHeight, imageLimit);
-    const int maxSpriteSide = maxHeight < kMaxAtlasHeight ? 2048 : 3840;
+    const int maxSpriteSide = maxHeight < 8192 ? 2048 : 3840;
     sprites_.clear();
     // The images in rows ("shelves"), the tallest first. One pixel of room
     // around everything in the atlas
@@ -1365,40 +1369,59 @@ void ScreenSprites::build(const ContentPack& pack, bool withFlatLooks, std::span
     if (withFlatLooks)
         for (auto& [name, image] : flatLooks())
             if (image.valid()) images.push_back({name, std::move(image)});
-    std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) {
-        if (a.image.height != b.image.height) return a.image.height > b.image.height;
-        return a.image.width > b.image.width;
-    });
-    // Every shelf describes a free strip from x to the right edge. When a
-    // shorter picture fits, keep the space underneath for later pictures too.
-    struct Shelf { int x, y, height; };
-    const int first = images.empty() ? 1 : images.front().image.height;
-    std::vector<Shelf> shelves{{1, 1, first}};
-    height_ = first + 2;
-    std::erase_if(images, [&](Loaded& loaded) {
-        const ImageFile& image = loaded.image;
-        auto shelf = std::ranges::find_if(shelves, [&](Shelf row) {
-            return row.height >= image.height && row.x + image.width + 1 <= kAtlas;
+    // Finds every image its place. Without room for all: false, or with leaveOut only those that fit remain
+    auto arrange = [&](bool leaveOut) {
+        std::ranges::stable_sort(images, [](const Loaded& a, const Loaded& b) {
+            if (a.image.height != b.image.height) return a.image.height > b.image.height;
+            return a.image.width > b.image.width;
         });
-        if (shelf == shelves.end()) {
-            if (height_ + image.height + 2 > maxHeight) {
-                logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
-                return true;
+        // Every shelf describes a free strip from x to the right edge. When a
+        // shorter picture fits, keep the space underneath for later pictures too.
+        struct Shelf { int x, y, height; };
+        const int first = images.empty() ? 1 : images.front().image.height;
+        std::vector<Shelf> shelves{{1, 1, first}};
+        height_ = first + 2;
+        const size_t out = std::erase_if(images, [&](Loaded& loaded) {
+            const ImageFile& image = loaded.image;
+            auto shelf = std::ranges::find_if(shelves, [&](Shelf row) {
+                return row.height >= image.height && row.x + image.width + 1 <= kAtlas;
+            });
+            if (shelf == shelves.end()) {
+                if (height_ + image.height + 2 > maxHeight) {
+                    if (!leaveOut) return height_ = maxHeight + 1, false; // (too high from now on: the caller tries again)
+                    logInfo("Screen rune: no room left for the image \"{}\" ({} x {})", loaded.name, image.width, image.height);
+                    return true;
+                }
+                shelves.push_back({1, height_ + 1, image.height});
+                height_ += image.height + 2;
+                shelf = std::prev(shelves.end());
             }
-            shelves.push_back({1, height_ + 1, image.height});
-            height_ += image.height + 2;
-            shelf = std::prev(shelves.end());
+            loaded.x = shelf->x;
+            loaded.y = shelf->y;
+            shelf->x += image.width + 2;
+            const int room = shelf->height - image.height - 2;
+            if (room > 0) {
+                shelf->height = image.height;
+                shelves.insert(shelf, {loaded.x, loaded.y + image.height + 2, room});
+            }
+            return false;
+        });
+        return out == 0 && height_ <= maxHeight;
+    };
+    // A GPU with smaller textures gets the largest images at half the size (with their normal maps, which must match)
+    // before any image is missing
+    while (!arrange(false)) {
+        auto area = [](const Loaded& l) { return l.image.width * l.image.height; };
+        const auto largest = std::ranges::max_element(images, {}, area);
+        if (area(*largest) <= 512 * 512) {
+            arrange(true);
+            break;
         }
-        loaded.x = shelf->x;
-        loaded.y = shelf->y;
-        shelf->x += image.width + 2;
-        const int room = shelf->height - image.height - 2;
-        if (room > 0) {
-            shelf->height = image.height;
-            shelves.insert(shelf, {loaded.x, loaded.y + image.height + 2, room});
-        }
-        return false;
-    });
+        const std::string name = largest->name, normals = normalMapOf(name);
+        logInfo("Screen rune: the image \"{}\" at half the size, the images do not fit into {} rows", name, maxHeight);
+        for (Loaded& loaded : images)
+            if (loaded.name == name || loaded.name == normals) loaded.image = halved(std::move(loaded.image));
+    }
     pixels_.assign((size_t)kAtlas * (size_t)height_, 0u);
     auto rect = [&](int x0, int y0, int w, int h) {
         return Sprite{(float)x0 / kAtlas, (float)y0 / (float)height_, (float)(x0 + w) / kAtlas, (float)(y0 + h) / (float)height_, w, h};
