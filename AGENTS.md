@@ -20,13 +20,7 @@ sessions complete their assigned task directly.
 
 ## Shared project skills
 
-Claude Code and Codex share the skill folders in `.claude/skills/` through relative links in
-`.agents/skills/`. Edit the originals in `.claude/skills/`, including their scripts and references.
-
-If a skill is missing from the Codex skill list, read the matching `.claude/skills/<name>/SKILL.md`
-directly when relevant. Use `new-project` for project creation and mechanics, `pixel-art` for 2D
-artwork, `pixel-animation` for motion and sprite sheets, and `pixel-attacks` for combat effects.
-
-For automatic discovery on Windows, enable Developer Mode or use an account with permission to
-create symbolic links, then clone onto NTFS with `git clone -c core.symlinks=true <repository-url>`.
-With `core.symlinks=false`, Git checks out the links as plain text and the direct paths above still work.
+Keep shared instructions, scripts and references in `.claude/skills/<name>/`.
+Each `.agents/skills/<name>/SKILL.md` is a regular file with a short Codex discovery description
+and a relative Markdown link to the shared instructions. Add a matching entry when adding a
+shared skill. A normal Git checkout works on Windows and Linux without symbolic links.
