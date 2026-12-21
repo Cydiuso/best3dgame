@@ -863,9 +863,10 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                out its height) and names keys ("{field NAME}" = what was typed into a text field; "{setting KEY}" =
                what is chosen for a setting of the program; "{key NAME}" = what the player presses for
                the action NAME of their character, Bindings::actionLabel); values of the rules by name from ScreenMsg, an
-               entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as one block – a board
-               of up to 256 fields, one byte per entry while they are whole numbers 0..255; the server fills a
-               message up to kMaxScreenBytes and tells the players if the rules show more); "Draw image" draws an
+               entry of a list by "Entry of a list of the match" (ScreenMsg carries a list as a block of up to 1024
+               entries, one byte each while they are whole numbers 0..255, two up to +-32767; what changed lately goes
+               out at most 10/s, everything every 2 s, in up to kMaxScreenParts packets the client shows together;
+               the server tells the players if the rules show more); "Draw image" draws an
                image file of the project (folder "images": PNG, JPG, BMP – the server sends the files the rune
                names with the content, the editor takes a dropped file, importImageFile) - turned (OverlayQuad::angle,
                turned in hud.vert; on a map in 2D flat.vert), mirrored (u swapped) or one picture of a sprite sheet (columns x rows, frame; the

@@ -365,7 +365,9 @@ public:
     };
     const Colors& colors() const { return look_; }
     UiTheme       pageTheme() const;
-    void setValues(const ScreenMsg& msg); // values of the rules by name
+    // Values of the rules by name: what this update names, the others stay. An update in several parts (net/Protocol.h
+    // ScreenMsg) shows once all of them are here; a newer one replaces an unfinished one
+    void setValues(const ScreenMsg& msg);
     void signal(std::string_view name, float number);
     void draw(const Frame& frame, Overlay& overlay);
     // The title or HUD chooses once per frame. A menu drawn over the HUD may override its choice.
@@ -469,6 +471,14 @@ private:
     LogicVm                    vm_;
     AudioCue                   music_, effect_;
     ScreenMsg                  values_; // what the rules show: single values and lists
+    std::vector<ScreenMsg>     valueParts_; // the parts of an update that is not complete yet
+    int                        valuesUpdate_ = -1; // number of the update shown last
+    void applyValues(const ScreenMsg& msg);
+    // Per text of the program: where the value and the list of that name stand in values_ (-1 = none) - a graph reads
+    // thousands of entries per picture. Made anew when a name joins
+    std::vector<int>           valueOfText_, listOfText_;
+    bool                       valueNamesFresh_ = false;
+    void findValueNames(std::span<const std::string> texts);
     std::vector<ScreenSprites::Sprite> imageOfText_; // per text of the program: the image of that file name (width 0 = none)
     GroundDebris               debris_;
     bool                       drewDebris_ = false;

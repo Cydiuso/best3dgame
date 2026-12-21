@@ -161,7 +161,9 @@ private:
         // They go to the screen rune of this client (ScreenMsg)
         std::vector<std::pair<std::string, double>> values;
         bool        screenDirty = true;
-        double      screenSentAt = -100;
+        double      screenSentAt = -100, screenFullAt = -100; // the last update, the last one with all values
+        int         screenUpdates = 0; // how many it got
+        uint16_t    screenUpdate = 0;  // number of the last one
         double      powerUntil[kPowerCount] = {}; // per power: > 0 = then it expires (PlayerState::powers)
     };
 
@@ -328,7 +330,18 @@ private:
     Monster*    monsterById(double id);
     // Values of a player by name, and what goes to the screen rune of a client
     double*     playerValue(Client& c, const std::string& name, bool create);
+    void        noteShownValues(double now);
     void        sendScreenValues(Client& c, double now);
+    // The variables of the rules shown "for a screen rune" as they are, and since when (sendScreenValues)
+    struct ShownVariable {
+        std::string        name;
+        std::vector<float> entries;
+        double             changedAt = -100;
+    };
+    std::vector<ShownVariable> shown_;
+    double                     shownChangedAt_ = -100;
+    // What changed goes out with every update for this long (s), in case one is lost; then only with the full ones
+    static constexpr double    kScreenRepeatSeconds = 0.35;
     void        sendSound(Client& c, std::string_view name, float loudness, const Vec3* at);
     bool                      wasNight_ = false;   // events "Day begins" / "Night begins"
     CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)

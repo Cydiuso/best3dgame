@@ -22,8 +22,9 @@
 
 namespace {
 // Texts, bars and boxes per frame: a loop that draws without end stops here (the HUD of the package "Standard"
-// alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines)
-constexpr int kMaxDraws = 400;
+// alone draws about 150 in a busy match: health bars, quick bar, pouch, action bar, lines; a game in 2D whose screen
+// rune draws 64 figures in layers with their names more than 600)
+constexpr int kMaxDraws = 1600;
 
 void controlBox(Overlay& overlay, float x, float y, float w, float h, float radius,
                 uint32_t fill, uint32_t border, float edge) {
@@ -260,6 +261,9 @@ void ScreenGraph::clear() {
     music_ = {};
     vm_ = LogicVm();
     values_ = {};
+    valueParts_.clear();
+    valuesUpdate_ = -1;
+    valueNamesFresh_ = false;
     colors_.clear();
     translations_.clear();
     shown_.clear();
@@ -322,7 +326,54 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     vm_.load(std::move(program));
 }
 
-void ScreenGraph::setValues(const ScreenMsg& msg) { values_ = msg; }
+void ScreenGraph::setValues(const ScreenMsg& msg) {
+    // (numbers of updates count on and wrap: "newer" is the shorter way round)
+    if (valuesUpdate_ >= 0 && msg.update != 0 && (int16_t)(uint16_t)(msg.update - (uint16_t)valuesUpdate_) < 0) return;
+    if (msg.parts > 1) {
+        if (!valueParts_.empty() && valueParts_.front().update != msg.update) {
+            if ((int16_t)(uint16_t)(msg.update - valueParts_.front().update) < 0) return; // a late part of an older one
+            valueParts_.clear();
+        }
+        if (std::ranges::none_of(valueParts_, [&](const ScreenMsg& m) { return m.part == msg.part; })) valueParts_.push_back(msg);
+        if (valueParts_.size() < msg.parts) return;
+        for (const ScreenMsg& part : valueParts_) applyValues(part);
+        valueParts_.clear();
+    } else {
+        applyValues(msg);
+    }
+    valuesUpdate_ = msg.update;
+}
+
+void ScreenGraph::applyValues(const ScreenMsg& msg) {
+    for (const ScreenMsg::Value& value : msg.values) {
+        const auto it = std::ranges::find(values_.values, value.name, &ScreenMsg::Value::name);
+        if (it != values_.values.end()) it->value = value.value;
+        else values_.values.push_back(value), valueNamesFresh_ = false;
+    }
+    for (const ScreenMsg::List& list : msg.lists) {
+        auto it = std::ranges::find(values_.lists, list.name, &ScreenMsg::List::name);
+        if (it == values_.lists.end()) {
+            values_.lists.push_back({.name = list.name});
+            it = std::prev(values_.lists.end());
+            valueNamesFresh_ = false;
+        }
+        it->entries.resize(list.size > 0 ? list.size : list.first + list.entries.size());
+        for (size_t e = 0; e < list.entries.size() && list.first + e < it->entries.size(); ++e)
+            it->entries[list.first + e] = list.entries[e];
+    }
+}
+
+void ScreenGraph::findValueNames(std::span<const std::string> texts) {
+    valueNamesFresh_ = true;
+    valueOfText_.assign(texts.size(), -1);
+    listOfText_.assign(texts.size(), -1);
+    for (size_t t = 0; t < texts.size(); ++t) {
+        for (size_t i = 0; i < values_.values.size(); ++i)
+            if (values_.values[i].name == texts[t]) valueOfText_[t] = (int)i;
+        for (size_t i = 0; i < values_.lists.size(); ++i)
+            if (values_.lists[i].name == texts[t]) listOfText_[t] = (int)i;
+    }
+}
 
 std::string ScreenGraph::projectText(const std::string& english) const {
     for (const auto& t : translations_)
@@ -519,13 +570,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     if (fn == LogicFn::ScreenValue || fn == LogicFn::ScreenEntry) { // also while a signal runs
         out[0] = 0;
         if (in[0] < 0 || (size_t)in[0] >= texts.size()) return;
-        const std::string& name = texts[(size_t)in[0]];
+        if (!valueNamesFresh_ || valueOfText_.size() != texts.size()) findValueNames(texts);
         if (fn == LogicFn::ScreenValue) {
-            for (const ScreenMsg::Value& v : values_.values)
-                if (v.name == name) out[0] = v.value;
-        } else if (std::isfinite(in[1]) && in[1] >= 1) { // an entry of a list, counted from 1
-            for (const ScreenMsg::List& list : values_.lists)
-                if (list.name == name && (size_t)in[1] <= list.entries.size()) out[0] = list.entries[(size_t)in[1] - 1];
+            if (const int value = valueOfText_[(size_t)in[0]]; value >= 0) out[0] = values_.values[(size_t)value].value;
+        } else if (const int list = listOfText_[(size_t)in[0]]; list >= 0 && std::isfinite(in[1]) && in[1] >= 1) {
+            const std::vector<float>& entries = values_.lists[(size_t)list].entries; // counted from 1
+            if (in[1] < (double)entries.size() + 1) out[0] = entries[(size_t)in[1] - 1];
         }
         return;
     }

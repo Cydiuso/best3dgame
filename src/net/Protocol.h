@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 93; // 93: ground fragments of screen graphs have a range of sizes
+constexpr uint16_t kProtocolVersion = 94; // 94: the values for a screen rune come in parts, only what changed
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -404,11 +404,14 @@ struct ProjectilesMsg {
 };
 
 // Values for the screen rune of this client: its own values of the rules ("Set value of the player") and the variables
-// of the rules shown "for a screen rune", by name. On every change (at most 10/s) and every 2 s
-// A list of the rules (a board) travels as one block: its name once, then its entries - one byte each if they all are
-// whole numbers 0..255 (the fields of a board), otherwise four. The server fills a message up to kMaxScreenBytes
-constexpr int kMaxScreenValues = 32, kMaxScreenNameBytes = 24, kMaxScreenLists = 16, kMaxScreenListEntries = 256;
-constexpr int kMaxScreenBytes = kMaxPacketSize - 32;
+// of the rules shown "for a screen rune", by name. On every change (at most 10/s) what changed lately, every 2 s all
+// A list of the rules (a board) travels as a block: its name once, then its entries - one byte each if they all are
+// whole numbers 0..255 (the fields of a board), two for whole numbers up to +-32767, otherwise four. What does not fit
+// into one packet (kMaxScreenBytes) goes in several: the parts of one update carry the same number, and the client
+// shows an update only once it has all of its parts (so what belongs together never tears). A list too long for the
+// rest of a packet is split: "first" says where its entries go
+constexpr int kMaxScreenValues = 64, kMaxScreenNameBytes = 24, kMaxScreenLists = 48, kMaxScreenListEntries = 1024;
+constexpr int kMaxScreenBytes = kMaxPacketSize - 32, kMaxScreenParts = 8;
 struct ScreenMsg {
     struct Value {
         std::string name;
@@ -416,10 +419,15 @@ struct ScreenMsg {
     };
     struct List {
         std::string        name;
-        std::vector<float> entries; // entry 1 first
-        bool compact() const; // all entries are whole numbers 0..255
-        int  bytes() const;   // on the wire
+        std::vector<float> entries;   // entry 1 first (or the entry first + 1: a piece of a list)
+        uint16_t           first = 0; // entries of the list before these
+        uint16_t           size = 0;  // entries of the whole list (0 = these are all of them)
+        int  entryBytes() const; // on the wire: 1, 2 or 4 (see above)
+        int  bytes() const;      // on the wire
+        static int headBytes(std::string_view name) { return 1 + (int)std::min<size_t>(name.size(), kMaxScreenNameBytes) + 7; }
     };
+    uint16_t           update = 0;           // number of the update this belongs to
+    uint8_t            part = 0, parts = 1;  // which of its packets this is
     std::vector<Value> values;
     std::vector<List>  lists;
     static int bytesOf(const Value& value) { return 1 + (int)std::min<size_t>(value.name.size(), kMaxScreenNameBytes) + 4; }

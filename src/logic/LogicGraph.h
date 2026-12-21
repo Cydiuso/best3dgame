@@ -32,7 +32,7 @@ struct LogicLink {
     bool     exec = false;
 };
 
-constexpr int kMaxListEntries = 256; // entries of a list variable (a board of 16 x 16)
+constexpr int kMaxListEntries = 1024; // entries of a list variable (a board of 32 x 32, the names of 64 figures)
 
 // Variable of the game mode (visible to all rules)
 struct LogicVariable {

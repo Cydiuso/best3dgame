@@ -1284,8 +1284,13 @@ void Server::updateMatch(double now) {
     if (!live_.empty() && ((objectsDirty_ && (!objectsMoving_ || tick_ % 3 == 0)) || tick_ % kTickRate == 11)) sendObjects();
     if (tick_ % kSnapshotInterval == 0 && (!projectiles_.empty() || projectilesShown_ || !shotNotes_.empty() || !endNotes_.empty()))
         sendProjectiles();
-    for (Client& c : clients_) // values for the screen rune: after a change (at most 10/s) and every 2 s
-        if (c.connected() && ((c.screenDirty && now - c.screenSentAt >= 0.1) || now - c.screenSentAt >= 2.0)) sendScreenValues(c, now);
+    bool noted = false;
+    for (Client& c : clients_) { // values for the screen rune: after a change (at most 10/s) and every 2 s
+        const bool due = c.screenDirty || now - shownChangedAt_ < kScreenRepeatSeconds;
+        if (!c.connected() || !((due && now - c.screenSentAt >= 0.1) || now - c.screenSentAt >= 2.0)) continue;
+        if (!std::exchange(noted, true)) noteShownValues(now);
+        sendScreenValues(c, now);
+    }
     // Enemies 20 times per s; if only resting guards stand around, twice per s (30 guards would otherwise be ~8 KB/s
     // per player)
     const int monsterInterval = monstersQuiet_ && !monsters_.empty() ? kTickRate / 2 : kMonsterInterval;

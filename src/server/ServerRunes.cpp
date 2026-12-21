@@ -430,46 +430,97 @@ double* Server::playerValue(Client& c, const std::string& name, bool create) {
     return &c.values.back().second;
 }
 
-static_assert(kMaxScreenListEntries >= kMaxListEntries); // a whole list of the rules fits into a message
+static_assert(kMaxScreenListEntries >= kMaxListEntries); // a client can take a whole list of the rules
+constexpr double kScreenFullSeconds = 2.0; // all values go out this often
+
+// Notes since when every variable shown "for a screen rune" has its value (once per tick of the match at most)
+void Server::noteShownValues(double now) {
+    size_t n = 0;
+    for (const LogicVm& vm : logics_)
+        for (const LogicProgram::Variable& v : vm.program().variables) {
+            if (v.show != LogicVariable::Show::Screen) continue;
+            if (n == shown_.size()) shown_.emplace_back();
+            ShownVariable& shown = shown_[n++];
+            bool same = shown.name == v.name && shown.entries.size() == v.size;
+            if (!same) shown.name = v.name, shown.entries.resize(v.size);
+            for (int e = 0; e < v.size; ++e) {
+                const float value = (float)vm.value(v, e);
+                if (same && shown.entries[(size_t)e] == value) continue;
+                shown.entries[(size_t)e] = value;
+                same = false;
+            }
+            if (!same) shown.changedAt = shownChangedAt_ = now;
+        }
+    shown_.resize(n);
+}
 
 void Server::sendScreenValues(Client& c, double now) {
     c.screenDirty = false;
     c.screenSentAt = now;
-    // The values of the player, then what the rules show: single values by name, a list as one block. All of it has
-    // to fit into one message - what does not is left out and the players are told once
-    ScreenMsg msg;
+    // All of it now and then, and at first (a client that is still loading takes none); otherwise what changed lately
+    const bool full = now - c.screenFullAt >= kScreenFullSeconds || c.screenUpdates < 20;
+    if (full) c.screenFullAt = now;
+    ++c.screenUpdates;
+    // The values of the player, then what the rules show: single values by name, a list as a block. As many packets as
+    // that takes, up to kMaxScreenParts - what is more than that is left out and the players are told once
+    std::vector<ScreenMsg> parts(1);
     int room = kMaxScreenBytes;
+    size_t values = 0, lists = 0;
     bool all = true;
+    auto makeRoom = [&](int bytes) { // false = there is none
+        if (bytes <= room) return true;
+        if (parts.size() >= (size_t)kMaxScreenParts) return all = false;
+        parts.emplace_back();
+        room = kMaxScreenBytes;
+        return true;
+    };
     auto addValue = [&](const std::string& name, double value) {
         const ScreenMsg::Value entry{name.substr(0, kMaxScreenNameBytes), (float)value};
-        if (msg.values.size() >= (size_t)kMaxScreenValues || ScreenMsg::bytesOf(entry) > room) return all = false, void();
+        if (++values > (size_t)kMaxScreenValues) return all = false, void();
+        if (!makeRoom(ScreenMsg::bytesOf(entry))) return;
         room -= ScreenMsg::bytesOf(entry);
-        msg.values.push_back(entry);
+        parts.back().values.push_back(entry);
     };
     for (const auto& [name, value] : c.values) addValue(name, value);
-    for (const LogicVm& vm : logics_)
-        for (const LogicProgram::Variable& v : vm.program().variables) {
-            if (v.show != LogicVariable::Show::Screen) continue;
-            if (v.size <= 1) {
-                addValue(v.name, vm.value(v));
-                continue;
-            }
-            ScreenMsg::List list{.name = v.name.substr(0, kMaxScreenNameBytes)};
-            for (int e = 0; e < v.size && e < kMaxScreenListEntries; ++e) list.entries.push_back((float)vm.value(v, e));
-            if (msg.lists.size() >= (size_t)kMaxScreenLists || list.bytes() > room) {
-                all = false;
-                continue;
-            }
-            room -= list.bytes();
-            msg.lists.push_back(std::move(list));
+    for (const ShownVariable& shown : shown_) {
+        if (shown.entries.size() > 1 && ++lists > (size_t)kMaxScreenLists) {
+            all = false;
+            break;
         }
-    static const char* const kTooMuch = trKey("The rules show more values for the screen rune than fit into one message.");
+        if (!full && now - shown.changedAt > kScreenRepeatSeconds) continue;
+        if (shown.entries.size() == 1) {
+            addValue(shown.name, shown.entries[0]);
+            continue;
+        }
+        const std::string name = shown.name.substr(0, kMaxScreenNameBytes);
+        const ScreenMsg::List whole{.name = name, .entries = shown.entries};
+        const int head = ScreenMsg::List::headBytes(name), each = whole.entryBytes();
+        // (a list that does not fit into the rest of this packet begins the next one; a longer one is split)
+        if (whole.bytes() > room && room < kMaxScreenBytes && !makeRoom(kMaxScreenBytes)) continue;
+        for (size_t first = 0; first < shown.entries.size();) {
+            if (!makeRoom(head + each)) break;
+            const size_t count = std::min(shown.entries.size() - first, (size_t)((room - head) / each));
+            ScreenMsg::List piece{.name = name, .first = (uint16_t)first, .size = (uint16_t)shown.entries.size()};
+            piece.entries.assign(shown.entries.begin() + (ptrdiff_t)first, shown.entries.begin() + (ptrdiff_t)(first + count));
+            room -= head + (int)count * each; // (its own entries may need fewer bytes)
+            parts.back().lists.push_back(std::move(piece));
+            first += count;
+        }
+    }
+    static const char* const kTooMuch = trKey("The rules show more values for the screen rune than can be sent.");
     if (!all && std::ranges::find(projectProblems_, kTooMuch) == projectProblems_.end()) {
         projectProblems_.push_back(kTooMuch);
-        serverLog("ERROR: the rules show more values \"for a screen rune\" than fit into one message ({} bytes) - some are missing",
-                  kMaxScreenBytes);
+        serverLog("ERROR: the rules show more values \"for a screen rune\" than fit into {} packets of {} bytes, {} values and "
+                  "{} lists - some are missing", kMaxScreenParts, kMaxScreenBytes, kMaxScreenValues, kMaxScreenLists);
     }
-    if (!msg.values.empty() || !msg.lists.empty()) send(c, msg);
+    if (parts.size() == 1 && parts[0].values.empty() && parts[0].lists.empty()) return;
+    if (++c.screenUpdate == 0) c.screenUpdate = 1; // (0 = without a number: the preview of the editor)
+    for (size_t i = 0; i < parts.size(); ++i) {
+        parts[i].update = c.screenUpdate;
+        parts[i].part = (uint8_t)i;
+        parts[i].parts = (uint8_t)parts.size();
+        send(c, parts[i]);
+    }
 }
 
 void Server::sendSound(Client& c, std::string_view name, float loudness, const Vec3* at) {

@@ -31,17 +31,18 @@ static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequ
 static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) + 2 + kMaxShotNotes * (2 + 2 + 6 * 4 + 2 + 3 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
-static_assert(5 + 2 + kMaxScreenValues * (1 + kMaxScreenNameBytes + 4) <= kMaxPacketSize); // ScreenMsg (its values alone)
-static_assert(5 + 2 + 1 + kMaxScreenNameBytes + 3 + kMaxScreenListEntries * 4 <= kMaxPacketSize); // ... one whole list
 
-bool ScreenMsg::List::compact() const {
-    return std::ranges::all_of(entries, [](float e) { return e >= 0.0f && e <= 255.0f && e == std::floor(e); });
+int ScreenMsg::List::entryBytes() const {
+    int bytes = 1;
+    for (float e : entries) {
+        if (e != std::floor(e) || std::abs(e) > 32767.0f) return 4;
+        if (e < 0.0f || e > 255.0f) bytes = 2;
+    }
+    return bytes;
 }
 
 int ScreenMsg::List::bytes() const {
-    const int entryBytes = compact() ? 1 : 4;
-    return 1 + (int)std::min<size_t>(name.size(), kMaxScreenNameBytes) + 3 +
-           (int)std::min<size_t>(entries.size(), kMaxScreenListEntries) * entryBytes;
+    return headBytes(name) + (int)std::min<size_t>(entries.size(), kMaxScreenListEntries) * entryBytes();
 }
 static_assert(5 + 1 + kSignalsPerMsg * (2 + 1 + kMaxSignalNameBytes + 4 + 1 + 12) <= kMaxPacketSize); // SignalMsg
 
@@ -727,6 +728,9 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 return w.take();
             } else if constexpr (std::is_same_v<T, ScreenMsg>) {
                 Writer w(MessageType::Screen);
+                w.u16(m.update);
+                w.u8(m.part);
+                w.u8(m.parts);
                 const size_t count = std::min<size_t>(m.values.size(), kMaxScreenValues);
                 w.u8((uint8_t)count);
                 for (size_t i = 0; i < count; ++i) {
@@ -738,12 +742,15 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (size_t i = 0; i < lists; ++i) {
                     const ScreenMsg::List& list = m.lists[i];
                     const size_t entries = std::min<size_t>(list.entries.size(), kMaxScreenListEntries);
-                    const bool compact = list.compact();
+                    const int entryBytes = list.entryBytes();
                     w.str(list.name, kMaxScreenNameBytes);
+                    w.u16(list.first);
+                    w.u16(list.size);
                     w.u16((uint16_t)entries);
-                    w.u8(compact ? 1 : 0);
+                    w.u8((uint8_t)entryBytes);
                     for (size_t e = 0; e < entries; ++e)
-                        if (compact) w.u8((uint8_t)list.entries[e]);
+                        if (entryBytes == 1) w.u8((uint8_t)list.entries[e]);
+                        else if (entryBytes == 2) w.u16((uint16_t)(int16_t)list.entries[e]);
                         else w.f32(list.entries[e]);
                 }
                 return w.take();
@@ -1104,6 +1111,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
     }
     case MessageType::Screen: {
         ScreenMsg m;
+        m.update = r.u16();
+        m.part = r.u8();
+        m.parts = r.u8();
+        if (m.parts < 1 || m.parts > kMaxScreenParts || m.part >= m.parts) return std::nullopt;
         const int count = r.u8();
         if (count > kMaxScreenValues) return std::nullopt;
         m.values.resize((size_t)count);
@@ -1116,11 +1127,15 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.lists.resize((size_t)lists);
         for (ScreenMsg::List& list : m.lists) {
             list.name = r.str();
+            list.first = r.u16();
+            list.size = r.u16();
             const int entries = r.u16();
-            const bool compact = r.u8() != 0;
-            if (entries > kMaxScreenListEntries) return std::nullopt;
+            const int entryBytes = r.u8();
+            if (list.first + entries > kMaxScreenListEntries || list.size > kMaxScreenListEntries) return std::nullopt;
+            if (entryBytes != 1 && entryBytes != 2 && entryBytes != 4) return std::nullopt;
             list.entries.resize((size_t)entries);
-            for (float& e : list.entries) e = compact ? (float)r.u8() : r.f32();
+            for (float& e : list.entries)
+                e = entryBytes == 1 ? (float)r.u8() : entryBytes == 2 ? (float)(int16_t)r.u16() : r.f32();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

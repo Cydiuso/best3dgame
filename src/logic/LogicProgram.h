@@ -24,7 +24,8 @@
 // and only when something happens (LogicVm::stats() counts along, the server reports the total when shutting down). An
 // event may run at most kLogicBudget instructions (protection against endless loops).
 
-constexpr int kLogicBudget = 20000;
+// (about a millisecond at the very most: enough for a rule that walks over dozens of figures several times)
+constexpr int kLogicBudget = 100000;
 
 // What the compiler needs to know about the project to turn names into numbers
 struct LogicContext {
