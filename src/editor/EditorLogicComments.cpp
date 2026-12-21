@@ -35,8 +35,11 @@ uint32_t commentColor(const EditorTheme& theme, uint8_t color) {
 std::vector<uint32_t> Editor::nodesInComment(const LogicComment& comment) const {
     const LogicGraph& graph = logicGraph();
     std::vector<uint32_t> inside;
+    const ConnectedInputs connected(graph);
     for (const LogicNode& node : graph.nodes) {
-        const NodeLayout l = layoutOf(graph, node);
+        if (node.x < comment.x || node.y < comment.y || node.x > comment.x + comment.w || node.y > comment.y + comment.h)
+            continue; // (outside it whatever its size: no layout needed)
+        const NodeLayout l = layoutOf(graph, node, &connected);
         if (node.x >= comment.x && node.y >= comment.y && node.x + l.w <= comment.x + comment.w &&
             node.y + std::max(l.h, kHeadH) <= comment.y + comment.h)
             inside.push_back(node.id);
@@ -108,9 +111,10 @@ void Editor::addComment() {
     float x, y, w = 320, h = 200;
     if (const std::vector<uint32_t> ids = selectedNodes(); !ids.empty()) { // around them, the title strip above
         float left = FLT_MAX, top = FLT_MAX, right = -FLT_MAX, bottom = -FLT_MAX;
+        const ConnectedInputs connected(graph);
         for (uint32_t id : ids) {
             const LogicNode& node = *graph.find(id);
-            const NodeLayout l = layoutOf(graph, node);
+            const NodeLayout l = layoutOf(graph, node, &connected);
             left = std::min(left, node.x), top = std::min(top, node.y);
             right = std::max(right, node.x + l.w), bottom = std::max(bottom, node.y + std::max(l.h, kHeadH));
         }

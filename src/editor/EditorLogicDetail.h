@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "core/Text.h"
@@ -24,6 +25,9 @@ inline constexpr float kZooms[] = {0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.62f, 0.7f,
 inline constexpr float kZoomLevelsPerNotch = 2; // levels one notch of the mouse wheel goes
 // Limits of the draggable areas (units)
 inline constexpr float kMinSideW = 170, kMinCanvas = 260;
+// No node is wider or taller than this (units): what starts further left of or above the view than this cannot reach
+// into it, so a rune of thousands of nodes only lays out the few near the view
+inline constexpr float kNodeReach = 2400;
 
 inline uint32_t pinColor(const EditorTheme& theme, PinType type) {
     switch (type) {
@@ -96,7 +100,23 @@ struct NodeLayout {
     float pinX(bool output) const { return output ? w : 0; }
 };
 
-inline NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
+// The data inputs that have a link, to look up many nodes at once (LogicGraph::inputLink searches every link)
+class ConnectedInputs {
+public:
+    explicit ConnectedInputs(const LogicGraph& graph) {
+        inputs_.reserve(graph.links.size());
+        for (const LogicLink& link : graph.links)
+            if (!link.exec) inputs_.insert(key(link.to, link.toPin));
+    }
+    bool has(uint32_t node, uint8_t pin) const { return inputs_.contains(key(node, pin)); }
+
+private:
+    static uint64_t              key(uint32_t node, uint8_t pin) { return (uint64_t)node << 8 | pin; }
+    std::unordered_set<uint64_t> inputs_;
+};
+
+// connected: the links of the graph looked up once (for many nodes); without it each input searches the links
+inline NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node, const ConnectedInputs* connected = nullptr) {
     NodeLayout l;
     l.node = &node;
     l.def = findNodeDef(node.type);
@@ -111,7 +131,8 @@ inline NodeLayout layoutOf(const LogicGraph& graph, const LogicNode& node) {
     float rowsWidth = 0;
     for (size_t i = 0; i < l.in.size(); ++i) {
         std::string label = tr(l.in[i].name);
-        if (!graph.inputLink(node.id, (uint8_t)i) && i < node.values.size()) {
+        const bool linked = connected ? connected->has(node.id, (uint8_t)i) : graph.inputLink(node.id, (uint8_t)i) != nullptr;
+        if (!linked && i < node.values.size()) {
             const std::string value = valueText(l.in[i], node.values[i], filter);
             if (!value.empty()) label += ": " + value;
         }

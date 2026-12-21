@@ -17,7 +17,9 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <sstream>
+#include <unordered_map>
 
 #include "audio/SoundBank.h"
 #include "core/Log.h"
@@ -679,14 +681,29 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     auto toScreenX = [&](float x) { return x0 + (x - logicX_) * z; };
     auto toScreenY = [&](float y) { return y0 + (y - logicY_) * z; };
 
-    // Layout of all nodes for this frame; node and pin under the mouse
-    std::vector<NodeLayout> layouts;
-    layouts.reserve(graph.nodes.size());
-    for (const LogicNode& node : graph.nodes) layouts.push_back(layoutOf(graph, node));
+    // Layouts only of the nodes this frame needs (near the view, at a visible link, under the mouse), each made once
+    // and found by its number in a table: a rune of thousands of nodes stays smooth (laying out all of them and
+    // searching them for every link took a third of a second per frame at 15000 nodes)
+    const ConnectedInputs connected(graph);
+    std::unordered_map<uint32_t, size_t> nodeIndex;
+    nodeIndex.reserve(graph.nodes.size());
+    for (size_t i = 0; i < graph.nodes.size(); ++i) nodeIndex.emplace(graph.nodes[i].id, i);
+    std::vector<std::optional<NodeLayout>> layouts(graph.nodes.size());
+    auto layoutAt = [&](size_t i) -> const NodeLayout& {
+        if (!layouts[i]) layouts[i] = layoutOf(graph, graph.nodes[i], &connected);
+        return *layouts[i];
+    };
     auto layoutFor = [&](uint32_t id) -> const NodeLayout* {
-        for (const NodeLayout& l : layouts)
-            if (l.node->id == id) return &l;
-        return nullptr;
+        const auto found = nodeIndex.find(id);
+        return found == nodeIndex.end() ? nullptr : &layoutAt(found->second);
+    };
+    // Can a node at (x, y) reach into this box of canvas units, whatever its size? (kNodeReach)
+    auto mayTouch = [](const LogicNode& n, float left, float top, float right, float bottom) {
+        return n.x <= right && n.y <= bottom && n.x + kNodeReach >= left && n.y + kNodeReach >= top;
+    };
+    // The view in canvas units (read when needed: panning moves it during the frame)
+    auto mayShow = [&](const LogicNode& n) {
+        return mayTouch(n, logicX_, logicY_, logicX_ + (x1 - x0) / z, logicY_ + (y1 - y0) / z);
     };
     auto pinScreen = [&](const NodeLayout& l, const LogicPin& pin, float& px, float& py) {
         px = toScreenX(l.node->x + l.pinX(pin.output));
@@ -695,7 +712,10 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     LogicPin hotPin;
     uint32_t hotNode = 0;
     if (over)
-        for (const NodeLayout& l : layouts) {
+        for (size_t i = 0; i < graph.nodes.size(); ++i) {
+            const float ux = logicX_ + (mx - x0) / z, uy = logicY_ + (my - y0) / z, reach = 9;
+            if (!mayTouch(graph.nodes[i], ux - reach, uy, ux + reach, uy)) continue;
+            const NodeLayout& l = layoutAt(i);
             if (!l.def) continue;
             const float nx = toScreenX(l.node->x), ny = toScreenY(l.node->y), grab = 9 * z;
             if (mx < nx - grab || mx > nx + l.w * z + grab || my < ny || my > ny + l.h * z) continue;
@@ -812,10 +832,13 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         const float up = std::min(fy, logicFrameY_), down = std::max(fy, logicFrameY_);
         if (right - left > 4 / z * S || down - up > 4 / z * S) { // (a click alone selects nothing)
             std::vector<uint32_t> ids = selectedNodes();
-            for (const NodeLayout& l : layouts)
+            for (size_t i = 0; i < graph.nodes.size(); ++i) {
+                if (!mayTouch(graph.nodes[i], left, up, right, down)) continue;
+                const NodeLayout& l = layoutAt(i);
                 if (l.node->x < right && l.node->x + l.w > left && l.node->y < down && l.node->y + std::max(l.h, kHeadH) > up &&
                     std::ranges::find(ids, l.node->id) == ids.end())
                     ids.push_back(l.node->id);
+            }
             selectNodes(ids);
         }
     } else if (logicDrag_ == LogicDrag::Link && !held) {
@@ -848,7 +871,15 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
     drawLogicComments(canvas);
     const float lineW = std::max(2.0f, 2.2f * z);
     for (const LogicLink& link : graph.links) {
-        const NodeLayout *a = layoutFor(link.from), *b = layoutFor(link.to);
+        // (first by where the two nodes stand, so a link far outside lays out neither of them)
+        const auto from = nodeIndex.find(link.from), to = nodeIndex.find(link.to);
+        if (from == nodeIndex.end() || to == nodeIndex.end()) continue;
+        const LogicNode &na = graph.nodes[from->second], &nb = graph.nodes[to->second];
+        const float margin = 60 / z;
+        if (std::max(na.x, nb.x) + kNodeReach < logicX_ - margin || std::min(na.x, nb.x) > logicX_ + (x1 - x0) / z + margin ||
+            std::max(na.y, nb.y) + kNodeReach < logicY_ || std::min(na.y, nb.y) > logicY_ + (y1 - y0) / z)
+            continue;
+        const NodeLayout *a = &layoutAt(from->second), *b = &layoutAt(to->second);
         if (!a || !b || !a->def || !b->def) continue;
         float ax, ay, bx, by;
         pinScreen(*a, {link.from, link.fromPin, link.exec, true}, ax, ay);
@@ -875,7 +906,9 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
 
     // --- Nodes ---
     const float text = kZooms[logicZoom_] * S, pinHalf = kPinSize * 0.5f * z;
-    for (const NodeLayout& l : layouts) {
+    for (size_t i = 0; i < graph.nodes.size(); ++i) {
+        if (!mayShow(graph.nodes[i])) continue;
+        const NodeLayout& l = layoutAt(i);
         const float nx = toScreenX(l.node->x), ny = toScreenY(l.node->y), nw = l.w * z, nh = std::max(l.h, kHeadH) * z;
         if (nx > x1 || nx + nw < x0 || ny > y1 || ny + nh < y0) continue;
         const bool selected = nodeSelected(l.node->id);
