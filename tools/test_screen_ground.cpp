@@ -499,6 +499,8 @@ node 3 screen.water 600 0
 value 3 "horizon" 80
 value 3 "waterline" 120
 value 3 "camera_x" 42
+value 3 "wave_drift" -3.25
+value 3 "wind" -0.5
 node 4 screen.ground 900 0
 value 4 "material" 1
 value 4 "fill_scale" 2
@@ -526,6 +528,8 @@ flow 6 "out" 7
           layers[0].sky.cover == 0.65f && layers[0].light.hazeTint[2] == 0.6f, "cloud drift follows screen scale");
     check(layers[1].quads[0].kind == FlatLayer::Water && layers[1].quads[0].fx[0] == 42 &&
           layers[1].quads[0].fx[1] == 32 && layers[1].sky.cover == 80, "project metres between horizon and shore");
+    check(layers[1].waveDrift == -3.25f && layers[1].wind == -0.5f && !layers[3].waveDrift && !layers[3].wind,
+          "wave drift is in metres and defaults to calm");
     check(layers[2].ground.rgba == &pixels && layers[2].sky.daylight == 0.35f &&
           std::abs(layers[2].sky.x) < 0.001 && layers[2].sky.y == 1, "overhead key light");
     check(coverBases && layers[2].ground.blendTiles && !image.blendTiles &&

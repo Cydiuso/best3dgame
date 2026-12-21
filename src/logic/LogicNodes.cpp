@@ -1110,9 +1110,11 @@ std::vector<NodeDef> buildCatalog() {
                 {"camera_x", "Camera x", T::Number}, {"ppm", "Pixels per metre", T::Number, 16},
                 {"time", "Time", T::Number}, {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number, -180},
                 {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
-                {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
+                {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"},
+                {"wave_drift", "Wave drift", T::Number}, {"wind", "Wind", T::Number}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
-               "for the near surface. Positions are offsets from screen centre. Camera x is in metres, time in seconds."),
+               "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
+               "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},

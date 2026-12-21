@@ -74,6 +74,7 @@ struct FlatLayer {
     FlatLighting           light;
     // Ground uses a direction, clouds and water a light position relative to the view.
     struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
+    float waveDrift = 0, wind = 0; // water displacement in metres and signed wind strength
     std::vector<FlatLight> lights; // at most kMaxLights
     // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
     // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands

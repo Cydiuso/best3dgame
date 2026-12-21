@@ -1131,7 +1131,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float halfW = f.width / (2 * unit), halfH = f.height / (2 * unit);
         const float horizon = water ? number(in[0], -16384, 16384) * scale : -halfH;
         const float line = water ? std::max(horizon + 1, number(in[1], -16384, 16384) * scale) : halfH;
-        const float top = std::clamp(front ? line - 8 : horizon, -halfH, halfH);
+        // Allow up to six units of wave height and eight of antialiased wash.
+        const float top = std::clamp(front ? line - 14 : horizon, -halfH, halfH);
         // Clouds fade completely by 68% of the view height (flat.frag).
         const float bottom = water ? std::clamp(front ? halfH : line + 8, top, halfH) : 0.36f * halfH;
         const int key = water ? 5 : 2;
@@ -1148,6 +1149,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
         layer.sky = {number(in[key], -16384, 16384) * scale, number(in[key + 1], -16384, 16384) * scale - horizon,
                      number(in[key + 2], 0, 1), water ? line - horizon : number(in[5], 0, 1)};
+        if (water) {
+            layer.waveDrift = number(in[11], -1e7, 1e7);
+            layer.wind = number(in[12], -1, 1);
+        }
         const uint32_t haze = color(in[water ? 10 : 6]);
         for (int i = 0; i < 3; ++i) layer.light.hazeTint[i] = (float)((haze >> (16 - 8 * i)) & 255) / 255;
         const float time = number(in[water ? 4 : 0], -1e7, 1e7);

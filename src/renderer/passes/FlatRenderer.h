@@ -59,12 +59,14 @@ public:
         int32_t fillRect[4];     // atlas pixels x, y, width, height
         float   fillParams[4];   // plane origin in texels, fill scale and relief
         float   sky[4];          // light direction or position, daylight, cloud cover
+        float   waves[4];        // wave displacement in metres, signed wind strength, blend shore tiles
+        float   shoreRect[4];    // ground rectangle in target pixels for water
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];
         } lamps[FlatLayer::kMaxLights];
     };
-    static_assert(sizeof(LayerData) == 704, "LayerData must match the block Layer of flat.glsl");
+    static_assert(sizeof(LayerData) == 736, "LayerData must match the block Layer of flat.glsl");
 
     // The sides of a light image at most, in picture pixels of the view (two fields side by side must fit into an
     // image of the device; a view of more would be lit by its edge - no screen comes near it: 16384 pixels wide on

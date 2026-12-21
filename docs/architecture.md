@@ -209,10 +209,14 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                precise so adjacent cells agree even when the fractional part is near zero.
                Draw the clouds over a clear sky, then distant scenery and water. Draw water again with
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
-               camera x in metres, pixels per metre, time and lighting. The shader intersects view rays
-               with a horizontal plane. The front pass feathers the crest over the far pass. It samples
-               the earlier ground texture in the translated ground rectangle to place foam over solid
-               cells only. With no ground the water continues uninterrupted. The physics surface stays
+               camera x in metres, pixels per metre, time and lighting. Optional `wave_drift` is
+               accumulated horizontal travel in metres (positive right). Supply it alongside `wind`
+               (−1 to 1) on both passes. Drift controls motion and wind magnitude controls roughness.
+               Both default to zero. The shader intersects view rays with a horizontal plane, adjusts
+               for swell and samples light along the refracted view. The front pass reuses the earlier
+               ground mask and material in the translated ground rectangle for submerged rock and
+               distorted island reflections. Foam fades at the sides of each contact and requires
+               solid ground. With no ground the water continues uninterrupted. The physics surface stays
                under game control. Each screen supports one pass of each kind.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.

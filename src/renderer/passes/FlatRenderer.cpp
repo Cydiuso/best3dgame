@@ -370,7 +370,23 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         std::copy(l.ambient, l.ambient + 3, head.ambient);
         std::copy(l.sunDirection, l.sunDirection + 3, head.sunDirection);
         std::copy(l.sun, l.sun + 3, head.sun);
-        const FlatGroundImage& image = layer.ground;
+        // The earlier ground already has a texture for this target. Bind
+        // its mask and material for the near water without a second upload or a copy.
+        int shore = -1;
+        if (layer.shoreLayersBack > 0 && layer.shoreLayersBack <= i) {
+            const int index = i - layer.shoreLayersBack;
+            const auto& land = layers[(size_t)index];
+            if (land.ground.rgba && !land.quads.empty()) {
+                shore = index;
+                head.waves[2] = land.ground.blendTiles ? 1.0f : 0.0f;
+                const FlatQuad& rect = land.quads.front();
+                head.shoreRect[0] = rect.x;
+                head.shoreRect[1] = rect.y;
+                head.shoreRect[2] = rect.w;
+                head.shoreRect[3] = rect.h;
+            }
+        }
+        const FlatGroundImage& image = shore >= 0 ? layers[(size_t)shore].ground : layer.ground;
         head.fillRect[0] = image.fillX;
         head.fillRect[1] = image.fillY;
         head.fillRect[2] = image.fillW;
@@ -379,25 +395,12 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.fillParams[1] = (float)image.originRow;
         head.fillParams[2] = image.fillScale;
         head.fillParams[3] = image.relief;
-        // The earlier ground already has a texture for this target. Bind
-        // it read-only for the crest without a second upload or a copy.
-        int shore = -1;
-        if (layer.shoreLayersBack > 0 && layer.shoreLayersBack <= i) {
-            const int index = i - layer.shoreLayersBack;
-            const auto& land = layers[(size_t)index];
-            if (land.ground.rgba && !land.quads.empty()) {
-                shore = index;
-                const FlatQuad& rect = land.quads.front();
-                head.fillParams[0] = rect.x;
-                head.fillParams[1] = rect.y;
-                head.fillParams[2] = rect.w;
-                head.fillParams[3] = rect.h;
-            }
-        }
         head.sky[0] = layer.sky.x;
         head.sky[1] = layer.sky.y;
         head.sky[2] = layer.sky.daylight;
         head.sky[3] = layer.sky.cover;
+        head.waves[0] = layer.waveDrift;
+        head.waves[1] = layer.wind;
         const size_t words = ((size_t)layer.cols * (size_t)layer.rows + 31) / 32;
         const bool masked = words > 0 && layer.solid.size() >= words && layer.shade.size() >= words;
         head.mask[0] = layer.col0;
