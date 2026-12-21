@@ -352,7 +352,7 @@ std::vector<NodeDef> buildCatalog() {
                "Keep the new position and velocity for the next step. Restitution and friction range from 0 to 1."),
         value("player.action_held", "Player holds action", "Players", LogicFn::PlayerActionHeld,
               {{"player", "Player", T::Player}, {"name", "Name", T::Text}}, {{"held", "Held", T::Bool}},
-              "True while the named character action is held in the player's last simulated input."),
+              "Uses the triggering input during a player action event, otherwise the player's last simulated input."),
         action("match.carve_ground", "Dig into the ground", "Match", LogicFn::CarveGround,
                {{"position", "Position", T::Vector}, {"radius", "Radius", T::Number, 1}}, {{"pixels", "Pixels", T::Number}},
                "Digs a round hole into the ground of pixels of the map (radius in m): an explosion, a trap that opens. "

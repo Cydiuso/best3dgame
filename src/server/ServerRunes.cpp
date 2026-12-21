@@ -531,9 +531,11 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
     }
 
     // --- Players ---
-    case LogicFn::InputLetter:
-        out[0] = in[0] >= 1 && in[0] <= (double)inputLetters_.size() ? (unsigned char)inputLetters_[(size_t)in[0] - 1] : 0;
+    case LogicFn::InputLetter: {
+        const std::string_view letters = currentEvent_ ? std::string_view(currentEvent_->letters) : std::string_view{};
+        out[0] = in[0] >= 1 && in[0] <= (double)letters.size() ? (unsigned char)letters[(size_t)in[0] - 1] : 0;
         break;
+    }
     case LogicFn::PlayerValue:
         out[0] = 0;
         if (Client* c = player(in[0]))

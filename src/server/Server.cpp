@@ -618,8 +618,11 @@ void Server::stepClient(Client& client, PlayerCommand cmd, const MoveObstacles& 
     if (const uint16_t pressed = (uint16_t)(cmd.actions & ~client.state.actionsHeld)) {
         const CharacterStyle& character = styles_.character(client.character);
         for (size_t a = 0; a < character.actions.size(); ++a)
-            if (pressed & (1u << a))
+            if (pressed & (1u << a)) {
                 fireLogic(LogicEvent::PlayerAction, {(double)(&client - clients_.data()), logicTextOf(character.actions[a].name)});
+                // More commands can arrive before runLogic handles this key press.
+                logicQueue_.back().actions = cmd.actions;
+            }
     }
     simulatePlayer(client.state, cmd, world_, client.race, obstacles);
     applyVehicleHits(otherVehicles_); // a shoved vehicle: its motion changes (and in the list for the next command)

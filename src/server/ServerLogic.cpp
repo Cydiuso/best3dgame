@@ -303,7 +303,7 @@ void Server::runLogic(double now) {
     // (frequent events of many enemies in one tick: up to 256, still microseconds)
     for (size_t i = 0; i < logicQueue_.size() && i < 256; ++i) {
         const PendingEvent e = logicQueue_[i]; // copy: the nodes append new ones
-        inputLetters_ = e.letters;
+        currentEvent_ = &e;
         for (size_t v = 0; v < logics_.size(); ++v) {
             // Who hears it: the rune of one object only the events of that object, a behavior rune only those of the
             // enemies of its templates, the timer of an object rune only that rune
@@ -316,7 +316,7 @@ void Server::runLogic(double now) {
             if (logics_[v].watched() && !logics_[v].ranNodes().empty()) noteWatched(v);
         }
         logicRunning_ = -1;
-        inputLetters_ = {};
+        currentEvent_ = nullptr;
     }
     logicQueue_.clear();
     if (!structures_.empty()) sweepStructures(); // what the rules left without health is gone now
@@ -687,7 +687,9 @@ void Server::logicCall(LogicFn fn, const double* in, double* out, std::span<cons
         out[0] = 0;
         if (const Client* c = player(in[0])) {
             const int i = styles_.character(c->character).actionIndex(text(in[1]));
-            out[0] = i >= 0 && i < kMaxCharacterActions && (c->state.actionsHeld & (1u << i));
+            const uint16_t held = currentEvent_ && currentEvent_->actions && currentEvent_->args[0] == in[0]
+                                      ? *currentEvent_->actions : c->state.actionsHeld;
+            out[0] = i >= 0 && i < kMaxCharacterActions && (held & (1u << i));
         }
         break;
     case LogicFn::GroundProbe: {

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -228,6 +229,7 @@ private:
         LogicEvent event = LogicEvent::Count;
         uint8_t    count = 0;
         double     args[4] = {};
+        std::optional<uint16_t> actions{}; // command that triggered a PlayerAction
         std::string letters{}; // TextSubmitted only, copied with the pending event
         // Who hears it (LogicScope): -1 = everyone. only: just this program (the timer of an object rune);
         // templateKind: an event of an enemy of this template; object: an event of this live object
@@ -348,7 +350,7 @@ private:
     std::string               mapRune_;        // rune of the map (empty = none, or it did not compile)
     std::vector<MonsterDef>   monsterDefs_;    // per template (index = MonsterKind)
     std::vector<PendingEvent> logicQueue_;
-    std::string_view inputLetters_; // valid while the corresponding rule runs
+    const PendingEvent* currentEvent_ = nullptr; // points to the local copy while its rules run
     std::vector<LogicTimer>   timers_;
     double                    logicNow_ = 0;   // time of the current tick (for the nodes)
     int                       phaseIndex_ = 0; // phase of the project (ModePhase)
