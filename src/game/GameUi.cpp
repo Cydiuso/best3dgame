@@ -27,6 +27,7 @@ struct PageLook {
     float radius = 0;
     uint32_t panel = UiColor::kPanel, border = UiColor::kPanelBorder;
     uint32_t text = UiColor::kText, textDim = UiColor::kTextDim, accent = UiColor::kAccent;
+    FontStyle heading = FontStyle::Title; // the serifs belong to the engine's own menu
 };
 PageLook pageLook;
 
@@ -86,7 +87,7 @@ float wrappedText(Overlay& o, float x, float y, float maxWidth, std::string_view
 float pagePanel(Overlay& o, float x, float y, float w, float h, std::string_view title, float s) {
     panel(o, x, y, w, h, s);
     const float m = kPagePadding * s;
-    o.text(x + m, y + m - 4 * s, title, pageLook.text, 2 * s, true, FontStyle::Title);
+    o.text(x + m, y + m - 4 * s, title, pageLook.text, 2 * s, true, pageLook.heading);
     const float lineY = y + m + Overlay::lineHeight(2 * s) + 6 * s;
     o.rect(x + m, lineY, w - 2 * m, std::max(1.0f, s), pageLook.border);
     return lineY + 20 * s;
@@ -1130,7 +1131,8 @@ void Game::drawPauseMenu() {
     ui_.setTheme(menuGraph().pageTheme());
     pageLook = {.radius = colors.radius, .panel = opaque(colors.field, 0xF4),
                 .border = opaque(colors.border), .text = opaque(colors.text),
-                .textDim = ui_.theme().textDim, .accent = opaque(colors.accent)};
+                .textDim = ui_.theme().textDim, .accent = opaque(colors.accent),
+                .heading = FontStyle::Bold};
     // the same page as in the main menu, "Back" below it
     const float bh = 30 * s, gap = 10 * s;
     const float pw = std::min(W - 32 * s, 640 * s), ph = std::min(H - 32 * s, 640 * s);
