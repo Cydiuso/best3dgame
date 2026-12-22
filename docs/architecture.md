@@ -277,7 +277,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                format (pins by key). LogicProgram: compiler and execution – the graph is compiled into flat register
                bytecode when loading (like Blueprints: graph -> instructions -> bytecode; constants folded, math nodes
                before the action when needed, branches as jumps, loops and sequences as calls), LogicVm runs it per
-               event (at most kLogicBudget instructions).
+               event (at most kLogicBudget instructions, at most kLogicDepth flows waiting for each other; the last
+               flow of a "Sequence" does not wait, so long rows of steps cost no depth). An event that goes beyond is
+               aborted, and the author reads which rune and which custom events were running
+               (LogicVm::abortText): a screen rune as a notice; of rules in the server's log, the chat only says that
+               it happened (a line there is short). Both once.
                Lists: a variable with more than one entry (LogicVariable::size, file "variable NAME number 0 list=9",
                at most kMaxListEntries; editor: "Entries"; a table starts with a value of its own per entry:
                LogicVariable::values, file "values=1,2,3", editor "Entries' values", the rest have the start value)
@@ -315,7 +319,15 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                comparisons in LogicNode::param ("a*a + b*b", "a > 0 and not b", min/max/clamp/if ...) in place of a
                tree of math nodes; its pins are the letters a..z it uses (a truth where it is used as one), the
                compiler emits the same LogicOps the math nodes would (emitFormula, its own registers between the
-               steps; fixed parts folded while parsing). LogicGraph::setFormula keeps links and values at their letter.
+               steps; fixed parts folded while parsing). LogicGraph::setPinText keeps links and values at their letter.
+               A custom event can take values and give some back: LogicNode::param of "Custom event" holds them as
+               "x, y, who: player -> hits" (parseEventValues; editor: "Values"). The nodes that trigger it and
+               "Give back" (NodeKind::GiveBack) carry the same text and get their pins from it;
+               Project::refreshEvents keeps it the same, also in the runes that use this one, that it uses, or
+               that are parts of the same rune. The values are
+               registers of the event, not of a call: an event with values cannot trigger itself, also not by way
+               of others (LogicProgram's checkEvents reports it), and what it gave back is copied into the
+               outputs of the trigger right after the call.
                Runes (Rune in Project.h): all visual logic lives in runes – graphs with nodes, links and their own
                variables, in folders (projects/NAME/runes/FOLDER/NAME.rune, folders as directories, also empty ones;
                Project::runes/runeFolders, sortRunes; saving removes files and folders that no longer exist). The
@@ -896,6 +908,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the server fires "Player pressed a button" (Server::handleButton, API `button`). A button also says
                "Clicked" to the graph itself (true in the frame of the click): what the screen does without the
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
+               A click belongs to what lay under the pointer in the picture before (ScreenGraph::takesClick): a
+               button, field or row that only appears through the click, in the place of the old one, does not get it.
                By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside), Tab
                goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
                through Game::padMenuKeys). "Chosen by keys" tells the graph which button it is.

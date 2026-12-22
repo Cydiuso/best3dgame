@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cmath>
 #include <format>
+#include <mutex>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -179,6 +181,12 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     if (!def) return {};
     if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Input);
     if (def->kind == NodeKind::Formula) return formulaInputs(node.param);
+    if (def->kind == NodeKind::Trigger || def->kind == NodeKind::GiveBack) { // the name, then the values
+        EventValues values = parseEventValues(node.param);
+        std::vector<PinDef>& more = def->kind == NodeKind::Trigger ? values.in : values.out;
+        more.insert(more.begin(), def->in.begin(), def->in.end());
+        return std::move(more);
+    }
     const LogicVariable* var = variable(node.param);
     const PinType type = var ? var->type : PinType::Number;
     if (def->kind == NodeKind::SetVariable) return {{"value", trKey("Value"), type}};
@@ -192,6 +200,8 @@ std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     if (!def) return {};
     if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Output);
     if (def->kind == NodeKind::Formula) return formulaOutputs(node.param);
+    if (def->kind == NodeKind::CustomEvent) return parseEventValues(node.param).in;
+    if (def->kind == NodeKind::Trigger) return parseEventValues(node.param).out;
     if (def->kind == NodeKind::GetVariable || def->kind == NodeKind::GetEntry) {
         const LogicVariable* var = variable(node.param);
         return {{"value", trKey("Value"), var ? var->type : PinType::Number}};
@@ -250,7 +260,7 @@ std::string LogicGraph::connect(const LogicLink& link) {
     } else {
         const std::vector<PinDef> out = outputs(*from), in = inputs(*to);
         if (link.fromPin >= out.size() || link.toPin >= in.size()) return trKey("Pin missing");
-        if (nodeInputsFixed(toDef->kind)) return trKey("This value is entered into the node as a fixed value");
+        if (nodeInputFixed(toDef->kind, link.toPin)) return trKey("This value is entered into the node as a fixed value");
         if (out[link.fromPin].type != in[link.toPin].type)
             return packText("{} does not fit {}", TrArg{pinTypeName(out[link.fromPin].type)},
                             TrArg{pinTypeName(in[link.toPin].type)});
@@ -268,22 +278,26 @@ void LogicGraph::disconnectOutput(uint32_t node, uint8_t pin, bool exec) {
     std::erase_if(links, [&](const LogicLink& l) { return l.from == node && l.fromPin == pin && l.exec == exec; });
 }
 
-void LogicGraph::setFormula(LogicNode& node, std::string text) {
-    const std::vector<PinDef> before = inputs(node);
+void LogicGraph::setPinText(LogicNode& node, std::string text) {
+    const std::vector<PinDef> inBefore = inputs(node), outBefore = outputs(node);
     node.param = std::move(text);
-    const std::vector<PinDef> after = inputs(node);
-    auto now = [&](size_t old) { return (size_t)pinIndex(after, before[old].key); }; // (-1 = gone)
-    std::vector<PinValue> values(after.size());
-    for (size_t i = 0; i < after.size(); ++i) values[i] = {after[i].value, after[i].text};
-    for (size_t i = 0; i < before.size() && i < node.values.size(); ++i)
-        if (const size_t at = now(i); at < after.size()) values[at] = node.values[i];
+    const std::vector<PinDef> inNow = inputs(node), outNow = outputs(node);
+    std::vector<PinValue> values(inNow.size());
+    for (size_t i = 0; i < inNow.size(); ++i) values[i] = {inNow[i].value, inNow[i].text};
+    for (size_t i = 0; i < inBefore.size() && i < node.values.size(); ++i)
+        if (const int at = pinIndex(inNow, inBefore[i].key); at >= 0 && inNow[(size_t)at].type == inBefore[i].type)
+            values[(size_t)at] = node.values[i];
     node.values = std::move(values);
+    auto moved = [](const std::vector<PinDef>& from, const std::vector<PinDef>& to, uint8_t& pin) {
+        const int at = pin < from.size() ? pinIndex(to, from[pin].key) : -1;
+        if (at < 0 || to[(size_t)at].type != from[pin].type) return false;
+        pin = (uint8_t)at;
+        return true;
+    };
     std::erase_if(links, [&](LogicLink& l) {
-        if (l.exec || l.to != node.id) return false;
-        const size_t at = l.toPin < before.size() ? now(l.toPin) : (size_t)-1;
-        if (at >= after.size() || after[at].type != before[l.toPin].type) return true;
-        l.toPin = (uint8_t)at;
-        return false;
+        if (l.exec) return false;
+        return (l.to == node.id && !moved(inBefore, inNow, l.toPin)) ||
+               (l.from == node.id && !moved(outBefore, outNow, l.fromPin));
     });
 }
 
@@ -384,7 +398,55 @@ std::string_view variableKindWord(PinType type) {
         if (kind == type) return word;
     return "number";
 }
+
+// A text that stays for the whole run (server and game both read graphs, each in its own thread)
+const char* keptText(std::string_view text) {
+    static std::mutex                         mutex;
+    static std::set<std::string, std::less<>> texts;
+    const std::lock_guard lock(mutex);
+    const auto it = texts.find(text);
+    return (it != texts.end() ? it : texts.emplace(text).first)->c_str();
+}
 } // namespace
+
+EventValues parseEventValues(std::string_view text) {
+    constexpr size_t kMostValues = 16, kMostLetters = 32;
+    EventValues values;
+    auto trimmed = [](std::string_view part) {
+        while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+        while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+        return part;
+    };
+    auto take = [&](std::string_view list, std::vector<PinDef>& pins) {
+        if (trimmed(list).empty()) return;
+        for (bool more = true; more && values.error.empty();) {
+            const size_t comma = list.find(',');
+            more = comma != std::string_view::npos;
+            std::string_view name = list.substr(0, comma), kind = "number";
+            if (more) list.remove_prefix(comma + 1);
+            if (const size_t colon = name.find(':'); colon != std::string_view::npos)
+                kind = trimmed(name.substr(colon + 1)), name = name.substr(0, colon);
+            name = trimmed(name);
+            const auto type = std::ranges::find(kVariableKinds, kind, &std::pair<PinType, std::string_view>::second);
+            // ("name" is the pin with the name of the event)
+            if (name.empty() || name.size() > kMostLetters || name == "name" || name.find_first_of("\"\\>") != std::string_view::npos)
+                values.error = packText("\"{}\" is no name for a value", std::string(name));
+            else if (type == std::end(kVariableKinds))
+                values.error = packText("There is no kind \"{}\" (number, bool, text, player, enemy, place, vector)", std::string(kind));
+            else if (pinIndex(pins, name) >= 0)
+                values.error = packText("The value \"{}\" exists twice", std::string(name));
+            else if (pins.size() == kMostValues)
+                values.error = packText("At most {} values", (int)kMostValues);
+            else
+                pins.push_back({keptText(name), keptText(name), type->first});
+        }
+    };
+    const size_t arrow = text.find("->");
+    take(text.substr(0, arrow), values.in);
+    if (arrow != std::string_view::npos) take(text.substr(arrow + 2), values.out);
+    if (!values.error.empty()) values.in.clear(), values.out.clear();
+    return values;
+}
 
 void LogicGraph::appendText(std::string& out, bool withComments) const {
     // History writes the whole graph after editor input. Index this snapshot once instead of

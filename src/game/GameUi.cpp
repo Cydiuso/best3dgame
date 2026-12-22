@@ -286,6 +286,14 @@ Game::MenuArea Game::drawMenuFrame(MenuCommand& command) {
     return area;
 }
 
+// The rune of the title or the loading screen did not get to its end: said once, on the title
+void Game::tellTitleAbort() {
+    const std::string problem = titleGraph_.takeAbort();
+    if (problem.empty()) return;
+    menuMessage_ = trf("Screen rune: {}", trText(problem));
+    menuMessageIsError_ = true;
+}
+
 void Game::drawMenuMessage(const MenuArea& area) {
     if (menuMessage_.empty()) return;
     const float s = uiScale(), h = kMessageHeight * s, y = area.y + area.h + 12 * s;
@@ -1097,6 +1105,7 @@ void Game::drawLoadingScreen() {
     ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
     titleGraph_.drawLoading(frame, overlay_, ui_, net_.loadProgress(), !titleStart_ && !host_.isRunning());
     ui_.end();
+    tellTitleAbort();
     bool leave = input.wasKeyPressed(VK_ESCAPE);
     for (const ScreenGraph::Command command : titleGraph_.takeCommands())
         leave = leave || command == ScreenGraph::Command::Leave;
@@ -1303,6 +1312,7 @@ void Game::drawTitleScreen() {
     for (const ScreenGraph::SettingStep& step : titleGraph_.takeSettingSteps())
         if (step.step != 0) changeSetting(step.key, step.step);
         else typeSetting(step.key, step.typed);
+    tellTitleAbort();
     applyKeyRequest(titleGraph_);
     titleGraph_.takePresses(); // (no rules run yet that a named button could tell)
     if (const std::optional<int> race = titleGraph_.takeChosenRace(); race && *race >= 1 && *race <= (int)screenRaces_.size()) {
@@ -1526,7 +1536,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     }
     actionKeys.clear(); // what the player presses for each action ("{key NAME}" in a text)
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
-    ScreenGraph::Frame frame{.health = ownHealth_,
+    ScreenGraph::Frame frame{.picture = pictures_,
+            .health = ownHealth_,
             .maxHealth = maxHealth(inventory_.view().equipment()),
             .stamina = (float)player_.state().stamina / (float)kMaxStamina,
             .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
@@ -2394,6 +2405,8 @@ void Game::drawHud(const Camera& camera) {
         // A click on a button goes to the server (the rules decide what it does: event "Player pressed a button")
         for (const ScreenGraph::Press& press : screenGraph_.takePresses()) actions_.pressButton(press.button, press.number);
         runScreenCommands(screenGraph_); // (e.g. a button on the screen that opens the menu)
+        if (const std::string problem = screenGraph_.takeAbort(); !problem.empty())
+            notify(trf("Screen rune: {}", trText(problem)), UiColor::kError);
         applyChoiceWishes(screenGraph_);
         applyRaceSideWishes(screenGraph_);
     }

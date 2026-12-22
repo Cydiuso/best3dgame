@@ -86,6 +86,8 @@ public:
     bool button(std::string_view label, float x, float y, float w, float h, bool primary = false, float radius = 0);
     // The size of the labels of the next buttons, times the scale (1 = as every button; a screen rune's "Size")
     void setLabelSize(float factor) { labelSize_ = factor; }
+    // false: the next widgets do not take the click of the mouse (it was meant for what stood there before them)
+    void setClickable(bool on) { clickable_ = on; }
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Setting as a row "Label ....... < value >". Choice with arrows: returns -1 (click on "<" or key left), +1 (click
@@ -162,6 +164,7 @@ private:
     const Window* window_ = nullptr;
     float         scale_ = 1, time_ = 0;
     float         labelSize_ = 1; // setLabelSize
+    bool          clickable_ = true; // setClickable
     int           focus_ = 0;
     int           count_ = 0;
     int           move_ = 0;

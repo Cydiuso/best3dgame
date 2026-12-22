@@ -416,6 +416,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     const bool fixedStep = options_.maxFrames > 0 && !options_.screenshotPath.empty() && !options_.realTime;
     frameSeconds_ = fixedStep ? 1.0f / 60.0f : std::min(frameTime, kMaxFrameTime);
     uiTime_ += frameSeconds_;
+    ++pictures_;
     const bool paused = singlePlayerPaused();
     const float dt = paused ? 0.0f : frameSeconds_;
     if (!paused) now_ += fixedStep && mode_ == Mode::Local ? dt : frameTime;

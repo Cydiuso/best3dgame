@@ -312,7 +312,16 @@ void Server::runLogic(double now) {
             if (e.object >= 0 && scope.object >= 0 && scope.object != e.object) continue;
             if (e.templateKind >= 0 && scope.templates != 0 && !((scope.templates >> e.templateKind) & 1)) continue;
             logicRunning_ = (int)v;
+            const bool wellSoFar = logics_[v].stats().aborted == 0;
             logics_[v].run(e.event, std::span<const double>(e.args, e.count), *this);
+            if (wellSoFar && logics_[v].stats().aborted > 0) { // (the players are told once: the rules have a mistake)
+                serverLog("ERROR in the rune \"{}\": {}", v < logicRunes_.size() ? logicRunes_[v] : "?", plainText(logics_[v].abortText()));
+                const std::string told = trKey("A rule of this world was aborted: it never ended or nested too deeply (see the server log).");
+                if (std::ranges::find(projectProblems_, told) == projectProblems_.end()) {
+                    projectProblems_.push_back(told); // (a line of the chat has no room for the whole text)
+                    addChatLine(ChatLine::Kind::System, "", told, now);
+                }
+            }
             if (logics_[v].watched() && !logics_[v].ranNodes().empty()) noteWatched(v);
         }
         logicRunning_ = -1;

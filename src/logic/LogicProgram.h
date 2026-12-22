@@ -26,6 +26,8 @@
 
 // (about a millisecond at the very most: enough for a rule that walks over dozens of figures several times)
 constexpr int kLogicBudget = 100000;
+// Flows that wait for another one at the same time (custom events, loops, "Sequence", "Run a rune")
+constexpr int kLogicDepth = 128;
 
 // What the compiler needs to know about the project to turn names into numbers
 struct LogicContext {
@@ -70,6 +72,8 @@ struct LogicProgram {
     // For watching a match from the editor (logic/LogicWatch.h), as long as the code: the node whose instruction begins
     // at this word (0 = none), and a second node that counts as run with it (the custom event a "Trigger" calls)
     std::vector<uint32_t>    origin, originAlso;
+    // Names of the custom events by their node, sorted (to say where a rule was aborted)
+    std::vector<std::pair<uint32_t, std::string>> eventNames;
 
     const Variable* variable(std::string_view name) const;
     // A variable or an entry of a list by the name saving, the HUD and the server API use for it (entryName): the
@@ -101,7 +105,7 @@ public:
     struct Stats {
         uint64_t events = 0, instructions = 0;
         double   seconds = 0;
-        int      aborted = 0; // events that ended at the budget
+        int      aborted = 0; // events that ended at the budget or were nested too deeply
     };
 
     void load(LogicProgram program);
@@ -121,6 +125,11 @@ public:
     // A variable was set since the last call (for display and saving)
     bool takeVariablesChanged() { return std::exchange(variablesChanged_, false); }
     const Stats& stats() const { return stats_; }
+    // Why and where the last aborted event ended (packed text, core/Text.h; empty: none so far)
+    const std::string& abortText() const { return abortText_; }
+    // Inside LogicHost::logicCall: where in the program the call stands - the same for every run of the same node, to
+    // recognize it (a button of the last picture)
+    uint32_t callPlace() const { return callPlace_; }
     // Watching (logic/LogicWatch.h): while on, run() notes the nodes whose instructions ran, each once – ranNodes()
     // names those of the last run(). Off (always but for "play in the editor") it costs one branch per instruction
     void setWatched(bool on) { watched_ = on; }
@@ -132,6 +141,7 @@ public:
 
 private:
     bool execute(const LogicProgram::Entry& entry, LogicHost& host);
+    void noteAbort(const LogicProgram::Entry& entry, bool tooDeep, std::span<const uint32_t> returns);
     void noteRan(uint32_t node) {
         if (node != 0 && std::find(ran_.begin(), ran_.end(), node) == ran_.end()) ran_.push_back(node);
     }
@@ -141,6 +151,8 @@ private:
     uint16_t            firstVariable_ = 0, endVariable_ = 0;
     bool                variablesChanged_ = false;
     Stats               stats_;
+    std::string         abortText_;
+    uint32_t            callPlace_ = 0;
     bool                watched_ = false;
     std::vector<uint32_t> ran_; // nodes of the last run() (only while watched)
     std::vector<uint32_t> chain_; // see nodeChain()

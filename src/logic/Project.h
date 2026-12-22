@@ -348,6 +348,8 @@ struct Project {
     // Tells every graph what the other runes of its kind look like as building blocks (LogicGraph::parts: the
     // variables they mark as input and output) - after loading and after every change of a rune (the editor)
     void refreshParts();
+    // The nodes that trigger a custom event or give its values back take over what the event says of its values
+    void refreshEvents();
     // The graph a rune runs with: its own and those of the runes it uses and runs (and theirs: at most kMaxRuneUses
     // in all). sources: which rune every node of it came from (node numbers above `offset` up to the next entry;
     // the number in its own rune = the number here - offset) - the first is the rune itself

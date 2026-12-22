@@ -765,6 +765,8 @@ private:
     // The text of the selected node "Formula" while it is typed: the node takes it once it is a whole formula (so a
     // half-typed one does not drop the links at its letters). Taken anew when the node or its text changes elsewhere
     uint32_t              formulaNode_ = 0;
+    std::string           formulaRune_;
+    void                  commitEventValues();
     std::string           formulaEdit_, formulaSynced_;
     // The same for the start values of the entries of the selected list (numbers separated by spaces)
     std::string           listValuesOf_, listValuesEdit_, listValuesSynced_;

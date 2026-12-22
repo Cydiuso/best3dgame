@@ -32,6 +32,15 @@ struct LogicLink {
     bool     exec = false;
 };
 
+// What a custom event takes and gives back, from the text of its node (LogicNode::param): "x, y, who: player -> hits".
+// Names with a kind behind a colon (the words of a variable in the file, without one: number). The nodes that trigger
+// it or give back carry the same text, so every graph knows its pins (Project::refreshParts keeps them alike)
+struct EventValues {
+    std::vector<PinDef> in, out; // (keys and names are kept for the whole run: safe to keep)
+    std::string         error;   // empty: fine; otherwise packed text (shown with trText)
+};
+EventValues parseEventValues(std::string_view text);
+
 constexpr int kMaxListEntries = 1024; // entries of a list variable (a board of 32 x 32, the names of 64 figures)
 
 // Variable of the game mode (visible to all rules)
@@ -130,9 +139,9 @@ struct LogicGraph {
     void        disconnectInput(uint32_t node, uint8_t pin, bool exec);  // everything that arrives there
     void        disconnectOutput(uint32_t node, uint8_t pin, bool exec); // everything that leaves there
     const LogicLink* inputLink(uint32_t node, uint8_t pin) const;        // data link at this input
-    // New text of a node "Formula": links and fixed values stay at the letter they were at (a letter it no longer
-    // uses loses them)
-    void setFormula(LogicNode& node, std::string text);
+    // New text of a node whose pins follow from it ("Formula", the values of a custom event): links and fixed values
+    // stay at the pin of the same name and kind (a pin that is gone loses them)
+    void setPinText(LogicNode& node, std::string text);
 
     // Takes the nodes, links and variables of another graph in (a rune that uses another: Project::graphOf). Its nodes
     // get numbers behind those of this graph; a variable both name is one variable (the first one says its start

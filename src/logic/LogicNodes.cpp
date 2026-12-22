@@ -275,7 +275,11 @@ std::vector<NodeDef> buildCatalog() {
               "A player walked out of a volume of the map (name of the object, empty = any). A defeated player does not "
               "count as leaving."),
         flow("event.custom", "Custom event", "Events", K::CustomEvent, {{"name", "Name", T::Text}}, {},
-             "Start of a flow of your own; \"Trigger custom event\" with the same name starts it."),
+             "Start of a flow of your own; \"Trigger custom event\" with the same name starts it. It can take values and "
+             "give some back, written below: \"x, y, who: player -> hits\" takes two numbers and a player and gives "
+             "back a number (kinds: number, bool, text, player, enemy, place, vector). What it takes are outputs here "
+             "and inputs where it is triggered; \"Give back\" sets what it gives back. An event with values cannot "
+             "trigger itself."),
 
         // ----------------------------------------------------------------------------------------------- Flow
         flow("flow.branch", "Branch##flow", "Flow", K::Branch, {{"condition", "Condition", T::Bool}}, {},
@@ -287,7 +291,11 @@ std::vector<NodeDef> buildCatalog() {
         flow("flow.repeat", "Repeat", "Flow", K::Repeat, {{"count", "Count", T::Number, 3}},
              {{"index", "Index", T::Number}}, "Runs \"Loop\" this many times (the index counts from 1), then \"Done\"."),
         flow("flow.trigger", "Trigger custom event", "Flow", K::Trigger, {{"name", "Name", T::Text}}, {},
-             "Starts all nodes \"Custom event\" with this name and then continues here."),
+             "Starts all nodes \"Custom event\" with this name and then continues here. If the event takes values they "
+             "are inputs here, what it gives back are outputs."),
+        flow("flow.give_back", "Give back", "Flow", K::GiveBack, {{"name", "Name", T::Text}}, {},
+             "Sets what the custom event with this name gives back, then continues. Where the event was triggered the "
+             "values can be read once it is through. Without this node they are 0 (or nobody)."),
         flow("flow.run_rune", "Run a rune", "Flow", K::RunRune, {}, {},
              "Runs another rune of this kind as a building block: its inputs are set from the pins here, its flows "
              "\"This rune is run\" run, then its outputs can be read here. Choose the rune below; its pins are the "

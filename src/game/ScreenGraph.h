@@ -129,6 +129,7 @@ class ScreenGraph : public LogicHost {
 public:
     // What the graph can ask for in this frame
     struct Frame {
+        uint32_t picture = 0; // counts the pictures of the game (0 = not said), so a menu knows if it was there before
         int    health = 0, maxHealth = 1;
         float  stamina = 1;        // 0..1
         float  secondsLeft = -1;   // of the phase
@@ -473,6 +474,12 @@ public:
     bool buttonsByKeys() const { return byKeys_; }
     bool takesEnter() const { return acceptsEnter_; }
     bool takesEscape() const { return acceptsEscape_; }
+    // Once: why the rune did not get to its end in some picture (packed text; empty: it always did)
+    std::string takeAbort() {
+        if (abortTold_ || vm_.abortText().empty()) return {};
+        abortTold_ = true;
+        return vm_.abortText();
+    }
     // The clicks of the last draw() on buttons (at most one: the topmost one under the pointer takes it)
     std::vector<Press> takePresses() { return std::exchange(presses_, {}); }
     // What the graph asked of the figure choice in the last draw(): choose the figure at this place (from 1), show it
@@ -499,6 +506,7 @@ private:
         double      until = 0; // Frame::time
     };
     std::optional<Sent> sent_;
+    bool abortTold_ = false; // takeAbort
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
@@ -547,6 +555,19 @@ private:
     void note(float x, float y, float w, float h) {
         if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
     }
+    // Buttons, fields and rows of a picture: which node drew it, its number, its place. A click belongs to what stood
+    // under the pointer in the picture before: something that has just appeared there - often because of this very
+    // click - does not take it. One list per kind of picture (HUD, menu, title with loading screen, character view)
+    struct Target {
+        uint32_t node = 0; // LogicVm::callPlace
+        double   number = 0;
+        float    x = 0, y = 0, w = 0, h = 0;
+    };
+    std::vector<Target> targets_[4], targetsBefore_[4];
+    uint32_t            targetsAt_[4] = {}; // Frame::picture they are from
+    int                 picture_ = 0;       // the list of the picture being drawn
+    void beginTargets(int picture, const Frame& frame);
+    bool takesClick(const Frame& f, double number, float x, float y, float w, float h);
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
     bool                       hasMenu_ = false, hasTitle_ = false, hasLoading_ = false, hasCharacter_ = false;
     void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui, double third = 0, double fourth = 0);

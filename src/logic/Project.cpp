@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstring>
 #include <mutex>
+#include <map>
 #include <optional>
 #include <format>
 #include <fstream>
@@ -1405,6 +1406,59 @@ void Project::refreshParts() {
                     parts.push_back(std::move(part));
                 }
             rune.graph.setParts(std::move(parts)); // (with the lines of its file that waited for these pins)
+        }
+    refreshEvents();
+}
+
+void Project::refreshEvents() {
+    // The custom events of a rune, and the runes its graph is put together with (graphOf): there it finds the others
+    struct Known {
+        std::vector<std::pair<std::string, std::string>> events; // name, values
+        std::vector<std::string>                         others, all; // (all: with itself and those of the others)
+        bool                                             asks = false;
+    };
+    std::map<std::string, Known> known;
+    bool                         any = false; // (most projects have no event with values: nothing to do)
+    for (const std::vector<Rune>* all : {&runes, &packageRunes})
+        for (const Rune& rune : *all) {
+            Known& k = known[rune.path];
+            k.others = rune.uses;
+            for (const LogicNode& node : rune.graph.nodes) {
+                if (node.type == "event.custom" && !node.values.empty()) k.events.push_back({node.values[0].text, node.param});
+                else if (node.type == "flow.run_rune") k.others.push_back(node.param);
+                else if (node.type == "flow.trigger" || node.type == "flow.give_back") k.asks = true;
+                else continue;
+                any = any || (!node.param.empty() && node.type != "flow.run_rune");
+            }
+        }
+    if (!any) return;
+    for (auto& [path, k] : known) {
+        k.all = {path};
+        for (size_t i = 0; i < k.all.size(); ++i) // (grows while it runs)
+            if (const auto it = known.find(k.all[i]); it != known.end())
+                for (const std::string& other : it->second.others)
+                    if (std::ranges::find(k.all, other) == k.all.end()) k.all.push_back(other);
+    }
+    for (std::vector<Rune>* all : {&runes, &packageRunes})
+        for (Rune& rune : *all) {
+            if (!known[rune.path].asks) continue;
+            // By the name of the event, the nearest rune first: its own and those it is put together with, then those of
+            // the runes it is a part of (a part may trigger an event of the whole or of another part)
+            std::map<std::string, std::string> values;
+            auto take = [&](const Known& from) {
+                for (const std::string& path : from.all)
+                    if (const auto it = known.find(path); it != known.end())
+                        for (const auto& [name, text] : it->second.events) values.try_emplace(name, text);
+            };
+            take(known[rune.path]);
+            for (const auto& [path, k] : known)
+                if (path != rune.path && std::ranges::find(k.all, rune.path) != k.all.end()) take(k);
+            for (LogicNode& node : rune.graph.nodes) {
+                if ((node.type != "flow.trigger" && node.type != "flow.give_back") || node.values.empty()) continue;
+                const auto it = values.find(node.values[0].text);
+                if (it != values.end() && it->second != node.param && parseEventValues(it->second).error.empty())
+                    rune.graph.setPinText(node, it->second);
+            }
         }
 }
 

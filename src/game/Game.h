@@ -405,6 +405,7 @@ private:
     void     drawWorldsMenu();   // world selection (single player or "Spiel hosten" under "Mehrspieler")
     void     drawNewWorldMenu(); // new world: name, seed and world settings
     void     drawMenuMessage(const MenuArea& area);
+    void     tellTitleAbort();
     void   drawConnecting();
     void   drawLoadingScreen(); // that of the title of a project (event "Draw the loading screen")
     bool   awaitsMatch() const; // joined from such a title, but nothing to show yet: the loading screen goes on
@@ -830,6 +831,7 @@ private:
     double              now_ = 0;  // unshortened network time, suspended with the private server
     float               time_ = 0; // simulation and animation time
     float               uiTime_ = 0; // menu animations continue during a local pause
+    uint32_t pictures_ = 0; // pictures so far (ScreenGraph::Frame::picture)
     float               playingSince_ = 0;
     // Menu background: still camera at a random place; except in test runs different places at every start
     Camera              menuSpot_;

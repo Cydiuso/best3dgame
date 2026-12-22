@@ -107,7 +107,7 @@ bool Ui::hovered(float x, float y, float w, float h) const {
 
 bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
     places_.push_back({x, y, w, h, index});
-    if (input_->wasMouseClicked() && hovered(x, y, w, h)) {
+    if (clickable_ && input_->wasMouseClicked() && hovered(x, y, w, h)) {
         focus_ = index;
         move_ = 0;
         return true;

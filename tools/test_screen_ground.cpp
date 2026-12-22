@@ -844,6 +844,7 @@ flow 2 "out" 3
     Overlay overlay;
     frame.pointerX = frame.width/2;
     frame.pointerY = frame.height/2;
+    screen.draw(frame, overlay); // (a click is only for what a picture has shown before)
     frame.clicked = true;
     screen.draw(frame, overlay);
     check(screen.editing(), "focus a text field");

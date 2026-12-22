@@ -1,0 +1,297 @@
+// The rune language itself (logic/LogicProgram.h) without a game: custom events that take values and give some back,
+// how their nodes follow the text of the event, and what is said when a rule never ends or nests too deeply
+#include "core/Text.h"
+#include "logic/LogicProgram.h"
+#include "logic/Project.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
+
+namespace {
+void check(bool ok, const std::string& message) {
+    if (ok) return;
+    std::fprintf(stderr, "FAILED: %s\n", message.c_str());
+    std::exit(1);
+}
+
+LogicGraph graphOf(const std::string& text) {
+    LogicGraph         graph;
+    std::istringstream input(text);
+    std::string        line, error;
+    while (std::getline(input, line))
+        if (!line.empty() && !graph.parseLine(splitLine(line), error)) check(false, line + ": " + error);
+    return graph;
+}
+
+struct NoHost : LogicHost {
+    void logicCall(LogicFn, const double*, double*, std::span<const std::string>) override {}
+};
+
+struct Run {
+    std::vector<LogicError> errors;
+    LogicVm                 vm;
+    explicit Run(const LogicGraph& graph) {
+        vm.load(compileLogic(graph, {}, errors));
+        NoHost host;
+        if (errors.empty()) vm.run(LogicEvent::MatchStart, {}, host);
+    }
+    double value(const char* name) const {
+        const LogicProgram::Variable* v = vm.program().variable(name);
+        check(v != nullptr, name);
+        return vm.value(*v);
+    }
+    std::string error() const { return errors.empty() ? std::string() : plainText(errors[0].text); }
+};
+
+// "Add" takes two numbers and a place, gives back their sum and the place; triggered twice, the second time with what
+// the first gave back
+const char* const kSum = R"(variable total number 0
+variable far number 0
+node 1 event.match_start 0 0
+node 2 flow.trigger 200 0 "a, b, at: place -> sum, there: place"
+value 2 "name" "Add"
+value 2 "a" 3
+value 2 "b" 4
+node 3 place.from_xz 0 200
+value 3 "x" 10
+value 3 "z" 20
+data 3 "place" 2 "at"
+node 4 flow.trigger 400 0 "a, b, at: place -> sum, there: place"
+value 4 "name" "Add"
+value 4 "b" 100
+data 2 "sum" 4 "a"
+data 2 "there" 4 "at"
+node 5 variable.set 600 0 total
+data 4 "sum" 5 "value"
+node 6 place.x 600 200
+data 4 "there" 6 "place"
+node 7 variable.set 800 0 far
+data 6 "x" 7 "value"
+flow 1 "out" 2
+flow 2 "out" 4
+flow 4 "out" 5
+flow 5 "out" 7
+node 10 event.custom 0 400 "a, b, at: place -> sum, there: place"
+value 10 "name" "Add"
+node 11 math.add 200 500
+data 10 "a" 11 "a"
+data 10 "b" 11 "b"
+node 12 flow.give_back 400 400 "a, b, at: place -> sum, there: place"
+value 12 "name" "Add"
+data 11 "result" 12 "sum"
+data 10 "at" 12 "there"
+flow 10 "out" 12
+)";
+
+void values() {
+    const LogicGraph graph = graphOf(kSum);
+    const Run        run(graph);
+    check(run.errors.empty(), run.error());
+    check(run.value("total") == 107 && run.value("far") == 10, "values in and out, a place too");
+    std::string text;
+    graph.appendText(text);
+    const Run again(graphOf(text));
+    check(again.errors.empty() && again.value("total") == 107, "the same from its own file");
+}
+
+void withoutGivingBack() {
+    LogicGraph graph = graphOf(kSum);
+    graph.disconnectOutput(10, 0, true);
+    const Run run(graph);
+    check(run.errors.empty() && run.value("total") == 0, "nothing given back: 0, not what was there before");
+}
+
+void parse() {
+    const EventValues v = parseEventValues(" x , who:player,big one: bool->hits");
+    check(v.error.empty() && v.in.size() == 3 && v.out.size() == 1 && std::string_view(v.in[2].key) == "big one" &&
+              v.in[1].type == PinType::Player && v.in[2].type == PinType::Bool && v.out[0].type == PinType::Number,
+          "names and kinds");
+    check(parseEventValues("").error.empty() && parseEventValues("-> hits").out.size() == 1, "only one side");
+    for (const char* wrong : {"x, x", "x: colour", "x,, y", "name", "x -> y -> z", ","})
+        check(!parseEventValues(wrong).error.empty(), wrong);
+}
+
+void mistakes() {
+    LogicGraph graph = graphOf(kSum);
+    graph.setPinText(*graph.find(10), "a -> sum");
+    check(Run(graph).error().find("other values") != std::string::npos, "a trigger with other values than its event");
+    graph = graphOf(kSum);
+    graph.find(2)->values[0].text = "Ad";
+    check(Run(graph).error().find("no custom event \"Ad\"") != std::string::npos, "an unknown event");
+    graph = graphOf(kSum);
+    const uint32_t trigger = graph.add("flow.trigger", 0, 0, graph.find(10)->param);
+    graph.find(trigger)->values[0].text = "Add";
+    check(graph.connect({.from = 12, .to = trigger, .exec = true}).empty(), "connect");
+    check(Run(graph).error().find("triggers itself") != std::string::npos, "an event with values that triggers itself");
+    check(!graph.connect({.from = 11, .to = 2, .toPin = 0}).empty(), "the name of the event is no pin to connect");
+}
+
+// The text of the event changes: what still exists keeps its link and its value, also at the triggers of other runes
+void follow() {
+    Project project;
+    Rune    rules, part;
+    rules.path = "Rules";
+    rules.uses = {"Part"};
+    part.path = "Part";
+    LogicGraph whole = graphOf(kSum);
+    part.graph = whole;
+    rules.graph = whole;
+    for (uint32_t id : {1u, 2u, 3u, 4u, 5u, 6u, 7u}) part.graph.remove(id);
+    for (uint32_t id : {10u, 11u, 12u}) rules.graph.remove(id);
+    project.runes = {rules, part};
+    LogicGraph& event = project.runes[1].graph;
+    event.setPinText(*event.find(10), "at: place, extra, b, a -> there: place, sum");
+    project.refreshParts();
+    const LogicGraph& trigger = project.runes[0].graph;
+    check(trigger.find(2)->param == event.find(10)->param && event.find(12)->param == event.find(10)->param, "the nodes follow");
+    std::vector<LogicError> errors;
+    LogicVm                 vm;
+    vm.load(compileLogic(project.graphOf(project.runes[0]), {}, errors));
+    check(errors.empty(), errors.empty() ? "" : plainText(errors[0].text));
+    NoHost host;
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(vm.value(*vm.program().variable("total")) == 107, "links and values stayed at their pins");
+}
+
+// The whole uses two parts: the event stands in one, the other triggers it. And a rune that is run triggers an event of
+// the one that runs it
+void siblings() {
+    for (const bool run : {false, true}) {
+        Project project;
+        Rune    whole, asks, has;
+        whole.path = "Whole", asks.path = "Asks", has.path = "Has";
+        asks.graph = has.graph = graphOf(kSum);
+        for (uint32_t id : {1u, 2u, 3u, 4u, 5u, 6u, 7u}) has.graph.remove(id);
+        for (uint32_t id : {10u, 11u, 12u}) asks.graph.remove(id);
+        whole.uses = {"Has"};
+        if (run) {
+            whole.graph = graphOf("node 1 event.match_start 0 0\nnode 2 flow.run_rune 0 0 Asks\nflow 1 out 2\n");
+            asks.graph.disconnectOutput(1, 0, true);
+            const uint32_t entry = asks.graph.add("event.run", 0, 0);
+            check(entry && asks.graph.connect({.from = entry, .to = 2, .exec = true}).empty(), "connect the entry");
+        } else whole.uses.push_back("Asks");
+        project.runes = {asks, has, whole};
+        LogicGraph& event = project.runes[1].graph;
+        event.setPinText(*event.find(10), "b, at: place, more, a -> there: place, sum");
+        project.refreshParts();
+        std::vector<LogicError> errors;
+        LogicVm                 vm;
+        vm.load(compileLogic(project.graphOf(project.runes[2]), {}, errors));
+        check(errors.empty(), errors.empty() ? "" : plainText(errors[0].text));
+        NoHost host;
+        vm.run(LogicEvent::MatchStart, {}, host);
+        const LogicProgram::Variable* total = nullptr;
+        for (const LogicProgram::Variable& v : vm.program().variables)
+            if (v.name.ends_with("total")) total = &v;
+        check(total && vm.value(*total) == 107, run ? "a rune that is run follows the event of its caller" : "parts of one rune follow each other");
+    }
+}
+
+// An event may not come back to itself over the exit of a rune either - but may well use a rune whose exit triggers it
+// somewhere else
+void overExits() {
+    Project project;
+    Rune    whole, block;
+    whole.path = "Whole", block.path = "Block";
+    auto compiled = [&](const char* event, const char* blockGraph) {
+        block.graph = graphOf(blockGraph);
+        whole.graph = LogicGraph();
+        project.runes = {block, whole};
+        project.refreshParts();
+        LogicGraph&        graph = project.runes[1].graph;
+        std::istringstream input(event);
+        std::string        line, error;
+        while (std::getline(input, line))
+            if (!graph.parseLine(splitLine(line), error)) check(false, line + ": " + error);
+        project.refreshParts();
+        std::vector<LogicError> errors;
+        compileLogic(project.graphOf(project.runes[1]), {}, errors);
+        return errors.empty() ? std::string() : plainText(errors[0].text);
+    };
+    // The block runs the event, the event the exit of the block, and there the event is triggered again
+    std::string said = compiled(R"(node 1 event.match_start 0 0
+node 2 flow.run_rune 0 0 Block
+node 3 flow.trigger 0 0 "a"
+value 3 "name" "Step"
+flow 1 "out" 2
+flow 2 "exit:Done" 3
+)", R"(node 1 event.run 0 0
+node 2 flow.trigger 0 0 "a"
+value 2 "name" "Step"
+flow 1 "out" 2
+node 3 event.custom 0 0 "a"
+value 3 "name" "Step"
+node 4 flow.run_exit 0 0
+value 4 "name" "Done"
+flow 3 "out" 4
+)");
+    check(said.find("triggers itself") != std::string::npos, "back over an exit: " + said);
+    // A block with an exit (a button) that triggers the event in one place and is used by the event in another
+    said = compiled(R"(node 1 event.match_start 0 0
+node 2 flow.run_rune 0 0 Block
+node 3 flow.trigger 0 0 "a"
+value 3 "name" "Step"
+flow 1 "out" 2
+flow 2 "exit:Done" 3
+node 4 event.custom 0 0 "a"
+value 4 "name" "Step"
+node 5 flow.run_rune 0 0 Block
+flow 4 "out" 5
+)", R"(node 1 event.run 0 0
+node 2 flow.run_exit 0 0
+value 2 "name" "Done"
+flow 1 "out" 2
+)");
+    check(said.empty(), "the same block used in the event is no way back: " + said);
+}
+
+void limits() {
+    Run endless(graphOf(R"(node 1 event.match_start 0 0
+node 2 flow.trigger 0 0
+value 2 "name" "Around"
+flow 1 "out" 2
+node 3 event.custom 0 0
+value 3 "name" "Around"
+node 4 flow.repeat 0 0
+value 4 "count" 1000000
+flow 3 "out" 4
+)"));
+    std::string said = plainText(endless.vm.abortText());
+    check(endless.vm.stats().aborted == 1 && said.find("endless loop") != std::string::npos &&
+              said.find("\"Around\"") != std::string::npos && said.find("New match begins") != std::string::npos, "endless: " + said);
+    Run deep(graphOf(R"(node 1 event.custom 0 0
+value 1 "name" "Down"
+node 2 flow.trigger 0 0
+value 2 "name" "Down"
+flow 1 "out" 2
+node 3 event.match_start 0 0
+flow 3 "out" 2
+)"));
+    said = plainText(deep.vm.abortText());
+    check(deep.vm.stats().aborted == 1 && said.find("... > \"Down\"") != std::string::npos, "too deep: " + said);
+
+    // A long row of sequences (one picture drawn after the other) does not nest
+    std::string row = "variable n number 0\nnode 1 event.match_start 0 0\n";
+    for (int i = 0; i < 300; ++i) {
+        const int at = 2 + i * 2;
+        row += "node " + std::to_string(at) + " flow.sequence 0 0\nnode " + std::to_string(at + 1) + " variable.change 0 0 n\n";
+        row += "flow " + std::to_string(i ? at - 2 : 1) + (i ? " then2 " : " out ") + std::to_string(at) + "\n";
+        row += "flow " + std::to_string(at) + " then1 " + std::to_string(at + 1) + "\n";
+    }
+    const Run flat(graphOf(row));
+    check(flat.errors.empty() && flat.vm.stats().aborted == 0 && flat.value("n") == 300, "300 sequences in a row");
+}
+} // namespace
+
+int main() {
+    values();
+    withoutGivingBack();
+    parse();
+    mistakes();
+    follow();
+    siblings();
+    overExits();
+    limits();
+    std::puts("Rune language OK");
+}

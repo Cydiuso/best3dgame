@@ -278,6 +278,8 @@ void ScreenGraph::clear() {
     edit_.reset();
     submission_.reset();
     sent_.reset();
+    abortTold_ = false;
+    for (int i = 0; i < 4; ++i) targets_[i].clear(), targetsBefore_[i].clear();
     music_ = {};
     vm_ = LogicVm();
     values_ = {};
@@ -443,6 +445,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
     buttons_.clear();
     things_.clear();
+    beginTargets(0, frame);
     drewDebris_ = false;
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
@@ -456,6 +459,33 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     frame_ = nullptr;
     overlay_ = nullptr;
+}
+
+void ScreenGraph::beginTargets(int picture, const Frame& frame) {
+    picture_ = picture;
+    std::swap(targets_[picture], targetsBefore_[picture]);
+    targets_[picture].clear();
+    // (a menu that was closed in between: what lay there then is not what the player clicked on)
+    if (frame.picture != 0 && frame.picture > targetsAt_[picture] + 1) targetsBefore_[picture].clear();
+    targetsAt_[picture] = frame.picture;
+}
+
+// Notes a place to click and says whether a click there belongs to it (see Target)
+bool ScreenGraph::takesClick(const Frame& f, double number, float x, float y, float w, float h) {
+    const Target target{vm_.callPlace(), number, x, y, w, h};
+    targets_[picture_].push_back(target);
+    if (!menu_ && !f.clicked) return false; // (a HUD may have very many buttons: only compared when a click asks)
+    // (an entry of a list that moved up is known by its number; a number nobody had is that of a control whose number
+    // follows the pointer, as a slider or a board has it)
+    bool known = false, under = false;
+    for (const Target& t : targetsBefore_[picture_]) {
+        if (t.node != target.node) continue;
+        const bool here = f.pointerX >= t.x && f.pointerX < t.x + t.w && f.pointerY >= t.y && f.pointerY < t.y + t.h;
+        if (t.number == number && here) return true;
+        known = known || t.number == number;
+        under = under || here;
+    }
+    return under && !known;
 }
 
 // The arrow keys go on to another button of the HUD, for the next picture
@@ -509,7 +539,8 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
         else sent_.reset(); // answered, or refused
     }
     bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
-    if (f.clicked && over && !focus && !f.typing && f.pointerAvailable()) {
+    const bool ownClick = takesClick(f, id, x, y, w, h);
+    if (f.clicked && over && ownClick && !focus && !f.typing && f.pointerAvailable()) {
         finishEdit(true);
         edit_ = Edit{{(uint8_t)field, id, saved}, saved};
         focus = true;
@@ -587,6 +618,7 @@ void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay
     overlay_ = &overlay;
     menu_ = &ui;
     ui.arrowsByPlace();
+    beginTargets(event == LogicEvent::ScreenMenu ? 1 : event == LogicEvent::ScreenCharacter ? 3 : 2, frame);
     const double args[4] = {frame.seconds, frame.time, third, fourth};
     vm_.run(event, args, *this);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
@@ -1063,6 +1095,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         place(f, in[6], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
         menu_->setTheme(themeFor(look_.field));
         note(left, top, w, h);
+        menu_->setClickable(takesClick(f, 0, left, top, w, h));
         // (the game changes it after the graph: the size of the interface or the language must not change in between)
         if (shown.typed && !shown.isSwitch) { // the arrows, and on the right a field to type the value exactly
             const float gap = 4.0f * f.scale, fieldW = std::floor(std::min(w * 0.3f, 72.0f * f.scale));
@@ -1074,10 +1107,12 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             menu_->textField("", input, 8, left + w - fieldW, top, fieldW, h);
             if (input != before) settingSteps_.push_back({key, 0, input}); // (the game takes it if it is a fitting number)
             else if (!menu_->typing() && input != shown.value) input = shown.value; // not typing: what holds
+            menu_->setClickable(true);
             break;
         }
         const int step = shown.isSwitch ? (menu_->checkbox(shown.label, shown.on, left, top, w, h) ? 1 : 0)
                                         : menu_->choice(shown.label, shown.value, left, top, w, h, shown.position, shown.count);
+        menu_->setClickable(true);
         if (step != 0) settingSteps_.push_back({key, step});
         break;
     }
@@ -1119,7 +1154,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         note(left, top, w, h);
         const std::string_view label = in[1] >= 0 && (size_t)in[1] < texts.size() ? std::string_view(shown_[(size_t)in[1]])
                                                                                  : std::string_view();
+        menu_->setClickable(takesClick(f, 0, left, top, w, h));
         out[0] = menu_->textField(label, field(texts[(size_t)in[0]]), 64, left, top, w, h) ? 1 : 0;
+        menu_->setClickable(true);
         break;
     }
     case LogicFn::ScreenSize:
@@ -1228,7 +1265,8 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         float left, top;
         place(f, in[7], number(in[3], -4000.0, 4000.0), number(in[4], -4000.0, 4000.0), w, h, left, top);
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
-        bool pressed = over && f.clicked;
+        const bool ownClick = takesClick(f, in[1], left, top, w, h);
+        bool pressed = over && f.clicked && ownClick;
         bool chosen = false; // by the keys
         if (!menu_) {
             const int index = (int)buttons_.size();
@@ -1260,7 +1298,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             menu_->setTheme(themeFor(ground));
             menu_->setLabelSize(number(in[9], 0.4, 6.0));
             chosen = menu_->chosenByKeys(menu_->nextIndex());
+            menu_->setClickable(ownClick);
             pressed = menu_->button(label, left, top, w, h, in[14] != 0, radius);
+            menu_->setClickable(true);
             menu_->setLabelSize(1);
         } else if (!in[10]) {
             // Under the pointer a bit lighter, with a frame in the highlight color

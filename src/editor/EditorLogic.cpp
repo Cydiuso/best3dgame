@@ -245,6 +245,7 @@ void Editor::projectChanged() {
 }
 
 void Editor::saveProject() {
+    commitEventValues();
     std::string error;
     if (project_.save(projectDirFor(project_.name), error) && project_.savePackages(error)) {
         projectDirty_ = false;
@@ -258,6 +259,7 @@ void Editor::saveProject() {
 }
 
 void Editor::playProject() {
+    commitEventValues();
     // Save, then start the game with a test world of this project (single player with a server inside the game – the
     // logic runs there). The test world persists; "neustart" or a new world starts the match over.
     // Save what changed. An unchanged built-in example is not saved: a copy in the user's folder would hide every later
@@ -513,9 +515,11 @@ bool Editor::runProjectScript(const std::string& step) {
         logicSelected_ = graph.add(w[1], (float)number(2), (float)number(3), w.size() > 4 ? w[4] : std::string());
         if (!logicSelected_) logInfo("Editor script: unknown node kind {}", w[1]);
         projectChanged();
-    } else if (w[0] == "formula" && w.size() >= 3) { // formula NODE TEXT: new text of a node "Formula" (as typed)
-        if (LogicNode* node = graph.find((uint32_t)number(1)); node && node->type == "math.formula") {
-            graph.setFormula(*node, w[2]);
+    } else if ((w[0] == "formula" || w[0] == "event-values") && w.size() >= 3) {
+        // formula NODE TEXT: new text of a node "Formula" (as typed); event-values NODE TEXT: of a custom event
+        if (LogicNode* node = graph.find((uint32_t)number(1));
+            node && node->type == (w[0] == "formula" ? "math.formula" : "event.custom")) {
+            graph.setPinText(*node, w[2]);
             projectChanged();
         }
     } else if (w[0] == "value" || w[0] == "flow" || w[0] == "data") { // as in a .rune file
@@ -765,7 +769,7 @@ void Editor::drawLogicCanvas(float x0, float y0, float x1, float y1) {
         }
     // Fixed inputs (filters of an event) cannot be connected
     if (hotPin.valid() && !hotPin.output && !hotPin.exec)
-        if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputsFixed(l->def->kind)) hotPin = {};
+        if (const NodeLayout* l = layoutFor(hotPin.node); l && nodeInputFixed(l->def->kind, hotPin.pin)) hotPin = {};
 
     // A comment: its title or its corner, where no node lies
     const CanvasFrame canvas{x0, y0, x1, y1, z};
@@ -1132,7 +1136,8 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
         if (graph.inputLink(node.id, (uint8_t)i)) {
             overlay_->text(x, y + 4 * S, trf("{}: connected", tr(pin.name)), th().textDim, S);
             y += rowH + gap;
-        } else if (pinNeedsLink(pin.type) && def->kind == NodeKind::RunRune) { // (open: the rune gets it empty)
+        } else if (pinNeedsLink(pin.type) && (def->kind == NodeKind::RunRune || nodeHasEventValues(def->kind))) {
+            // (open: the rune or the event gets it empty)
             overlay_->text(x, y + 4 * S, trf("{}: empty ({})", tr(pin.name), tr(pinTypeName(pin.type))), th().textDim, S);
             y += rowH + gap;
         } else if (pinNeedsLink(pin.type)) {
@@ -1216,7 +1221,19 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
 }
 
 // Right: the selected node (fixed values of its inputs), the selected variable or the game mode with its phases
+// The values typed into the inspector for a custom event, into its node
+void Editor::commitEventValues() {
+    if (formulaEdit_ == formulaSynced_) return;
+    Rune*      rune = project_.findRune(formulaRune_);
+    LogicNode* node = rune ? rune->graph.find(formulaNode_) : nullptr;
+    if (!node || node->type != "event.custom" || node->param != formulaSynced_ || !parseEventValues(formulaEdit_).error.empty()) return;
+    rune->graph.setPinText(*node, formulaEdit_);
+    formulaSynced_ = node->param;
+    projectChanged();
+}
+
 void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
+    if (formulaNode_ != logicSelected_ || formulaRune_ != runeOpen_) commitEventValues(); // (left without Enter)
     const float S = s();
     LogicGraph& graph = logicGraph();
     const float line = std::max(1.0f, std::round(S));
@@ -1275,15 +1292,20 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 return;
             }
         }
-        if (def->kind == NodeKind::Formula) {
-            if (formulaNode_ != node->id || formulaSynced_ != node->param)
-                formulaNode_ = node->id, formulaEdit_ = formulaSynced_ = node->param;
-            ui_->textField(tr("Formula"), formulaEdit_, 400, x, y, w, rowH, labelW);
+        // The text its pins follow from: a line of arithmetic, or what a custom event takes and gives back (the nodes
+        // that trigger it follow their event, Project::refreshParts)
+        if (const bool event = def->kind == NodeKind::CustomEvent; event || def->kind == NodeKind::Formula) {
+            if (formulaNode_ != node->id || formulaRune_ != runeOpen_ || formulaSynced_ != node->param)
+                formulaNode_ = node->id, formulaRune_ = runeOpen_, formulaEdit_ = formulaSynced_ = node->param;
+            const bool enter = ui_->textField(event ? tr("Values##event") : tr("Formula"), formulaEdit_, 400, x, y, w, rowH, labelW);
             y += rowH + gap;
-            if (const Formula parsed = parseFormula(formulaEdit_); !parsed.error.empty()) {
-                y += wrappedText(*overlay_, x, y, w, trText(parsed.error), th().error, S * 0.9f) + gap;
+            if (const std::string wrong = event ? parseEventValues(formulaEdit_).error : parseFormula(formulaEdit_).error;
+                !wrong.empty()) {
+                y += wrappedText(*overlay_, x, y, w, trText(wrong), th().error, S * 0.9f) + gap;
+            } else if (event) { // (once it is typed: half a name would be another value and lose the links of the old one)
+                if (enter || !ui_->typing()) commitEventValues();
             } else if (formulaEdit_ != node->param) {
-                graph.setFormula(*node, formulaEdit_);
+                graph.setPinText(*node, formulaEdit_);
                 formulaSynced_ = node->param;
                 projectChanged();
             }

@@ -67,10 +67,9 @@ std::vector<Editor::NodeSuggestion> Editor::nodeSuggestions() const {
             if (suggestFrom_.exec) {
                 if (suggestFrom_.output ? nodeHasExecIn(def.kind) : !nodeExecOutputs(def.kind).empty()) pin = 0;
             } else if (suggestFrom_.output) {
-                if (nodeInputsFixed(def.kind)) continue; // filters of an event are typed in, not connected
                 const std::vector<PinDef> in = graph.inputs(probe);
                 for (size_t i = 0; i < in.size() && pin < 0; ++i)
-                    if (in[i].type == type) pin = (int)i;
+                    if (in[i].type == type && !nodeInputFixed(def.kind, i)) pin = (int)i; // (those are typed in)
             } else {
                 const std::vector<PinDef> out = graph.outputs(probe);
                 for (size_t i = 0; i < out.size() && pin < 0; ++i)

@@ -117,6 +117,126 @@ data 2 "value" 3 "number"
     check(score() == 0, "all values without it: it is gone");
 }
 
+// A click belongs to what stood there before it: the second button appears when the first is clicked, at its place
+void appearing() {
+    ScreenStyle style;
+    std::istringstream input(R"(variable asked bool 0
+node 1 screen.frame 0 0
+node 2 flow.branch 200 0
+node 3 variable.get 0 100 asked
+data 3 "value" 2 "condition"
+node 4 screen.button 400 200
+value 4 "name" "Delete"
+node 5 flow.branch 600 200
+node 6 variable.set 800 200 asked
+value 6 "value" 1
+node 7 screen.button 1000 0
+value 7 "name" "Sure"
+flow 1 "out" 2
+flow 2 "false" 4
+flow 2 "true" 7
+flow 4 "out" 5
+data 4 "pressed" 5 "condition"
+flow 5 "true" 6
+flow 6 "out" 7
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    auto click = [&](bool down) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.pointerX = 640, frame.pointerY = 360;
+        frame.clicked = down;
+        screen.draw(frame, overlay);
+        return screen.takePresses();
+    };
+    click(false);
+    auto pressed = click(true);
+    check(pressed.size() == 1 && pressed[0].button == 0, "one click is one button, not also the one it brings up");
+    pressed = click(true);
+    check(pressed.size() == 1 && pressed[0].button == 1, "the next click is for the new one");
+}
+
+// A list whose entries move up when one is clicked away: the next one lies there at once, but not for this click.
+// And a control whose number follows the pointer, new in every picture, takes every click
+void numbered() {
+    auto loaded = [](const char* text) {
+        ScreenStyle style;
+        std::istringstream input(text);
+        std::string line, error;
+        while (std::getline(input, line))
+            if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+        return style;
+    };
+    ScreenGraph screen;
+    Overlay overlay;
+    auto click = [&](float x, bool down) {
+        ScreenGraph::Frame frame;
+        frame.width = 1280, frame.height = 720, frame.scale = 1;
+        frame.pointerX = x, frame.pointerY = 410; // (the first entry: 50 below the middle)
+        frame.clicked = down;
+        screen.draw(frame, overlay);
+        return screen.takePresses();
+    };
+    screen.load(loaded(R"(variable gone number 0
+node 1 screen.frame 0 0
+node 2 flow.repeat 200 0
+value 2 "count" 3
+flow 1 "out" 2
+node 3 variable.get 200 200 gone
+node 4 math.formula 400 200 "(i - g)*50"
+data 2 "index" 4 "i"
+data 3 "value" 4 "g"
+node 5 screen.button 600 0
+value 5 "name" "Remove"
+data 2 "index" 5 "number"
+data 4 "result" 5 "y"
+flow 2 "loop" 5
+node 6 flow.branch 800 0
+flow 5 "out" 6
+data 5 "pressed" 6 "condition"
+node 7 math.formula 800 200 "g + 1"
+data 3 "value" 7 "g"
+node 8 variable.set 1000 0 gone
+data 7 "result" 8 "value"
+flow 6 "true" 8
+)"));
+    click(640, false);
+    auto pressed = click(640, true);
+    check(pressed.size() == 1 && pressed[0].number == 1, "one click removes one entry");
+    pressed = click(640, true);
+    check(pressed.size() == 1 && pressed[0].number == 2, "the next click the one that moved up");
+
+    screen.load(loaded(R"(node 1 screen.frame 0 0
+node 2 screen.pointer_position 0 200
+node 3 screen.button 300 0
+value 3 "name" "Board"
+value 3 "width" 1000
+value 3 "height" 400
+data 2 "x" 3 "number"
+flow 1 "out" 3
+)"));
+    click(600, false);
+    pressed = click(640, true);
+    check(pressed.size() == 1 && pressed[0].number == 640, "a click while the pointer moves over a board");
+
+    ScreenGraph::Frame frame; // (as a menu that was closed for a while: what lay there then does not count)
+    frame.width = 1280, frame.height = 720, frame.scale = 1;
+    frame.pointerX = 640, frame.pointerY = 410;
+    auto at = [&](uint32_t picture) {
+        frame.picture = picture;
+        frame.clicked = true;
+        screen.draw(frame, overlay);
+        return screen.takePresses().size();
+    };
+    at(5);
+    check(at(6) == 1 && at(9) == 0 && at(10) == 1, "a picture that comes back does not take the click that brought it");
+}
+
 // The loading screen gives up when others are joined with half of their content here
 void loading() {
     ScreenStyle style;
@@ -154,6 +274,8 @@ int main() {
     places();
     byKeys();
     values();
+    appearing();
+    numbered();
     loading();
     std::puts("Buttons, values and loading screen of a screen rune OK");
 }

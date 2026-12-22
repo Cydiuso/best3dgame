@@ -61,7 +61,8 @@ const char* nodeDomainError(NodeDomain side); // text of the error for a node th
 
 enum class NodeKind : uint8_t {
     Event,          // start of a rule: "when this happens" (inputs are filters, outputs the details)
-    CustomEvent,    // custom event (name in the node), triggered by the node "Eigenes Ereignis auslösen"
+    CustomEvent,    // custom event (name in the node), triggered by the node "Trigger custom event". It may take values
+                    // and give some back (LogicNode::param, logic/LogicGraph.h EventValues): outputs of this node
     Action,         // does something, then continues at the exec output
     Pure,           // only computes (no flow): evaluated when an action needs the value
     Formula,        // computes a line of arithmetic (LogicNode::param, logic/LogicFormula.h): like Pure, pins from the text
@@ -69,7 +70,8 @@ enum class NodeKind : uint8_t {
     Sequence,       // sequence: then 1, then 2, then 3 one after the other
     ForEachPlayer,  // loop over all players
     Repeat,         // loop N times
-    Trigger,        // trigger a custom event
+    Trigger,        // trigger a custom event: its inputs are the values the event takes, its outputs those it gives back
+    GiveBack,       // sets the values a custom event gives back, then continues
     GetVariable,    // read a variable (LogicNode::param = name)
     SetVariable,    // set a variable
     ChangeVariable, // change a number variable by an amount
@@ -404,7 +406,11 @@ constexpr bool nodeHasExecIn(NodeKind kind) {
 // (a node "Run a rune" has more: the exits of its rune, LogicGraph::execOutputs)
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names
 std::span<const char* const> nodeExecOutputKeys(NodeKind kind); // the same in the file
-// Inputs of this node cannot be connected (filter of an event, name of a custom event)
-constexpr bool nodeInputsFixed(NodeKind kind) {
-    return kind == NodeKind::Event || kind == NodeKind::CustomEvent || kind == NodeKind::Trigger || kind == NodeKind::RunExit;
+// The pins of these nodes follow from the values of a custom event (LogicNode::param, LogicGraph.h EventValues)
+constexpr bool nodeHasEventValues(NodeKind kind) {
+    return kind == NodeKind::CustomEvent || kind == NodeKind::Trigger || kind == NodeKind::GiveBack;
+}
+// This input of a node cannot be connected (filter of an event, name of a custom event)
+constexpr bool nodeInputFixed(NodeKind kind, size_t pin) {
+    return kind == NodeKind::Event || kind == NodeKind::RunExit || (nodeHasEventValues(kind) && pin == 0);
 }

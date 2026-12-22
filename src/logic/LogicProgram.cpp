@@ -63,6 +63,7 @@ public:
         resolveLinks();
         resolveConstants();
         if (!errors_.empty()) return {};
+        checkEvents();
         for (size_t i = 0; i < infos_.size(); ++i) foldState((int)i);
         if (!errors_.empty()) return {};
         emitAll();
@@ -172,6 +173,9 @@ private:
             const LogicProgram::Variable* var = usesVariable ? p_.variable(node.param) : nullptr;
             if (kind == NodeKind::Formula)
                 if (const Formula f = parseFormula(node.param); !f.error.empty()) error(info, f.error);
+            if (nodeHasEventValues(kind))
+                if (const EventValues v = parseEventValues(node.param); !v.error.empty()) error(info, v.error);
+            if (kind == NodeKind::CustomEvent && !node.values.empty()) p_.eventNames.push_back({node.id, node.values[0].text});
             if (kind == NodeKind::RunRune && !g_.canRun(node.param))
                 error(info, node.param.empty() ? trKey("No rune chosen") : packText("The rune \"{}\" does not exist", node.param));
             if (usesVariable && !var) {
@@ -196,6 +200,7 @@ private:
             byId_[node.id] = (int)infos_.size();
             infos_.push_back(std::move(info));
         }
+        std::ranges::sort(p_.eventNames);
     }
 
     void resolveLinks() {
@@ -228,8 +233,9 @@ private:
                 const PinValue value = i < info.node->values.size() ? info.node->values[i] : PinValue{pin.value, pin.text};
                 double number = value.number;
                 if (pinNeedsLink(pin.type)) {
-                    // An input of a rune that is run may stay open: it is empty there (nobody, no enemy, 0)
-                    if (info.def->kind == NodeKind::RunRune) {
+                    // An input of a rune that is run or a value of a custom event may stay open: it is empty there
+                    // (nobody, no enemy, 0)
+                    if (info.def->kind == NodeKind::RunRune || nodeHasEventValues(info.def->kind)) {
                         info.inReg[i] = (uint16_t)p_.registers.size();
                         for (int s = 0; s < pinSlots(pin.type); ++s) newRegister(pin.type == PinType::Player ? -1 : 0);
                         continue;
@@ -263,6 +269,83 @@ private:
                     number = it->second;
                 }
                 info.inReg[i] = constant(number);
+            }
+        }
+    }
+
+    static const std::string& eventName(const Info& info) {
+        static const std::string none;
+        return info.node->values.empty() ? none : info.node->values[0].text;
+    }
+
+    // Triggers and "Give back" must know the same values as their event. And an event with values may not trigger
+    // itself, not over others either: it has one place for each of them
+    void checkEvents() {
+        for (size_t i = 0; i < infos_.size(); ++i)
+            if (infos_[i].def->kind == NodeKind::CustomEvent) events_[eventName(infos_[i])].push_back((int)i);
+        auto same = [](const std::vector<PinDef>& a, const std::vector<PinDef>& b) {
+            return std::ranges::equal(a, b, [](const PinDef& x, const PinDef& y) {
+                return x.type == y.type && std::string_view(x.key) == y.key;
+            });
+        };
+        bool any = false; // (events without values need none of it)
+        for (const Info& info : infos_) {
+            if (!nodeHasEventValues(info.def->kind)) continue;
+            any = any || !info.node->param.empty();
+            const auto found = events_.find(eventName(info));
+            if (found == events_.end()) {
+                error(info, packText("There is no custom event \"{}\"", eventName(info)));
+                continue;
+            }
+            const EventValues event = parseEventValues(infos_[(size_t)found->second[0]].node->param),
+                              mine = parseEventValues(info.node->param);
+            if (!same(event.in, mine.in) || !same(event.out, mine.out))
+                error(info, packText("\"{}\" has other values in another place", eventName(info)));
+        }
+        if (!any || !errors_.empty()) return;
+        for (const auto& [name, nodes] : events_) { // what a result is before "Give back"
+            std::vector<uint16_t>& registers = results_[name];
+            for (const PinDef& pin : parseEventValues(infos_[(size_t)nodes[0]].node->param).out) {
+                registers.push_back((uint16_t)p_.registers.size());
+                for (int s = 0; s < pinSlots(pin.type); ++s) newRegister();
+            }
+        }
+        // Where the flows lead: along the links and from a trigger or a rune that is run into what it starts
+        for (const auto& [name, nodes] : events_) {
+            const Info& event = infos_[(size_t)nodes[0]];
+            if (event.node->param.empty()) continue;
+            // (the second half: the same nodes once the way led into a rune that is run - its exits lead back to where
+            // it came from, which is followed there already. In the first half they lead to whoever runs the rune)
+            const int         count = (int)infos_.size();
+            std::vector<int>  open(nodes);
+            std::vector<bool> seen(infos_.size() * 2, false);
+            while (!open.empty()) {
+                const int   at = open.back();
+                const bool  inside = at >= count;
+                const Info& info = infos_[(size_t)(at % count)];
+                open.pop_back();
+                auto visit = [&](int next, bool into = false) {
+                    if (next < 0) return;
+                    if (inside || into) next += count;
+                    if (!seen[(size_t)next]) seen[(size_t)next] = true, open.push_back(next);
+                };
+                for (int next : info.execOut) visit(next);
+                if (info.def->kind == NodeKind::Trigger) {
+                    if (eventName(info) == name) {
+                        error(info, packText("\"{}\" triggers itself: an event with values cannot", name));
+                        break;
+                    }
+                    for (int next : events_[eventName(info)]) visit(next);
+                } else if (info.def->kind == NodeKind::RunRune) {
+                    for (size_t i = 0; i < infos_.size(); ++i)
+                        if (infos_[i].def->kind == NodeKind::RunEntry && infos_[i].node->param == info.node->param) visit((int)i, true);
+                } else if (info.def->kind == NodeKind::RunExit && !inside && !info.node->values.empty()) {
+                    const std::vector<std::string> exits = runeExits(g_, info.node->param);
+                    const size_t exit = (size_t)(std::ranges::find(exits, info.node->values[0].text) - exits.begin()) + 1;
+                    for (const Info& caller : infos_)
+                        if (caller.def->kind == NodeKind::RunRune && caller.node->param == info.node->param && exit < caller.execOut.size())
+                            visit(caller.execOut[exit]);
+                }
             }
         }
     }
@@ -522,11 +605,15 @@ private:
             emitTo(LogicOp::JumpIfNot, {info.inReg[0]}, next[1]);
             proceed(next[0]);
             break;
-        case NodeKind::Sequence:
-            for (int target : next)
-                if (target >= 0) emitTo(LogicOp::Call, {}, target);
-            emit(LogicOp::Return, 0, {});
+        case NodeKind::Sequence: {
+            // (the last flow is continued with, not called: a long row of sequences does not nest)
+            int last = (int)next.size() - 1;
+            while (last >= 0 && next[(size_t)last] < 0) --last;
+            for (int i = 0; i < last; ++i)
+                if (next[(size_t)i] >= 0) emitTo(LogicOp::Call, {}, next[(size_t)i]);
+            proceed(last >= 0 ? next[(size_t)last] : -1);
             break;
+        }
         case NodeKind::ForEachPlayer: {
             const uint16_t player = info.outReg[0];
             emit(LogicOp::Move, player, {constant(-1)});
@@ -555,21 +642,29 @@ private:
             proceed(next[1]);
             break;
         }
-        case NodeKind::Trigger: {
-            const std::string& name = info.node->values.empty() ? std::string() : info.node->values[0].text;
-            bool found = false;
-            for (size_t i = 0; i < infos_.size(); ++i) {
-                const Info& other = infos_[i];
-                if (other.def->kind != NodeKind::CustomEvent || other.node->values.empty() || other.node->values[0].text != name)
-                    continue;
-                found = true;
-                emitTo(LogicOp::Call, {}, (int)i);
-                p_.originAlso[p_.code.size() - 2] = other.node->id; // (the call: header and its target)
+        case NodeKind::Trigger: { // the values into the outputs of the event, its flows, what it gives back
+            emitPureInputs(info);
+            const std::vector<int>& started = events_[eventName(info)]; // (there is one: checkEvents)
+            for (int event : started)
+                for (size_t v = 1; v < info.in.size(); ++v)
+                    movePin(infos_[(size_t)event].outReg[v - 1], info.inReg[v], info.in[v].type);
+            for (size_t v = 0; v < info.out.size(); ++v)
+                for (int slot = 0; slot < pinSlots(info.out[v].type); ++slot)
+                    emit(LogicOp::Move, (uint16_t)(results_[eventName(info)][v] + slot),
+                         {constant(info.out[v].type == PinType::Player ? -1 : 0)});
+            for (int event : started) {
+                emitTo(LogicOp::Call, {}, event);
+                p_.originAlso[p_.code.size() - 2] = infos_[(size_t)event].node->id; // (the call: header and its target)
             }
-            if (!found) error(info, packText("There is no custom event \"{}\"", name));
+            for (size_t v = 0; v < info.out.size(); ++v) movePin(info.outReg[v], results_[eventName(info)][v], info.out[v].type);
             proceed(next[0]);
             break;
         }
+        case NodeKind::GiveBack:
+            emitPureInputs(info);
+            for (size_t v = 1; v < info.in.size(); ++v) movePin(results_[eventName(info)][v - 1], info.inReg[v], info.in[v].type);
+            proceed(next[0]);
+            break;
         default: emit(LogicOp::Return, 0, {}); break; // events and computation nodes have no exec input
         }
     }
@@ -620,6 +715,8 @@ private:
     std::map<double, uint16_t> constants_;
     std::map<uint32_t, std::vector<uint16_t>> formulaRegisters_; // registers between the steps of a formula, by node
     std::map<std::pair<std::string, std::string>, uint16_t> exits_;
+    std::map<std::string, std::vector<int>>      events_;  // the nodes "Custom event" by name (index into infos_)
+    std::map<std::string, std::vector<uint16_t>> results_; // what they give back: first register per value
     std::vector<std::pair<size_t, int>> fixups_;
     std::vector<int>        pending_;
     uint32_t                current_ = 0; // node whose instructions are being emitted (LogicProgram::origin)
@@ -658,23 +755,46 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
         if (watched_) chain_.assign(1, entry->node);
         if (!execute(*entry, host)) {
-            if (stats_.aborted++ < 5)
-                logInfo("Logic: a rule was aborted after {} instructions (endless loop?)", kLogicBudget);
+            if (stats_.aborted++ < 5) logInfo("Logic: {}", plainText(abortText_));
         }
     }
     ++stats_.events;
     stats_.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
+// Names the event and the custom events it was in, the innermost last - what one can look for in the editor
+void LogicVm::noteAbort(const LogicProgram::Entry& entry, bool tooDeep, std::span<const uint32_t> returns) {
+    constexpr size_t kMostNames = 6;
+    std::vector<std::string_view> names;
+    for (const uint32_t pc : returns) { // (a call is two words: its header, which names the event, and its target)
+        const uint32_t node = pc >= 2 ? program_.originAlso[pc - 2] : 0;
+        const auto     it = std::ranges::lower_bound(program_.eventNames, node, {}, &std::pair<uint32_t, std::string>::first);
+        if (it != program_.eventNames.end() && it->first == node && node != 0) names.push_back(it->second);
+    }
+    std::string path;
+    for (size_t i = names.size() > kMostNames ? names.size() - kMostNames : 0; i < names.size(); ++i)
+        path += std::format("{}\"{}\"", path.empty() ? "" : " > ", names[i]);
+    if (names.size() > kMostNames) path = "... > " + path;
+    if (path.empty()) path = "-";
+    const char* event = "?";
+    for (const NodeDef& def : nodeCatalog())
+        if (def.kind == NodeKind::Event && def.code == entry.event) event = def.name;
+    abortText_ = tooDeep ? packText("\"{}\" was aborted: more than {} flows wait for each other (an event that triggers "
+                                    "itself?). Custom events: {}", TrArg{event}, kLogicDepth, path)
+                         : packText("\"{}\" was aborted after {} steps (an endless loop?). Custom events: {}",
+                                    TrArg{event}, kLogicBudget, path);
+}
+
 bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
     uint32_t        pc = entry.pc;
     const uint32_t* code = program_.code.data();
     double*         r = registers_.data();
-    uint32_t        stack[32];
+    uint32_t        stack[kLogicDepth];
     int             sp = 0, budget = kLogicBudget;
     for (;;) {
         if (--budget < 0) {
             stats_.instructions += kLogicBudget;
+            noteAbort(entry, false, {stack, (size_t)sp});
             return false;
         }
         if (watched_) { // (play in the editor: which nodes ran)
@@ -707,7 +827,11 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             break;
         case LogicOp::Call:
         case LogicOp::CallAt: // (the target stands in a register: an exit of a rune)
-            if (sp == (int)std::size(stack)) return false; // nested too deeply
+            if (sp == kLogicDepth) {
+                stats_.instructions += (uint64_t)(kLogicBudget - budget);
+                noteAbort(entry, true, {stack, (size_t)sp});
+                return false;
+            }
             stack[sp++] = pc;
             pc = op == LogicOp::Call ? a[0] : (uint32_t)r[a[0]];
             if (pc >= program_.code.size()) pc = 0; // (never the case: only Address writes such a register)
@@ -729,6 +853,7 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
         }
         case LogicOp::Native: {
             double in[kMaxNativeInputs], out[kMaxNativeOutputs] = {};
+            callPlace_ = pc;
             for (uint32_t i = 1; i < count; ++i) in[i - 1] = r[a[i]];
             host.logicCall((LogicFn)(a[0] & 0xFFFF), in, out, program_.texts);
             for (uint32_t i = 0; i < a[0] >> 16; ++i) r[dst + i] = out[i];

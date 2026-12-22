@@ -195,6 +195,15 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   port). There is no server that mediates between two players behind routers (hole punching, a relay) and no list of
   games beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
   broadcast of the main network interface: with several networks (VPN, virtual machines) others may not be asked.
+- **Custom events**: they take values and give some back, but have no variables of their own (a helper value is still
+  one of the rune) and cannot trigger themselves with values (the values are registers of the event, not of a call:
+  LogicProgram checkEvents). Both need a stack of registers per call in LogicVm.
+- **Layout of screen runes**: every place is computed by hand. Missing: rows, columns, cards and lists that scroll as
+  building blocks (first look at the lobby of Cannon Balls, tools/lobby.py, which computes all of it itself).
+- **Runes as text**: a large rune is written by a Python script of the project (tools/graph.py of Cannon Balls), because
+  the .rune file is made for the editor (places and node numbers). A readable text form could be compared and merged.
+- **Tests of a project**: Cannon Balls has test programs of its own in C++ with a rebuilt server and screen; a generic
+  one (run the runes of a project, press, wait, compare variables) is missing, and so is an automatic Windows build.
 - **Screen runes, small gaps** (met by the lobby of Cannon Balls): the date of a save is one text "2026-12-22 08:46:20"
   (no separate day, none in the form of the player's language); text fields of a menu are square, with a square focus
   outline (no corner radius as "Draw button" has); "Buttons by keys" leaves out the editable texts of the HUD; the

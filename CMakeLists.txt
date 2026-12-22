@@ -710,6 +710,11 @@ add_executable(test_screen_buttons EXCLUDE_FROM_ALL tools/test_screen_buttons.cp
 apply_project_options(test_screen_buttons)
 target_link_libraries(test_screen_buttons PRIVATE b3d_client)
 
+# The rune language: custom events with values, limits and what is said about them.
+add_executable(test_logic EXCLUDE_FROM_ALL tools/test_logic.cpp)
+apply_project_options(test_logic)
+target_link_libraries(test_logic PRIVATE b3d_common)
+
 # Projectile protocol, visual hit testing and decal lifetime without Vulkan.
 add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)
