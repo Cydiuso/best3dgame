@@ -1145,6 +1145,8 @@ void Game::drawPauseMenu() {
 
 // What the main menu says after leaving a match by its menu
 std::string Game::leaveMessage() const {
+    if (host_.isRunning() && hostSolo_) // (played alone: nobody hosted anything; a project's title shows its saves itself)
+        return title_ ? std::string() : std::string(tr("Save state saved."));
     return host_.isRunning()        ? tr("Hosting stopped, the world is saved.")
            : mode_ == Mode::Online  ? tr("Disconnected.")
            : localStore_            ? tr("Save state saved.")
