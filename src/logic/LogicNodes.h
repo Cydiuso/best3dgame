@@ -178,6 +178,7 @@ enum class LogicEvent : uint8_t {
     ScreenTitle,    // seconds since the last frame, time (s): every picture of the title screen of a game started alone
     ScreenCharacter, // seconds since the last frame, time (s): every picture while the character view is open
     TextSubmitted,     // player, field name, number, length (letter codes available for this event)
+    ScreenLoading,     // seconds since the last frame, time (s), share loaded (-1: unknown), another's game: while a world is joined
     Count,
 };
 

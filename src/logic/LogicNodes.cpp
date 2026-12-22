@@ -1220,6 +1220,14 @@ std::vector<NodeDef> buildCatalog() {
               "buttons - and behind the buttons \"Start a world\", \"Join a server\", \"Quit the game\". Pages work "
               "as in the menu (\"Page of the menu\"). Leaving a match leads back here. A project without this event "
               "starts in the main menu of the engine."),
+        event("screen.loading", "Draw the loading screen", LogicEvent::ScreenLoading, {},
+              {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}, {"share", "Share loaded", T::Number},
+               {"joining", "Joins others", T::Bool}},
+              "Runs for every picture between the title screen and the first picture of a match: while the game connects "
+              "and loads what the server sends. It keeps the variables of the title, so its picture can go on. \"Share "
+              "loaded\" goes from 0 to 1 while the content of the server arrives (-1: nothing to load, or not known "
+              "yet), \"Joins others\" tells a game of others from one started here. \"Leave the match\" gives up. A title "
+              "without this event gets the plain panel of the engine."),
         event("screen.character", "Draw the character view", LogicEvent::ScreenCharacter, {},
               {{"seconds", "Seconds", T::Number}, {"time", "Time", T::Number}},
               "Runs for every picture while the character view (key C) is open, over the figure and the equipment the "

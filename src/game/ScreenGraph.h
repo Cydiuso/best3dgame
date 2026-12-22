@@ -403,6 +403,11 @@ public:
     // like the menu, with the same pages, colors, buttons and settings (drawTitle instead of draw() and drawMenu())
     bool hasTitle() const { return hasTitle_; }
     void drawTitle(const Frame& frame, Overlay& overlay, Ui& ui);
+    // Between the title and the match (event "Draw the loading screen"), with the variables of the title. share: loaded
+    // of the content of the server (0..1, -1 = unknown), joining: a game of others
+    bool hasLoading() const { return hasLoading_; }
+    bool hasValues() const { return valuesUpdate_ >= 0; } // the rules have told theirs at least once
+    void drawLoading(const Frame& frame, Overlay& overlay, Ui& ui, float share, bool joining);
     // The character view of the project (event "Draw the character view"): drawn over the view the game shows (the
     // figure, the equipment), like the menu with buttons of the interface. A rune with it draws the recipes there
     // itself: the game leaves its own out. takeCraft(): the recipe a "Craft" asked for (from 1)
@@ -487,6 +492,13 @@ private:
     };
     std::optional<Edit> edit_;
     std::optional<Submission> submission_;
+    // A line just submitted: its field shows it until the rules have answered (their list changes) or did not in time
+    struct Sent {
+        Submission  line;
+        std::string before;
+        double      until = 0; // Frame::time
+    };
+    std::optional<Sent> sent_;
     void finishEdit(bool submit);
     void editField(const double* in, double* out, std::span<const std::string> texts);
     LogicVm                    vm_;
@@ -536,8 +548,8 @@ private:
         if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
     }
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
-    bool                       hasMenu_ = false, hasTitle_ = false, hasCharacter_ = false;
-    void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui);
+    bool                       hasMenu_ = false, hasTitle_ = false, hasLoading_ = false, hasCharacter_ = false;
+    void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui, double third = 0, double fourth = 0);
     std::optional<Start>       start_;
     std::optional<std::string> deleteWorld_;
     std::optional<TitleCamera> titleCamera_;

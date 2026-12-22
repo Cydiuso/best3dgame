@@ -154,7 +154,8 @@ $B/best3dgame --frames 60 --novsync --stop-npcs --time 22.5 --pos -16 37 --view 
 $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --audio-out /tmp/sound.wav
 # Test music selection, gain, loop length and lifetime without a graphics or audio device
 cmake --build "$B" --target test_screen_music && "$B/test_screen_music"
-# Buttons of a screen rune chosen by keys, and values that are gone after an update with all of them
+# Buttons of a screen rune chosen by keys, and values that are gone after an update with all of them,
+# and the loading screen of a title
 cmake --build "$B" --target test_screen_buttons && "$B/test_screen_buttons"
 # Worlds (single player and hosting): test runs always with XDG_DATA_HOME into a test folder, otherwise test worlds end
 # up with the real ones. Test runs have a new player key per run – to continue playing give --key 32HEX.

@@ -116,6 +116,8 @@ public:
               std::string& error, const std::string& newProject = {});
     // Releases the world (deletes server.lock)
     void close();
+    // Whether a server (also of another process) uses the world in this folder right now
+    static bool inUse(const std::filesystem::path& dir);
 
     bool                         isNew() const { return isNew_; }
     uint32_t                     seed() const { return info_.seed; }

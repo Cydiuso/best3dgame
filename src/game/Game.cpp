@@ -527,6 +527,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     case Screen::Playing: {
         updatePlaying(dt, now_);
+        if (screenSpritesWait_ && !awaitsMatch()) {
+            screenSpritesWait_ = false;
+            renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+        }
         Camera firstPerson = viewCamera();
         if (!character_.isOpen()) applyShake(firstPerson); // the axe in front of the camera shakes along too
         const float eyeHeight = raceDef(player_.race()).eyeHeight;
@@ -575,6 +579,10 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
         // A Screen camera composes the map itself, including where the ground sits among its other layers.
         if (flatMap() && ownCamera().view != CameraView::Screen) drawFlatMap(dt);
+        if (awaitsMatch()) {
+            drawLoadingScreen();
+            break;
+        }
         drawHud(camera);
         if (character_.isOpen()) drawCharacterScreen();
         else if (debugPanel_) drawDebugPanel();
@@ -598,7 +606,8 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     // Sound: UI clicks, then listener and ambience (listener = camera, also in the menu)
     for (int i = ui_.takeClicks(); i > 0; --i) audio_.uiClick();
     if (ui_.takeHovers() > 0) audio_.uiHover();
-    const bool titleMusic = title_ && screen_ == Screen::MainMenu;
+    const bool titleMusic = title_ && (screen_ == Screen::MainMenu ||
+                                       (screen_ == Screen::Connecting && titleGraph_.hasLoading()));
     const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
     audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
@@ -1066,10 +1075,12 @@ double Game::titleSaveValue(int place, std::string_view name, int entry) {
     return found == world->second.end() ? 0.0 : found->second;
 }
 
-// Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune)
+// Only a world of the list - one of this project in the folder of the worlds - is deleted (the name comes from a rune),
+// and none another game is playing right now
 void Game::deleteTitleSave(const std::string& name) {
     for (const WorldInfo& info : WorldStore::list(hostedWorldsDir())) {
         if (!info.projectNamed || info.project != titleProject_ || worldDisplayName(info.dir) != name) continue;
+        if (WorldStore::inUse(info.dir)) return;
         std::error_code ec;
         std::filesystem::remove_all(info.dir, ec);
         if (ec) {
@@ -2232,6 +2243,7 @@ void Game::leaveSession(std::string message, bool isError) {
     if (worldSettings_.empty && (!embedded_ || title_) && !bareTitle()) loadMenuWorld();
     titleGraph_.menuOpened(); // (a title screen begins on its first page again)
     // ... with its images: the match put those of its content into the renderer
+    screenSpritesWait_ = false;
     if (title_) renderer_.uploadScreenSprites(titleSprites_.pixels(), titleSprites_.height());
     recipes_.clear();
     gatherDefs_.clear();
@@ -2352,7 +2364,10 @@ void Game::updateNetwork(double now) {
                             if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);
                 }
                 screenSprites_.build(pack, flat, ofMaterials, renderer_.imageLimit());
-                renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
+                // (the loading screen of a title still needs its own until the first picture of the match)
+                screenSpritesWait_ = title_ && titleGraph_.hasLoading();
+                if (!screenSpritesWait_)
+                    renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
                 if (screenSprites_.count() > 0) logInfo("Screen rune: {} images", screenSprites_.count());
             }
             loadScreen(playStyles_.screen, &screenSprites_);

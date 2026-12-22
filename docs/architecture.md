@@ -927,6 +927,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the current frame. Position, clicks and wheel remain available. Releasing capture restores the cursor.
                A pointer HUD can draw editable lines with `screen.edit_text`. Name and number identify a field.
                A click selects the current line, Enter or a click elsewhere commits it, and Esc cancels it.
+               The field shows the committed line until the rules answer (at most 1.5 s), not the old one.
                Only a changed, committed line travels as a reliable SubmitText action. The rules receive
                `event.text_submitted` and read `match.input_letter` at positions 1 through Length. Validate
                the player, field number and length before storing the codes in a saved, public list. The
@@ -996,7 +997,12 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                the network", "Join a game of the network" (net/Discovery) and "Draw a text field"; Game::loadTitle reads the screen rune of the project, drawTitleScreen shows it instead of
                the main menu of the engine and startTitleWorld plays as --world NAME --match does, with the
                settings of the project the title chose ("Draw a setting" with the key "world:NAME":
-               Game::setting, titleSettings_/titleOptions_). Behind the title stands the project's map in 3D
+               Game::setting, titleSettings_/titleOptions_). A title may draw its own loading screen (event "Draw the loading
+               screen", LogicEvent::ScreenLoading): Game::drawLoadingScreen runs it in the graph of the title while
+               connecting, before a hosted start blocks the picture (titleStart_ waits three pictures) and until the
+               rules have told their first values (Game::awaitsMatch, 2 s at most) – until then the renderer keeps the
+               images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
+               server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
                (Game::titleMap_, loadMenuWorld: as --scene loads it; pickMenuSpot looks from its first start
                point, from the side for a jump and run: titleSide_), a map in 2D has nothing behind it. A project
                without a world (Project::hasWorld) then never loads the valley (Game::bareTitle). The engine only

@@ -277,6 +277,7 @@ void ScreenGraph::clear() {
     effect_ = {};
     edit_.reset();
     submission_.reset();
+    sent_.reset();
     music_ = {};
     vm_ = LogicVm();
     values_ = {};
@@ -341,6 +342,7 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     };
     hasMenu_ = has(LogicEvent::ScreenMenu);
     hasTitle_ = has(LogicEvent::ScreenTitle);
+    hasLoading_ = has(LogicEvent::ScreenLoading);
     hasCharacter_ = has(LogicEvent::ScreenCharacter);
     vm_.load(std::move(program));
 }
@@ -477,9 +479,14 @@ void ScreenGraph::moveKeyFocus(const Frame& f) {
         keyFocus_ = ((keyFocus_ + order) % count + count) % count;
 }
 
+// How long the field of a submitted line waits for the rules to answer before it shows the old text again (s)
+constexpr double kAnswerSeconds = 1.5;
+
 void ScreenGraph::finishEdit(bool submit) {
-    if (submit && edit_ && edit_->line.letters != edit_->original)
+    if (submit && edit_ && edit_->line.letters != edit_->original) {
+        sent_ = Sent{edit_->line, edit_->original, (frame_ ? frame_->time : 0) + kAnswerSeconds};
         submission_ = std::move(edit_->line);
+    }
     edit_.reset();
 }
 
@@ -496,7 +503,11 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     float x, y;
     place(f, in[9], number(in[5], -4000, 4000), number(in[6], -4000, 4000), w, h, x, y);
     const bool over = f.pointerX >= x && f.pointerX < x+w && f.pointerY >= y && f.pointerY < y+h;
-    const std::string saved = listLetters(values_, texts[(size_t)in[2]], in[3], (double)limit);
+    std::string saved = listLetters(values_, texts[(size_t)in[2]], in[3], (double)limit);
+    if (sent_ && sent_->line.field == field && sent_->line.number == id) {
+        if (saved == sent_->before && f.time < sent_->until) saved = sent_->line.letters;
+        else sent_.reset(); // answered, or refused
+    }
     bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
     if (f.clicked && over && !focus && !f.typing && f.pointerAvailable()) {
         finishEdit(true);
@@ -518,6 +529,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
         if (f.editEnter || (f.clicked && !over)) {
             finishEdit(true);
             focus = false;
+            if (sent_ && sent_->line.field == field && sent_->line.number == id) saved = sent_->line.letters;
         } else if (f.clicked) edit_->selected = false;
     }
     if (focus) edit_->seen = true;
@@ -550,6 +562,13 @@ void ScreenGraph::drawTitle(const Frame& frame, Overlay& overlay, Ui& ui) {
     runMenu(LogicEvent::ScreenTitle, frame, overlay, ui);
 }
 
+void ScreenGraph::drawLoading(const Frame& frame, Overlay& overlay, Ui& ui, float share, bool joining) {
+    if (!hasLoading_) return;
+    things_.clear(); // (as the title: nothing was drawn before it)
+    parts_ = placed_ = usual_ = 0;
+    runMenu(LogicEvent::ScreenLoading, frame, overlay, ui, share, joining);
+}
+
 void ScreenGraph::drawCharacter(const Frame& frame, Overlay& overlay, Ui& ui) {
     if (hasCharacter_) runMenu(LogicEvent::ScreenCharacter, frame, overlay, ui);
 }
@@ -560,7 +579,7 @@ std::string& ScreenGraph::field(std::string_view name) {
     return fields_.emplace_back(std::string(name), std::string()).second;
 }
 
-void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui) {
+void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui, double third, double fourth) {
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
     drawn_ = 0; // (its own share of kMaxDraws, after that of the screen)
     const UiTheme before = ui.theme();
@@ -568,7 +587,7 @@ void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay
     overlay_ = &overlay;
     menu_ = &ui;
     ui.arrowsByPlace();
-    const double args[2] = {frame.seconds, frame.time};
+    const double args[4] = {frame.seconds, frame.time, third, fourth};
     vm_.run(event, args, *this);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     menu_ = nullptr;

@@ -1083,7 +1083,44 @@ void Game::drawNewWorldMenu() {
 // ---------------------------------------------------------------------------
 // Connecting
 // ---------------------------------------------------------------------------
+void Game::drawLoadingScreen() {
+    const Input& input = window_.input();
+    std::vector<std::string> actionKeys;
+    ScreenGraph::Frame frame = screenFrame(actionKeys);
+    frame.pointerX = input.mouseX();
+    frame.pointerY = input.mouseY();
+    frame.clicked = input.wasMouseClicked();
+    frame.primaryDown = input.isMouseDown();
+    frame.released = input.wasMouseReleased();
+    frame.settings = this;
+    fillKeysFrame(frame);
+    ui_.begin(overlay_, input, window_, uiScale(), uiTime_);
+    titleGraph_.drawLoading(frame, overlay_, ui_, net_.loadProgress(), !titleStart_ && !host_.isRunning());
+    ui_.end();
+    bool leave = input.wasKeyPressed(VK_ESCAPE);
+    for (const ScreenGraph::Command command : titleGraph_.takeCommands())
+        leave = leave || command == ScreenGraph::Command::Leave;
+    if (leave) {
+        titleStart_.reset();
+        leaveSession(tr("Connecting canceled."), false);
+    } else if (titleStart_ && ++titleStartPictures_ > 2) { // (it has reached the screen)
+        screen_ = Screen::MainMenu; // (stays there if it does not come about)
+        startTitleWorld(*std::exchange(titleStart_, std::nullopt));
+    }
+}
+
+// (the renderer keeps the images of the title meanwhile: screenSpritesWait_)
+bool Game::awaitsMatch() const {
+    return title_ && titleGraph_.hasLoading() && screenSpritesWait_ && screenGraph_.active() &&
+           !screenGraph_.hasValues() && time_ - playingSince_ < 2;
+}
+
 void Game::drawConnecting() {
+    // From the title of a project: its own loading screen, if it draws one
+    if (title_ && titleGraph_.hasLoading()) {
+        drawLoadingScreen();
+        return;
+    }
     const float s = uiScale();
     const float W = (float)viewWidth(), H = (float)viewHeight();
     Overlay& o = overlay_;
@@ -1302,7 +1339,11 @@ void Game::drawTitleScreen() {
             ui_.focus(0);
         } // (the other commands belong to a match: there is none)
     }
-    if (start) {
+    if (start && titleGraph_.hasLoading()) {
+        titleStart_ = *start;
+        titleStartPictures_ = 0;
+        screen_ = Screen::Connecting;
+    } else if (start) {
         startTitleWorld(*start);
     } else if (join) {
         if (join->empty()) {

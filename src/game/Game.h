@@ -406,6 +406,8 @@ private:
     void     drawNewWorldMenu(); // new world: name, seed and world settings
     void     drawMenuMessage(const MenuArea& area);
     void   drawConnecting();
+    void   drawLoadingScreen(); // that of the title of a project (event "Draw the loading screen")
+    bool   awaitsMatch() const; // joined from such a title, but nothing to show yet: the loading screen goes on
     void   drawPauseMenu();
     void   drawPerformance(); // the lines at the top left
     // The menu of a match (GameUi.cpp) is a screen rune: the project's, or one of the built-in package "Standard"
@@ -653,6 +655,10 @@ private:
     // title is shown again, not every picture (a folder per world)
     std::vector<ScreenGraph::Frame::Save> titleSaves_;
     bool                                  titleSavesRead_ = false;
+    // A world the title asked for: starting its server takes a moment (up to a second), so the loading screen is on the
+    // screen first (pictures drawn since then)
+    std::optional<ScreenGraph::Start> titleStart_;
+    int                               titleStartPictures_ = 0;
     void readTitleSaves();
     void deleteTitleSave(const std::string& name); // a saved world of the title's project, for good
     // The map of the project in 3D: what stands behind its title (at its first start point) instead of the valley.
@@ -691,6 +697,7 @@ private:
     bool                      standardLoaded_ = false;
     float                     partNoticesBottom_ = 0; // where the notices end above the quick bar a screen rune drew
     ScreenSprites             screenSprites_; // the images the screen rune draws, as the renderer has them
+    bool                      screenSpritesWait_ = false; // not yet: it still has those of the title (awaitsMatch)
     float                  frameSeconds_ = 0; // of the frame being drawn (the HUD graph asks for it)
     // Live objects of the map (scene/LiveObjects.h): the server sends where each is (ObjectsMsg), the picture glides
     // there; their colliders take part in the prediction like the fixed ones

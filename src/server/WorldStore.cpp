@@ -222,6 +222,23 @@ void WorldStore::close() {
     lock_ = -1;
 }
 
+bool WorldStore::inUse(const fs::path& dir) {
+    const fs::path lockPath = dir / "server.lock";
+#ifdef _WIN32
+    // (the server holds it open without sharing, and it disappears with the server)
+    HANDLE lock = CreateFileW(lockPath.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_SHARING_VIOLATION;
+    CloseHandle(lock);
+    return false;
+#else
+    const int lock = ::open(lockPath.c_str(), O_RDWR | O_CLOEXEC);
+    if (lock < 0) return false;
+    const bool used = flock(lock, LOCK_EX | LOCK_NB) != 0;
+    ::close(lock);
+    return used;
+#endif
+}
+
 // Content of world.txt
 static std::string worldFileText(const WorldInfo& info) {
     const WorldSettings& s = info.settings;

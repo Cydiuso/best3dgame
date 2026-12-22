@@ -1,5 +1,5 @@
 // Buttons of a screen rune chosen by keys (ui/Ui.h widgetBeside, node "Buttons by keys") and what becomes of the values
-// of a match when all of them arrive anew (net/Protocol.h ScreenMsg::full)
+// of a match when all of them arrive anew (net/Protocol.h ScreenMsg::full), and the loading screen of a title
 #include "core/Text.h"
 #include "game/ScreenGraph.h"
 #include "net/Protocol.h"
@@ -116,11 +116,44 @@ data 2 "value" 3 "number"
     sent({.update = 3, .part = 0, .parts = 2, .full = true});
     check(score() == 0, "all values without it: it is gone");
 }
+
+// The loading screen gives up when others are joined with half of their content here
+void loading() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.loading 0 0
+node 2 flow.branch 200 0
+node 3 compare.less 100 100
+value 3 "b" 0.5
+node 4 flow.branch 400 0
+node 5 screen.leave 600 0
+flow 1 "out" 2
+data 1 "joining" 2 "condition"
+flow 2 "true" 4
+data 1 "share" 3 "a"
+data 3 "result" 4 "condition"
+flow 4 "false" 5
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    check(!screen.hasLoading(), "none without a rune");
+    screen.load(style);
+    check(screen.hasLoading() && !screen.hasTitle(), "the event is found");
+    Overlay overlay;
+    Ui ui;
+    auto leaves = [&](float share, bool joining) {
+        screen.drawLoading({}, overlay, ui, share, joining);
+        return screen.takeCommands().size() == 1;
+    };
+    check(!leaves(.7f, false) && !leaves(.2f, true) && leaves(.7f, true), "share and joining reach the rune");
+}
 } // namespace
 
 int main() {
     places();
     byKeys();
     values();
-    std::puts("Buttons and values of a screen rune OK");
+    loading();
+    std::puts("Buttons, values and loading screen of a screen rune OK");
 }
