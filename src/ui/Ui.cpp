@@ -53,6 +53,7 @@ void Ui::begin(Overlay& overlay, const Input& input, const Window& window, float
     scale_ = scale;
     time_ = time;
     count_ = 0;
+    noClip();
     // The highlight moved to another element (mouse or keyboard): tick quietly once
     if (hot_ >= 0 && hot_ != lastHot_) ++hovers_;
     lastHot_ = hot_;
@@ -102,7 +103,7 @@ bool Ui::report(int index, bool hot, bool triggered) {
 bool Ui::hovered(float x, float y, float w, float h) const {
     if (inert_) return false;
     float mx = input_->mouseX(), my = input_->mouseY();
-    return mx >= x && mx < x + w && my >= y && my < y + h;
+    return mx >= x && mx < x + w && my >= y && my < y + h && inClip(mx, my);
 }
 
 bool Ui::takeFocusAndClick(int index, float x, float y, float w, float h) {
@@ -235,7 +236,7 @@ int Ui::choice(std::string_view label, std::string_view value, float x, float y,
     const float boxY = y + pad, arrowY = y + (h - Overlay::lineHeight(s)) * 0.5f;
     const float mx = input_->mouseX(), my = input_->mouseY();
     // Clickable is the button plus the thin margin around it (up to the edge of the row), nothing else
-    auto inside = [&](float bx) { return mx >= bx - pad && mx < bx + boxW + pad && my >= y && my < y + h; };
+    auto inside = [&](float bx) { return mx >= bx - pad && mx < bx + boxW + pad && my >= y && my < y + h && inClip(mx, my); };
     const bool overLeft = inside(leftBoxX);
     const bool overRight = inside(rightBoxX);
     const bool flashing = flashIndex_ == index && time_ < flashUntil_;

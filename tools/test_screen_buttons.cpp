@@ -1,5 +1,6 @@
 // Buttons of a screen rune chosen by keys (ui/Ui.h widgetBeside, node "Buttons by keys") and what becomes of the values
-// of a match when all of them arrive anew (net/Protocol.h ScreenMsg::full), and the loading screen of a title
+// of a match when all of them arrive anew (net/Protocol.h ScreenMsg::full), a list that scrolls, and the loading screen
+// of a title
 #include "core/Text.h"
 #include "game/ScreenGraph.h"
 #include "net/Protocol.h"
@@ -237,6 +238,76 @@ flow 1 "out" 3
     check(at(6) == 1 && at(9) == 0 && at(10) == 1, "a picture that comes back does not take the click that brought it");
 }
 
+// A list of 50 buttons that scrolls, 200 high at the top left: clicks, the wheel, the keys, and what is cut off
+void scrolling() {
+    ScreenStyle style;
+    std::istringstream input(R"(node 1 screen.frame 0 0
+node 2 screen.button_keys 100 0
+flow 1 "out" 2
+node 3 screen.grid 200 0
+value 3 "width" 300
+value 3 "height" 200
+value 3 "anchor" 7
+value 3 "count" 50
+value 3 "cell_height" 40
+value 3 "gap" 0
+value 3 "scroll" 1
+flow 2 "out" 3
+node 4 screen.button 400 0
+value 4 "name" "Row"
+value 4 "x" 0
+value 4 "y" 0
+value 4 "width" 250
+value 4 "height" 40
+value 4 "anchor" 7
+data 3 "number" 4 "number"
+flow 3 "inside" 4
+node 5 screen.button 400 200
+value 5 "name" "Below"
+value 5 "x" 0
+value 5 "y" 205
+value 5 "width" 250
+value 5 "height" 40
+value 5 "anchor" 7
+flow 3 "done" 5
+)");
+    std::string line, error;
+    while (std::getline(input, line))
+        if (!style.graph.parseLine(splitLine(line), error)) check(false, error.c_str());
+    ScreenGraph screen;
+    screen.load(style);
+    Overlay overlay;
+    ScreenGraph::Frame frame;
+    frame.width = 1280, frame.height = 720, frame.scale = 1;
+    frame.seconds = 0.1f;
+    auto draw = [&](float x, float y, bool click = false, float wheel = 0) {
+        overlay.clear();
+        frame.pointerX = x, frame.pointerY = y, frame.clicked = click, frame.wheel = wheel;
+        screen.draw(frame, overlay);
+        const auto presses = screen.takePresses();
+        return presses.empty() ? -1 : presses[0].button * 1000 + (int)presses[0].number;
+    };
+    draw(100, 60);
+    check(draw(100, 60, true) == 2, "the second row");
+    check(draw(100, 215, true) == 1000, "below the list its rows are cut off: the button there takes the click");
+    draw(100, 60, false, -10); // (a row per notch)
+    for (int i = 0; i < 20; ++i) draw(100, 60);
+    check(draw(100, 60, true) == 12, "ten rows on");
+    const auto clips = overlay.clips();
+    check(clips.size() == 2 && clips[0].on && clips[0].h == 208 && !clips[1].on, "one clip for the list");
+    // The keys: from the row clicked last down to one far out of sight
+    frame.arrowY = 1;
+    draw(100, 60);
+    for (int i = 0; i < 20; ++i) {
+        frame.arrowY = 1;
+        draw(100, 60);
+        frame.arrowY = 0;
+        for (int k = 0; k < 10; ++k) draw(100, 60);
+    }
+    screen.requestConfirm();
+    check(draw(100, 60) == 32, "twenty rows further with the arrow keys");
+}
+
 // The loading screen gives up when others are joined with half of their content here
 void loading() {
     ScreenStyle style;
@@ -276,6 +347,7 @@ int main() {
     values();
     appearing();
     numbered();
+    scrolling();
     loading();
     std::puts("Buttons, values and loading screen of a screen rune OK");
 }

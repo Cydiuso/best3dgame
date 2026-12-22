@@ -1325,7 +1325,7 @@ def craft_rune():
 
 
 KEYS_HEIGHT = 330  # units the building block "Keys" needs: section, heads, KEY_ROWS rows, hint
-KEY_ROWS = 8       # ... rows of keys at most (a section with more shows its first ones)
+KEY_ROWS = 8       # ... rows of keys in sight (a section with more scrolls)
 
 
 def keys_rune():
@@ -1413,11 +1413,12 @@ def keys_rune():
     data(*calc("math.div", calc("math.sub", calc("math.sub", W, (label_w, "result"), 40 + 9 * COL, 300), 8,
                                 40 + 9 * COL, 420), 3, 40 + 9 * COL, 540), key_w, "number")
     KEY_W = (key_w, "result")
-    columns = []
+    columns, in_row = [], []
     for slot in range(3):
         cx = 40 + (10 + slot) * COL
         spread = calc("math.mul", calc("math.add", KEY_W, 4, cx, 300), slot, cx, 420)
-        columns.append(calc("math.add", LEFT, calc("math.add", (label_w, "result"), spread, cx, 540), cx, 660))
+        in_row.append(calc("math.add", (label_w, "result"), spread, cx, 540))
+        columns.append(calc("math.add", LEFT, in_row[slot], cx, 660))
     heads_y = calc("math.add", Y, 30, 40 + 8 * COL, 780)
     last, after = None, None
     for slot, words in enumerate(["Key", "Alternative", "Gamepad"]):
@@ -1433,29 +1434,38 @@ def keys_rune():
         paint(head, "color", "Dim", 40 + (8 + slot) * COL, 900)
         last = head
 
-    # The rows: as many as the section has, at most KEY_ROWS; 30 apart from 56 below Y
+    # The rows: a list, 30 apart from 56 below Y, as high as the section needs and at most KEY_ROWS high. The scroll bar
+    # stands right of the width. In a row places count from its left edge
     shown = calc("math.min", (keys, "rows"), KEY_ROWS, 40 + 11 * COL, 1020)
-    repeat = flow(last, node("flow.repeat", 40 + 11 * COL, 60))
-    data(*shown, repeat, "count")
-    INDEX = (repeat, "index")
-    row_y = calc("math.add", calc("math.mul", calc("math.sub", INDEX, 1, 40 + 12 * COL, 900), 30, 40 + 13 * COL, 900),
-                 calc("math.add", Y, 56, 40 + 14 * COL, 900), 40 + 15 * COL, 900)
+    repeat = flow(last, node("screen.grid", 40 + 11 * COL, 60, anchor=4, cell_height=26, gap=4, scroll=1))
+    data(keys, "rows", repeat, "count")
+    data(*LEFT, repeat, "x")
+    data(*calc("math.add", calc("math.mul", shown, 15, 40 + 12 * COL, 900), calc("math.add", Y, 41, 40 + 13 * COL, 900),
+               40 + 14 * COL, 900), repeat, "y")
+    data(*calc("math.add", W, 12, 40 + 11 * COL, 780), repeat, "width")
+    data(*calc("math.sub", calc("math.mul", shown, 30, 40 + 12 * COL, 780), 4, 40 + 13 * COL, 780), repeat, "height")
+    data(*W, repeat, "cell_width")
+    # (another section begins at its top)
+    turned = node("compare.or", 40 + 12 * COL, 540)
+    data(prev, "pressed", turned, "a")
+    data(nxt, "pressed", turned, "b")
+    top = node("math.select", 40 + 13 * COL, 540, if_true=1, otherwise=0)
+    data(turned, "result", top, "condition")
+    data(top, "result", repeat, "show")
+    INDEX = (repeat, "number")
     row = node("screen.key_row", 40 + 12 * COL, 1020)
     data(*INDEX, row, "place")
-    label = flow(repeat, node("screen.text", 40 + 12 * COL, 60, text="{key_name}", anchor=4, font=1), "loop")
+    label = flow(repeat, node("screen.text", 40 + 12 * COL, 60, text="{key_name}", x=0, y=0, anchor=4, font=1), "inside")
     data(*INDEX, label, "number")
-    data(*LEFT, label, "x")
-    data(*row_y, label, "y")
     data(*calc("math.sub", (label_w, "result"), 8, 40 + 12 * COL, 300), label, "width")
     paint(label, "color", "Text", 40 + 12 * COL, 420)
     last, after = label, "out"
     for slot in range(3):
         bx = 40 + (13 + 3 * slot) * COL
-        button = flow(last, node("screen.button", bx, 60, text=f"{{key_{slot + 1}}}", height=26, anchor=4,
+        button = flow(last, node("screen.button", bx, 60, text=f"{{key_{slot + 1}}}", y=0, height=26, anchor=4,
                                                 size=0.8), after)
         data(*INDEX, button, "number")
-        data(*columns[slot], button, "x")
-        data(*row_y, button, "y")
+        data(*in_row[slot], button, "x")
         data(*KEY_W, button, "width")
         paint(button, "color", "Color", bx, 300)
         both = flow(button, node("flow.sequence", bx + COL, 60))
@@ -1465,9 +1475,8 @@ def keys_rune():
         data(*INDEX, change, "place")
         clash = flow(both, node("flow.branch", bx + 2 * COL, 200), "then2")
         data(row, f"clash{slot + 1}", clash, "condition")
-        red = flow(clash, node("screen.box", bx + 2 * COL, 340, height=2, anchor=4, color="#E0705E", opacity=1), "true")
-        data(*calc("math.add", columns[slot], 4, bx + 2 * COL, 480), red, "x")
-        data(*calc("math.add", row_y, 12, bx + 2 * COL, 600), red, "y")
+        red = flow(clash, node("screen.box", bx + 2 * COL, 340, y=12, height=2, anchor=4, color="#E0705E", opacity=1), "true")
+        data(*calc("math.add", in_row[slot], 4, bx + 2 * COL, 480), red, "x")
         data(*calc("math.sub", KEY_W, 8, bx + 2 * COL, 720), red, "width")
         last, after = both, "then3"
     frame("A row of keys: its command, then key, alternative and gamepad - a click waits for a key, a red line marks "

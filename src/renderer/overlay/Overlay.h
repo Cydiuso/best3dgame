@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -34,6 +35,8 @@ public:
     // At the start of every frame: clears the list (and the font atlas if it has run full)
     void clear() {
         quads_.clear();
+        clips_.clear();
+        clip_ = {};
         flatCount_ = 0;
         uiFont().resetIfFull();
     }
@@ -88,16 +91,37 @@ public:
         layer.viewY = y;
         layer.viewW = w;
         layer.viewH = h;
+        layer.cut = clip_.on;
+        layer.cutX = clip_.x, layer.cutY = clip_.y, layer.cutW = clip_.w, layer.cutH = clip_.h;
         return layer;
     }
     FlatLayer* lastFlat() { return flatCount_ ? &flats_[flatCount_ - 1] : nullptr; }
     std::span<const FlatLayer> flats() const { return {flats_.data(), flatCount_}; }
+
+    // Only what lies in this rectangle of the picture shows of everything drawn from now on (a list that scrolls), until
+    // the next one or noClip(). Every change costs a draw call: one per list, not one per row
+    struct Clip {
+        size_t at = 0;     // from this quad on
+        bool   on = false; // false: the whole picture
+        float  x = 0, y = 0, w = 0, h = 0;
+    };
+    void setClip(float x, float y, float w, float h) { clipFromHere({0, true, x, y, w, h}); }
+    void noClip() { clipFromHere({}); }
+    std::span<const Clip> clips() const { return clips_; }
 
     const std::vector<OverlayQuad>& quads() const { return quads_; }
     // Everything another overlay holds, moved by dx, dy pixels (the editor puts the HUD of the game it shows into its
     // section; whole pixels keep the text sharp)
     void append(const Overlay& other, float dx, float dy) {
         const size_t base = quads_.size();
+        const Clip   own = clip_;
+        for (Clip c : other.clips_) { // (inside the own one)
+            c.at += base;
+            c.x += dx;
+            c.y += dy;
+            if (own.on) c = c.on ? within(own, c) : Clip{c.at, true, own.x, own.y, own.w, own.h};
+            clips_.push_back(c);
+        }
         for (OverlayQuad q : other.quads_) {
             q.x += dx;
             q.y += dy;
@@ -110,6 +134,7 @@ public:
             layer.at += base;
             layer.move(dx, dy);
         }
+        if (!other.clips_.empty()) clipFromHere(own);
     }
 
     // Text shadows on/off for everything drawn from now on (the editor draws on flat panels and turns them off; the
@@ -118,12 +143,27 @@ public:
 
 private:
     void push(const OverlayQuad& q) { quads_.push_back(q); }
+    static Clip within(const Clip& a, const Clip& b) {
+        const float x = std::max(a.x, b.x), y = std::max(a.y, b.y);
+        return {b.at, true, x, y, std::max(0.0f, std::min(a.x + a.w, b.x + b.w) - x),
+                std::max(0.0f, std::min(a.y + a.h, b.y + b.h) - y)};
+    }
+    void clipFromHere(Clip c) {
+        c.at = quads_.size();
+        clip_ = c;
+        while (!clips_.empty() && clips_.back().at == c.at) clips_.pop_back(); // (nothing was drawn with it)
+        const Clip before = clips_.empty() ? Clip{} : clips_.back();
+        if (c.on == before.on && c.x == before.x && c.y == before.y && c.w == before.w && c.h == before.h) return;
+        clips_.push_back(c);
+    }
 
     inline static float textScale_ = 1;
     bool shadows_ = true;
     std::vector<OverlayQuad> quads_;
     std::vector<FlatLayer>   flats_; // (the first flatCount_ are of this frame)
     size_t                   flatCount_ = 0;
+    std::vector<Clip>        clips_; // where the clip changes, in the order of the quads
+    Clip                     clip_;  // the one of what is drawn now
 };
 
 // Helpers for UTF-8 texts

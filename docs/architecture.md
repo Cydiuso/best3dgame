@@ -910,6 +910,19 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                rules – such a button needs no name and is none of the server's (screenButtonNames skips it).
                A click belongs to what lay under the pointer in the picture before (ScreenGraph::takesClick): a
                button, field or row that only appears through the click, in the place of the old one, does not get it.
+               Places: by themselves they count in units from an anchor of the whole picture. "Area", "Strip" and "Grid"
+               (NodeKind::Layout, logic/ScreenLayout.h) open a smaller one: what their flow "Inside" draws, also in the
+               custom events it triggers, counts from there and in its scale ("Size of the area" = its size). An area is
+               a card with an optional ground (shrunk to fit if asked), a strip takes a piece off a side and leaves the
+               rest to what follows, a grid runs its flow once per cell (rows, columns, cards) - each is a loop over
+               LogicFn::ScreenLayoutNext. ScreenGraph::followArea gives the area to the frame the nodes read (work_), to
+               the clip of the overlay and to Ui; every event begins with the whole picture (logicFlowBegins).
+               A grid that "Scrolls" is a list: only the cells in sight and one row beyond run, so a long one costs no
+               more than a short one. Wheel, a bar that can be dragged, and the keys: they bring their cell into sight,
+               and as the numbers of the widgets shift while it scrolls, ScreenLayout::Widgets moves the focus with its
+               widget. The position is kept by node and enclosing cells while it is drawn picture after picture. What
+               lies outside is cut off (Overlay::setClip -> one scissor and one more draw call per list, also for the
+               layers of a map in 2D) and takes no click.
                By keys: in a menu the arrows go to the widget that lies there (Ui::arrowsByPlace, widgetBeside), Tab
                goes on in the order of drawing; in the HUD the same while "Buttons by keys" runs (moveKeyFocus, a gamepad
                through Game::padMenuKeys). "Chosen by keys" tells the graph which button it is.

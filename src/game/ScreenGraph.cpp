@@ -48,13 +48,12 @@ float backdropLimit(const ScreenGraph::Frame& f) {
     return std::max(4000.0f, 2 * std::max(f.width, f.height) / std::max(f.scale, 0.001f));
 }
 
-// Top left corner of a box of w x h pixels that sits x, y units from the anchor inside the screen. Anchor as on the
-// number pad: 7 8 9 top, 4 5 6 middle, 1 2 3 bottom; left, center, right
+// Top left corner of a box of w x h pixels that sits x, y units from the anchor inside the area the graph draws in
+// (the screen, or an area it opened: ScreenLayout)
 void place(const ScreenGraph::Frame& f, double anchor, float x, float y, float w, float h, float& left, float& top) {
-    const int a = std::clamp((int)std::lround(std::isfinite(anchor) ? anchor : 7.0), 1, 9);
-    const int column = (a - 1) % 3, row = (a - 1) / 3; // column 0 = left; row 0 = bottom
-    left = column == 0 ? x * f.scale : column == 1 ? (f.width - w) * 0.5f + x * f.scale : f.width - w - x * f.scale;
-    top = row == 2 ? y * f.scale : row == 1 ? (f.height - h) * 0.5f + y * f.scale : f.height - h - y * f.scale;
+    const LayoutArea area{.left = f.left, .top = f.top, .width = f.width, .height = f.height, .scale = f.scale};
+    const LayoutBox  box = area.place(anchor, x, y, w, h);
+    left = box.x, top = box.y;
 }
 
 uint32_t withAlpha(uint32_t rgb, float alpha) {
@@ -438,14 +437,13 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     music_ = {};
     if (!active()) return;
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
-    frame_ = &frame;
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
     ownActions_ = ownBuild_ = ownVitals_ = ownPouch_ = ownAim_ = pointerAsked_ = keysAsked_ = false;
     buttons_.clear();
     things_.clear();
-    beginTargets(0, frame);
+    beginAreas(frame, beginTargets(0, frame));
     drewDebris_ = false;
     const double args[2] = {frame.seconds, frame.time};
     if (edit_) {
@@ -453,27 +451,113 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
         if (!frame.pointerAvailable() || frame.typing || frame.editCancel) finishEdit(false);
     }
     vm_.run(LogicEvent::ScreenFrame, args, *this);
-    if (edit_ && !edit_->seen) finishEdit(frame.clicked);
+    endAreas();
+    if (edit_ && !edit_->seen) finishEdit(frame.clicked || edit_->inList); // (scrolled away: what was typed counts)
     confirmPending_ = cancelPending_ = false;
     moveKeyFocus(frame);
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
-    frame_ = nullptr;
+    frame_ = screen_ = nullptr;
     overlay_ = nullptr;
 }
 
-void ScreenGraph::beginTargets(int picture, const Frame& frame) {
+void ScreenGraph::beginAreas(const Frame& frame, bool goesOn) {
+    screen_ = &frame;
+    work_ = frame;
+    frame_ = &work_;
+    uiScale_ = menu_ ? menu_->scale() : 1.0f;
+    layout_ = &layouts_[picture_];
+    layout_->begin({.width = frame.width, .height = frame.height, .scale = frame.scale},
+                   {frame.pointerX, frame.pointerY, frame.primaryDown, frame.clicked, frame.wheel, frame.seconds}, goesOn);
+}
+
+void ScreenGraph::endAreas() {
+    layout_->restart();
+    followArea();
+}
+
+void ScreenGraph::logicFlowBegins() {
+    if (!frame_) return; // (a signal: nothing is drawn)
+    layout_->restart();
+    followArea();
+}
+
+void ScreenGraph::followArea() {
+    const LayoutArea& a = layout_->area();
+    work_.left = a.left, work_.top = a.top;
+    work_.width = a.width, work_.height = a.height;
+    work_.scale = a.scale;
+    const bool seen = !a.barred && (!a.clipped || a.clip.holds(screen_->pointerX, screen_->pointerY));
+    work_.pointerX = seen ? screen_->pointerX : -1e6f; // (over nothing)
+    work_.pointerY = seen ? screen_->pointerY : -1e6f;
+    if (a.clipped) overlay_->setClip(a.clip.x, a.clip.y, a.clip.w, a.clip.h);
+    else overlay_->noClip();
+    if (!menu_) return;
+    menu_->setScale(uiScale_ * a.scale / std::max(screen_->scale, 0.001f));
+    if (a.clipped) menu_->setClip(a.clip.x, a.clip.y, a.clip.w, a.clip.h);
+    else menu_->noClip();
+}
+
+// The buttons drawn so far and the one the keys stand on, for a list that scrolls
+ScreenLayout::Widgets ScreenGraph::widgets() const {
+    if (menu_) return {menu_->nextIndex(), menu_->focused(), menu_->usesKeys()};
+    return {(int)buttons_.size(), keyFocus_, byKeys_ && keysShown_};
+}
+
+void ScreenGraph::setWidgets(const ScreenLayout::Widgets& before, const ScreenLayout::Widgets& now) {
+    if (now.focus == before.focus) return;
+    if (menu_) menu_->moveFocus(now.focus);
+    else keyFocus_ = now.focus;
+}
+
+void ScreenGraph::openArea(LogicFn fn, const double* in, double* out) {
+    const ScreenLayout::Widgets before = widgets();
+    ScreenLayout::Widgets now = before;
+    layout_->open(fn, in, out, vm_.callPlace(), now);
+    setWidgets(before, now);
+    const LayoutBox& box = layout_->frame();
+    if (fn == LogicFn::ScreenArea && (in[9] > 0 || in[11] > 0) && ++drawn_ <= kMaxDraws) {
+        auto color = [&](double index) { return index >= 0 && (size_t)index < colors_.size() ? colors_[(size_t)index] : 0xFFFFFFu; };
+        const float unit = layout_->frameScale();
+        const float radius = number(in[10], 0, 4000) * unit, border = number(in[11], 0, 100) * unit;
+        if (in[9] > 0) overlay_->roundedRect(box.x, box.y, box.w, box.h, radius, withAlpha(color(in[8]), number(in[9], 0, 1)));
+        if (border > 0) overlay_->roundedRect(box.x, box.y, box.w, box.h, radius, withAlpha(color(in[12]), 1), std::max(1.0f, border));
+    }
+    note(box.x, box.y, box.w, box.h);
+}
+
+int ScreenGraph::nextCell() {
+    const ScreenLayout::Widgets before = widgets();
+    ScreenLayout::Widgets now = before;
+    const int cell = layout_->next(now);
+    setWidgets(before, now);
+    followArea();
+    if (const auto bar = layout_->takeBar()) drawBar(*bar);
+    return cell;
+}
+
+// The scroll bar of a list, in the colors of the menu: flat, a thin track and the thumb
+void ScreenGraph::drawBar(const ScreenLayout::Bar& bar) {
+    const auto draw = [&](const LayoutBox& b, uint32_t color) { overlay_->roundedRect(b.x, b.y, b.w, b.h, b.w * 0.5f, color); };
+    draw(bar.track, withAlpha(look_.field, 0.9f));
+    draw(bar.thumb, withAlpha(bar.hot ? look_.accent : look_.border, 1));
+}
+
+bool ScreenGraph::beginTargets(int picture, const Frame& frame) {
     picture_ = picture;
     std::swap(targets_[picture], targetsBefore_[picture]);
     targets_[picture].clear();
     // (a menu that was closed in between: what lay there then is not what the player clicked on)
-    if (frame.picture != 0 && frame.picture > targetsAt_[picture] + 1) targetsBefore_[picture].clear();
+    const bool goesOn = frame.picture == 0 || frame.picture <= targetsAt_[picture] + 1;
+    if (!goesOn) targetsBefore_[picture].clear();
     targetsAt_[picture] = frame.picture;
+    return goesOn;
 }
 
 // Notes a place to click and says whether a click there belongs to it (see Target)
 bool ScreenGraph::takesClick(const Frame& f, double number, float x, float y, float w, float h) {
     const Target target{vm_.callPlace(), number, x, y, w, h};
     targets_[picture_].push_back(target);
+    if (layout_->area().barred) return false; // (the click is one on a scroll bar)
     if (!menu_ && !f.clicked) return false; // (a HUD may have very many buttons: only compared when a click asks)
     // (an entry of a list that moved up is known by its number; a number nobody had is that of a control whose number
     // follows the pointer, as a slider or a board has it)
@@ -540,7 +624,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     }
     bool focus = edit_ && edit_->line.field == field && edit_->line.number == id;
     const bool ownClick = takesClick(f, id, x, y, w, h);
-    if (f.clicked && over && ownClick && !focus && !f.typing && f.pointerAvailable()) {
+    if (f.clicked && over && ownClick && !focus && !f.typing && screen_->pointerAvailable()) {
         finishEdit(true);
         edit_ = Edit{{(uint8_t)field, id, saved}, saved};
         focus = true;
@@ -563,7 +647,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
             if (sent_ && sent_->line.field == field && sent_->line.number == id) saved = sent_->line.letters;
         } else if (f.clicked) edit_->selected = false;
     }
-    if (focus) edit_->seen = true;
+    if (focus) edit_->seen = true, edit_->inList = layout_->area().clipped;
     out[0] = focus;
     const std::string text = letterText(focus ? edit_->line.letters : saved);
     const float pad = 12 * f.scale, room = std::max(1.0f, w - 2*pad);
@@ -614,16 +698,16 @@ void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay
     if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
     drawn_ = 0; // (its own share of kMaxDraws, after that of the screen)
     const UiTheme before = ui.theme();
-    frame_ = &frame;
     overlay_ = &overlay;
     menu_ = &ui;
     ui.arrowsByPlace();
-    beginTargets(event == LogicEvent::ScreenMenu ? 1 : event == LogicEvent::ScreenCharacter ? 3 : 2, frame);
+    beginAreas(frame, beginTargets(event == LogicEvent::ScreenMenu ? 1 : event == LogicEvent::ScreenCharacter ? 3 : 2, frame));
     const double args[4] = {frame.seconds, frame.time, third, fourth};
     vm_.run(event, args, *this);
+    endAreas();
     if (pageAsked_ >= 0) menuPage_ = std::exchange(pageAsked_, -1);
     menu_ = nullptr;
-    frame_ = nullptr;
+    frame_ = screen_ = nullptr;
     overlay_ = nullptr;
     ui.setTheme(before);
 }
@@ -687,7 +771,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
     case LogicFn::ScreenOpenMenu: commands_.push_back(Command::OpenMenu); return;
     case LogicFn::ScreenPointer:
         pointerAsked_ = true;
-        if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && frame_->pointerAvailable();
+        if (frame_ && !menu_) pointerHidden_ = in[0] != 0 && screen_->pointerAvailable();
         return;
     case LogicFn::ScreenButtonKeys: keysAsked_ = !menu_; return;
     case LogicFn::ScreenCloseMenu: commands_.push_back(Command::CloseMenu); return;
@@ -766,6 +850,14 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         }
     };
     switch (fn) {
+    case LogicFn::ScreenArea:
+    case LogicFn::ScreenStrip:
+    case LogicFn::ScreenGrid: openArea(fn, in, out); break;
+    case LogicFn::ScreenLayoutNext: out[0] = nextCell(); break;
+    case LogicFn::ScreenAreaSize:
+        out[0] = f.width / f.scale;
+        out[1] = f.height / f.scale;
+        break;
     case LogicFn::ScreenSendButton:
         if (!menu_) sendButton();
         break;
@@ -887,7 +979,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         out[0] = f.gatherLook;
         out[1] = f.craftLook;
         out[2] = f.buildLook;
-        out[3] = f.pouchLeft > 0 ? f.pouchLeft : f.width;
+        out[3] = f.pouchLeft > 0 ? f.pouchLeft : screen_->width;
         break;
     case LogicFn::ScreenAim:
         ownAim_ = true;
@@ -1123,6 +1215,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const bool over = f.pointerX >= left && f.pointerX < left + w && f.pointerY >= top && f.pointerY < top + h;
         out[0] = over ? f.wheel : 0;
         out[1] = over ? 1 : 0;
+        if (over) layout_->takeWheel(); // (a list it lies in stays)
         break;
     }
     case LogicFn::ScreenSettingValue: { // setting -> exists, switch, on, position, count
@@ -1160,19 +1253,20 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         break;
     }
     case LogicFn::ScreenSize:
-        out[0] = f.width / f.scale;
-        out[1] = f.height / f.scale;
+        out[0] = screen_->width / screen_->scale;
+        out[1] = screen_->height / screen_->scale;
         break;
-    case LogicFn::ScreenPointerPosition: {
-        const bool available = f.pointerAvailable();
-        out[0] = available ? f.pointerX / f.scale : -1;
-        out[1] = available ? f.pointerY / f.scale : -1;
+    case LogicFn::ScreenPointerPosition: { // (in an area: from its corner)
+        const bool available = screen_->pointerAvailable();
+        const bool here = available && !f.typing && f.pointerX > -1e5f; // (not where a list has cut the area off)
+        out[0] = available ? (screen_->pointerX - f.left) / f.scale : -1;
+        out[1] = available ? (screen_->pointerY - f.top) / f.scale : -1;
         out[2] = available;
         out[3] = available && f.secondaryDown;
         out[4] = available && !f.typing && f.primaryDown;
-        out[5] = available && !f.typing && f.clicked;
+        out[5] = here && f.clicked;
         out[6] = available && !f.typing && f.released;
-        out[7] = available && !f.typing && f.secondaryPressed;
+        out[7] = here && f.secondaryPressed;
         break;
     }
     case LogicFn::ScreenTextWidth: { // text, number, size, font, second number -> width (units)
@@ -1369,7 +1463,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // Clouds fade completely by 68% of the view height (flat.frag).
         const float bottom = water ? std::clamp(front ? halfH : line + 8, top, halfH) : 0.36f * halfH;
         const int key = water ? 5 : 2;
-        FlatLayer& layer = overlay_->beginFlat(0, 0, f.width, f.height);
+        FlatLayer& layer = overlay_->beginFlat(f.left, f.top, f.width, f.height);
         layer.lit = false;
         if (front) {
             const auto layers = overlay_->flats();
@@ -1392,10 +1486,10 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float offset = water ? number(in[2], -65536, 65536) : number(in[1], -1e7, 1e7) * scale;
         const float density = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : halfH * 2;
         const uint32_t tint = water ? withAlpha(color(in[8]), 1) : 0xFFFFFFFFu;
-        layer.quads.push_back({0, (top + halfH) * unit, f.width, (bottom - top) * unit,
+        layer.quads.push_back({f.left, f.top + (top + halfH) * unit, f.width, (bottom - top) * unit,
                                -halfW, top - horizon, halfW, bottom - horizon, tint, 0, (float)kind, 0,
                                {offset, density, time, (float)front}});
-        note(0, (top + halfH) * unit, f.width, (bottom - top) * unit);
+        note(f.left, f.top + (top + halfH) * unit, f.width, (bottom - top) * unit);
         break;
     }
     case LogicFn::ScreenGroundDebris: {

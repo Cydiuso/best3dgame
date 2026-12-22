@@ -345,8 +345,12 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
             quads_.push_back(q);
         }
         // (clipped to its rectangle of the screen; whole pixels)
-        const float x0 = std::max(layer.viewX, 0.0f), y0 = std::max(layer.viewY, 0.0f);
-        const float x1 = layer.viewX + layer.viewW, y1 = layer.viewY + layer.viewH;
+        float x0 = std::max(layer.viewX, 0.0f), y0 = std::max(layer.viewY, 0.0f);
+        float x1 = layer.viewX + layer.viewW, y1 = layer.viewY + layer.viewH;
+        if (layer.cut) {
+            x0 = std::max(x0, layer.cutX), y0 = std::max(y0, layer.cutY);
+            x1 = std::min(x1, layer.cutX + layer.cutW), y1 = std::min(y1, layer.cutY + layer.cutH);
+        }
         s.clip = {{(int32_t)x0, (int32_t)y0},
                   {(uint32_t)std::max(x1 - x0, 0.0f), (uint32_t)std::max(y1 - y0, 0.0f)}};
     }

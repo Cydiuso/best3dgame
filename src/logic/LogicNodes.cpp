@@ -155,6 +155,7 @@ std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     static const char* const kBranch[] = {trKey("True"), trKey("False")};
     static const char* const kSequence[] = {trKey("Then 1"), trKey("Then 2"), trKey("Then 3")};
     static const char* const kLoop[] = {trKey("Loop"), trKey("Done")};
+    static const char* const kLayout[] = {trKey("Inside"), trKey("Done")};
     switch (kind) {
     case NodeKind::Pure:
     case NodeKind::Formula:
@@ -164,6 +165,7 @@ std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     case NodeKind::Sequence: return kSequence;
     case NodeKind::ForEachPlayer:
     case NodeKind::Repeat: return kLoop;
+    case NodeKind::Layout: return kLayout;
     default: return kOne;
     }
 }
@@ -173,6 +175,7 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     static const char* const kBranch[] = {"true", "false"};
     static const char* const kSequence[] = {"then1", "then2", "then3"};
     static const char* const kLoop[] = {"loop", "done"};
+    static const char* const kLayout[] = {"inside", "done"};
     switch (kind) {
     case NodeKind::Pure:
     case NodeKind::Formula:
@@ -182,6 +185,7 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     case NodeKind::Sequence: return kSequence;
     case NodeKind::ForEachPlayer:
     case NodeKind::Repeat: return kLoop;
+    case NodeKind::Layout: return kLayout;
     default: return kOne;
     }
 }
@@ -211,6 +215,9 @@ NodeDef value(const char* key, const char* name, const char* category, LogicFn f
 NodeDef math(const char* key, const char* name, const char* category, LogicOp op, std::vector<PinDef> in,
              std::vector<PinDef> out, const char* help) {
     return {key, name, category, K::Pure, (uint16_t)op, false, std::move(in), std::move(out), help};
+}
+NodeDef layout(const char* key, const char* name, LogicFn fn, std::vector<PinDef> in, std::vector<PinDef> out, const char* help) {
+    return {key, name, "Screen", K::Layout, (uint16_t)fn, true, std::move(in), std::move(out), help};
 }
 NodeDef flow(const char* key, const char* name, const char* category, NodeKind kind, std::vector<PinDef> in,
              std::vector<PinDef> out, const char* help) {
@@ -1032,6 +1039,39 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.size", "Size of the screen", "Screen", LogicFn::ScreenSize, {},
               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
               "In the units of the interface (the height is 720 at the size 100 %)."),
+        layout("screen.area", "Area##screen", LogicFn::ScreenArea,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number},
+                {"anchor", "Anchor", T::Number, 5}, {"scale", "Scale##area", T::Number, 1}, {"fit", "Shrink to fit", T::Bool},
+                {"padding", "Padding", T::Number}, {"color", "Color", T::Text, 0, "101418"}, {"opacity", "Opacity", T::Number},
+                {"radius", "Corner radius", T::Number}, {"border", "Border", T::Number},
+                {"border_color", "Border color", T::Text, 0, "5a4632"}},
+               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
+               "Everything drawn by the flow \"Inside\" (also by the custom events it triggers) counts its place from this "
+               "area instead of the screen: anchor 7 is its top left corner, 5 its middle. Width or height 0: as large as "
+               "the area around it. Scale: the area and all in it so much larger; \"Shrink to fit\" makes it smaller where "
+               "the room is not enough. Padding stays free on all sides. With an opacity above 0 it has a ground, as a "
+               "card. Gives the size of the inside."),
+        layout("screen.strip", "Strip", LogicFn::ScreenStrip,
+               {{"side", "Side", T::Number, 8}, {"size", "Size", T::Number, 40}, {"gap", "Gap", T::Number}},
+               {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
+               "Cuts a strip off the area being drawn in: at the top (side 8, as on the number pad), at the bottom (2), "
+               "left (4) or right (6). The flow \"Inside\" draws in the strip, everything after \"Done\" in the same "
+               "area has the rest: a head, a foot, a column at the side. Gap: free between them. Size 0: all that is left."),
+        layout("screen.grid", "Grid", LogicFn::ScreenGrid,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number},
+                {"anchor", "Anchor", T::Number, 5}, {"count", "Count", T::Number, 3}, {"columns", "Columns", T::Number, 1},
+                {"cell_width", "Cell width", T::Number}, {"cell_height", "Cell height", T::Number}, {"gap", "Gap", T::Number, 8},
+                {"row_gap", "Gap between rows", T::Number, -1}, {"align", "Alignment", T::Number, 7},
+                {"scroll", "Scrolls", T::Bool}, {"show", "Shown cell", T::Number}},
+               {{"number", "Number", T::Number}, {"width", "Width", T::Number}, {"height", "Height", T::Number}},
+               "The flow \"Inside\" runs once per cell with its number (from 1) and draws in that cell. One column is a "
+               "list, 0 columns as many as fit side by side. Cell width or height 0: they share the area. Alignment (as on "
+               "the number pad): where cells stand that do not fill it, each row by itself. Gap between rows -1: as the "
+               "gap. Scrolls: a list longer than the area moves with the wheel, a bar at its right edge and the keys; only "
+               "the cells in sight run, so do not count in them. Shown cell: whenever this changes the list goes there."),
+        value("screen.area_size", "Size of the area", "Screen", LogicFn::ScreenAreaSize, {},
+              {{"width", "Width", T::Number}, {"height", "Height", T::Number}},
+              "Of the area, strip or cell being drawn in, in its units; outside of any that of the screen."),
         value("screen.ground_probe", "Probe pixel ground", "Screen", LogicFn::GroundProbe,
               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 0.1},
                {"depth", "Depth", T::Number, 64}},
@@ -1051,8 +1091,8 @@ std::vector<NodeDef> buildCatalog() {
                {"secondary", "Right button held", T::Bool}, {"primary", "Left button held", T::Bool},
                {"pressed", "Left button pressed", T::Bool}, {"released", "Left button released", T::Bool},
                {"secondary_pressed", "Right button pressed", T::Bool}},
-              "Position from the top left in interface units, as in \"Size of the screen\". Without a pointer on the "
-              "screen both coordinates are -1 and Available is false."),
+              "Position from the top left in interface units, as in \"Size of the screen\" - inside an area from its top "
+              "left, in its units. Without a pointer on the screen both coordinates are -1 and Available is false."),
         action("screen.text", "Draw text", "Screen", LogicFn::ScreenText,
                {{"text", "Text", T::Text}, {"number", "Number", T::Number}, {"x", "x", T::Number, 16}, {"y", "y", T::Number, 16},
                 {"anchor", "Anchor", T::Number, 7}, {"size", "Size", T::Number, 1}, {"color", "Color", T::Text, 0, "ffffff"},

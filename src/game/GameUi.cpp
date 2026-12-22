@@ -1809,9 +1809,13 @@ void Game::drawCharacterScreen() {
         std::vector<std::string> keys;
         ScreenGraph::Frame frame = screenFrame(keys);
         fillCraftFrame(frame);
-        frame.pointerX = window_.input().mouseX(); // (for "Mouse wheel over an area": the list scrolls)
+        frame.pointerX = window_.input().mouseX(); // (for lists that scroll)
         frame.pointerY = window_.input().mouseY();
         frame.wheel = window_.input().wheel();
+        frame.clicked = window_.input().wasMouseClicked();
+        frame.primaryDown = window_.input().isMouseDown();
+        frame.released = window_.input().wasMouseReleased();
+        frame.seconds = frameSeconds_;
         ui_.begin(overlay_, window_.input(), window_, s, uiTime_);
         screenGraph_.drawCharacter(frame, overlay_, ui_);
         ui_.end();

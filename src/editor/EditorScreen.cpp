@@ -8,7 +8,7 @@
 // the anchor as numbers and below them every other fixed value of the node (its text, size, color ...). Picked is
 // always a node of a rune of the project: for a thing a building block of a package drew, the node "Run a rune" that
 // runs it. "Add" puts a new thing in the middle - a node behind the last one of the event (of the page of the menu
-// that is shown) -, Del removes the picked one and closes the flow around it. What a graph computes or decides is
+// that is shown), or inside the picked card or list -, Del removes the picked one and closes the flow around it. What a graph computes or decides is
 // edited in the tab of the rune ("Show in the rune").
 //
 // A game in 2D has no scene: the workspace Scene shows this page in its place. A project with a world opens it from
@@ -47,7 +47,7 @@ uint32_t execTarget(const LogicGraph& graph, uint32_t from, uint8_t pin) {
 }
 
 // Hangs a node at the end of the flow that begins at this output, so that it runs last (drawn on top): behind the
-// last node of a plain chain, into a free place of a sequence, behind "Done" of a loop - and before a branch by a
+// last node of a plain chain, into a free place of a sequence, behind "Done" of a loop or an area - and before a branch by a
 // sequence of its own (first what ran so far, then the new node). Returns the node it hangs at now
 uint32_t runLast(LogicGraph& graph, uint32_t from, uint8_t pin, uint32_t node) {
     for (int step = 0; step < 256; ++step) { // (a flow that runs in a circle ends here)
@@ -59,7 +59,7 @@ uint32_t runLast(LogicGraph& graph, uint32_t from, uint8_t pin, uint32_t node) {
             for (uint8_t out = 0; out < 3; ++out)
                 if (!execTarget(graph, target, out)) return graph.connect({target, node, out, 0, true}), target;
             from = target, pin = 2;
-        } else if (def->kind == NodeKind::Repeat || def->kind == NodeKind::ForEachPlayer) {
+        } else if (def->kind == NodeKind::Repeat || def->kind == NodeKind::ForEachPlayer || def->kind == NodeKind::Layout) {
             from = target, pin = 1;
         } else if (def->kind == NodeKind::Branch) {
             const LogicNode* source = graph.find(from);
@@ -96,13 +96,18 @@ struct NewThing {
     const char* label;
     const char* type;
     const char* text; // its text, "" = it has none
+    std::vector<std::pair<std::string_view, double>> values = {}; // what is different from the standard of the node
 };
-constexpr NewThing kNewThings[] = {{"text", trKey("Text"), "screen.text", "Text"},
+const NewThing kNewThings[] = {{"text", trKey("Text"), "screen.text", "Text"},
                                    {"box", trKey("Box##screen"), "screen.box", ""},
                                    {"button", trKey("Button"), "screen.button", "Button"},
                                    {"bar", trKey("Bar"), "screen.bar", ""},
                                    {"circle", trKey("Circle"), "screen.circle", ""},
-                                   {"image", trKey("Image"), "screen.image", ""}};
+                                   {"image", trKey("Image"), "screen.image", ""},
+                                   {"card", trKey("Card"), "screen.area", "",
+                                    {{"width", 320}, {"height", 200}, {"padding", 16}, {"opacity", 0.9}, {"radius", 10}}},
+                                   {"list", trKey("List"), "screen.grid", "",
+                                    {{"width", 300}, {"height", 200}, {"count", 8}, {"cell_height", 40}, {"scroll", 1}}}};
 
 // What the settings of the program look like in the preview of a menu (the editor has none of them)
 struct PreviewSettings final : ScreenSettings {
@@ -159,19 +164,25 @@ Rune* Editor::screenRuneFor(std::string_view eventType) {
 
 // A new thing in the middle of the picture: a node of this kind that runs last in "Draw the screen" - or, while the
 // menu is shown, on its page (behind the branch on "Page of the menu" that compares with this page; a menu without
-// such a branch: in "Draw the menu"). It is picked. Returns its number, 0 = there is no screen rune
-uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
+// such a branch: in "Draw the menu"). With a card or a list picked it goes inside that one. It is picked. Returns its
+// number, 0 = there is no screen rune
+uint32_t Editor::screenAdd(std::string_view type, std::string_view text,
+                           std::span<const std::pair<std::string_view, double>> values) {
     const bool menu = screenMenuPage_ >= 0;
     const int  menuPage = screenMenuPage_ % 10; // (of the menu or of the title screen)
     const char* eventType = screenMenuPage_ >= 10 ? "screen.title" : menu ? "screen.menu" : "screen.frame";
-    Rune* rune = screenRuneFor(eventType);
+    Rune* rune = project_.findRune(screenPickRune_);
+    const LogicNode* picked = rune ? rune->graph.find(screenPickNode_) : nullptr;
+    const NodeDef*   pickedDef = picked ? findNodeDef(picked->type) : nullptr;
+    const uint32_t   inside = pickedDef && pickedDef->kind == NodeKind::Layout ? picked->id : 0;
+    if (!inside) rune = screenRuneFor(eventType);
     if (!rune || !findNodeDef(type)) return 0;
     LogicGraph& graph = rune->graph;
     float lowest = 0;
     for (const LogicNode& n : graph.nodes) lowest = std::max(lowest, n.y);
-    uint32_t from = 0;
+    uint32_t from = inside;
     for (const LogicNode& n : graph.nodes)
-        if (n.type == eventType) from = from ? from : n.id;
+        if (!inside && n.type == eventType) from = from ? from : n.id;
     if (!from) from = graph.add(eventType, 40, graph.nodes.empty() ? 40 : lowest + 260);
     // (a rune may hold the menu and the title screen, both with pages: only what runs from this event counts)
     std::vector<uint32_t> reached{from};
@@ -179,7 +190,7 @@ uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
         for (const LogicLink& link : graph.links)
             if (link.exec && link.from == reached[i] && std::ranges::find(reached, link.to) == reached.end())
                 reached.push_back(link.to);
-    if (menu) // the branch of the page shown: "Page of the menu" == this page
+    if (menu && !inside) // the branch of the page shown: "Page of the menu" == this page
         for (const LogicNode& n : graph.nodes) {
             if (n.type != "flow.branch" || std::ranges::find(reached, n.id) == reached.end()) continue;
             const LogicLink* condition = graph.inputLink(n.id, 0);
@@ -202,6 +213,8 @@ uint32_t Editor::screenAdd(std::string_view type, std::string_view text) {
         else if (key == "x" || key == "y") node->values[i].number = 0;
         else if (key == "text") node->values[i].text = text;
         else if (key == "name" && type == "screen.button") node->values[i].text = std::format("Button {}", id);
+        for (const auto& [name, number] : values)
+            if (key == name) node->values[i].number = number;
     }
     const uint32_t behind = runLast(graph, from, 0, id);
     // On the canvas: to the right of the node it hangs at, below whatever stands there already
@@ -244,20 +257,28 @@ bool Editor::screenDeleteOne() {
     Rune* rune = project_.findRune(screenPickRune_);
     const LogicNode* node = rune ? rune->graph.find(screenPickNode_) : nullptr;
     const NodeDef* def = node ? findNodeDef(node->type) : nullptr;
-    if (!def || (def->kind != NodeKind::Action && def->kind != NodeKind::RunRune)) return false;
+    const bool area = def && def->kind == NodeKind::Layout;
+    if (!def || (!area && def->kind != NodeKind::Action && def->kind != NodeKind::RunRune)) return false;
     LogicGraph& graph = rune->graph;
-    const uint32_t id = node->id, next = execTarget(graph, id, 0);
-    // The flows at its exits: plain chains nothing else leads into
+    const uint32_t id = node->id, next = execTarget(graph, id, area ? 1 : 0);
+    // What runs at its exits goes with it (what is drawn inside an area, what a button did) - but nothing another flow
+    // leads to as well, nor what runs behind that
+    const auto ofExits = [&](const LogicLink& l) { return l.exec && l.from == id && (area ? l.fromPin == 0 : l.fromPin > 0); };
     std::vector<uint32_t> gone;
-    for (size_t exit = 1; exit < graph.execOutputs(*node).size(); ++exit)
-        for (uint32_t at = execTarget(graph, id, (uint8_t)exit); at != 0;) {
-            const LogicNode* hung = graph.find(at);
-            const NodeDef* kind = hung ? findNodeDef(hung->type) : nullptr;
-            const auto into = std::ranges::count_if(graph.links, [&](const LogicLink& l) { return l.exec && l.to == at; });
-            if (!kind || kind->kind != NodeKind::Action || into != 1) break;
-            gone.push_back(at);
-            at = execTarget(graph, at, 0);
-        }
+    const auto among = [](const std::vector<uint32_t>& all, uint32_t n) { return std::ranges::find(all, n) != all.end(); };
+    for (bool more = true; more;) {
+        more = false;
+        for (const LogicLink& l : graph.links)
+            if (l.exec && l.to != id && (ofExits(l) || among(gone, l.from)) && !among(gone, l.to)) gone.push_back(l.to), more = true;
+    }
+    for (bool more = true; more;) {
+        const std::vector<uint32_t> all = gone;
+        more = std::erase_if(gone, [&](uint32_t n) {
+            return std::ranges::any_of(graph.links, [&](const LogicLink& l) {
+                return l.exec && l.to == n && !ofExits(l) && !among(all, l.from);
+            });
+        }) > 0;
+    }
     std::erase_if(graph.links, [&](LogicLink& l) {
         if (!l.exec || l.to != id) return false;
         l.to = next;
@@ -269,6 +290,15 @@ bool Editor::screenDeleteOne() {
     screenPickNode_ = 0;
     projectChanged();
     return true;
+}
+
+// Shows another picture: the screen, a page of the menu or of the title. Nothing of the last one stays picked - "Add"
+// would put a new thing into a card nobody sees
+void Editor::showScreenPage(int page) {
+    if (page == screenMenuPage_) return;
+    screenMenuPage_ = page;
+    screenPickNode_ = 0;
+    screenAlso_.clear();
 }
 
 void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
@@ -321,14 +351,14 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     screenSize_ = std::clamp(screenSize_ + ui_->choice(tr("Interface size"), std::format("{} %", kSizes[screenSize_]),
                                                        x0 + third + gap, barY, third, rowH, screenSize_, kSizeCount),
                              0, kSizeCount - 1);
-    screenMenuPage_ = std::clamp(
+    showScreenPage(std::clamp(
         screenMenuPage_ + ui_->choice(tr("Shows"),
                                       screenMenuPage_ == -2  ? tr("the figure choice")
                                       : screenMenuPage_ < 0  ? tr("the screen")
                                       : screenMenuPage_ < 10 ? trf("the menu, page {}", screenMenuPage_)
                                                              : trf("the title screen, page {}", screenMenuPage_ - 10),
                                       x0 + 2 * (third + gap), barY, third, rowH),
-        -2, 19);
+        -2, 19));
 
     // Add: a new thing in the middle of the picture (of the page of the menu that is shown)
     const float addY = barY + rowH + gap;
@@ -340,7 +370,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         const float bw = std::min(150 * S, (w - labelW - (float)(kCount - 1) * gap) / (float)kCount);
         for (int i = 0; i < kCount; ++i)
             if (ui_->button(tr(kNewThings[i].label), x0 + labelW + (float)i * (bw + gap), addY, bw, rowH))
-                screenAdd(kNewThings[i].type, kNewThings[i].text);
+                screenAdd(kNewThings[i].type, kNewThings[i].text, kNewThings[i].values);
     }
 
     // The picture of the game window: as large as fits beside the panel of the picked thing
@@ -495,7 +525,12 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         if (p.node == screenPickNode_ && p.rune == screenPickRune_) return true;
         return std::ranges::any_of(screenAlso_, [&](const auto& also) { return also.first == p.rune && also.second == p.node; });
     };
-    auto unitNow = [&] { return screenPickMenu_ ? scale : scale * kHudScale; }; // pixels of a unit of the picked thing
+    // The area the place of a node counts from, as in this picture (a node that drew nothing: the whole picture)
+    auto areaOf = [&](const std::string& path, uint32_t id) {
+        for (const ScreenGraph::Thing& thing : things)
+            if (const Picked from = sourceOf(thing); from.node == id && from.rune == path) return thing.area;
+        return LayoutArea{.width = pw, .height = ph, .scale = screenPickMenu_ ? scale : scale * kHudScale};
+    };
     // A drag begins: x and y of every picked node that has them as fixed values, the frame of what they drew and the
     // lines to snap to (edges and middles of every other thing and of the picture)
     auto beginGrab = [&](float mouseX, float mouseY) {
@@ -508,7 +543,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y");
             if (nx < 0 || ny < 0 || (size_t)std::max(nx, ny) >= node->values.size()) return;
             if (rune->graph.inputLink(id, (uint8_t)nx) || rune->graph.inputLink(id, (uint8_t)ny)) return;
-            screenGrab_.push_back({path, id, node->values[(size_t)nx].number, node->values[(size_t)ny].number});
+            screenGrab_.push_back({path, id, node->values[(size_t)nx].number, node->values[(size_t)ny].number,
+                                   areaOf(path, id).scale});
         };
         grab(screenPickRune_, screenPickNode_);
         for (const auto& [path, id] : screenAlso_) grab(path, id);
@@ -547,9 +583,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
             snapAxis(box[0], box[2], screenSnapX_, mx, screenGuideX_);
             snapAxis(box[1], box[3], screenSnapY_, my, screenGuideY_);
         }
-        const float unit = unitNow();
-        const double dx = std::round(mx / unit), dy = std::round(my / unit);
         for (const ScreenGrab& grabbed : screenGrab_) {
+            const double dx = std::round(mx / grabbed.unit), dy = std::round(my / grabbed.unit);
             Rune* rune = project_.findRune(grabbed.rune);
             LogicNode* node = rune ? rune->graph.find(grabbed.node) : nullptr;
             if (!node) continue;
@@ -649,7 +684,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                     tr("Click a thing in the picture: the node that drew it is picked, Shift + click picks more. Drag "
                        "them or use the arrow keys to move them - while dragging, edges and middles snap to those of the "
                        "other things (Ctrl: not) -, Del removes them; text, size and color are changed here. \"Add\" "
-                       "puts a new thing in the middle. Places count in units of the interface from an anchor - try the "
+                       "puts a new thing in the middle, or inside the card or list that is picked. Places count in units of the interface from an anchor - try the "
                        "other windows and sizes above: it must fit them all."),
                     th().textDim, S * 0.9f);
         return;
@@ -668,12 +703,13 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
     const std::vector<PinDef> pins = pickedRune->graph.inputs(*picked);
     picked->values.resize(pins.size());
     const int nx = pinOf(pins, "x"), ny = pinOf(pins, "y"), na = pinOf(pins, "anchor");
+    const bool strip = picked->type == "screen.strip"; // (lies along a side of the area: it has no x and y)
     const bool computed = nx < 0 || ny < 0 || pickedRune->graph.inputLink(picked->id, (uint8_t)nx) ||
                           pickedRune->graph.inputLink(picked->id, (uint8_t)ny);
-    if (computed) {
+    if (computed && !strip) {
         y += wrappedText(*overlay_, ix, y, iw, tr("Its place is computed in the graph (a connected pin) - change it there."),
                          th().textDim, S * 0.9f) + gap;
-    } else {
+    } else if (!strip) {
         for (const int pinIndex : {nx, ny}) {
             float number = (float)picked->values[(size_t)pinIndex].number;
             if (numberField(pinIndex == nx ? "x" : "y", number, ix, y, iw, rowH)) {
@@ -692,10 +728,11 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                 const int to = std::clamp(anchor + step, 1, 9);
                 picked->values[(size_t)na].number = to;
                 if (r > l && picked->type.starts_with("screen.")) {
-                    const float bw = r - l, bh = b - t;
+                    const LayoutArea area = areaOf(screenPickRune_, screenPickNode_);
+                    const float bw = r - l, bh = b - t, x0 = l - area.left, y0 = t - area.top;
                     const int column = (to - 1) % 3, row = (to - 1) / 3;
-                    picked->values[(size_t)nx].number = std::round((column == 0 ? l : column == 1 ? l - (pw - bw) * 0.5f : pw - bw - l) / unitNow());
-                    picked->values[(size_t)ny].number = std::round((row == 2 ? t : row == 1 ? t - (ph - bh) * 0.5f : ph - bh - t) / unitNow());
+                    picked->values[(size_t)nx].number = std::round((column == 0 ? x0 : column == 1 ? x0 - (area.width - bw) * 0.5f : area.width - bw - x0) / area.scale);
+                    picked->values[(size_t)ny].number = std::round((row == 2 ? y0 : row == 1 ? y0 - (area.height - bh) * 0.5f : area.height - bh - y0) / area.scale);
                 }
                 projectChanged();
             }
@@ -740,11 +777,11 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
     } else if (w[0] == "screen-size") {
         screenSize_ = (int)number(1);
     } else if (w[0] == "screen-choice") {
-        screenMenuPage_ = w.size() > 1 && w[1] == "off" ? -1 : -2;
+        showScreenPage(w.size() > 1 && w[1] == "off" ? -1 : -2);
     } else if (w[0] == "screen-menu") {
-        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? std::clamp((int)number(1), 0, 9) : -1;
+        showScreenPage(w.size() > 1 && w[1] != "off" ? std::clamp((int)number(1), 0, 9) : -1);
     } else if (w[0] == "screen-title") {
-        screenMenuPage_ = w.size() > 1 && w[1] != "off" ? 10 + std::clamp((int)number(1), 0, 9) : -1;
+        showScreenPage(w.size() > 1 && w[1] != "off" ? 10 + std::clamp((int)number(1), 0, 9) : -1);
     } else if (w[0] == "screen-pick" || w[0] == "screen-pick-add") {
         screenScriptPick_ = {(float)number(1), (float)number(2)};
         screenScriptAdd_ = w[0] == "screen-pick-add";
@@ -755,7 +792,7 @@ bool Editor::runScreenScript(const std::vector<std::string>& w) {
         else logInfo("Editor: nothing picked on the screen that can be moved");
     } else if (w[0] == "screen-add" && w.size() > 1) {
         for (const NewThing& thing : kNewThings)
-            if (w[1] == thing.word) screenAdd(thing.type, thing.text);
+            if (w[1] == thing.word) screenAdd(thing.type, thing.text, thing.values);
     } else if (w[0] == "screen-delete") {
         if (!screenDelete()) logInfo("Editor: nothing picked on the screen that can be deleted");
     } else if (w[0] == "screen-value" && w.size() > 2) {

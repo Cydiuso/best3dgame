@@ -106,12 +106,13 @@ more thing as Shift + click does (again: one less; the log names the node), `scr
 by units of the interface (to the right and down), as the arrow keys do, `screen-drag DX DY` drags them by that share
 of the picture as the mouse does, snapping included (the log says "dragged on the screen, guides at x ... and y ..."
 in pixels of the picture, -1 = no snap: a text added in the middle, `screen-move 40 0; screen-drag -0.02 0` ends at x 0). `screen-add
-text|box|button|bar|circle|image` puts a new thing in the middle (the buttons "Add": a node that runs last in "Draw
+text|box|button|bar|circle|image|card|list` puts a new thing in the middle - or, with a card or list picked, inside
+that one (`screen-add list; screen-add button`: a button in every row) - (the buttons "Add": a node that runs last in "Draw
 the screen", or - while a page of the menu is shown - behind the branch of that page in the rune that draws the
 menu; the log says "added to the screen: node N of the rune ... behind node M"; it is picked), `screen-value PIN
 VALUE` sets a fixed value of the picked node (the rows of the panel: `screen-value text "Hallo"`, `screen-value size
 2`), `screen-delete` removes the picked thing (Del: the flow closes around it; the nodes that only computed its values
-and what hung at the exits of a building block go with it). `click-at X Y`, `press-at`/`move-at`/`release-at X Y` (dragging, e.g. a scroll bar), `wheel-at X Y NOTCHES` (negative = down), `type TEXT` and `press enter|esc|tab` use the mouse and the keys of the editor's own interface as a person would (a click at that pixel of the window, characters into the field with focus, one key; e.g. `select 93; wait 2; click-at 1520 158; wait 2; type 4; press enter` types the floors of the apartment building of a copy of Funkstille - the inspector at 1600 x 900). `game-key
+and what hung at the exits of a building block or was drawn inside a card or list go with it). `click-at X Y`, `press-at`/`move-at`/`release-at X Y` (dragging, e.g. a scroll bar), `wheel-at X Y NOTCHES` (negative = down), `type TEXT` and `press enter|esc|tab` use the mouse and the keys of the editor's own interface as a person would (a click at that pixel of the window, characters into the field with focus, one key; e.g. `select 93; wait 2; click-at 1520 158; wait 2; type 4; press enter` types the floors of the apartment building of a copy of Funkstille - the inspector at 1600 x 900). `game-key
 esc|enter|up|down|left|right` presses a key in the game played inside the editor (`play-mode editor; play; wait 40;
 game-key esc; wait 6; game-key esc`: the first Esc frees the mouse, the second opens the menu of the game).
 

@@ -750,15 +750,37 @@ void Renderer::prepareOverlay(VkCommandBuffer cmd, const Overlay& overlay, int t
 
 void Renderer::recordOverlay(VkCommandBuffer cmd, VkExtent2D extent, const Overlay& overlay, int target) {
     // In the order of the overlay: its quads up to a map, the map, and so on
-    size_t from = 0, index = 0;
+    size_t from = 0, index = 0, clip = 0;
+    const std::span<const Overlay::Clip> clips = overlay.clips();
+    const VkRect2D whole{.extent = extent};
+    VkRect2D now = whole; // the scissor
+    // Its quads up to here, in pieces where the clip changes (a list that scrolls: whole pixels)
+    auto quadsTo = [&](size_t to) {
+        while (from < to) {
+            while (clip < clips.size() && clips[clip].at <= from) {
+                const Overlay::Clip& c = clips[clip++];
+                now = whole;
+                if (!c.on) continue;
+                const float x0 = std::clamp(std::round(c.x), 0.0f, (float)extent.width);
+                const float y0 = std::clamp(std::round(c.y), 0.0f, (float)extent.height);
+                const float x1 = std::clamp(std::round(c.x + c.w), x0, (float)extent.width);
+                const float y1 = std::clamp(std::round(c.y + c.h), y0, (float)extent.height);
+                now = {{(int32_t)x0, (int32_t)y0}, {(uint32_t)(x1 - x0), (uint32_t)(y1 - y0)}};
+            }
+            const size_t end = clip < clips.size() ? std::min(clips[clip].at, to) : to;
+            if (!clips.empty()) vkCmdSetScissor(cmd, 0, 1, &now);
+            hud_.draw(cmd, extent, target, from, end - from);
+            from = end;
+        }
+    };
     for (const FlatLayer& layer : overlay.flats()) {
         const size_t to = std::clamp(layer.at, from, overlay.quads().size());
-        hud_.draw(cmd, extent, target, from, to - from);
-        flat_.draw(cmd, extent, target, index++);
+        quadsTo(to);
+        flat_.draw(cmd, extent, target, index++); // (leaves the scissor at the whole picture)
         if (target == 0) gpuMark(cmd, "Map 2D");
-        from = to;
     }
-    hud_.draw(cmd, extent, target, from, overlay.quads().size() - from);
+    quadsTo(overlay.quads().size());
+    if (!clips.empty()) vkCmdSetScissor(cmd, 0, 1, &whole);
 }
 
 // The picture of every further window that gets one in this frame: cleared, its interface, ready to present

@@ -12,6 +12,7 @@
 #include "game/GroundDebris.h"
 #include "logic/LogicNodes.h"
 #include "logic/LogicProgram.h"
+#include "logic/ScreenLayout.h"
 #include "math/Random.h"
 #include "renderer/image/ImageFile.h" // PictureCells
 #include "net/Protocol.h"
@@ -136,7 +137,8 @@ public:
         int    enemies = 0;
         bool   won = false, lost = false; // the match has ended so (node "State of the match")
         const Inventory* inventory = nullptr;
-        float  width = 1280, height = 720; // screen in pixels
+        float  width = 1280, height = 720; // screen in pixels (while the graph runs: the area it draws in, ScreenLayout)
+        float  left = 0, top = 0;          // the corner of that area; the caller leaves it at 0
         float  scale = 1;                  // pixels per unit of the interface
         float  seconds = 0;                // since the last frame
         double time = 0;                   // s since the start
@@ -443,6 +445,7 @@ public:
     struct Thing {
         float                 x = 0, y = 0, w = 0, h = 0;
         std::vector<uint32_t> nodes;
+        LayoutArea            area; // its place counts from this one
     };
     void setRecording(bool on) {
         recording_ = on;
@@ -490,12 +493,13 @@ public:
     std::optional<int> takeChosenSide() { return std::exchange(chosenSide_, std::nullopt); }
 
     void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
+    void logicFlowBegins() override;
 
 private:
     struct Edit {
         Submission line;
         std::string original;
-        bool selected = true, seen = false;
+        bool selected = true, seen = false, inList = false; // inList: in a cell of a list that scrolls
     };
     std::optional<Edit> edit_;
     std::optional<Submission> submission_;
@@ -553,7 +557,12 @@ private:
     // anchor, width, size; out: height in units, shown)
     void drawLine(const Frame& f, const double* in, double* out);
     void note(float x, float y, float w, float h) {
-        if (recording_) things_.push_back({x, y, w, h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}});
+        if (!recording_) return;
+        const LayoutArea& area = layout_->area();
+        LayoutBox box{x, y, w, h};
+        if (area.clipped) box = area.clip.cut(box); // (of a cell scrolled out only what is seen)
+        if (area.clipped && (box.w <= 0 || box.h <= 0)) return;
+        things_.push_back({box.x, box.y, box.w, box.h, {vm_.nodeChain().begin(), vm_.nodeChain().end()}, area});
     }
     // Buttons, fields and rows of a picture: which node drew it, its number, its place. A click belongs to what stood
     // under the pointer in the picture before: something that has just appeared there - often because of this very
@@ -566,8 +575,23 @@ private:
     std::vector<Target> targets_[4], targetsBefore_[4];
     uint32_t            targetsAt_[4] = {}; // Frame::picture they are from
     int                 picture_ = 0;       // the list of the picture being drawn
-    void beginTargets(int picture, const Frame& frame);
+    bool beginTargets(int picture, const Frame& frame); // whether it goes on from the picture before
     bool takesClick(const Frame& f, double number, float x, float y, float w, float h);
+    // The areas the graph draws in (nodes "Area", "Strip", "Grid"), one per kind of picture as above. While it runs,
+    // frame_ is the copy work_, whose size, corner, scale and pointer are those of the area; screen_ is what the game gave
+    ScreenLayout  layouts_[4];
+    ScreenLayout* layout_ = &layouts_[0];
+    const Frame*  screen_ = nullptr;
+    Frame         work_;
+    float         uiScale_ = 1; // of menu_, for a unit of the whole screen
+    void beginAreas(const Frame& frame, bool goesOn);
+    void endAreas();
+    void followArea(); // work_, the clip and the interface take on the area of the layout
+    void openArea(LogicFn fn, const double* in, double* out);
+    int  nextCell();
+    void drawBar(const ScreenLayout::Bar& bar);
+    ScreenLayout::Widgets widgets() const;
+    void setWidgets(const ScreenLayout::Widgets& before, const ScreenLayout::Widgets& now);
     // The menu: whether the graph draws one, the interface its widgets go to while it runs, the page it shows
     bool                       hasMenu_ = false, hasTitle_ = false, hasLoading_ = false, hasCharacter_ = false;
     void runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui, double third = 0, double fourth = 0);

@@ -98,6 +98,8 @@ public:
     virtual ~LogicHost() = default;
     // in: inputs of the node (place = two values, vector = three), out: its outputs. texts: LogicProgram::texts
     virtual void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) = 0;
+    // The next of the flows of an event begins (LogicVm::run): what one left open does not reach into the next
+    virtual void logicFlowBegins() {}
 };
 
 class LogicVm {

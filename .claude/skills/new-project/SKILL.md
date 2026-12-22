@@ -125,6 +125,10 @@ A table of the scores (qmatch, Tab): the rules keep lists per player - `variable
 entry = `player.number` + 1 - and the screen reads them with `screen.entry` for each `screen.player` (output `number`,
 `me` for the own row); it sorts by a loop in a loop (a list "Genommen" marks who is drawn). Its screen rune declares
 `variable "Own player list" number 1`: the rune Lines of Standard shares it and leaves its own list out.
+Do not compute the places of cards and rows: `screen.area` (a card; `scale` and `fit` for a page that must fit every
+window), `screen.strip` (a head or a side bar, the rest stays for what follows) and `screen.grid` (one run of its flow
+`inside` per cell, output `number`; `scroll 1` makes it a list with wheel, bar and keys). What `inside` draws, also in
+a custom event triggered there, counts from the cell. For the number of a row use the pin `number` of a button.
 
 ## 4. Write it with a generator when it is large
 

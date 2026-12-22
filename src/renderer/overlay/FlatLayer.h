@@ -71,6 +71,8 @@ struct FlatLayer {
 
     size_t at = 0;                                  // drawn before quad `at` of the overlay it lies in
     float  viewX = 0, viewY = 0, viewW = 0, viewH = 0; // the rectangle of the screen it is clipped to (pixels)
+    bool   cut = false; // it lies in a list that scrolls and shows only in this rectangle too (Overlay::setClip)
+    float  cutX = 0, cutY = 0, cutW = 0, cutH = 0;
     FlatLighting           light;
     // Ground uses a direction, clouds and water a light position relative to the view.
     struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
@@ -153,6 +155,8 @@ struct FlatLayer {
     void move(float dx, float dy) {
         viewX += dx;
         viewY += dy;
+        cutX += dx;
+        cutY += dy;
         light.originX += dx;
         light.originY += dy;
         for (FlatLight& l : lights) {

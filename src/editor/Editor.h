@@ -314,6 +314,7 @@ private:
     // values of the match (drawScreenPage, EditorProjects.cpp)
     bool screenProject() const;
     void drawScreenPage(float x0, float y0, float x1, float y1);
+    void showScreenPage(int page); // another value of screenMenuPage_
     ScreenGraph                  screenPreview_;     // the screen rune of that page, compiled when screenKey_ changes
     Overlay                   screenOverlay_; // what it draws, moved into the page
     ScreenSprites             screenSprites_;   // the images of that rune, as the renderer has them
@@ -341,6 +342,7 @@ private:
         std::string rune;
         uint32_t    node = 0;
         double      x = 0, y = 0;
+        float       unit = 1; // pixels per unit where it stands
     };
     std::vector<ScreenGrab>   screenGrab_;
     // While dragging: the frame of all that moves when the drag began (pixels of the picture) and the lines it snaps
@@ -357,7 +359,8 @@ private:
     bool                      screenMove(double dx, double dy); // the picked nodes by units of the interface
     bool                      screenMoveNode(const std::string& runePath, uint32_t id, double dx, double dy);
     Rune*                     screenRuneFor(std::string_view eventType);            // where a new thing goes
-    uint32_t                  screenAdd(std::string_view type, std::string_view text); // a new thing, picked
+    uint32_t                  screenAdd(std::string_view type, std::string_view text, // a new thing, picked
+                                        std::span<const std::pair<std::string_view, double>> values = {});
     bool                      screenDelete();                                       // the picked things
     bool                      screenDeleteOne();                                    // the one the panel shows
     bool                      runScreenScript(const std::vector<std::string>& words);

@@ -642,6 +642,21 @@ private:
             proceed(next[1]);
             break;
         }
+        case NodeKind::Layout: { // open it, then its flow once per cell (logic/ScreenLayout.h)
+            emitPureInputs(info);
+            emitNative(info, (LogicFn)info.def->code);
+            const bool numbered = !info.out.empty() && std::string_view(info.out[0].key) == "number";
+            const uint16_t cell = numbered ? info.outReg[0] : info.scratch;
+            const uint32_t loop = (uint32_t)p_.code.size();
+            emit(LogicOp::Native, cell, {(uint32_t)LogicFn::ScreenLayoutNext | 1u << 16});
+            emit(LogicOp::JumpIfNot, 0, {cell, 0});
+            const size_t done = p_.code.size() - 1;
+            if (next[0] >= 0) emitTo(LogicOp::Call, {}, next[0]);
+            emit(LogicOp::Jump, 0, {loop});
+            p_.code[done] = (uint32_t)p_.code.size();
+            proceed(next[1]);
+            break;
+        }
         case NodeKind::Trigger: { // the values into the outputs of the event, its flows, what it gives back
             emitPureInputs(info);
             const std::vector<int>& started = events_[eventName(info)]; // (there is one: checkEvents)
@@ -754,6 +769,7 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
         if (watched_) chain_.assign(1, entry->node);
+        host.logicFlowBegins();
         if (!execute(*entry, host)) {
             if (stats_.aborted++ < 5) logInfo("Logic: {}", plainText(abortText_));
         }

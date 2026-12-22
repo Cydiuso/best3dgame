@@ -218,231 +218,245 @@ data 62 "value" 61 "color"
 node 63 math.min 3010 1020
 value 63 "b" 8
 data 2 "rows" 63 "a"
-node 64 flow.repeat 3010 60
+node 64 screen.grid 3010 60
+value 64 "anchor" 4
+value 64 "cell_height" 26
+value 64 "gap" 4
+value 64 "scroll" 1
 flow 61 "out" 64
-data 63 "result" 64 "count"
-node 65 math.sub 3280 900
-value 65 "b" 1
-data 64 "index" 65 "a"
-node 66 math.mul 3550 900
-value 66 "b" 30
-data 65 "result" 66 "a"
+data 2 "rows" 64 "count"
+data 17 "result" 64 "x"
+node 65 math.mul 3280 900
+value 65 "b" 15
+data 63 "result" 65 "a"
+node 66 math.add 3550 900
+value 66 "b" 41
+data 7 "value" 66 "a"
 node 67 math.add 3820 900
-value 67 "b" 56
-data 7 "value" 67 "a"
-node 68 math.add 4090 900
-data 66 "result" 68 "a"
-data 67 "result" 68 "b"
-node 69 screen.key_row 3280 1020
-data 64 "index" 69 "place"
-node 70 screen.text 3280 60
-value 70 "text" "{key_name}"
-value 70 "anchor" 4
-value 70 "font" 1
-flow 64 "loop" 70
-data 64 "index" 70 "number"
-data 17 "result" 70 "x"
-data 68 "result" 70 "y"
-node 71 math.sub 3280 300
-value 71 "b" 8
-data 38 "result" 71 "a"
-data 71 "result" 70 "width"
-node 72 variable.get 3280 420 "Text"
-data 72 "value" 70 "color"
-node 73 screen.button 3550 60
-value 73 "text" "{key_1}"
-value 73 "height" 26
-value 73 "anchor" 4
-value 73 "size" 0.8
-flow 70 "out" 73
-data 64 "index" 73 "number"
-data 47 "result" 73 "x"
-data 68 "result" 73 "y"
-data 40 "result" 73 "width"
-node 74 variable.get 3550 300 "Color"
-data 74 "value" 73 "color"
-node 75 flow.sequence 3820 60
-flow 73 "out" 75
-node 76 flow.branch 3820 200
-flow 75 "then1" 76
-data 73 "pressed" 76 "condition"
-node 77 screen.key_change 3820 340
-value 77 "slot" 1
-flow 76 "true" 77
-data 64 "index" 77 "place"
-node 78 flow.branch 4090 200
-flow 75 "then2" 78
-data 69 "clash1" 78 "condition"
-node 79 screen.box 4090 340
-value 79 "height" 2
-value 79 "anchor" 4
-value 79 "color" "#E0705E"
-value 79 "opacity" 1
-flow 78 "true" 79
-node 80 math.add 4090 480
-value 80 "b" 4
-data 47 "result" 80 "a"
-data 80 "result" 79 "x"
-node 81 math.add 4090 600
-value 81 "b" 12
-data 68 "result" 81 "a"
-data 81 "result" 79 "y"
-node 82 math.sub 4090 720
-value 82 "b" 8
-data 40 "result" 82 "a"
-data 82 "result" 79 "width"
-node 83 screen.button 4360 60
-value 83 "text" "{key_2}"
-value 83 "height" 26
+data 65 "result" 67 "a"
+data 66 "result" 67 "b"
+data 67 "result" 64 "y"
+node 68 math.add 3010 780
+value 68 "b" 12
+data 5 "value" 68 "a"
+data 68 "result" 64 "width"
+node 69 math.mul 3280 780
+value 69 "b" 30
+data 63 "result" 69 "a"
+node 70 math.sub 3550 780
+value 70 "b" 4
+data 69 "result" 70 "a"
+data 70 "result" 64 "height"
+data 5 "value" 64 "cell_width"
+node 71 compare.or 3280 540
+data 18 "pressed" 71 "a"
+data 26 "pressed" 71 "b"
+node 72 math.select 3550 540
+value 72 "if_true" 1
+value 72 "otherwise" 0
+data 71 "result" 72 "condition"
+data 72 "result" 64 "show"
+node 73 screen.key_row 3280 1020
+data 64 "number" 73 "place"
+node 74 screen.text 3280 60
+value 74 "text" "{key_name}"
+value 74 "x" 0
+value 74 "y" 0
+value 74 "anchor" 4
+value 74 "font" 1
+flow 64 "inside" 74
+data 64 "number" 74 "number"
+node 75 math.sub 3280 300
+value 75 "b" 8
+data 38 "result" 75 "a"
+data 75 "result" 74 "width"
+node 76 variable.get 3280 420 "Text"
+data 76 "value" 74 "color"
+node 77 screen.button 3550 60
+value 77 "text" "{key_1}"
+value 77 "y" 0
+value 77 "height" 26
+value 77 "anchor" 4
+value 77 "size" 0.8
+flow 74 "out" 77
+data 64 "number" 77 "number"
+data 46 "result" 77 "x"
+data 40 "result" 77 "width"
+node 78 variable.get 3550 300 "Color"
+data 78 "value" 77 "color"
+node 79 flow.sequence 3820 60
+flow 77 "out" 79
+node 80 flow.branch 3820 200
+flow 79 "then1" 80
+data 77 "pressed" 80 "condition"
+node 81 screen.key_change 3820 340
+value 81 "slot" 1
+flow 80 "true" 81
+data 64 "number" 81 "place"
+node 82 flow.branch 4090 200
+flow 79 "then2" 82
+data 73 "clash1" 82 "condition"
+node 83 screen.box 4090 340
+value 83 "y" 12
+value 83 "height" 2
 value 83 "anchor" 4
-value 83 "size" 0.8
-flow 75 "then3" 83
-data 64 "index" 83 "number"
-data 51 "result" 83 "x"
-data 68 "result" 83 "y"
-data 40 "result" 83 "width"
-node 84 variable.get 4360 300 "Color"
-data 84 "value" 83 "color"
-node 85 flow.sequence 4630 60
-flow 83 "out" 85
-node 86 flow.branch 4630 200
-flow 85 "then1" 86
-data 83 "pressed" 86 "condition"
-node 87 screen.key_change 4630 340
-value 87 "slot" 2
-flow 86 "true" 87
-data 64 "index" 87 "place"
-node 88 flow.branch 4900 200
-flow 85 "then2" 88
-data 69 "clash2" 88 "condition"
-node 89 screen.box 4900 340
-value 89 "height" 2
-value 89 "anchor" 4
-value 89 "color" "#E0705E"
-value 89 "opacity" 1
-flow 88 "true" 89
-node 90 math.add 4900 480
-value 90 "b" 4
-data 51 "result" 90 "a"
-data 90 "result" 89 "x"
-node 91 math.add 4900 600
-value 91 "b" 12
-data 68 "result" 91 "a"
-data 91 "result" 89 "y"
-node 92 math.sub 4900 720
-value 92 "b" 8
-data 40 "result" 92 "a"
-data 92 "result" 89 "width"
-node 93 screen.button 5170 60
-value 93 "text" "{key_3}"
-value 93 "height" 26
-value 93 "anchor" 4
-value 93 "size" 0.8
-flow 85 "then3" 93
-data 64 "index" 93 "number"
-data 55 "result" 93 "x"
-data 68 "result" 93 "y"
-data 40 "result" 93 "width"
-node 94 variable.get 5170 300 "Color"
-data 94 "value" 93 "color"
-node 95 flow.sequence 5440 60
-flow 93 "out" 95
-node 96 flow.branch 5440 200
-flow 95 "then1" 96
-data 93 "pressed" 96 "condition"
-node 97 screen.key_change 5440 340
-value 97 "slot" 3
-flow 96 "true" 97
-data 64 "index" 97 "place"
-node 98 flow.branch 5710 200
-flow 95 "then2" 98
-data 69 "clash3" 98 "condition"
-node 99 screen.box 5710 340
-value 99 "height" 2
-value 99 "anchor" 4
-value 99 "color" "#E0705E"
-value 99 "opacity" 1
+value 83 "color" "#E0705E"
+value 83 "opacity" 1
+flow 82 "true" 83
+node 84 math.add 4090 480
+value 84 "b" 4
+data 46 "result" 84 "a"
+data 84 "result" 83 "x"
+node 85 math.sub 4090 720
+value 85 "b" 8
+data 40 "result" 85 "a"
+data 85 "result" 83 "width"
+node 86 screen.button 4360 60
+value 86 "text" "{key_2}"
+value 86 "y" 0
+value 86 "height" 26
+value 86 "anchor" 4
+value 86 "size" 0.8
+flow 79 "then3" 86
+data 64 "number" 86 "number"
+data 50 "result" 86 "x"
+data 40 "result" 86 "width"
+node 87 variable.get 4360 300 "Color"
+data 87 "value" 86 "color"
+node 88 flow.sequence 4630 60
+flow 86 "out" 88
+node 89 flow.branch 4630 200
+flow 88 "then1" 89
+data 86 "pressed" 89 "condition"
+node 90 screen.key_change 4630 340
+value 90 "slot" 2
+flow 89 "true" 90
+data 64 "number" 90 "place"
+node 91 flow.branch 4900 200
+flow 88 "then2" 91
+data 73 "clash2" 91 "condition"
+node 92 screen.box 4900 340
+value 92 "y" 12
+value 92 "height" 2
+value 92 "anchor" 4
+value 92 "color" "#E0705E"
+value 92 "opacity" 1
+flow 91 "true" 92
+node 93 math.add 4900 480
+value 93 "b" 4
+data 50 "result" 93 "a"
+data 93 "result" 92 "x"
+node 94 math.sub 4900 720
+value 94 "b" 8
+data 40 "result" 94 "a"
+data 94 "result" 92 "width"
+node 95 screen.button 5170 60
+value 95 "text" "{key_3}"
+value 95 "y" 0
+value 95 "height" 26
+value 95 "anchor" 4
+value 95 "size" 0.8
+flow 88 "then3" 95
+data 64 "number" 95 "number"
+data 54 "result" 95 "x"
+data 40 "result" 95 "width"
+node 96 variable.get 5170 300 "Color"
+data 96 "value" 95 "color"
+node 97 flow.sequence 5440 60
+flow 95 "out" 97
+node 98 flow.branch 5440 200
+flow 97 "then1" 98
+data 95 "pressed" 98 "condition"
+node 99 screen.key_change 5440 340
+value 99 "slot" 3
 flow 98 "true" 99
-node 100 math.add 5710 480
-value 100 "b" 4
-data 55 "result" 100 "a"
-data 100 "result" 99 "x"
-node 101 math.add 5710 600
-value 101 "b" 12
-data 68 "result" 101 "a"
-data 101 "result" 99 "y"
-node 102 math.sub 5710 720
-value 102 "b" 8
-data 40 "result" 102 "a"
-data 102 "result" 99 "width"
-node 103 math.mul 3010 1260
-value 103 "b" 30
-data 63 "result" 103 "a"
-node 104 math.add 3280 1260
-value 104 "b" 60
-data 7 "value" 104 "a"
-node 105 math.add 3550 1260
-data 103 "result" 105 "a"
-data 104 "result" 105 "b"
-node 106 compare.greater 3280 1380
-value 106 "b" 0
-data 2 "waiting" 106 "a"
-node 107 compare.equal 3550 1380
-value 107 "b" 3
+data 64 "number" 99 "place"
+node 100 flow.branch 5710 200
+flow 97 "then2" 100
+data 73 "clash3" 100 "condition"
+node 101 screen.box 5710 340
+value 101 "y" 12
+value 101 "height" 2
+value 101 "anchor" 4
+value 101 "color" "#E0705E"
+value 101 "opacity" 1
+flow 100 "true" 101
+node 102 math.add 5710 480
+value 102 "b" 4
+data 54 "result" 102 "a"
+data 102 "result" 101 "x"
+node 103 math.sub 5710 720
+value 103 "b" 8
+data 40 "result" 103 "a"
+data 103 "result" 101 "width"
+node 104 math.mul 3010 1260
+value 104 "b" 30
+data 63 "result" 104 "a"
+node 105 math.add 3280 1260
+value 105 "b" 60
+data 7 "value" 105 "a"
+node 106 math.add 3550 1260
+data 104 "result" 106 "a"
+data 105 "result" 106 "b"
+node 107 compare.greater 3280 1380
+value 107 "b" 0
 data 2 "waiting" 107 "a"
-node 108 flow.branch 3280 1500
-flow 64 "done" 108
-data 106 "result" 108 "condition"
-node 109 flow.branch 3550 1500
-flow 108 "true" 109
+node 108 compare.equal 3550 1380
+value 108 "b" 3
+data 2 "waiting" 108 "a"
+node 109 flow.branch 3280 1500
+flow 64 "done" 109
 data 107 "result" 109 "condition"
-node 110 flow.branch 3550 1740
-flow 108 "false" 110
-data 2 "clash" 110 "condition"
-node 111 screen.text 3820 1500
-value 111 "text" "Press a button of the gamepad · Backspace: none · Esc: leave it"
-value 111 "anchor" 4
-value 111 "size" 0.85
-value 111 "font" 1
-value 111 "wrap" 1
-flow 109 "true" 111
-data 17 "result" 111 "x"
-data 105 "result" 111 "y"
-data 5 "value" 111 "width"
-node 112 variable.get 4090 1500 "Accent"
-data 112 "value" 111 "color"
-node 113 screen.text 3820 1620
-value 113 "text" "Press a key or a mouse button · Backspace: none · Esc: leave it"
-value 113 "anchor" 4
-value 113 "size" 0.85
-value 113 "font" 1
-value 113 "wrap" 1
-flow 109 "false" 113
-data 17 "result" 113 "x"
-data 105 "result" 113 "y"
-data 5 "value" 113 "width"
-node 114 variable.get 4090 1620 "Accent"
-data 114 "value" 113 "color"
-node 115 screen.text 3820 1740
-value 115 "text" "Red line: this key triggers another command too."
-value 115 "anchor" 4
-value 115 "size" 0.85
-value 115 "font" 1
-value 115 "wrap" 1
-value 115 "color" "#E0705E"
-flow 110 "true" 115
-data 17 "result" 115 "x"
-data 105 "result" 115 "y"
-data 5 "value" 115 "width"
-node 116 screen.text 3820 1860
-value 116 "text" "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat."
+node 110 flow.branch 3550 1500
+flow 109 "true" 110
+data 108 "result" 110 "condition"
+node 111 flow.branch 3550 1740
+flow 109 "false" 111
+data 2 "clash" 111 "condition"
+node 112 screen.text 3820 1500
+value 112 "text" "Press a button of the gamepad · Backspace: none · Esc: leave it"
+value 112 "anchor" 4
+value 112 "size" 0.85
+value 112 "font" 1
+value 112 "wrap" 1
+flow 110 "true" 112
+data 17 "result" 112 "x"
+data 106 "result" 112 "y"
+data 5 "value" 112 "width"
+node 113 variable.get 4090 1500 "Accent"
+data 113 "value" 112 "color"
+node 114 screen.text 3820 1620
+value 114 "text" "Press a key or a mouse button · Backspace: none · Esc: leave it"
+value 114 "anchor" 4
+value 114 "size" 0.85
+value 114 "font" 1
+value 114 "wrap" 1
+flow 110 "false" 114
+data 17 "result" 114 "x"
+data 106 "result" 114 "y"
+data 5 "value" 114 "width"
+node 115 variable.get 4090 1620 "Accent"
+data 115 "value" 114 "color"
+node 116 screen.text 3820 1740
+value 116 "text" "Red line: this key triggers another command too."
 value 116 "anchor" 4
 value 116 "size" 0.85
 value 116 "font" 1
 value 116 "wrap" 1
-flow 110 "false" 116
+value 116 "color" "#E0705E"
+flow 111 "true" 116
 data 17 "result" 116 "x"
-data 105 "result" 116 "y"
+data 106 "result" 116 "y"
 data 5 "value" 116 "width"
-node 117 variable.get 4090 1860 "Dim"
-data 117 "value" 116 "color"
+node 117 screen.text 3820 1860
+value 117 "text" "Click a key to choose another. Fixed: Esc / Start = menu, Enter = chat."
+value 117 "anchor" 4
+value 117 "size" 0.85
+value 117 "font" 1
+value 117 "wrap" 1
+flow 111 "false" 117
+data 17 "result" 117 "x"
+data 106 "result" 117 "y"
+data 5 "value" 117 "width"
+node 118 variable.get 4090 1860 "Dim"
+data 118 "value" 117 "color"

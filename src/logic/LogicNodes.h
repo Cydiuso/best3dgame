@@ -70,6 +70,7 @@ enum class NodeKind : uint8_t {
     Sequence,       // sequence: then 1, then 2, then 3 one after the other
     ForEachPlayer,  // loop over all players
     Repeat,         // loop N times
+    Layout,         // an area of a screen rune: its flow runs inside it, once per cell (logic/ScreenLayout.h)
     Trigger,        // trigger a custom event: its inputs are the values the event takes, its outputs those it gives back
     GiveBack,       // sets the values a custom event gives back, then continues
     GetVariable,    // read a variable (LogicNode::param = name)
@@ -273,6 +274,14 @@ enum class LogicFn : uint16_t {
     ScreenColors,             // text, highlight, ground, border: the colors of buttons and settings
     ScreenSetting,            // setting (key), text, x, y, width, height, anchor -> there: a setting of the program
     ScreenAimDoing,           // -> doing, count, of: what a key does at the target of the cross (to word the hint)
+    // Areas what a screen rune draws counts from (logic/ScreenLayout.h; NodeKind::Layout)
+    ScreenArea,               // x, y, width, height, anchor, scale, fit, padding, color, opacity, radius, border, border
+                              // color -> width, height
+    ScreenStrip,              // side, size, gap -> width, height
+    ScreenGrid,               // x, y, width, height, anchor, count, columns, cell width, cell height, gap, gap between
+                              // rows, alignment, scroll, shown cell -> number, width, height
+    ScreenLayoutNext,         // -> the next cell of the one opened last, 0 = it is over (written by the compiler)
+    ScreenAreaSize,           // -> width, height of the area drawn in
     ScreenWheel,              // x, y, width, height, anchor -> notches: the mouse wheel over an area (a list that scrolls)
     ScreenSettingValue,       // setting (key) -> exists, switch, on, position, count: read a setting of the program
     ScreenChangeSetting,      // setting (key), step: one level up (+1) or down (-1); a switch flips

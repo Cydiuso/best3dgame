@@ -88,6 +88,16 @@ public:
     void setLabelSize(float factor) { labelSize_ = factor; }
     // false: the next widgets do not take the click of the mouse (it was meant for what stood there before them)
     void setClickable(bool on) { clickable_ = on; }
+    // The next widgets are drawn at this scale, and only what lies in a rectangle (pixels) of them is under the mouse
+    // and known to test scripts: an area of a screen rune (logic/ScreenLayout.h). Both hold until end()
+    void setScale(float scale) { scale_ = scale; }
+    void setClip(float x, float y, float w, float h) { clip_ = {x, y, w, h, 1}; }
+    void noClip() { clip_ = {}; }
+    // The keys stay on the widget they stand on although its number has changed (the rows before it are others now)
+    void moveFocus(int index) {
+        if (textOwner_ >= 0 && textOwner_ == focus_) textOwner_ = index;
+        focus_ = index;
+    }
     // Entry in the main menu: large, left-aligned text without a box; selected = this page is open
     bool menuItem(std::string_view label, float x, float y, float w, float h, bool selected);
     // Setting as a row "Label ....... < value >". Choice with arrows: returns -1 (click on "<" or key left), +1 (click
@@ -124,6 +134,7 @@ public:
     int  focused() const { return focus_; }
     // The keys chose this widget and it shows that (not while the mouse is used)
     bool chosenByKeys(int index) const { return keyboardFocus(index); }
+    bool usesKeys() const { return keyboardMode_ && !inert_; }
     // For this picture the arrow keys choose by where the widgets lie (cards side by side, columns) instead of by their
     // order. Left and right still step a setting that has the focus; Tab goes through all in their order
     void arrowsByPlace() { byPlace_ = true; }
@@ -165,6 +176,10 @@ private:
     float         scale_ = 1, time_ = 0;
     float         labelSize_ = 1; // setLabelSize
     bool          clickable_ = true; // setClickable
+    WidgetPlace   clip_;             // setClip (index 1: there is one)
+    bool inClip(float x, float y) const {
+        return clip_.index == 0 || (x >= clip_.x && x < clip_.x + clip_.w && y >= clip_.y && y < clip_.y + clip_.h);
+    }
     int           focus_ = 0;
     int           count_ = 0;
     int           move_ = 0;
@@ -177,6 +192,7 @@ private:
     std::vector<WidgetInfo> widgets_, lastWidgets_;
     void record(std::string_view label, std::string_view value, float x, float y, float w, float h, float backX = -1,
                 float nextX = -1) {
+        if (!inClip(x + w * 0.5f, y + h * 0.5f)) return; // (scrolled out of sight)
         widgets_.push_back({std::string(label), std::string(value), x, y, w, h, backX, nextX});
     }
     bool          typing_ = false, typingNow_ = false;

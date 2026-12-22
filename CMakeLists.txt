@@ -252,6 +252,8 @@ set(COMMON_SOURCES
   src/logic/LogicProgram.cpp
   src/logic/LogicWatch.cpp
   src/logic/LogicProgram.h
+  src/logic/ScreenLayout.cpp
+  src/logic/ScreenLayout.h
   src/logic/Project.cpp
   src/logic/Project.h
 )

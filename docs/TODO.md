@@ -16,8 +16,7 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   place it), the line where the chat is typed (part 12), Game::drawPlayerList and the notices for older runes. Parts 4
   to 11 cannot be placed (only 1 to 3, "Draw a part ...").
 - **Key bindings** (the rune "Keys" of the package "Standard", nodes "Key bindings" ...): inside a section all commands
-  stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); a
-  section shows at most 8 rows (more need paging); the engine's own page (page 5 of "Open a page of the game") is still
+  stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); the engine's own page (page 5 of "Open a page of the game") is still
   there for older runes.
 - **Computer players** (Server::fightAsBot): on foot they press no actions of their character - what an action means
   is the project's (in Verteidigung pressing them at random voted "ready" and ended the preparation): a project would
@@ -198,8 +197,10 @@ pipeline cache on disk brought nothing here (worth a look on phones).
 - **Custom events**: they take values and give some back, but have no variables of their own (a helper value is still
   one of the rune) and cannot trigger themselves with values (the values are registers of the event, not of a call:
   LogicProgram checkEvents). Both need a stack of registers per call in LogicVm.
-- **Layout of screen runes**: every place is computed by hand. Missing: rows, columns, cards and lists that scroll as
-  building blocks (first look at the lobby of Cannon Balls, tools/lobby.py, which computes all of it itself).
+- **Layout of screen runes** (the nodes "Area", "Strip" and "Grid", logic/ScreenLayout): a list is not dragged with
+  the finger (the bar is), scrolls only up and down, and all its cells are of one size - a cell cannot grow with its
+  text. The other rows of the package "Standard" (add_menu in tools/menu_rules.py) and most pages of Cannon Balls still
+  compute their places.
 - **Runes as text**: a large rune is written by a Python script of the project (tools/graph.py of Cannon Balls), because
   the .rune file is made for the editor (places and node numbers). A readable text form could be compared and merged.
 - **Tests of a project**: Cannon Balls has test programs of its own in C++ with a rebuilt server and screen; a generic

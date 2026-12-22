@@ -1,9 +1,13 @@
 // The rune language itself (logic/LogicProgram.h) without a game: custom events that take values and give some back,
-// how their nodes follow the text of the event, and what is said when a rule never ends or nests too deeply
+// how their nodes follow the text of the event, and what is said when a rule never ends or nests too deeply. And the
+// areas a screen rune draws in (logic/ScreenLayout.h): their places, lists that scroll by wheel, bar and keys
 #include "core/Text.h"
 #include "logic/LogicProgram.h"
 #include "logic/Project.h"
+#include "logic/ScreenLayout.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -282,6 +286,299 @@ flow 3 "out" 2
     const Run flat(graphOf(row));
     check(flat.errors.empty() && flat.vm.stats().aborted == 0 && flat.value("n") == 300, "300 sequences in a row");
 }
+
+// --- Areas of a screen rune (logic/ScreenLayout.h) ---
+struct Picture : LogicHost { // draws nothing: notes where the boxes of a graph would stand
+    ScreenLayout                 layout;
+    ScreenLayout::Pointer        pointer;
+    ScreenLayout::Widgets        widgets; // every box is one
+    LogicVm                      vm;
+    std::vector<LayoutBox>       boxes;
+    std::vector<int>             cells; // the numbers of the boxes (input "opacity")
+    std::optional<ScreenLayout::Bar> bar;
+    float                        scale = 1;
+    bool                         barred = false; // the pointer was on a bar over the last box
+
+    explicit Picture(const std::string& graph) {
+        std::vector<LogicError> errors;
+        vm.load(compileLogic(graphOf(graph), {}, errors, {}, NodeDomain::Screen));
+        check(errors.empty(), errors.empty() ? "" : plainText(errors[0].text));
+    }
+    void draw(bool goesOn = true) {
+        boxes.clear(), cells.clear(), bar.reset();
+        widgets.count = 0;
+        layout.begin({.width = 1000 * scale, .height = 800 * scale, .scale = scale}, pointer, goesOn);
+        vm.run(LogicEvent::ScreenFrame, {}, *this);
+        pointer.wheel = 0, pointer.clicked = false;
+    }
+    void logicFlowBegins() override { layout.restart(); }
+    void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string>) override {
+        const LayoutArea& a = layout.area();
+        switch (fn) {
+        case LogicFn::ScreenArea:
+        case LogicFn::ScreenStrip:
+        case LogicFn::ScreenGrid: layout.open(fn, in, out, vm.callPlace(), widgets); break;
+        case LogicFn::ScreenLayoutNext:
+            out[0] = layout.next(widgets);
+            if (auto b = layout.takeBar()) bar = b;
+            break;
+        case LogicFn::ScreenAreaSize: out[0] = a.width / a.scale, out[1] = a.height / a.scale; break;
+        case LogicFn::ScreenBox:
+            boxes.push_back(a.place(in[4], (float)in[0], (float)in[1], (float)in[2] * a.scale, (float)in[3] * a.scale));
+            cells.push_back((int)in[6]);
+            barred = a.barred;
+            ++widgets.count;
+            break;
+        default: break;
+        }
+    }
+};
+
+bool at(const LayoutBox& b, float x, float y, float w, float h) {
+    return std::abs(b.x - x) < 0.01f && std::abs(b.y - y) < 0.01f && std::abs(b.w - w) < 0.01f && std::abs(b.h - h) < 0.01f;
+}
+
+const std::string kBox = R"(
+node 9 screen.box 900 0
+value 9 "x" 0
+value 9 "y" 0
+value 9 "width" 10
+value 9 "height" 10
+)";
+
+void areas() {
+    // A frame of 500 x 400 in the middle, twice as large, 10 free inside; in it an event draws a box as large as the inside
+    Picture card(R"(node 1 screen.frame 0 0
+node 2 screen.area 200 0
+value 2 "width" 500
+value 2 "height" 400
+value 2 "scale" 2
+value 2 "fit" 1
+value 2 "padding" 10
+flow 1 "out" 2
+node 3 flow.trigger 400 0
+value 3 "name" "Fill"
+flow 2 "inside" 3
+node 4 event.custom 0 400
+value 4 "name" "Fill"
+node 5 screen.box 200 400
+value 5 "x" 0
+value 5 "y" 0
+flow 4 "out" 5
+node 6 screen.area_size 0 600
+data 6 "width" 5 "width"
+data 6 "height" 5 "height"
+node 7 screen.box 600 0
+value 7 "x" 5
+value 7 "y" 5
+value 7 "width" 10
+value 7 "height" 10
+flow 2 "done" 7
+)");
+    card.draw();
+    check(card.boxes.size() == 2 && at(card.boxes[0], 20, 20, 960, 760), "the inside of an area, twice as large");
+    check(at(card.boxes[1], 5, 5, 10, 10), "after it the screen again");
+    card.scale = 0.5f; // (the same in a small window)
+    card.draw();
+    check(at(card.boxes[0], 10, 10, 480, 380), "at half the scale");
+
+    // A head and a column at the right, then a box in what is left
+    Picture strips(kBox + R"(node 1 screen.frame 0 0
+node 2 screen.strip 200 0
+value 2 "side" 8
+value 2 "size" 100
+value 2 "gap" 20
+node 3 screen.strip 400 0
+value 3 "side" 6
+value 3 "size" 200
+node 4 screen.box 300 200
+value 4 "x" 0
+value 4 "y" 0
+value 4 "width" 10
+value 4 "height" 10
+value 4 "anchor" 3
+flow 1 "out" 2
+flow 2 "done" 3
+flow 3 "inside" 4
+flow 3 "done" 9
+)");
+    strips.draw();
+    check(at(strips.boxes[0], 990, 790, 10, 10) && at(strips.boxes[1], 0, 120, 10, 10), "strips leave the rest");
+}
+
+std::string grid(const std::string& values) {
+    return kBox + "node 1 screen.frame 0 0\nnode 2 screen.grid 200 0\n" + values +
+           "flow 1 \"out\" 2\nflow 2 \"inside\" 9\n" + "data 2 \"number\" 9 \"opacity\"\n";
+}
+
+void grids() {
+    Picture row(grid("value 2 \"count\" 7\nvalue 2 \"columns\" 4\nvalue 2 \"cell_width\" 100\nvalue 2 \"cell_height\" 50\n"
+                     "value 2 \"gap\" 10\nvalue 2 \"align\" 5\n"));
+    row.draw();
+    check(row.boxes.size() == 7 && row.boxes[0].x == 285 && row.boxes[4].x == 340, "each row stands in the middle by itself");
+    check(row.boxes[0].y == 345 && row.boxes[4].y == 405, "and all of them");
+    Picture fits(grid("value 2 \"count\" 30\nvalue 2 \"columns\" 0\nvalue 2 \"cell_width\" 100\nvalue 2 \"cell_height\" 50\nvalue 2 \"gap\" 0\n"));
+    fits.draw();
+    check(fits.boxes[9].x == 900 && fits.boxes[10].x == 0, "as many columns as fit");
+    Picture shares(grid("value 2 \"count\" 4\nvalue 2 \"columns\" 2\nvalue 2 \"gap\" 20\n"));
+    shares.draw();
+    check(shares.boxes[3].x == 510 && shares.boxes[3].y == 410, "cells share the area");
+    Picture none(grid("value 2 \"count\" 0\nvalue 2 \"scroll\" 1\n"));
+    none.draw();
+    check(none.boxes.empty() && !none.bar, "nothing in it");
+}
+
+void lists() {
+    // 100 rows of 50 in 800: 16 in sight
+    Picture list(grid("value 2 \"count\" 100\nvalue 2 \"cell_height\" 40\nvalue 2 \"gap\" 10\nvalue 2 \"scroll\" 1\n"));
+    list.pointer = {.x = 500, .y = 400, .seconds = 0.2f};
+    list.draw();
+    check(list.cells.front() == 1 && list.cells.back() <= 19 && list.bar && list.bar->thumb.y == 0, "only what is in sight");
+    list.pointer.wheel = -3;
+    for (int i = 0; i < 20; ++i) list.draw();
+    check(list.cells.front() == 3 && list.boxes[1].y == 0, "three notches: three rows");
+    // The bar: taken in its middle and dragged to the end
+    list.pointer.x = 997, list.pointer.y = list.bar->thumb.y + list.bar->thumb.h / 2;
+    list.pointer.clicked = list.pointer.down = true;
+    list.draw();
+    check(list.boxes[1].y == 0, "taking the thumb moves nothing");
+    list.pointer.y = 5000;
+    list.draw();
+    check(list.cells.back() == 100 && at(list.boxes.back(), 0, 760, 10, 10), "dragged to the last row");
+    list.pointer.down = false;
+    list.pointer.y = 0;
+    list.draw();
+    check(list.cells.back() == 100, "let go: it stays");
+    // The keys: on the button of row 100, up to one out of sight
+    list.widgets.focus = list.widgets.count - 1;
+    list.widgets.byKeys = true;
+    list.draw();
+    for (int i = 0; i < 30; ++i) {
+        --list.widgets.focus; // (Ui::end: to the widget above)
+        for (int k = 0; k < 20; ++k) list.draw();
+        check(list.cells[(size_t)list.widgets.focus] == 99 - i, "the focus goes from row to row");
+        const LayoutBox& b = list.boxes[(size_t)list.widgets.focus];
+        check(b.y >= -0.01f && b.y + 40 <= 800.01f, "and its row is in sight");
+    }
+    // Scrolled away with the wheel, the focus is on a row in sight
+    list.widgets.byKeys = false;
+    list.pointer = {.x = 500, .y = 400, .wheel = 100, .seconds = 0.2f};
+    for (int i = 0; i < 40; ++i) list.draw();
+    const int seen = list.cells[(size_t)list.widgets.focus];
+    check(list.cells.front() == 1 && seen >= 1 && seen <= 16, "the focus does not stay out of sight");
+    list.pointer.wheel = -100;
+    for (int i = 0; i < 40; ++i) list.draw();
+    list.draw(false);
+    check(list.cells.front() == 1, "opened again it begins at the top");
+    // Exactly as long as its box, but for a rounding error (a large interface): no bar and no room for one
+    for (const float scale : {1.0f, 1.1f, 1.3f, 1.7333333f, 2.6f}) {
+        Picture exact(grid("value 2 \"height\" 146\nvalue 2 \"count\" 5\nvalue 2 \"cell_height\" 26\nvalue 2 \"gap\" 4\nvalue 2 \"scroll\" 1\n"));
+        exact.scale = scale;
+        exact.draw();
+        check(!exact.bar && exact.cells.size() == 5, "a list as long as its box does not scroll");
+    }
+    // Rows higher than the list, and a list one row high: the keys go from row to row, the wheel leaves no gap in them
+    for (const int height : {100, 40, 30}) {
+        Picture low(grid(std::format("value 2 \"height\" {}\nvalue 2 \"count\" 6\nvalue 2 \"cell_height\" {}\nvalue 2 \"gap\" 8\n"
+                                     "value 2 \"scroll\" 1\n", height, height == 100 ? 160 : 40)));
+        low.pointer = {.x = 500, .y = 400, .seconds = 0.02f};
+        low.widgets = {.focus = 0, .byKeys = true};
+        low.draw();
+        for (int row = 2; row <= 6; ++row) {
+            ++low.widgets.focus;
+            for (int k = 0; k < 40; ++k) low.draw();
+            check(low.cells[(size_t)low.widgets.focus] == row, "a low list: the keys reach the next row");
+        }
+        low.widgets.byKeys = false;
+        low.pointer.wheel = 2;
+        for (int k = 0; k < 40; ++k) {
+            low.draw();
+            check(low.widgets.focus >= 0 && low.widgets.focus < low.widgets.count, "the focus stays on a row while it glides");
+        }
+    }
+    // The same list drawn twice in a picture (an event triggered twice): each has its own position
+    Picture twice(kBox + R"(node 1 screen.frame 0 0
+node 2 screen.strip 200 0
+value 2 "side" 4
+value 2 "size" 400
+node 3 flow.trigger 400 0
+value 3 "name" "List"
+node 4 flow.trigger 600 0
+value 4 "name" "List"
+flow 1 "out" 2
+flow 2 "inside" 3
+flow 2 "done" 4
+node 5 event.custom 0 400
+value 5 "name" "List"
+node 6 screen.grid 200 400
+value 6 "count" 50
+value 6 "cell_height" 40
+value 6 "gap" 10
+value 6 "scroll" 1
+flow 5 "out" 6
+flow 6 "inside" 9
+data 6 "number" 9 "opacity"
+)");
+    twice.pointer = {.x = 700, .y = 400, .seconds = 0.2f};
+    twice.draw();
+    twice.pointer.wheel = -10;
+    for (int i = 0; i < 20; ++i) twice.draw();
+    check(twice.cells.front() == 1 && std::ranges::find(twice.cells, 10) != twice.cells.end() &&
+              twice.boxes.back().x > 300 && twice.cells.back() >= 26, "only the list under the pointer scrolls");
+    // A list in every cell of a list: the keys go through all of them, down and up again
+    Picture nested(kBox + R"(node 1 screen.frame 0 0
+node 2 screen.grid 200 0
+value 2 "count" 6
+value 2 "cell_height" 300
+value 2 "gap" 10
+value 2 "scroll" 1
+node 3 screen.grid 400 0
+value 3 "count" 8
+value 3 "cell_height" 40
+value 3 "gap" 10
+value 3 "height" 190
+value 3 "scroll" 1
+node 4 math.mul 400 300
+value 4 "b" 100
+data 2 "number" 4 "a"
+node 5 math.add 600 300
+data 4 "result" 5 "a"
+data 3 "number" 5 "b"
+data 5 "result" 9 "opacity"
+flow 1 "out" 2
+flow 2 "inside" 3
+flow 3 "inside" 9
+)");
+    nested.pointer = {.x = -1, .y = -1, .seconds = 0.2f};
+    nested.widgets = {.focus = 0, .byKeys = true};
+    nested.draw();
+    const auto on = [&] { return nested.cells[(size_t)nested.widgets.focus]; };
+    for (int step = 1; step < 48; ++step) {
+        ++nested.widgets.focus;
+        for (int k = 0; k < 20; ++k) nested.draw();
+        check(on() == (step / 8 + 1) * 100 + step % 8 + 1, "lists in a list, downwards");
+    }
+    for (int step = 46; step >= 0; --step) {
+        --nested.widgets.focus;
+        for (int k = 0; k < 20; ++k) nested.draw();
+        check(on() == (step / 8 + 1) * 100 + step % 8 + 1, "and upwards again");
+    }
+    // The bar lies over cells of a fixed width: the pointer on it is on none of them
+    Picture bar(grid("value 2 \"count\" 100\nvalue 2 \"cell_width\" 1000\nvalue 2 \"cell_height\" 40\nvalue 2 \"scroll\" 1\n"));
+    bar.pointer = {.x = 998, .y = 20};
+    bar.draw();
+    check(bar.barred, "on the bar");
+    bar.pointer.x = 900;
+    bar.draw();
+    check(!bar.barred, "beside it");
+    // A cell to show
+    Picture show(grid("value 2 \"count\" 100\nvalue 2 \"cell_height\" 40\nvalue 2 \"gap\" 10\nvalue 2 \"scroll\" 1\nvalue 2 \"show\" 60\n"));
+    show.draw();
+    check(std::ranges::find(show.cells, 60) != show.cells.end() && show.boxes.back().y + 40 <= 900, "the shown cell at once");
+    show.pointer = {.x = 500, .y = 400, .wheel = 100, .seconds = 0.2f};
+    for (int i = 0; i < 40; ++i) show.draw();
+    check(show.cells.front() == 1, "and it scrolls from there");
+}
 } // namespace
 
 int main() {
@@ -293,5 +590,8 @@ int main() {
     siblings();
     overExits();
     limits();
+    areas();
+    grids();
+    lists();
     std::puts("Rune language OK");
 }
