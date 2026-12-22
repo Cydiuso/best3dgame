@@ -195,3 +195,7 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   port). There is no server that mediates between two players behind routers (hole punching, a relay) and no list of
   games beyond the own network; the join code holds only an IPv4 address of the own network. The search uses the
   broadcast of the main network interface: with several networks (VPN, virtual machines) others may not be asked.
+- **Screen runes, small gaps** (met by the lobby of Cannon Balls): the date of a save is one text "2026-12-22 08:46:20"
+  (no separate day, none in the form of the player's language); text fields of a menu are square, with a square focus
+  outline (no corner radius as "Draw button" has); "Buttons by keys" leaves out the editable texts of the HUD; the
+  overlay with frame times cannot be left out of a test picture.
