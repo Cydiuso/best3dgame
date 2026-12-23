@@ -2,7 +2,7 @@
 
 // The ground of pixels of a map in 2D (Scene::ground): terrain that is no tiles but a picture of pixels, 8 or 16 per m, one
 // material each (or air) - figures walk on it up and down its slopes, blows and the rules carve holes into it (as in
-// Worms or Terraria, without blocks). What a pixel is made of is the map (the editor paints it, file lines "ground",
+// Terraria, without blocks). What a pixel is made of is the map (the editor paints it, file lines "ground",
 // "material", "groundrow" of the scene); what was carved away is the state of a match, kept in chunks of 64 x 64
 // pixels that the server sends to the clients (GroundMsg) and saves (WorldStore). How it looks is the client's
 // (game/FlatView FlatGroundLook: the pictures of its materials, an edge where it meets the air).
