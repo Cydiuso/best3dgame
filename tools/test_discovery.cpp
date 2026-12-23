@@ -50,7 +50,7 @@ int main() {
     GameAnnouncement game{.id = 5, .protocol = 94, .players = 2, .maxPlayers = 8, .hosted = true,
                           .name = std::string(90, 'n'), .project = std::string(90, 'p'), .info = {1, 2.5f, -3, 4}};
     require(encodeGameAnnouncement(77, game).size() <= query.size(), "an answer longer than the question");
-    game.name = "J\xC3\xB6rg", game.project = "CannonWorms";
+    game.name = "J\xC3\xB6rg", game.project = "CannonBalls";
     const std::vector<uint8_t> packet = encodeGameAnnouncement(77, game);
     require(!decodeGameAnnouncement(packet, 78), "answer to somebody else");
     for (size_t n = 0; n < packet.size(); ++n) require(!decodeGameAnnouncement(std::span(packet.data(), n), 77), "cut off");

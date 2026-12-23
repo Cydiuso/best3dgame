@@ -29,8 +29,8 @@ test "$before" = "$(grep '^time=' "$world/sky.txt")"
 # In a solo match, pause for over 11 real seconds, visit Options and resume. Check
 # that the timer continues from the paused value without a timeout. Repeat with
 # --host and a dedicated server connection. Both multiplayer timers keep advancing.
-$B/best3dgame --project CannonWorms --title-page 2 --frames 60 --screenshot /tmp/t.bmp # title of a project, page 2 of its menu
-$B/best3dgame --project CannonWorms --continue "CannonWorms 3" --frames 200 --screenshot /tmp/c.bmp # continue a saved world
+$B/best3dgame --project CannonBalls --title-page 2 --frames 60 --screenshot /tmp/t.bmp # title of a project, page 2 of its menu
+$B/best3dgame --project CannonBalls --continue "CannonBalls 3" --frames 200 --screenshot /tmp/c.bmp # continue a saved world
 $B/best3dgame --frames 60 --menu --page character --screenshot /tmp/page.bmp  # also multiplayer, options
                                                                     # (tabs: options-display, options-sound, options-controls)
 $B/best3dgame --frames 60 --menu --page pause-options --screenshot /tmp/p.bmp # local, pause menu (also: pause,
@@ -241,7 +241,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   (any command of the server API, e.g. `server variable Score 5`, `server variable LootX[1] 60`), and `--random N`
   (game and server) starts the random numbers of the rules with N, so a match draws the same map and the same targets
   every time:
-  `$B/best3dgame --project CannonWorms --random 5 --frames 420 --ui "wait 60; click Training; wait 120; server state" --screenshot /tmp/t.bmp`
+  `$B/best3dgame --project CannonBalls --random 5 --frames 420 --ui "wait 60; click Training; wait 120; server state" --screenshot /tmp/t.bmp`
 - Bad network: `--net-trouble DELAY_MS JITTER_MS LOSS_PERCENT` (game and server) holds back and drops the packets that
   program sends. Give it to both sides for both directions; a game that runs its own server has it in both already.
   Together with `--realtime`: `--realtime --net-trouble 120 60 15`.

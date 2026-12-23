@@ -204,8 +204,9 @@ pipeline cache on disk brought nothing here (worth a look on phones).
 - **Scripts** (docs/scripts.md, logic/Script): the mistakes the compiler names are English in every language; an error
   while a match runs stands in the server log only, not at its line in the editor. Rules and screens can be a script; characters and
   cameras would need their variables per player and the prediction to run the script again (LogicVm is copied there).
-- **Runes as text**: a large rune is written by a Python script of the project (tools/graph.py of Cannon Balls), because
-  the .rune file is made for the editor (places and node numbers). A readable text form could be compared and merged.
+- **Runes as text**: large rules and screens are scripts (Cannon Balls has no generated runes any more), but the runes of the
+  built-in examples still come from Python scripts (tools/*_rules.py): the .rune file is made for the editor (places and
+  node numbers). A readable text form could be compared and merged.
 - **Tests of a project**: Cannon Balls has test programs of its own in C++ with a rebuilt server and screen; a generic
   one (run the runes of a project, press, wait, compare variables) is missing, and so is an automatic Windows build.
 - **Screen runes, small gaps** (met by the lobby of Cannon Balls): the date of a save is one text "2026-12-22 08:46:20"

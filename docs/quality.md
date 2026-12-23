@@ -63,8 +63,8 @@ runner builds and executes its tests.
 
 ```sh
 python tools/quality.py --only check
-python tools/quality.py --project ../best3dgame_projects/CannonWorms
-python tools/quality.py --project ../best3dgame_projects/CannonWorms --only visual perf --baseline PATH_TO_PREVIOUS_REPORT
+python tools/quality.py --project ../best3dgame_projects/CannonBalls
+python tools/quality.py --project ../best3dgame_projects/CannonBalls --only visual perf --baseline PATH_TO_PREVIOUS_REPORT
 ```
 
 With no project the runner checks the engine and renders the test world. A project may
