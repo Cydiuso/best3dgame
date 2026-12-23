@@ -1861,7 +1861,7 @@ int Editor::run(const EditorOptions& options) {
                 closing = true;
                 if (page_ == Page::Editor && !testRun && !game_) wishPicture(PictureWish::Auto);
             }
-            if (!pictureBusy()) break;
+            if (!pictureBusy() || window_->isMinimized()) break; // (minimized nothing is drawn: no picture would come)
         }
         fitWindowToPage();
         if (window_->isMinimized()) {
@@ -2079,6 +2079,8 @@ int Editor::run(const EditorOptions& options) {
     if (options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
     rememberSceneView();
     saveSettings(); // with the window state (maximized, monitor) for the next start
+    for (auto& tab : tabWindows_) tab->window.hide();
+    mainWindow_.hide();
     renderer_.destroy(); // (with the pictures of the tab windows)
     for (auto& tab : tabWindows_) tab->window.destroy();
     tabWindows_.clear();

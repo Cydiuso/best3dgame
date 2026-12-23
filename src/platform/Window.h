@@ -64,6 +64,7 @@ public:
     void createExtra(const char* title, int clientWidth, int clientHeight);
     bool closeRequested() const { return closeRequested_; }
     void raise();                // bring it to the front
+    void hide();                 // off the screen at once: the program ends, tidying up takes a moment (then destroy)
     void destroy();
     // Name of the monitor the window currently sits on (Linux: connector/model according to SDL, Windows: device name)
     std::string monitorName() const;

@@ -6,7 +6,8 @@
 #include "renderer/vulkan/VulkanContext.h"
 
 GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsageFlags usage,
-                       VkMemoryPropertyFlags memoryProperties) {
+                       VkMemoryPropertyFlags memoryProperties,
+                       VkMemoryPropertyFlags preferredProperties) {
     VkDevice device = ctx.device();
     GpuBuffer b{.size = size};
 
@@ -29,7 +30,7 @@ GpuBuffer createBuffer(const VulkanContext& ctx, VkDeviceSize size, VkBufferUsag
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .pNext = (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) ? &flagsInfo : nullptr,
         .allocationSize = req.size,
-        .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, memoryProperties),
+        .memoryTypeIndex = ctx.findMemoryType(req.memoryTypeBits, memoryProperties, preferredProperties),
     };
     VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &b.memory));
     VK_CHECK(vkBindBufferMemory(device, b.buffer, b.memory, 0));

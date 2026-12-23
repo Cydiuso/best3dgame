@@ -214,6 +214,10 @@ void Window::raise() {
     if (window_) SDL_RaiseWindow(window_);
 }
 
+void Window::hide() {
+    if (window_ && !hidden_) SDL_HideWindow(window_);
+}
+
 void Window::destroy() {
     if (extra_) { // a further window: only itself goes, the window system stays
         std::erase(extraWindows(), this);

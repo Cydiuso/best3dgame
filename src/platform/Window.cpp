@@ -226,6 +226,10 @@ void Window::raise() {
     if (hwnd_) SetForegroundWindow(hwnd_);
 }
 
+void Window::hide() {
+    if (hwnd_ && !hidden_) ShowWindow(hwnd_, SW_HIDE);
+}
+
 void Window::destroy() {
     if (extra_) { // a further window: only itself goes, the window class stays
         std::erase(extraWindows(), this);

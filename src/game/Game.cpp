@@ -899,6 +899,7 @@ int Game::end() {
     host_.stop();
     if (const std::string m = window_.monitorName(); !m.empty() && !embedded_) monitor_ = m; // open there next time
     saveSettings();
+    if (!embedded_) window_.hide(); // (what follows takes a moment)
     audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
