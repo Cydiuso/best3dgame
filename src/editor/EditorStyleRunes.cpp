@@ -113,9 +113,12 @@ void Editor::renameRuneReferences(const std::string& before, const std::string& 
         follow(scene_->camera, true);
         for (SceneEntity& e : scene_->entities) follow(e.rune, true); // runes of single objects
     }
-    // Nodes "Set character" / "Set camera" name them in their pin
+    renameRuneInScripts(before, after);
+    // Nodes "Set character" / "Set camera" name them in their pin; "Call a function of a script" in front of the function
     for (Rune& rune : project_.runes)
         for (LogicNode& node : rune.graph.nodes) {
+            if (node.type == "flow.call_script" && !after.empty() && node.param.starts_with(before + kScriptFunctionMark))
+                node.param = after + node.param.substr(before.size());
             const std::vector<PinDef> pins = rune.graph.inputs(node);
             for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
                 if ((std::string_view(pins[i].key) == "character" || std::string_view(pins[i].key) == "camera") &&

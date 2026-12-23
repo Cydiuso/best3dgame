@@ -393,6 +393,20 @@ bool Ui::card(float x, float y, float w, float h, bool selected) {
 }
 
 // Text field: label on the left, the field on the right; the editing itself is TextEdit (caret, selection, clipboard)
+bool Ui::editArea(std::string_view label, float x, float y, float w, float h, bool& focused) {
+    const int  index = count_++;
+    const bool clicked = takeFocusAndClick(index, x, y, w, h);
+    record(label, "", x, y, w, h);
+    focused = focus_ == index && !inert_;
+    if (focused) {
+        typingNow_ = sidewaysUsed_ = true;
+        tab_ = enter_ = false;
+        move_ = 0; // (end() leaves the focus here)
+        window_->requestTextInput();
+    }
+    return clicked;
+}
+
 bool Ui::textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth) {
     const int index = count_++;

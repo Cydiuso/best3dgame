@@ -861,12 +861,13 @@ void Editor::entryTip(const AssetEntry& entry) {
         const Rune* found = project_.findRune(entry.path);
         if (!found) break;
         const Rune& rune = *found;
-        add(tr(runeKindName(rune.kind)));
+        add(rune.isScript() ? tr("Script") : tr(runeKindName(rune.kind)));
         if (rune.path.starts_with(kPackageMark)) add(tr("Of a package: changed there (\"Open\")"), th().textDim);
         if (rune.kind == RuneKind::Character)
             add(trf("Movement: {}", rune.character.movement == Movement::Side ? tr("Jump and run") : tr("Free (3D)")));
         if (rune.kind == RuneKind::Camera) add(trf("View: {}", tr(cameraViewName(rune.camera.view))));
-        if (rune.kind == RuneKind::Logic || !rune.graph.nodes.empty())
+        if (rune.isScript()) add(trn("{} line", "{} lines", (long long)std::ranges::count(rune.script, '\n')));
+        else if (rune.kind == RuneKind::Logic || !rune.graph.nodes.empty())
             add(trn("{} node", "{} nodes", (long long)rune.graph.nodes.size()));
         if (!rune.graph.variables.empty()) add(trn("{} variable", "{} variables", (long long)rune.graph.variables.size()));
         // Who uses it: the project, the open scene
@@ -1011,6 +1012,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("New in this folder")});
     items.push_back({.label = tr("Folder"), .run = [this] { newRuneEntry(true); }});
     items.push_back({.label = tr("Rune"), .run = [this] { newRuneEntry(false); }});
+    items.push_back({.label = tr("Script (rules as text)"), .run = [this] { newRuneEntry(false, RuneKind::Logic, true); }});
     items.push_back({.label = tr("Character"), .run = [this] { newRuneEntry(false, RuneKind::Character); }});
     items.push_back({.label = tr("Camera"), .run = [this] { newRuneEntry(false, RuneKind::Camera); }});
     items.push_back({.label = tr("Screen"), .run = [this] { newRuneEntry(false, RuneKind::Screen); }});
@@ -1402,7 +1404,7 @@ void Editor::drawAssets() {
                 // A scene: the map of the project in the accent color; the open one says so
                 const bool map = sceneCard && project_.map == name, open = sceneCard && scene_ && scene_->name == name;
                 const Icon picture = entry.kind == EntryKind::Folder               ? Icon::Folder
-                                     : rune                                        ? runeIcon(rune->kind)
+                                     : rune                                        ? runeIcon(*rune)
                                      : sceneCard                                   ? Icon::Scene
                                      : prefab                                      ? Icon::Prefab
                                      : modelFile                                   ? Icon::Model

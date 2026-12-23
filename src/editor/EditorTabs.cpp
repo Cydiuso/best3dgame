@@ -77,6 +77,7 @@ void Editor::activateTab(size_t index) {
 void Editor::enterTab(size_t index) {
     const MainViewScope main(*this);
     activeTab_ = std::min(index, tabs_.size() - 1);
+    flushScript();
     const DocTab& tab = tabs_[activeTab_];
     workspace_ = tab.kind;
     scenesOpen_ = false;
@@ -269,7 +270,7 @@ void Editor::drawTabs(float x, float right) {
         if (selected) overlay_->rect(x, top + H - line, w, line, th().accent);
         const Icon kind = tab.kind == Workspace::Scene     ? Icon::Scene
                           : tab.kind == Workspace::Project ? Icon::Project
-                          : tab.kind == Workspace::Logic   ? (project_.findRune(tab.name) ? runeIcon(project_.findRune(tab.name)->kind) : Icon::Rune)
+                          : tab.kind == Workspace::Logic   ? (project_.findRune(tab.name) ? runeIcon(*project_.findRune(tab.name)) : Icon::Rune)
                           : tab.kind == Workspace::Translations ? Icon::Translation
                                                                 : Icon::Template;
         const uint32_t color = selected ? th().text : hot ? th().text : th().textDim;

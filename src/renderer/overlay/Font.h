@@ -12,12 +12,13 @@
 // gray-level atlas (coverage 0..255). The HudRenderer uploads changed rows of the atlas to the GPU.
 // Per session there are only a few sizes (UI scale x 1..4), after that the atlas no longer changes.
 //
-// Rasterizing uses what the system brings along: GDI on Windows (Segoe UI, Georgia), FreeType on Linux with the fonts
-// fontconfig picks for "sans-serif" / "serif".
+// Rasterizing uses what the system brings along: GDI on Windows (Segoe UI, Georgia, Consolas), FreeType on Linux with the fonts
+// fontconfig picks for "sans-serif" / "serif" / "monospace".
 enum class FontStyle : uint8_t {
     Regular, // body text
     Bold,    // buttons, headings of small sections
     Title,   // large titles (serif font, bold)
+    Mono,    // source code: every character has the same width
 };
 
 struct GlyphInfo {

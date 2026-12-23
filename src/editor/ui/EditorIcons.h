@@ -20,6 +20,7 @@ enum class Icon {
     Options,
     Quit,
     Rune,     // a rune (graph of visual logic, logic/Project.h)
+    Script,   // a script (rules as text, logic/Script.h)
     Scene,    // a scene (map)
     Template, // a template (asset with properties)
     Translation, // the texts of the project in other languages

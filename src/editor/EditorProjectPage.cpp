@@ -767,7 +767,8 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         const bool hot = in.mouseX() >= x && in.mouseX() < x + rowW && in.mouseY() >= y && in.mouseY() < y + rowH;
         if (hot) overlay_->rect(x, y, rowW, rowH, th().hover);
         const int errors = errorsOf(path);
-        iconCentered(Icon::Rune, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, errors ? th().error : th().accent);
+        const Rune* shown = project_.findRune(path);
+        iconCentered(shown && shown->isScript() ? Icon::Script : Icon::Rune, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, errors ? th().error : th().accent);
         const std::string state = errors < 0 ? tr("missing") : errors ? trn("{} error", "{} errors", (long long)errors) : tr("in order");
         const float stateW = Overlay::textWidth(state, S * 0.9f);
         const float textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f, nameX = x + 10 * S + kIconSize * S;

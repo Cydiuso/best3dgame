@@ -130,6 +130,10 @@ public:
     bool textField(std::string_view label, std::string& value, size_t maxBytes, float x, float y, float w, float h,
                    float labelWidth = 0);
 
+    // The room of an editor of its own (editor/ui/CodeEdit): a widget that takes a click and the whole keyboard, Tab
+    // and Enter too. focused: it has it; returns whether it was clicked
+    bool editArea(std::string_view label, float x, float y, float w, float h, bool& focused);
+
     void focus(int index) { focus_ = index; } // -1: nothing selected (keys go to nobody)
     int  focused() const { return focus_; }
     // The keys chose this widget and it shows that (not while the mouse is used)

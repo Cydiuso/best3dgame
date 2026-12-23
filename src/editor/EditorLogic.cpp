@@ -250,6 +250,7 @@ void Editor::projectChanged() {
 }
 
 void Editor::saveProject() {
+    flushScript();
     commitEventValues();
     followProjectName();
     if (nameTaken()) return;
@@ -267,6 +268,7 @@ void Editor::saveProject() {
 }
 
 void Editor::playProject() {
+    flushScript();
     commitEventValues();
     // Save, then start the game with a test world of this project (single player with a server inside the game – the
     // logic runs there). The test world persists; "neustart" or a new world starts the match over.
@@ -618,6 +620,10 @@ bool Editor::runProjectScript(const std::string& step) {
 // Canvas of the logic
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::drawLogicWorkspace() {
+    if (const Rune* rune = project_.findRune(runeOpen_); rune && rune->isScript()) {
+        drawScriptWorkspace();
+        return;
+    }
     // A character: its values as a form (EditorStyleRunes.cpp) or, on request, its graph; cameras and HUDs have the
     // canvas with their own nodes
     if (const Rune* rune = project_.findRune(runeOpen_); rune && rune->kind == RuneKind::Character && !styleGraph_) {
@@ -1330,6 +1336,13 @@ void Editor::drawLogicInspector(float x0, float y0, float w0, float h0) {
                 return;
             }
         }
+        if (def->kind == NodeKind::CallScript && pick(tr("Function"), node->param, offeredFunctions(), nullptr)) {
+            const uint32_t id = node->id; // (other pins, as above)
+            std::erase_if(graph.links, [&](const LogicLink& l) { return !l.exec && (l.from == id || l.to == id); });
+            node->values.clear();
+            projectChanged();
+            return;
+        }
         // The text its pins follow from: a line of arithmetic, or what a custom event takes and gives back (the nodes
         // that trigger it follow their event, Project::refreshParts)
         if (const bool event = def->kind == NodeKind::CustomEvent; event || def->kind == NodeKind::Formula) {
@@ -1588,6 +1601,7 @@ void Editor::drawLogicStatus(float x, float y, float w, float h) {
         overlay_->rect(x + kPad * S, ry + 6 * S, 6 * S, 6 * S, th().error);
         overlay_->text(x + kPad * S + 14 * S, ry + 1 * S,
                       fitText(e.node ? trf("Node {}: {}", e.node, trText(e.text)) : trText(e.text), w - 2 * kPad * S - 14 * S, S), th().text, S);
+        if (const Rune* rune = project_.findRune(runeOpen_); hot && in.wasMouseClicked() && e.line > 0 && rune && rune->isScript()) openCode().goTo(e.line - 1);
         if (hot && in.wasMouseClicked() && e.node) {
             if (const LogicNode* node = logicGraph().find(e.node)) {
                 logicSelected_ = e.node;

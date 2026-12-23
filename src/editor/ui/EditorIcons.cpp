@@ -51,6 +51,9 @@ const char kQuit[] = {
 const char kRune[] = {
 #include "icon-rune.svg.inc"
 };
+const char kScript[] = {
+#include "icon-script.svg.inc"
+};
 const char kScene[] = {
 #include "icon-scene.svg.inc"
 };
@@ -152,6 +155,7 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
     {"options", kOptions},
     {"quit", kQuit},
     {"rune", kRune},
+    {"script", kScript},
     {"scene", kScene},
     {"template", kTemplate},
     {"translation", kTranslation},
@@ -186,7 +190,7 @@ constexpr std::array<Source, (size_t)Icon::Count> kSources = {{
 // Large only those that are shown large (cards of the asset browser): the strip has no room for all of them twice
 constexpr int  kIconCell = 64;
 constexpr int  kIconsPerRow = (int)HudRenderer::kImageAtlasSize / kIconCell;
-constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Scene, Icon::Template, Icon::Character,
+constexpr Icon kLargeIcons[] = {Icon::Folder,  Icon::Project, Icon::Rune,   Icon::Script, Icon::Scene, Icon::Template, Icon::Character,
                                 Icon::Camera,  Icon::Screen,     Icon::Prefab, Icon::Model, Icon::Group,    Icon::Volume,
                                 Icon::Crystal, Icon::Rock};
 static_assert((int)Icon::Count + (int)std::size(kLargeIcons) <=

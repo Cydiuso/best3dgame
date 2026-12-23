@@ -55,7 +55,8 @@ void TextEdit::start(const std::string& value, float room, float scale, bool sel
 
 void TextEdit::edit(std::string& value, size_t maxBytes, const Input& in, const Window& window, float textX, float scale,
                     bool clicked, float time) {
-    const bool ctrl = in.isKeyHeld(VK_CONTROL), shift = in.isKeyHeld(VK_SHIFT);
+    // (AltGr is Ctrl + Alt under Windows: it types { [ ] } @ \\ on many keyboards)
+    const bool ctrl = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU), shift = in.isKeyHeld(VK_SHIFT);
     caret_ = std::min(caret_, value.size()); // (the value may have been changed from outside)
     anchor_ = std::min(anchor_, value.size());
     auto moveTo = [&](size_t pos) {

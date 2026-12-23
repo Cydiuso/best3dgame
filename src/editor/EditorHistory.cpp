@@ -66,7 +66,7 @@ void Editor::updateHistory(bool force) {
     const Input& in = window_->input();
     // In the middle of something (a drag, typing a name): wait until it is done – Enter in a field counts as done
     const bool busy = in.isMouseDown() || looking_ || gizmoDrag_ != Handle::None || logicDrag_ != LogicDrag::None || dividerDrag_ >= 0 ||
-                      (ui_->typing() && !in.wasKeyPressed(VK_RETURN)) || (!drawingWindow_ && tabWindowsBusy());
+                      (ui_->typing() && !in.wasKeyPressed(VK_RETURN) && !scriptPending_) || writingScript() || (!drawingWindow_ && tabWindowsBusy());
     if (!force && busy) return;
     // Defer the idle safety check during play, but still record pending edits from other windows.
     if (!force && !historyPending_ && (time_ < historyCheckAt_ || gameOwnsInput())) return;
@@ -159,6 +159,7 @@ void Editor::restoreHistory(const HistoryStep& step, bool forward) {
     ui_->focus(-1);
     editLabel_.clear();
     if (projectDiffers) {
+        scriptPending_ = scriptCompile_ = false; // (everything is compiled below)
         const std::vector<Project::Language> languages = std::move(project_.languages);
         project_ = *step.state.project;
         for (const Project::Language& was : languages) { // one that has no own text any more: saving empties its file
