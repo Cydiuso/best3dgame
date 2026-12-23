@@ -505,7 +505,7 @@ bool Editor::deleteTemplate(const std::string& name) {
 }
 
 std::string Editor::templateKindName(std::string_view base) const {
-    if (const TemplateType type = project_.findType(base)) return type->name;
+    if (const TemplateType type = project_.findType(base)) return typeText(type->name);
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
@@ -518,7 +518,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
     const TemplateType type = project_.findType(base);
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
-        name = type ? std::format("{} {}", type->name, n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
+        name = type ? std::format("{} {}", typeText(type->name), n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
                : base == "material" ? trf("Material {}", n)
@@ -900,7 +900,7 @@ void Editor::entryTip(const AssetEntry& entry) {
         if (tmpl.type) // (a type of the project: its first numbers)
             for (size_t i = 0, shown = 0; i < base->properties.size() && shown < 4; ++i)
                 if (const PropertyDef& def = base->properties[i]; def.kind == PropertyKind::Number)
-                    add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key))) + (def.unit.empty() ? "" : " " + def.unit)), ++shown;
+                    add(trf("{}: {}", typeText(def.name), numberText(tmpl.value(def.key))) + (def.unit.empty() ? "" : " " + def.unit)), ++shown;
         break;
     }
     case EntryKind::Asset: {
@@ -1023,7 +1023,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
     for (const TemplateType& type : project_.types)
-        items.push_back({.label = type->name, .run = [this, key = type->key] { newTemplate(assetFolder_, key); }});
+        items.push_back({.label = typeText(type->name), .run = [this, key = type->key] { newTemplate(assetFolder_, key); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1819,7 +1819,7 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
     } else if (w[0] == "asset-duplicate" && w.size() > 1) { // asset-duplicate PATH: a copy of this scene
         if (entryAt(w[1], entry) && entry.kind == EntryKind::Scene) duplicateScene(pathName(entry.path));
     } else if (w[0] == "asset-template" && w.size() > 1) { // asset-template FOLDER|- [BASE_TYPE]
-        newTemplate(w[1] == "-" ? std::string() : w[1], w.size() > 2 && findBaseType(w[2]) ? w[2] : "enemy");
+        newTemplate(w[1] == "-" ? std::string() : w[1], w.size() > 2 && (findBaseType(w[2]) || project_.findType(w[2])) ? w[2] : "enemy");
         renameKey_.clear();
     } else if (w[0] == "asset-search") { // asset-search [TEXT]: the search field of the asset browser
         assetSearch_.clear();

@@ -43,11 +43,22 @@ std::vector<PropertyOption> parseOptions(std::string_view text, const std::vecto
         const auto old = std::ranges::find_if(before, [&](const PropertyOption& o) { return o.name == name; });
         std::string key = old != before.end() ? old->key : keyOfName(name);
         if (key.empty()) key = std::format("option{}", options.size() + 1);
-        if (std::ranges::none_of(options, [&](const PropertyOption& o) { return o.key == key; })) options.push_back({key, name});
+        const std::string plain = key; // ("A+" and "A-" are two options)
+        for (int n = 2; std::ranges::any_of(options, [&](const PropertyOption& o) { return o.key == key; }); ++n) key = std::format("{}_{}", plain, n);
+        options.push_back({key, name});
     }
     return options;
 }
 } // namespace
+
+// Names and explanations of the fields are words of the project, not of the editor: its own language files know them
+std::string Editor::typeText(const std::string& english) const {
+    for (const Project::Language& language : project_.languages)
+        if (language.code == currentLanguage())
+            for (const auto& [from, to] : language.texts)
+                if (from == english) return to;
+    return english;
+}
 
 bool Editor::addType(const std::string& name) {
     const std::string key = keyOfName(name);
@@ -107,7 +118,7 @@ bool Editor::drawTypePanel(const std::string& typeKey, float x, float y, float w
     const TemplateType type = project_.findType(typeKey); // (kept alive: a page may put another in its place)
     if (!type) return false;
     const float S = s(), rowH = kRowH * S, gap = 6 * S, half = (w - gap) * 0.5f;
-    const std::string table = trf("All templates \"{}\"", type->name);
+    const std::string table = trf("All templates \"{}\"", typeText(type->name));
     if (ui_->button(fitText(table, half - 16 * S, S), x, y, half, rowH, !typeFieldsShown_)) typeFieldsShown_ = false, typeScroll_ = 0;
     if (ui_->button(tr("Fields of the type"), x + half + gap, y, half, rowH, typeFieldsShown_)) typeFieldsShown_ = true, typeScroll_ = 0;
     y += rowH + 2 * gap;
@@ -139,9 +150,8 @@ void Editor::drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, flo
         overlay_->rect(x, y, w, h, th().border);
         overlay_->rect(x + line, y + line, w - 2 * line, h - 2 * line, ((uint32_t)p->value << 8) | 0xFF);
     } else {
-        std::string text = p->text;
-        if (def.kind == PropertyKind::Image) overlay_->text(x + 4 * S, y + 4 * S, fitText(text, w - 8 * S, S), th().textDim, S);
-        else if (ui_->textField({}, text, 200, x, y, w, h, 0.01f), text != p->text) p->text = text, projectChanged();
+        const std::string text = p->text;
+        overlay_->text(x + 4 * S, y + 4 * S, fitText(text, w - 8 * S, S), th().textDim, S); // (too long for a cell: the form has it)
     }
 }
 
@@ -167,13 +177,21 @@ bool Editor::drawTypeTable(const TemplateType& type, float x, float y, float w, 
     for (int c = 0; c < fit && typeColumn_ + c < count; ++c) {
         const PropertyDef& def = fields[(size_t)(typeColumn_ + c)];
         const float cx = x + nameW + (float)c * colW;
-        overlay_->text(cx + 2 * S, y + 4 * S, fitText(tr(def.name), colW - 8 * S, S * 0.9f), th().text, S * 0.9f, true, FontStyle::Bold);
+        overlay_->text(cx + 2 * S, y + 4 * S, fitText(typeText(def.name), colW - 8 * S, S * 0.9f), th().text, S * 0.9f, true, FontStyle::Bold);
         if (in.mouseX() >= cx && in.mouseX() < cx + colW && in.mouseY() >= y && in.mouseY() < y + rowH)
-            tip("type-field", tr(def.name), {{def.help.empty() ? def.key : def.help}});
+            tip("type-field", typeText(def.name), {{def.help.empty() ? def.key : typeText(def.help)}});
     }
     y += rowH + gap;
     h -= rowH + gap;
     scrollArea(typeScroll_, (float)rows.size() * (rowH + gap), x, y, w, h);
+    // (fields are told apart by their order on the page: what is typed must not go on in the row that moved there)
+    static float shownScroll = 0;
+    static int   shownColumn = 0;
+    if (shownScroll != typeScroll_ || shownColumn != typeColumn_) {
+        shownScroll = typeScroll_, shownColumn = typeColumn_;
+        ui_->focus(-1);
+        editLabel_.clear();
+    }
     float ry = y - typeScroll_;
     for (const size_t i : rows) {
         const bool visible = ry >= y - 1 && ry + rowH <= y + h + 1; // (whole rows: nothing is cut here)
@@ -215,7 +233,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
         const float rw = w - 14 * S;
         const bool hot = in.mouseX() >= x && in.mouseX() < x + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH;
         if (i == typeField_ || hot) overlay_->rect(x, ry, rw, rowH, i == typeField_ ? th().selection : th().hover);
-        overlay_->text(x + 4 * S, ry + 4 * S, fitText(tr(def.name), rw * 0.5f, S), th().text, S);
+        overlay_->text(x + 4 * S, ry + 4 * S, fitText(typeText(def.name), rw * 0.5f, S), th().text, S);
         overlay_->text(x + rw * 0.55f, ry + 4 * S, fitText(def.key + "  " + tr(propertyKindName(def.kind)), rw * 0.44f, S * 0.9f), th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) typeField_ = i;
     }
@@ -257,11 +275,12 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
             text(tr("Unit"), def.unit, 12, x + half + gap, half);
             y += rowH + gap;
         } else if (def.kind == PropertyKind::Choice) { // (typed into a text of its own: a comma alone is no option yet)
+            // Taken over once the field is left: an option missing for a moment would cost its templates their value
             static std::string typed, owner;
             const std::string id = type->key + "/" + def.key;
-            if (owner != id || !ui_->typing()) owner = id, typed = optionsText(def);
-            ui_->textField(tr("Options"), typed, 200, x, y, w, rowH, labelW);
-            if (std::vector<PropertyOption> options = parseOptions(typed, def.options); !options.empty() && optionsText(def) != typed) {
+            if (owner != id) owner = id, typed = optionsText(def);
+            const bool left = ui_->textField(tr("Options"), typed, 200, x, y, w, rowH, labelW) || !ui_->typing();
+                        if (std::vector<PropertyOption> options = parseOptions(typed, def.options); left && !options.empty() && optionsText(def) != typed) {
                 PropertyDef probe = def;
                 probe.options = options;
                 if (optionsText(probe) != optionsText(def)) def.options = std::move(options), changed = true;

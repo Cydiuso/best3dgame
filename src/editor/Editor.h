@@ -1002,6 +1002,7 @@ private:
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
                : kind == AssetKind::Resource ? "gather" : "";
     }
+    std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
     std::string templateKindName(std::string_view base) const; // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes

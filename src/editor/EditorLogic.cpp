@@ -1637,6 +1637,7 @@ void Editor::drawTemplatesWorkspace() {
     if (type)
         for (const PropertyDef& d : type->properties) lookRows += d.look ? 1 : 0;
     const bool ownType = chosen && project_.templates[(size_t)templateSelected_].type; // (no look the engine knows: its table)
+    auto word = [&](const std::string& english) { return ownType ? typeText(english) : tr(english); };
     const bool twoColumns = !ownType && lookRows > 0 && lookW >= 250 * S;
     previewW_ = previewH_ = 0;
     previewSurfaces_.clear();
@@ -1661,7 +1662,7 @@ void Editor::drawTemplatesWorkspace() {
     }
     panelHeader(0, top, listW - line, tr("Templates"));
     panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
-    panelHeader(valuesEnd, top, W - valuesEnd, ownType ? type->name : tr("Look"));
+    panelHeader(valuesEnd, top, W - valuesEnd, ownType ? typeText(type->name) : tr("Look"));
     overlay_->rect(listW - line, top, line, H - top, th().border);
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
@@ -1680,7 +1681,7 @@ void Editor::drawTemplatesWorkspace() {
         if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
         else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
         const BaseTypeDef* itemType = project_.templates[i].def();
-        const std::string kind = itemType ? tr(itemType->name) : "?";
+        const std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
         const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
         overlay_->text(kPad * S, y + 3 * S, fitText(project_.templates[i].name, nameW, S), th().text, S);
         overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
@@ -1694,7 +1695,7 @@ void Editor::drawTemplatesWorkspace() {
     for (const TemplateType& own : project_.types) {
         const bool used = std::ranges::any_of(project_.templates, [&](const AssetTemplate& t) { return t.type == own; });
         const float addW = listRight - 2 * kPad * S - (used ? 0 : rowH + gap);
-        if (ui_->button("+ " + own->name, kPad * S, y, addW, rowH, true)) {
+        if (ui_->button("+ " + typeText(own->name), kPad * S, y, addW, rowH, true)) {
             openTab(Workspace::Templates, addTemplate(std::string(own->key)));
             return;
         }
@@ -1750,7 +1751,7 @@ void Editor::drawTemplatesWorkspace() {
             editor.panelHeader(x, yStrip, w, tr("Properties"));
         }
     } finish{*this, y, valuesTop, templateScroll_, listW, top, valuesEnd - listW - line};
-    overlay_->text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
+    overlay_->text(x, y, trf("Template ({})", type ? word(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
     if (std::string name; nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
@@ -1780,7 +1781,7 @@ void Editor::drawTemplatesWorkspace() {
     auto numberRow = [&](TemplateProperty& p, const PropertyDef* def, float rx, float ry, float rw, float labelUnits) {
         float number = (float)p.value;
         // Label unique per template and property (numberField remembers the field by it)
-        if (numberField(def ? tr(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits)) {
+        if (numberField(def ? word(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits)) {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
@@ -1796,9 +1797,9 @@ void Editor::drawTemplatesWorkspace() {
         const int at = std::clamp((int)p.value, 0, (int)def.options.size() - 1);
         std::vector<DropItem> options;
         for (size_t k = 0; k < def.options.size(); ++k)
-            options.push_back({.value = std::to_string(k), .label = tr(def.options[k].name)});
+            options.push_back({.value = std::to_string(k), .label = word(def.options[k].name)});
         std::string chosen;
-        if (!dropRow(std::format("option {} {}", t.name, def.key), tr(def.name), tr(def.options[(size_t)at].name),
+        if (!dropRow(std::format("option {} {}", t.name, def.key), word(def.name), word(def.options[(size_t)at].name),
                      std::to_string(at), std::move(options), rx, ry, rw, rowH, chosen) ||
             chosen == std::to_string(at))
             return false;
@@ -1828,7 +1829,7 @@ void Editor::drawTemplatesWorkspace() {
         };
         if (def && def->kind == PropertyKind::Color && ownType) {
             uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
-            if (colorField(tr(def->name), rgb, x, y, fieldW, rowH, 150)) p.value = rgb, projectChanged();
+            if (colorField(word(def->name), rgb, x, y, fieldW, rowH, 150)) p.value = rgb, projectChanged();
             hover(y);
             y += rowH + gap;
             continue;
@@ -1840,7 +1841,7 @@ void Editor::drawTemplatesWorkspace() {
             continue;
         }
         if (def && def->kind == PropertyKind::Flag) { // yes or no
-            if (ui_->checkbox(tr(def->name), p.value != 0, x, y, fieldW, rowH)) {
+            if (ui_->checkbox(word(def->name), p.value != 0, x, y, fieldW, rowH)) {
                 p.value = p.value != 0 ? 0 : 1;
                 projectChanged();
             }
@@ -1850,7 +1851,7 @@ void Editor::drawTemplatesWorkspace() {
         }
         if (def && def->kind == PropertyKind::Text) { // free text (what it costs, what it serves as)
             std::string text = p.text;
-            ui_->textField(tr(def->name), text, 120, x, y, fieldW, rowH, 150 * S);
+            ui_->textField(word(def->name), text, 120, x, y, fieldW, rowH, 150 * S);
             if (text != p.text) {
                 p.text = text;
                 projectChanged();
@@ -1878,7 +1879,7 @@ void Editor::drawTemplatesWorkspace() {
                 known |= name == p.text;
             }
             std::string chosen;
-            if (dropRow(std::format("image {} {}", t.name, def->key), tr(def->name),
+            if (dropRow(std::format("image {} {}", t.name, def->key), word(def->name),
                         p.text.empty() ? tr("(none)") : known ? p.text : p.text + " ?", p.text, std::move(options), x, y, fieldW,
                         rowH, chosen, !known, {}, "images " + project_.name) &&
                 chosen != p.text) {
@@ -1893,7 +1894,7 @@ void Editor::drawTemplatesWorkspace() {
             // The behavior of these enemies: a logic rune of the project (empty = as usual)
             float rowY = y;
             // (as wide as the fields above it: the column ends behind their units)
-            if (runeChoice(tr(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW)) projectChanged();
+            if (runeChoice(word(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW)) projectChanged();
             if (in.mouseX() >= x && in.mouseX() < x + fieldW && in.mouseY() >= y && in.mouseY() < rowY) {
                 hint = def;
                 hintX = x;
@@ -2014,7 +2015,7 @@ void Editor::drawTemplatesWorkspace() {
             // Color: "#RRGGBB" as a text field (typing goes into editText_ as with numberField), color field,
             // suggestions
             const uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
-            const std::string& label = tr(def->name);
+            const std::string& label = word(def->name);
             const bool editing = editLabel_ == label;
             std::string text = editing ? editText_ : colorText(rgb);
             const std::string shown = text;
@@ -2149,8 +2150,8 @@ void Editor::drawTemplatesWorkspace() {
     // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {
         // (a number: with the range it may have)
-        const std::string help = trf("{} ({} to {})", tr(hint->help), numberText(hint->min), numberText(hint->max));
-        const std::string_view shownHelp = hint->kind != PropertyKind::Number ? std::string_view(tr(hint->help)) : std::string_view(help);
+        const std::string help = trf("{} ({} to {})", word(hint->help), numberText(hint->min), numberText(hint->max));
+        const std::string shownHelp = hint->kind != PropertyKind::Number ? word(hint->help) : help;
         const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
         hintX = std::min(hintX, W - tw - 4 * S);
         overlay_->rect(hintX, hintY, tw, 20 * S, th().tooltip);

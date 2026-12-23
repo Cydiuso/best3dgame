@@ -339,6 +339,13 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
             }
             if (w[0] == "template" && w.size() >= 3) {
                 if (types.empty())
+                    for (BaseTypeDef& type : open)
+                        for (PropertyDef& def : type.properties)
+                            if (def.kind == PropertyKind::Choice) {
+                                if (def.options.empty()) def.options.push_back({"standard", "Standard"});
+                                def.min = 0, def.max = (double)def.options.size() - 1;
+                            }
+                if (types.empty())
                     for (BaseTypeDef& type : open) types.push_back(std::make_shared<const BaseTypeDef>(std::move(type)));
                 const auto own = std::ranges::find_if(types, [&](const TemplateType& type) { return type->key == w[2]; });
                 if (own == types.end() && !findBaseType(w[2])) return problem = std::format("unknown base type \"{}\"", w[2]), false;
@@ -956,9 +963,11 @@ const BaseTypeDef* findBaseType(std::string_view key) {
 
 std::string_view AssetTemplate::keyOf(std::string_view property) const {
     // A property of the base type may also be named by its displayed name (node "Eigenschaft der Vorlage": "Health")
-    if (const BaseTypeDef* type = def())
-        for (const PropertyDef& def : type->properties)
-            if (property == def.name) return def.key;
+    // - unless that is the key of another one
+    const BaseTypeDef* type = def();
+    if (!type || std::ranges::find(type->properties, property, &PropertyDef::key) != type->properties.end()) return property;
+    for (const PropertyDef& def : type->properties)
+        if (property == def.name) return def.key;
     return property;
 }
 
@@ -1046,6 +1055,7 @@ TemplateType Project::findType(std::string_view key) const {
 bool Project::setType(std::string_view key, BaseTypeDef type, std::string& problem) {
     if (type.key.empty() || type.name.empty() || findBaseType(type.key) || (type.key != key && findType(type.key)))
         return problem = trKey("A type needs a name no other type has"), false;
+    if (!isRuneName(type.name)) return problem = trKey("These characters do not work in the name of a type"), false;
     for (size_t i = 0; i < type.properties.size(); ++i) {
         PropertyDef& def = type.properties[i];
         for (size_t k = 0; k <= i; ++k)
@@ -1079,7 +1089,26 @@ bool Project::setType(std::string_view key, BaseTypeDef type, std::string& probl
             };
             return has(*before) && !has(*next);
         });
+        // A choice keeps its option, wherever that stands now. A number outside new limits stays until it is edited:
+        // while a limit is being dragged, the values must not follow it for good
+        const std::vector<TemplateProperty> old = t.properties;
+        for (TemplateProperty& p : t.properties) {
+            const auto was = std::ranges::find(before->properties, p.name, &PropertyDef::key);
+            const auto now = std::ranges::find(next->properties, p.name, &PropertyDef::key);
+            if (was == before->properties.end() || now == next->properties.end() || was->kind != PropertyKind::Choice ||
+                now->kind != PropertyKind::Choice || p.value < 0 || p.value >= (double)was->options.size())
+                continue;
+            const auto option = std::ranges::find(now->options, was->options[(size_t)p.value].key, &PropertyOption::key);
+            p.value = option != now->options.end() ? (double)(option - now->options.begin()) : now->value;
+        }
         t.fillDefaults();
+        for (const TemplateProperty& p : old) {
+            const auto now = std::ranges::find(next->properties, p.name, &PropertyDef::key);
+            const auto was = std::ranges::find(before->properties, p.name, &PropertyDef::key);
+            if (now != next->properties.end() && was != before->properties.end() && now->kind == PropertyKind::Number &&
+                was->kind == PropertyKind::Number)
+                t.set(p.name, p.value);
+        }
     }
     return true;
 }
@@ -1766,6 +1795,13 @@ ScreenStyle Project::screenStyle(const Rune& rune, std::vector<GraphSource>* sou
     for (const LogicNode& node : style.graph.nodes)
         for (const PinValue& value : node.values)
             if (!value.text.empty()) drawn.push_back(value.text);
+    // Names and texts of templates it shows ("Text of the template")
+    if (std::ranges::find(style.graph.nodes, "template.text", &LogicNode::type) != style.graph.nodes.end())
+        for (const AssetTemplate& t : templates) {
+            drawn.push_back(t.name);
+            for (const TemplateProperty& p : t.properties)
+                if (!p.text.empty()) drawn.push_back(p.text);
+        }
     // A title screen reads the label and choices of world settings dynamically.
     for (const auto& setting : settings) {
         if (std::ranges::find(drawn, "world:" + setting.name) == drawn.end()) continue;

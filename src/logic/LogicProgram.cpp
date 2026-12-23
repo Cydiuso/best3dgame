@@ -252,6 +252,16 @@ private:
                                         : pin.type == PinType::Setting ? ctx_.settings
                                                                        : ctx_.templates;
                     const auto it = std::find(names.begin(), names.end(), value.text);
+                    if (pin.type == PinType::Template && g_.templates && it == names.end()) {
+                        // (a graph of the screen, a camera or a character is compiled without the names of the project:
+                        // it brings the templates along, in the same order)
+                        const auto& all = g_.templates->templates;
+                        const auto  own = std::ranges::find(all, value.text, &TemplateTable::Template::name);
+                        if (own != all.end()) {
+                            info.inReg[i] = constant((double)(own - all.begin()));
+                            continue;
+                        }
+                    }
                     if (it == names.end()) {
                         error(info, value.text.empty()
                                         ? packText("\"{}\": no {} chosen", TrArg{pin.name}, TrArg{pinTypeName(pin.type)})
@@ -461,6 +471,10 @@ private:
         const bool      byType = read == TableRead::Nth || read == TableRead::Count;
         const size_t    named = byType ? 0 : 1; // the pin that names a type or a property
         if (read != TableRead::Place && info.inFrom[named] >= 0) {
+            if (read == TableRead::Number && side_ == NodeDomain::Match) { // (rules may compute the name: the server looks)
+                emitNative(info, LogicFn::TemplateProperty);
+                return;
+            }
             error(info, packText("\"{}\" is chosen in the node, it cannot be connected", TrArg{info.in[named].name}));
             return;
         }
@@ -495,7 +509,14 @@ private:
             emit(LogicOp::Add, info.scratch, {place, constant(1)});
             place = info.scratch;
         }
-        if (values.size() > 0xFFF) values.resize(0xFFF);
+        if (values.size() > 0xFFD) values.resize(0xFFD);
+        if (read == TableRead::Text) { // no template: an empty text, and 0 is the number of some other one
+            const double empty = textIndex({});
+            values.insert(values.begin(), empty);
+            values.push_back(empty);
+            emit(LogicOp::Clamp, info.scratch, {place, constant(0), constant((double)values.size() - 1)});
+            emit(LogicOp::Add, info.scratch, {info.scratch, constant(1)});
+        }
         emit(LogicOp::Entry, out, {tableOf(values), (uint32_t)values.size(), place});
         if (read == TableRead::Nth) emit(LogicOp::Sub, out, {out, constant(1)});
     }

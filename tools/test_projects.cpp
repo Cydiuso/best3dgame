@@ -60,6 +60,26 @@ void templateTypes(const fs::path& dir) {
     require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help", "with all of a field");
     require(again->templates.back().type == again->types[0] && again->templates.back().value("radius") == 7, "the template knows its type");
 
+    // A screen rune that shows a name of a template gets its translation along
+    Rune screen{.path = "Shop", .kind = RuneKind::Screen};
+    require(screen.graph.parseLine({"node", "1", "template.text", "0", "0"}, error), "a node that shows a template");
+    project->languages.push_back({.code = "de", .texts = {{"Ball", "Kugel"}, {"Wheel", "Rad"}}, .own = 2});
+    const ScreenStyle style = project->screenStyle(screen);
+    require(style.translations.size() == 1 && style.translations[0].text == "Kugel", "the translation of its name");
+
+    // The options of a choice are moved: every template keeps its own
+    PropertyDef fuse{.key = "fuse", .name = "Fuse", .value = 0, .min = 0, .max = 0, .unit = {}, .help = {}, .kind = PropertyKind::Choice};
+    fuse.options = {{"none", "None"}, {"short", "Short"}, {"long", "Long"}};
+    weapon.properties.push_back(fuse);
+    require(project->setType("weapon", weapon, error), "a choice");
+    project->templates.back().set("fuse", 2);
+    weapon.properties.back().options = {{"long", "Long"}, {"none", "None"}};
+    require(project->setType("weapon", weapon, error) && project->templates.back().value("fuse") == 0, "still \"Long\"");
+    weapon.properties[0].max = 1; // (a limit that is being dragged)
+    require(project->setType("weapon", weapon, error) && project->templates.back().value("radius") == 7, "the value stays");
+    weapon.properties[1].name = "radius"; // (shown like the key of another)
+    require(project->setType("weapon", weapon, error) && project->templates.back().value("radius") == 7, "a key goes before a name");
+
     project->templates.clear();
     require(project->removeType("weapon") && project->types.empty(), "an unused type goes");
 }

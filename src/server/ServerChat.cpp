@@ -326,18 +326,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"templates", "[TYPE]",
          "The templates of the project with all their values - of one base type or type of the project (enemy, weapon), "
+         "at most the first 40 -, "
          "without it the names per type only",
          [](Server& s, std::string& args, double) {
              const std::string only = nextQuoted(args);
              std::string list;
              std::map<std::string, std::string> names;
+             int shown = 0;
              for (const AssetTemplate& t : s.project_.templates) {
                  names[t.base] += (names[t.base].empty() ? "" : ",") + jsonString(t.name);
-                 if (t.base != only) continue;
+                 if (t.base != only || ++shown > 40) continue;
                  std::string values;
                  for (const TemplateProperty& p : t.properties)
-                     values += std::format(",{}:{}", jsonString(p.name), p.text.empty() ? std::format("{}", p.value) : jsonString(p.text));
-                 list += std::format("{}{{\"name\":{}{}}}", list.empty() ? "" : ",", jsonString(t.name), values);
+                     values += std::format("{}{}:{}", values.empty() ? "" : ",", jsonString(p.name), p.text.empty() ? std::format("{}", p.value) : jsonString(p.text));
+                 list += std::format("{}{{\"name\":{},\"values\":{{{}}}}}", list.empty() ? "" : ",", jsonString(t.name), values);
              }
              if (!only.empty()) return ok(std::format("\"templates\":[{}]", list));
              std::string types;

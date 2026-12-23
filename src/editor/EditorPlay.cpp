@@ -88,6 +88,7 @@ void Editor::stopPlayInEditor() {
     game_.reset();
     renderer_.setPixelSize(1);
     flatSpritesFresh_ = false; // (the game had its own images in the atlas)
+    typeImagesKey_.clear();
     screenImagesKey_.clear(); // (the camera of the match may have had a pixel look: the editor's view is smooth)
     LogicWatch::end(); // (what was noted stays on the canvases until the graph is edited or the next match)
     Project::setInMemory(std::nullopt);

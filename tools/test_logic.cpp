@@ -644,12 +644,43 @@ template "Drill" weapon
 property "radius" 1.25
 )", all, error), "templates: " + error);
     graph.templates = Project::templateTableOf(all);
-    LogicContext context;
-    for (const AssetTemplate& t : all) context.templates.push_back(t.name);
-    const Run run(graph, context);
+    const Run run(graph); // (as the screen, a camera and a character are compiled: without the names of the project)
     check(run.errors.empty(), run.error());
     check(run.value("fixed") == 3.5 && run.value("second") == 1.25, "values of a fixed template and of one by its place");
     check(run.value("beyond") == 0 && run.value("missing") == 0, "no such template or property: 0");
+    // A text, also that of a template there is not: empty, not some other text of the rune
+    std::vector<LogicError> errors;
+    const LogicGraph texts = graphOf(R"(node 1 event.match_start 0 0
+node 2 template.number 0 100
+value 2 "type" "weapon"
+value 2 "place" 1
+node 3 template.text 100 100
+data 2 "template" 3 "template"
+node 4 match.log 200 0
+data 3 "text" 4 "text"
+node 5 template.number 0 200
+value 5 "type" "weapon"
+value 5 "place" 7
+node 6 template.text 100 200
+data 5 "template" 6 "template"
+node 7 match.log 400 0
+data 6 "text" 7 "text"
+flow 1 "out" 4
+flow 4 "out" 7
+)");
+    LogicGraph said = texts;
+    said.templates = graph.templates;
+    LogicVm vm;
+    vm.load(compileLogic(said, {}, errors));
+    check(errors.empty(), errors.empty() ? "" : plainText(errors[0].text));
+    struct Listener : LogicHost {
+        std::vector<std::string> lines;
+        void logicCall(LogicFn, const double* in, double*, std::span<const std::string> all) override {
+            lines.push_back(all[(size_t)in[0]]);
+        }
+    } host;
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(host.lines == std::vector<std::string>{"Ball", ""}, "the name of a template, and nothing for none");
     check(run.value("count") == 2 && run.value("place") == 2, "count and place are those of the type alone");
 }
 
