@@ -1747,7 +1747,7 @@ void Game::awaitGround() {
     if (time_ < groundAskAt_) return;
     groundAskAt_ = time_ + 0.5f;
     GroundRequestMsg want;
-    if (std::ranges::find(groundGoal_, std::nullopt) != groundGoal_.end()) net_.requestGround(want); // (empty: the revisions)
+    if (std::ranges::any_of(groundGoal_, [](const auto& goal) { return !goal; })) net_.requestGround(want); // (empty: the revisions)
     for (size_t i = 0; i < groundGoal_.size(); ++i) {
         if (groundGoal_[i] && ground_.revision((int)i) != *groundGoal_[i]) want.chunks.push_back((uint16_t)i);
         if (want.chunks.size() == (size_t)kGroundRequestChunks || (i + 1 == groundGoal_.size() && !want.chunks.empty())) {
