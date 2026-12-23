@@ -731,16 +731,16 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  const LiveObject& o = s.live_.objects()[i];
                  const ObjectMotion& m = s.motions_[i];
                  list += std::format("{}{{\"object\":{},\"name\":{},\"x\":{:.2f},\"y\":{:.2f},\"z\":{:.2f},\"turn\":{:.0f},"
-                                     "\"moving\":{},\"hidden\":{},\"usable\":{},\"rune\":{},\"at\":[{:.1f},{:.1f},{:.1f}]}}",
+                                     "\"moving\":{},\"hidden\":{},\"usable\":{},\"rune\":{},\"model\":{},\"at\":[{:.1f},{:.1f},{:.1f}]}}",
                                      list.empty() ? "" : ",", i, jsonString(o.name), o.offset.x, o.offset.y, o.offset.z, o.turn,
                                      m.end > 0 || m.turnEnd > 0 ? "true" : "false", s.live_.hiddenNow((int)i) ? "true" : "false",
-                                     o.usable ? "true" : "false", jsonString(o.rune), o.center.x, o.center.y, o.center.z);
+                                     o.usable ? "true" : "false", jsonString(o.rune), jsonString(s.scene_->entities[o.at].model), o.center.x, o.center.y, o.center.z);
              }
              return ok(std::format("\"objects\":[{}]", list));
          }},
-        {"object", "NUMBER move X Y Z [SECONDS] | turn DEGREES [SECONDS] | show 0|1 | use PLAYER_ID",
+        {"object", "NUMBER move X Y Z [SECONDS] | turn DEGREES [SECONDS] | show 0|1 | model [FILE] | use PLAYER_ID",
          "A live object of the map (number from the command objects): move it to an offset from its place in the scene, "
-         "turn it, hide or show it - or let a player use it (as with E: the event \"Player uses an object\")",
+         "turn it, hide or show it, give it another model file a template names (nothing = its own) - or let a player use it (as with E: the event \"Player uses an object\")",
          [](Server& s, std::string& args, double now) {
              int index = -1;
              if (!number(args, index) || index < 0 || (size_t)index >= s.live_.objects().size())
@@ -766,13 +766,16 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  m.turnStart = now;
                  m.turnEnd = now + std::max((double)seconds, 1e-4);
              } else if (what == "show") {
-                 if (s.live_.set(*s.scene_, index, o.offset, o.turn, nextWord(args) == "0")) s.objectsChanged();
+                 if (s.live_.set(*s.scene_, index, o.offset, o.turn, nextWord(args) == "0", o.model)) s.objectsChanged();
+             } else if (what == "model") {
+                 const int model = s.modelNumber(nextQuoted(args));
+                 if (s.live_.set(*s.scene_, index, o.offset, o.turn, o.hidden, model)) s.objectsChanged();
              } else if (what == "use") {
                  int player = -1;
                  if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
                  s.fireObjectLogic(LogicEvent::ObjectUsed, index, {(double)player, s.logicTextOf(o.name)});
              } else {
-                 return fail("Specify move, turn, show or use.");
+                 return fail("Specify move, turn, show, model or use.");
              }
              return ok();
          }},

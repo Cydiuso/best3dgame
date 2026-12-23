@@ -1106,6 +1106,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                appendSceneStatic), the client draws them per frame (appendSceneLive – geometry built anew per frame,
                so keep live objects few and small). Events "Player uses an object" (E, action UseObject, within
                reach), "Player touches an object" (only computed if a rule asks: wantsTouch_), "Object arrives";
+               the node "Change model of an object" gives one another model file of the project (ObjectsMsg::Object::model);
                not saved: every start of the map begins with the objects as built. At most kMaxLiveObjects (64).)
                Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for

@@ -496,10 +496,11 @@ private:
             for (const TemplateTable::Template& t : all) {
                 const TemplateTable::Value* v = t.find(name);
                 known |= v != nullptr;
-                values.push_back(read == TableRead::Number ? (v ? v->number : 0)
+                values.push_back(read == TableRead::Link     ? (v ? v->link + 1.0 : 0)
+                                 : read == TableRead::Number ? (v ? v->number : 0)
                                                            : textIndex(name.empty() ? t.name : v ? v->text : std::string()));
             }
-            if (!known && read == TableRead::Text) error( // (a number: 0, as ever)
+            if (!known && read != TableRead::Number) error( // (a number: 0, as ever)
                     info, packText("No template has a property \"{}\"", name));
         }
         if (values.empty()) values.push_back(0);
@@ -518,7 +519,7 @@ private:
             emit(LogicOp::Add, info.scratch, {info.scratch, constant(1)});
         }
         emit(LogicOp::Entry, out, {tableOf(values), (uint32_t)values.size(), place});
-        if (read == TableRead::Nth) emit(LogicOp::Sub, out, {out, constant(1)});
+        if (read == TableRead::Nth || read == TableRead::Link) emit(LogicOp::Sub, out, {out, constant(1)});
     }
 
     void emitOperation(const Info& info) {

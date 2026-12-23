@@ -25,7 +25,7 @@ void LiveObjects::load(Scene& scene, const Terrain& terrain) {
         if (!e.live && e.rune.empty()) continue;
         liveOf[e.id] = (int)objects_.size();
         objects_.push_back({.entity = e.id, .at = i, .name = e.name, .rune = e.rune, .hint = e.hint, .usable = e.usable,
-                            .basePosition = e.position, .baseYaw = e.yaw});
+                            .basePosition = e.position, .baseYaw = e.yaw, .ownModel = e.model});
     }
     if (objects_.empty()) return;
     // Every object of the scene belongs to the nearest live object above it (or itself)
@@ -68,10 +68,11 @@ bool LiveObjects::hiddenNow(int index) const {
     return false;
 }
 
-bool LiveObjects::set(Scene& scene, int index, const Vec3& offset, float turn, bool hidden) {
+bool LiveObjects::set(Scene& scene, int index, const Vec3& offset, float turn, bool hidden, int model) {
     if (index < 0 || (size_t)index >= objects_.size()) return false;
     LiveObject& o = objects_[(size_t)index];
-    if (o.offset.x == offset.x && o.offset.y == offset.y && o.offset.z == offset.z && o.turn == turn && o.hidden == hidden)
+    if (o.offset.x == offset.x && o.offset.y == offset.y && o.offset.z == offset.z && o.turn == turn && o.hidden == hidden &&
+        o.model == model)
         return false;
     o.offset = offset;
     o.turn = turn;
@@ -79,6 +80,8 @@ bool LiveObjects::set(Scene& scene, int index, const Vec3& offset, float turn, b
     SceneEntity& e = scene.entities[o.at];
     e.position = o.basePosition + offset;
     e.yaw = o.baseYaw + turn;
+    if (o.model != model) e.model = model > 0 && (size_t)model <= models.size() ? models[(size_t)model - 1] : o.ownModel;
+    o.model = model;
     return true;
 }
 

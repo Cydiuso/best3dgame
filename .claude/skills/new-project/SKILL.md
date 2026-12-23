@@ -62,9 +62,11 @@ factions`.
 **Own types** - values somebody will want to tune (weapons, tools, vehicles, waves) belong in templates of a type of
 the project, not in runes or generators: the editor makes a form and a table of all of them. In front of the templates:
 `type weapon "Weapon"`, then per field `field radius number 2.5 0 20 "m" "Crater radius" "What it does"` (STANDARD MIN MAX
-UNIT NAME HELP; kinds number, flag, choice with `option KEY NAME` lines, text, image, color), then
+UNIT NAME HELP; kinds number, flag, choice with `option KEY NAME` lines, text, image, color, sound, model, template with
+`option TYPE NAME` = which type), then
 `template "Ball" weapon`. Runes of every kind read them with the nodes "Templates" (`template.property`,
-`template.text`, `template.number` = the Nth of a type).
+`template.text` = also the file of an image or sound, `template.link` = the template a field names, `template.number` = the
+Nth of a type); `object.model` shows a live object with the model a field names.
 
 **templates.txt** - `template "NAME" BASE` then `property "KEY" VALUE` lines. Bases: enemy (no word), structure, item,
 recipe, gather, race, faction, figure. The keys: docs/testing/projects.md ("property TEMPLATE KEY VALUE"). An item a

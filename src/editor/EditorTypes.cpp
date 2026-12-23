@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 
+#include "audio/SoundBank.h"
 #include "core/Log.h"
 #include "core/Text.h"
 #include "editor/Editor.h"
@@ -58,6 +59,43 @@ std::string Editor::typeText(const std::string& english) const {
             for (const auto& [from, to] : language.texts)
                 if (from == english) return to;
     return english;
+}
+
+std::vector<std::string> Editor::soundChoices() const {
+    std::vector<std::string> names;
+    for (const std::string& file : projectSoundNames(project_)) // (nodes and templates name it without ".wav")
+        names.push_back(file.substr(0, file.rfind('.')));
+    for (int i = 0; i < (int)Sound::Count; ++i)
+        if (std::string name = soundDef((Sound)i).file; std::ranges::find(names, name) == names.end())
+            names.push_back(std::move(name));
+    return names;
+}
+
+// The model files of the project, read again every two seconds
+void Editor::findModelChoices() {
+    if (time_ - modelChoicesAt_ <= 2.0) return;
+    modelChoicesAt_ = time_;
+    modelChoices_.clear();
+    std::error_code ec;
+    for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(projectDirFor(project_.name) / "models", ec)) {
+        const std::u8string u8 = d.path().filename().u8string();
+        if (const std::string name(u8.begin(), u8.end()); d.is_regular_file() && isModelFileName(name)) modelChoices_.push_back(name);
+    }
+    std::ranges::sort(modelChoices_);
+}
+
+// What a field of the kind sound, model or template offers (own: the template that has the field)
+std::vector<std::string> Editor::fieldChoices(const PropertyDef& def, const std::string& own) {
+    if (def.kind == PropertyKind::Sound) return soundChoices();
+    if (def.kind == PropertyKind::Model) {
+        findModelChoices();
+        return modelChoices_;
+    }
+    std::vector<std::string> names;
+    for (const AssetTemplate& t : project_.templates)
+        if (t.name != own && (def.options.empty() || std::ranges::find(def.options, t.base, &PropertyOption::key) != def.options.end()))
+            names.push_back(t.name);
+    return names;
 }
 
 bool Editor::addType(const std::string& name) {
@@ -263,6 +301,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
             for (const PropertyKind kind : kFieldKinds)
                 if (chosen == propertyKindKey(kind)) def.kind = kind;
             if (def.kind == PropertyKind::Number) def.max = 100;
+            def.options.clear();
             changed = true;
         }
         y += rowH + gap;
@@ -280,12 +319,23 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
             const std::string id = type->key + "/" + def.key;
             if (owner != id) owner = id, typed = optionsText(def);
             const bool left = ui_->textField(tr("Options"), typed, 200, x, y, w, rowH, labelW) || !ui_->typing();
-                        if (std::vector<PropertyOption> options = parseOptions(typed, def.options); left && !options.empty() && optionsText(def) != typed) {
+            if (std::vector<PropertyOption> options = parseOptions(typed, def.options); left && !options.empty() && optionsText(def) != typed) {
                 PropertyDef probe = def;
                 probe.options = options;
                 if (optionsText(probe) != optionsText(def)) def.options = std::move(options), changed = true;
             }
             y += rowH + gap;
+        } else if (def.kind == PropertyKind::Template) { // (one type to choose from, or any)
+            std::vector<std::string> types;
+            for (const TemplateType& other : project_.types) types.push_back(other->key);
+            for (const AssetTemplate& t : project_.templates)
+                if (std::ranges::find(types, t.base) == types.end()) types.push_back(t.base);
+            std::string of = def.options.empty() ? std::string() : def.options[0].key;
+            if (pickName(tr("Of the type"), of, types, tr("(any)").c_str(), x, y, w, "field of " + type->key + def.key)) {
+                def.options.clear();
+                if (!of.empty()) def.options.push_back({of, of});
+                changed = true;
+            }
         }
         text(tr("Explanation"), def.help, 200, x, w);
         y += rowH + gap;
@@ -316,7 +366,7 @@ bool Editor::drawTypeFields(const TemplateType& type, float x, float y, float w,
 }
 
 // Script steps: new-type NAME (a new one with its first template), type-field KEY_OF_TYPE KEY KIND STANDARD MIN MAX UNIT NAME
-// [HELP] (new, or in place of the one with this key), type-page table|fields, type-column N
+// [HELP [TYPE]] (TYPE: of the templates a field of the kind template takes; new, or in place of the one with this key), type-page table|fields, type-column N
 bool Editor::runTypeScript(const std::vector<std::string>& w) {
     if (w[0] == "new-type" && w.size() > 1) {
         addType(w[1]);
@@ -328,6 +378,7 @@ bool Editor::runTypeScript(const std::vector<std::string>& w) {
         parseNumberText(w[4], def.value), parseNumberText(w[5], def.min), parseNumberText(w[6], def.max);
         for (const PropertyKind kind : kFieldKinds)
             if (w[3] == propertyKindKey(kind)) def.kind = kind;
+        if (def.kind == PropertyKind::Template && w.size() > 10) def.options.push_back({w[10], w[10]});
         const auto it = std::ranges::find_if(next.properties, [&](const PropertyDef& d) { return d.key == def.key; });
         if (it != next.properties.end()) *it = std::move(def);
         else next.properties.push_back(std::move(def));

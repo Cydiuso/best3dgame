@@ -585,6 +585,10 @@ std::vector<NodeDef> buildCatalog() {
               {{"template", "Template", T::Template}, {"property", "Property", T::Text}}, {{"text", "Text", T::Text}},
               "A text a template says: its property of the kind text or image, or its name if no property is chosen. "
               "Connect it where a text or the file of an image is asked for."),
+        table("template.link", "Template a template names", TableRead::Link,
+              {{"template", "Template", T::Template}, {"property", "Property", T::Text}}, {{"other", "Template", T::Template}},
+              "The other template a property of the kind template names: the weapon of a vehicle, the enemy of a wave. "
+              "No template if none is chosen there."),
         table("template.number", "Template by its place", TableRead::Nth,
               {{"type", "Type", T::Text}, {"place", "Place", T::Number, 1}}, {{"template", "Template", T::Template}},
               "The first, second ... template of this type (its key, e.g. weapon) in the order of the project; no "
@@ -849,6 +853,11 @@ std::vector<NodeDef> buildCatalog() {
         action("object.show", "Show or hide object", "Objects", LogicFn::ObjectShow,
                {{"object", "Object", T::Text}, {"visible", "Visible", T::Bool, 1}}, {},
                "Hidden it is not drawn and nobody collides with it: a wall that vanishes, a bridge that appears."),
+        action("object.model", "Change model of an object", "Objects", LogicFn::ObjectModel,
+               {{"object", "Object", T::Text}, {"model", "Model", T::Text}}, {},
+               "Shows a live object that is a model file with another model: the vehicle or weapon somebody chose. The "
+               "model comes from a property of the kind model (\"Text of the template\"), so every player has it. Empty = "
+               "its own again."),
         value("object.position", "State of the object", "Objects", LogicFn::ObjectPosition, {{"object", "Object", T::Text}},
               {{"position", "Position", T::Vector}, {"moving", "Moving", T::Bool}, {"visible", "Visible", T::Bool}},
               "Where it is now (m), whether a movement is running and whether it is shown."),

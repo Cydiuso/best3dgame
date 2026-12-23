@@ -408,7 +408,7 @@ void Server::resetMatch(double now) {
     for (size_t i = 0; i < live_.objects().size(); ++i) { // the objects of the map stand as built again
         motions_[i] = {};
         live_.objects()[i].velocity = {};
-        live_.set(*scene_, (int)i, {}, 0, false);
+        live_.set(*scene_, (int)i, {}, 0, false, 0);
     }
     if (!live_.empty()) objectsChanged();
     for (Client& c : clients_) {

@@ -284,6 +284,8 @@ private:
     void        objectsChanged();                   // colliders, volumes; send
     void        sendObjects();
     int         objectByText(double text) const;    // live object named by a text pin ("" = that of the running rune)
+    int  modelNumber(const std::string& file); // for LiveObjects::set: 0 = the own model of the object
+    std::set<std::string> missingModels_;      // (told once each)
     void        handleUseObject(Client& client, int object);
     // A button of the screen rune (number of its name among screenButtonNames) -> event "Player pressed a button"
     void        handleButton(Client& client, const PlayerAction& action);

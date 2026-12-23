@@ -90,7 +90,7 @@ enum class NodeKind : uint8_t {
                     // runs, the outputs of that node have the values the rune has then
 };
 // What a node of the kind Table reads (LogicGraph::templates)
-enum class TableRead : uint16_t { Number, Text, Nth, Count, Place };
+enum class TableRead : uint16_t { Number, Text, Nth, Count, Place, Link };
 // The node works on a variable of the graph (LogicNode::param names it)
 constexpr bool nodeUsesVariable(NodeKind kind) {
     return kind == NodeKind::GetVariable || kind == NodeKind::SetVariable || kind == NodeKind::ChangeVariable ||
@@ -238,7 +238,7 @@ enum class LogicFn : uint16_t {
     EnemyShoot,       // enemy, player, name, speed, damage
     EnemySetSpeed, EnemySetStrength, EnemyRemember, EnemyRemembered,
     // Objects of the map the logic moves (server/ServerObjects.cpp)
-    ObjectMove, ObjectTurn, ObjectShow, ObjectPosition,
+    ObjectMove, ObjectTurn, ObjectShow, ObjectModel, ObjectPosition,
     // Graph of a character rune (rules/CharacterGraph.cpp):
     CharInput, CharActionHeld, CharMotion, CharView, CharStamina,
     CharSetSpeed, CharSetJump, CharSetGravity, CharJump, CharPush, CharUseStamina,

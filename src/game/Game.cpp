@@ -893,8 +893,8 @@ int Game::end() {
     if (isHeadless() && screenGraph_.active()) logInfo("Screen graph: {} texts, bars and boxes in the last frame", screenGraph_.drawn());
     if (isHeadless() && !live_.empty())
         for (const LiveObject& object : live_.objects())
-            logInfo("Object \"{}\": offset ({:.2f}, {:.2f}, {:.2f}), turn {:.0f}{}", object.name, object.offset.x, object.offset.y,
-                    object.offset.z, object.turn, object.hidden ? ", hidden" : "");
+            logInfo("Object \"{}\": offset ({:.2f}, {:.2f}, {:.2f}), turn {:.0f}{}{}", object.name, object.offset.x, object.offset.y,
+                    object.offset.z, object.turn, object.hidden ? ", hidden" : "", object.model ? ", model " + scene_->entities[object.at].model : "");
     if (mode_ == Mode::Online) {
         if (isHeadless())
             logInfo("Largest prediction correction: {:.4f} m, inventory mispredictions {}, open {}, ping {} ms",
@@ -1193,6 +1193,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     seenShots_.clear();
     bulletHoles_ = {};
     hurtFromKnown_ = false;
+    live_.models = templateModelFiles_;
     if (sceneMatch_) live_.load(*scene_, world_->terrain());
     // Resolve fixed model placements after the terrain and moving groups are known.
     if (pack) loadProjectModels(*pack, &*scene_);
@@ -1690,7 +1691,7 @@ void Game::updateLiveObjects(float dt) {
         if (std::abs(target.turn - turn) < 0.05f) turn = target.turn;
         const bool velocityChanged = length(object.velocity - target.velocity) > 1e-5f;
         object.velocity = target.velocity;
-        changed |= live_.set(*scene_, (int)i, offset, turn, target.hidden) || velocityChanged;
+        changed |= live_.set(*scene_, (int)i, offset, turn, target.hidden, target.model) || velocityChanged;
     }
     if (!changed) return;
     live_.rebuild(*scene_, world_->terrain());

@@ -362,6 +362,12 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
             for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
                 if (pins[i].type == type && node.values[i].text == before) node.values[i].text = after;
         }
+    // Other templates name it too (properties of the kind template)
+    if (type == PinType::Template)
+        for (AssetTemplate& t : project_.templates)
+            if (t.type)
+                for (const PropertyDef& def : t.type->properties)
+                    if (def.kind == PropertyKind::Template && !before.empty() && t.text(def.key) == before) t.setText(def.key, after);
     // Placed enemies of the open scene name their template
     if (type == PinType::Template && scene_)
         for (SceneEntity& e : scene_->entities)
@@ -1187,12 +1193,7 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "sound" &&
                    std::string_view(def->key).starts_with("sound.")) {
             // A sound of the project (WAV of its folder "sounds") first, then those of the game: chosen from the list
-            std::vector<std::string> names;
-            for (const std::string& file : projectSoundNames(project_)) // (the node names it without ".wav")
-                names.push_back(file.substr(0, file.rfind('.')));
-            for (int i = 0; i < (int)Sound::Count; ++i)
-                if (std::string name = soundDef((Sound)i).file; std::ranges::find(names, name) == names.end())
-                    names.push_back(std::move(name));
+            std::vector<std::string> names = soundChoices();
             if (!value.text.empty() && std::ranges::find(names, value.text) == names.end()) names.push_back(value.text);
             const std::string before = value.text;
             pickName(tr(pin.name), value.text, names, nullptr, x, y, w, std::format("node {} {}", node.id, pin.key));
@@ -1224,8 +1225,10 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
                     if (!type || (!linked && !chosen.empty() && t.name != chosen)) continue;
                     for (const TemplateProperty& p : t.properties) {
                         const auto known = std::ranges::find_if(type->properties, [&](const PropertyDef& d) { return d.key == p.name; });
-                        const bool text = known != type->properties.end() && propertyHasText(known->kind);
-                        if (text == (node.type == "template.text")) offer(p.name);
+                        const PropertyKind kind = known != type->properties.end() ? known->kind : PropertyKind::Number;
+                        if (node.type == "template.link" ? kind == PropertyKind::Template
+                                                         : propertyHasText(kind) == (node.type == "template.text"))
+                            offer(p.name);
                     }
                 }
             }
@@ -1890,6 +1893,16 @@ void Editor::drawTemplatesWorkspace() {
             y += rowH + gap;
             continue;
         }
+        if (def && ownType && (def->kind == PropertyKind::Sound || def->kind == PropertyKind::Model || def->kind == PropertyKind::Template)) {
+            // A sound, a model file or another template: chosen from what there is
+            float rowY = y;
+            if (pickName(word(def->name), p.text, fieldChoices(*def, t.name), tr("(none)").c_str(), x, rowY, fieldW,
+                         std::format("field {} {}", t.name, def->key)))
+                projectChanged();
+            hover(y);
+            y = rowY;
+            continue;
+        }
         if (def && def->kind == PropertyKind::Rune) {
             // The behavior of these enemies: a logic rune of the project (empty = as usual)
             float rowY = y;
@@ -1947,15 +1960,7 @@ void Editor::drawTemplatesWorkspace() {
             if (def->kind == PropertyKind::Model) {
                 // Custom model: one of the .glb files in the project's "models" folder (empty = the forest creature)
                 const std::filesystem::path dir = projectDirFor(project_.name) / "models";
-                if (time_ - modelChoicesAt_ > 2.0) {
-                    modelChoicesAt_ = time_;
-                    modelChoices_.clear();
-                    std::error_code ec;
-                    for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(dir, ec))
-                        if (const std::string name = utf8Of(d.path().filename()); d.is_regular_file() && isModelFileName(name))
-                            modelChoices_.push_back(name);
-                    std::sort(modelChoices_.begin(), modelChoices_.end());
-                }
+                findModelChoices();
                 // (without a file: the built-in model of the base type)
                 const std::string builtIn = t.base == "structure" ? tr("(built-in)") : tr("Forest creature");
                 std::vector<DropItem> options{{.value = std::string(), .label = builtIn}};

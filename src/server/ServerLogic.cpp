@@ -35,6 +35,7 @@ void Server::loadProject() {
     // does. Nothing else takes its place: the players are told (projectProblems_)
     // Live objects of the map (scene/LiveObjects.h): found first, because each can have a rune of its own
     live_.clear();
+    live_.models = Project::modelFilesOf(project_.templates);
     if (scene_) live_.load(*scene_, world_.terrain());
     std::vector<LogicProgram> programs;
     std::vector<LogicScope> scopes;

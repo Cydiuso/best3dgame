@@ -54,10 +54,12 @@
 // Choice: one of the options of the property (value = its index; file: its key), Flag: yes or no (1 or 0),
 // Text: free text (TemplateProperty::text)
 // Image: name of an image file in the project's "images" folder (text too) – a map of a material
-enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image };
+// Sound: name of a sound as the nodes take it (a WAV file of the folder "sounds" without its ending, or one of the game)
+// Template: name of another template (text too); its options name the types it may have (none = any)
+enum class PropertyKind : uint8_t { Number, Color, Model, Rune, Choice, Flag, Text, Image, Sound, Template };
 constexpr bool propertyHasText(PropertyKind kind) {
     return kind == PropertyKind::Model || kind == PropertyKind::Rune || kind == PropertyKind::Text ||
-           kind == PropertyKind::Image;
+           kind == PropertyKind::Image || kind == PropertyKind::Sound || kind == PropertyKind::Template;
 }
 struct PropertyOption {
     std::string key;  // in the file
@@ -89,7 +91,8 @@ using TemplateType = std::shared_ptr<const BaseTypeDef>; // (its templates share
 const char* propertyKindKey(PropertyKind kind);  // in the file
 const char* propertyKindName(PropertyKind kind); // displayed
 inline constexpr PropertyKind kFieldKinds[] = {PropertyKind::Number, PropertyKind::Flag, PropertyKind::Choice,
-                                               PropertyKind::Text, PropertyKind::Image, PropertyKind::Color};
+                                               PropertyKind::Text, PropertyKind::Image, PropertyKind::Color,
+                                               PropertyKind::Sound, PropertyKind::Model, PropertyKind::Template};
 std::span<const BaseTypeDef> baseTypes();
 const BaseTypeDef*           findBaseType(std::string_view key);
 

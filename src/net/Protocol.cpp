@@ -28,7 +28,7 @@ static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
 static_assert(5 + 2 + 2 + 2 + kGroundRevisionsPerMsg * 4 + 1 + kGroundStamps * 9 + 1 <= kMaxPacketSize);
 static_assert(5 + 2 + 2 + 2 + 1 + kGroundChunkBytes <= kMaxPacketSize && 2 + 4 + 2 * (8 + 64 * 8) <= kGroundChunkBytes);
 static_assert(5 + 1 + kGroundRequestChunks * 2 <= kMaxPacketSize); // GroundRequestMsg
-static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 1) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
+static_assert(5 + 1 + kMaxObjectsPerMsg * (7 * 4 + 2) <= kMaxPacketSize * 2);  // ObjectsMsg (64 objects: two packets' worth)
 static_assert(5 + 1 + kMaxProjectiles * (2 + 6 * 4 + 1) + 2 + kMaxShotNotes * (2 + 2 + 6 * 4 + 2 + 3 * 4 + 1) <= kMaxPacketSize);        // ProjectilesMsg
 static_assert(5 + 1 + kPropsPerMsg * (2 + 12 + 8 + 6 + 6) <= kMaxPacketSize); // PropsMsg
 
@@ -647,6 +647,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     for (const Vec3& v : {o.offset, o.velocity}) w.f32(v.x), w.f32(v.y), w.f32(v.z);
                     w.f32(o.turn);
                     w.u8(o.hidden ? 1 : 0);
+                    w.u8(o.model);
                 }
                 return w.take();
             } else if constexpr (std::is_same_v<T, ProjectilesMsg>) {
@@ -1030,6 +1031,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             for (Vec3* v : {&o.offset, &o.velocity}) v->x = r.f32(), v->y = r.f32(), v->z = r.f32();
             o.turn = r.f32();
             o.hidden = r.u8() != 0;
+            o.model = r.u8();
         }
         return finish<ServerMessage>(r, std::move(m));
     }

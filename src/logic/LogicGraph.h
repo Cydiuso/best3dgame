@@ -108,6 +108,7 @@ struct TemplateTable {
         double      number = 0;
         std::string text;
         bool        image = false; // the text names an image of the project
+        int         link = -1;     // the text names a template: its place in the table
     };
     struct Template {
         std::string        name, type; // (type = its base type or the type of the project)

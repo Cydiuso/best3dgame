@@ -637,9 +637,12 @@ flow 13 "out" 15
     check(Project::parseTemplates(R"(type weapon "Weapon"
 field radius number 2 0 20 "m" "Radius" "How far it reaches"
 field hint text 0 0 0 "" "Hint" ""
+field next template 0 0 0 "" "Next" ""
+option weapon "Weapon"
 template "Wolf" enemy
 template "Ball" weapon
 property "radius" 3.5
+property "next" "Drill"
 template "Drill" weapon
 property "radius" 1.25
 )", all, error), "templates: " + error);
@@ -648,6 +651,34 @@ property "radius" 1.25
     check(run.errors.empty(), run.error());
     check(run.value("fixed") == 3.5 && run.value("second") == 1.25, "values of a fixed template and of one by its place");
     check(run.value("beyond") == 0 && run.value("missing") == 0, "no such template or property: 0");
+    const LogicGraph chained = graphOf(R"(variable radius number 0
+variable end number 5
+node 1 event.match_start 0 0
+node 2 template.link 0 100
+value 2 "template" "Ball"
+value 2 "property" "next"
+node 3 template.property 200 100
+data 2 "other" 3 "template"
+value 3 "property" "radius"
+node 4 variable.set 400 0 radius
+data 3 "value" 4 "value"
+node 5 template.link 200 200
+data 2 "other" 5 "template"
+value 5 "property" "next"
+node 6 template.property 400 200
+data 5 "other" 6 "template"
+value 6 "property" "radius"
+node 7 variable.set 600 0 end
+data 6 "value" 7 "value"
+flow 1 "out" 4
+flow 4 "out" 7
+)");
+    LogicGraph follow = chained;
+    follow.templates = graph.templates;
+    const Run linked(follow);
+    check(linked.errors.empty(), linked.error());
+    check(linked.value("radius") == 1.25 && linked.value("end") == 0, "the template another one names, and none after it");
+
     // A text, also that of a template there is not: empty, not some other text of the rune
     std::vector<LogicError> errors;
     const LogicGraph texts = graphOf(R"(node 1 event.match_start 0 0

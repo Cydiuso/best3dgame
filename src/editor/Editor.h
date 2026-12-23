@@ -1002,6 +1002,9 @@ private:
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
                : kind == AssetKind::Resource ? "gather" : "";
     }
+    std::vector<std::string> soundChoices() const; // sounds of the project, then those of the game
+    std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
+    void        findModelChoices();
     std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
     std::string templateKindName(std::string_view base) const; // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,

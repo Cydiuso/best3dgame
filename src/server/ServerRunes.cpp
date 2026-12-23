@@ -151,7 +151,7 @@ void Server::updateObjects(double now) {
         }
         const bool velocityChanged = length(o.velocity - velocity) > 1e-5f;
         o.velocity = velocity;
-        changed |= live_.set(*scene_, (int)i, offset, turn, o.hidden) || velocityChanged;
+        changed |= live_.set(*scene_, (int)i, offset, turn, o.hidden, o.model) || velocityChanged;
         moving |= m.end > 0 || m.turnEnd > 0;
         if (arrived && m.end <= 0 && m.turnEnd <= 0) fireObjectLogic(LogicEvent::ObjectArrived, (int)i, {logicTextOf(o.name)});
     }
@@ -202,8 +202,17 @@ void Server::sendObjects() {
     objectsDirty_ = false;
     ObjectsMsg msg;
     for (const LiveObject& o : live_.objects())
-        msg.objects.push_back({.offset = o.offset, .turn = o.turn, .velocity = o.velocity, .hidden = o.hidden});
+        msg.objects.push_back({.offset = o.offset, .turn = o.turn, .velocity = o.velocity, .hidden = o.hidden, .model = (uint8_t)o.model});
     sendToAll(msg);
+}
+
+int Server::modelNumber(const std::string& file) {
+    if (file.empty()) return 0;
+    const auto it = std::ranges::find(live_.models, file);
+    if (it != live_.models.end() && it - live_.models.begin() < 255) return (int)(it - live_.models.begin()) + 1;
+    if (missingModels_.insert(file).second)
+        logInfo("Object with another model: no template names \"{}\", the players do not have it", file);
+    return 0;
 }
 
 int Server::objectByText(double text) const {
@@ -924,7 +933,15 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
     case LogicFn::ObjectShow:
         if (const int index = object(in[0]); index >= 0) {
             LiveObject& o = live_.objects()[(size_t)index];
-            if (live_.set(*scene_, index, o.offset, o.turn, in[1] == 0)) objectsChanged();
+            if (live_.set(*scene_, index, o.offset, o.turn, in[1] == 0, o.model)) objectsChanged();
+        }
+        break;
+    case LogicFn::ObjectModel:
+        if (const int index = object(in[0]); index >= 0) {
+            LiveObject& o = live_.objects()[(size_t)index];
+            const size_t text = (size_t)std::max(0.0, in[1]);
+            const std::string file = text < logicTexts_.size() ? logicTexts_[text] : std::string();
+            if (live_.set(*scene_, index, o.offset, o.turn, o.hidden, modelNumber(file))) objectsChanged();
         }
         break;
     case LogicFn::ObjectPosition:

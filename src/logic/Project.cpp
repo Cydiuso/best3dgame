@@ -333,7 +333,7 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 return true;
             }
             if (w[0] == "option" && w.size() >= 3 && !open.empty() && types.empty() && !open.back().properties.empty() &&
-                open.back().properties.back().kind == PropertyKind::Choice) {
+                (open.back().properties.back().kind == PropertyKind::Choice || open.back().properties.back().kind == PropertyKind::Template)) {
                 open.back().properties.back().options.push_back({w[1], w[2]});
                 return true;
             }
@@ -1030,6 +1030,8 @@ const char* propertyKindKey(PropertyKind kind) {
     case PropertyKind::Flag: return "flag";
     case PropertyKind::Text: return "text";
     case PropertyKind::Image: return "image";
+    case PropertyKind::Sound: return "sound";
+    case PropertyKind::Template: return "template";
     default: return "number";
     }
 }
@@ -1043,6 +1045,8 @@ const char* propertyKindName(PropertyKind kind) {
     case PropertyKind::Flag: return trKey("Yes or no");
     case PropertyKind::Text: return trKey("Text");
     case PropertyKind::Image: return trKey("Image");
+    case PropertyKind::Sound: return trKey("Sound");
+    case PropertyKind::Template: return trKey("Template");
     default: return trKey("Number");
     }
 }
@@ -1989,7 +1993,12 @@ std::shared_ptr<const TemplateTable> Project::templateTableOf(std::span<const As
             TemplateTable::Value value{p.name, {}, p.value, p.text};
             if (type)
                 for (const PropertyDef& def : type->properties)
-                    if (def.key == p.name) value.name = def.name, value.image = def.kind == PropertyKind::Image;
+                    if (def.key == p.name) {
+                        value.name = def.name, value.image = def.kind == PropertyKind::Image;
+                        const auto other = def.kind == PropertyKind::Template ? std::ranges::find(templates, p.text, &AssetTemplate::name)
+                                                                              : templates.end();
+                        if (other != templates.end()) value.link = (int)(other - templates.begin());
+                    }
             row.values.push_back(std::move(value));
         }
     }
@@ -2619,8 +2628,15 @@ AssetTemplate Project::structurePreset(std::string_view name, StructureLook look
 std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> templates) {
     std::vector<std::string> files;
     for (const AssetTemplate& t : templates) {
-        const std::string file = t.text("model");
-        if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
+        auto add = [&](const std::string& file) {
+            if (isModelFileName(file) && std::find(files.begin(), files.end(), file) == files.end()) files.push_back(file);
+        };
+        if (t.type) { // (a type of the project may have several)
+            for (const PropertyDef& def : t.type->properties)
+                if (def.kind == PropertyKind::Model) add(t.text(def.key));
+        } else {
+            add(t.text("model"));
+        }
     }
     return files;
 }

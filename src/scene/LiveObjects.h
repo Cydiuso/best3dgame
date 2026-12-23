@@ -21,7 +21,8 @@ class Terrain;
 // when something moved (only the live objects: a few boxes), the client draws them per frame.
 //
 // The state is an offset from the place in the scene (m, along the axes of its parent; y = up), a turn around the
-// vertical axis (degrees, on top of its own) and hidden (not drawn, no collision).
+// vertical axis (degrees, on top of its own), hidden (not drawn, no collision) and another model file than its own (only
+// the look: collision stays as built).
 constexpr int kMaxLiveObjects = 64; // per map (one bit per player and object for "touches")
 
 struct LiveObject {
@@ -39,6 +40,8 @@ struct LiveObject {
     Vec3        offset;
     float       turn = 0;    // degrees
     bool        hidden = false;
+    int         model = 0;   // 0 = its own (ownModel), otherwise LiveObjects::models[model - 1]
+    std::string ownModel;    // SceneEntity::model as built
     Vec3        velocity;    // m/s right now (who stands on it rides along)
     // Sphere around its parts in the world as it is now (reach of "use"); its colliders in LiveObjects::boxes/shapes
     Vec3        center;
@@ -58,7 +61,10 @@ public:
     int find(std::string_view name) const; // first object of that name, -1 = none
 
     // Gives an object a state and writes it into the scene; true if something changed (then call rebuild)
-    bool set(Scene& scene, int index, const Vec3& offset, float turn, bool hidden);
+    bool set(Scene& scene, int index, const Vec3& offset, float turn, bool hidden, int model);
+    // Model files an object can be given: those the templates name (Project::modelFilesOf), so the same list with the same
+    // numbers on the server and on every client
+    std::vector<std::string> models;
     // Colliders and bounds of all live objects from the scene as it is now; hidden ones have none
     void rebuild(const Scene& scene, const Terrain& terrain);
     bool hiddenNow(int index) const; // hidden itself or with a live object above it
