@@ -39,6 +39,7 @@ public:
     bool draw(const Frame& frame); // reads the input too; true: the text was changed
     bool focused() const { return focused_; } // it has the keyboard
 
+    void        takeKeyboard() { wantFocus_ = show_ = true; }
     void        goTo(int line);             // the caret there, in view, with the keyboard
     void        insert(std::string_view text, int caretBack = 0); // replaces the selection; caret so far before its end
     bool        find(std::string_view what, bool forward);        // the next place from the caret on, round the end
@@ -87,5 +88,6 @@ private:
     bool                focused_ = false, show_ = false, wantFocus_ = false, drag_ = false, dragBar_ = false;
     bool                joins_ = false;          // the next typed character belongs to the last step of undo
     float               lastClickAt_ = -10, blinkFrom_ = 0;
+    unsigned            revision_ = 0;           // counts the changes
     int                 rows_ = 20;              // lines that fit (page up and down)
 };

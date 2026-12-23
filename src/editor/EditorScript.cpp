@@ -237,7 +237,7 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
         } else {
             code.insert(std::format("{}({})", hot->key, pinNames(hot->def->in)), hot->def->in.empty() ? 0 : 1);
         }
-        code.goTo(code.line());
+        code.takeKeyboard();
         scriptTyped(code);
     }
 
@@ -279,9 +279,7 @@ std::vector<std::string> Editor::offeredFunctions() const {
     std::vector<std::string> names;
     for (const Rune& rune : project_.runes) {
         if (!rune.isScript()) continue;
-        std::vector<ScriptFunction> functions;
-        scriptFunctions(rune.script, functions);
-        for (const ScriptFunction& f : functions) names.push_back(rune.path + kScriptFunctionMark + f.name);
+        for (const RunePart& f : rune.functions) names.push_back(rune.path + kScriptFunctionMark + f.path); // (Project::refreshParts)
     }
     return names;
 }

@@ -3,6 +3,7 @@
 #include "logic/Script.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +24,8 @@ constexpr int    kMaxCells = 48;        // registers of all pins of a function i
 constexpr size_t kMaxErrors = 20;       // of one script
 constexpr int    kPrintsPerEvent = 20, kPrints = 1000; // lines a script may write into the log
 constexpr size_t kPrintBytes = 400;     // of one line
+constexpr size_t kSearchText = 64u << 10, kSearchPattern = 256; // bytes string.find and the like take at most
+constexpr size_t kDeclaredText = 4096, kDeclaredTexts = 20000;   // bytes and number of texts put together at the top
 constexpr int    kListTag = 1;          // userdata that stands for a list variable (holds the number of the variable)
 
 // Arithmetic Luau has itself; what is left of the computing nodes becomes functions like those of the game world
@@ -236,7 +239,7 @@ struct ScriptApi {
     static double textNumber(State& s, std::string_view text) { // -1 = it has none
         const auto it = s.textNumbers_.find(std::string(text));
         if (it != s.textNumbers_.end()) return it->second;
-        if (!s.newTexts_) return -1;
+        if (!s.newTexts_ || text.size() > kDeclaredText || s.newTexts_->size() >= kDeclaredTexts) return -1; // (not in kScriptMemory)
         s.newTexts_->emplace_back(text);
         s.texts_.emplace_back(text);
         return s.textNumbers_[std::string(text)] = (double)(s.newTexts_->size() - 1);
@@ -554,6 +557,37 @@ struct ScriptApi {
         return 3;
     }
 
+    // string.find, match, gmatch, gsub, split search inside C, where no step is counted and no clock is read: a long
+    // pattern in a long text would hold the server for minutes. (The original is called on the same stack)
+    static constexpr const char* kSearches[] = {"find", "match", "gmatch", "gsub", "split"};
+    template <int Which>
+    static int search(lua_State* L) {
+        for (int i = 1; i <= 2; ++i) {
+            size_t       size = 0;
+            const size_t most = i == 1 ? kSearchText : kSearchPattern;
+            if (lua_isstring(L, i) && (lua_tolstring(L, i, &size), size > most))
+                luaL_error(L, "string.%s: the %s is too long (%d bytes at most)", kSearches[Which], i == 1 ? "text" : "pattern", (int)most);
+        }
+        return searches()[Which](L);
+    }
+    static std::array<lua_CFunction, std::size(kSearches)>& searches() {
+        static std::array<lua_CFunction, std::size(kSearches)> originals{};
+        return originals;
+    }
+    template <int... Which>
+    static void boundSearches(lua_State* L, std::integer_sequence<int, Which...>) {
+        static const bool noted = [&] { // (the same functions in every state; servers may start in several threads)
+            lua_getglobal(L, "string");
+            ((lua_getfield(L, -1, kSearches[Which]), searches()[Which] = lua_tocfunction(L, -1), lua_pop(L, 1)), ...);
+            lua_pop(L, 1);
+            return true;
+        }();
+        (void)noted;
+        lua_getglobal(L, "string");
+        ((lua_pushcfunction(L, search<Which>, kSearches[Which]), lua_setfield(L, -2, kSearches[Which])), ...);
+        lua_pop(L, 1);
+    }
+
     // var "NAME" or var "NAME" { value = 1, saved = true ... }
     static int declare(lua_State* L) {
         State& s = of(L);
@@ -576,7 +610,8 @@ struct ScriptApi {
         if (!s.declaring_) return 0; // (known from compiling)
         const char* name = v.def.name.c_str();
         luaL_checktype(L, 1, LUA_TTABLE);
-        LogicVariable& def = v.def;
+        LogicVariable def; // (only taken over once all of it is right: a script may catch the error)
+        def.name = v.def.name;
         bool typed = false;
         for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {
             const std::string_view key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
@@ -631,14 +666,16 @@ struct ScriptApi {
         if (!lua_isnil(L, 2))
             if (const std::string problem = read(s, L, 2, def.type, start); !problem.empty())
                 luaL_error(L, "\"%s\": %s", name, problem.c_str());
-        v.start.clear();
-        for (int e = 0; e < def.size; ++e) v.start.insert(v.start.end(), start, start + slots);
+        std::vector<double> all;
+        for (int e = 0; e < def.size; ++e) all.insert(all.end(), start, start + slots);
         for (int e = 0; e < given; ++e) {
             lua_rawgeti(L, 3, e + 1);
-            if (const std::string problem = read(s, L, -1, def.type, &v.start[(size_t)e]); !problem.empty())
+            if (const std::string problem = read(s, L, -1, def.type, &all[(size_t)e]); !problem.empty())
                 luaL_error(L, "\"%s\", value %d: %s", name, e + 1, problem.c_str());
             lua_pop(L, 1);
         }
+        v.def = std::move(def);
+        v.start = std::move(all);
         return 0;
     }
 
@@ -862,6 +899,7 @@ void ScriptState::open() {
         lua_pushnil(L);
         lua_setglobal(L, name);
     }
+    ScriptApi::boundSearches(L, std::make_integer_sequence<int, (int)std::size(ScriptApi::kSearches)>{});
     auto function = [&](const char* name, lua_CFunction f) {
         lua_pushcfunction(L, f, name);
         lua_setglobal(L, name);

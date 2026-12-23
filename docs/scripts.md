@@ -127,6 +127,7 @@ its variables; its exits lead nowhere.
   players are told once.
 - An event has 100,000 steps (rounds of a loop, calls and returns), the same on every machine, and at most a second. A
   script has 32 MB. `pcall` catches errors, but not the end of the steps.
+- `string.find`, `match`, `gmatch`, `gsub` and `split` take texts of 64 KB and patterns of 256 bytes at most.
 - There is `table`, `string`, `math`, `bit32`, `buffer`, `vector`, `utf8` and the basic functions of Luau. There are no files,
   no `os`, `io`, `debug`, `require`, `coroutine`, `getfenv` or `loadstring`: a script of a project from someone else can
   do no more than its runes.

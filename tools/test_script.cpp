@@ -284,7 +284,18 @@ void limits() {
     aborts("local t = {} for i = 1, 90000 do t[i] = string.rep(\"x\", 10000) .. i end", "not enough memory", 0);
     aborts("local s = string.rep(\"x\", 1e9)", "", 0);
     aborts("string.rep(\"a\", 100000):find(string.rep(\"a?\", 100000) .. \"b\")", "", 0);
+    aborts("local s = string.rep(\"a\", 8e6) string.find(s, string.rep(\"a\", 4e6) .. \"b\", 1, true)", "too long");
+    aborts("local s = string.rep(\"a\", 1e6) s:gsub(\"a\", \"b\")", "too long");
+    aborts("while true do string.rep(\"a\", 60000):find(string.rep(\"a\", 250) .. \"b\", 1, true) end", "", 0);
+    aborts("string.rep(\"a\", 30):match(string.rep(\"a?\", 30) .. string.rep(\"a\", 30) .. \"b\")", "", 0);
     aborts("local t = table.create(200000, 1) while true do table.concat(t) end", "took too long");
+    {   // What a caught mistake leaves of a variable, and texts without end at the top
+        Script half("pcall(var \"X\", { type = \"vector\", value = 1 })\npcall(var \"L\", { size = 48, value = \"a\", type = \"number\" })\nlocal y = X", false);
+        const LogicProgram::Variable* x = half.vm.program().variable("X");
+        check(half.errors.empty() == (x != nullptr) && (!x || (x->type == PinType::Number && x->size == 1)), "nothing half declared");
+        Script texts("local f = var \"T\"\nlocal big = string.rep(\"a\", 1e5)\nfor i = 1, 1e5 do f({ value = big .. i }) end", false);
+        check(!texts.errors.empty(), "texts at the top have a limit");
+    }
     // The same number of steps every time
     auto rounds = [] {
         Script script("var \"N\"\non(\"match_start\", function() while true do N += 1 end end)");

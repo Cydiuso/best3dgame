@@ -125,6 +125,7 @@ void CodeEdit::setText(std::string_view text) {
 }
 
 void CodeEdit::changed() {
+    ++revision_;
     starts_.assign(1, 0);
     for (size_t i = 0; i < text_.size(); ++i)
         if (text_[i] == '\n') starts_.push_back(i + 1);
@@ -418,7 +419,7 @@ void CodeEdit::keys(const Frame& f) {
 }
 
 bool CodeEdit::draw(const Frame& f) {
-    const size_t undoBefore = undo_.size(), redoBefore = redo_.size(), sizeBefore = text_.size();
+    const unsigned before = revision_;
     const float  s = f.scale, charW = std::max(Overlay::textWidth("0", s, FontStyle::Mono), 1.0f);
     const float  lineH = std::round(Overlay::lineHeight(s) + 2 * s), pad = 6 * s, barW = std::round(10 * s);
     const int    digits = std::max((int)std::to_string(lines()).size(), 3);
@@ -507,7 +508,7 @@ bool CodeEdit::draw(const Frame& f) {
                        dragBar_ ? th.accent : th.border);
         for (const int line : f.errorLines) f.overlay.rect(x, f.y + (float)(line - 1) / all * f.h, barW, 2 * s, th.error);
     }
-    return undo_.size() != undoBefore || redo_.size() != redoBefore || text_.size() != sizeBefore;
+    return revision_ != before;
 }
 
 void CodeEdit::drawLine(const Frame& f, int line, float x, float y, float charW, int firstColumn, int columns) const {
