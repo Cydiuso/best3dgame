@@ -859,7 +859,7 @@ struct ScriptApi {
         }
         --steps.nested;
         // (the clock is there for scripts: runes have only their steps, a large map may take them long)
-        if (steps.began != std::chrono::steady_clock::time_point{}) steps.began += std::chrono::steady_clock::now() - before;
+        if (steps.looked != std::chrono::steady_clock::time_point{}) steps.looked += std::chrono::steady_clock::now() - before;
         if (!done) steps.aborted = true;
         alive(L, s);
     }
@@ -1003,9 +1003,13 @@ struct ScriptApi {
         bool over = --steps->left < 0;
         if (!over && (steps->left & 15) == 0) { // (the clock is only asked in long events)
             const auto now = std::chrono::steady_clock::now();
-            if (steps->began == std::chrono::steady_clock::time_point{}) steps->began = now;
-            over = std::chrono::duration<double>(now - steps->began).count() >
-                   (s.code_->side == NodeDomain::Screen ? kScreenSeconds : kScriptSeconds);
+            const double limit = s.code_->side == NodeDomain::Screen ? kScreenSeconds : kScriptSeconds;
+            // Between two looks at most a fifth of the limit counts: the engine may have to load something once (the ground
+            // of a new map takes it 0.1 s), that is not the fault of the script. A script that is slow all along ends
+            if (steps->looked != std::chrono::steady_clock::time_point{})
+                steps->spent += std::min(std::chrono::duration<double>(now - steps->looked).count(), limit / 5);
+            steps->looked = now;
+            over = steps->spent > limit;
         }
         if (!over && !steps->aborted) return;
         if (!steps->aborted) {

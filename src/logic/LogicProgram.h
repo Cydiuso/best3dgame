@@ -148,7 +148,9 @@ struct LogicSteps {
     int     nested = 0;      // calls between runes and scripts that wait for each other
     uint8_t event = 0;       // the event it began with (LogicEvent)
     bool    aborted = false; // the whole event ends: a script cannot catch that (pcall)
-    std::chrono::steady_clock::time_point began{}; // only noted in long events (logic/Script.cpp)
+    // Only in long events (logic/Script.cpp): when a script last looked at the clock, and the seconds counted until then
+    std::chrono::steady_clock::time_point looked{};
+    double                                spent = 0;
 };
 
 class LogicVm {

@@ -16,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <thread>
 
 namespace {
 void check(bool ok, const std::string& message) {
@@ -199,6 +200,7 @@ void screens() {
         LogicVm            vm;
         std::vector<Drawn> drawn;
         int                cells = 0;
+        int                slowOnce = 0, slowEach = 0; // ms the engine takes for the tenth thing drawn, for every one
         void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override {
             if (fn == LogicFn::ScreenLayoutNext) {
                 out[0] = cells > 0 ? cells-- : 0;
@@ -207,6 +209,7 @@ void screens() {
             if (fn == LogicFn::ScreenGrid) cells = (int)in[5], out[1] = 50, out[2] = 20;
             if (fn == LogicFn::ScreenArea) cells = 1, out[0] = 300, out[1] = 200;
             drawn.push_back({fn, {in, in + 8}, in[0] >= 0 && in[0] < (double)texts.size() ? texts[(size_t)in[0]] : "", vm.callPlace()});
+            if (const int ms = drawn.size() == 10 ? slowOnce : slowEach) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
         }
         void run(const std::string& source) {
             std::vector<LogicError> errors;
@@ -250,6 +253,13 @@ end))");
     check(screen.said.find("takes 1 values at most") != std::string::npos, "too many values: " + screen.said);
     screen.run("--!screen\non(\"screen.frame\", function() for who in players() do end end)");
     check(screen.said.find("players") != std::string::npos, "functions of the rules are missing: " + screen.said);
+    const char* boxes = "--!screen\non(\"screen.frame\", function() for i = 1, 100 do screen.box(i, 1) end end)";
+    screen.slowOnce = 250;
+    screen.run(boxes);
+    check(screen.said.empty() && screen.drawn.size() == 100, "the engine may load something once: " + screen.said);
+    screen.slowOnce = screen.slowEach = 5;
+    screen.run(boxes);
+    check(screen.said.find("took too long") != std::string::npos && screen.drawn.size() < 100, "a screen that is slow all along ends");
     check(scriptHead("--!screen pointer\nlocal a").pointer && !scriptHead("-- !screen").screen, "the first line of a script");
 }
 
