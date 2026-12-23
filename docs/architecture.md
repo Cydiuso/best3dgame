@@ -1215,7 +1215,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                "Change ..." (logic/Project.h setProjectsDir: kept in userDataDir()/best3dgame/projects-folder.txt,
                so game and server find the projects there too; a folder dropped onto the window does the same).
                Projects that lie elsewhere (a checkout of its own, another drive) are added by their folder - button
-               "Add project" or the folder dropped onto the window - and stay there
+               "Add project" (the dialog of the system, platform/Window::chooseFolder; a field to type the path where
+               there is none, as in a hidden test run) or the folder dropped onto the window - and stay there
                (logic/Project.h AddedProject, userDataDir()/best3dgame/added-projects.txt, one path per line;
                projectDirFor finds them by the name in their project.txt, so game, server and scenes need nothing
                more). They have a button "Remove from the list", never the deletion of the files; renamed in the editor

@@ -321,6 +321,8 @@ private:
     bool        folderAdds_ = false;               // ... or that of a project to add to the list
     bool        folderFresh_ = false;              // just opened: it takes the keys
     void        openFolderField(bool adds);
+    void        chooseProject();                   // the dialog of the system for the folder of a project to add
+    void        updateFolderChoice();              // per frame: its answer
     std::string folderText_;
     void openProject(const std::string& name);   // load it and show its map
     void closeProject();                         // back to the project selection

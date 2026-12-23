@@ -445,6 +445,32 @@ void Window::setMousePointer(bool pointer) {
     if (window_ && !hidden_ && input_.isMouseCaptured()) SDL_SetWindowRelativeMouseMode(window_, !pointer);
 }
 
+// The dialog of the desktop (portal or zenity). SDL answers by a callback, maybe from another thread, while the
+// events are pumped (processMessages)
+bool Window::chooseFolder(const std::string& title) {
+    if (hidden_ || !window_ || folderChoice_) return false;
+    folderChoice_ = std::make_shared<FolderChoice>();
+    struct Request {
+        std::shared_ptr<FolderChoice> choice;
+        std::string                   title; // (must live as long as the dialog)
+    };
+    Request* request = new Request{folderChoice_, title};
+    const SDL_PropertiesID properties = SDL_CreateProperties();
+    SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window_);
+    SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, request->title.c_str());
+    SDL_ShowFileDialogWithProperties(
+        SDL_FILEDIALOG_OPENFOLDER,
+        [](void* data, const char* const* folders, int) {
+            const std::unique_ptr<Request> done((Request*)data);
+            if (!folders) done->choice->finish(FolderAnswer::Failed); // (SDL_GetError says why)
+            else if (!*folders) done->choice->finish(FolderAnswer::None);
+            else done->choice->finish(FolderAnswer::Chosen, *folders);
+        },
+        request, properties);
+    SDL_DestroyProperties(properties);
+    return true;
+}
+
 void Window::setPointerHidden(bool hidden) {
     // SDL cursor visibility is shared by all windows, including extra editor windows.
     hidden = hidden && window_ && !hidden_ && input_.isMouseCaptured() && input_.isPointer() &&

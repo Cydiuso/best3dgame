@@ -525,6 +525,21 @@ void Editor::openFolderField(bool adds) {
     statusUntil_ = 0; // (a message would cover the field)
 }
 
+void Editor::chooseProject() {
+    if (!window_->chooseFolder(tr("Folder of the project"))) openFolderField(true); // (test run: no dialog)
+}
+
+void Editor::updateFolderChoice() {
+    std::string folder;
+    switch (window_->takeFolderAnswer(folder)) {
+    case Window::FolderAnswer::Chosen:
+        if (page_ == Page::Projects) addProject(pathOfUtf8(folder));
+        break;
+    case Window::FolderAnswer::Failed: openFolderField(true); break; // no such dialog here: type it
+    case Window::FolderAnswer::None: break;
+    }
+}
+
 // A folder with a project is added to the list, any other becomes the folder of the projects, an image the picture of
 // the card under the mouse (or the selected one)
 void Editor::dropOnProjects(const fs::path& file) {
@@ -643,8 +658,8 @@ void Editor::drawProjectsPage() {
         cy += rh + rg;
         if (added && ui_->button(tr("Remove from the list"), sx + 12 * S, cy, inner, rh)) forgetProject(name); // (its files stay)
     }
-    // A project that lies elsewhere: its folder is typed in below (or dropped onto the window)
-    if (ui_->button(tr("Add project"), sx, y, sideW, rh)) openFolderField(true);
+    // A project that lies elsewhere: its folder is chosen in the dialog of the system (or dropped onto the window)
+    if (ui_->button(tr("Add project"), sx, y, sideW, rh)) chooseProject();
     y += rh + rg;
     // Theme, language, sizes, graphics of the preview: the options (also in the menu of the title bar)
     if (ui_->button(tr("Options ..."), sx, y, sideW, rh)) {

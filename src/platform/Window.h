@@ -3,6 +3,8 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,6 +119,21 @@ public:
     void setCursor(CursorShape shape);
     // Files dragged from the file manager of the system onto the window since the last call (UTF-8 paths)
     std::vector<std::string> takeDroppedFiles() { return std::exchange(droppedFiles_, {}); }
+    // The dialog of the system to choose a folder, in front of this window (which takes no input meanwhile but goes on
+    // drawing). False = none is opened: one is open already, or a hidden window (test run). The answer comes some
+    // frames later, once: Chosen with the folder (UTF-8), Failed if the system has no such dialog (a Linux desktop
+    // without portal and zenity); nothing when the user cancels
+    enum class FolderAnswer : uint8_t { None, Chosen, Failed };
+    bool         chooseFolder(const std::string& title);
+    FolderAnswer takeFolderAnswer(std::string& folder) {
+        if (!folderChoice_) return FolderAnswer::None;
+        const std::shared_ptr<FolderChoice> choice = folderChoice_;
+        const std::lock_guard lock(choice->mutex);
+        if (!choice->done) return FolderAnswer::None;
+        folderChoice_.reset();
+        folder = std::move(choice->folder);
+        return choice->answer;
+    }
     // Scale the system wants for the display the window is on: 1 = 96 dpi, 1.5 or 2 on dense displays. Sizes of the
     // drawing surface are pixels, so an interface with fixed sizes multiplies its units by this
     float displayScale() const;
@@ -196,6 +213,18 @@ private:
     bool         pointerHidden_ = false;
     bool         extra_ = false; // created by createExtra: does not pump messages, does not end the window system
     std::vector<std::string> droppedFiles_;
+    // Written by the thread of the dialog, which may outlive the window: both hold it
+    struct FolderChoice {
+        std::mutex   mutex;
+        bool         done = false;
+        FolderAnswer answer = FolderAnswer::None;
+        std::string  folder;
+        void finish(FolderAnswer how, std::string where = {}) {
+            const std::lock_guard lock(mutex);
+            done = true, answer = how, folder = std::move(where);
+        }
+    };
+    std::shared_ptr<FolderChoice> folderChoice_; // while a dialog is open
     std::string  appId_ = "best3dgame";
     bool         hidden_ = false;
     bool         showLater_ = false, maximizedAtReveal_ = false; // setShowLater

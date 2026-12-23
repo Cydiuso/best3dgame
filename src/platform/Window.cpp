@@ -3,10 +3,12 @@
 
 #include <vulkan/vulkan_win32.h>
 #include <shellapi.h> // DragAcceptFiles, WM_DROPFILES
+#include <shobjidl.h> // IFileOpenDialog (chooseFolder)
 #include <xinput.h>   // gamepads
 
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 #include "core/Log.h"
 #include "renderer/vulkan/VkCheck.h"
@@ -36,6 +38,51 @@ static std::wstring widen(const char* utf8) {
     if (n > 0) MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w.data(), n);
     w.resize(wcslen(w.c_str()));
     return w;
+}
+
+static std::string narrow(const wchar_t* wide) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? (size_t)n - 1 : 0, '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, wide, -1, s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+// Shows the dialog and waits for it. S_OK with the folder, ERROR_CANCELLED as an HRESULT, or what went wrong
+static HRESULT askForFolder(HWND owner, const std::wstring& title, std::string& folder) {
+    IFileOpenDialog* dialog = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+    if (FAILED(hr)) return hr;
+    FILEOPENDIALOGOPTIONS options = 0;
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    dialog->SetTitle(title.c_str());
+    hr = dialog->Show(owner);
+    IShellItem* item = nullptr;
+    if (SUCCEEDED(hr)) hr = dialog->GetResult(&item);
+    PWSTR path = nullptr;
+    if (SUCCEEDED(hr)) hr = item->GetDisplayName(SIGDN_FILESYSPATH, &path);
+    if (SUCCEEDED(hr)) folder = narrow(path);
+    CoTaskMemFree(path);
+    if (item) item->Release();
+    dialog->Release();
+    return hr;
+}
+
+bool Window::chooseFolder(const std::string& title) {
+    if (hidden_ || !hwnd_ || folderChoice_) return false;
+    folderChoice_ = std::make_shared<FolderChoice>();
+    // A thread of its own: the dialog runs its own message loop until it is closed, the window goes on drawing
+    std::thread([choice = folderChoice_, owner = hwnd_, wide = widen(title.c_str())] {
+        std::string folder;
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        if (SUCCEEDED(hr)) {
+            hr = askForFolder(owner, wide, folder);
+            CoUninitialize();
+        }
+        if (SUCCEEDED(hr)) choice->finish(FolderAnswer::Chosen, std::move(folder));
+        else choice->finish(hr == HRESULT_FROM_WIN32(ERROR_CANCELLED) ? FolderAnswer::None : FolderAnswer::Failed);
+    }).detach();
+    return true;
 }
 
 void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, const std::string& monitor,
@@ -553,9 +600,7 @@ LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         for (UINT i = 0; i < count; ++i) {
             std::wstring wide(DragQueryFileW(drop, i, nullptr, 0) + 1, L'\0');
             DragQueryFileW(drop, i, wide.data(), (UINT)wide.size());
-            const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
-            std::string path(bytes > 0 ? (size_t)bytes - 1 : 0, '\0');
-            if (bytes > 1) WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, path.data(), bytes, nullptr, nullptr);
+            std::string path = narrow(wide.c_str());
             if (!path.empty()) droppedFiles_.push_back(std::move(path));
         }
         DragFinish(drop);

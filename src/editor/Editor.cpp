@@ -1360,8 +1360,9 @@ void Editor::runScript(int frame) {
         else forgetProject(what);
         return;
     }
-    if (cmd == "add-project-field") { // the field for its path, as the button "Add a project ..." opens it
-        openFolderField(true);
+    if (cmd == "add-project-field" || cmd == "add-project-dialog") { // the field for its path, or as the button "Add project"
+        if (cmd == "add-project-field") openFolderField(true);
+        else chooseProject();
         return;
     }
     if (cmd == "project-picture") { // project-picture view | project-picture NAME FILE|-
@@ -1897,6 +1898,7 @@ int Editor::run(const EditorOptions& options) {
             else if (page_ == Page::Editor && importImageFile(std::filesystem::path(std::u8string(file.begin(), file.end())))) {
             } else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
+        updateFolderChoice();
         followProjectName();
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
