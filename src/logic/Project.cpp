@@ -307,19 +307,59 @@ bool forEachLine(std::string_view text, std::string_view file, std::string& erro
     return true;
 }
 
-bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error) {
+// types: gets the types of the project (nullptr: the templates keep theirs, nobody else asks)
+bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error,
+                        std::vector<TemplateType>* typesOut = nullptr) {
+    std::vector<BaseTypeDef>  open; // the types while their lines are read (they stand in front of the templates)
+    std::vector<TemplateType> types;
     if (!forEachLine(text, "templates.txt", error, [&](const std::vector<std::string>& w, std::string& problem) {
+            if (w[0] == "type" && w.size() >= 3) {
+                if (!types.empty()) return problem = "a type stands in front of the templates", false;
+                if (findBaseType(w[1]) || std::ranges::any_of(open, [&](const BaseTypeDef& d) { return d.key == w[1]; }))
+                    return problem = std::format("type \"{}\" exists twice", w[1]), false;
+                open.push_back({w[1], w[2], {}});
+                return true;
+            }
+            if (w[0] == "field" && w.size() >= 9 && !open.empty() && types.empty()) {
+                PropertyDef def{w[1], w[7], 0, 0, 0, w[6], w[8]};
+                const auto kind = std::ranges::find_if(kFieldKinds, [&](PropertyKind k) { return w[2] == propertyKindKey(k); });
+                if (kind == std::end(kFieldKinds)) return problem = std::format("unknown kind \"{}\"", w[2]), false;
+                def.kind = *kind;
+                if (!parseNumberText(w[3], def.value) || !parseNumberText(w[4], def.min) || !parseNumberText(w[5], def.max) ||
+                    def.max < def.min)
+                    return problem = std::format("the numbers of the field \"{}\" do not work", w[1]), false;
+                if (std::ranges::any_of(open.back().properties, [&](const PropertyDef& d) { return d.key == def.key; }))
+                    return problem = std::format("field \"{}\" exists twice", w[1]), false;
+                open.back().properties.push_back(std::move(def));
+                return true;
+            }
+            if (w[0] == "option" && w.size() >= 3 && !open.empty() && types.empty() && !open.back().properties.empty() &&
+                open.back().properties.back().kind == PropertyKind::Choice) {
+                open.back().properties.back().options.push_back({w[1], w[2]});
+                return true;
+            }
             if (w[0] == "template" && w.size() >= 3) {
-                if (!findBaseType(w[2])) return problem = std::format("unknown base type \"{}\"", w[2]), false;
+                if (types.empty())
+                    for (BaseTypeDef& type : open)
+                        for (PropertyDef& def : type.properties)
+                            if (def.kind == PropertyKind::Choice) {
+                                if (def.options.empty()) def.options.push_back({"standard", "Standard"});
+                                def.min = 0, def.max = (double)def.options.size() - 1;
+                            }
+                if (types.empty())
+                    for (BaseTypeDef& type : open) types.push_back(std::make_shared<const BaseTypeDef>(std::move(type)));
+                const auto own = std::ranges::find_if(types, [&](const TemplateType& type) { return type->key == w[2]; });
+                if (own == types.end() && !findBaseType(w[2])) return problem = std::format("unknown base type \"{}\"", w[2]), false;
                 if (std::ranges::any_of(templates, [&](const AssetTemplate& t) { return t.name == w[1]; }))
                     return problem = std::format("template \"{}\" exists twice", w[1]), false;
                 templates.push_back({.name = w[1], .base = w[2]});
+                if (own != types.end()) templates.back().type = *own;
                 return true;
             }
             double value = 0;
             if (w[0] == "property" && w.size() >= 3 && !templates.empty()) {
                 // Properties with text (model): the base type says which they are
-                const BaseTypeDef* type = findBaseType(templates.back().base);
+                const BaseTypeDef* type = templates.back().def();
                 for (const PropertyDef& def : type->properties) {
                     if (w[1] != def.key) continue;
                     if (propertyHasText(def.kind)) {
@@ -343,6 +383,9 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
         }))
         return false;
     for (AssetTemplate& t : templates) t.fillDefaults();
+    if (types.empty()) // (no templates at all)
+        for (BaseTypeDef& type : open) types.push_back(std::make_shared<const BaseTypeDef>(std::move(type)));
+    if (typesOut) *typesOut = std::move(types);
     return true;
 }
 
@@ -504,7 +547,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             return true; // skip unknown things (newer version)
         }))
         return false;
-    if (!parseTemplateLines(templatesText, p.templates, error)) return false;
+    if (!parseTemplateLines(templatesText, p.templates, error, &p.types)) return false;
     // An older project: the size of the area was a setting of the engine for every world. One that plays in the
     // valley gets it as a setting of its own (a map says how large it is)
     if (!areaNamed && p.map.empty() && !p.findSetting("Area") && p.settings.size() < kMaxProjectSettings) {
@@ -943,9 +986,11 @@ const BaseTypeDef* findBaseType(std::string_view key) {
 
 std::string_view AssetTemplate::keyOf(std::string_view property) const {
     // A property of the base type may also be named by its displayed name (node "Eigenschaft der Vorlage": "Health")
-    if (const BaseTypeDef* type = findBaseType(base))
-        for (const PropertyDef& def : type->properties)
-            if (property == def.name) return def.key;
+    // - unless that is the key of another one
+    const BaseTypeDef* type = def();
+    if (!type || std::ranges::find(type->properties, property, &PropertyDef::key) != type->properties.end()) return property;
+    for (const PropertyDef& def : type->properties)
+        if (property == def.name) return def.key;
     return property;
 }
 
@@ -984,7 +1029,7 @@ void AssetTemplate::setText(std::string_view property, std::string_view text) {
 }
 
 void AssetTemplate::fillDefaults() {
-    const BaseTypeDef* type = findBaseType(base);
+    const BaseTypeDef* type = def();
     if (!type) return;
     // Properties of the base type first and in its order, then the custom ones
     std::vector<TemplateProperty> ordered;
@@ -999,6 +1044,103 @@ void AssetTemplate::fillDefaults() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Game mode and project
 // ---------------------------------------------------------------------------------------------------------------------
+const char* propertyKindKey(PropertyKind kind) {
+    switch (kind) {
+    case PropertyKind::Color: return "color";
+    case PropertyKind::Model: return "model";
+    case PropertyKind::Rune: return "rune";
+    case PropertyKind::Choice: return "choice";
+    case PropertyKind::Flag: return "flag";
+    case PropertyKind::Text: return "text";
+    case PropertyKind::Image: return "image";
+    default: return "number";
+    }
+}
+
+const char* propertyKindName(PropertyKind kind) {
+    switch (kind) {
+    case PropertyKind::Color: return trKey("Color");
+    case PropertyKind::Model: return trKey("Model");
+    case PropertyKind::Rune: return trKey("Rune");
+    case PropertyKind::Choice: return trKey("Choice");
+    case PropertyKind::Flag: return trKey("Yes or no");
+    case PropertyKind::Text: return trKey("Text");
+    case PropertyKind::Image: return trKey("Image");
+    default: return trKey("Number");
+    }
+}
+
+TemplateType Project::findType(std::string_view key) const {
+    const auto it = std::ranges::find_if(types, [&](const TemplateType& type) { return type->key == key; });
+    return it == types.end() ? nullptr : *it;
+}
+
+bool Project::setType(std::string_view key, BaseTypeDef type, std::string& problem) {
+    if (type.key.empty() || type.name.empty() || findBaseType(type.key) || (type.key != key && findType(type.key)))
+        return problem = trKey("A type needs a name no other type has"), false;
+    if (!isRuneName(type.name)) return problem = trKey("These characters do not work in the name of a type"), false;
+    for (size_t i = 0; i < type.properties.size(); ++i) {
+        PropertyDef& def = type.properties[i];
+        for (size_t k = 0; k <= i; ++k)
+            if (def.key.empty() || (k < i && type.properties[k].key == def.key))
+                return problem = trKey("A field needs a name no other field has"), false;
+        if (def.kind == PropertyKind::Flag) def.min = 0, def.max = 1;
+        else if (def.kind == PropertyKind::Color) def.min = 0, def.max = 0xFFFFFF;
+        else if (def.kind == PropertyKind::Choice) {
+            if (def.options.empty()) def.options.push_back({"standard", "Standard"});
+            def.min = 0, def.max = (double)def.options.size() - 1;
+        }
+        if (def.max < def.min) std::swap(def.min, def.max);
+        def.value = std::clamp(def.value, def.min, def.max);
+    }
+    const TemplateType next = std::make_shared<const BaseTypeDef>(std::move(type));
+    const auto it = std::ranges::find_if(types, [&](const TemplateType& t) { return t->key == key; });
+    if (key.empty() || it == types.end()) {
+        types.push_back(next);
+        return true;
+    }
+    const TemplateType before = *it;
+    *it = next;
+    for (AssetTemplate& t : templates) {
+        if (t.type != before) continue;
+        t.type = next;
+        t.base = next->key;
+        // A field that is gone takes its value along (what nobody declared stays)
+        std::erase_if(t.properties, [&](const TemplateProperty& p) {
+            auto has = [&](const BaseTypeDef& in) {
+                return std::ranges::any_of(in.properties, [&](const PropertyDef& d) { return d.key == p.name; });
+            };
+            return has(*before) && !has(*next);
+        });
+        // A choice keeps its option, wherever that stands now. A number outside new limits stays until it is edited:
+        // while a limit is being dragged, the values must not follow it for good
+        const std::vector<TemplateProperty> old = t.properties;
+        for (TemplateProperty& p : t.properties) {
+            const auto was = std::ranges::find(before->properties, p.name, &PropertyDef::key);
+            const auto now = std::ranges::find(next->properties, p.name, &PropertyDef::key);
+            if (was == before->properties.end() || now == next->properties.end() || was->kind != PropertyKind::Choice ||
+                now->kind != PropertyKind::Choice || p.value < 0 || p.value >= (double)was->options.size())
+                continue;
+            const auto option = std::ranges::find(now->options, was->options[(size_t)p.value].key, &PropertyOption::key);
+            p.value = option != now->options.end() ? (double)(option - now->options.begin()) : now->value;
+        }
+        t.fillDefaults();
+        for (const TemplateProperty& p : old) {
+            const auto now = std::ranges::find(next->properties, p.name, &PropertyDef::key);
+            const auto was = std::ranges::find(before->properties, p.name, &PropertyDef::key);
+            if (now != next->properties.end() && was != before->properties.end() && now->kind == PropertyKind::Number &&
+                was->kind == PropertyKind::Number)
+                t.set(p.name, p.value);
+        }
+    }
+    return true;
+}
+
+bool Project::removeType(std::string_view key) {
+    if (std::ranges::any_of(templates, [&](const AssetTemplate& t) { return t.type && t.base == key; })) return false;
+    return std::erase_if(types, [&](const TemplateType& type) { return type->key == key; }) > 0;
+}
+
 const char* phaseKindKey(PhaseKind kind) {
     switch (kind) {
     case PhaseKind::Setup: return "setup";
@@ -1634,6 +1776,7 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
     };
     std::vector<std::string> open = rune.uses;
     LogicGraph graph = prepared(rune, open);
+    graph.templates = templateTableOf(templates);
     if (sources) sources->assign(1, {rune.path, 0});
     std::vector<std::string> done{rune.path};
     while (!open.empty() && (int)done.size() <= kMaxRuneUses) {
@@ -1710,6 +1853,13 @@ ScreenStyle Project::screenStyle(const Rune& rune, std::vector<GraphSource>* sou
     for (const LogicNode& node : style.graph.nodes)
         for (const PinValue& value : node.values)
             if (!value.text.empty()) drawn.push_back(value.text);
+    // Names and texts of templates it shows ("Text of the template")
+    if (std::ranges::find(style.graph.nodes, "template.text", &LogicNode::type) != style.graph.nodes.end())
+        for (const AssetTemplate& t : templates) {
+            drawn.push_back(t.name);
+            for (const TemplateProperty& p : t.properties)
+                if (!p.text.empty()) drawn.push_back(p.text);
+        }
     // A title screen reads the label and choices of world settings dynamically.
     for (const auto& setting : settings) {
         if (std::ranges::find(drawn, "world:" + setting.name) == drawn.end()) continue;
@@ -1849,13 +1999,23 @@ void Project::sortRunes() {
 
 std::string Project::templatesText() const {
     std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, race,\n"
-                       "# faction, material)\n";
+                       "# faction, material, or a type of the project)\n";
+    for (const TemplateType& type : types) {
+        text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
+        for (const PropertyDef& def : type->properties) {
+            text += std::format("field {} {} {} {} {} {} {} {}\n", quoteText(def.key), propertyKindKey(def.kind),
+                                def.kind == PropertyKind::Color ? colorText(def.value) : numberText(def.value),
+                                numberText(def.min), numberText(def.max), quoteText(def.unit), quoteText(def.name), quoteText(def.help));
+            for (const PropertyOption& option : def.options)
+                text += std::format("option {} {}\n", quoteText(option.key), quoteText(option.name));
+        }
+    }
     for (const AssetTemplate& t : templates) {
-        text += std::format("template {} {}\n", quoteText(t.name), t.base);
-        const BaseTypeDef* type = findBaseType(t.base);
+        text += std::format("template {} {}\n", quoteText(t.name), t.type ? quoteText(t.base) : t.base);
+        const BaseTypeDef* type = t.def();
         for (const TemplateProperty& p : t.properties) {
             PropertyKind kind = PropertyKind::Number; // colors of the base type as "#RRGGBB", models as text
-            const char*  option = nullptr;           // a choice: the key of the option
+            std::string  option;                     // a choice: the key of the option
             if (type)
                 for (const PropertyDef& def : type->properties)
                     if (p.name == def.key) {
@@ -1867,8 +2027,8 @@ std::string Project::templatesText() const {
                 if (!p.text.empty()) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
                 continue;
             }
-            if (kind == PropertyKind::Choice && option) {
-                text += std::format("property {} {}\n", quoteText(p.name), option);
+            if (kind == PropertyKind::Choice && !option.empty()) {
+                text += std::format("property {} {}\n", quoteText(p.name), quoteText(option));
                 continue;
             }
             text += std::format("property {} {}\n", quoteText(p.name),
@@ -1876,6 +2036,22 @@ std::string Project::templatesText() const {
         }
     }
     return text;
+}
+
+std::shared_ptr<const TemplateTable> Project::templateTableOf(std::span<const AssetTemplate> templates) {
+    auto table = std::make_shared<TemplateTable>();
+    for (const AssetTemplate& t : templates) {
+        TemplateTable::Template& row = table->templates.emplace_back(TemplateTable::Template{t.name, t.base, {}});
+        const BaseTypeDef* type = t.def();
+        for (const TemplateProperty& p : t.properties) {
+            TemplateTable::Value value{p.name, {}, p.value, p.text};
+            if (type)
+                for (const PropertyDef& def : type->properties)
+                    if (def.key == p.name) value.name = def.name, value.image = def.kind == PropertyKind::Image;
+            row.values.push_back(std::move(value));
+        }
+    }
+    return table;
 }
 
 bool Project::parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error) {
@@ -2609,6 +2785,32 @@ namespace {
 std::mutex                projectsDirMutex;
 std::optional<fs::path>   chosenProjectsDir;
 fs::path projectsFolderFile() { return userDataDir() / "best3dgame" / "projects-folder.txt"; }
+
+// The projects added from elsewhere, read at the first use and whenever the projects are listed (same mutex)
+std::optional<std::vector<AddedProject>> addedList;
+AddedProject openProject; // the one open in the editor (setOpenProject)
+fs::path addedProjectsFile() { return userDataDir() / "best3dgame" / "added-projects.txt"; }
+
+std::vector<AddedProject>& readAddedProjects(bool anew) {
+    if (addedList && !anew) return *addedList;
+    addedList.emplace();
+    std::ifstream in(addedProjectsFile(), std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3); // (written by hand: some editors begin with a BOM)
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty()) addedList->push_back({projectNameIn(pathOf(line)), pathOf(line)});
+    }
+    return *addedList;
+}
+
+bool writeAddedProjects(const std::vector<AddedProject>& list) {
+    std::error_code ec;
+    fs::create_directories(addedProjectsFile().parent_path(), ec);
+    std::ofstream out(addedProjectsFile(), std::ios::binary);
+    for (const AddedProject& p : list) out << utf8Of(p.dir) << "\n";
+    out.close();
+    return (bool)out;
+}
 } // namespace
 
 fs::path standardProjectsDir() { return userDataDir() / "best3dgame" / "projects"; }
@@ -2642,17 +2844,84 @@ void setProjectsDir(const fs::path& dir) {
 }
 
 std::vector<std::string> listProjects() {
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
-        if (d.is_directory() && fs::exists(d.path() / "project.txt")) names.push_back(utf8Of(d.path().filename()));
+    std::vector<std::string>  names;
+    std::vector<AddedProject> added;
+    {
+        const std::lock_guard lock(projectsDirMutex);
+        added = readAddedProjects(true);
+    }
+    std::erase_if(added, [](const AddedProject& p) { return p.name.empty(); });
+    for (const AddedProject& p : added) names.push_back(p.name);
+    std::error_code ec, none;
+    for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec)) {
+        if (!d.is_directory() || !fs::exists(d.path() / "project.txt")) continue;
+        // (an added one that lies here too, or is linked here, is one project: it is listed once, as the added one)
+        if (std::ranges::any_of(added, [&](const AddedProject& p) { return fs::equivalent(p.dir, d.path(), none); })) continue;
+        names.push_back(utf8Of(d.path().filename()));
+    }
     std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
     return names;
 }
 
-fs::path projectDirFor(std::string_view name) {
+std::vector<AddedProject> addedProjects() {
+    const std::lock_guard lock(projectsDirMutex);
+    return readAddedProjects(false);
+}
+
+bool isAddedProject(std::string_view name) {
+    const std::lock_guard lock(projectsDirMutex);
+    return !name.empty() && std::ranges::any_of(readAddedProjects(false), [&](const AddedProject& p) { return p.name == name; });
+}
+
+std::string projectNameIn(const fs::path& dir) {
+    bool ok = false;
+    const std::string text = readFile(dir / "project.txt", ok);
+    if (!ok) return {};
+    std::string name, error;
+    forEachLine(text, "project.txt", error, [&](const std::vector<std::string>& w, std::string&) {
+        if (w[0] == "name" && w.size() > 1) name = w[1];
+        return true;
+    });
+    return name.empty() ? utf8Of(dir.filename()) : name;
+}
+
+bool addProjectFolder(const fs::path& dir) {
+    const std::lock_guard lock(projectsDirMutex);
+    std::vector<AddedProject>& list = readAddedProjects(true); // (another editor may have changed it)
+    list.push_back({projectNameIn(dir), dir});
+    if (writeAddedProjects(list)) return true;
+    list.pop_back();
+    return false;
+}
+
+bool removeAddedProject(std::string_view name) {
+    const std::lock_guard lock(projectsDirMutex);
+    std::vector<AddedProject>& list = readAddedProjects(true);
+    const auto at = std::ranges::find(list, name, &AddedProject::name); // (only the one that is found by the name)
+    if (name.empty() || at == list.end()) return false;
+    list.erase(at);
+    return writeAddedProjects(list);
+}
+
+void setOpenProject(std::string_view name, const fs::path& dir) {
+    const std::lock_guard lock(projectsDirMutex);
+    openProject = {std::string(name), dir};
+}
+
+std::string projectFolderName(std::string_view name) {
     std::string safe;
     for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
     if (safe.empty() || safe == "." || safe == "..") safe = "Project";
-    return projectsDir() / pathOf(safe);
+    return safe;
+}
+
+fs::path projectDirFor(std::string_view name) {
+    if (!name.empty()) {
+        const std::lock_guard lock(projectsDirMutex);
+        if (openProject.name == name) return openProject.dir;
+        for (const AddedProject& p : readAddedProjects(false))
+            if (p.name == name) return p.dir;
+    }
+    return projectsDir() / pathOf(projectFolderName(name));
 }

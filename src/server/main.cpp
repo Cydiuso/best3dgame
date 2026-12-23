@@ -86,6 +86,8 @@ void printUsage() {
     logInfo("  --max-players  1..{} (default 16)", kMaxPlayers);
     logInfo("  --name         name of the server");
     logInfo("  --ai           AI in the chat: \"/ki ...\" starts Claude Code on this machine (tools/mcp; console: ai on|off)");
+    logInfo("  --random N     tests: the rules draw the same random numbers in every run");
+    logInfo("  --net-trouble DELAY_MS JITTER_MS LOSS_PERCENT   tests: what the server sends arrives late or not at all");
     logInfo("  --list-worlds  list the existing worlds");
 }
 
@@ -150,6 +152,14 @@ int main() {
                 logInfo("--world needs a name or path.");
                 return 1;
             }
+        } else if (strcmp(a, "--random") == 0) {
+            config.random = strtoull(arg(++i), nullptr, 10);
+        } else if (strcmp(a, "--net-trouble") == 0) { // DELAY_MS JITTER_MS LOSS_PERCENT
+            NetTrouble trouble;
+            trouble.delayMs = std::clamp(atoi(arg(++i)), 0, 5000);
+            trouble.jitterMs = std::clamp(atoi(arg(++i)), 0, 5000);
+            trouble.loss = std::clamp((float)atof(arg(++i)) / 100.0f, 0.0f, 0.95f);
+            setNetTrouble(trouble);
         } else if (strcmp(a, "--seed") == 0) {
             seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
         } else if (auto o = std::ranges::find_if(settingOptions, [&](const auto& s) { return strcmp(a, s.first) == 0; });

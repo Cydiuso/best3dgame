@@ -45,6 +45,8 @@ std::string utf8Of(const std::filesystem::path& p) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::loadProject(const std::string& name) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
+    setOpenProject({}, {});
+    addedDir_ = isAddedProject(name) ? projectDirFor(name) : std::filesystem::path();
     std::string note;
     project_ = Project::forName(name, note);
     if (!project_.problem.empty()) {
@@ -61,6 +63,9 @@ void Editor::loadProject(const std::string& name) {
         project_.problem.clear();
     }
     logInfo("Editor: {}", note);
+    project_.name = savedName_ = name; // (its folder may be a copy that still names the original, or new)
+    folderNamedBy_.clear();
+    followProjectName();
     projectDirty_ = false;
     logicSelected_ = 0;
     variableSelected_ = -1;
@@ -246,9 +251,12 @@ void Editor::projectChanged() {
 
 void Editor::saveProject() {
     commitEventValues();
+    followProjectName();
+    if (nameTaken()) return;
     std::string error;
     if (project_.save(projectDirFor(project_.name), error) && project_.savePackages(error)) {
         projectDirty_ = false;
+        savedName_ = project_.name;
         recoveryAfterSave();
         status_ = trf("Project saved: {}", utf8Of(projectDirFor(project_.name)));
     } else {
@@ -306,7 +314,7 @@ void Editor::playProject() {
 #endif
     std::string error;
     const std::filesystem::path logs = userDataDir() / "editor";
-    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
+    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
     std::error_code ec;
     std::filesystem::remove_all(world, ec); // every trial starts with a new match
     if (playMode_ == PlayMode::TwoPlayers) {
@@ -418,7 +426,7 @@ void Editor::logProjectSummary() const {
     }
     for (const AssetTemplate& t : project_.templates) {
         std::string line;
-        const BaseTypeDef* type = findBaseType(t.base);
+        const BaseTypeDef* type = t.def();
         for (const TemplateProperty& p : t.properties) {
             std::string value = numberText(p.value);
             if (type)
@@ -440,7 +448,7 @@ bool Editor::runProjectScript(const std::string& step) {
     const std::vector<std::string> w = splitLine(step);
     if (w.empty()) return false;
     // runes (EditorRunes.cpp), tabs (EditorTabs.cpp), asset browser (EditorAssets.cpp)
-    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w)) return true;
+    if (runScreenScript(w) || runRuneScript(w) || runTabScript(w) || runAssetScript(w) || runRecoveryScript(w) || runPrefabScript(w) || runTypeScript(w)) return true;
     LogicGraph& graph = logicGraph();
     auto number = [&](size_t i) {
         double value = 0;
@@ -449,7 +457,9 @@ bool Editor::runProjectScript(const std::string& step) {
     };
     if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
         loadProject(w[1]);
+    } else if (w[0] == "project-name" && w.size() > 1) { // project-name NAME (as typed on the page Project)
         project_.name = w[1];
+        projectDirty_ = true;
     } else if (w[0] == "save-project") {
         saveProject();
     } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as in the tab "Translations")
@@ -568,7 +578,8 @@ bool Editor::runProjectScript(const std::string& step) {
     } else if (w[0] == "template" && w.size() > 1) { // template NAME [BASE_TYPE]: new template (or select it)
         templateSelected_ = project_.templateIndex(w[1]);
         if (templateSelected_ < 0) {
-            project_.templates.push_back({.name = w[1], .base = w.size() > 2 && findBaseType(w[2]) ? w[2] : "enemy"});
+            const TemplateType type = w.size() > 2 ? project_.findType(w[2]) : nullptr;
+            project_.templates.push_back({.name = w[1], .base = type || (w.size() > 2 && findBaseType(w[2])) ? w[2] : "enemy", .type = type});
             project_.templates.back().fillDefaults();
             templateSelected_ = (int)project_.templates.size() - 1;
             projectChanged();
@@ -583,7 +594,7 @@ bool Editor::runProjectScript(const std::string& step) {
             AssetTemplate& t = project_.templates[(size_t)index];
             const std::string key(t.keyOf(w[2]));
             const PropertyDef* def = nullptr;
-            if (const BaseTypeDef* type = findBaseType(t.base))
+            if (const BaseTypeDef* type = t.def())
                 for (const PropertyDef& d : type->properties)
                     if (key == d.key) def = &d;
             double value = number(3);
@@ -1196,6 +1207,33 @@ void Editor::drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& 
             const std::string before = value.text;
             pickName(tr(pin.name), value.text, names, nullptr, x, y, w, std::format("node {} {}", node.id, pin.key));
             if (value.text != before) projectChanged();
+        } else if (pin.type == PinType::Text && def->kind == NodeKind::Table) {
+            // A type of templates, or a property: of the chosen template if there is one, otherwise of all types
+            std::vector<std::string> names;
+            auto offer = [&](const std::string& name) {
+                if (std::ranges::find(names, name) == names.end()) names.push_back(name);
+            };
+            if (std::string_view(pin.key) == "type") {
+                for (const TemplateType& type : project_.types) offer(type->key);
+                for (const AssetTemplate& t : project_.templates) offer(t.base);
+            } else {
+                const std::string& chosen = node.values.empty() ? std::string() : node.values[0].text;
+                const bool linked = graph.inputLink(node.id, 0) != nullptr;
+                for (const AssetTemplate& t : project_.templates) {
+                    const BaseTypeDef* type = t.def();
+                    if (!type || (!linked && !chosen.empty() && t.name != chosen)) continue;
+                    for (const TemplateProperty& p : t.properties) {
+                        const auto known = std::ranges::find_if(type->properties, [&](const PropertyDef& d) { return d.key == p.name; });
+                        const bool text = known != type->properties.end() && propertyHasText(known->kind);
+                        if (text == (node.type == "template.text")) offer(p.name);
+                    }
+                }
+            }
+            if (!value.text.empty()) offer(value.text);
+            const std::string before = value.text;
+            pickName(tr(pin.name), value.text, names, node.type == "template.text" ? tr("(its name)").c_str() : nullptr, x, y, w,
+                     std::format("node {} {}", node.id, pin.key));
+            if (value.text != before) projectChanged();
         } else if (pin.type == PinType::Text && std::string_view(pin.key) == "volume") {
             // Name of a volume of the map: chosen from the list instead of typed
             if (volumePicker(node.id, (int)i, tr(pin.name), value.text, filter, x, y, w, rowH, labelW)) projectChanged();
@@ -1594,11 +1632,13 @@ void Editor::drawTemplatesWorkspace() {
     const float x = listW + 20 * S, fieldW = valuesEnd - x - 56 * S;
     const float lookX = valuesEnd + 20 * S, lookW = W - lookX - 20 * S;
     const bool chosen = templateSelected_ >= 0 && (size_t)templateSelected_ < project_.templates.size();
-    const BaseTypeDef* type = chosen ? findBaseType(project_.templates[(size_t)templateSelected_].base) : nullptr;
+    const BaseTypeDef* type = chosen ? project_.templates[(size_t)templateSelected_].def() : nullptr;
     int lookRows = 0;
     if (type)
         for (const PropertyDef& d : type->properties) lookRows += d.look ? 1 : 0;
-    const bool twoColumns = lookRows > 0 && lookW >= 250 * S;
+    const bool ownType = chosen && project_.templates[(size_t)templateSelected_].type; // (no look the engine knows: its table)
+    auto word = [&](const std::string& english) { return ownType ? typeText(english) : tr(english); };
+    const bool twoColumns = !ownType && lookRows > 0 && lookW >= 250 * S;
     previewW_ = previewH_ = 0;
     previewSurfaces_.clear();
     if (twoColumns) {
@@ -1622,7 +1662,7 @@ void Editor::drawTemplatesWorkspace() {
     }
     panelHeader(0, top, listW - line, tr("Templates"));
     panelHeader(listW, top, valuesEnd - listW - line, tr("Properties"));
-    panelHeader(valuesEnd, top, W - valuesEnd, tr("Look"));
+    panelHeader(valuesEnd, top, W - valuesEnd, ownType ? typeText(type->name) : tr("Look"));
     overlay_->rect(listW - line, top, line, H - top, th().border);
     overlay_->rect(valuesEnd - line, top, line, H - top, th().border);
 
@@ -1640,8 +1680,8 @@ void Editor::drawTemplatesWorkspace() {
                          in.mouseY() < y + 22 * S;
         if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
         else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
-        const BaseTypeDef* itemType = findBaseType(project_.templates[i].base);
-        const std::string kind = itemType ? tr(itemType->name) : "?";
+        const BaseTypeDef* itemType = project_.templates[i].def();
+        const std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
         const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
         overlay_->text(kPad * S, y + 3 * S, fitText(project_.templates[i].name, nameW, S), th().text, S);
         overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
@@ -1651,6 +1691,21 @@ void Editor::drawTemplatesWorkspace() {
         }
     }
     y += gap;
+    // Types of the project first: one more of each. One without templates can go again
+    for (const TemplateType& own : project_.types) {
+        const bool used = std::ranges::any_of(project_.templates, [&](const AssetTemplate& t) { return t.type == own; });
+        const float addW = listRight - 2 * kPad * S - (used ? 0 : rowH + gap);
+        if (ui_->button("+ " + typeText(own->name), kPad * S, y, addW, rowH, true)) {
+            openTab(Workspace::Templates, addTemplate(std::string(own->key)));
+            return;
+        }
+        if (!used && ui_->button("x", kPad * S + addW + gap, y, rowH, rowH)) {
+            project_.removeType(std::string(own->key));
+            projectChanged();
+            return;
+        }
+        y += rowH + gap;
+    }
     if (ui_->button(tr("+ Enemy"), kPad * S, y, listRight - 2 * kPad * S, rowH)) {
         openTab(Workspace::Templates, addTemplate("enemy"));
         return;
@@ -1669,6 +1724,11 @@ void Editor::drawTemplatesWorkspace() {
             return;
         }
     }
+    y += rowH + 2 * gap;
+    ui_->textField(tr("Own type"), newType_, 40, kPad * S, y, listRight - 2 * kPad * S, rowH);
+    y += rowH + gap;
+    if (ui_->button(tr("Add type"), kPad * S, y, listRight - 2 * kPad * S, rowH) && !newType_.empty())
+        if (addType(std::exchange(newType_, std::string()))) return;
 
     templateListHeight_ = y + rowH + templateListScroll_ - listTop;
     panelHeader(0, top, listW - line, tr("Templates")); // (above what has scrolled under it)
@@ -1691,7 +1751,7 @@ void Editor::drawTemplatesWorkspace() {
             editor.panelHeader(x, yStrip, w, tr("Properties"));
         }
     } finish{*this, y, valuesTop, templateScroll_, listW, top, valuesEnd - listW - line};
-    overlay_->text(x, y, trf("Template ({})", type ? tr(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
+    overlay_->text(x, y, trf("Template ({})", type ? word(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
     if (std::string name; nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
@@ -1699,7 +1759,15 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     y += rowH + 2 * gap;
-    overlay_->text(x, y, tr("Properties of the base type (used by the engine)"), th().text, S, true, FontStyle::Bold);
+    if (ownType) { // its picture on top, if it has one
+        for (const PropertyDef& d : type->properties)
+            if (const std::string image = d.kind == PropertyKind::Image ? t.text(d.key) : std::string(); !image.empty()) {
+                if (const float shown = drawTypeImage(image, x, y, fieldW, 120 * S); shown > 0) y += shown + 2 * gap;
+                break;
+            }
+    }
+    overlay_->text(x, y, ownType ? tr("Values (read by the runes and scripts of the project)") : tr("Properties of the base type (used by the engine)"),
+                   th().text, S, true, FontStyle::Bold);
     y += 24 * S;
     auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
         if (type)
@@ -1713,7 +1781,7 @@ void Editor::drawTemplatesWorkspace() {
     auto numberRow = [&](TemplateProperty& p, const PropertyDef* def, float rx, float ry, float rw, float labelUnits) {
         float number = (float)p.value;
         // Label unique per template and property (numberField remembers the field by it)
-        if (numberField(def ? tr(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits)) {
+        if (numberField(def ? word(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits)) {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
@@ -1729,9 +1797,9 @@ void Editor::drawTemplatesWorkspace() {
         const int at = std::clamp((int)p.value, 0, (int)def.options.size() - 1);
         std::vector<DropItem> options;
         for (size_t k = 0; k < def.options.size(); ++k)
-            options.push_back({.value = std::to_string(k), .label = tr(def.options[k].name)});
+            options.push_back({.value = std::to_string(k), .label = word(def.options[k].name)});
         std::string chosen;
-        if (!dropRow(std::format("option {} {}", t.name, def.key), tr(def.name), tr(def.options[(size_t)at].name),
+        if (!dropRow(std::format("option {} {}", t.name, def.key), word(def.name), word(def.options[(size_t)at].name),
                      std::to_string(at), std::move(options), rx, ry, rw, rowH, chosen) ||
             chosen == std::to_string(at))
             return false;
@@ -1759,6 +1827,13 @@ void Editor::drawTemplatesWorkspace() {
                 hintY = rowY + rowH + 2 * S;
             }
         };
+        if (def && def->kind == PropertyKind::Color && ownType) {
+            uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
+            if (colorField(word(def->name), rgb, x, y, fieldW, rowH, 150)) p.value = rgb, projectChanged();
+            hover(y);
+            y += rowH + gap;
+            continue;
+        }
         if (def && def->kind == PropertyKind::Choice) { // one of its options
             optionRow(p, *def, x, y, fieldW);
             hover(y);
@@ -1766,7 +1841,7 @@ void Editor::drawTemplatesWorkspace() {
             continue;
         }
         if (def && def->kind == PropertyKind::Flag) { // yes or no
-            if (ui_->checkbox(tr(def->name), p.value != 0, x, y, fieldW, rowH)) {
+            if (ui_->checkbox(word(def->name), p.value != 0, x, y, fieldW, rowH)) {
                 p.value = p.value != 0 ? 0 : 1;
                 projectChanged();
             }
@@ -1776,7 +1851,7 @@ void Editor::drawTemplatesWorkspace() {
         }
         if (def && def->kind == PropertyKind::Text) { // free text (what it costs, what it serves as)
             std::string text = p.text;
-            ui_->textField(tr(def->name), text, 120, x, y, fieldW, rowH, 150 * S);
+            ui_->textField(word(def->name), text, 120, x, y, fieldW, rowH, 150 * S);
             if (text != p.text) {
                 p.text = text;
                 projectChanged();
@@ -1804,7 +1879,7 @@ void Editor::drawTemplatesWorkspace() {
                 known |= name == p.text;
             }
             std::string chosen;
-            if (dropRow(std::format("image {} {}", t.name, def->key), tr(def->name),
+            if (dropRow(std::format("image {} {}", t.name, def->key), word(def->name),
                         p.text.empty() ? tr("(none)") : known ? p.text : p.text + " ?", p.text, std::move(options), x, y, fieldW,
                         rowH, chosen, !known, {}, "images " + project_.name) &&
                 chosen != p.text) {
@@ -1819,7 +1894,7 @@ void Editor::drawTemplatesWorkspace() {
             // The behavior of these enemies: a logic rune of the project (empty = as usual)
             float rowY = y;
             // (as wide as the fields above it: the column ends behind their units)
-            if (runeChoice(tr(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW)) projectChanged();
+            if (runeChoice(word(def->name), p.text, RuneKind::Logic, tr("(as usual)").c_str(), x, rowY, fieldW)) projectChanged();
             if (in.mouseX() >= x && in.mouseX() < x + fieldW && in.mouseY() >= y && in.mouseY() < rowY) {
                 hint = def;
                 hintX = x;
@@ -1855,6 +1930,9 @@ void Editor::drawTemplatesWorkspace() {
         projectChanged(); // nodes that name it now show an error
         return;
     }
+
+    // Next to it, for a type of the project: the table of all its templates or its fields
+    if (ownType && lookW >= 200 * S && drawTypePanel(t.base, lookX, y0 + 14 * S, lookW, H - y0 - 40 * S)) return;
 
     // Next to it: preview (drawn by the renderer, see run) and the properties for the look
     if (twoColumns) {
@@ -1937,7 +2015,7 @@ void Editor::drawTemplatesWorkspace() {
             // Color: "#RRGGBB" as a text field (typing goes into editText_ as with numberField), color field,
             // suggestions
             const uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
-            const std::string& label = tr(def->name);
+            const std::string& label = word(def->name);
             const bool editing = editLabel_ == label;
             std::string text = editing ? editText_ : colorText(rgb);
             const std::string shown = text;
@@ -2072,8 +2150,8 @@ void Editor::drawTemplatesWorkspace() {
     // Explanation of the row under the mouse (above everything)
     if (hint && hint->help[0]) {
         // (a number: with the range it may have)
-        const std::string help = trf("{} ({} to {})", tr(hint->help), numberText(hint->min), numberText(hint->max));
-        const std::string_view shownHelp = hint->kind != PropertyKind::Number ? std::string_view(tr(hint->help)) : std::string_view(help);
+        const std::string help = trf("{} ({} to {})", word(hint->help), numberText(hint->min), numberText(hint->max));
+        const std::string shownHelp = hint->kind != PropertyKind::Number ? word(hint->help) : help;
         const float tw = Overlay::textWidth(shownHelp, S * 0.9f) + 12 * S;
         hintX = std::min(hintX, W - tw - 4 * S);
         overlay_->rect(hintX, hintY, tw, 20 * S, th().tooltip);

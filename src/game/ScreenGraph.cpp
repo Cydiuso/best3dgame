@@ -1309,14 +1309,17 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                 overlay_->text(x, top + line * (float)i, lines[i], ink, size, shadow, style);
             }
             note(left, top, w, h);
+            if (labels_) labels_->push_back({text, {}, left, top, w, h});
             out[0] = h / f.scale;
             break;
         }
+        if (labels_) labels_->push_back({text, {}, 0, 0, 0, 0}); // (its place follows; the whole text, not the cut one)
         if (most > 0) text = Overlay::fitted(text, (float)most * f.scale, size, style);
         const float w = Overlay::textWidth(text, size, style), h = Overlay::lineHeight(size);
         float left, top;
         place(f, in[4], number(in[2], -4000.0, 4000.0), number(in[3], -4000.0, 4000.0), w, h, left, top);
         overlay_->text(left, top, text, ink, size, shadow, style);
+        if (labels_) labels_->back().x = left, labels_->back().y = top, labels_->back().w = w, labels_->back().h = h;
         note(left, top, w, h);
         out[0] = h / f.scale;
         break;
@@ -1383,6 +1386,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
             const double numbers[2] = {in[1], 0};
             label = filled(shown_[(size_t)in[2]], numbers, f, fields_, values_);
         }
+        if (labels_ && !label.empty()) labels_->push_back({label, "button", left, top, w, h});
         const uint32_t ground = color(in[8]);
         out[0] = over ? 1 : 0;
         note(left, top, w, h);

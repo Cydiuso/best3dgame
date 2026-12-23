@@ -385,6 +385,9 @@ public:
     // Values of the rules by name: what this update names, the others stay. An update in several parts (net/Protocol.h
     // ScreenMsg) shows once all of them are here; a newer one replaces an unfinished one
     void setValues(const ScreenMsg& msg);
+    const ScreenMsg& values() const { return values_; } // what the rules have told
+    // Test runs: every text and button that is drawn goes in here with its place (nullptr: nothing is noted)
+    void setLabels(std::vector<Ui::WidgetInfo>* labels) { labels_ = labels; }
     void signal(std::string_view name, float number);
     void draw(const Frame& frame, Overlay& overlay);
     // The title or HUD chooses once per frame. A menu drawn over the HUD may override its choice.
@@ -620,4 +623,5 @@ private:
     Overlay*                   overlay_ = nullptr;
     int                        drawn_ = 0;
     Random                     rng_{0x48D0u};
+    std::vector<Ui::WidgetInfo>* labels_ = nullptr;
 };

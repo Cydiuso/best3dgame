@@ -41,7 +41,7 @@ src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread
                joining a server. The same selection keeps its cursor across frames and changes of loudness. The
                music_volume setting scales just that voice below the master volume. The mixer retains project
                samples through queued commands and fading voices so the game can release them after a session.
-src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
+src/net/       Socket (UDP, non-blocking; setNetTrouble holds back and drops what is sent, for tests), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –
                ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it
                passes the Welcome on: ContentRequest/Content, window of 32 pieces, missing ones again after 0.4 s;
@@ -392,6 +392,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                every player who joins is told in the chat (Server::projectProblems_). Runes stay
                on the server. Older projects had the graph in mode.txt: Project::load makes it the rune "GameMode" of
                the project, saving removes mode.txt (phases and game mode name are in project.txt now).
+               Own types of templates (Project::types, TemplateType: a weapon, a vehicle): which fields its templates
+               have, saved in front of them in templates.txt. Runes of every side read templates with the nodes of the
+               category "Templates" (NodeKind::Table): the compiler puts the values into registers (LogicGraph::templates),
+               so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
@@ -842,7 +846,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
                no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
                inputs and snapshots as usual - only a game without a map is sparse).
-src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerActions (what the player does that the
+src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), GameReport.cpp (F8: picture, log,
+               what the rules told and a copy of the world in a folder; the server's part is Server::writeReport), Player, PlayerActions (what the player does that the
                server must carry out in order - a blow, building, a click on a button of the screen rune, moving an
                item: queued with a sequence number and sent with the input until acknowledged), PlayerInventory
                (the bag, its moves predicted),
@@ -1044,7 +1049,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Game::setting, titleSettings_/titleOptions_). A title may draw its own loading screen (event "Draw the loading
                screen", LogicEvent::ScreenLoading): Game::drawLoadingScreen runs it in the graph of the title while
                connecting, before a hosted start blocks the picture (titleStart_ waits three pictures) and until the
-               rules have told their first values (Game::awaitsMatch, 2 s at most) – until then the renderer keeps the
+               rules have told their first values (Game::awaitsMatch, 2 s at most) and a ground of pixels is as the server
+               has it (Game::awaitGround asks for its revisions with an empty GroundRequestMsg, 8 s at most) – until then the renderer keeps the
                images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
                server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
                (Game::titleMap_, loadMenuWorld: as --scene loads it; pickMenuSpot looks from its first start
@@ -1224,12 +1230,21 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the
                size of the editor – maximized as it was, "editor-size" in panels.txt – when a project opens;
                platform/Window::resize; a start straight into a project keeps the editor's size meanwhile). EditorProjects.cpp: the projects as cards with a picture and their name (the
-               ones opened last first), a search above them, a right click (or "More ...") = menu: open, show the
+               ones opened last first; the built-in examples nobody changed lie in the folder "Templates" among them,
+               openTemplates, shownProjects), a search above them over both, a right click (or "More ...") = menu: open, show the
                folder, duplicate (the whole folder), remove its own picture, delete / reset to the example; new
                project: empty (Project::empty, the default) or a copy of an example (a map it brings is copied as a
                scene of the project's name); button to the options; at the bottom the folder of the projects with
                "Change ..." (logic/Project.h setProjectsDir: kept in userDataDir()/best3dgame/projects-folder.txt,
                so game and server find the projects there too; a folder dropped onto the window does the same).
+               Projects that lie elsewhere (a checkout of its own, another drive) are added by their folder - button
+               "Add project" (the dialog of the system, platform/Window::chooseFolder; a field to type the path where
+               there is none, as in a hidden test run) or the folder dropped onto the window - and stay there
+               (logic/Project.h AddedProject, userDataDir()/best3dgame/added-projects.txt, one path per line;
+               projectDirFor finds them by the name in their project.txt, so game, server and scenes need nothing
+               more). They have a button "Remove from the list", never the deletion of the files; renamed in the editor
+               they keep their folder (followProjectName, setOpenProject). A name exists only once: a second one is refused, also
+               when the open project is renamed (nameTaken: nothing is saved over another project).
                Pictures of the projects: the user's own (an image file dropped onto a card, or "This view as the
                picture of the project" in the inspector of the scene: preview.png/.jpg/.bmp in the folder of the
                project) or else the view of its scene the editor takes on Ctrl+S, when the project is closed and

@@ -65,6 +65,7 @@ enum class NodeKind : uint8_t {
                     // and give some back (LogicNode::param, logic/LogicGraph.h EventValues): outputs of this node
     Action,         // does something, then continues at the exec output
     Pure,           // only computes (no flow): evaluated when an action needs the value
+    Table,          // reads the templates of the project (NodeDef::code = TableRead): the compiler makes a table of it
     Formula,        // computes a line of arithmetic (LogicNode::param, logic/LogicFormula.h): like Pure, pins from the text
     Branch,         // branch: true / false
     Sequence,       // sequence: then 1, then 2, then 3 one after the other
@@ -92,6 +93,8 @@ enum class NodeKind : uint8_t {
 };
 // The pins of the node are those of another rune or of a function of a script (LogicNode::param names it)
 constexpr bool nodeRunsPart(NodeKind kind) { return kind == NodeKind::RunRune || kind == NodeKind::CallScript; }
+// What a node of the kind Table reads (LogicGraph::templates)
+enum class TableRead : uint16_t { Number, Text, Nth, Count, Place };
 // The node works on a variable of the graph (LogicNode::param names it)
 constexpr bool nodeUsesVariable(NodeKind kind) {
     return kind == NodeKind::GetVariable || kind == NodeKind::SetVariable || kind == NodeKind::ChangeVariable ||
@@ -415,7 +418,7 @@ const char*              oldSettingNode(std::string_view key);
 // Exec pins by the kind of the node
 constexpr bool nodeHasExecIn(NodeKind kind) {
     return kind != NodeKind::Event && kind != NodeKind::CustomEvent && kind != NodeKind::RunEntry &&
-           kind != NodeKind::Pure && kind != NodeKind::Formula && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
+           kind != NodeKind::Pure && kind != NodeKind::Table && kind != NodeKind::Formula && kind != NodeKind::GetVariable && kind != NodeKind::GetEntry;
 }
 // (a node "Run a rune" has more: the exits of its rune, LogicGraph::execOutputs)
 std::span<const char* const> nodeExecOutputs(NodeKind kind);    // displayed names

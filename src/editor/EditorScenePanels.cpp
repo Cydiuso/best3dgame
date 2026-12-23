@@ -246,9 +246,10 @@ std::string Editor::editKey(std::string_view label, std::string_view owner) cons
     return std::string(label) + "\x01" + std::string(owner);
 }
 
-bool Editor::numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth) {
+bool Editor::numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth,
+                         std::string_view owner) {
     // Number as a text field: typing goes into editText_, taken over with Enter or when leaving the field
-    const std::string key = editKey(label, std::to_string(selected_));
+    const std::string key = editKey(label, owner.empty() ? std::to_string(selected_) : std::string(owner));
     bool editing = editLabel_ == key;
     if (editing && editSeen_ + 1 < frameNo_) editLabel_.clear(), editing = false; // not shown meanwhile: typed text is gone
     if (editing) editSeen_ = frameNo_;

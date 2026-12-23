@@ -248,6 +248,13 @@ std::vector<std::string> screenImageNames(const LogicGraph& graph) {
         const std::string& name = node.values[0].text; // (input 0: the file)
         if (!name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
+    // ... and those its templates name, where a node asks for that property (its input 1)
+    for (const LogicNode& node : graph.nodes)
+        if (graph.templates && node.type == "template.text" && node.values.size() > 1)
+            for (const TemplateTable::Template& t : graph.templates->templates)
+                if (const TemplateTable::Value* v = t.find(node.values[1].text);
+                    v && v->image && !v->text.empty() && std::ranges::find(names, v->text) == names.end())
+                    names.push_back(v->text);
     return names;
 }
 
@@ -393,7 +400,7 @@ std::string playStylesText(const PlayStyles& styles) {
     return out;
 }
 
-PlayStyles parsePlayStyles(std::string_view text) {
+PlayStyles parsePlayStyles(std::string_view text, std::shared_ptr<const TemplateTable> templates) {
     PlayStyles styles;
     styles.characters.clear();
     styles.cameras.clear();
@@ -423,5 +430,8 @@ PlayStyles parsePlayStyles(std::string_view text) {
     }
     if (styles.characters.empty()) styles.characters.emplace_back();
     if (styles.cameras.empty()) styles.cameras.emplace_back();
+    for (CharacterStyle& style : styles.characters) style.graph.templates = templates;
+    for (CameraStyle& style : styles.cameras) style.graph.templates = templates;
+    styles.screen.graph.templates = std::move(templates);
     return styles;
 }

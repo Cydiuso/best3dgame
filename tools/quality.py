@@ -1,6 +1,7 @@
 """Local quality checks for best3dgame and an optional trusted project."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ WINDOWS = os.name == 'nt'
 EXE = '.exe' if WINDOWS else ''
 TESTS = ('test_humanoid', 'test_model_motion', 'test_character_actions', 'test_screen_ground',
          'test_screen_music', 'test_bullet_holes', 'test_discovery',
-         'test_screen_buttons', 'test_logic', 'test_script')
+         'test_screen_buttons', 'test_logic', 'test_projects', 'test_script')
 SUMMARY = re.compile(r'(\d+) frames, (\d+) validation errors, ([\d.]+) ms per frame '
                      r'\(second half, longest ([\d.]+) ms\), GPU ([-\d.]+) ms')
 
@@ -85,6 +86,31 @@ def together(jobs, workers):
         return [job.result() for job in running]
 
 
+def own_python():
+    """The environment of tools/setup.py, if this Python has no Pillow: start again with that one."""
+    python = ROOT/'build/venv'/('Scripts/python.exe' if WINDOWS else 'bin/python')
+    if not importlib.util.find_spec('PIL') and python.is_file() and Path(sys.prefix) != ROOT/'build/venv':
+        sys.exit(subprocess.run([python, *sys.argv], check=False).returncode)
+
+
+def compiler():
+    """Windows: cl and cmake of Visual Studio on the PATH, also when this is no developer shell."""
+    if not WINDOWS or shutil.which('cl'):
+        return
+    installer = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'))/'Microsoft Visual Studio/Installer'
+    if not (installer/'vswhere.exe').is_file():
+        return
+    os.environ['PATH'] = f'{installer};' + os.environ['PATH']
+    studio = subprocess.run([installer/'vswhere.exe', '-latest', '-products', '*', '-requires',
+                             'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
+                            capture_output=True, text=True, check=False).stdout.strip()
+    if not studio:
+        return
+    shell = subprocess.run(f'cmd /c call "{studio}\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul && set',
+                           capture_output=True, text=True, errors='replace', check=False).stdout
+    os.environ.update(line.split('=', 1) for line in shell.splitlines() if '=' in line[1:])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, help='Trusted checkout containing project.txt')
@@ -95,6 +121,9 @@ def main():
     parser.add_argument('--tolerance', type=float, default=15, help='Allowed percent slower than baseline')
     parser.add_argument('--runs', type=int, default=3, help='Benchmark repetitions')
     args = parser.parse_args()
+    own_python()
+    compiler()
+    tempfile.tempdir = str(Path(tempfile.gettempdir()).resolve()) # (Windows may give the short form NAME~1)
     if args.runs < 1 or args.max_ms <= 0 or args.tolerance < 0:
         parser.error('Invalid benchmark limits')
     project = args.project.resolve() if args.project else None
@@ -106,6 +135,9 @@ def main():
     folder = ROOT/'build'/'quality'
     folder.mkdir(exist_ok=True)
     label = project.name if project else 'engine'
+    if project: # (the engine finds the files of a project by the name in project.txt, not by that of the checkout)
+        named = re.search(r'^name "([^"]+)"', (project/'project.txt').read_text(encoding='utf-8'), re.M)
+        label = named.group(1) if named else label
     out = Path(tempfile.mkdtemp(prefix=label+'-', dir=folder))
     print('Quality report:', out, flush=True)
     report = {'project': label, 'checks': [], 'captures': {}, 'passed': False}
@@ -147,7 +179,7 @@ def main():
                         if WINDOWS:
                             cmd = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2',
                                    '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib',
-                                   'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', '/Fe:'+str(game_test)]
+                                   'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', 'user32.lib', 'advapi32.lib', '/Fe:'+str(game_test)]
                         else:
                             cmd = [os.environ.get('CXX','c++'), '-std=c++20', '-O1', '-I'+str(ROOT/'src'),
                                    source, build/'libb3d_common.a', jolt/'libJolt.a', '-pthread', '-o', game_test]

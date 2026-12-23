@@ -33,6 +33,7 @@ static int  WSAGetLastError() { return errno; }
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstring>
 #include <format>
 #include <vector>
@@ -399,11 +400,40 @@ bool UdpSocket::openSocket(bool ipv6, uint16_t port, std::string& error) {
 }
 
 void UdpSocket::close() {
+    for (const Late& p : late_) sendNow(p.to, p.data, p.hasLocal ? &p.local : nullptr); // (a goodbye held back)
+    late_.clear();
     if (socket_ != kInvalid) closesocket((SOCKET)socket_);
     socket_ = kInvalid;
 }
 
+namespace {
+NetTrouble netTrouble;
+double steadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
+void setNetTrouble(const NetTrouble& trouble) { netTrouble = trouble; }
+
 void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const {
+    if (!netTrouble.any()) return sendNow(to, data, local);
+    if (trouble_.uniform() >= netTrouble.loss)
+        late_.push_back({steadySeconds() + (netTrouble.delayMs + netTrouble.jitterMs * trouble_.uniform()) / 1000.0, to,
+                         local ? *local : NetAddress{}, local != nullptr, {data.begin(), data.end()}});
+    sendDue();
+}
+
+void UdpSocket::sendDue() const {
+    if (late_.empty()) return;
+    const double now = steadySeconds();
+    std::erase_if(late_, [&](const Late& p) {
+        if (p.due > now) return false;
+        sendNow(p.to, p.data, p.hasLocal ? &p.local : nullptr);
+        return true;
+    });
+}
+
+void UdpSocket::sendNow(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const {
     if (socket_ == kInvalid) return;
     sockaddr_storage addr{};
     const AddressLength addrLen = toSockaddr(to, ipv6_, addr);
@@ -463,6 +493,7 @@ void UdpSocket::send(const NetAddress& to, std::span<const uint8_t> data, const 
 
 int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* local) const {
     if (socket_ == kInvalid) return -1;
+    sendDue();
     if (local) *local = NetAddress{};
     for (;;) {
         sockaddr_storage addr{};
@@ -532,6 +563,7 @@ int UdpSocket::receive(NetAddress& from, std::span<uint8_t> buffer, NetAddress* 
 
 void UdpSocket::waitReadable(int timeoutMs) const {
     if (socket_ == kInvalid || timeoutMs <= 0) return;
+    if (!late_.empty()) timeoutMs = 1; // (what is held back has to go out in time)
     fd_set set;
     FD_ZERO(&set);
     FD_SET((SOCKET)socket_, &set);

@@ -38,8 +38,8 @@ public:
     float           maxAnisotropy() const { return maxAnisotropy_; } // 1 = anisotropic filtering not available
     bool             depthClampSupported() const { return depthClamp_; }
 
-    // Find a memory type with the requested properties (e.g. DEVICE_LOCAL)
-    uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
+    // Find a memory type with the requested properties (e.g. DEVICE_LOCAL), one with the preferred ones too if the GPU has it
+    uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties, VkMemoryPropertyFlags preferred = 0) const;
 
     // Record commands, submit them and wait for the end (for uploads when loading)
     void immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const;

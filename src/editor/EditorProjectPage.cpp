@@ -345,6 +345,17 @@ const std::vector<std::string>& Editor::translationTexts() {
             }
         }
     }
+    // Names and texts of the project's own kinds of things, where a screen rune shows them ("Text of the template")
+    const bool named = std::ranges::any_of(project_.runes, [](const Rune& rune) {
+        return rune.side() == NodeDomain::Screen &&
+               std::ranges::find(rune.graph.nodes, "template.text", &LogicNode::type) != rune.graph.nodes.end();
+    });
+    for (const AssetTemplate& t : project_.templates) {
+        if (!named || !t.type) continue;
+        add(t.name);
+        for (const PropertyDef& def : t.type->properties)
+            if (const std::string text = t.text(def.key); def.kind == PropertyKind::Text && !text.empty()) add(text);
+    }
     for (const Project::Language& language : project_.languages)
         for (size_t i = 0; i < language.own && i < language.texts.size(); ++i)
             if (const std::string& text = language.texts[i].first; !known.contains(text) && std::ranges::find(translationExtras_, text) == translationExtras_.end())
@@ -809,7 +820,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH;
         if (hot) overlay_->rect(x, y, w, rowH, th().hover);
         iconCentered(Icon::Template, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, th().textDim);
-        const BaseTypeDef* type = findBaseType(t.base);
+        const BaseTypeDef* type = t.def();
         const std::string kind = type ? tr(type->name) : "?";
         const float kindW = Overlay::textWidth(kind, S * 0.9f), textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float nameX = x + 10 * S + kIconSize * S;

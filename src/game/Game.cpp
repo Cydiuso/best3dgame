@@ -436,6 +436,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
 
     ui_.newFrame();
+    lastDrawnLabels_.swap(drawnLabels_);
+    // (buttons first: a heading may say the same as the button below it)
+    std::ranges::stable_partition(lastDrawnLabels_, [](const Ui::WidgetInfo& w) { return w.value == "button"; });
+    drawnLabels_.clear();
+    if (options_.maxFrames > 0) // (--ui finds what a screen rune draws by its text)
+        for (ScreenGraph* graph : {&titleGraph_, &screenGraph_, &standardMenu_}) graph->setLabels(&drawnLabels_);
     if (!uiSteps_.empty()) runUiScript(frames_);
     overlay_.clear();
     dynamicObjects_.clear();
@@ -528,6 +534,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     case Screen::Playing: {
         updatePlaying(dt, now_);
+        if (screenSpritesWait_) awaitGround();
         if (screenSpritesWait_ && !awaitsMatch()) {
             screenSpritesWait_ = false;
             renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
@@ -593,6 +600,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     }
 
+    updateReport();
     if (minimized) return true;
     if (!options_.screenshotPath.empty() && options_.screenshotFrom > 0 && frames_ + 1 >= options_.screenshotFrom &&
         frames_ + 1 <= options_.maxFrames) { // (a sequence: one file per frame, the number before the extension)
@@ -899,6 +907,7 @@ int Game::end() {
     host_.stop();
     if (const std::string m = window_.monitorName(); !m.empty() && !embedded_) monitor_ = m; // open there next time
     saveSettings();
+    if (!embedded_) window_.hide(); // (what follows takes a moment)
     audio_.shutdown();
 
     int validationErrors = renderer_.validationErrorCount();
@@ -1143,6 +1152,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneStatic_ = {};
     sceneBlocks_.clear();
     ground_ = {};
+    groundGoal_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1189,6 +1199,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     ground_ = scene_->ground;
+    groundGoal_.clear(); // (that of another match)
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -1715,6 +1726,9 @@ void Game::onGround(const GroundMsg& msg) {
             }
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     }
+    if (!groundGoal_.empty()) // (what the loading screen waits for)
+        for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundGoal_.size(); ++i)
+            groundGoal_[msg.first + i] = msg.revisions[i];
     GroundRequestMsg want;
     for (size_t i = 0; i < msg.revisions.size(); ++i) {
         const int index = msg.first + (int)i;
@@ -1726,6 +1740,36 @@ void Game::onGround(const GroundMsg& msg) {
         }
     }
     if (!want.chunks.empty()) net_.requestGround(want);
+}
+
+// The rules may have dug and built another ground than the map's before this player came. Their values say that they are
+// done: from then on the revisions are asked for, and what differs, until every chunk is that of the server. Asked again
+// every half a second, any of these packets can get lost.
+void Game::awaitGround() {
+    if (ground_.empty() || !screenGraph_.hasValues() || groundReady()) return;
+    if (groundGoal_.empty()) {
+        groundGoal_.assign((size_t)ground_.chunkCount(), std::nullopt);
+        groundAskAt_ = time_;
+    }
+    if (time_ < groundAskAt_) return;
+    groundAskAt_ = time_ + 0.5f;
+    GroundRequestMsg want;
+    if (std::ranges::any_of(groundGoal_, [](const auto& goal) { return !goal; })) net_.requestGround(want); // (empty: the revisions)
+    for (size_t i = 0; i < groundGoal_.size(); ++i) {
+        if (groundGoal_[i] && ground_.revision((int)i) != *groundGoal_[i]) want.chunks.push_back((uint16_t)i);
+        if (want.chunks.size() == (size_t)kGroundRequestChunks || (i + 1 == groundGoal_.size() && !want.chunks.empty())) {
+            net_.requestGround(want);
+            want.chunks.clear();
+        }
+    }
+}
+
+bool Game::groundReady() const {
+    if (ground_.empty()) return true;
+    if (groundGoal_.empty()) return false;
+    for (size_t i = 0; i < groundGoal_.size(); ++i) // (a newer one than told: dug since then)
+        if (!groundGoal_[i] || (int32_t)(ground_.revision((int)i) - *groundGoal_[i]) < 0) return false;
+    return true;
 }
 
 void Game::onProps(const PropsMsg& msg) {
@@ -2204,6 +2248,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
         .shutdownMessage = trKey("The host ended the game."), // the clients translate it
         .consoleHelp = false,
         .ai = aiChat_,
+        .random = options_.random,
     };
     // Felled trees and the save states of the friends stay saved in the world. If the port is taken (e.g. a server is
     // already running), try the next of the released ports
@@ -2298,6 +2343,7 @@ void Game::updateNetwork(double now) {
                 leaveSession(trf("The content of the server cannot be read ({}).", problem), true);
                 return;
             }
+            playedProject_ = pack.project;
             monsterDefs_.assign(1, MonsterDef{});
             structureDefs_.clear();
             std::vector<AssetTemplate> templates;
@@ -2347,7 +2393,7 @@ void Game::updateNetwork(double now) {
                 return std::vector<uint8_t>();
             });
             if (!map) loadProjectModels(pack, nullptr);
-            playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
+            playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);
@@ -4131,11 +4177,13 @@ void Game::runUiScript(int frame) {
 
     // Widget by label in the frame drawn last: exact, otherwise the first that begins like that
     auto find = [&]() -> const Ui::WidgetInfo* {
-        const auto& all = ui_.lastWidgets();
-        for (const auto& w : all) if (w.label == arg) return &w;
-        for (const auto& w : all) if (w.label.starts_with(arg)) return &w;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)}) // (the interface, then the screen runes)
+            for (const auto& w : *all) if (!arg.empty() && w.label == arg) return &w;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)})
+            for (const auto& w : *all) if (!arg.empty() && w.label.starts_with(arg)) return &w;
         std::string labels;
-        for (const auto& w : all) labels += (labels.empty() ? "" : ", ") + w.label;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)})
+            for (const auto& w : *all) if (!w.label.empty()) labels += (labels.empty() ? "" : ", ") + w.label;
         logInfo("UI script: \"{}\" not found – present are: {}", arg, labels);
         return nullptr;
     };
@@ -4182,7 +4230,8 @@ void Game::runUiScript(int frame) {
                                                                 {"down", VK_DOWN},   {"enter", VK_RETURN},
                                                                 {"esc", VK_ESCAPE},  {"tab", VK_TAB},
                                                                 {"home", VK_HOME},   {"end", VK_END},
-                                                                {"delete", VK_DELETE}, {"backspace", VK_BACK}};
+                                                                {"delete", VK_DELETE}, {"backspace", VK_BACK},
+                                                                {"f8", VK_F1 + 7}};
         bool known = false;
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
@@ -4196,6 +4245,9 @@ void Game::runUiScript(int frame) {
             else tap(code);
         }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
+    } else if (verb == "server") { // a line for the own server, as with --server: "server variable Wind 0"
+        if (host_.isRunning()) host_.consoleLine(arg);
+        else logInfo("UI script: \"{}\" - no server of its own is running", step);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));
     } else {

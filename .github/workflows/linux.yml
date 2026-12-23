@@ -1,0 +1,34 @@
+# Builds the engine under Linux on every push and runs the engine tests (no GPU there: nothing is rendered).
+name: Linux
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: # a newer push makes the older run pointless
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest # (has SDL3 as a package)
+    timeout-minutes: 60
+    steps:
+      - name: Packages
+        run: >
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja python python-pillow python-numpy
+          vulkan-headers vulkan-icd-loader shaderc sdl3 freetype2 fontconfig ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh Release
+      - name: Tests
+        run: python tools/quality.py --only check
+      - name: Translations
+        run: python tools/lang.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: quality-logs
+          path: build/quality
+          if-no-files-found: ignore

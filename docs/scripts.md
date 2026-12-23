@@ -83,8 +83,12 @@ their values; in the sources they stand in `src/logic/LogicNodes.cpp`.
 
 - Names of templates, phases, items and settings are strings: `match.phase() == "Fight"`. A name the project does not
   have is an error; written as a fixed text already when the project loads. No item is `nil`.
-- **Texts given to the engine must be written in the script**: `sound.play("a" .. n)` is an error, because the texts of a
-  match have fixed numbers. Numbers and names go into a text with the marks of the node (`"{} points"`).
+- What a template of the project says (e.g. a type "weapon" of its own): `template.property("Drill", "damage")` is a number,
+  `template.text("Drill", "launch" .. n)` a text or the file of an image, without a property the name.
+  `template.number("weapon", 2)` is the second weapon (`nil` beyond the last), `template.count("weapon")` how many
+  there are, `template.place("Drill")` its place. These texts work in every function.
+- **Texts given to the engine must be written in the script or come from a template**: `sound.play("a" .. n)` is an error, because
+  the texts of a match have fixed numbers. Numbers and names go into a text with the marks of the node (`"{} points"`).
 - Places and vectors are the vectors of Luau: `vector.create(x, y, z)`, metres, y is up. A place ignores y and comes back
   with y = 0. Their parts have the accuracy of a `float`.
 - Angles of engine functions are degrees (0 = north, clockwise); those of `math.sin` are radians, as in Lua.

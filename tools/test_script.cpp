@@ -350,6 +350,56 @@ on("match_start", function()
 end)
 )";
 
+// What the templates of the project say
+void templates() {
+    auto table = std::make_shared<TemplateTable>();
+    auto add = [&](const char* name, const char* type, double damage, const char* sound) {
+        table->templates.push_back({.name = name, .type = type, .values = {{.key = "damage", .name = "Damage", .number = damage}}});
+        if (*sound) table->templates.back().values.push_back({.key = "sound1", .name = "Sound", .text = sound});
+    };
+    add("Goblin", "enemy", 4, "");
+    add("Drill", "weapon", 30, "drill.wav");
+    add("Mortar", "weapon", 55, "mortar.wav");
+    const LogicContext context{.phases = {"Build"}, .templates = {"Goblin", "Drill", "Mortar"}};
+    auto compile = [&](std::string_view source, std::vector<LogicError>& errors) {
+        LogicGraph graph;
+        graph.templates = table;
+        return compileScript(source, "Rules/Test", std::move(graph), context, errors);
+    };
+    std::vector<LogicError> errors;
+    LogicVm                 vm;
+    vm.load(compile(R"(var "Damage" {} var "Count" {} var "Place" {} var "Beyond" { value = false } var "None" { value = 5 }
+on("match_start", function()
+    local which = template.number("weapon", 2)
+    Damage = template.property(which, "damage")
+    Count = template.count("weapon")
+    Place = template.place("Mortar")
+    Beyond = template.number("weapon", 3) == nil
+    None = template.property("Goblin", "sound1")
+    match.announce(template.text(which, "sound" .. 1), 2)
+    match.announce(template.text("Drill"), 3)
+end))", errors));
+    check(errors.empty(), "templates compile: " + (errors.empty() ? "" : plainText(errors[0].text)));
+    FakeHost host;
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(vm.stats().aborted == 0, "templates: " + plainText(vm.abortText()));
+    auto value = [&](const char* name) {
+        const auto [v, entry] = vm.program().value(name);
+        return v ? vm.value(*v, entry) : -1;
+    };
+    check(value("Damage") == 55 && value("Count") == 2 && value("Place") == 2 && value("Beyond") == 1 && value("None") == 0, "values of templates");
+    check(host.said == std::vector<std::string>{"mortar.wav 2", "Drill 3"}, "a text of a template goes on to a function");
+    auto line3 = [](const char* body) { return std::format("on(\"match_start\", function()\n\n{}\nend)", body); };
+    compile(line3("local a = template.property(\"Drill\", \"damge\")"), errors);
+    check(errors.size() == 1 && errors[0].line == 3 && has(plainText(errors[0].text), "no template has a property"), "a misspelt property");
+    compile(line3("local a = template.property(\"Dril\", \"damage\")"), errors);
+    check(errors.size() == 1 && errors[0].line == 3, "a misspelt template");
+    LogicVm late;
+    late.load(compile(line3("local name = \"dam\" .. \"ge\" local a = template.property(\"Drill\", name)"), errors));
+    late.run(LogicEvent::MatchStart, {}, host);
+    check(errors.empty() && late.stats().aborted == 1 && has(plainText(late.abortText()), "no template has a property"), "misspelt while running");
+}
+
 void write(const std::filesystem::path& file, std::string_view text) {
     std::filesystem::create_directories(file.parent_path());
     std::ofstream(file, std::ios::binary) << text;
@@ -511,6 +561,7 @@ int main(int count, char** arguments) {
     mistakes();
     sandbox();
     limits();
+    templates();
     projects();
     timing();
     std::puts("Scripts OK");

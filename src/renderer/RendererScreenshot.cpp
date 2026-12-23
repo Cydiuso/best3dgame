@@ -13,8 +13,10 @@ using namespace renderer_detail;
 
 void Renderer::recordScreenshotCopy(VkCommandBuffer cmd, VkImage image, VkImageLayout after) {
     const VkExtent2D extent = screenshotExtent_; // (of the image: the main window's or a further one's)
+    // Cached: saveScreenshot reads every pixel, from memory without a cache that takes more than half a second
     screenshotBuffer_ = createBuffer(ctx_, (VkDeviceSize)extent.width * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                     VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
     imageBarrier(cmd, image, {
         .from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .to = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

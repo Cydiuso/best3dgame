@@ -237,10 +237,12 @@ public:
     void overlayWindowResized(int index) {
         if (index >= 0 && index < kMaxOverlayWindows && overlayWindows_[(size_t)index]) overlayWindows_[(size_t)index]->dirty = true;
     }
-    // Fetch the next image into memory instead of a file (editor: thumbnails of the assets) – without the UI (grabbed
-    // before the HUD; on the screen it still lies on top, e.g. a loading image).
+    // Fetch the next image into memory instead of a file – without the UI (editor: thumbnails of the assets; grabbed
+    // before the HUD, on the screen it still lies on top, e.g. a loading image) or the whole window as it is shown
+    // (withUi: also a screen without a scene, e.g. a map in 2D).
     // takeCapture returns it as soon as it is there: RGBA bytes (sRGB-encoded as on the screen), rows from the top
-    void requestCapture() { captureRequested_ = true; }
+    void requestCapture(bool withUi = false) { captureRequested_ = true, captureUi_ = withUi; }
+    bool canCapture() const { return swapchain_.canCopyFrom(); } // (not every surface lets its images be read)
     bool takeCapture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
     // Color images for the UI (Overlay::image): RGBA bytes, HudRenderer::kImageAtlasSize² large; waits for the GPU
     void uploadUiImages(std::span<const uint32_t> rgba) { hud_.uploadImages(ctx_, rgba); }
@@ -560,7 +562,7 @@ private:
     float            sceneAspect() const;    // aspect ratio of the rectangle (projection)
 
     std::string      screenshotPath_;
-    bool                  captureRequested_ = false, captureReady_ = false;
+    bool                  captureRequested_ = false, captureUi_ = false, captureReady_ = false;
     std::vector<uint32_t> capture_;
     uint32_t              captureW_ = 0, captureH_ = 0;
     GpuBuffer        screenshotBuffer_; // only occupied during a capture

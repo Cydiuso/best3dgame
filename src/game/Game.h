@@ -127,6 +127,7 @@ struct GameOptions {
     std::vector<MatchSetting> settings; // --setting NAME=NUMBER: what new worlds have for a setting of their project
     bool        ready = false;      // --ready: tap the first action of the character once (a vote "ready")
     bool        rest = false;       // --rest: lie down as soon as a structure one can rest in is within reach (tests)
+    std::optional<uint64_t> random;       // --random N: the own server draws the same random numbers in every run
     std::vector<std::string> serverLines; // --server "A; B": console lines (server API) to the own hosted server
     std::vector<int> debugMatch;  // --debug-match N[,N...]: these debug commands one after the other to the server
     bool        gather = false;     // --gather: pick up all gathering spots within reach (tests)
@@ -408,7 +409,7 @@ private:
     void     tellTitleAbort();
     void   drawConnecting();
     void   drawLoadingScreen(); // that of the title of a project (event "Draw the loading screen")
-    bool   awaitsMatch() const; // joined from such a title, but nothing to show yet: the loading screen goes on
+    bool   awaitsMatch() const; // joined from such a title, but values or ground not here yet: the loading screen goes on
     void   drawPauseMenu();
     void   drawPerformance(); // the lines at the top left
     // The menu of a match (GameUi.cpp) is a screen rune: the project's, or one of the built-in package "Standard"
@@ -707,7 +708,20 @@ private:
     std::vector<ShapeCollider> allShapes_;        // sceneShapes_ + those of the live objects
     void                   onObjects(const ObjectsMsg& msg);
     void                   onProps(const PropsMsg& msg);
+    // F8: a report of what is on the screen right now, for whoever looks for the mistake (GameReport.cpp)
+    void                   updateReport();
+    void                   startReport();
+    std::filesystem::path  reportFolder_;         // the picture of this one is still missing
+    std::string            playedProject_;        // its name, if the players have it themselves (ContentPack::installed)
+    bool                   reportWritten_ = false; // its texts are complete
+    std::string            reportNote_;           // shown at the top for a while
+    double                 reportNoteUntil_ = 0;  // uiTime_
+    std::vector<Ui::WidgetInfo> drawnLabels_, lastDrawnLabels_; // test runs: texts and buttons of the screen runes
     void                   onGround(const GroundMsg& msg);
+    void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
+    bool                   groundReady() const; // it is here, all of it
+    std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came
+    float                  groundAskAt_ = 0;
     void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none

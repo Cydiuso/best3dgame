@@ -16,9 +16,9 @@ docs/TODO.md first (open work in that direction) and add what the new project le
   folder named in `projects-folder.txt` there (chosen in the editor). A project is found by its **folder name** -
   case-sensitive on Linux.
 - A project of the user that lives elsewhere (e.g. `~/best3dgame_projects/NAME`, a folder of the workspace, maybe its
-  own git repository): link it into the projects folder -
-  `ln -s ~/best3dgame_projects/NAME ~/.local/share/best3dgame/projects/NAME`. Look first: do not replace a folder that
-  is already there.
+  own git repository): add it in the project selection of the editor ("Add project", or drop
+  its folder onto the window), or write its path as a line into `userDataDir()/best3dgame/added-projects.txt`. Game,
+  server and editor then find it by the `name` in its project.txt, whatever its folder is called.
 - Built-in examples are different: assets/projects/NAME and assets/scenes/NAME, embedded at build time, written by a
   generator in tools/ (tools/funkstille.py is the newest and fullest one), entered in Project.cpp/Scene.cpp, the
   editor's "New project" list and docs/testing/examples.md. Only make one when the user asks for an example.
@@ -58,6 +58,13 @@ assets 1
 Optional: `content installed` (every player has the project: nothing is downloaded - large models; else the server
 sends map and files within 6 MB per model, 16 MB in all), `setting NAME STANDARD "TEXT = NUMBER, ..."`, `sides
 factions`.
+
+**Own types** - values somebody will want to tune (weapons, tools, vehicles, waves) belong in templates of a type of
+the project, not in runes or generators: the editor makes a form and a table of all of them. In front of the templates:
+`type weapon "Weapon"`, then per field `field radius number 2.5 0 20 "m" "Crater radius" "What it does"` (STANDARD MIN MAX
+UNIT NAME HELP; kinds number, flag, choice with `option KEY NAME` lines, text, image, color), then
+`template "Ball" weapon`. Runes of every kind read them with the nodes "Templates" (`template.property`,
+`template.text`, `template.number` = the Nth of a type).
 
 **templates.txt** - `template "NAME" BASE` then `property "KEY" VALUE` lines. Bases: enemy (no word), structure, item,
 recipe, gather, race, faction, figure. The keys: docs/testing/projects.md ("property TEMPLATE KEY VALUE"). An item a

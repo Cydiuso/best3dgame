@@ -35,8 +35,8 @@ struct NoHost : LogicHost {
 struct Run {
     std::vector<LogicError> errors;
     LogicVm                 vm;
-    explicit Run(const LogicGraph& graph) {
-        vm.load(compileLogic(graph, {}, errors));
+    explicit Run(const LogicGraph& graph, const LogicContext& context = {}) {
+        vm.load(compileLogic(graph, context, errors));
         NoHost host;
         if (errors.empty()) vm.run(LogicEvent::MatchStart, {}, host);
     }
@@ -581,7 +581,111 @@ flow 3 "inside" 9
 }
 } // namespace
 
+// The values of the templates a graph brings along: fixed in the node, chosen while running, and what is not there
+void templates() {
+    LogicGraph graph = graphOf(R"(variable fixed number 0
+variable second number 0
+variable beyond number 0
+variable count number 0
+variable place number 0
+variable missing number 0
+
+node 1 event.match_start 0 0
+node 2 template.property 0 100
+value 2 "template" "Ball"
+value 2 "property" "radius"
+node 3 variable.set 200 0 fixed
+data 2 "value" 3 "value"
+node 4 template.number 0 200
+value 4 "type" "weapon"
+value 4 "place" 2
+node 5 template.property 200 200
+data 4 "template" 5 "template"
+value 5 "property" "radius"
+node 6 variable.set 400 0 second
+data 5 "value" 6 "value"
+node 7 template.number 0 300
+value 7 "type" "weapon"
+value 7 "place" 9
+node 8 template.property 200 300
+data 7 "template" 8 "template"
+value 8 "property" "radius"
+node 9 variable.set 600 0 beyond
+data 8 "value" 9 "value"
+node 10 template.count 0 400
+value 10 "type" "weapon"
+node 11 variable.set 800 0 count
+data 10 "count" 11 "value"
+node 12 template.place 200 400
+data 4 "template" 12 "template"
+node 13 variable.set 1000 0 place
+data 12 "place" 13 "value"
+node 14 template.property 0 500
+value 14 "template" "Ball"
+value 14 "property" "wheels"
+node 15 variable.set 1200 0 missing
+data 14 "value" 15 "value"
+flow 1 "out" 3
+flow 3 "out" 6
+flow 6 "out" 9
+flow 9 "out" 11
+flow 11 "out" 13
+flow 13 "out" 15
+)");
+    std::vector<AssetTemplate> all;
+    std::string                error;
+    check(Project::parseTemplates(R"(type weapon "Weapon"
+field radius number 2 0 20 "m" "Radius" "How far it reaches"
+field hint text 0 0 0 "" "Hint" ""
+template "Wolf" enemy
+template "Ball" weapon
+property "radius" 3.5
+template "Drill" weapon
+property "radius" 1.25
+)", all, error), "templates: " + error);
+    graph.templates = Project::templateTableOf(all);
+    const Run run(graph); // (as the screen, a camera and a character are compiled: without the names of the project)
+    check(run.errors.empty(), run.error());
+    check(run.value("fixed") == 3.5 && run.value("second") == 1.25, "values of a fixed template and of one by its place");
+    check(run.value("beyond") == 0 && run.value("missing") == 0, "no such template or property: 0");
+    // A text, also that of a template there is not: empty, not some other text of the rune
+    std::vector<LogicError> errors;
+    const LogicGraph texts = graphOf(R"(node 1 event.match_start 0 0
+node 2 template.number 0 100
+value 2 "type" "weapon"
+value 2 "place" 1
+node 3 template.text 100 100
+data 2 "template" 3 "template"
+node 4 match.log 200 0
+data 3 "text" 4 "text"
+node 5 template.number 0 200
+value 5 "type" "weapon"
+value 5 "place" 7
+node 6 template.text 100 200
+data 5 "template" 6 "template"
+node 7 match.log 400 0
+data 6 "text" 7 "text"
+flow 1 "out" 4
+flow 4 "out" 7
+)");
+    LogicGraph said = texts;
+    said.templates = graph.templates;
+    LogicVm vm;
+    vm.load(compileLogic(said, {}, errors));
+    check(errors.empty(), errors.empty() ? "" : plainText(errors[0].text));
+    struct Listener : LogicHost {
+        std::vector<std::string> lines;
+        void logicCall(LogicFn, const double* in, double*, std::span<const std::string> all) override {
+            lines.push_back(all[(size_t)in[0]]);
+        }
+    } host;
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(host.lines == std::vector<std::string>{"Ball", ""}, "the name of a template, and nothing for none");
+    check(run.value("count") == 2 && run.value("place") == 2, "count and place are those of the type alone");
+}
+
 int main() {
+    templates();
     values();
     withoutGivingBack();
     parse();

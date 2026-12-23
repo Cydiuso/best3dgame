@@ -41,6 +41,7 @@ bool plainArithmetic(LogicOp op) {
 
 // The node is a function of scripts of this side
 bool isFunction(const NodeDef& def, NodeDomain side) {
+    if (def.kind == NodeKind::Table) return nodeFits(def, side);
     return (def.kind == NodeKind::Action || def.kind == NodeKind::Pure) && nodeFits(def, side) &&
            (def.native || !plainArithmetic((LogicOp)def.code)) && std::string_view(def.key) != "math.random";
 }
@@ -78,6 +79,10 @@ double numberOfName(const LogicContext& context, PinType type, std::string_view 
     const auto& names = type == PinType::Phase ? context.phases : type == PinType::Setting ? context.settings : context.templates;
     const auto  it = std::ranges::find(names, name);
     return it == names.end() ? -1 : (double)(it - names.begin());
+}
+// Whether any template has a property of this name (nothing known about templates: yes)
+bool knownProperty(const TemplateTable* all, std::string_view name) {
+    return !all || all->templates.empty() || std::ranges::any_of(all->templates, [&](const auto& t) { return t.find(name) != nullptr; });
 }
 bool isProjectName(PinType type) { return pinIsNamed(type) && type != PinType::Text; }
 
@@ -339,6 +344,64 @@ struct ScriptApi {
             cell += pinSlots(pin.type);
         }
         return (int)def.out.size();
+    }
+
+    // What templates say (nodes of the kind Table: a rune gets tables from its compiler, a script looks it up). Names of
+    // properties and types may be put together while running, and a text of a template is a text of the match
+    // (declare() gives all of them a number), so it can go on to any function
+    static int callTable(lua_State* L) {
+        State&               s = of(L);
+        const NodeDef&       def = *(const NodeDef*)lua_tolightuserdata(L, lua_upvalueindex(1));
+        const TableRead      what = (TableRead)def.code;
+        static const TemplateTable none;
+        const TemplateTable& table = s.code_->templates ? *s.code_->templates : none;
+        const auto&          all = table.templates;
+        needsEvent(L, s, def.key);
+        if (lua_gettop(L) > (int)def.in.size())
+            luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
+        auto text = [&](int index) -> std::string_view {
+            if (lua_isnoneornil(L, index)) return def.in[(size_t)index - 1].text;
+            if (lua_type(L, index) != LUA_TSTRING)
+                luaL_error(L, "%s, value %d (%s): a text is expected, not a %s", def.key, index, def.in[(size_t)index - 1].key, luaL_typename(L, index));
+            size_t      size = 0;
+            const char* data = lua_tolstring(L, index, &size);
+            return {data, size};
+        };
+        if (what == TableRead::Nth || what == TableRead::Count) {
+            const std::string_view type = text(1);
+            const double           wanted = what == TableRead::Nth ? luaL_optnumber(L, 2, def.in[1].value) : 0;
+            double                 count = 0;
+            for (const TemplateTable::Template& t : all)
+                if (t.type == type && ++count == std::floor(wanted)) {
+                    lua_pushlstring(L, t.name.data(), t.name.size());
+                    return 1;
+                }
+            if (what == TableRead::Count) lua_pushnumber(L, count);
+            else lua_pushnil(L);
+            return 1;
+        }
+        double number = -1;
+        if (lua_isnoneornil(L, 1)) luaL_error(L, "%s, value 1 (template): %s is missing", def.key, kindWord(PinType::Template));
+        if (const std::string problem = read(s, L, 1, PinType::Template, &number); !problem.empty())
+            luaL_error(L, "%s, value 1 (template): %s", def.key, problem.c_str());
+        const TemplateTable::Template* t = number >= 0 && number < (double)all.size() ? &all[(size_t)number] : nullptr;
+        if (what == TableRead::Place) {
+            const auto isSame = [&](const TemplateTable::Template& other) { return other.type == t->type; };
+            lua_pushnumber(L, t ? 1.0 + (double)std::count_if(all.begin(), all.begin() + (ptrdiff_t)number, isSame) : 0.0);
+            return 1;
+        }
+        const std::string_view name = text(2);
+        if (what == TableRead::Text && name.empty()) {
+            const std::string_view own = t ? std::string_view(t->name) : std::string_view();
+            lua_pushlstring(L, own.data(), own.size());
+            return 1;
+        }
+        const TemplateTable::Value* value = t ? t->find(name) : nullptr;
+        if (!value && !knownProperty(&table, name))
+            luaL_error(L, "%s", std::format("no template has a property \"{}\"", name.substr(0, 60)).c_str());
+        if (what == TableRead::Number) lua_pushnumber(L, value ? value->number : 0);
+        else lua_pushlstring(L, value ? value->text.data() : "", value ? value->text.size() : 0);
+        return 1;
     }
 
     static double random(State& s) { // 0 <= x < 1, from the random numbers of the match
@@ -824,7 +887,7 @@ void ScriptState::open() {
         }
         if (lua_rawgetfield(L, -1, name.c_str()) == LUA_TNIL) { // (what Luau has itself stays)
             lua_pushlightuserdata(L, (void*)&def);
-            lua_pushcclosure(L, ScriptApi::callNode, def.key, 1);
+            lua_pushcclosure(L, def.kind == NodeKind::Table ? ScriptApi::callTable : ScriptApi::callNode, def.key, 1);
             lua_setfield(L, -3, name.c_str());
         }
         lua_pop(L, 2);
@@ -1048,6 +1111,12 @@ struct ScriptCompiler {
                 for (const PinDef& pin : def.in)
                     if (pin.type == PinType::Text) intern(pin.text);
         for (const std::string& text : reader.texts) intern(text);
+        if (code->templates && std::ranges::any_of(reader.globals, [](const auto& g) { return g.name == "template"; }))
+            for (const TemplateTable::Template& t : code->templates->templates) {
+                intern(t.name);
+                for (const TemplateTable::Value& v : t.values)
+                    if (!v.text.empty()) intern(v.text);
+            }
         for (const std::string& name : reader.variables)
             if (std::ranges::find(code->names, name) == code->names.end()) code->names.push_back(name);
 
@@ -1086,6 +1155,10 @@ struct ScriptCompiler {
             if (const PinDef& pin = a.def->in[a.pin]; strict && isProjectName(pin.type) && isFunction(*a.def, code->side) &&
                                                       numberOfName(code->context, pin.type, a.text) < 0)
                 addError(errors, a.line, plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, a.text)));
+        for (const SourceReader::Argument& a : reader.arguments)
+            if (strict && a.def->kind == NodeKind::Table && !a.text.empty() && std::string_view(a.def->in[a.pin].key) == "property" &&
+                !knownProperty(code->templates.get(), a.text))
+                addError(errors, a.line, std::format("no template has a property \"{}\"", a.text));
         std::ranges::stable_sort(errors, {}, &LogicError::line);
         if (!errors.empty()) return state;
         if (std::string problem; !state->load(problem)) {
@@ -1104,6 +1177,7 @@ struct ScriptCompiler {
         auto code = std::make_shared<ScriptCode>();
         code->path = path;
         code->context = context;
+        code->templates = graph.templates;
         code->side = side;
         for (const auto& [called, line] : scriptCalls(source)) {
             ScriptCode::Call call{.path = callPath(path, called)};

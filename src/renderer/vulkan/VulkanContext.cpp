@@ -33,9 +33,13 @@ void VulkanContext::destroy() {
     instance_ = VK_NULL_HANDLE;
 }
 
-uint32_t VulkanContext::findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const {
+uint32_t VulkanContext::findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties,
+                                       VkMemoryPropertyFlags preferred) const {
     VkPhysicalDeviceMemoryProperties mem;
     vkGetPhysicalDeviceMemoryProperties(gpu_, &mem);
+    if (const VkMemoryPropertyFlags all = properties | preferred; all != properties)
+        for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
+            if ((typeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & all) == all) return i;
     for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
         if ((typeBits & (1u << i)) && (mem.memoryTypes[i].propertyFlags & properties) == properties) return i;
     fatal("No suitable GPU memory type found.");

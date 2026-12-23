@@ -45,7 +45,10 @@ project's own translation, as in the tab "Translations"; "" takes it away - save
 end says how many texts there are, are missing and are shown, which row has the keyboard and how far it is scrolled),
 `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
 gather; in a template tab: open its tab),
-`property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
+`new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
+STANDARD MIN MAX UNIT NAME [HELP]` (a new field or a change of one; kinds number, flag, choice, text, image, color),
+`type-page table|fields` and `type-column N` (what stands beside the form; the server API `templates [TYPE]` names the
+values a server uses), `property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,
 reach, attention, body_radius, height, size, width, antlers, body_color, growth_color, eye_color, model; structure:
 health, body_radius, height, grid free|cell|edge, box_width, box_depth, box_height, door 0|1, placeable 0|1, cost
 "Wood 4, Stone 3", limit, per_player, spawn 0|1, rest, station, look crystal|floor|wood_wall|stone_wall|door|palisade|
@@ -60,8 +63,8 @@ name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, 
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
 `rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
-Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection) – delete test
-projects afterwards. Scenes belong to their project
+Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection), or anywhere if their
+folder stands in userDataDir()/best3dgame/added-projects.txt (one path per line) – delete test projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
 example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
 shared folder userDataDir()/scenes, as a built-in example or in any project folder.

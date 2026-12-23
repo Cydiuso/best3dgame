@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -60,25 +61,36 @@ constexpr bool propertyHasText(PropertyKind kind) {
            kind == PropertyKind::Image;
 }
 struct PropertyOption {
-    const char* key;  // in the file
-    const char* name; // displayed
+    std::string key;  // in the file
+    std::string name; // displayed
 };
 struct PropertyDef {
-    const char*  key;      // in the file, e.g. "health"
-    const char*  name;     // displayed
+    std::string  key;      // in the file, e.g. "health"
+    std::string  name;     // displayed
     double       value;    // default
     double       min, max;
-    const char*  unit;     // for display, e.g. "m"
-    const char*  help;
+    std::string  unit;     // for display, e.g. "m"
+    std::string  help;
     PropertyKind kind = PropertyKind::Number;
     bool         look = false; // belongs to the look (the editor shows these next to the preview)
     std::vector<PropertyOption> options; // PropertyKind::Choice
 };
 struct BaseTypeDef {
-    const char*              key;  // in the file
-    const char*              name; // displayed
+    std::string              key;  // in the file
+    std::string              name; // displayed
     std::vector<PropertyDef> properties;
 };
+// A type of the project itself (a weapon, a vehicle, a level): the engine knows nothing of it, only the runes and
+// scripts of the project read its templates (nodes of the category "Templates"). It says which values such a thing has,
+// and the editor makes a form and a table of that. templates.txt, in front of the templates:
+//   type KEY NAME
+//   field KEY KIND STANDARD MIN MAX UNIT NAME HELP   (kind: number, color, flag, text, image, choice)
+//   option KEY NAME                                  (of the choice in front of it)
+using TemplateType = std::shared_ptr<const BaseTypeDef>; // (its templates share it; a change puts a new one in place)
+const char* propertyKindKey(PropertyKind kind);  // in the file
+const char* propertyKindName(PropertyKind kind); // displayed
+inline constexpr PropertyKind kFieldKinds[] = {PropertyKind::Number, PropertyKind::Flag, PropertyKind::Choice,
+                                               PropertyKind::Text, PropertyKind::Image, PropertyKind::Color};
 std::span<const BaseTypeDef> baseTypes();
 const BaseTypeDef*           findBaseType(std::string_view key);
 
@@ -92,6 +104,9 @@ struct AssetTemplate {
     std::string                   base = "enemy"; // BaseTypeDef::key
     std::vector<TemplateProperty> properties;      // those of the base type (all) and custom ones
     std::string                   folder;          // folder the asset browser shows it in (like Rune::folder; empty = top)
+    TemplateType                  type;            // of a type of the project (base = its key), otherwise empty
+
+    const BaseTypeDef* def() const { return type ? type.get() : findBaseType(base); } // what it is (nullptr: unknown)
 
     // Key of a property: that of the base type if it is named by its displayed name, otherwise unchanged
     std::string_view        keyOf(std::string_view property) const;
@@ -258,6 +273,12 @@ struct Project {
     // without values (core/Text.h trKey), empty = all is well. The server tells the players
     std::string                problem;
     std::vector<AssetTemplate> templates;
+    std::vector<TemplateType>  types;        // its own types of templates (see TemplateType)
+    TemplateType               findType(std::string_view key) const;
+    // Puts a type in place of the one with this key (empty = a new one): its templates follow. Fields are the same by
+    // their key: one that is gone takes its value along. False + problem (trKey) if it does not work
+    bool setType(std::string_view key, BaseTypeDef type, std::string& problem);
+    bool removeType(std::string_view key); // only one without templates
     GameMode                   mode;
     std::vector<ProjectSetting> settings;    // what the creator of a world chooses for its matches
     // The player area of a match: a circle around the middle of the world nobody leaves (enemy villages of the
@@ -445,6 +466,8 @@ struct Project {
     // The templates as text (content of templates.txt) – this is how the server sends them to the clients
     // (net/Content.h)
     std::string templatesText() const;
+    // What the templates say, for the nodes that read them (LogicGraph::templates)
+    static std::shared_ptr<const TemplateTable> templateTableOf(std::span<const AssetTemplate> templates);
     static bool parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error);
 
     // For the compiler: names of the phases, templates, items and settings
@@ -529,8 +552,26 @@ std::filesystem::path    projectsDir();
 std::filesystem::path    packagesDir(); // the packages the user installed: userDataDir()/best3dgame/packages/NAME
 std::filesystem::path    standardProjectsDir();
 void                     setProjectsDir(const std::filesystem::path& dir); // empty = the standard folder
-std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)
+std::vector<std::string> listProjects(); // names of the user's projects, the added ones too (alphabetical)
 std::filesystem::path    projectDirFor(std::string_view name);
+// The name of a project as the name of a folder (characters a file system refuses become "_"): for what is kept per
+// project elsewhere (test worlds, recovery) - the folder of an added project may be named otherwise than the project
+std::string              projectFolderName(std::string_view name);
+// Projects that lie outside that folder and stay there (a checkout of its own, another drive): the user adds their
+// folders in the project selection of the editor. One path per line in userDataDir()/best3dgame/added-projects.txt, so
+// game and server find them too. They go by the name in their project.txt, whatever their folder is called
+struct AddedProject {
+    std::string           name; // empty = not there right now (a drive that is not connected); it stays in the list
+    std::filesystem::path dir;
+};
+std::vector<AddedProject> addedProjects();
+bool                     isAddedProject(std::string_view name);
+std::string              projectNameIn(const std::filesystem::path& dir); // by its project.txt; empty = no project there
+bool                     addProjectFolder(const std::filesystem::path& dir); // false = the list cannot be written
+bool                     removeAddedProject(std::string_view name);          // only from the list, no file is deleted
+// The project open in the editor lies in this folder, whatever it is called by now (it may have a new name that is not
+// saved yet): goes before everything else in projectDirFor. An empty name = none is open
+void                     setOpenProject(std::string_view name, const std::filesystem::path& dir);
 // Valid name of a model file: only a file name (no path) with the extension .glb
 bool isModelFileName(std::string_view name);
 constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is not sent to the clients

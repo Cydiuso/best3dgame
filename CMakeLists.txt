@@ -609,6 +609,7 @@ set(SOURCES
   src/game/GameAudio.h
   src/game/GameUi.cpp
   src/game/GameChat.cpp
+  src/game/GameReport.cpp
   src/game/ModelViewer.cpp
   src/game/ModelViewer.h
   src/game/SkyLight.cpp
@@ -749,6 +750,11 @@ add_executable(test_script EXCLUDE_FROM_ALL tools/test_script.cpp)
 apply_project_options(test_script)
 target_link_libraries(test_script PRIVATE b3d_common)
 
+# Where projects lie: the projects folder and those added from elsewhere
+add_executable(test_projects EXCLUDE_FROM_ALL tools/test_projects.cpp)
+apply_project_options(test_projects)
+target_link_libraries(test_projects PRIVATE b3d_common)
+
 # Projectile protocol, visual hit testing and decal lifetime without Vulkan.
 add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)
@@ -765,7 +771,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
                src/editor/EditorLogicSuggest.cpp src/editor/EditorLogicSelect.cpp src/editor/EditorLogicComments.cpp src/editor/EditorAssets.cpp src/editor/EditorSceneFiles.cpp src/editor/EditorRecovery.cpp src/editor/EditorHelp.cpp src/editor/ui/EditorHints.h src/editor/EditorPrefabs.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/ui/EditorPopup.cpp src/editor/ui/EditorDropList.cpp src/editor/EditorPlay.cpp
-               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp
+               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp
                src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})
@@ -783,6 +789,14 @@ foreach(target best3dgame best3dgame_editor)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/lang
             $<TARGET_FILE_DIR:${target}>/lang)
 endforeach()
+
+if(CMAKE_HOST_WIN32)
+  # Building works while a program is running (the editor is open): it is moved aside before the new one is linked
+  foreach(target best3dgame best3dgame_editor best3dgame_server)
+    add_custom_command(TARGET ${target} PRE_LINK
+      COMMAND cmd /c call "$<SHELL_PATH:${CMAKE_SOURCE_DIR}/tools/free_program.bat>" "$<SHELL_PATH:$<TARGET_FILE:${target}>>")
+  endforeach()
+endif()
 
 if(MSVC)
   # Debug: console window (for validation output). Release: plain window.

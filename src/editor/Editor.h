@@ -269,6 +269,16 @@ private:
     void duplicateProject(const std::string& name);
     void deleteProject(const std::string& name);   // (a changed example goes back to the built-in one)
     void changeProjectsFolder(const std::filesystem::path& dir); // empty = the standard folder
+    // Projects that lie elsewhere (logic/Project.h AddedProject): into the list, out of it - their files stay
+    void addProject(std::filesystem::path dir);    // its folder or its project.txt
+    void forgetProject(const std::string& name);
+    // The name of the open project changed (typed, undone): an added one keeps its folder, one of the projects folder
+    // is saved under its new name there. Once per frame and before saving
+    void followProjectName();
+    bool nameTaken();                              // ... but never over another project: says so, nothing is saved
+    std::filesystem::path addedDir_;               // the folder of the open project if it is an added one
+    std::string           folderNamedBy_;          // the name its folder is found by (setOpenProject)
+    std::string           savedName_;              // its name when it was loaded or saved
 
     // --- Pictures of the projects (EditorProjects.cpp): a card in the project selection shows one – the picture the
     // user gave the project (an image file dropped onto its card, or "Use the current view as its picture": the file
@@ -298,12 +308,21 @@ private:
     bool  startingInProject_ = false;              // started straight into a project: no small window meanwhile
     bool  editorMaximized_ = false;                // the editor's window as it was before the selection made it small
     int   editorSize_[2] = {1600, 900};            // pixels
-    std::string projectSearch_;                    // filter of the cards
+    std::string projectSearch_;                    // filter of the cards (over the projects and the templates)
+    // The built-in examples the user has not changed lie in a folder of their own among the cards, "Templates"
+    bool        templatesOpen_ = false;
+    void        openTemplates(bool open);
+    std::vector<size_t> shownProjects() const;     // the cards to show: places in projectList_
     std::string projectHot_;                       // the card under the mouse (an image dropped there is its picture)
     double      projectClickAt_ = -10;             // last click on a card (a double click opens it)
     void        dropOnProjects(const std::filesystem::path& file); // a file dragged onto the project selection
     void        leaveProject();                    // back to the selection (closeProject, after the picture)
-    bool        folderEditing_ = false;            // the field to type another folder of the projects is open
+    bool        folderEditing_ = false;            // the field to type a folder is open: another one of the projects ...
+    bool        folderAdds_ = false;               // ... or that of a project to add to the list
+    bool        folderFresh_ = false;              // just opened: it takes the keys
+    void        openFolderField(bool adds);
+    void        chooseProject();                   // the dialog of the system for the folder of a project to add
+    void        updateFolderChoice();              // per frame: its answer
     std::string folderText_;
     void openProject(const std::string& name);   // load it and show its map
     void closeProject();                         // back to the project selection
@@ -375,8 +394,10 @@ private:
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
     bool                      newSceneAsMap_ = true;
-    // labelWidth: width of the label in UI units
-    bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // labelWidth: width of the label in UI units. owner: whose value it is, for fields with the same label (or none)
+    // beside each other (empty = that of the selected object)
+    bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70,
+                     std::string_view owner = {});
     // A choice row whose value can be typed too: the arrows step as in every choice row (returns -1, +1, 0), a click on
     // the value between them turns the row into a text field - Enter or leaving it takes the number into typed (true
     // then; it stays untouched otherwise). number: what is typed over at first (the value without its unit)
@@ -951,6 +972,21 @@ private:
     void deleteEntry(const AssetEntry& entry);
     bool moveFolder(const std::string& folder, const std::string& renamed);   // with everything in it
     bool moveRune(const std::string& path, const std::string& renamed);       // references follow
+    // Types of templates of the project itself (EditorTypes.cpp): beside the values of a template the table of all of
+    // its type or the fields the type has; true = something changed the templates (the caller begins anew)
+    bool  drawTypePanel(const std::string& typeKey, float x, float y, float w, float h);
+    bool  drawTypeTable(const TemplateType& type, float x, float y, float w, float h);
+    bool  drawTypeFields(const TemplateType& type, float x, float y, float w, float h);
+    // One value of a template in a field without a label (an entry of the table); own row of the form: its color
+    void  drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, float y, float w, float h);
+    float drawTypeImage(const std::string& file, float x, float y, float w, float h); // returns the height it took
+    bool  addType(const std::string& name);
+    bool  runTypeScript(const std::vector<std::string>& w);
+    bool  typeFieldsShown_ = false; // the fields instead of the table
+    int   typeField_ = 0, typeColumn_ = 0; // the field chosen, the first column shown
+    float typeScroll_ = 0;
+    std::string newType_, newField_, typeImagesKey_;
+    double      typeImagesAt_ = 0;
     bool renameTemplate(const std::string& before, const std::string& name);
     bool deleteTemplate(const std::string& name);                              // the last one stays
     // A new template of this base type ("enemy", "structure") in the folder; newTemplate also lets the user name it
@@ -966,7 +1002,8 @@ private:
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
                : kind == AssetKind::Resource ? "gather" : "";
     }
-    static std::string templateKindName(std::string_view base); // "Enemy template", "Item template" ... (translated)
+    std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
+    std::string templateKindName(std::string_view base) const; // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
     void makePrefab();                           // the selected objects become a prefab and its first instance

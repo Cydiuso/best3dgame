@@ -44,6 +44,7 @@ struct ScriptCode {
     std::string              bytecode; // made here, never read from a file
     std::vector<std::string> names;    // of its variables as the source declares them
     LogicContext             context;
+    std::shared_ptr<const TemplateTable> templates; // what they say (template.property ...)
     NodeDomain               side = NodeDomain::Match;
     struct Call { // a rune it runs: the variables that one marks as its inputs and outputs, as they are named here
         std::string              path;

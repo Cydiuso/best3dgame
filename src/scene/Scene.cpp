@@ -1413,6 +1413,7 @@ std::optional<Scene> loadSceneNamed(std::string_view name, std::string& error, s
     for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
         if (d.is_directory()) folders.push_back(d.path());
     std::sort(folders.begin(), folders.end());
+    for (const AddedProject& added : addedProjects()) folders.push_back(added.dir);
     for (const fs::path& folder : folders)
         if (fs::exists(folder / "scenes" / pathOf(safe) / "scene.txt", ec)) return Scene::load(folder / "scenes" / pathOf(safe), error);
     return Scene::load(scenesDir() / pathOf(safe), error); // (says that it is missing)

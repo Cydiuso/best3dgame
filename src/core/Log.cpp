@@ -8,6 +8,8 @@
 #endif
 
 #include <cstdio>
+#include <deque>
+#include <mutex>
 #include <string>
 
 #include "core/System.h"
@@ -19,7 +21,32 @@ void setHeadless(bool headless) { g_headless = headless; }
 bool isHeadless() { return g_headless; }
 void setFatalDialog(void (*show)(const char* message)) { g_fatalDialog = show; }
 
+namespace {
+constexpr size_t kKeptLines = 4000;
+// (the server of a hosted game logs from its own thread; never destroyed: something may still log while exiting)
+struct Kept {
+    std::mutex              mutex;
+    std::deque<std::string> lines;
+};
+Kept& kept() {
+    static Kept& all = *new Kept;
+    return all;
+}
+} // namespace
+
+std::string recentLog() {
+    const std::lock_guard lock(kept().mutex);
+    std::string text;
+    for (const std::string& line : kept().lines) text += line + "\n";
+    return text;
+}
+
 void logMessage(std::string_view message) {
+    {
+        const std::lock_guard lock(kept().mutex);
+        if (kept().lines.size() >= kKeptLines) kept().lines.pop_front();
+        kept().lines.emplace_back(message);
+    }
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "best3dgame", "%.*s", (int)message.size(), message.data());
 #else

@@ -34,7 +34,7 @@ void Editor::startPlayInEditor(bool project) {
     } else if (project) {
         // A test world of the project as with "In a window": every trial starts with a new match
         const std::filesystem::path world =
-            userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
+            userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
         std::error_code ec;
         std::filesystem::remove_all(world, ec);
         options.hostWorld = pathToUtf8(world);
@@ -88,6 +88,7 @@ void Editor::stopPlayInEditor() {
     game_.reset();
     renderer_.setPixelSize(1);
     flatSpritesFresh_ = false; // (the game had its own images in the atlas)
+    typeImagesKey_.clear();
     screenImagesKey_.clear(); // (the camera of the match may have had a pixel look: the editor's view is smooth)
     LogicWatch::end(); // (what was noted stays on the canvases until the graph is edited or the next match)
     Project::setInMemory(std::nullopt);

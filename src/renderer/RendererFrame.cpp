@@ -416,7 +416,8 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
 void Renderer::finishCommands(VkCommandBuffer cmd, uint32_t imageIndex) {
     VkImage image = swapchain_.image(imageIndex);
-    if (!screenshotPath_.empty() && screenshotWindow_ < 0 && !screenshotBuffer_.buffer) {
+    const bool wanted = (!screenshotPath_.empty() && screenshotWindow_ < 0) || (captureRequested_ && captureUi_);
+    if (wanted && !screenshotBuffer_.buffer) {
         screenshotExtent_ = swapchain_.extent();
         recordScreenshotCopy(cmd, image); // likewise ends in PRESENT_SRC
     } else {
@@ -547,7 +548,7 @@ void Renderer::recordPostAndHud(VkCommandBuffer cmd, uint32_t imageIndex, const 
     });
     // Outline of chosen objects over the finished image (still in the rectangle of the scene)
     if (outlineThisFrame_) outline_.record(cmd, area.extent, frame.outline->color, frame.outline->width);
-    if (captureRequested_) {
+    if (captureRequested_ && !captureUi_) {
         // Grab the image without UI (editor: thumbnails), then keep drawing the UI on top
         vkCmdEndRendering(cmd);
         screenshotExtent_ = swapchain_.extent();
