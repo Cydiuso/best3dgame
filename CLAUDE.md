@@ -20,7 +20,8 @@ multilingual: the English text stands in the source and is the key, every furthe
    `net/Socket`) and with `#ifdef _WIN32` both branches complete. No new dependencies without asking;
    under Linux there are so far only SDL3, FreeType, fontconfig; plus stb_image (third_party/stb, one header file,
    public domain) for reading image files and Jolt Physics (MIT, loaded via CMake FetchContent v5.5.0, in b3d_common:
-   physics of felled trunks, world/LogPhysics).
+   physics of felled trunks, world/LogPhysics) and Luau (MIT, FetchContent 0.751, only VM and compiler, in b3d_common:
+   scripts of projects, logic/Script).
 3. **Understandable for humans.** Clear names, short functions, comments explain the *why* and units
    (m, s, radians). No trick code without explanation. Follow the style of the existing files. Everything in the
    source is English, also the texts the player sees – they go through `tr()` (rule 9).
@@ -186,7 +187,7 @@ src/net/       Socket (UDP), Protocol (messages), NetClient, Content (templates,
 src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), Trees, Grass, Forest (felling,
                LogPhysics with Jolt), PropPhysics (loose objects), WorldSettings, DayCycle, Wind
 src/logic/     Visual logic and projects: templates, runes (graphs compiled to bytecode, LogicVm), node catalog
-               (LogicNodes), Project files; four sides: match (server), character, camera, screen (the HUD or a game in 2D)
+               (LogicNodes), scripts in Luau instead of a graph (Script, docs/scripts.md), Project files; four sides: match (server), character, camera, screen (the HUD or a game in 2D)
 src/rules/     Rules shared by server and prediction: PlayerMovement, PlayStyle (characters, cameras, driving),
                CharacterGraph, SideScroller, Structure, Match, Resources, Crafting, Equipment, Pathing, Combat,
                Race, Faction, NpcAi, DriveAi

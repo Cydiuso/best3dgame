@@ -1,0 +1,517 @@
+// Scripts (logic/Script.h) without a game: what they declare, the events they hear, the functions of the engine (a fake
+// host notes the calls), the sandbox and its limits, errors with their lines, a project with a script on disk, and
+// runes and scripts that call each other. At the end what an event costs as a rune and as a script
+#include "core/Text.h"
+#include "logic/LogicProgram.h"
+#include "logic/Project.h"
+#include "logic/Script.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+namespace {
+void check(bool ok, const std::string& message) {
+    if (ok) return;
+    std::fprintf(stderr, "FAILED: %s\n", message.c_str());
+    std::exit(1);
+}
+bool has(std::string_view text, std::string_view part) { return text.find(part) != std::string_view::npos; }
+
+// Notes what the rules do in the "game"; the scripts of the match by their path
+struct FakeHost : LogicHost {
+    std::vector<std::string>        said;
+    std::vector<LogicFn>            functions;
+    std::map<std::string, LogicVm*> scripts;
+    int                             open = 0;
+    double                          random = 0.5;
+    void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override {
+        functions.push_back(fn);
+        auto text = [&](double index) { return index >= 0 && index < (double)texts.size() ? texts[(size_t)index] : "?"; };
+        switch (fn) {
+        case LogicFn::Announce: said.push_back(std::format("{} {}", text(in[0]), in[1])); break;
+        case LogicFn::StartTimer: said.push_back(std::format("timer {} {} {}", text(in[0]), in[1], in[2])); break;
+        case LogicFn::SetPhase: said.push_back(std::format("phase {} {}", in[0], in[1])); break;
+        case LogicFn::CurrentPhase: out[0] = 1; break;
+        case LogicFn::NextPlayer: out[0] = in[0] + 1 < 3 ? in[0] + 1 : -1; break;
+        case LogicFn::PlayerPlace: out[0] = 10 + in[0], out[1] = -5; break;
+        case LogicFn::Random: out[0] = in[0] + (in[1] - in[0]) * random; break;
+        default: break;
+        }
+    }
+    LogicVm* beginScript(std::string_view path) override {
+        const auto it = scripts.find(std::string(path));
+        return it == scripts.end() ? nullptr : (++open, it->second);
+    }
+    void endScript() override { --open; }
+};
+
+const LogicContext kContext{.phases = {"Build", "Attack"}, .templates = {"Goblin", "Wall"}, .items = {{"Wood", 3}}, .settings = {"Rounds"}};
+
+struct Script {
+    std::vector<LogicError> errors;
+    LogicVm                 vm;
+    FakeHost                host;
+    explicit Script(std::string_view source, bool runs = true) {
+        vm.load(compileScript(source, "Rules/Test", {}, kContext, errors));
+        if (runs) check(errors.empty(), "compiles: " + error());
+    }
+    std::string error() const { return errors.empty() ? std::string() : plainText(errors[0].text); }
+    void        run(LogicEvent event = LogicEvent::MatchStart, std::vector<double> args = {}) { vm.run(event, args, host); }
+    double      value(const char* name) const {
+        const auto [v, entry] = vm.program().value(name);
+        check(v != nullptr, std::string("variable ") + name);
+        return vm.value(*v, entry);
+    }
+    std::string aborted() const { return plainText(vm.abortText()); }
+    void well(const char* what) const { check(vm.stats().aborted == 0, std::string(what) + ": " + aborted()); }
+};
+
+void fails(std::string_view source, int line, std::string_view part) {
+    const Script script(source, false);
+    check(!script.errors.empty(), std::format("an error is expected ({}): {}", part, source));
+    check(script.errors[0].line == line && has(script.error(), part) && has(script.error(), std::format("Line {}:", line)),
+          std::format("line {} \"{}\", but it says line {}: {}", line, part, script.errors[0].line, script.error()));
+}
+
+// An event that ends early, and why
+void aborts(const std::string& body, std::string_view part, int line = 3) {
+    Script script("var \"After\"\non(\"match_start\", function()\n" + body + "\nAfter = 1\nend)\non(\"wave_defeated\", function() After = 2 end)");
+    script.run();
+    check(script.vm.stats().aborted == 1 && has(script.aborted(), part), std::format("aborted ({}): {}", part, script.aborted()));
+    check(line == 0 || has(script.aborted(), std::format("line {}", line)), std::format("line {}: {}", line, script.aborted()));
+    check(script.value("After") == 0, "nothing after the abort: " + body);
+    script.run(LogicEvent::WaveDefeated); // the match goes on
+    check(script.vm.stats().aborted == 1 && script.value("After") == 2, "the next event runs: " + script.aborted());
+}
+
+void variables() {
+    Script script(R"(
+var "Power"
+var "Health" { size = 64, value = 100, saved = true, show = "players" }
+var "Table" { values = { 5, 6, 7 }, kept = true }
+var "Open" { value = true }
+var "Mood" { value = "calm" }
+var "Who" { type = "player" }
+var "Goal" { type = "place", value = vector.create(3, 0, 4) }
+var "Way" { value = vector.create(1, 2, 3) }
+var "Sum"
+var "Length"
+local start = Health[2]
+on("match_start", function()
+    Power = Power + 1
+    Power += 2
+    Health[3] -= 10
+    Health[0], Health[65] = 7, 8
+    Health[64] = Health[65] + Health[-1] + start
+    Open = not Open
+    if Mood == "calm" then Mood = "angry" end
+    if Who == -1 then Who = 2 end
+    Goal += vector.create(1, 0, 1)
+    Way = vector.create(Way.x, Way.y * 2, #Health)
+    for i, entry in Table do Sum += i * entry end
+    Length = #Table
+end)
+)");
+    const LogicProgram& program = script.vm.program();
+    const LogicProgram::Variable* health = program.variable("Health");
+    check(health && health->size == 64 && health->saved && !health->kept && health->show == LogicVariable::Show::Screen, "options of a variable");
+    check(program.variable("Table")->kept && program.variable("Open")->type == PinType::Bool && program.variable("Mood")->type == PinType::Text &&
+          program.variable("Goal")->type == PinType::Place && program.variable("Way")->type == PinType::Vector, "kinds");
+    check(script.value("Health[1]") == 100 && script.value("Table[2]") == 6 && script.value("Open") == 1 && script.value("Who") == -1 &&
+          script.value("Goal.z") == 4 && script.value("Way.y") == 2, "start values");
+    check(script.vm.takeVariablesChanged(), "loading counts as a change");
+    script.run();
+    script.well("variables");
+    check(script.vm.takeVariablesChanged() && !script.vm.takeVariablesChanged(), "a change is noticed once");
+    check(script.value("Power") == 3 && script.value("Health[3]") == 90 && script.value("Health[64]") == 100, "numbers and entries");
+    check(script.value("Open") == 0 && program.texts[(size_t)script.value("Mood")] == "angry" && script.value("Who") == 2, "truth, text, player");
+    check(script.value("Goal.x") == 4 && script.value("Goal.z") == 5 && script.value("Way.y") == 4 && script.value("Way.z") == 64, "places");
+    check(script.value("Sum") == 5 + 12 + 21 && script.value("Length") == 3, "over a list");
+    // From outside, as saving and the server API do it - the script sees it at once
+    script.vm.setValue(*program.variable("Power"), 40);
+    script.run();
+    check(script.value("Power") == 43, "a value set from outside");
+    script.vm.resetVariables();
+    check(script.value("Power") == 0 && script.value("Health[3]") == 100, "back to the start");
+}
+
+void locals() {
+    Script script("var \"Seen\"\nlocal count = 0\non(\"match_start\", function() count += 1 Seen = count end)");
+    script.run();
+    script.run();
+    check(script.value("Seen") == 2, "a local lasts between events");
+    LogicVm copy = script.vm; // (as the server copies the program of a rune for each object)
+    copy.run(LogicEvent::MatchStart, {}, script.host);
+    check(copy.value(*copy.program().variable("Seen")) == 1, "a copy begins with new locals");
+    LogicVm moved = std::move(script.vm);
+    moved.run(LogicEvent::MatchStart, {}, script.host);
+    check(moved.value(*moved.program().variable("Seen")) == 3, "moved it goes on");
+    moved.resetVariables();
+    moved.run(LogicEvent::MatchStart, {}, script.host);
+    check(moved.value(*moved.program().variable("Seen")) == 1, "a new match forgets the locals");
+}
+
+void events() {
+    Script script(R"(
+var "All" var "Goblins" var "Order" var "Timers"
+on("enemy_defeated", function(enemy, player, template)
+    All += enemy * 100 + player * 10 + (if template == "Goblin" then 1 else 0)
+    Order = Order * 10 + 1
+end)
+on("enemy_defeated", { template = "Goblin" }, function() Goblins += 1 Order = Order * 10 + 2 end)
+on("timer", { name = "Round" }, function(name) if name == "Round" then Timers += 1 end end)
+on("structure_destroyed", function(name, place) All = place.x + place.z end)
+)");
+    script.run(LogicEvent::EnemyDefeated, {7, 2, 0});
+    check(script.value("All") == 721 && script.value("Goblins") == 1 && script.value("Order") == 12, "details, filter, order");
+    script.run(LogicEvent::EnemyDefeated, {1, 0, 1});
+    check(script.value("All") == 821 && script.value("Goblins") == 1, "the filter keeps others out");
+    const auto& texts = script.vm.program().texts;
+    const double round = (double)(std::ranges::find(texts, "Round") - texts.begin());
+    script.run(LogicEvent::Timer, {round});
+    script.run(LogicEvent::Timer, {round + 1});
+    check(script.value("Timers") == 1, "a text as a filter");
+    script.run(LogicEvent::StructureDestroyed, {round, 30, 12});
+    check(script.value("All") == 42, "a place is a vector");
+    script.well("events");
+    check(std::ranges::is_sorted(script.vm.program().entries, {}, &LogicProgram::Entry::event), "entries by event");
+}
+
+void functions() {
+    Script script(R"(
+var "X" var "Z" var "Players" var "Random" var "Whole" var "Far"
+on("match_start", function()
+    match.announce("Round {}", 3)
+    match.announce("Only a text")
+    flow.start_timer("Round", 5, true)
+    flow.start_timer("Round")
+    match.set_phase("Attack", 60)
+    if match.phase() == "Attack" then match.announce("in the attack") end
+    local at = player.place(2)
+    X, Z = at.x, at.z
+    for p in players() do Players = Players * 10 + p + 1 end
+    Random = math.random()
+    Whole = math.random(1, 6)
+    Far = place.distance(vector.create(0, 9, 0), vector.create(3, 0, 4))
+    print("a line", 1, nil, at)
+end)
+)");
+    script.run();
+    script.well("functions");
+    const std::vector<std::string> expected{"Round {} 3", "Only a text 0", "timer Round 5 1", "timer Round 10 0", "phase 1 60", "in the attack 0"};
+    std::string all;
+    for (const std::string& s : script.host.said) all += s + "; ";
+    check(script.host.said == expected, "calls in the order of the pins, with their defaults: " + all);
+    check(script.value("X") == 12 && script.value("Z") == -5 && script.value("Players") == 123, "results");
+    check(script.value("Random") == 0.5 && script.value("Whole") == 4 && script.value("Far") == 5, "random numbers of the host, computing nodes");
+}
+
+void mistakes() {
+    fails("var \"A\"\nlocal x = \n", 3, "Expected");
+    fails("var \"A\"\non(\"match_start\", function()\nB = 1 end)", 3, "no variable \"B\"");
+    fails("on(\"match_start\", function()\nlocal a = Bee + 1 end)", 2, "no \"Bee\"");
+    fails("\nfunction tool() end", 2, "local tool");
+    fails("\nsound = 1", 2, "belongs to the engine");
+    fails("on(\"match_start\", function()\nsound.plya(\"hit\") end)", 2, "\"sound.plya\"");
+    fails("on(\"match_start\", function()\n\nenemy.spawn(\"Gobblin\") end)", 3, "\"Gobblin\" does not exist");
+    fails("\non(\"match_begin\", function() end)", 2, "no event \"match_begin\"");
+    fails("on(\"timer\", { nam = \"a\" }, function() end)", 1, "filtered by \"nam\"");
+    fails("var \"A\"\nvar \"A\"", 2, "exists twice");
+    fails("var \"A\" { sized = 3 }", 1, "no \"sized\"");
+    fails("\nvar \"A\" { value = \"text\", saved = true }", 2, "can be saved");
+    fails("var \"math\"", 1, "name of a function");
+    fails("var \"two words\"", 1, "no name for a variable");
+    fails("var \"A\"\nA = 3", 2, "only be set while an event runs");
+    fails("\nmatch.announce(\"a\")", 2, "only while an event runs");
+    fails("var \"L\" { size = 4 }\non(\"match_start\", function()\nL = 3 end)", 3, "is a list");
+    fails("\nwhile true do end", 2, "endless loop");
+    fails("\non(\"match_start\", function() on(\"timer\", function() end) end)\ncall(\"Nowhere\")", 3, "\"Nowhere\" does not exist");
+
+    aborts("After = \"text\"", "a number is expected, not a string");
+    aborts("local t = nil\nlocal a = t.x", "nil", 4);
+    aborts("match.announce(5)", "value 1 (text): a text is expected");
+    aborts("match.announce(\"a\" .. 5)", "put together");
+    aborts("player.heal()", "is missing");
+    aborts("match.set_phase(tostring(5))", "does not exist");
+    aborts("match.announce(\"a\", 0/0)", "not finite");
+    aborts("match.phase(1)", "at most");
+    aborts("error(\"my own\")", "my own");
+    aborts("error({})", "without a text");
+    aborts("on(\"timer\", function() end)", "top of the script");
+}
+
+void sandbox() {
+    for (const char* name : {"os", "io", "debug", "loadstring", "getfenv", "setfenv", "newproxy", "collectgarbage", "gcinfo", "require",
+                             "coroutine", "_G", "dofile", "load"})
+        fails(std::format("\nlocal a = {}", name), 2, std::format("no \"{}\"", name));
+    fails("local a = math.randomseed", 1, "math.randomseed");
+    // What there is cannot be changed
+    aborts("local s = string\ns.format = nil", "readonly", 4);
+    aborts("getmetatable(\"\").__index = nil", "readonly");
+    aborts("setmetatable(math, {})", "readonly");
+    Script script(R"(
+var "Good" var "L" { size = 3 }
+on("match_start", function()
+    local t = { 3, 1, 2 }
+    table.sort(t)
+    local b = buffer.create(4)
+    buffer.writeu8(b, 0, 7)
+    local text = string.format("%d%s", bit32.band(7, 3), utf8.char(65))
+    if t[1] == 1 and buffer.readu8(b, 0) == 7 and text == "3A" and math.floor(2.5) == 2 and vector.magnitude(vector.create(3, 4, 0)) == 5
+        and getmetatable(L) == "locked" then Good = 1 end
+end)
+)");
+    script.run();
+    script.well("libraries");
+    check(script.value("Good") == 1, "the libraries that are there");
+}
+
+void limits() {
+    aborts("while true do end", "endless loop");
+    aborts("repeat until pcall(function() while true do end end) and false", "endless loop");
+    aborts("pcall(function() while true do end end)", "endless loop");
+    aborts("xpcall(function() while true do end end, function() while true do end end)", "endless loop");
+    aborts("pcall(function() while true do pcall(function() while true do end end) end end) After = 5 match.announce(\"a\")", "endless loop");
+    aborts("local function f() return f() + 1 end f()", "stack overflow");
+    aborts("local t = {} for i = 1, 90000 do t[i] = string.rep(\"x\", 10000) .. i end", "not enough memory", 0);
+    aborts("local s = string.rep(\"x\", 1e9)", "", 0);
+    aborts("string.rep(\"a\", 100000):find(string.rep(\"a?\", 100000) .. \"b\")", "", 0);
+    aborts("local t = table.create(200000, 1) while true do table.concat(t) end", "took too long");
+    // The same number of steps every time
+    auto rounds = [] {
+        Script script("var \"N\"\non(\"match_start\", function() while true do N += 1 end end)");
+        script.run();
+        check(script.vm.stats().instructions == kLogicBudget, "the steps are counted");
+        return script.value("N");
+    };
+    const double first = rounds();
+    check(first > kLogicBudget / 4 && first <= kLogicBudget + 1 && first == rounds() && first == rounds(), std::format("reproducible: {} {}", first, rounds()));
+    Script caught("var \"Ok\"\non(\"match_start\", function() local good, why = pcall(error, \"mine\") if not good and why == \"mine\" then Ok = 1 end end)");
+    caught.run();
+    caught.well("pcall");
+    check(caught.value("Ok") == 1, "an error of its own can be caught");
+}
+
+const char* const kRune = R"(rune 1 logic
+variable "a" number 1 in
+variable "who" player 0 in
+variable "twice" number 0 out
+variable "Calls" number 0
+node 1 event.run 0 0
+node 2 variable.set 0 0 "twice"
+node 3 math.add 0 0
+node 4 variable.get 0 0 "a"
+node 5 variable.change 0 0 "Calls"
+data 4 "value" 3 "a"
+data 4 "value" 3 "b"
+data 3 "result" 2 "value"
+flow 1 "out" 2
+flow 2 "out" 5
+)";
+const char* const kCaller = R"(rune 1 logic
+variable "Got" number 0
+variable "Way" place 0
+node 1 event.match_start 0 0
+node 2 flow.call_script 0 0 "Rules/Score#Add"
+node 3 variable.set 0 0 "Got"
+node 4 variable.set 0 0 "Way"
+node 5 event.wave_defeated 0 0
+node 6 flow.call_script 0 0 "Rules/Score#Bad"
+node 7 variable.set 0 0 "Got"
+value 2 "points" 20
+flow 1 "out" 2
+flow 2 "out" 3
+flow 3 "out" 4
+data 2 "total" 3 "value"
+data 2 "at" 4 "value"
+flow 5 "out" 6
+flow 6 "out" 7
+)";
+const char* const kScore = R"(-- the score, kept over a save
+var "Score" { value = 5, saved = true }
+var "Double"
+
+export("Add", "points, who: player -> total, at: place", function(points, who)
+    Score += points
+    return Score, vector.create(who, 0, 8)
+end)
+export("Bad", function() error("broken") end)
+
+on("match_start", function()
+    Double = call("Parts/Twice", { a = 21, who = 1 })
+end)
+)";
+
+void write(const std::filesystem::path& file, std::string_view text) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+std::string readText(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+void projects() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / std::format("b3d-test-script-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    write(dir / "project.txt", "name \"Test\"\nmode \"Test\"\nfeatures\nphase \"Match\" attack\nrune \"Rules/Score\"\nrune \"Caller\"\nassets 1\n");
+    write(dir / "templates.txt", "");
+    write(dir / "runes/Rules/Score.luau", kScore);
+    write(dir / "runes/Caller.rune", kCaller);
+    write(dir / "runes/Parts/Twice.rune", kRune);
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    check(project.has_value(), "loads: " + error);
+    Rune* score = project->findRune("Rules/Score");
+    check(score && score->isScript() && score->script == kScore && score->kind == RuneKind::Logic && score->graph.nodes.empty(), "a script is a rune");
+    check(project->projectRunes.size() == 2 && project->findRune("Caller")->graph.links.size() == 7, "the links to the pins of its functions");
+    check(std::ranges::count(project->usableRunes(RuneKind::Logic, ""), std::string("Rules/Score")) == 0, "a script is no building block for a graph");
+
+    // Runes and scripts of one match call each other
+    std::vector<LogicError> errors;
+    LogicProgram            script = project->compileRune(*score, errors);
+    check(errors.empty(), "the script compiles: " + (errors.empty() ? "" : plainText(errors[0].text)));
+    LogicProgram rune = project->compileRune(*project->findRune("Caller"), errors, script.texts);
+    check(errors.empty(), "the rune compiles: " + (errors.empty() ? "" : plainText(errors[0].text)));
+    script.texts = rune.texts; // (as the server does it)
+    LogicVm scriptVm, runeVm;
+    scriptVm.load(script);
+    runeVm.load(rune);
+    FakeHost host;
+    scriptVm.run(LogicEvent::MatchStart, {}, host);
+    auto value = [](const LogicVm& vm, const char* name) {
+        const auto [v, entry] = vm.program().value(name);
+        check(v != nullptr, name);
+        return vm.value(*v, entry);
+    };
+    check(value(scriptVm, "Double") == 42 && value(scriptVm, "Calls") == 1, "a script runs a rune: " + plainText(scriptVm.abortText()));
+    runeVm.run(LogicEvent::MatchStart, {}, host);
+    check(runeVm.stats().aborted == 1 && has(plainText(runeVm.abortText()), "does not run in this match"), "the script is missing");
+    host.scripts["Rules/Score"] = &scriptVm;
+    scriptVm.takeVariablesChanged();
+    runeVm.run(LogicEvent::MatchStart, {}, host);
+    check(value(runeVm, "Got") == 25 && value(runeVm, "Way.x") == -1 && value(runeVm, "Way.z") == 8, "a rune calls a script: " + plainText(runeVm.abortText()));
+    check(value(scriptVm, "Score") == 25 && scriptVm.takeVariablesChanged(), "in the script that runs");
+    runeVm.run(LogicEvent::WaveDefeated, {}, host);
+    check(runeVm.stats().aborted == 2 && has(plainText(runeVm.abortText()), "broken") && value(runeVm, "Got") == 25 && host.open == 0, "its error ends the rune");
+
+    // Saved as it was, renamed without leftovers, deleted
+    check(project->save(dir, error), error);
+    check(readText(dir / "runes/Rules/Score.luau") == kScore && !fs::exists(dir / "runes/Rules/Score.rune"), "the file stays as it is");
+    const std::string before = project->text();
+    project = Project::load(dir, error);
+    check(project && project->text() == before && has(before, "script Rules/Score"), "the same again");
+    // A script with an error keeps the nodes that call it whole
+    project->findRune("Rules/Score")->script = "export(";
+    project->refreshParts();
+    check(project->findRune("Caller")->graph.links.size() == 7, "links stay while the script has an error");
+    check(project->save(dir, error), error);
+    project = Project::load(dir, error);
+    check(project.has_value() && project->save(dir, error), error);
+    write(dir / "runes/Rules/Score.luau", kScore);
+    project = Project::load(dir, error);
+    check(project && project->text() == before, "and in the file");
+    project->findRune("Rules/Score")->path = "Rules/Points";
+    check(project->save(dir, error), error);
+    check(fs::exists(dir / "runes/Rules/Points.luau") && !fs::exists(dir / "runes/Rules/Score.luau"), "renamed");
+    std::erase_if(project->runes, [](const Rune& r) { return r.isScript(); });
+    check(project->save(dir, error) && !fs::exists(dir / "runes/Rules/Points.luau"), "deleted");
+    write(dir / "runes/Caller.luau", "");
+    check(!Project::load(dir, error) && has(error, "\"Caller\" is a rune and a script"), "two of one name: " + error);
+    fs::remove_all(dir);
+}
+
+// The same rule both ways: over 64 entries, those above 0 lose 1 and are added up
+void timing() {
+    LogicGraph         graph;
+    std::istringstream input(R"(variable H number 1000000 list=64
+variable S number 0
+node 1 event.match_start 0 0
+node 2 flow.repeat 0 0
+value 2 "count" 64
+node 3 list.get 0 0 "H"
+node 4 compare.greater 0 0
+node 5 flow.branch 0 0
+node 6 list.set 0 0 "H"
+node 7 math.sub 0 0
+value 7 "b" 1
+node 8 variable.change 0 0 "S"
+data 2 "index" 3 "index"
+data 3 "value" 4 "a"
+data 4 "result" 5 "condition"
+data 3 "value" 7 "a"
+data 7 "result" 6 "value"
+data 2 "index" 6 "index"
+data 3 "value" 8 "by"
+flow 1 "out" 2
+flow 2 "loop" 5
+flow 5 "true" 6
+flow 6 "out" 8
+)");
+    std::string line, error;
+    while (std::getline(input, line)) check(graph.parseLine(splitLine(line), error), line + ": " + error);
+    std::vector<LogicError> errors;
+    LogicVm                 rune;
+    rune.load(compileLogic(graph, {}, errors));
+    check(errors.empty(), "the rune to compare with");
+    Script script(R"(
+var "H" { size = 64, value = 1000000 }
+var "S"
+on("match_start", function()
+    for i = 1, 64 do
+        local h = H[i]
+        if h > 0 then
+            H[i] = h - 1
+            S += H[i]
+        end
+    end
+end)
+)");
+    Script loaded("var \"S\"\non(\"match_start\", function() local s = 0 for i = 1, 64 do s += i end S = s end)");
+    FakeHost host;
+    auto measure = [&](LogicVm& vm) {
+        double best = 1e9;
+        for (int round = 0; round < 7; ++round) {
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < 2000; ++i) vm.run(LogicEvent::MatchStart, {}, host);
+            best = std::min(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / 2000);
+        }
+        check(vm.stats().aborted == 0, "timing: " + plainText(vm.abortText()));
+        return best;
+    };
+    const double asRune = measure(rune), asScript = measure(script.vm), plain = measure(loaded.vm);
+    check(rune.value(*rune.program().variable("S")) == script.value("S"), "both compute the same");
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100; ++i) LogicVm(script.vm).run(LogicEvent::WaveDefeated, {}, host), script.vm.resetVariables();
+    const double begin = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / 100;
+    std::printf("An event over 64 entries: rune %.2f us, script %.2f us; a loop over 64 locals %.2f us; to start a script %.0f us\n",
+                asRune, asScript, plain, begin);
+}
+} // namespace
+
+int main(int count, char** arguments) {
+    if (count > 1 && std::string_view(arguments[1]) == "--functions") { // (the list docs/scripts.md speaks of)
+        std::fputs(scriptReference().c_str(), stdout);
+        return 0;
+    }
+    variables();
+    locals();
+    events();
+    functions();
+    mistakes();
+    sandbox();
+    limits();
+    projects();
+    timing();
+    std::puts("Scripts OK");
+}

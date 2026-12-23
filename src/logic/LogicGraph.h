@@ -40,6 +40,8 @@ struct EventValues {
     std::string         error;   // empty: fine; otherwise packed text (shown with trText)
 };
 EventValues parseEventValues(std::string_view text);
+// The word of a kind of variable in a file ("number", "bool", "text" ...); false: there is no such kind
+bool variableKindOf(std::string_view word, PinType& type);
 
 constexpr int kMaxListEntries = 1024; // entries of a list variable (a board of 32 x 32, the names of 64 figures)
 
@@ -88,6 +90,8 @@ inline constexpr float kCommentHeadH = 26, kCommentMinW = 120, kCommentMinH = 60
 // What a rune looks like to a rune that runs it (node "Run a rune"): its path, the variables it marks as pins
 // (inputs first) and its exits (the names of its nodes "Run an exit": flow pins of the caller). The project fills
 // this in for every graph (Project::refreshParts) - it is not part of the file
+// A function of a script is such a part too (node "Call a function of a script"): its path is "SCRIPT#FUNCTION"
+inline constexpr char kScriptFunctionMark = '#';
 struct RunePart {
     std::string                path;
     std::vector<LogicVariable> inputs, outputs;

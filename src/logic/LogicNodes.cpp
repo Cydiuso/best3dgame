@@ -316,6 +316,9 @@ std::vector<NodeDef> buildCatalog() {
              "For a rune that others run as a building block: runs what the rune that runs this one has connected "
              "at its flow pin with this name, then continues here. Every name becomes a flow pin of \"Run a rune\" - "
              "so a building block says when something happens (a button was clicked) and each user says what."),
+        flow("flow.call_script", "Call a function of a script", "Flow", K::CallScript, {}, {},
+             "Calls a function that a script of this match offers with export(...). Its values are the pins here. The "
+             "script must run in the match itself: its variables are the same for everyone who calls it."),
         action("flow.start_timer", "Start timer", "Flow", LogicFn::StartTimer,
                {{"name", "Name", T::Text}, {"seconds", "Seconds", T::Number, 10}, {"repeat", "Repeat", T::Bool}}, {},
                "After this many seconds the event \"Timer runs out\" comes (with Repeat again and again)."),
@@ -1667,7 +1670,7 @@ void assignDomains(std::vector<NodeDef>& catalog) {
         if (key.starts_with("camera.")) def.domain = NodeDomain::Camera;
         else if (key.starts_with("character.")) def.domain = NodeDomain::Character;
         else if (key.starts_with("screen.")) def.domain = NodeDomain::Screen;
-        else if (key == "flow.for_each_player" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
+        else if (key == "flow.for_each_player" || key == "flow.call_script" || key == "flow.start_timer" || key == "flow.stop_timer") def.domain = NodeDomain::Match;
         else if (key == "event.custom" || key == "event.run" || category == "Flow" || category == "Variables" || category == "Math" ||
                  category == "Comparison" || category == "Vectors" || category == "Places")
             def.domain = NodeDomain::Any;

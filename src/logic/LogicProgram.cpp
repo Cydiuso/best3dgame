@@ -10,6 +10,7 @@
 #include "core/Log.h"
 #include "core/Text.h"
 #include "logic/LogicFormula.h"
+#include "logic/Script.h"
 
 const LogicProgram::Variable* LogicProgram::variable(std::string_view name) const {
     for (const Variable& v : variables)
@@ -48,12 +49,13 @@ std::string entryName(const LogicProgram::Variable& v, int index) {
 namespace {
 constexpr uint32_t kNoLabel = 0xFFFFFFFFu;
 constexpr int      kMaxNativeInputs = 24, kMaxNativeOutputs = 8;
+constexpr int      kMaxCallValues = 48; // registers a call of a script passes in each direction (16 values of a signature)
 
 class Compiler {
 public:
     Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-             std::vector<std::string> texts, NodeDomain side)
-        : g_(graph), ctx_(context), errors_(errors), side_(side) {
+             std::vector<std::string> texts, NodeDomain side, bool parts)
+        : g_(graph), ctx_(context), errors_(errors), side_(side), parts_(parts) {
         p_.texts = std::move(texts); // texts of programs compiled before: the same numbers in all of them
     }
 
@@ -178,6 +180,9 @@ private:
             if (kind == NodeKind::CustomEvent && !node.values.empty()) p_.eventNames.push_back({node.id, node.values[0].text});
             if (kind == NodeKind::RunRune && !g_.canRun(node.param))
                 error(info, node.param.empty() ? trKey("No rune chosen") : packText("The rune \"{}\" does not exist", node.param));
+            if (kind == NodeKind::CallScript && !g_.canRun(node.param))
+                error(info, node.param.empty() ? trKey("No function chosen")
+                                               : packText("There is no function \"{}\" of a script", node.param));
             if (usesVariable && !var) {
                 error(info, node.param.empty() ? trKey("No variable chosen") : packText("The variable \"{}\" does not exist", node.param));
             } else if (kind == NodeKind::ChangeVariable && var->type != PinType::Number) {
@@ -235,7 +240,7 @@ private:
                 if (pinNeedsLink(pin.type)) {
                     // An input of a rune that is run or a value of a custom event may stay open: it is empty there
                     // (nobody, no enemy, 0)
-                    if (info.def->kind == NodeKind::RunRune || nodeHasEventValues(info.def->kind)) {
+                    if (nodeRunsPart(info.def->kind) || nodeHasEventValues(info.def->kind)) {
                         info.inReg[i] = (uint16_t)p_.registers.size();
                         for (int s = 0; s < pinSlots(pin.type); ++s) newRegister(pin.type == PinType::Player ? -1 : 0);
                         continue;
@@ -577,6 +582,20 @@ private:
             proceed(next[0]);
             break;
         }
+        case NodeKind::CallScript: {
+            emitPureInputs(info);
+            const std::string& path = info.node->param; // "SCRIPT#FUNCTION"
+            const size_t mark = std::min(path.rfind(kScriptFunctionMark), path.size());
+            uint32_t outputs = 0;
+            for (const PinDef& pin : info.out) outputs += (uint32_t)pinSlots(pin.type);
+            std::vector<uint32_t> ops{(uint32_t)textIndex(path.substr(0, mark)),
+                                      (uint32_t)textIndex(path.substr(std::min(mark + 1, path.size()))), outputs};
+            const std::vector<uint32_t> in = operands(info);
+            ops.insert(ops.end(), in.begin(), in.end());
+            emit(LogicOp::CallScript, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], ops);
+            proceed(next[0]);
+            break;
+        }
         case NodeKind::Action:
             emitPureInputs(info);
             emitOperation(info);
@@ -710,12 +729,16 @@ private:
             proceed(info.execOut[0]);
             p_.entries.push_back(entry);
         }
+        std::vector<int> parts; // (runes a script calls: no node leads to them)
+        for (size_t i = 0; parts_ && i < infos_.size(); ++i)
+            if (infos_[i].def->kind == NodeKind::RunEntry) parts.push_back((int)i), pending_.push_back((int)i);
         while (!pending_.empty()) { // targets of branches and calls that are not compiled yet
             const int target = pending_.back();
             pending_.pop_back();
             emitExec(target);
         }
         for (const auto& [at, target] : fixups_) p_.code[at] = infos_[(size_t)target].label;
+        for (const int part : parts) p_.parts.push_back({infos_[(size_t)part].node->param, infos_[(size_t)part].label});
         std::stable_sort(p_.entries.begin(), p_.entries.end(),
                          [](const LogicProgram::Entry& a, const LogicProgram::Entry& b) { return a.event < b.event; });
     }
@@ -724,6 +747,7 @@ private:
     const LogicContext&     ctx_;
     std::vector<LogicError>& errors_;
     NodeDomain              side_;
+    bool                    parts_; // see compileLogic
     LogicProgram            p_;
     std::vector<Info>       infos_;
     std::map<uint32_t, int> byId_;
@@ -739,9 +763,15 @@ private:
 } // namespace
 
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-                          std::vector<std::string> texts, NodeDomain side) {
+                          std::vector<std::string> texts, NodeDomain side, bool parts) {
     errors.clear();
-    return Compiler(graph, context, errors, std::move(texts), side).run();
+    return Compiler(graph, context, errors, std::move(texts), side, parts).run();
+}
+
+const char* logicEventName(uint8_t event) {
+    for (const NodeDef& def : nodeCatalog())
+        if (def.kind == NodeKind::Event && def.code == event) return def.name;
+    return "?";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -753,11 +783,26 @@ void LogicVm::load(LogicProgram program) {
     endVariable_ = 0; // variables occupy the first registers (a list several)
     for (const LogicProgram::Variable& v : program_.variables) endVariable_ = (uint16_t)(v.reg + v.registers());
     variablesChanged_ = true;
+    startScript();
 }
 
 void LogicVm::resetVariables() {
     registers_ = program_.registers;
     variablesChanged_ = true;
+    startScript(); // (a new match: what the script kept in locals is gone too)
+}
+
+// The script begins anew: its locals have their first values, its rules are registered
+void LogicVm::startScript() {
+    script_ = {};
+    if (program_.script) script_.state = std::make_unique<ScriptState>(program_, registers_);
+}
+
+bool LogicVm::callFunction(std::string_view name, std::span<const double> in, std::span<double> out, LogicHost& host,
+                           LogicSteps& steps, std::string& problem) {
+    if (program_.script && !script_.state) startScript(); // (a copy of a program that ran)
+    if (!script_.state) return problem = packText("There is no function \"{}\" of a script", std::string(name)), false;
+    return script_.state->call(name, in, out, *this, host, steps, problem);
 }
 
 void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& host) {
@@ -766,11 +811,18 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
     if (watched_) ran_.clear();
     if (first == program_.entries.end() || first->event != (uint8_t)event) return; // no rule for it: costs nothing
     const auto start = std::chrono::steady_clock::now();
+    if (program_.script && !script_.state) startScript(); // (a copy of a program that ran)
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
+        if (entry->script != 0 && !script_.state->wants(entry->script - 1, args)) continue; // (its filters)
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
         if (watched_) chain_.assign(1, entry->node);
         host.logicFlowBegins();
-        if (!execute(*entry, host)) {
+        LogicSteps steps{.event = entry->event};
+        if (watched_ && entry->script != 0) noteRan(entry->node);
+        const bool ended = entry->script != 0 ? script_.state->run(entry->script - 1, args, *this, host, steps, abortText_)
+                                              : execute(*entry, host, steps);
+        stats_.instructions += (uint64_t)(kLogicBudget - std::max(steps.left, 0));
+        if (!ended) {
             if (stats_.aborted++ < 5) logInfo("Logic: {}", plainText(abortText_));
         }
     }
@@ -792,24 +844,22 @@ void LogicVm::noteAbort(const LogicProgram::Entry& entry, bool tooDeep, std::spa
         path += std::format("{}\"{}\"", path.empty() ? "" : " > ", names[i]);
     if (names.size() > kMostNames) path = "... > " + path;
     if (path.empty()) path = "-";
-    const char* event = "?";
-    for (const NodeDef& def : nodeCatalog())
-        if (def.kind == NodeKind::Event && def.code == entry.event) event = def.name;
+    const char* event = logicEventName(entry.event);
     abortText_ = tooDeep ? packText("\"{}\" was aborted: more than {} flows wait for each other (an event that triggers "
                                     "itself?). Custom events: {}", TrArg{event}, kLogicDepth, path)
                          : packText("\"{}\" was aborted after {} steps (an endless loop?). Custom events: {}",
                                     TrArg{event}, kLogicBudget, path);
 }
 
-bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
+bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host, LogicSteps& steps) {
     uint32_t        pc = entry.pc;
     const uint32_t* code = program_.code.data();
     double*         r = registers_.data();
     uint32_t        stack[kLogicDepth];
-    int             sp = 0, budget = kLogicBudget;
+    int             sp = 0, budget = steps.left;
     for (;;) {
         if (--budget < 0) {
-            stats_.instructions += kLogicBudget;
+            steps.left = -1;
             noteAbort(entry, false, {stack, (size_t)sp});
             return false;
         }
@@ -828,7 +878,7 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
         switch (op) {
         case LogicOp::Return:
             if (sp == 0) {
-                stats_.instructions += (uint64_t)(kLogicBudget - budget);
+                steps.left = budget;
                 return true;
             }
             pc = stack[--sp];
@@ -844,7 +894,7 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
         case LogicOp::Call:
         case LogicOp::CallAt: // (the target stands in a register: an exit of a rune)
             if (sp == kLogicDepth) {
-                stats_.instructions += (uint64_t)(kLogicBudget - budget);
+                steps.left = budget;
                 noteAbort(entry, true, {stack, (size_t)sp});
                 return false;
             }
@@ -873,6 +923,20 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host) {
             for (uint32_t i = 1; i < count; ++i) in[i - 1] = r[a[i]];
             host.logicCall((LogicFn)(a[0] & 0xFFFF), in, out, program_.texts);
             for (uint32_t i = 0; i < a[0] >> 16; ++i) r[dst + i] = out[i];
+            break;
+        }
+        case LogicOp::CallScript: { // text of the script, text of its function, output values, inputs
+            double in[kMaxCallValues], out[kMaxCallValues] = {};
+            for (uint32_t i = 3; i < count; ++i) in[i - 3] = r[a[i]];
+            const std::string &path = program_.texts[a[0]], &name = program_.texts[a[1]];
+            steps.left = budget;
+            LogicVm* script = host.beginScript(path);
+            const bool done = script && script->callFunction(name, {in, count - 3}, {out, a[2]}, host, steps, abortText_);
+            if (script) host.endScript();
+            else abortText_ = packText("The script \"{}\" does not run in this match", path);
+            budget = steps.left;
+            if (!done) return false;
+            for (uint32_t i = 0; i < a[2]; ++i) r[dst + i] = out[i];
             break;
         }
         default: { // computation step

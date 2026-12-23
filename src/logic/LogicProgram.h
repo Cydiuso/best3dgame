@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -40,7 +42,12 @@ struct LogicContext {
 struct LogicError {
     uint32_t    node = 0; // 0 = does not concern a single node
     std::string text;     // packed text (core/Text.h): show with trText(), log with plainText()
+    int         line = 0; // of a script (logic/Script.h; from 1, the text names it too), 0 = none
 };
+
+struct ScriptCode;  // a compiled script (logic/Script.h)
+class ScriptState;  // ... while it runs
+class LogicVm;
 
 struct LogicProgram {
     struct Entry { // entry of a rule
@@ -50,7 +57,12 @@ struct LogicProgram {
         uint32_t pc = 0;
         // For watching (logic/LogicWatch.h): the event node, and where its rule continues once the filters of the event
         // have let it pass – only then the event counts as run
-        uint32_t node = 0, bodyPc = 0;
+        uint32_t node = 0, bodyPc = 0; // (a script: node = the line of its "on")
+        uint16_t script = 0; // rule of a script: 1 + its number (then there is no code), 0 = bytecode
+    };
+    struct Part { // a rune the script of this program can run ("call"): where its flows "This rune is run" begin
+        std::string path;
+        uint32_t    pc = 0;
     };
     struct Variable {
         std::string         name;
@@ -72,6 +84,10 @@ struct LogicProgram {
     // For watching a match from the editor (logic/LogicWatch.h), as long as the code: the node whose instruction begins
     // at this word (0 = none), and a second node that counts as run with it (the custom event a "Trigger" calls)
     std::vector<uint32_t>    origin, originAlso;
+    // A script instead of a graph (logic/Script.h): its variables stand in the registers like those of a graph; the code
+    // is that of the runes it calls
+    std::shared_ptr<const ScriptCode> script;
+    std::vector<Part>        parts;
     // Names of the custom events by their node, sorted (to say where a rule was aborted)
     std::vector<std::pair<uint32_t, std::string>> eventNames;
 
@@ -89,8 +105,12 @@ std::string entryName(const LogicProgram::Variable& v, int index);
 // texts: the texts of programs compiled before (they keep their numbers, new ones are appended) – several programs
 // running side by side (game mode and the rune of the map) so name a timer or a volume with the same number
 // side: the graph of a rule rune (Match) or of a camera rune (Camera) – nodes of the other side are errors
+// parts: the flows "This rune is run" get an entry of their own (LogicProgram::parts, for the script that calls them)
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-                          std::vector<std::string> texts = {}, NodeDomain side = NodeDomain::Match);
+                          std::vector<std::string> texts = {}, NodeDomain side = NodeDomain::Match,
+                          bool parts = false);
+
+const char* logicEventName(uint8_t event); // displayed name of an event (LogicEvent)
 
 // The game world as the logic sees it: executes the nodes that do or query something in the game
 class LogicHost {
@@ -100,10 +120,32 @@ public:
     virtual void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) = 0;
     // The next of the flows of an event begins (LogicVm::run): what one left open does not reach into the next
     virtual void logicFlowBegins() {}
+    // A rune calls a function of the script of this path (node "Call a function of a script"): the program that runs
+    // it in this match, nullptr = none does. endScript() follows after the call if there was one
+    virtual LogicVm* beginScript(std::string_view) { return nullptr; }
+    virtual void endScript() {}
+};
+
+// What one event has used up, together with everything it calls (runes from scripts, scripts from runes)
+struct LogicSteps {
+    int     left = kLogicBudget;
+    int     nested = 0;      // calls between runes and scripts that wait for each other
+    uint8_t event = 0;       // the event it began with (LogicEvent)
+    bool    aborted = false; // the whole event ends: a script cannot catch that (pcall)
+    std::chrono::steady_clock::time_point began{}; // only noted in long events (logic/Script.cpp)
 };
 
 class LogicVm {
 public:
+    // The running script of a program. A copy begins anew: its local values stay behind, the variables do not
+    struct ScriptHolder {
+        std::unique_ptr<ScriptState> state;
+        ScriptHolder();
+        ScriptHolder(const ScriptHolder&);
+        ScriptHolder(ScriptHolder&&) noexcept;
+        ScriptHolder& operator=(ScriptHolder other) noexcept;
+        ~ScriptHolder();
+    };
     struct Stats {
         uint64_t events = 0, instructions = 0;
         double   seconds = 0;
@@ -114,6 +156,11 @@ public:
     void resetVariables(); // all registers to the start values
     // Executes all rules for this event
     void run(LogicEvent event, std::span<const double> args, LogicHost& host);
+
+    // Calls a function the script of this program offers: its values in and out as registers, in the order of its
+    // signature. false: the event that asked for it ends, problem = why (packed text)
+    bool callFunction(std::string_view name, std::span<const double> in, std::span<double> out, LogicHost& host,
+                      LogicSteps& steps, std::string& problem);
 
     const LogicProgram& program() const { return program_; }
     // A value of a variable: entry 0 .. size - 1 of a list (of a place or a vector: its parts x, (y,) z)
@@ -142,7 +189,10 @@ public:
     std::span<const uint32_t> nodeChain() const { return chain_; }
 
 private:
-    bool execute(const LogicProgram::Entry& entry, LogicHost& host);
+    friend class ScriptState; // (logic/Script.cpp, and what a script can call)
+    friend struct ScriptApi;
+    bool execute(const LogicProgram::Entry& entry, LogicHost& host, LogicSteps& steps);
+    void startScript();
     void noteAbort(const LogicProgram::Entry& entry, bool tooDeep, std::span<const uint32_t> returns);
     void noteRan(uint32_t node) {
         if (node != 0 && std::find(ran_.begin(), ran_.end(), node) == ran_.end()) ran_.push_back(node);
@@ -155,6 +205,7 @@ private:
     Stats               stats_;
     std::string         abortText_;
     uint32_t            callPlace_ = 0;
+    ScriptHolder        script_;
     bool                watched_ = false;
     std::vector<uint32_t> ran_; // nodes of the last run() (only while watched)
     std::vector<uint32_t> chain_; // see nodeChain()

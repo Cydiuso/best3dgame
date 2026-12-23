@@ -155,6 +155,7 @@ $B/best3dgame --frames 400 --pos -11.76 -8.4 --view -90 5 --chop --stop-npcs --a
 # Test music selection, gain, loop length and lifetime without a graphics or audio device
 cmake --build "$B" --target test_screen_music && "$B/test_screen_music"
 # The language of the runes: values of custom events, mistakes the compiler reports, limits of a run
+cmake --build "$B" --target test_script && "$B/test_script"   # scripts (docs/scripts.md); --functions lists all of them
 cmake --build "$B" --target test_logic && "$B/test_logic"
 # Buttons of a screen rune chosen by keys, a click on something that has just appeared, and values that are gone after an update with all of them,
 # and the loading screen of a title

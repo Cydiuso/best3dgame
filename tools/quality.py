@@ -16,7 +16,7 @@ WINDOWS = os.name == 'nt'
 EXE = '.exe' if WINDOWS else ''
 TESTS = ('test_humanoid', 'test_model_motion', 'test_character_actions', 'test_screen_ground',
          'test_screen_music', 'test_bullet_holes', 'test_discovery',
-         'test_screen_buttons', 'test_logic')
+         'test_screen_buttons', 'test_logic', 'test_script')
 SUMMARY = re.compile(r'(\d+) frames, (\d+) validation errors, ([\d.]+) ms per frame '
                      r'\(second half, longest ([\d.]+) ms\), GPU ([-\d.]+) ms')
 

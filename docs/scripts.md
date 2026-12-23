@@ -1,0 +1,129 @@
+# Scripts: the rules of a match as text
+
+The rules of a project are runes: graphs put together in the editor. A part of the rules can be a **script** instead, a
+text file in [Luau](https://luau.org), the small typed Lua made by Roblox. A part is one or the other, never a mixture.
+Both hear the same events, have the same kinds of variables and call the same functions of the engine, and one project
+can have both. The engine side is described in [architecture.md](architecture.md) (src/logic) and `src/logic/Script.h`.
+
+A script is a file `runes/FOLDER/NAME.luau` of the project. It shares its name space with the runes: `Rules/Score` is
+either `Rules/Score.rune` or `Rules/Score.luau`; with both files the project does not load and says so. Everything that
+names a logic rune by its path can name a script: `rune "Rules/Score"` in project.txt (runs in every match), the rune
+of a map, the rune of an object, the property "behavior" of an enemy template. Characters, cameras and screens are runes
+only, so far. Scripts run on the server; the clients never get them.
+
+```lua
+-- Ten goblins win the round
+var "Kills" { value = 0, saved = true, show = true }
+var "Best"  { size = 64, kept = true }
+local goal = 10
+
+local function win(player)
+    match.announce_player("{name} has won after {} seconds", player, match.time())
+    match.set_phase("Break", 20)
+end
+
+on("match_start", function()
+    match.set_phase("Fight", -1)
+    flow.start_timer("Wave", 15, true)
+end)
+
+on("timer", { name = "Wave" }, function()
+    enemy.start_wave("Goblin", 3 + player.count())
+end)
+
+on("enemy_defeated", { template = "Goblin" }, function(enemy, player)
+    Kills += 1
+    Best[player + 1] = math.max(Best[player + 1], Kills)
+    if Kills == goal then win(player) end
+end)
+```
+
+## Variables
+
+`var "NAME"` declares a variable at the top of the script. Below it is a plain global: `Kills += 1`. The options:
+
+| Option | Meaning |
+| --- | --- |
+| `value` | start value (without: 0). Its kind is the kind of the variable |
+| `type` | `"number"`, `"bool"`, `"text"`, `"player"`, `"enemy"`, `"place"`, `"vector"` - only needed if `value` does not say it |
+| `size` | number of entries (up to 1024): a list |
+| `values` | start values of the entries one by one, the rest have `value`; without `size` the list is that long |
+| `saved` | saved with the match |
+| `kept` | kept for the next worlds of the project |
+| `show` | the players' screen runes can read it ("Value of the match") |
+
+- **Only declared variables are saved, shown, or reachable from outside** (server API `variable`). A `local` at the top of
+  the script lasts between events, but it is gone when the match begins anew **or is loaded from a save**. Constants and
+  things that can be computed again belong into locals, everything the match must remember into a `var`.
+- A variable never changes its kind. `saved`, `kept` and `show` work for numbers and true/false.
+- A list counts from 1. As in runes, an entry outside of it reads 0 and writing it does nothing. `#Best` is its size,
+  `for i, value in Best do` walks over it. Set its entries, not the list.
+- A player is a number, -1 = nobody. An enemy is a number, 0 = none. In Lua both count as true: write `if who >= 0`.
+- A name that is neither declared nor known is an error with its line when the project loads, not a silent `nil`.
+
+## Events
+
+`on("EVENT", function(...) end)` or, for certain ones only, `on("EVENT", { filter = value }, function(...) end)`. The name
+is the key of the event node without `event.`, the values are its outputs in their order, the filters its inputs.
+Several rules for the same event run in the order they are written. `on` stands at the top of the script, not inside
+an event.
+
+## Functions of the engine
+
+Every node that does or asks something is a function named by its key: "Play sound" is `sound.play(...)`. The values are
+its inputs in their order; those left out (or `nil`) have the default of the node. Its outputs are the results:
+
+```lua
+local place = player.place(who)              -- a vector
+local enemy, distance = enemy.nearest(place) -- several results
+```
+
+`build/Release/test_script --functions` (target `test_script`) lists all events and functions of this version with
+their values; in the sources they stand in `src/logic/LogicNodes.cpp`.
+
+- Names of templates, phases, items and settings are strings: `match.phase() == "Fight"`. A name the project does not
+  have is an error; written as a fixed text already when the project loads. No item is `nil`.
+- **Texts given to the engine must be written in the script**: `sound.play("a" .. n)` is an error, because the texts of a
+  match have fixed numbers. Numbers and names go into a text with the marks of the node (`"{} points"`).
+- Places and vectors are the vectors of Luau: `vector.create(x, y, z)`, metres, y is up. A place ignores y and comes back
+  with y = 0. Their parts have the accuracy of a `float`.
+- Angles of engine functions are degrees (0 = north, clockwise); those of `math.sin` are radians, as in Lua.
+- Arithmetic is that of Luau. From the computing nodes come `math.approach`, `math.animation`, `place.distance`,
+  `place.offset`, `vector.offset`, `vector.direction` and `vector.angles`.
+- `for who in players() do` walks over all players.
+- `math.random()` (0..1), `math.random(n)`, `math.random(a, b)` as in Lua, from the random numbers of the match.
+- `print(...)` writes into the log of the server (at most 20 lines per event and 1000 per match).
+
+## Runes and scripts together
+
+A script offers a function to runes:
+
+```lua
+export("AddPoints", "who: player, points -> total", function(who, points)
+    Score += points
+    return Score
+end)
+```
+
+The text in the middle says what it takes and gives back, as for custom events: names, with a kind behind a colon if it
+is not a number (number, bool, text, player, enemy, place, vector). In a rune the node "Call a function of a script"
+(`flow.call_script`, text `"Rules/Score#AddPoints"`) has these values as pins. The function works on the script that
+runs in the match, so the script must be one of the runes of the match; that of a single object cannot be called.
+
+The other way `call("PATH", { input = value })` runs a rune as "Run a rune" does and returns its outputs in the order they
+stand in the rune. The path must be written as a fixed text. A list is a table. The rune becomes a part of the script, with
+its variables; its exits lead nowhere.
+
+## Errors and limits
+
+- Mistakes in the source keep the script from running; the server log names script and line, the players are told that
+  a rune has errors. The rest of the project runs.
+- An error while an event runs ends that event only: what it did before stays done. The first one is logged and the
+  players are told once.
+- An event has 100,000 steps (rounds of a loop, calls and returns), the same on every machine, and at most a second. A
+  script has 32 MB. `pcall` catches errors, but not the end of the steps.
+- There is `table`, `string`, `math`, `bit32`, `buffer`, `vector`, `utf8` and the basic functions of Luau. There are no files,
+  no `os`, `io`, `debug`, `require`, `coroutine`, `getfenv` or `loadstring`: a script of a project from someone else can
+  do no more than its runes.
+- A rule costs a few microseconds. Reading a variable is a call into the engine: in long loops keep a value that is
+  needed several times in a local.
