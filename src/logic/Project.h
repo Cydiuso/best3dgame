@@ -389,7 +389,8 @@ struct Project {
         std::string path;
         uint32_t    offset = 0;
     };
-    LogicGraph graphOf(const Rune& rune, std::vector<GraphSource>* sources = nullptr) const;
+    // scripts: those among them (they have no graph; without it they are left out)
+    LogicGraph graphOf(const Rune& rune, std::vector<GraphSource>* sources = nullptr, std::vector<const Rune*>* scripts = nullptr) const;
     ScreenStyle screenStyle(const Rune& rune, std::vector<GraphSource>* sources) const;
     // The package of this name (its runes and language files, as a Project without a game): from packagesDir(), or
     // the built-in "Standard"
@@ -420,7 +421,7 @@ struct Project {
     ScreenStyle screenStyle(const Rune& rune) const; // a screen rune as a match gets it (graph of all it uses, translations)
     std::vector<std::string> runesOfKind(RuneKind kind) const; // paths
     // ... and those of the packages too ("@NAME/PATH"), without one rune: what a rune of this kind can use
-    std::vector<std::string> usableRunes(RuneKind kind, std::string_view except) const;
+    std::vector<std::string> usableRunes(RuneKind kind, std::string_view except, bool scripts = false) const;
     // Compiled program of a rune; texts: those of the programs compiled before (LogicProgram::texts), so all programs
     // of a match know a timer or volume name by the same number
     LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const;

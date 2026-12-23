@@ -259,18 +259,12 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
     overlay_->noClip();
 }
 
-// Scripts name runes in call("PATH", ...): renamed with them
+// Scripts name runes in call("PATH", ...) and use "PATH": renamed with them
 void Editor::renameRuneInScripts(const std::string& before, const std::string& after) {
     if (after.empty()) return; // (deleted: the script says that the rune is missing)
     for (Rune& rune : project_.runes) {
         if (!rune.isScript() || rune.path.starts_with(kPackageMark)) continue;
-        for (const char* form : {"call(\"{}\"", "call('{}'"}) {
-            const std::string from = std::vformat(form, std::make_format_args(before)), to = std::vformat(form, std::make_format_args(after));
-            for (size_t at = 0; (at = rune.script.find(from, at)) != std::string::npos; at += to.size()) {
-                rune.script.replace(at, from.size(), to);
-                projectDirty_ = true;
-            }
-        }
+        projectDirty_ = renameInScript(rune.script, before, after) || projectDirty_;
     }
 }
 

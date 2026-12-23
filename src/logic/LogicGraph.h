@@ -97,6 +97,7 @@ struct RunePart {
     std::string                path;
     std::vector<LogicVariable> inputs, outputs;
     std::vector<std::string>   exits;
+    std::string                values; // a function of a script: as its source says them (parseEventValues)
 };
 // The exits of a graph: the names of its nodes "Run an exit" in the order they stand in it, each once. path: only
 // those of this rune (the graph a rune runs with holds several), empty = all

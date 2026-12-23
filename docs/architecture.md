@@ -425,7 +425,11 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                LogicProgram::parts). LogicSteps counts the steps of one event across all of them. Sandbox: no
                system libraries, everything read-only, steps counted by the interrupt of Luau (after the end every
                call and every write fails, so pcall gains nothing), own allocator with a limit. Only the side Match
-               so far; ScriptCode::side and compileScript(..., side) are there for the others.
+               so far. Several scripts and runes are one program where they use each other (Rune::uses, use "PATH";
+               Project::graphOf collects the graphs and the scripts, compileScript takes a ScriptSet): one Luau state
+               with a chunk per script, one set of variables, trigger() and "Trigger custom event" across the border
+               (LogicProgram::events for the scripts, LogicScripts for the compiler of the graph).
+               ScriptCode::side and compileScript(..., side) are there for the others.
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;

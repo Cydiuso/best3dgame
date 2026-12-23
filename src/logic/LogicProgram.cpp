@@ -54,8 +54,8 @@ constexpr int      kMaxCallValues = 48; // registers a call of a script passes i
 class Compiler {
 public:
     Compiler(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-             std::vector<std::string> texts, NodeDomain side, bool parts)
-        : g_(graph), ctx_(context), errors_(errors), side_(side), parts_(parts) {
+             std::vector<std::string> texts, NodeDomain side, const LogicScripts* scripts)
+        : g_(graph), ctx_(context), errors_(errors), side_(side), scripts_(scripts) {
         p_.texts = std::move(texts); // texts of programs compiled before: the same numbers in all of them
     }
 
@@ -295,6 +295,22 @@ private:
 
     // Triggers and "Give back" must know the same values as their event. And an event with values may not trigger
     // itself, not over others either: it has one place for each of them
+    // What a script of this program offers under this name
+    const ScriptFunction* exported(std::string_view name) const {
+        if (!scripts_) return nullptr;
+        const auto it = std::ranges::find(*scripts_->functions, name, &ScriptFunction::name);
+        return it == scripts_->functions->end() ? nullptr : &*it;
+    }
+    // Calls it: `script` is empty for one of this program
+    void callScript(const Info& info, const std::string& script, const std::string& function, std::vector<uint32_t> in) {
+        uint32_t outputs = 0;
+        for (const PinDef& pin : info.out) outputs += (uint32_t)pinSlots(pin.type);
+        const bool own = scripts_ && std::ranges::find(scripts_->paths, script) != scripts_->paths.end();
+        std::vector<uint32_t> ops{(uint32_t)textIndex(own ? std::string() : script), (uint32_t)textIndex(function), outputs};
+        ops.insert(ops.end(), in.begin(), in.end());
+        emit(LogicOp::CallScript, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], ops);
+    }
+
     void checkEvents() {
         for (size_t i = 0; i < infos_.size(); ++i)
             if (infos_[i].def->kind == NodeKind::CustomEvent) events_[eventName(infos_[i])].push_back((int)i);
@@ -308,6 +324,12 @@ private:
             if (!nodeHasEventValues(info.def->kind)) continue;
             any = any || !info.node->param.empty();
             const auto found = events_.find(eventName(info));
+            if (const ScriptFunction* f = info.def->kind == NodeKind::Trigger && found == events_.end() ? exported(eventName(info)) : nullptr) {
+                const EventValues event = parseEventValues(f->values), mine = parseEventValues(info.node->param);
+                if (!same(event.in, mine.in) || !same(event.out, mine.out))
+                    error(info, packText("\"{}\" has other values in another place", eventName(info)));
+                continue;
+            }
             if (found == events_.end()) {
                 error(info, packText("There is no custom event \"{}\"", eventName(info)));
                 continue;
@@ -350,7 +372,8 @@ private:
                         error(info, packText("\"{}\" triggers itself: an event with values cannot", name));
                         break;
                     }
-                    for (int next : events_[eventName(info)]) visit(next);
+                    if (const auto it = events_.find(eventName(info)); it != events_.end())
+                        for (int next : it->second) visit(next);
                 } else if (info.def->kind == NodeKind::RunRune) {
                     for (size_t i = 0; i < infos_.size(); ++i)
                         if (infos_[i].def->kind == NodeKind::RunEntry && infos_[i].node->param == info.node->param) visit((int)i, true);
@@ -668,13 +691,7 @@ private:
             emitPureInputs(info);
             const std::string& path = info.node->param; // "SCRIPT#FUNCTION"
             const size_t mark = std::min(path.rfind(kScriptFunctionMark), path.size());
-            uint32_t outputs = 0;
-            for (const PinDef& pin : info.out) outputs += (uint32_t)pinSlots(pin.type);
-            std::vector<uint32_t> ops{(uint32_t)textIndex(path.substr(0, mark)),
-                                      (uint32_t)textIndex(path.substr(std::min(mark + 1, path.size()))), outputs};
-            const std::vector<uint32_t> in = operands(info);
-            ops.insert(ops.end(), in.begin(), in.end());
-            emit(LogicOp::CallScript, info.outReg.empty() ? (uint16_t)0 : info.outReg[0], ops);
+            callScript(info, path.substr(0, mark), path.substr(std::min(mark + 1, path.size())), operands(info));
             proceed(next[0]);
             break;
         }
@@ -760,6 +777,14 @@ private:
         }
         case NodeKind::Trigger: { // the values into the outputs of the event, its flows, what it gives back
             emitPureInputs(info);
+            if (!events_.contains(eventName(info))) { // (checkEvents: a script has it. The first pin is the name)
+                std::vector<uint32_t> in;
+                for (size_t v = 1; v < info.in.size(); ++v)
+                    for (int slot = 0; slot < pinSlots(info.in[v].type); ++slot) in.push_back(info.inReg[v] + (uint32_t)slot);
+                callScript(info, scripts_->paths[0], eventName(info), std::move(in));
+                proceed(next[0]);
+                break;
+            }
             const std::vector<int>& started = events_[eventName(info)]; // (there is one: checkEvents)
             for (int event : started)
                 for (size_t v = 1; v < info.in.size(); ++v)
@@ -811,9 +836,10 @@ private:
             proceed(info.execOut[0]);
             p_.entries.push_back(entry);
         }
-        std::vector<int> parts; // (runes a script calls: no node leads to them)
-        for (size_t i = 0; parts_ && i < infos_.size(); ++i)
-            if (infos_[i].def->kind == NodeKind::RunEntry) parts.push_back((int)i), pending_.push_back((int)i);
+        std::vector<int> parts; // (runes and custom events a script starts: no node needs to lead to them)
+        for (size_t i = 0; scripts_ && i < infos_.size(); ++i)
+            if (infos_[i].def->kind == NodeKind::CustomEvent) pending_.push_back((int)i);
+            else if (infos_[i].def->kind == NodeKind::RunEntry) parts.push_back((int)i), pending_.push_back((int)i);
         while (!pending_.empty()) { // targets of branches and calls that are not compiled yet
             const int target = pending_.back();
             pending_.pop_back();
@@ -821,6 +847,12 @@ private:
         }
         for (const auto& [at, target] : fixups_) p_.code[at] = infos_[(size_t)target].label;
         for (const int part : parts) p_.parts.push_back({infos_[(size_t)part].node->param, infos_[(size_t)part].label});
+        if (scripts_)
+            for (const auto& [name, nodes] : events_) {
+                LogicProgram::Event event{.name = name, .values = infos_[(size_t)nodes[0]].node->param, .out = results_[name]};
+                for (const int node : nodes) event.flows.push_back({infos_[(size_t)node].label, infos_[(size_t)node].outReg});
+                p_.events.push_back(std::move(event));
+            }
         std::stable_sort(p_.entries.begin(), p_.entries.end(),
                          [](const LogicProgram::Entry& a, const LogicProgram::Entry& b) { return a.event < b.event; });
     }
@@ -830,7 +862,7 @@ private:
     std::map<std::vector<double>, uint16_t> tables_; // (tableOf)
     std::vector<LogicError>& errors_;
     NodeDomain              side_;
-    bool                    parts_; // see compileLogic
+    const LogicScripts*     scripts_; // see compileLogic
     LogicProgram            p_;
     std::vector<Info>       infos_;
     std::map<uint32_t, int> byId_;
@@ -846,9 +878,9 @@ private:
 } // namespace
 
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
-                          std::vector<std::string> texts, NodeDomain side, bool parts) {
+                          std::vector<std::string> texts, NodeDomain side, const LogicScripts* scripts) {
     errors.clear();
-    return Compiler(graph, context, errors, std::move(texts), side, parts).run();
+    return Compiler(graph, context, errors, std::move(texts), side, scripts).run();
 }
 
 const char* logicEventName(uint8_t event) {
@@ -1013,10 +1045,10 @@ bool LogicVm::execute(const LogicProgram::Entry& entry, LogicHost& host, LogicSt
             for (uint32_t i = 3; i < count; ++i) in[i - 3] = r[a[i]];
             const std::string &path = program_.texts[a[0]], &name = program_.texts[a[1]];
             steps.left = budget;
-            LogicVm* script = host.beginScript(path);
+            LogicVm* script = path.empty() ? this : host.beginScript(path); // (empty: a script of this program)
             const bool done = script && script->callFunction(name, {in, count - 3}, {out, a[2]}, host, steps, abortText_);
-            if (script) host.endScript();
-            else abortText_ = packText("The script \"{}\" does not run in this match", path);
+            if (script && script != this) host.endScript();
+            else if (!script) abortText_ = packText("The script \"{}\" does not run in this match", path);
             budget = steps.left;
             if (!done) return false;
             for (uint32_t i = 0; i < a[2]; ++i) r[dst + i] = out[i];

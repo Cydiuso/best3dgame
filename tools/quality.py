@@ -178,11 +178,11 @@ def main():
                         game_test = folder/(source.stem+EXE)
                         if WINDOWS:
                             cmd = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2',
-                                   '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib',
+                                   '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib', build/'luau.lib',
                                    'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', 'user32.lib', 'advapi32.lib', '/Fe:'+str(game_test)]
                         else:
                             cmd = [os.environ.get('CXX','c++'), '-std=c++20', '-O1', '-I'+str(ROOT/'src'),
-                                   source, build/'libb3d_common.a', jolt/'libJolt.a', '-pthread', '-o', game_test]
+                                   source, build/'libb3d_common.a', jolt/'libJolt.a', build/'libluau.a', '-pthread', '-o', game_test]
                         run('compile-'+source.stem, cmd, folder)
                         run(source.stem, [game_test], project)
                     jobs += [(native, source) for source in sorted((project/'tools').glob('*_test.cpp'))]

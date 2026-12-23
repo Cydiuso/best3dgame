@@ -55,12 +55,14 @@ struct FakeHost : LogicHost {
 
 const LogicContext kContext{.phases = {"Build", "Attack"}, .templates = {"Goblin", "Wall"}, .items = {{"Wood", 3}}, .settings = {"Rounds"}};
 
+ScriptSet alone(std::string_view source) { return {.scripts = {{"Rules/Test", std::string(source)}}, .main = "Rules/Test"}; }
+
 struct Script {
     std::vector<LogicError> errors;
     LogicVm                 vm;
     FakeHost                host;
     explicit Script(std::string_view source, bool runs = true) {
-        vm.load(compileScript(source, "Rules/Test", {}, kContext, errors));
+        vm.load(compileScript(alone(source), {}, kContext, errors));
         if (runs) check(errors.empty(), "compiles: " + error());
     }
     std::string error() const { return errors.empty() ? std::string() : plainText(errors[0].text); }
@@ -376,7 +378,7 @@ void templates() {
     auto compile = [&](std::string_view source, std::vector<LogicError>& errors) {
         LogicGraph graph;
         graph.templates = table;
-        return compileScript(source, "Rules/Test", std::move(graph), context, errors);
+        return compileScript(alone(source), std::move(graph), context, errors);
     };
     std::vector<LogicError> errors;
     LogicVm                 vm;
@@ -495,6 +497,136 @@ void projects() {
     fs::remove_all(dir);
 }
 
+// A rune and two scripts as one program: shared variables, custom events both ways, a table of helpers
+const char* const kWhole = R"(rune 1 logic
+use "Rules/Points"
+variable "Points" number 7 saved
+variable "Hits" number 0 list=4
+variable "Sum" number 0
+variable "players" number 0 list=3
+variable "Got" number 0
+node 1 event.match_start 0 0
+node 2 flow.trigger 0 0 "points, who: player -> total"
+value 2 "name" "Give"
+value 2 "points" 3
+node 3 variable.set 0 0 "Got"
+flow 1 "out" 2
+flow 2 "out" 3
+data 2 "total" 3 "value"
+node 10 event.custom 0 400 "a, b, at: place -> sum, there: place"
+value 10 "name" "Add"
+node 11 math.add 200 400
+node 12 flow.give_back 400 400 "a, b, at: place -> sum, there: place"
+value 12 "name" "Add"
+data 10 "a" 11 "a"
+data 10 "b" 11 "b"
+flow 10 "out" 12
+data 11 "result" 12 "sum"
+data 10 "at" 12 "there"
+node 20 event.custom 0 800
+value 20 "name" "Note"
+node 21 variable.change 0 0 "Sum"
+flow 20 "out" 21
+node 22 event.custom 0 800
+value 22 "name" "Note"
+node 23 variable.change 0 0 "Sum"
+flow 22 "out" 23
+)";
+const char* const kTools = R"(var "Used"
+local Tools = {}
+function Tools.twice(value) Used += 1 return value * 2 end
+return Tools
+)";
+const char* const kPoints = R"(use "Whole"
+local Tools = use "Rules/Tools"
+local again = use("Rules/Tools")
+var "Points"
+var "Own" { value = 4 }
+export("Give", "points, who: player -> total", function(points, who)
+    for one in players() do Own += one end
+    if who ~= -1 or again ~= Tools then error("nobody") end
+    Points += Tools.twice(points)
+    Hits[2] = Points
+    trigger("Note")
+    return Points
+end)
+on("timer", function()
+    local sum, there = trigger("Add", 2, 5, vector.create(3, 0, 4))
+    Own = sum + there.z + trigger("Give", 1, -1)
+    local none, place = trigger("Add")
+    if none ~= 0 or place.x ~= 0 then error("left out") end
+end)
+)";
+
+void together() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / std::format("b3d-test-together-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    write(dir / "project.txt", "name \"Test\"\nmode \"Test\"\nfeatures\nphase \"Match\" attack\nrune \"Whole\"\nassets 1\n");
+    write(dir / "templates.txt", "");
+    write(dir / "runes/Whole.rune", kWhole);
+    write(dir / "runes/Rules/Points.luau", kPoints);
+    write(dir / "runes/Rules/Tools.luau", kTools);
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    check(project.has_value(), "loads: " + error);
+    std::vector<LogicError> errors;
+    const auto compiled = [&](const char* path) {
+        LogicVm vm;
+        vm.load(project->compileRune(*project->findRune(path), errors));
+        return vm;
+    };
+    const auto value = [](const LogicVm& vm, const char* name) {
+        const auto [v, entry] = vm.program().value(name);
+        check(v != nullptr, std::string("variable ") + name);
+        return vm.value(*v, entry);
+    };
+    for (const char* main : {"Whole", "Rules/Points"}) { // (whichever of them is asked: the same program)
+        LogicVm vm = compiled(main);
+        check(errors.empty(), std::string(main) + ": " + (errors.empty() ? "" : plainText(errors[0].text)));
+        FakeHost host;
+        vm.run(LogicEvent::MatchStart, {}, host);
+        check(vm.stats().aborted == 0, "together: " + plainText(vm.abortText()));
+        check(value(vm, "Points") == 13 && value(vm, "Got") == 13 && value(vm, "Hits[2]") == 13 && value(vm, "Used") == 1, "shared variables");
+        check(value(vm, "Sum") == 2 && value(vm, "Own") == 4 + 3, "both custom events of one name run");
+        vm.run(LogicEvent::Timer, std::vector<double>{0}, host);
+        check(vm.stats().aborted == 0, "trigger: " + plainText(vm.abortText()));
+        check(value(vm, "Own") == 7 + 4 + 15 && value(vm, "Points") == 15 && host.open == 0, "an event of a rune gives back");
+        check(vm.program().variable("Points")->saved, "a variable stays what the rune says about it");
+    }
+    // Mistakes name the script they are in unless it is the one asked for
+    std::string text = kPoints;
+    check(renameInScript(text, "Rules/Tools", "Tools") && has(text, "use \"Tools\"\nlocal again = use(\"Tools\")"), "names in a script: " + text);
+    const auto mistake = [&](const char* path, std::string_view text, const char* main, int line, std::string_view part) {
+        Rune&             rune = *project->findRune(path);
+        const std::string before = std::exchange(rune.script, std::string(text));
+        const LogicVm     vm = compiled(main);
+        const std::string said = errors.empty() ? "nothing" : plainText(errors[0].text);
+        check(!errors.empty() && errors[0].line == line && has(said, part), std::format("{}: {}", part, said));
+        rune.script = before;
+    };
+    mistake("Rules/Tools", "var \"Used\"\nlocal x = Pionts", "Rules/Tools", 2, "Line 2: there is no \"Pionts\"");
+    mistake("Rules/Tools", "\nlocal x = Pionts", "Whole", 0, "Script \"Rules/Tools\", line 2: there is no \"Pionts\"");
+    mistake("Rules/Tools", "use \"Whole\"\nlocal x = Sum", "Rules/Tools", 2, "belongs to a rune");
+    mistake("Rules/Tools", "use \"Rules/Points\"", "Rules/Tools", 0, "in a circle");
+    mistake("Rules/Tools", "use \"Whole\"\nuse \"Rules/None\"", "Rules/Tools", 2, "does not exist");
+    mistake("Rules/Tools", "use \"Whole\"\non(\"timer\", function()\ntrigger(\"Gvie\") end)", "Rules/Tools", 3, "no custom event \"Gvie\"");
+    mistake("Rules/Tools", "use \"Whole\"\nexport(\"Note\", function() end)", "Rules/Tools", 1, "a rune has a custom event");
+    mistake("Rules/Tools", "use \"Whole\"\nvar \"Hits\" { size = 3 }", "Whole", 0, "without options");
+    mistake("Rules/Tools", "local name = \"A\"\nexport(name, function() end)", "Rules/Tools", 2, "written here");
+    // An error while running names the script it is in, and only that event ends
+    Rune& tools = *project->findRune("Rules/Tools");
+    tools.script = "var \"Used\"\nreturn { twice = function(value)\n    return value + nil end }";
+    LogicVm  vm = compiled("Whole");
+    FakeHost host;
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(vm.stats().aborted == 1 && has(plainText(vm.abortText()), "\"Rules/Tools\", line 3"), "the place of an error: " + plainText(vm.abortText()));
+    tools.script = "return { twice = function(value) trigger(\"Give\", 1, -1) end }"; // (without end)
+    vm = compiled("Whole");
+    vm.run(LogicEvent::MatchStart, {}, host);
+    check(vm.stats().aborted == 1, "scripts that trigger each other without end are stopped");
+    fs::remove_all(dir);
+}
+
 // The same rule both ways: over 64 entries, those above 0 lose 1 and are added up
 void timing() {
     LogicGraph         graph;
@@ -577,6 +709,7 @@ int main(int count, char** arguments) {
     limits();
     templates();
     projects();
+    together();
     timing();
     std::puts("Scripts OK");
 }

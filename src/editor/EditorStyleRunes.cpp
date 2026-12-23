@@ -67,7 +67,7 @@ void Editor::drawRuneUses(float x, float& y, float w) {
     const float S = s(), gap = 6 * S;
     overlay_->text(x, y, tr("Uses the runes"), th().accent, S, true, FontStyle::Bold);
     y += 22 * S;
-    const std::vector<std::string> offered = project_.usableRunes(rune->kind, rune->path);
+    const std::vector<std::string> offered = project_.usableRunes(rune->kind, rune->path, true); // (scripts too)
     std::vector<std::string> uses = rune->uses;
     uses.emplace_back(); // the row that adds one
     for (size_t i = 0; i < uses.size(); ++i) {

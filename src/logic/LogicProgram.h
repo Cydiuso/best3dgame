@@ -46,6 +46,7 @@ struct LogicError {
 };
 
 struct ScriptCode;  // a compiled script (logic/Script.h)
+struct ScriptFunction;
 class ScriptState;  // ... while it runs
 class LogicVm;
 
@@ -63,6 +64,15 @@ struct LogicProgram {
     struct Part { // a rune the script of this program can run ("call"): where its flows "This rune is run" begin
         std::string path;
         uint32_t    pc = 0;
+    };
+    struct Event { // a custom event of the runes, for trigger() of a script
+        struct Flow {
+            uint32_t              pc = 0;
+            std::vector<uint16_t> in; // first register of each value
+        };
+        std::string           name, values; // (values: LogicGraph.h parseEventValues)
+        std::vector<Flow>     flows;        // one per node "Custom event" of this name
+        std::vector<uint16_t> out;          // first register of each result
     };
     struct Variable {
         std::string         name;
@@ -87,6 +97,7 @@ struct LogicProgram {
     // A script instead of a graph (logic/Script.h): its variables stand in the registers like those of a graph; the code
     // is that of the runes it calls
     std::shared_ptr<const ScriptCode> script;
+    std::vector<Event>       events;
     std::vector<Part>        parts;
     // Names of the custom events by their node, sorted (to say where a rule was aborted)
     std::vector<std::pair<uint32_t, std::string>> eventNames;
@@ -105,10 +116,15 @@ std::string entryName(const LogicProgram::Variable& v, int index);
 // texts: the texts of programs compiled before (they keep their numbers, new ones are appended) – several programs
 // running side by side (game mode and the rune of the map) so name a timer or a volume with the same number
 // side: the graph of a rule rune (Match) or of a camera rune (Camera) – nodes of the other side are errors
-// parts: the flows "This rune is run" get an entry of their own (LogicProgram::parts, for the script that calls them)
+// scripts: the scripts this graph makes one program with (only compileScript). The flows "This rune is run" and the
+// custom events get an entry of their own for them (LogicProgram::parts, events); "Trigger custom event" reaches what they export
+struct LogicScripts {
+    const std::vector<ScriptFunction>* functions = nullptr;
+    std::vector<std::string>           paths;
+};
 LogicProgram compileLogic(const LogicGraph& graph, const LogicContext& context, std::vector<LogicError>& errors,
                           std::vector<std::string> texts = {}, NodeDomain side = NodeDomain::Match,
-                          bool parts = false);
+                          const LogicScripts* scripts = nullptr);
 
 const char* logicEventName(uint8_t event); // displayed name of an event (LogicEvent)
 

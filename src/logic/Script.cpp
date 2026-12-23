@@ -35,10 +35,11 @@ bool plainArithmetic(LogicOp op) {
     case LogicOp::Offset:
     case LogicOp::Approach:
     case LogicOp::Animation:
+    case LogicOp::Noise: // (in place of Luau's own, which has no seed: the same curve as in a rune)
     case LogicOp::VectorOffset:
     case LogicOp::Direction:
     case LogicOp::Angles: return false;
-    default: return true; // (Noise too: math.noise is Luau's own)
+    default: return true;
     }
 }
 
@@ -89,13 +90,6 @@ bool knownProperty(const TemplateTable* all, std::string_view name) {
 }
 bool isProjectName(PinType type) { return pinIsNamed(type) && type != PinType::Text; }
 
-// A path in a script of a package names a rune of that package unless it says another
-std::string callPath(std::string_view script, std::string_view path) {
-    const size_t slash = script.find('/');
-    if (!script.starts_with('@') || slash == std::string_view::npos || path.starts_with('@')) return std::string(path);
-    return std::string(script.substr(0, slash + 1)) + std::string(path);
-}
-
 // --- What the source says without running it ---
 struct SourceReader : Luau::AstVisitor {
     struct Name {
@@ -113,7 +107,8 @@ struct SourceReader : Luau::AstVisitor {
         int            line;
     };
     std::vector<std::string> texts, variables;
-    std::vector<Name>        calls, globals, assigned;
+    std::vector<Name>        calls, uses, triggers, globals, assigned;
+    std::vector<ScriptFunction> exports;
     std::vector<Member>      members;
     std::vector<Argument>    arguments;
 
@@ -138,6 +133,12 @@ struct SourceReader : Luau::AstVisitor {
             const auto* text = node->args.data[0]->as<Luau::AstExprConstantString>();
             if (text && function->name == "var") variables.push_back(textOf(text));
             if (text && function->name == "call") calls.push_back({textOf(text), lineOf(node)});
+            if (text && function->name == "use") uses.push_back({textOf(text), lineOf(node)});
+            if (text && function->name == "trigger") triggers.push_back({textOf(text), lineOf(node)});
+            if (text && function->name == "export" && node->args.size > 1) {
+                const auto* values = node->args.data[1]->as<Luau::AstExprConstantString>();
+                if (values || node->args.size == 2) exports.push_back({textOf(text), values ? textOf(values) : std::string()});
+            }
         }
         if (const auto* member = node->func->as<Luau::AstExprIndexName>())
             if (const auto* library = member->expr->as<Luau::AstExprGlobal>())
@@ -164,20 +165,26 @@ struct SourceReader : Luau::AstVisitor {
     }
 };
 
-void addError(std::vector<LogicError>& errors, int line, std::string_view text) {
-    if (errors.size() < kMaxErrors) errors.push_back({0, packText("Line {}: {}", line, std::string(text)), line});
-}
+struct ScriptErrors { // the mistakes of one script of a program
+    std::vector<LogicError>& all;
+    std::string              other; // its path if it is not the one that is compiled: then the mistake names it
+    void add(int line, std::string_view text) {
+        if (all.size() >= kMaxErrors) return;
+        if (other.empty()) all.push_back({0, packText("Line {}: {}", line, std::string(text)), line});
+        else all.push_back({0, packText("Script \"{}\", line {}: {}", other, line, std::string(text))});
+    }
+};
 
 // Reads a source and compiles it if bytecode is wanted
-bool parse(std::string_view source, SourceReader& reader, std::vector<LogicError>& errors, std::string* bytecode) {
-    const size_t before = errors.size();
+bool parse(std::string_view source, SourceReader& reader, ScriptErrors errors, std::string* bytecode) {
+    const size_t before = errors.all.size();
     try {
         Luau::Allocator       allocator;
         Luau::AstNameTable    names(allocator);
         const Luau::ParseResult result = Luau::Parser::parse(source.data(), source.size(), names, allocator);
         for (const Luau::ParseError& e : result.errors)
-            addError(errors, (int)e.getLocation().begin.line + 1, e.getMessage());
-        if (errors.size() > before) return false;
+            errors.add((int)e.getLocation().begin.line + 1, e.getMessage());
+        if (errors.all.size() > before) return false;
         result.root->visit(&reader);
         if (bytecode) {
             Luau::BytecodeBuilder builder;
@@ -185,12 +192,12 @@ bool parse(std::string_view source, SourceReader& reader, std::vector<LogicError
             *bytecode = builder.getBytecode();
         }
     } catch (const Luau::CompileError& e) {
-        addError(errors, (int)e.getLocation().begin.line + 1, e.what());
+        errors.add((int)e.getLocation().begin.line + 1, e.what());
     } catch (const Luau::ParseErrors& e) {
         for (const Luau::ParseError& one : e.getErrors())
-            addError(errors, (int)one.getLocation().begin.line + 1, one.getMessage());
+            errors.add((int)one.getLocation().begin.line + 1, one.getMessage());
     }
-    return errors.size() == before;
+    return errors.all.size() == before;
 }
 
 void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
@@ -206,12 +213,16 @@ void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
     return now;
 }
 
-// The line of the script that runs right now (inside a C function: of its caller), 0 = none
-int currentLine(lua_State* L) {
+// The script and the line that run right now (inside a C function: of its caller), line 0 = none
+struct Position {
+    std::string path;
+    int         line = 0;
+};
+Position currentPlace(lua_State* L) {
     lua_Debug at{};
-    for (int level = 0; lua_getinfo(L, level, "l", &at); ++level)
-        if (at.currentline > 0) return at.currentline;
-    return 0;
+    for (int level = 0; lua_getinfo(L, level, "sl", &at); ++level)
+        if (at.currentline > 0) return {at.source && *at.source == '=' ? at.source + 1 : "", at.currentline};
+    return {};
 }
 } // namespace
 
@@ -273,7 +284,7 @@ struct ScriptApi {
             const char*            data = lua_tolstring(L, index, &size);
             const std::string_view text(data, size);
             out[0] = type == PinType::Text ? textNumber(s, text) : numberOfName(s.code_->context, type, text);
-            if (out[0] >= 0 || (!s.strict_ && type != PinType::Text)) return {};
+            if (out[0] >= 0) return {};
             if (type == PinType::Text)
                 return std::format("the text \"{}\" was put together while the script runs - only texts written in it work here",
                                    text.substr(0, 60));
@@ -359,7 +370,7 @@ struct ScriptApi {
         static const TemplateTable none;
         const TemplateTable& table = s.code_->templates ? *s.code_->templates : none;
         const auto&          all = table.templates;
-        needsEvent(L, s, def.key);
+        alive(L, s); // (at the top too: templates do not change during a match)
         if (lua_gettop(L) > (int)def.in.size())
             luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
         auto text = [&](int index) -> std::string_view {
@@ -463,7 +474,7 @@ struct ScriptApi {
             if ((unsigned char)c < 0x20) c = ' ';
         if (s.printed_ > kPrints) line = "(it printed too much: nothing more until the match begins anew)";
         else if (s.printedNow_ == kPrintsPerEvent) line += " (no more lines in this event)";
-        logInfo("Script \"{}\": {}", s.code_->path, line);
+        logInfo("Script \"{}\": {}", currentPlace(L).path, line);
         return 0;
     }
 
@@ -488,12 +499,16 @@ struct ScriptApi {
         }
         lua_getref(L, v.proxy);
     }
+    static void readable(lua_State* L, const State& s, const State::Variable& v) {
+        if (s.declaring_ && v.ofRune) luaL_error(L, "\"%s\" belongs to a rune: read it in an event, not at the top of the script", v.def.name.c_str());
+    }
     static int readGlobal(lua_State* L) {
         State& s = of(L);
         if (s.importing_) return 0; // (while loading: Luau would keep the value for good)
         State::Variable& v = variable(L, s, 2);
-        if (v.def.size > 1) pushList(s, L, v);
-        else push(s, L, v.def.type, s.cells(v));
+        if (v.def.size > 1) return pushList(s, L, v), 1;
+        readable(L, s, v);
+        push(s, L, v.def.type, s.cells(v));
         return 1;
     }
     static void set(lua_State* L, State& s, State::Variable& v, int index, int entry) {
@@ -527,6 +542,7 @@ struct ScriptApi {
         State::Variable& v = list(L, s);
         const int        entry = entryOf(L, v);
         const double     none = 0;
+        readable(L, s, v);
         push(s, L, v.def.type, entry < 0 ? &none : s.cells(v) + entry);
         return 1;
     }
@@ -545,6 +561,7 @@ struct ScriptApi {
         State&           s = of(L);
         State::Variable& v = list(L, s);
         const int        index = lua_tointeger(L, 2) + 1;
+        readable(L, s, v);
         if (index < 1 || index > v.def.size) return lua_pushnil(L), 1;
         lua_pushinteger(L, index);
         push(s, L, v.def.type, s.cells(v) + index - 1);
@@ -598,7 +615,7 @@ struct ScriptApi {
         State::Variable& v = s.variables_[(size_t)number];
         if (v.known) luaL_error(L, "the variable \"%s\" exists twice", name);
         v.known = true;
-        if (s.declaring_) v.start.assign(1, 0.0);
+        if (s.declaring_ && !v.ofRune) v.start.assign(1, 0.0);
         lua_pushinteger(L, number);
         lua_pushcclosure(L, options, "var", 1);
         return 1;
@@ -609,6 +626,7 @@ struct ScriptApi {
         needsTop(L, s, "var");
         if (!s.declaring_) return 0; // (known from compiling)
         const char* name = v.def.name.c_str();
+        if (v.ofRune) luaL_error(L, "\"%s\" belongs to a rune, which says what it is: write var \"%s\" without options", name, name);
         luaL_checktype(L, 1, LUA_TTABLE);
         LogicVariable def; // (only taken over once all of it is right: a script may catch the error)
         def.name = v.def.name;
@@ -688,7 +706,8 @@ struct ScriptApi {
         if (!def || def->kind != NodeKind::Event || !nodeFits(*def, s.code_->side)) luaL_error(L, "there is no event \"%s\"", name.c_str());
         const int function = lua_istable(L, 2) ? 3 : 2;
         if (!lua_isfunction(L, function)) luaL_error(L, "on(\"%s\", function(...) end): the function is missing", name.c_str());
-        State::Rule rule{.event = def, .line = currentLine(L)};
+        const Position at = currentPlace(L);
+        State::Rule    rule{.event = def, .line = at.path == s.code_->chunks[0].path ? at.line : 0};
         if (function == 3)
             for (lua_pushnil(L); lua_next(L, 2) != 0; lua_pop(L, 1)) {
                 const std::string_view key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
@@ -719,6 +738,8 @@ struct ScriptApi {
         if (name.empty() || name.find_first_of("#\"\\\n") != std::string::npos) luaL_error(L, "\"%s\" is no name for a function", name.c_str());
         if (std::ranges::any_of(s.functions_, [&](const State::Function& f) { return f.def.name == name; }))
             luaL_error(L, "the function \"%s\" is exported twice", name.c_str());
+        if (std::ranges::none_of(s.code_->exports, [&](const ScriptFunction& f) { return f.name == name && f.values == values; }))
+            luaL_error(L, "export needs its name and its values as texts written here");
         State::Function offered{.def = {name, values}, .values = parseEventValues(values)};
         if (!offered.values.error.empty()) luaL_error(L, "%s", plainText(offered.values.error).c_str());
         offered.function = lua_ref(L, function);
@@ -726,11 +747,96 @@ struct ScriptApi {
         return 0;
     }
 
+    // Runs flows of the runes of this program and comes back
+    static void runFlows(lua_State* L, State& s, std::span<const uint32_t> starts) {
+        LogicVm&    vm = *s.running_.vm;
+        LogicSteps& steps = *s.running_.steps;
+        vm.variablesChanged_ = true;
+        bool done = ++steps.nested <= kMaxNested;
+        if (!done) s.abort_ = packText("\"{}\" was aborted: scripts and runes call each other without end", TrArg{logicEventName(steps.event)});
+        for (const uint32_t pc : starts) {
+            if (!done) break;
+            done = vm.execute({.event = steps.event, .pc = pc}, *s.running_.host, steps);
+            if (!done) s.abort_ = vm.abortText_;
+        }
+        --steps.nested;
+        if (!done) steps.aborted = true;
+        alive(L, s);
+    }
+
+    // trigger("NAME", values ...) -> what the event gives back: a function a script of the program exports, or a custom
+    // event of its runes
+    static int trigger(lua_State* L) {
+        State& s = of(L);
+        needsEvent(L, s, "trigger");
+        size_t                 size = 0;
+        const char*            data = luaL_checklstring(L, 1, &size);
+        const std::string_view name(data, size);
+        const int              given = lua_gettop(L) - 1;
+        if (const auto f = std::ranges::find_if(s.functions_, [&](const State::Function& one) { return one.def.name == name; });
+            f != s.functions_.end()) {
+            lua_getref(L, f->function);
+            lua_replace(L, 1);
+            lua_call(L, given, LUA_MULTRET);
+            return lua_gettop(L);
+        }
+        const auto found = std::ranges::find(s.events_, name, &State::Event::name);
+        if (found == s.events_.end()) luaL_error(L, "there is no custom event \"%s\"", data);
+        const State::Event&        event = *found;
+        LogicVm&                   vm = *s.running_.vm;
+        const LogicProgram::Event& code = vm.program_.events[(size_t)(found - s.events_.begin())];
+        if (given > (int)event.values.in.size())
+            luaL_error(L, "\"%s\" takes %d values at most, not %d", data, (int)event.values.in.size(), given);
+        for (size_t i = 0; i < event.values.in.size(); ++i) {
+            const PinDef& pin = event.values.in[i];
+            double        value[3] = {nothing(s, pin.type)};
+            if (!lua_isnoneornil(L, (int)i + 2))
+                if (const std::string problem = read(s, L, (int)i + 2, pin.type, value); !problem.empty())
+                    luaL_error(L, "\"%s\", value %d (%s): %s", data, (int)i + 1, pin.key, problem.c_str());
+            for (const LogicProgram::Event::Flow& flow : code.flows) std::copy_n(value, pinSlots(pin.type), vm.registers_.begin() + flow.in[i]);
+        }
+        for (size_t i = 0; i < event.values.out.size(); ++i) {
+            const PinType type = event.values.out[i].type;
+            std::fill_n(vm.registers_.begin() + code.out[i], pinSlots(type), nothing(s, type));
+        }
+        std::vector<uint32_t> starts;
+        for (const LogicProgram::Event::Flow& flow : code.flows) starts.push_back(flow.pc);
+        runFlows(L, s, starts);
+        luaL_checkstack(L, (int)event.values.out.size() + 4, "trigger");
+        for (size_t i = 0; i < event.values.out.size(); ++i) push(s, L, event.values.out[i].type, &vm.registers_[code.out[i]]);
+        return (int)event.values.out.size();
+    }
+    static double nothing(State& s, PinType type) { return type == PinType::Player ? -1 : type == PinType::Text ? textNumber(s, "") : 0; }
+
+    // use "PATH" -> what that script returns at its end (it runs once, when the first one asks for it); a rune: nothing
+    static int use(lua_State* L) {
+        State& s = of(L);
+        needsTop(L, s, "use");
+        const std::string path = scriptPath(currentPlace(L).path, luaL_checkstring(L, 1));
+        const auto        chunk = std::ranges::find(s.code_->chunks, path, &ScriptCode::Chunk::path);
+        if (chunk == s.code_->chunks.end()) {
+            if (std::ranges::find(s.code_->runes, path) == s.code_->runes.end()) luaL_error(L, "use needs the path of a rune or a script as a text written here");
+            return 0;
+        }
+        State::Chunk& c = s.chunks_[(size_t)(chunk - s.code_->chunks.begin())];
+        if (!c.done) {
+            if (c.begun) luaL_error(L, "\"%s\" is used while it begins itself: scripts use each other in a circle", path.c_str());
+            c.begun = true;
+            lua_getref(L, c.function);
+            lua_call(L, 0, 1);
+            c.result = lua_ref(L, -1);
+            c.done = true;
+            return 1;
+        }
+        lua_getref(L, c.result);
+        return 1;
+    }
+
     // call("RUNE PATH", { input = value }) -> its outputs in their order
     static int callRune(lua_State* L) {
         State& s = of(L);
         needsEvent(L, s, "call");
-        const std::string     path = callPath(s.code_->path, luaL_checkstring(L, 1));
+        const std::string     path = scriptPath(currentPlace(L).path, luaL_checkstring(L, 1));
         const auto            call = std::ranges::find(s.code_->calls, path, &ScriptCode::Call::path);
         if (call == s.code_->calls.end()) luaL_error(L, "call needs the path of a rune as a text written here");
         LogicVm&              vm = *s.running_.vm;
@@ -767,18 +873,10 @@ struct ScriptApi {
             }
             lua_pop(L, 1);
         }
-        vm.variablesChanged_ = true;
-        LogicSteps& steps = *s.running_.steps;
-        bool        done = ++steps.nested <= kMaxNested;
-        if (!done) s.abort_ = packText("\"{}\" was aborted: scripts and runes call each other without end", TrArg{logicEventName(steps.event)});
-        for (const LogicProgram::Part& part : program.parts) {
-            if (!done || part.path != path) continue;
-            done = vm.execute({.event = steps.event, .pc = part.pc}, *s.running_.host, steps);
-            if (!done) s.abort_ = vm.abortText_;
-        }
-        --steps.nested;
-        if (!done) steps.aborted = true;
-        alive(L, s);
+        std::vector<uint32_t> starts;
+        for (const LogicProgram::Part& part : program.parts)
+            if (part.path == path) starts.push_back(part.pc);
+        runFlows(L, s, starts);
         luaL_checkstack(L, (int)call->outputs.size() + 4, "call");
         for (const std::string& name : call->outputs) {
             const LogicProgram::Variable& v = *program.variable(name);
@@ -811,12 +909,12 @@ struct ScriptApi {
         if (!over && !steps->aborted) return;
         if (!steps->aborted) {
             steps->aborted = true;
-            const int line = currentLine(L);
+            const Position at = currentPlace(L);
             s.abort_ = steps->left < 0
                            ? packText("\"{}\" was aborted after {} steps (an endless loop?): script \"{}\", line {}",
-                                      TrArg{logicEventName(steps->event)}, kLogicBudget, s.code_->path, line)
+                                      TrArg{logicEventName(steps->event)}, kLogicBudget, at.path, at.line)
                            : packText("\"{}\" was aborted, it took too long: script \"{}\", line {}",
-                                      TrArg{logicEventName(steps->event)}, s.code_->path, line);
+                                      TrArg{logicEventName(steps->event)}, at.path, at.line);
             steps->left = std::min(steps->left, 0); // (whatever else it calls ends too)
         }
         lua_rawcheckstack(L, 4);
@@ -826,17 +924,21 @@ struct ScriptApi {
     // Notes where an error happened, before the calls it happened in are gone
     static int noteError(lua_State* L) {
         State& s = of(L);
-        s.errorLine_ = currentLine(L);
+        const Position at = currentPlace(L);
+        s.errorLine_ = at.line;
+        s.errorPath_ = at.path;
         size_t           size = 0;
         const char*      text = lua_type(L, 1) == LUA_TSTRING ? lua_tolstring(L, 1, &size) : nullptr;
         std::string_view message = text ? std::string_view(text, size) : std::string_view("an error without a text");
-        if (message.starts_with(s.code_->path + ":")) { // "PATH:LINE: "
-            const size_t at = message.find(": ", s.code_->path.size() + 1);
-            const std::string_view line = message.substr(0, at).substr(s.code_->path.size() + 1);
-            if (at != std::string_view::npos && std::ranges::all_of(line, [](char c) { return c >= '0' && c <= '9'; })) {
-                s.errorLine_ = std::atoi(std::string(line).c_str());
-                message = message.substr(at + 2);
-            }
+        for (const ScriptCode::Chunk& chunk : s.code_->chunks) { // "PATH:LINE: "
+            if (!message.starts_with(chunk.path + ":")) continue;
+            const size_t end = message.find(": ", chunk.path.size() + 1);
+            const std::string_view line = message.substr(0, end).substr(chunk.path.size() + 1);
+            if (end == std::string_view::npos || !std::ranges::all_of(line, [](char c) { return c >= '0' && c <= '9'; })) continue;
+            s.errorLine_ = std::atoi(std::string(line).c_str());
+            s.errorPath_ = chunk.path;
+            message = message.substr(end + 2);
+            break;
         }
         s.error_ = message.substr(0, 300);
         return 1;
@@ -846,8 +948,8 @@ struct ScriptApi {
 // ---------------------------------------------------------------------------------------------------------------------
 // Running
 // ---------------------------------------------------------------------------------------------------------------------
-ScriptState::ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts, bool strict)
-    : code_(std::move(code)), newTexts_(&texts), texts_(texts), declaring_(true), strict_(strict) {
+ScriptState::ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts)
+    : code_(std::move(code)), newTexts_(&texts), texts_(texts), declaring_(true) {
     for (const std::string& name : code_->names) {
         Variable v;
         v.def.name = name;
@@ -866,11 +968,13 @@ ScriptState::ScriptState(const LogicProgram& program, std::vector<double>& regis
             v.def.size = known->size;
             v.reg = known->reg;
         }
+        v.known = variables_.size() >= code_->declared;
         variables_.push_back(std::move(v));
     }
+    for (const LogicProgram::Event& e : program.events) events_.push_back({e.name, parseEventValues(e.values)});
     open();
     running_.registers = registers.data();
-    if (!load(abort_)) logInfo("Script \"{}\", line {}: {}", code_->path, errorLine_, error_); // (it went well in compileScript)
+    if (!load(abort_)) logInfo("Script \"{}\", line {}: {}", errorPath_, errorLine_, error_); // (it went well in compileScript)
     running_ = {};
 }
 
@@ -909,12 +1013,16 @@ void ScriptState::open() {
     function("on", ScriptApi::on);
     function("export", ScriptApi::offer);
     function("call", ScriptApi::callRune);
+    function("trigger", ScriptApi::trigger);
+    function("use", ScriptApi::use);
     function("players", ScriptApi::players);
     lua_getglobal(L, "math");
     lua_pushcfunction(L, ScriptApi::random, "random");
     lua_setfield(L, -2, "random");
     lua_pushnil(L);
     lua_setfield(L, -2, "randomseed");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "noise"); // (the engine's comes with the nodes)
     lua_pop(L, 1);
     // The functions of the engine: "sound.play" is play in the table sound
     for (const NodeDef& def : nodeCatalog()) {
@@ -953,6 +1061,9 @@ void ScriptState::open() {
     if (!declaring_) // (lists as plain globals: faster than asking for them each time)
         for (Variable& v : variables_)
             if (v.def.size > 1) {
+                const bool taken = lua_rawgetfield(L, LUA_GLOBALSINDEX, v.def.name.c_str()) != LUA_TNIL;
+                lua_pop(L, 1);
+                if (taken) continue; // (a list of a rune named like a function: the function stays)
                 ScriptApi::pushList(*this, L, v);
                 lua_setglobal(L, v.def.name.c_str());
             }
@@ -992,6 +1103,7 @@ bool ScriptState::protectedCall(int function, int results, const Running& runnin
     } call{*this, function, results, push, take};
     const Running before = std::exchange(running_, running);
     error_.clear();
+    errorPath_.clear();
     errorLine_ = 0;
     const int top = lua_gettop(L_);
     if (lua_cpcall(L_, Call::run, &call) != LUA_OK) {
@@ -1011,39 +1123,48 @@ bool ScriptState::load(std::string& problem) {
     const Running top{.steps = &steps, .registers = running_.registers};
     // (the source as a function: loading it needs memory as well)
     struct Load {
-        const ScriptCode& code;
-        ScriptState&      s;
-        int               function = 0;
+        ScriptState& s;
+        int          use = 0; // reference of the function use
         static int run(lua_State* L) {
             Load& load = *(Load*)lua_tolightuserdata(L, 1);
             load.s.importing_ = true;
-            const int status = luau_load(L, ("=" + load.code.path).c_str(), load.code.bytecode.data(), load.code.bytecode.size(), 0);
+            for (const ScriptCode::Chunk& chunk : load.s.code_->chunks) {
+                if (luau_load(L, ("=" + chunk.path).c_str(), chunk.bytecode.data(), chunk.bytecode.size(), 0) != 0) lua_error(L);
+                load.s.chunks_.push_back({.function = lua_ref(L, -1)});
+                lua_pop(L, 1);
+            }
             load.s.importing_ = false;
-            if (status != 0) lua_error(L);
-            load.function = lua_ref(L, -1);
+            lua_pushcfunction(L, ScriptApi::use, "use");
+            load.use = lua_ref(L, -1);
             return 0;
         }
-    } source{*code_, *this};
+    } source{*this};
+    chunks_.clear();
     bool done = lua_cpcall(L_, Load::run, &source) == LUA_OK;
     importing_ = false;
     if (!done) {
         error_ = lua_isstring(L_, -1) ? lua_tostring(L_, -1) : "unknown error";
         lua_settop(L_, 0);
     } else {
-        done = protectedCall(source.function, 0, top, [](lua_State*) { return 0; }, [](lua_State*, int) { return true; });
+        for (size_t i = 0; done && i < chunks_.size(); ++i)
+            if (!chunks_[i].done) // (one that another used ran already)
+                done = protectedCall(source.use, 0, top,
+                                     [&](lua_State* L) { return lua_pushstring(L, code_->chunks[i].path.c_str()), 1; },
+                                     [](lua_State*, int) { return true; });
         if (steps.aborted) error_ = "the top of the script does not end (an endless loop?)";
-        lua_unref(L_, source.function);
     }
     loaded_ = true;
-    if (!done) problem = packText("The script \"{}\" does not run: {}", code_->path, error_);
+    if (errorPath_.empty()) errorPath_ = code_->chunks[0].path;
+    if (!done) problem = packText("The script \"{}\" does not run: {}", errorPath_, error_);
     else abort_.clear();
     return done;
 }
 
 std::string ScriptState::problemOf(uint8_t event) const {
     if (!abort_.empty()) return abort_;
-    if (errorLine_ == 0) return packText("\"{}\" was aborted in the script \"{}\": {}", TrArg{logicEventName(event)}, code_->path, error_);
-    return packText("\"{}\" was aborted in the script \"{}\", line {}: {}", TrArg{logicEventName(event)}, code_->path, errorLine_, error_);
+    const std::string& path = errorPath_.empty() ? code_->chunks[0].path : errorPath_;
+    if (errorLine_ == 0) return packText("\"{}\" was aborted in the script \"{}\": {}", TrArg{logicEventName(event)}, path, error_);
+    return packText("\"{}\" was aborted in the script \"{}\", line {}: {}", TrArg{logicEventName(event)}, path, errorLine_, error_);
 }
 
 bool ScriptState::wants(int rule, std::span<const double> args) const {
@@ -1055,7 +1176,7 @@ bool ScriptState::wants(int rule, std::span<const double> args) const {
 
 bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, LogicHost& host, LogicSteps& steps, std::string& problem) {
     if ((size_t)rule >= rules_.size()) { // the top of the script failed when it ran for the match
-        problem = abort_.empty() ? packText("The script \"{}\" does not run: {}", code_->path, std::string("its rules changed")) : abort_;
+        problem = abort_.empty() ? packText("The script \"{}\" does not run: {}", code_->chunks[0].path, std::string("its rules changed")) : abort_;
         return false;
     }
     printedNow_ = 0;
@@ -1081,11 +1202,11 @@ bool ScriptState::call(std::string_view name, std::span<const double> in, std::s
                        LogicSteps& steps, std::string& problem) {
     const auto f = std::ranges::find_if(functions_, [&](const Function& one) { return one.def.name == name; });
     if (f == functions_.end()) {
-        problem = !abort_.empty() ? abort_ : packText("There is no function \"{}\" of a script", code_->path + kScriptFunctionMark + std::string(name));
+        problem = !abort_.empty() ? abort_ : packText("There is no function \"{}\" of a script", std::string(name));
         return false;
     }
     if (cellsOf(f->values.in) != (int)in.size() || cellsOf(f->values.out) != (int)out.size()) {
-        problem = packText("\"{}\" has other values in another place", code_->path + kScriptFunctionMark + std::string(name));
+        problem = packText("\"{}\" has other values in another place", std::string(name));
         return false;
     }
     if (steps.nested >= kMaxNested) {
@@ -1140,12 +1261,19 @@ LogicVm::ScriptHolder::~ScriptHolder() = default;
 // Compiling
 // ---------------------------------------------------------------------------------------------------------------------
 struct ScriptCompiler {
-    // Reads the source and runs its top without a game: what does it declare?
-    static std::unique_ptr<ScriptState> declare(std::string_view source, const std::shared_ptr<ScriptCode>& code, std::vector<LogicError>& errors,
-                                                std::vector<std::string>& texts, bool strict) {
-        SourceReader reader;
-        if (!parse(source, reader, errors, &code->bytecode)) return nullptr;
-        // Every text of the source gets its number now, and those pins have by themselves
+    const ScriptSet&          set;
+    const LogicGraph&         graph;
+    std::vector<LogicError>&  errors;
+    std::vector<std::string>& texts;
+    std::shared_ptr<ScriptCode>  code = std::make_shared<ScriptCode>();
+    std::vector<SourceReader>    readers; // as ScriptSet::scripts
+    std::unique_ptr<ScriptState> state;
+
+    ScriptErrors errorsOf(std::string_view path) { return {errors, path == set.main ? std::string() : std::string(path)}; }
+    ScriptErrors errorsOf(size_t script) { return errorsOf(set.scripts[script].path); }
+
+    // Every text of the sources gets its number now, and those pins and templates have by themselves
+    void internTexts() {
         auto intern = [&](std::string_view text) {
             if (std::ranges::find(texts, text) == texts.end()) texts.emplace_back(text);
         };
@@ -1154,143 +1282,224 @@ struct ScriptCompiler {
             if (isFunction(def, code->side))
                 for (const PinDef& pin : def.in)
                     if (pin.type == PinType::Text) intern(pin.text);
-        for (const std::string& text : reader.texts) intern(text);
-        if (code->templates && std::ranges::any_of(reader.globals, [](const auto& g) { return g.name == "template"; }))
-            for (const TemplateTable::Template& t : code->templates->templates) {
-                intern(t.name);
-                for (const TemplateTable::Value& v : t.values)
-                    if (!v.text.empty()) intern(v.text);
-            }
-        for (const std::string& name : reader.variables)
-            if (std::ranges::find(code->names, name) == code->names.end()) code->names.push_back(name);
+        bool asksTemplates = false;
+        for (const SourceReader& reader : readers) {
+            for (const std::string& text : reader.texts) intern(text);
+            asksTemplates = asksTemplates || std::ranges::any_of(reader.globals, [](const auto& g) { return g.name == "template"; });
+        }
+        if (!code->templates || !asksTemplates) return;
+        for (const TemplateTable::Template& t : code->templates->templates) {
+            intern(t.name);
+            for (const TemplateTable::Value& v : t.values)
+                if (!v.text.empty()) intern(v.text);
+        }
+    }
 
-        std::unique_ptr<ScriptState> state(new ScriptState(code, texts, strict));
+    bool isVariable(const std::string& name) const { return state->variableNumbers_.contains(name) && !known(name); }
+    bool known(const std::string& name) const { // of the engine or of Luau
+        const int type = lua_rawgetfield(state->L_, LUA_GLOBALSINDEX, name.c_str());
+        lua_pop(state->L_, 1);
+        return type != LUA_TNIL;
+    }
+    static bool isIdentifier(const std::string& name) {
+        const bool letters = !name.empty() && std::ranges::all_of(name, [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        });
+        return letters && !(name[0] >= '0' && name[0] <= '9') && !Luau::Lexer::isReserved(name);
+    }
+
+    // The names a script uses are there
+    void checkNames(const SourceReader& reader, ScriptErrors out) const {
         lua_State* L = state->L_;
-        const auto isVariable = [&](std::string_view name) { return state->variableNumbers_.contains(name); };
-        const auto known = [&](const std::string& name) { // of the engine or of Luau
-            const int type = lua_rawgetfield(L, LUA_GLOBALSINDEX, name.c_str());
-            lua_pop(L, 1);
-            return type != LUA_TNIL;
-        };
-        for (const std::string& name : code->names) {
-            const bool letters = !name.empty() && std::ranges::all_of(name, [](char c) {
-                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-            });
-            if (!letters || (name[0] >= '0' && name[0] <= '9') || Luau::Lexer::isReserved(name))
-                addError(errors, 1, std::format("\"{}\" is no name for a variable of a script (letters, digits and _)", name));
-            else if (known(name)) addError(errors, 1, std::format("the variable \"{}\" has the name of a function", name));
+        for (const std::string& name : reader.variables) {
+            if (!isIdentifier(name)) out.add(1, std::format("\"{}\" is no name for a variable of a script (letters, digits and _)", name));
+            else if (known(name)) out.add(1, std::format("the variable \"{}\" has the name of a function", name));
         }
         for (const SourceReader::Name& to : reader.assigned)
             if (!isVariable(to.name))
-                addError(errors, to.line, known(to.name) ? std::format("\"{}\" belongs to the engine and cannot be set", to.name)
-                                                         : std::format("there is no variable \"{0}\": declare it with var \"{0}\", or write local {0}", to.name));
+                out.add(to.line, known(to.name) ? std::format("\"{}\" belongs to the engine and cannot be set", to.name)
+                                                : std::format("there is no variable \"{0}\": declare it with var \"{0}\", or write local {0}", to.name));
         for (const SourceReader::Name& name : reader.globals)
             if (!isVariable(name.name) && !known(name.name) &&
                 std::ranges::none_of(reader.assigned, [&](const auto& a) { return a.name == name.name && a.line == name.line; }))
-                addError(errors, name.line, std::format("there is no \"{0}\": declare it with var \"{0}\", or as a local before it is used", name.name));
+                out.add(name.line, std::format("there is no \"{0}\": declare it with var \"{0}\", or as a local before it is used", name.name));
         for (const SourceReader::Member& member : reader.members) {
             if (isVariable(member.library) || !known(member.library)) continue;
             const bool missing = lua_rawgetfield(L, LUA_GLOBALSINDEX, member.library.c_str()) == LUA_TTABLE &&
                                  lua_rawgetfield(L, -1, member.name.c_str()) == LUA_TNIL;
             lua_settop(L, 0);
-            if (missing) addError(errors, member.line, std::format("there is no \"{}.{}\"", member.library, member.name));
+            if (missing) out.add(member.line, std::format("there is no \"{}.{}\"", member.library, member.name));
         }
-        for (const SourceReader::Argument& a : reader.arguments)
-            if (const PinDef& pin = a.def->in[a.pin]; strict && isProjectName(pin.type) && isFunction(*a.def, code->side) &&
-                                                      numberOfName(code->context, pin.type, a.text) < 0)
-                addError(errors, a.line, plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, a.text)));
-        for (const SourceReader::Argument& a : reader.arguments)
-            if (strict && a.def->kind == NodeKind::Table && !a.text.empty() && std::string_view(a.def->in[a.pin].key) == "property" &&
+        for (const SourceReader::Argument& a : reader.arguments) {
+            const PinDef& pin = a.def->in[a.pin];
+            if (isProjectName(pin.type) && isFunction(*a.def, code->side) && numberOfName(code->context, pin.type, a.text) < 0)
+                out.add(a.line, plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, a.text)));
+            if (a.def->kind == NodeKind::Table && !a.text.empty() && std::string_view(pin.key) == "property" &&
                 !knownProperty(code->templates.get(), a.text))
-                addError(errors, a.line, std::format("no template has a property \"{}\"", a.text));
-        std::ranges::stable_sort(errors, {}, &LogicError::line);
-        if (!errors.empty()) return state;
-        if (std::string problem; !state->load(problem)) {
-            addError(errors, std::max(state->errorLine_, 1), state->error_);
-            return state;
+                out.add(a.line, std::format("no template has a property \"{}\"", a.text));
         }
-        for (const SourceReader::Name& to : reader.assigned)
-            if (const LogicVariable& v = state->variables_[(size_t)state->variableNumbers_.at(to.name)].def; v.size > 1)
-                addError(errors, to.line, std::format("\"{}\" is a list: set its entries", v.name));
-        return state;
+        for (const SourceReader::Name& event : reader.triggers)
+            if (!runeEvent(event.name) && std::ranges::find(code->exports, event.name, &ScriptFunction::name) == code->exports.end())
+                out.add(event.line, std::format("there is no custom event \"{}\"", event.name));
+    }
+    bool runeEvent(std::string_view name) const {
+        return std::ranges::any_of(graph.nodes, [&](const LogicNode& n) {
+            return n.type == "event.custom" && !n.values.empty() && n.values[0].text == name;
+        });
     }
 
-    static LogicProgram compile(std::string_view source, std::string_view path, LogicGraph graph, const LogicContext& context,
-                                std::vector<LogicError>& errors, std::vector<std::string> texts, NodeDomain side) {
-        errors.clear();
-        auto code = std::make_shared<ScriptCode>();
-        code->path = path;
-        code->context = context;
-        code->templates = graph.templates;
-        code->side = side;
-        for (const auto& [called, line] : scriptCalls(source)) {
-            ScriptCode::Call call{.path = callPath(path, called)};
+    // What belongs to a script: the runes it runs, the runes and scripts it uses
+    void readLinks(size_t script) {
+        const std::string& path = set.scripts[script].path;
+        for (const SourceReader::Name& name : readers[script].calls) {
+            ScriptCode::Call call{.path = scriptPath(path, name.name)};
+            if (std::ranges::find(code->calls, call.path, &ScriptCode::Call::path) != code->calls.end()) continue;
             for (const LogicVariable& v : graph.variables)
                 if (v.owner == call.path && v.pin != LogicVariable::Pin::None)
                     (v.pin == LogicVariable::Pin::Input ? call.inputs : call.outputs).push_back(v.name);
-            if (!graph.canRun(call.path))
-                addError(errors, line, plainText(packText("The rune \"{}\" does not exist", call.path)));
+            if (!graph.canRun(call.path)) errorsOf(script).add(name.line, plainText(packText("The rune \"{}\" does not exist", call.path)));
             code->calls.push_back(std::move(call));
         }
-        const std::unique_ptr<ScriptState> state = declare(source, code, errors, texts, true);
-        if (!state || !errors.empty()) return {};
-        // Its variables in front of those of the runes it calls; one both name is one variable, as among runes
-        std::vector<LogicVariable> variables;
+        for (const SourceReader::Name& name : readers[script].uses) {
+            const std::string used = scriptPath(path, name.name);
+            if (used != set.main && std::ranges::find(set.runes, used) == set.runes.end() &&
+                std::ranges::find(set.scripts, used, &ScriptSet::Source::path) == set.scripts.end())
+                errorsOf(script).add(name.line, plainText(packText("The rune \"{}\" does not exist", used)));
+        }
+        for (const ScriptFunction& f : readers[script].exports) {
+            if (runeEvent(f.name)) errorsOf(script).add(1, std::format("a rune has a custom event \"{}\" too", f.name));
+            code->exports.push_back(f);
+        }
+    }
+
+    // Reads the sources and runs their tops without a game: what do they declare? false: there are errors
+    bool declare() {
+        for (const ScriptSet::Source& script : set.scripts) {
+            code->chunks.push_back({.path = script.path});
+            parse(script.text, readers.emplace_back(), errorsOf(script.path), &code->chunks.back().bytecode);
+        }
+        if (!errors.empty()) return false;
+        for (size_t i = 0; i < readers.size(); ++i) readLinks(i);
+        internTexts();
+        auto add = [&](const std::string& name) {
+            if (std::ranges::find(code->names, name) == code->names.end()) code->names.push_back(name);
+        };
+        for (const SourceReader& reader : readers)
+            for (const std::string& name : reader.variables) add(name);
+        code->declared = code->names.size();
+        for (const LogicVariable& v : graph.variables) // (a name a script cannot write stays among the runes)
+            if (v.pin == LogicVariable::Pin::None && isIdentifier(v.name)) add(v.name);
+
+        state.reset(new ScriptState(code, texts));
+        for (size_t i = 0; i < state->variables_.size(); ++i)
+            if (const LogicVariable* of = graph.variable(code->names[i])) {
+                ScriptState::Variable& v = state->variables_[i];
+                v.def = *of;
+                v.ofRune = true;
+                v.known = i >= code->declared;
+            }
+        for (size_t i = 0; i < readers.size(); ++i) checkNames(readers[i], errorsOf(i));
+        std::ranges::stable_sort(errors, {}, &LogicError::line);
+        if (!errors.empty()) return false;
+        if (std::string problem; !state->load(problem)) {
+            errorsOf(state->errorPath_).add(std::max(state->errorLine_, 1), state->error_);
+            return false;
+        }
+        for (size_t i = 0; i < readers.size(); ++i) {
+            for (const SourceReader::Name& to : readers[i].assigned)
+                if (const LogicVariable& v = state->variables_[(size_t)state->variableNumbers_.at(to.name)].def; v.size > 1)
+                    errorsOf(i).add(to.line, std::format("\"{}\" is a list: set its entries", v.name));
+            for (const ScriptFunction& f : readers[i].exports)
+                if (std::ranges::none_of(state->functions_, [&](const auto& one) { return one.def.name == f.name; }))
+                    errorsOf(i).add(1, std::format("the export of \"{}\" is never reached", f.name));
+        }
+        return errors.empty();
+    }
+
+    LogicProgram compile(const LogicContext& context, NodeDomain side) {
+        errors.clear();
+        code->context = context;
+        code->templates = graph.templates;
+        code->side = side;
+        code->runes = set.runes;
+        if (!declare()) return {};
+        // Their variables in front of those of the runes; one both name is one variable, as among runes
+        LogicGraph whole = graph;
+        whole.variables.clear();
         for (const ScriptState::Variable& v : state->variables_) {
             if (!v.known) {
-                addError(errors, 1, std::format("the var of \"{}\" is never reached", v.def.name));
+                errorsOf(0).add(1, std::format("the var of \"{}\" is never reached", v.def.name));
                 continue;
             }
-            if (const LogicVariable* same = graph.variable(v.def.name); same && (same->type != v.def.type || same->size != v.def.size))
-                addError(errors, 1, std::format("a rune it calls has a variable \"{}\" of another kind or size", v.def.name));
-            variables.push_back(v.def);
+            if (!v.ofRune) whole.variables.push_back(v.def);
         }
         for (const LogicVariable& v : graph.variables)
-            if (std::ranges::find(variables, v.name, &LogicVariable::name) == variables.end()) variables.push_back(v);
-        graph.variables = std::move(variables);
+            if (std::ranges::find(whole.variables, v.name, &LogicVariable::name) == whole.variables.end()) whole.variables.push_back(v);
         if (!errors.empty()) return {};
-        LogicProgram program = compileLogic(graph, context, errors, std::move(texts), side, true);
+        LogicScripts scripts{.functions = &code->exports};
+        for (const ScriptSet::Source& script : set.scripts) scripts.paths.push_back(script.path);
+        LogicProgram program = compileLogic(whole, context, errors, std::move(texts), side, &scripts);
         if (!errors.empty()) return {};
         for (const ScriptState::Variable& v : state->variables_)
-            std::ranges::copy(v.start, program.registers.begin() + program.variable(v.def.name)->reg);
+            if (!v.ofRune) std::ranges::copy(v.start, program.registers.begin() + program.variable(v.def.name)->reg);
+        const bool mainIsScript = set.scripts[0].path == set.main;
         for (size_t i = 0; i < state->rules_.size(); ++i) {
-            const ScriptState::Rule& rule = state->rules_[i];
-            program.entries.push_back({.event = (uint8_t)rule.event->code, .node = (uint32_t)rule.line, .script = (uint16_t)(i + 1)});
+            const ScriptState::Rule& rule = state->rules_[i]; // (a line is only told where the editor shows this script)
+            program.entries.push_back({.event = (uint8_t)rule.event->code, .node = mainIsScript ? (uint32_t)rule.line : 0, .script = (uint16_t)(i + 1)});
         }
         std::ranges::stable_sort(program.entries, {}, &LogicProgram::Entry::event);
-        program.nodeCount = (int)std::ranges::count(source, '\n') + 1; // (its lines)
+        for (const ScriptSet::Source& script : set.scripts) program.nodeCount += (int)std::ranges::count(script.text, '\n') + 1; // (its lines)
         program.script = std::move(code);
         return program;
     }
-
-    static bool functions(std::string_view source, std::vector<ScriptFunction>& functions) {
-        functions.clear();
-        std::vector<LogicError>  errors;
-        std::vector<std::string> texts;
-        const std::unique_ptr<ScriptState> state = declare(source, std::make_shared<ScriptCode>(), errors, texts, false);
-        if (state)
-            for (const ScriptState::Function& f : state->functions_) functions.push_back(f.def);
-        return errors.empty();
-    }
 };
 
-LogicProgram compileScript(std::string_view source, std::string_view path, LogicGraph runes, const LogicContext& context,
-                           std::vector<LogicError>& errors, std::vector<std::string> texts, NodeDomain side) {
-    return ScriptCompiler::compile(source, path, std::move(runes), context, errors, std::move(texts), side);
+LogicProgram compileScript(const ScriptSet& set, LogicGraph runes, const LogicContext& context, std::vector<LogicError>& errors,
+                           std::vector<std::string> texts, NodeDomain side) {
+    return ScriptCompiler{set, runes, errors, texts}.compile(context, side);
 }
 
+// (without running it: a script that is one of several knows its variables only together with them)
 bool scriptFunctions(std::string_view source, std::vector<ScriptFunction>& functions) {
-    return ScriptCompiler::functions(source, functions);
-}
-
-std::vector<std::pair<std::string, int>> scriptCalls(std::string_view source) {
     SourceReader            reader;
     std::vector<LogicError> errors;
-    parse(source, reader, errors, nullptr);
-    std::vector<std::pair<std::string, int>> calls;
-    for (const SourceReader::Name& call : reader.calls)
-        if (std::ranges::find(calls, call.name, &std::pair<std::string, int>::first) == calls.end()) calls.emplace_back(call.name, call.line);
-    return calls;
+    if (!parse(source, reader, {errors}, nullptr)) return false;
+    functions.clear();
+    for (ScriptFunction& f : reader.exports)
+        if (parseEventValues(f.values).error.empty()) functions.push_back(std::move(f));
+    return true;
+}
+
+ScriptLinks scriptLinks(std::string_view source) {
+    SourceReader            reader;
+    std::vector<LogicError> errors;
+    parse(source, reader, {errors}, nullptr);
+    auto once = [](const std::vector<SourceReader::Name>& names) {
+        std::vector<std::pair<std::string, int>> paths;
+        for (const SourceReader::Name& name : names)
+            if (std::ranges::find(paths, name.name, &std::pair<std::string, int>::first) == paths.end()) paths.emplace_back(name.name, name.line);
+        return paths;
+    };
+    return {once(reader.calls), once(reader.uses)};
+}
+
+bool renameInScript(std::string& source, std::string_view before, std::string_view after) {
+    bool changed = false;
+    for (const char* start : {"call(", "use(", "use "})
+        for (const char quote : {'"', '\''}) {
+            const std::string from = std::format("{}{}{}{}", start, quote, before, quote), to = std::format("{}{}{}{}", start, quote, after, quote);
+            for (size_t at = 0; (at = source.find(from, at)) != std::string::npos; at += to.size()) {
+                source.replace(at, from.size(), to);
+                changed = true;
+            }
+        }
+    return changed;
+}
+
+std::string scriptPath(std::string_view script, std::string_view path) {
+    const size_t slash = script.find('/');
+    if (!script.starts_with('@') || slash == std::string_view::npos || path.starts_with('@')) return std::string(path);
+    return std::string(script.substr(0, slash + 1)) + std::string(path);
 }
 
 std::string scriptReference(NodeDomain side) {

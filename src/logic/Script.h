@@ -34,15 +34,30 @@
 // - compileScript() runs the script once without a game to learn what it declares; LogicVm::load runs it again to get
 //   its functions. The top of a script therefore only declares: functions of the engine need an event.
 //
+// - Several scripts and runes can be one program (ScriptSet): a rune whose "uses" name a script, a script with
+//   use "PATH". All of them share one set of variables; every script is a chunk of the same Luau state. trigger("NAME")
+//   and the node "Trigger custom event" reach the custom events of the runes and what the scripts export alike.
+//
 // Scripts come with projects of other people: they get no files, no system, no code from strings; an event ends after
 // kLogicBudget steps (loop rounds and calls, counted alike on every machine), a script has kScriptMemory at most.
 constexpr size_t kScriptMemory = 32u << 20; // bytes
 constexpr double kScriptSeconds = 1.0;      // an event that still runs then ends too (few steps that each take very long)
 
+// What others can call: export("NAME", "who: player, points -> total", function ...)
+struct ScriptFunction {
+    std::string name, values; // values: as those of a custom event (LogicGraph.h parseEventValues)
+};
+
 struct ScriptCode {
-    std::string              path;     // of the script in the project, names it in messages
-    std::string              bytecode; // made here, never read from a file
-    std::vector<std::string> names;    // of its variables as the source declares them
+    struct Chunk {
+        std::string path;     // of the script in the project, names it in messages
+        std::string bytecode; // made here, never read from a file
+    };
+    std::vector<Chunk>       chunks;   // the scripts of the program in the order they begin
+    std::vector<std::string> runes;    // that belong to it (use "PATH" of a rune does nothing more than name it)
+    std::vector<std::string> names;    // of the variables: first those the scripts declare, then those of the runes
+    size_t                   declared = 0; // how many the scripts declare
+    std::vector<ScriptFunction> exports;   // as the sources say it
     LogicContext             context;
     std::shared_ptr<const TemplateTable> templates; // what they say (template.property ...)
     NodeDomain               side = NodeDomain::Match;
@@ -53,18 +68,31 @@ struct ScriptCode {
     std::vector<Call>        calls;
 };
 
-// What others can call: export("NAME", "who: player, points -> total", function ...)
-struct ScriptFunction {
-    std::string name, values; // values: as those of a custom event (LogicGraph.h parseEventValues)
-};
-// The functions a script offers; false: it has errors (then those before the first one)
+// The functions a script offers; false: the text cannot be read
 bool scriptFunctions(std::string_view source, std::vector<ScriptFunction>& functions);
-// The runes a script runs - call("PATH", ...) - with the line of the first call, each once
-std::vector<std::pair<std::string, int>> scriptCalls(std::string_view source);
+// The runes a script runs - call("PATH", ...) - and what belongs to it - use "PATH" - with the line of the first one, each once
+struct ScriptLinks {
+    std::vector<std::pair<std::string, int>> calls, uses;
+};
+ScriptLinks scriptLinks(std::string_view source);
+// A path in a script of a package names a rune of that package unless it says another
+std::string scriptPath(std::string_view script, std::string_view path);
 
-// Compiles a script. runes: the graphs of the runes it calls, put together (Project::graphOf). errors and texts as for
-// compileLogic, the errors name their line
-LogicProgram compileScript(std::string_view source, std::string_view path, LogicGraph runes, const LogicContext& context,
+// Names another rune in call("PATH" and use "PATH"; true: there was something to change
+bool renameInScript(std::string& source, std::string_view before, std::string_view after);
+
+// What becomes one program
+struct ScriptSet {
+    struct Source {
+        std::string path, text;
+    };
+    std::vector<Source>      scripts;
+    std::vector<std::string> runes; // the paths of those in the graph
+    std::string              main;  // the rune or script compiled: mistakes elsewhere name their script
+};
+// Compiles them. runes: the graphs of the runes, put together (Project::graphOf). errors and texts as for compileLogic;
+// the errors name their line (LogicError::line only in the script `main`)
+LogicProgram compileScript(const ScriptSet& set, LogicGraph runes, const LogicContext& context,
                            std::vector<LogicError>& errors, std::vector<std::string> texts = {},
                            NodeDomain side = NodeDomain::Match);
 
@@ -95,7 +123,8 @@ private:
     struct Variable {
         LogicVariable       def;
         int                 reg = -1;      // -1: only being declared
-        bool                known = false; // its "var" was reached
+        bool                known = false; // its "var" was reached (that of a rune: always)
+        bool                ofRune = false; // while declaring: what a rune says about it counts
         std::vector<double> start;         // registers while declaring
         int                 proxy = 0;     // a list: the object that stands for it (reference)
     };
@@ -110,6 +139,14 @@ private:
         EventValues    values;
         int            function = 0;
     };
+    struct Event { // a custom event of the runes of the program (LogicProgram::events, same index)
+        std::string name;
+        EventValues values;
+    };
+    struct Chunk {
+        int  function = 0, result = 0; // references
+        bool begun = false, done = false;
+    };
     // What runs at the moment
     struct Running {
         LogicVm*    vm = nullptr;   // nullptr: the top of the script
@@ -118,9 +155,9 @@ private:
         double*     registers = nullptr;
     };
 
-    ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts, bool strict); // declaring
+    ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts); // declaring
     void open();                     // the names a script knows
-    bool load(std::string& problem); // runs the top of the script; false: errorLine_, error_
+    bool load(std::string& problem); // runs the top of every script; false: errorPath_, errorLine_, error_
     // Runs a function (reference): push puts its values on the stack and returns their number, take reads the results
     template <typename Push, typename Take>
     bool protectedCall(int function, int results, const Running& running, Push&& push, Take&& take);
@@ -135,11 +172,13 @@ private:
     std::unordered_map<std::string_view, int> variableNumbers_;
     std::vector<Rule>                 rules_;
     std::vector<Function>             functions_;
+    std::vector<Event>                events_;
+    std::vector<Chunk>                chunks_; // as ScriptCode::chunks
     lua_State*                        L_ = nullptr;
     size_t                            memory_ = 0;
-    bool                              declaring_ = false, strict_ = true, loaded_ = false, importing_ = false;
+    bool                              declaring_ = false, loaded_ = false, importing_ = false;
     Running                           running_;
     int                               printedNow_ = 0, printed_ = 0; // lines of print: in this event, in all
-    int                               errorLine_ = 0; // of the last error (0: unknown) and its text without the place
-    std::string                       error_, abort_; // abort_: packed text if the whole event ended
+    int                               errorLine_ = 0; // of the last error (0: unknown), its script and its text without the place
+    std::string                       errorPath_, error_, abort_; // abort_: packed text if the whole event ended
 };

@@ -1565,9 +1565,13 @@ void Project::refreshParts() {
             if (!script.isScript()) continue;
             std::vector<ScriptFunction> offered;
             if (script.functionsOf != script.script && scriptFunctions(script.script, offered)) {
+                script.uses.clear(); // (what its text names: use "PATH", call("PATH"))
+                const ScriptLinks links = scriptLinks(script.script);
+                for (const auto* paths : {&links.uses, &links.calls})
+                    for (const auto& [path, line] : *paths) script.uses.push_back(scriptPath(script.path, path));
                 script.functions.clear();
                 for (const ScriptFunction& f : offered) {
-                    RunePart part{.path = f.name};
+                    RunePart part{.path = f.name, .values = f.values};
                     const EventValues values = parseEventValues(f.values);
                     for (const PinDef& pin : values.in)
                         part.inputs.push_back({.name = pin.key, .type = pin.type, .pin = LogicVariable::Pin::Input});
@@ -1614,6 +1618,10 @@ void Project::refreshEvents() {
         for (const Rune& rune : *all) {
             Known& k = known[rune.path];
             k.others = rune.uses;
+            for (const RunePart& f : rune.functions) { // (of a script: "Trigger custom event" reaches them too)
+                k.events.push_back({f.path, f.values});
+                any = any || !f.values.empty();
+            }
             for (const LogicNode& node : rune.graph.nodes) {
                 if (node.type == "event.custom" && !node.values.empty()) k.events.push_back({node.values[0].text, node.param});
                 else if (node.type == "flow.run_rune") k.others.push_back(node.param);
@@ -1717,7 +1725,11 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
             else if (std::ranges::find(outside, path) == outside.end()) outside.push_back(path);
         };
         neighbour(rune.path);
-        for (std::string& used : rune.uses) neighbour(used);
+        for (std::string& used : rune.uses) {
+            const std::string before = used;
+            neighbour(used);
+            if (rune.isScript() && used != before) renameInScript(rune.script, before, used);
+        }
         for (LogicNode& node : rune.graph.nodes)
             if (node.type == "flow.run_rune" || node.type == "flow.call_script") neighbour(node.param);
         const fs::path file = runesDir / pathOf(rune.path + runeFileEnd(rune));
@@ -1749,7 +1761,7 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
 }
 
 // The graph a rune runs with: its own and those of the runes it uses or runs ("Run a rune"), and theirs
-LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources) const {
+LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources, std::vector<const Rune*>* scripts) const {
     // The runes a graph runs, and the flows "This rune is run" named after their rune (so the caller finds them)
     // ... and its pins are its own: named "RUNE:NAME" here, so that two runes may both have an input "x"
     auto prepared = [&rune](const Rune& r, std::vector<std::string>& open) {
@@ -1778,7 +1790,17 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
         if (!entry && &r != &rune) graph.add("event.run", 0, 0, r.path);
         return graph;
     };
-    std::vector<std::string> open = rune.uses;
+    // What belongs to a rune, read from the text of a script (Rune::uses of one is only as new as refreshParts)
+    auto usesOf = [](const Rune& r) {
+        if (!r.isScript()) return r.uses;
+        std::vector<std::string> paths;
+        const ScriptLinks        links = scriptLinks(r.script);
+        for (const auto* named : {&links.uses, &links.calls})
+            for (const auto& [path, line] : *named) paths.push_back(scriptPath(r.path, path));
+        return paths;
+    };
+    std::vector<std::string> open = usesOf(rune);
+    if (scripts && rune.isScript()) scripts->push_back(&rune);
     LogicGraph graph = prepared(rune, open);
     graph.templates = templateTableOf(templates);
     if (sources) sources->assign(1, {rune.path, 0});
@@ -1789,8 +1811,13 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
         if (std::ranges::find(done, path) != done.end()) continue; // (each once, also when runes use each other)
         done.push_back(path);
         const Rune* part = findRune(path);
-        if (!part || part->kind != rune.kind || part->isScript()) continue; // (missing or of another kind: the editor says so)
-        open.insert(open.end(), part->uses.begin(), part->uses.end());
+        if (!part || part->kind != rune.kind || (part->isScript() && !scripts)) continue; // (missing or of another kind: the editor says so)
+        const std::vector<std::string> uses = usesOf(*part);
+        open.insert(open.end(), uses.begin(), uses.end());
+        if (part->isScript()) {
+            scripts->push_back(part);
+            continue;
+        }
         const uint32_t offset = graph.merge(prepared(*part, open));
         if (sources) sources->push_back({part->path, offset});
     }
@@ -1801,14 +1828,14 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
 }
 
 LogicProgram Project::compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts) const {
-    if (!rune.isScript()) return compileLogic(graphOf(rune), context(), errors, std::move(texts), rune.side());
-    Rune called{.path = rune.path, .kind = rune.kind}; // the runes the script calls, put together as if it used them
-    for (const auto& [path, line] : scriptCalls(rune.script)) {
-        const size_t slash = rune.path.find('/'); // (a script of a package: a rune of that package)
-        const bool   ofPackage = rune.path.starts_with(kPackageMark) && slash != std::string::npos && !path.starts_with(kPackageMark);
-        called.uses.push_back(ofPackage ? rune.path.substr(0, slash + 1) + path : path);
-    }
-    return compileScript(rune.script, rune.path, graphOf(called), context(), errors, std::move(texts), rune.side());
+    std::vector<GraphSource> runesOf;
+    std::vector<const Rune*> scripts;
+    LogicGraph               graph = graphOf(rune, &runesOf, &scripts);
+    if (scripts.empty()) return compileLogic(graph, context(), errors, std::move(texts), rune.side());
+    ScriptSet set{.main = rune.path};
+    for (const Rune* script : scripts) set.scripts.push_back({script->path, script->script});
+    for (const GraphSource& source : runesOf) set.runes.push_back(source.path);
+    return compileScript(set, std::move(graph), context(), errors, std::move(texts), rune.side());
 }
 
 std::string_view runeKindKey(RuneKind kind) {
@@ -1838,11 +1865,11 @@ std::vector<std::string> Project::runesOfKind(RuneKind kind) const {
     return paths;
 }
 
-std::vector<std::string> Project::usableRunes(RuneKind kind, std::string_view except) const {
+std::vector<std::string> Project::usableRunes(RuneKind kind, std::string_view except, bool scripts) const {
     std::vector<std::string> paths;
     for (const std::vector<Rune>* all : {&runes, &packageRunes})
         for (const Rune& r : *all)
-            if (r.kind == kind && r.path != except && !r.isScript()) paths.push_back(r.path);
+            if (r.kind == kind && r.path != except && (scripts || !r.isScript())) paths.push_back(r.path);
     return paths;
 }
 

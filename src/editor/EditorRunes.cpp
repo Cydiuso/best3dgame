@@ -14,6 +14,7 @@
 #include "core/Text.h"
 #include "editor/Editor.h"
 #include "editor/ui/EditorLayout.h"
+#include "logic/Script.h"
 #include "platform/Keys.h"
 
 namespace {
@@ -153,9 +154,12 @@ std::string Editor::takePackageRune(const std::string& path) {
     const size_t slash = path.rfind('/');
     copy.path = freeEntryName({}, path.substr(slash == std::string::npos ? 1 : slash + 1));
     const std::string mine = copy.path;
+    for (const std::string& used : theirs->uses) // (a script names its neighbours in the package without its mark)
+        if (const size_t package = used.find('/'); package != std::string::npos) renameInScript(copy.script, used.substr(package + 1), used);
     project_.runes.push_back(std::move(copy));
     for (Rune& rune : project_.runes) {
         std::ranges::replace(rune.uses, path, mine);
+        renameInScript(rune.script, path, mine);
         for (LogicNode& node : rune.graph.nodes)
             if (node.type == "flow.run_rune" && node.param == path) node.param = mine;
     }

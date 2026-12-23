@@ -87,13 +87,13 @@ their values; in the sources they stand in `src/logic/LogicNodes.cpp`.
 - What a template of the project says (e.g. a type "weapon" of its own): `template.property("Drill", "damage")` is a number,
   `template.text("Drill", "launch" .. n)` a text or the file of an image, without a property the name.
   `template.link("Truck", "gun")` is the other template that field names (`nil`: none). `template.number("weapon", 2)` is
-  the second weapon (`nil` beyond the last), `template.count("weapon")` how many there are, `template.place("Drill")` its place. These texts work in every function.
+  the second weapon (`nil` beyond the last), `template.count("weapon")` how many there are, `template.place("Drill")` its place. These texts work in every function. Unlike the other functions these may stand at the top of a script: templates do not change during a match.
 - **Texts given to the engine must be written in the script or come from a template**: `sound.play("a" .. n)` is an error, because
   the texts of a match have fixed numbers. Numbers and names go into a text with the marks of the node (`"{} points"`).
 - Places and vectors are the vectors of Luau: `vector.create(x, y, z)`, metres, y is up. A place ignores y and comes back
   with y = 0. Their parts have the accuracy of a `float`.
 - Angles of engine functions are degrees (0 = north, clockwise); those of `math.sin` are radians, as in Lua.
-- Arithmetic is that of Luau. From the computing nodes come `math.approach`, `math.animation`, `place.distance`,
+- Arithmetic is that of Luau. From the computing nodes come `math.approach`, `math.animation`, `math.noise(x, seed)` (in place of that of Luau), `place.distance`,
   `place.offset`, `vector.offset`, `vector.direction` and `vector.angles`.
 - `for who in players() do` walks over all players.
 - `math.random()` (0..1), `math.random(n)`, `math.random(a, b)` as in Lua, from the random numbers of the match.
@@ -113,15 +113,44 @@ end)
 The text in the middle says what it takes and gives back, as for custom events: names, with a kind behind a colon if it
 is not a number (number, bool, text, player, enemy, place, vector). In a rune the node "Call a function of a script"
 (`flow.call_script`, text `"Rules/Score#AddPoints"`) has these values as pins. The function works on the script that
-runs in the match, so the script must be one of the runes of the match; that of a single object cannot be called.
+runs in the match, so the script must be one of the runes of the match or belong to the rune that calls; that of a single object
+cannot be called.
 
 The other way `call("PATH", { input = value })` runs a rune as "Run a rune" does and returns its outputs in the order they
 stand in the rune. The path must be written as a fixed text. A list is a table. The rune becomes a part of the script, with
 its variables; its exits lead nowhere.
 
+## Several parts, one set of rules
+
+Large rules are split into parts that share their variables and events. A rune lists its parts under "Uses the runes" - scripts
+stand in that list too - and a script says at its top what belongs to it:
+
+```lua
+use "Battle"                          -- a rune: its variables and custom events are known here
+local Common = use "Battle/Common"    -- a script: what it returns at its end, usually a table of helpers
+
+export("Fire", function()             -- runes reach it with "Trigger custom event"
+    if not Common.owned(Weapon) then return end
+    Status = 1                        -- a variable of the rune
+    local left = trigger("Spend", 1)  -- a custom event of a rune, or an export of any script of these rules
+end)
+```
+
+- All of them are **one program**: whichever part the project names, everything it uses (and what that uses) runs with it, each
+  part once. Parts may use each other; only a script that needs another one *while it begins* must not be needed by that one.
+- The variables of a rune are known without `var`; an unknown name is still an error. `var "Name"` without options may repeat
+  one; what it is (saved, shown, its start) only the rune says. They can be read in events, not at the top of a script. Names with spaces or like a function of the engine stay
+  among the runes. Another `var` in the scripts must have a name of its own.
+- `trigger("NAME", values ...)` runs a custom event of the runes and returns what it gives back; values left out are 0, nobody or an
+  empty text. All events of that name run. It calls an `export` just as well (values left out are `nil` there), and a rune reaches
+  an export with "Trigger custom event" or "Call a function of a script". A name belongs to runes or to a script, not both.
+- An event with values must not be triggered again while it still runs (from an export it called): both would share its values.
+- Names in `use`, `export` and `call` must be written as fixed texts, because they are read without running the script.
+- Shared helpers that need no game (`Common.owned`) belong into the returned table, what runes call into an `export`.
+
 ## Errors and limits
 
-- Mistakes in the source keep the script from running; the server log names script and line, the players are told that
+- Mistakes in the source keep the script from running; the server log names script and line (the editor names the script if it is another part), the players are told that
   a rune has errors. The rest of the project runs.
 - An error while an event runs ends that event only: what it did before stays done. The first one is logged and the
   players are told once.
