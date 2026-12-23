@@ -37,6 +37,7 @@ struct FakeHost : LogicHost {
         functions.push_back(fn);
         auto text = [&](double index) { return index >= 0 && index < (double)texts.size() ? texts[(size_t)index] : "?"; };
         switch (fn) {
+        case LogicFn::StampGround: std::this_thread::sleep_for(std::chrono::milliseconds(20)); break;
         case LogicFn::Announce: said.push_back(std::format("{} {}", text(in[0]), in[1])); break;
         case LogicFn::StartTimer: said.push_back(std::format("timer {} {} {}", text(in[0]), in[1], in[2])); break;
         case LogicFn::SetPhase: said.push_back(std::format("phase {} {}", in[0], in[1])); break;
@@ -382,6 +383,9 @@ end)
 
 void limits() {
     aborts("while true do end", "endless loop");
+    Script builder("on(\"match_start\", function() for i = 1, 80 do match.stamp_ground(i, 1) end end)");
+    builder.run();
+    builder.well("building a large map may take long");
     aborts("repeat until pcall(function() while true do end end) and false", "endless loop");
     aborts("pcall(function() while true do end end)", "endless loop");
     aborts("xpcall(function() while true do end end, function() while true do end end)", "endless loop");

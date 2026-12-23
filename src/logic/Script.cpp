@@ -357,7 +357,14 @@ struct ScriptApi {
     // Something of the game is done or asked; meanwhile the call can be told from others (callPlace)
     static void callHost(lua_State* L, State& s, LogicFn fn, const double* in, double* out) {
         s.calling_ = L;
+        // Building a large map takes a slow computer longer than an event may run. It counts as little as for runes
+        // (runFlows): only the steps do
+        const bool builds = fn == LogicFn::StampGround || fn == LogicFn::StampPicture || fn == LogicFn::ResetGround;
+        const auto before = builds ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
+        LogicSteps* steps = s.running_.steps;
+        if (builds && steps && steps->looked != std::chrono::steady_clock::time_point{})
+            steps->looked += std::chrono::steady_clock::now() - before;
         s.calling_ = nullptr;
     }
 
