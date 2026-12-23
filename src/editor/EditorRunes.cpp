@@ -97,7 +97,7 @@ void Editor::setRunsInProject(const std::string& path, bool runs) {
              : trf("Rune {} no longer runs in every match", path));
 }
 
-bool Editor::createRune(const std::string& folder, const std::string& name, RuneKind kind) {
+bool Editor::createRune(const std::string& folder, const std::string& name, RuneKind kind, std::string script) {
     if (!isRuneName(name)) {
         say(tr("Not a valid name (no / \\ : * ? \" < > |)"));
         return false;
@@ -108,6 +108,7 @@ bool Editor::createRune(const std::string& folder, const std::string& name, Rune
         return false;
     }
     Rune rune{.path = path, .kind = kind};
+    rune.script = std::move(script);
     if (kind == RuneKind::Camera) rune.camera.resetFor(CameraView::ThirdPerson);
     project_.runes.push_back(std::move(rune));
     project_.sortRunes();
@@ -171,15 +172,16 @@ void Editor::deleteRuneFolder(const std::string& folder) {
 
 // A new folder or rune in the folder shown: with a free name, chosen and ready to be renamed right away (as in a file
 // manager)
-void Editor::newRuneEntry(bool folder, RuneKind kind) {
+void Editor::newRuneEntry(bool folder, RuneKind kind, bool script) {
     if (assetFolder_.starts_with(kPackageMark)) assetFolder_.clear(); // (nothing new goes into a package: the top level)
     const std::string base = folder                        ? tr("New folder")
+                             : script                      ? tr("New script")
                              : kind == RuneKind::Character ? tr("New character")
                              : kind == RuneKind::Camera    ? tr("New camera")
                              : kind == RuneKind::Screen       ? tr("New screen")
                                                            : tr("New rune");
     const std::string name = freeEntryName(assetFolder_, base);
-    if (folder ? !createRuneFolder(assetFolder_, name) : !createRune(assetFolder_, name, kind)) return;
+    if (folder ? !createRuneFolder(assetFolder_, name) : !createRune(assetFolder_, name, kind, script ? newScriptText() : std::string())) return;
     select(0);
     const std::string path = runePath(assetFolder_, name);
     cardChosen_ = path + (folder ? std::string(kFolderMark) : std::string());
@@ -334,6 +336,7 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
         folder = slash == std::string::npos ? std::string() : path.substr(0, slash);
         name = slash == std::string::npos ? path : path.substr(slash + 1);
     };
+    if (runScriptScript(w)) return true; // the text of a script (EditorScript.cpp)
     if (runStyleScript(w)) return true; // character and camera runes (EditorStyleRunes.cpp)
     std::string folder, name;
     if (w[0] == "rune" && w.size() > 1) {

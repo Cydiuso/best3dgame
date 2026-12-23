@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/System.h"
+#include "editor/ui/CodeEdit.h"
 #include "editor/ui/EditorIcons.h"
 #include "editor/ui/EditorTheme.h"
 #include "game/Game.h"
@@ -744,6 +745,24 @@ private:
     void logProjectSummary() const;
     bool runProjectScript(const std::string& step);
     void drawLogicWorkspace();
+    // --- Scripts (EditorScript.cpp): the tab of a script shows its text ---
+    void drawScriptWorkspace();
+    void drawScriptWords(CodeEdit& code, float x, float y, float w, float h, bool readOnly);
+    static std::string newScriptText();       // what a new one begins with
+    CodeEdit&   openCode();                    // of the script shown
+    void        scriptTyped(const CodeEdit& code);
+    void        flushScript();                 // the project follows what was typed (before saving, playing, another tab)
+    bool        writingScript() const;
+    void        renameRuneInScripts(const std::string& before, const std::string& after);
+    std::vector<std::string> offeredFunctions() const;
+    bool        runScriptScript(const std::vector<std::string>& words);
+    std::map<std::string, CodeEdit> codes_;    // caret, undo ... of the scripts that were open, by their path
+    bool        scriptPending_ = false, scriptCompile_ = false; // typed, but the project / this script is not compiled yet
+    double      scriptTypedAt_ = -10;
+    std::string scriptTypedIn_;                // its path (other windows show other scripts)
+    std::string codeFind_, codeSearch_;
+    bool        codeFindFocus_ = false;
+    float       codeWordsTop_ = 0;
     void drawLogicCanvas(float x0, float y0, float x1, float y1);
     void drawLogicPalette(float x, float y, float w, float h);
     void drawLogicInspector(float x, float y, float w, float h);
@@ -849,7 +868,8 @@ private:
     const LogicGraph& logicGraph() const;
     void openRune(const std::string& path);  // in its tab
     // false + message if not possible
-    bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic);
+    // script: its text, then it is a script instead of a rune
+    bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic, std::string script = {});
     bool createRuneFolder(const std::string& folder, const std::string& name);
     std::string takePackageRune(const std::string& path); // a rune of a package becomes one of the project
     int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
@@ -881,9 +901,10 @@ private:
     bool renameRune(const std::string& path, const std::string& name);
     bool renameRuneFolder(const std::string& folder, const std::string& name); // with everything in it
     // "+ Folder"/"+ Rune"/...: a free name in the folder shown, chosen for renaming
-    void newRuneEntry(bool folder, RuneKind kind = RuneKind::Logic);
+    void newRuneEntry(bool folder, RuneKind kind = RuneKind::Logic, bool script = false);
     // --- Character and camera runes (EditorStyleRunes.cpp): their tab is a form with the values ---
     static Icon runeIcon(RuneKind kind);
+    static Icon runeIcon(const Rune& rune) { return rune.isScript() ? Icon::Script : runeIcon(rune.kind); }
     // Choice among the runes of a kind (empty: first level with this text); true = changed
     void drawRuneUses(float x, float& y, float w); // inspector of the open rune: the runes it uses
     bool runeChoice(std::string_view label, std::string& value, RuneKind kind, const char* empty, float x, float& y,

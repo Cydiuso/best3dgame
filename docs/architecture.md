@@ -396,6 +396,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                have, saved in front of them in templates.txt. Runes of every side read templates with the nodes of the
                category "Templates" (NodeKind::Table): the compiler puts the values into registers (LogicGraph::templates),
                so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields).
+               The tab of a script: EditorScript.cpp (compiles, mistakes, list of events and functions, find) around
+               editor/ui/CodeEdit (lines, colors, keys, undo of its own; Ui::editArea gives it the keyboard).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;
@@ -407,6 +409,23 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                file of that folder, pixelsprung-images.inc); projectImage/projectImageNames read those or the folder
                "images" of a project on disk - the server's content, the title screen and the editor use them, and
                Project::save writes them into a project made from the example (a file already there stays).
+               Scripts (Script.h, for users docs/scripts.md): a logic rune may be a text in Luau instead of a graph -
+               Rune::script, file NAME.luau beside the .rune files, one name space (both of one name: Project::load
+               fails). Project::compileRune makes a LogicProgram of either, so server, saving, API and tests know no
+               difference: compileScript parses it, checks names, functions and fixed names of the project in the
+               syntax tree, gives its texts their numbers and runs its top once without a game to learn its
+               variables, rules and functions. The variables become registers through compileLogic like those of a
+               graph (globals of the script by __index/__newindex, lists as an object), every rule an entry with
+               Entry::script. LogicVm holds the state (ScriptState, one Luau VM per program; load, resetVariables and
+               a copy begin a new one, so locals never outlive a match). The functions are made from nodeCatalog
+               (ScriptApi::callNode: pins to values, LogicHost::logicCall) - a new node is a function at once.
+               Runes call scripts by NodeKind::CallScript (LogicOp::CallScript -> LogicHost::beginScript finds the running
+               LogicVm -> callFunction; its pins are a RunePart "SCRIPT#FUNCTION" from Project::refreshParts), scripts
+               call runes by call(): their graphs are compiled into the program of the script (Project::graphOf,
+               LogicProgram::parts). LogicSteps counts the steps of one event across all of them. Sandbox: no
+               system libraries, everything read-only, steps counted by the interrupt of Luau (after the end every
+               call and every write fails, so pcall gains nothing), own allocator with a limit. Only the side Match
+               so far; ScriptCode::side and compileScript(..., side) are there for the others.
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;

@@ -88,7 +88,11 @@ enum class NodeKind : uint8_t {
                     // name is the fixed value of the node, LogicNode::param = its own path as for RunEntry), then
                     // continues. Every name is a flow output of "Run a rune" (LogicGraph::execOutputs); while it
                     // runs, the outputs of that node have the values the rune has then
+    CallScript,     // call a function a script of the match offers (LogicNode::param = "SCRIPT#FUNCTION",
+                    // logic/Script.h): its inputs and outputs are the pins (LogicGraph::parts)
 };
+// The pins of the node are those of another rune or of a function of a script (LogicNode::param names it)
+constexpr bool nodeRunsPart(NodeKind kind) { return kind == NodeKind::RunRune || kind == NodeKind::CallScript; }
 // What a node of the kind Table reads (LogicGraph::templates)
 enum class TableRead : uint16_t { Number, Text, Nth, Count, Place, Link };
 // The node works on a variable of the graph (LogicNode::param names it)
@@ -108,6 +112,7 @@ enum class LogicOp : uint8_t {
     CallAt,         // register that holds the target (an exit of a rune: RunExit; 0 = nothing connected)
     Address,        // target -> register (what a later CallAt calls)
     Native,         // function of the game world (LogicFn)
+    CallScript,     // text of the script, text of its function, number of output values, input registers
     Move,
     Add, Sub, Mul, Div, Pow, Min, Max, Round, Floor, Ceil, Clamp,
     Greater, Less, GreaterEqual, LessEqual, Equal, NotEqual, And, Or, Not, Select,

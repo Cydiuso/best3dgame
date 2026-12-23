@@ -20,6 +20,18 @@ std::string withNumber(const std::string& text, double number) {
     if (at == std::string::npos) return text;
     return text.substr(0, at) + numberText(number) + text.substr(at + 2);
 }
+
+void logErrors(const Rune& rune, const std::vector<LogicError>& errors) {
+    for (const LogicError& e : errors) // (the text of an error in a script names its line)
+        if (rune.isScript()) serverLog("ERROR in the script \"{}\": {}", rune.path, plainText(e.text));
+        else serverLog("ERROR in the rune \"{}\" (node {}): {}", rune.path, e.node, plainText(e.text));
+}
+
+// What a compiled rune or script consists of, for the log
+std::string sizeOf(const LogicProgram& program) {
+    if (program.script) return std::format("script of {} lines, {} rules", program.nodeCount, program.entries.size());
+    return std::format("{} nodes -> {} words of bytecode, {} rules", program.nodeCount, program.code.size(), program.entries.size());
+}
 } // namespace
 
 void Server::loadProject() {
@@ -58,15 +70,13 @@ void Server::loadProject() {
             }
             std::vector<LogicError> errors;
             LogicProgram program = project_.compileRune(*rune, errors, texts);
-            for (const LogicError& e : errors)
-                serverLog("ERROR in the rune \"{}\" (node {}): {}", path, e.node, plainText(e.text));
+            logErrors(*rune, errors);
             if (!errors.empty()) {
                 serverLog("The rune \"{}\"{} has errors - it does not run", path, ofMap ? " of the map" : "");
                 allRun = false;
                 continue;
             }
-            serverLog("Rune \"{}\"{}: {} nodes -> {} words of bytecode, {} rules", path, ofMap ? " of the map" : "",
-                      program.nodeCount, program.code.size(), program.entries.size());
+            serverLog("Rune \"{}\"{}: {}", path, ofMap ? " of the map" : "", sizeOf(program));
             texts = program.texts; // those before keep their numbers
             if (ofMap) mapRune_ = path;
             logicRunes_.push_back(path);
@@ -84,8 +94,7 @@ void Server::loadProject() {
             }
             std::vector<LogicError> errors;
             LogicProgram program = project_.compileRune(*rune, errors, texts);
-            for (const LogicError& e : errors)
-                serverLog("ERROR in the rune \"{}\" (node {}): {}", path, e.node, plainText(e.text));
+            logErrors(*rune, errors);
             if (!errors.empty()) {
                 serverLog("The rune \"{}\" has errors - it does not run", path);
                 allRun = false;
@@ -104,8 +113,7 @@ void Server::loadProject() {
                 }
             if (std::find(logicRunes_.begin(), logicRunes_.end(), path) != logicRunes_.end()) continue; // runs anyway
             if (std::optional<LogicProgram> program = compileOwned(path, "A template")) {
-                serverLog("Rune \"{}\" as the behavior of {}: {} nodes -> {} words of bytecode, {} rules", path, names,
-                          program->nodeCount, program->code.size(), program->entries.size());
+                serverLog("Rune \"{}\" as the behavior of {}: {}", path, names, sizeOf(*program));
                 logicRunes_.push_back(path);
                 programs.push_back(std::move(*program));
                 scopes.push_back(scope);
@@ -122,8 +130,7 @@ void Server::loadProject() {
                     ofObjects.emplace_back(o.rune, LogicProgram{}); // (do not report it once per object)
                     continue;
                 }
-                serverLog("Rune \"{}\" of objects of the map: {} nodes -> {} words of bytecode, {} rules", o.rune,
-                          program->nodeCount, program->code.size(), program->entries.size());
+                serverLog("Rune \"{}\" of objects of the map: {}", o.rune, sizeOf(*program));
                 ofObjects.emplace_back(o.rune, std::move(*program));
                 known = ofObjects.end() - 1;
             }
@@ -317,7 +324,9 @@ void Server::runLogic(double now) {
             logics_[v].run(e.event, std::span<const double>(e.args, e.count), *this);
             if (wellSoFar && logics_[v].stats().aborted > 0) { // (the players are told once: the rules have a mistake)
                 serverLog("ERROR in the rune \"{}\": {}", v < logicRunes_.size() ? logicRunes_[v] : "?", plainText(logics_[v].abortText()));
-                const std::string told = trKey("A rule of this world was aborted: it never ended or nested too deeply (see the server log).");
+                const std::string told = logics_[v].program().script
+                    ? trKey("A script of this world has an error: one of its rules was aborted (see the server log).")
+                    : trKey("A rule of this world was aborted: it never ended or nested too deeply (see the server log).");
                 if (std::ranges::find(projectProblems_, told) == projectProblems_.end()) {
                     projectProblems_.push_back(told); // (a line of the chat has no room for the whole text)
                     addChatLine(ChatLine::Kind::System, "", told, now);
@@ -338,6 +347,22 @@ void Server::runLogic(double now) {
         matchSave_ = false;
         saveMatch();
     }
+}
+
+// While the script runs it is the program that counts (its timers are its own, not those of the rune that called)
+LogicVm* Server::beginScript(std::string_view path) {
+    for (size_t v = 0; v < logics_.size(); ++v) {
+        if (logicRunes_[v] != path || logicScopes_[v].object >= 0) continue; // (those of objects belong to their object)
+        logicCallers_.push_back(logicRunning_);
+        logicRunning_ = (int)v;
+        return &logics_[v];
+    }
+    return nullptr;
+}
+
+void Server::endScript() {
+    logicRunning_ = logicCallers_.back();
+    logicCallers_.pop_back();
 }
 
 // What the editor watching this match sees of the program that just ran: its nodes and the values of its variables

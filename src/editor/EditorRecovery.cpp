@@ -49,7 +49,7 @@ void Editor::updateAutosave() {
     if (!(scene_ && changed_) && !projectDirty_) return;
     if (editCount_ == autosavedCount_ || time_ < autosaveAt_) return;
     const Input& in = window_->input();
-    if (in.isMouseDown() || in.isRightMouseDown() || ui_->typing() || logicDrag_ != LogicDrag::None || gizmoDrag_ != Handle::None)
+    if (in.isMouseDown() || in.isRightMouseDown() || (ui_->typing() && !scriptPending_) || writingScript() || logicDrag_ != LogicDrag::None || gizmoDrag_ != Handle::None)
         return; // in the middle of something: right after it
     writeRecovery();
 }

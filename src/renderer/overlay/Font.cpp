@@ -53,11 +53,12 @@ public:
     }
 
     void setSize(FontStyle style, int emPixels) {
-        // Segoe UI and Georgia have been part of the system since Windows Vista
-        const bool title = style == FontStyle::Title;
-        HFONT font = CreateFontW(-emPixels, 0, 0, 0, style == FontStyle::Regular ? FW_NORMAL : FW_BOLD, FALSE, FALSE,
+        // Segoe UI, Georgia and Consolas have been part of the system since Windows Vista
+        const bool title = style == FontStyle::Title, mono = style == FontStyle::Mono;
+        HFONT font = CreateFontW(-emPixels, 0, 0, 0, style == FontStyle::Regular || mono ? FW_NORMAL : FW_BOLD, FALSE, FALSE,
                                  FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                                 VARIABLE_PITCH | (title ? FF_ROMAN : FF_SWISS), title ? L"Georgia" : L"Segoe UI");
+                                 (mono ? FIXED_PITCH : VARIABLE_PITCH) | (title ? FF_ROMAN : mono ? FF_MODERN : FF_SWISS),
+                                 title ? L"Georgia" : mono ? L"Consolas" : L"Segoe UI");
         if (!font) fatal("Could not create the font (GDI).");
         SelectObject(dc_, font);
         if (font_) DeleteObject(font_);
@@ -116,8 +117,11 @@ FontFile findFontFile(FontStyle style) {
                                           {"Roboto-Regular.ttf", 700}, {"DroidSans-Bold.ttf", 0}};
     static constexpr Candidate kTitle[] = {{"NotoSerif-Bold.ttf", 0}, {"NotoSerif-VF.ttf", 700},
                                            {"NotoSerif-Regular.ttf", 0}, {"Roboto-Regular.ttf", 700}};
+    static constexpr Candidate kMono[] = {{"DroidSansMono.ttf", 0}, {"CutiveMono.ttf", 0}, {"Roboto-Regular.ttf", 400},
+                                          {"RobotoStatic-Regular.ttf", 0}};
     const std::span<const Candidate> list = style == FontStyle::Regular ? std::span<const Candidate>(kRegular)
                                             : style == FontStyle::Bold  ? std::span<const Candidate>(kBold)
+                                            : style == FontStyle::Mono  ? std::span<const Candidate>(kMono)
                                                                         : std::span<const Candidate>(kTitle);
     for (const Candidate& c : list) {
         const std::string path = std::string("/system/fonts/") + c.file;
@@ -130,6 +134,7 @@ FontFile findFontFile(FontStyle style) {
 FontFile findFontFile(FontStyle style) {
     const char* pattern = style == FontStyle::Regular ? "sans-serif"
                           : style == FontStyle::Bold  ? "sans-serif:bold"
+                          : style == FontStyle::Mono  ? "monospace"
                                                       : "serif:bold";
     FontFile found;
     if (FcInit()) {
@@ -221,7 +226,7 @@ private:
     }
 
     FT_Library             library_ = nullptr;
-    std::array<FT_Face, 3> faces_{}; // per FontStyle
+    std::array<FT_Face, 4> faces_{}; // per FontStyle
     FT_Face                current_ = nullptr;
 };
 #endif

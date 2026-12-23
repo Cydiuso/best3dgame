@@ -149,6 +149,31 @@ FetchContent_Declare(JoltPhysics
   SOURCE_SUBDIR  Build)
 FetchContent_MakeAvailable(JoltPhysics)
 
+# --- Scripts: Luau (MIT licence, github.com/luau-lang/luau) ---
+# The language of the scripts of a project (src/logic/Script.h). Only what runs and compiles a script; its command line
+# programs, tests, type checker and machine code generator are left out: the folder for SOURCE_SUBDIR does not exist, so
+# CMake only downloads the sources. Offline: -DFETCHCONTENT_SOURCE_DIR_LUAU=<folder> with an unpacked copy of the version
+FetchContent_Declare(Luau
+  GIT_REPOSITORY https://github.com/luau-lang/luau.git
+  GIT_TAG        0.751
+  GIT_SHALLOW    TRUE
+  SOURCE_SUBDIR  not-its-cmake)
+FetchContent_MakeAvailable(Luau)
+file(GLOB LUAU_SOURCES CONFIGURE_DEPENDS ${luau_SOURCE_DIR}/Common/src/*.cpp ${luau_SOURCE_DIR}/Ast/src/*.cpp
+  ${luau_SOURCE_DIR}/Bytecode/src/*.cpp ${luau_SOURCE_DIR}/Compiler/src/*.cpp ${luau_SOURCE_DIR}/VM/src/*.cpp)
+add_library(luau STATIC ${LUAU_SOURCES})
+foreach(part Common Ast Bytecode Compiler VM) # (SYSTEM: its warnings are not ours)
+  target_include_directories(luau SYSTEM PUBLIC ${luau_SOURCE_DIR}/${part}/include)
+endforeach()
+if(MSVC)
+  target_compile_options(luau PRIVATE /w)
+  target_compile_definitions(luau PRIVATE _CRT_SECURE_NO_WARNINGS)
+  # (as its own build: an optimization that makes the loop of the interpreter much slower)
+  set_source_files_properties(${luau_SOURCE_DIR}/VM/src/lvmexecute.cpp PROPERTIES COMPILE_OPTIONS /d2ssa-pre-)
+else()
+  target_compile_options(luau PRIVATE -w -fno-math-errno)
+endif()
+
 # --- Code shared by game and server (world, movement, network; without Vulkan) ---
 set(COMMON_SOURCES
   src/scene/Scene.cpp # scenes/maps of the editor (editor, game, server)
@@ -252,6 +277,8 @@ set(COMMON_SOURCES
   src/logic/LogicProgram.cpp
   src/logic/LogicWatch.cpp
   src/logic/LogicProgram.h
+  src/logic/Script.cpp # scripts (Luau) as an alternative to a rune of the rules
+  src/logic/Script.h
   src/logic/ScreenLayout.cpp
   src/logic/ScreenLayout.h
   src/logic/Project.cpp
@@ -399,7 +426,7 @@ embed_project_images(funkstille FunkstilleImages)
 
 # Icons of the editor (assets/icons/NAME.svg, src/editor/ui/EditorIcons.cpp) the same way
 set(EDITOR_ICONS chevron-down window-minimize window-maximize window-restore close save play projects project folder
-    options quit rune scene template translation character camera screen chevron-right eye eye-off lock search prefab model
+    options quit rune script scene template translation character camera screen chevron-right eye eye-off lock search prefab model
     crosshair check
     group volume tree light spawn rock wall road star crystal house cone)
 set(EDITOR_ICON_INCS)
@@ -429,7 +456,7 @@ endfunction()
 add_library(b3d_common STATIC ${COMMON_SOURCES} ${EMBED_INCS})
 apply_project_options(b3d_common)
 target_include_directories(b3d_common PRIVATE ${EMBED_OUT})
-target_link_libraries(b3d_common PUBLIC Jolt)
+target_link_libraries(b3d_common PUBLIC Jolt PRIVATE luau)
 if(WIN32)
   target_link_libraries(b3d_common PUBLIC ws2_32 iphlpapi shell32)
 elseif(ANDROID)
@@ -718,6 +745,11 @@ add_executable(test_logic EXCLUDE_FROM_ALL tools/test_logic.cpp)
 apply_project_options(test_logic)
 target_link_libraries(test_logic PRIVATE b3d_common)
 
+# Scripts: declarations, events, engine functions, sandbox, limits, projects with scripts, and what an event costs.
+add_executable(test_script EXCLUDE_FROM_ALL tools/test_script.cpp)
+apply_project_options(test_script)
+target_link_libraries(test_script PRIVATE b3d_common)
+
 # Where projects lie: the projects folder and those added from elsewhere
 add_executable(test_projects EXCLUDE_FROM_ALL tools/test_projects.cpp)
 apply_project_options(test_projects)
@@ -739,7 +771,7 @@ add_executable(best3dgame_editor src/editor/EditorMain.cpp src/editor/Editor.cpp
                src/editor/EditorMenu.cpp src/editor/EditorProjects.cpp src/editor/EditorScreen.cpp src/editor/EditorScenePanels.cpp src/editor/EditorThumbnails.cpp
                src/editor/EditorGizmo.cpp src/editor/EditorLogic.cpp
                src/editor/EditorLogicSuggest.cpp src/editor/EditorLogicSelect.cpp src/editor/EditorLogicComments.cpp src/editor/EditorAssets.cpp src/editor/EditorSceneFiles.cpp src/editor/EditorRecovery.cpp src/editor/EditorHelp.cpp src/editor/ui/EditorHints.h src/editor/EditorPrefabs.cpp src/editor/EditorClipboard.cpp src/editor/EditorHistory.cpp src/editor/ui/EditorPopup.cpp src/editor/ui/EditorDropList.cpp src/editor/EditorPlay.cpp
-               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp
+               src/editor/EditorSceneTree.cpp src/editor/EditorWindows.cpp src/editor/EditorRunes.cpp src/editor/EditorTabs.cpp src/editor/EditorStyleRunes.cpp src/editor/EditorTypes.cpp src/editor/EditorScript.cpp src/editor/ui/CodeEdit.cpp src/editor/ui/CodeEdit.h
                src/editor/EditorProjectPage.cpp src/editor/EditorLogicDetail.h src/editor/EditorSelection.cpp src/editor/ui/EditorIcons.cpp src/editor/ui/EditorIcons.h src/editor/ui/SvgIcon.cpp src/editor/ui/SvgIcon.h
                ${EDITOR_ICON_INCS})
 target_include_directories(best3dgame_editor PRIVATE ${EMBED_OUT})

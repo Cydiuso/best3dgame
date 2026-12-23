@@ -1,0 +1,1277 @@
+// Scripts (Luau) as the rules of a match: compiling (compileScript), what a script knows and may do (ScriptApi) and
+// running it for a LogicVm (ScriptState). See Script.h.
+#include "logic/Script.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <format>
+
+#include "Luau/Ast.h"
+#include "Luau/BytecodeBuilder.h"
+#include "Luau/Compiler.h"
+#include "Luau/Parser.h"
+#include "core/Log.h"
+#include "core/Text.h"
+#include "lua.h"
+#include "lualib.h"
+
+namespace {
+constexpr int    kMaxNested = 16;       // calls between scripts and runes that wait for each other (each needs C++ stack)
+constexpr int    kMaxCells = 48;        // registers of all pins of a function in one direction
+constexpr size_t kMaxErrors = 20;       // of one script
+constexpr int    kPrintsPerEvent = 20, kPrints = 1000; // lines a script may write into the log
+constexpr size_t kPrintBytes = 400;     // of one line
+constexpr int    kListTag = 1;          // userdata that stands for a list variable (holds the number of the variable)
+
+// Arithmetic Luau has itself; what is left of the computing nodes becomes functions like those of the game world
+bool plainArithmetic(LogicOp op) {
+    switch (op) {
+    case LogicOp::Distance:
+    case LogicOp::Offset:
+    case LogicOp::Approach:
+    case LogicOp::Animation:
+    case LogicOp::VectorOffset:
+    case LogicOp::Direction:
+    case LogicOp::Angles: return false;
+    default: return true; // (Noise too: math.noise is Luau's own)
+    }
+}
+
+// The node is a function of scripts of this side
+bool isFunction(const NodeDef& def, NodeDomain side) {
+    if (def.kind == NodeKind::Table) return nodeFits(def, side);
+    return (def.kind == NodeKind::Action || def.kind == NodeKind::Pure) && nodeFits(def, side) &&
+           (def.native || !plainArithmetic((LogicOp)def.code)) && std::string_view(def.key) != "math.random";
+}
+
+int cellsOf(const std::vector<PinDef>& pins) {
+    int cells = 0;
+    for (const PinDef& pin : pins) cells += pinSlots(pin.type);
+    return cells;
+}
+
+// How a kind of value is called in a script
+const char* kindWord(PinType type) {
+    switch (type) {
+    case PinType::Bool: return "true or false";
+    case PinType::Text: return "a text";
+    case PinType::Player: return "a player (number)";
+    case PinType::Enemy: return "an enemy (number)";
+    case PinType::Template: return "the name of a template";
+    case PinType::Phase: return "the name of a phase";
+    case PinType::Item: return "the name of an item";
+    case PinType::Setting: return "the name of a setting";
+    case PinType::Place:
+    case PinType::Vector: return "a vector";
+    default: return "a number";
+    }
+}
+
+// Number of a name of the project, -1 = there is none
+double numberOfName(const LogicContext& context, PinType type, std::string_view name) {
+    if (type == PinType::Item) {
+        for (const auto& [item, number] : context.items)
+            if (item == name) return number;
+        return -1;
+    }
+    const auto& names = type == PinType::Phase ? context.phases : type == PinType::Setting ? context.settings : context.templates;
+    const auto  it = std::ranges::find(names, name);
+    return it == names.end() ? -1 : (double)(it - names.begin());
+}
+// Whether any template has a property of this name (nothing known about templates: yes)
+bool knownProperty(const TemplateTable* all, std::string_view name) {
+    return !all || all->templates.empty() || std::ranges::any_of(all->templates, [&](const auto& t) { return t.find(name) != nullptr; });
+}
+bool isProjectName(PinType type) { return pinIsNamed(type) && type != PinType::Text; }
+
+// A path in a script of a package names a rune of that package unless it says another
+std::string callPath(std::string_view script, std::string_view path) {
+    const size_t slash = script.find('/');
+    if (!script.starts_with('@') || slash == std::string_view::npos || path.starts_with('@')) return std::string(path);
+    return std::string(script.substr(0, slash + 1)) + std::string(path);
+}
+
+// --- What the source says without running it ---
+struct SourceReader : Luau::AstVisitor {
+    struct Name {
+        std::string name;
+        int         line;
+    };
+    struct Member {
+        std::string library, name;
+        int         line;
+    };
+    struct Argument { // a fixed text given to a function of the engine
+        const NodeDef* def;
+        size_t         pin;
+        std::string    text;
+        int            line;
+    };
+    std::vector<std::string> texts, variables;
+    std::vector<Name>        calls, globals, assigned;
+    std::vector<Member>      members;
+    std::vector<Argument>    arguments;
+
+    static int lineOf(const Luau::AstNode* node) { return (int)node->location.begin.line + 1; }
+    static std::string textOf(const Luau::AstExprConstantString* text) { return {text->value.data, text->value.size}; }
+
+    bool visit(Luau::AstExprConstantString* node) override {
+        texts.push_back(textOf(node));
+        return true;
+    }
+    bool visit(Luau::AstExprGlobal* node) override {
+        globals.push_back({node->name.value, lineOf(node)});
+        return true;
+    }
+    bool visit(Luau::AstExprIndexName* node) override {
+        if (const auto* library = node->expr->as<Luau::AstExprGlobal>())
+            members.push_back({library->name.value, node->index.value, lineOf(node)});
+        return true;
+    }
+    bool visit(Luau::AstExprCall* node) override {
+        if (const auto* function = node->func->as<Luau::AstExprGlobal>(); function && node->args.size > 0) {
+            const auto* text = node->args.data[0]->as<Luau::AstExprConstantString>();
+            if (text && function->name == "var") variables.push_back(textOf(text));
+            if (text && function->name == "call") calls.push_back({textOf(text), lineOf(node)});
+        }
+        if (const auto* member = node->func->as<Luau::AstExprIndexName>())
+            if (const auto* library = member->expr->as<Luau::AstExprGlobal>())
+                if (const NodeDef* def = findNodeDef(std::string(library->name.value) + "." + member->index.value))
+                    for (size_t i = 0; i < node->args.size && i < def->in.size(); ++i)
+                        if (const auto* text = node->args.data[i]->as<Luau::AstExprConstantString>())
+                            arguments.push_back({def, i, textOf(text), lineOf(text)});
+        return true;
+    }
+    void assign(Luau::AstExpr* to) {
+        if (const auto* global = to->as<Luau::AstExprGlobal>()) assigned.push_back({global->name.value, lineOf(to)});
+    }
+    bool visit(Luau::AstStatAssign* node) override {
+        for (Luau::AstExpr* to : node->vars) assign(to);
+        return true;
+    }
+    bool visit(Luau::AstStatCompoundAssign* node) override {
+        assign(node->var);
+        return true;
+    }
+    bool visit(Luau::AstStatFunction* node) override {
+        assign(node->name);
+        return true;
+    }
+};
+
+void addError(std::vector<LogicError>& errors, int line, std::string_view text) {
+    if (errors.size() < kMaxErrors) errors.push_back({0, packText("Line {}: {}", line, std::string(text)), line});
+}
+
+// Reads a source and compiles it if bytecode is wanted
+bool parse(std::string_view source, SourceReader& reader, std::vector<LogicError>& errors, std::string* bytecode) {
+    const size_t before = errors.size();
+    try {
+        Luau::Allocator       allocator;
+        Luau::AstNameTable    names(allocator);
+        const Luau::ParseResult result = Luau::Parser::parse(source.data(), source.size(), names, allocator);
+        for (const Luau::ParseError& e : result.errors)
+            addError(errors, (int)e.getLocation().begin.line + 1, e.getMessage());
+        if (errors.size() > before) return false;
+        result.root->visit(&reader);
+        if (bytecode) {
+            Luau::BytecodeBuilder builder;
+            Luau::compileOrThrow(builder, result, names); // (standard options: line numbers and names of functions)
+            *bytecode = builder.getBytecode();
+        }
+    } catch (const Luau::CompileError& e) {
+        addError(errors, (int)e.getLocation().begin.line + 1, e.what());
+    } catch (const Luau::ParseErrors& e) {
+        for (const Luau::ParseError& one : e.getErrors())
+            addError(errors, (int)one.getLocation().begin.line + 1, one.getMessage());
+    }
+    return errors.size() == before;
+}
+
+void* allocate(void* used, void* block, size_t oldSize, size_t newSize) {
+    size_t& memory = *(size_t*)used;
+    if (newSize == 0) {
+        std::free(block);
+        memory -= oldSize;
+        return nullptr;
+    }
+    if (newSize > oldSize && memory + (newSize - oldSize) > kScriptMemory) return nullptr;
+    void* now = std::realloc(block, newSize);
+    if (now) memory = memory - oldSize + newSize;
+    return now;
+}
+
+// The line of the script that runs right now (inside a C function: of its caller), 0 = none
+int currentLine(lua_State* L) {
+    lua_Debug at{};
+    for (int level = 0; lua_getinfo(L, level, "l", &at); ++level)
+        if (at.currentline > 0) return at.currentline;
+    return 0;
+}
+} // namespace
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What a script can call
+// ---------------------------------------------------------------------------------------------------------------------
+// (An error leaves these functions as a C++ exception of Luau: objects on the stack are destroyed as usual)
+struct ScriptApi {
+    using State = ScriptState;
+    static State& of(lua_State* L) { return *(State*)lua_callbacks(L)->userdata; }
+
+    // An aborted event does nothing any more, whatever its script still tries
+    static void alive(lua_State* L, const State& s) {
+        if (s.running_.steps && s.running_.steps->aborted) luaL_error(L, "aborted");
+    }
+    static void needsEvent(lua_State* L, const State& s, const char* what) {
+        alive(L, s);
+        if (!s.running_.host) luaL_error(L, "%s works only while an event runs, not at the top of the script", what);
+    }
+    static void needsTop(lua_State* L, const State& s, const char* what) {
+        if (s.loaded_) luaL_error(L, "%s belongs to the top of the script, not into an event", what);
+    }
+
+    // --- Values ---
+    static double textNumber(State& s, std::string_view text) { // -1 = it has none
+        const auto it = s.textNumbers_.find(std::string(text));
+        if (it != s.textNumbers_.end()) return it->second;
+        if (!s.newTexts_) return -1;
+        s.newTexts_->emplace_back(text);
+        s.texts_.emplace_back(text);
+        return s.textNumbers_[std::string(text)] = (double)(s.newTexts_->size() - 1);
+    }
+
+    // A value of the script into registers. Returns what is wrong with it (empty: nothing)
+    static std::string read(State& s, lua_State* L, int index, PinType type, double* out) {
+        const int is = lua_type(L, index);
+        auto wrong = [&] { return std::format("{} is expected, not a {}", kindWord(type), luaL_typename(L, index)); };
+        switch (type) {
+        case PinType::Bool:
+            if (is != LUA_TBOOLEAN) return wrong();
+            out[0] = lua_toboolean(L, index);
+            return {};
+        case PinType::Place:
+        case PinType::Vector: {
+            if (is != LUA_TVECTOR) return wrong();
+            const float* v = lua_tovector(L, index);
+            if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return "the vector is not finite (a division by 0?)";
+            if (type == PinType::Place) out[0] = v[0], out[1] = v[2];
+            else out[0] = v[0], out[1] = v[1], out[2] = v[2];
+            return {};
+        }
+        case PinType::Text:
+        case PinType::Template:
+        case PinType::Phase:
+        case PinType::Item:
+        case PinType::Setting: {
+            if (is != LUA_TSTRING) return wrong();
+            size_t                 size = 0;
+            const char*            data = lua_tolstring(L, index, &size);
+            const std::string_view text(data, size);
+            out[0] = type == PinType::Text ? textNumber(s, text) : numberOfName(s.code_->context, type, text);
+            if (out[0] >= 0 || (!s.strict_ && type != PinType::Text)) return {};
+            if (type == PinType::Text)
+                return std::format("the text \"{}\" was put together while the script runs - only texts written in it work here",
+                                   text.substr(0, 60));
+            return plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(type)}, std::string(text)));
+        }
+        default:
+            if (is != LUA_TNUMBER) return wrong();
+            out[0] = lua_tonumber(L, index);
+            return std::isfinite(out[0]) ? std::string() : std::string("the number is not finite (a division by 0?)");
+        }
+    }
+
+    // Registers as a value of the script
+    static void push(State& s, lua_State* L, PinType type, const double* in) {
+        const double number = in[0];
+        auto name = [&](const std::vector<std::string>& names) {
+            if (number >= 0 && number < (double)names.size()) {
+                const std::string& text = names[(size_t)number];
+                lua_pushlstring(L, text.data(), text.size());
+            } else {
+                lua_pushnil(L);
+            }
+        };
+        switch (type) {
+        case PinType::Bool: lua_pushboolean(L, number != 0); break;
+        case PinType::Place: lua_pushvector(L, (float)in[0], 0.0f, (float)in[1]); break;
+        case PinType::Vector: lua_pushvector(L, (float)in[0], (float)in[1], (float)in[2]); break;
+        case PinType::Text: name(s.texts_); break;
+        case PinType::Template: name(s.code_->context.templates); break;
+        case PinType::Phase: name(s.code_->context.phases); break;
+        case PinType::Setting: name(s.code_->context.settings); break;
+        case PinType::Item: {
+            const auto& items = s.code_->context.items;
+            const auto  it = std::ranges::find(items, (int)number, &std::pair<std::string, int>::second);
+            if (it != items.end()) lua_pushlstring(L, it->first.data(), it->first.size());
+            else lua_pushnil(L);
+            break;
+        }
+        default: lua_pushnumber(L, number); break;
+        }
+    }
+
+    // --- Functions of the engine: one per node of the catalog (the node is the upvalue) ---
+    static int callNode(lua_State* L) {
+        State&         s = of(L);
+        const NodeDef& def = *(const NodeDef*)lua_tolightuserdata(L, lua_upvalueindex(1));
+        needsEvent(L, s, def.key);
+        if (lua_gettop(L) > (int)def.in.size())
+            luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
+        double in[kMaxCells] = {}, out[kMaxCells] = {};
+        int    cell = 0;
+        for (size_t i = 0; i < def.in.size(); ++i) {
+            const PinDef& pin = def.in[i];
+            if (!lua_isnoneornil(L, (int)i + 1)) {
+                if (const std::string problem = read(s, L, (int)i + 1, pin.type, in + cell); !problem.empty())
+                    luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, pin.key, problem.c_str());
+            } else { // left out: what the pin has by itself
+                in[cell] = pin.type == PinType::Text    ? textNumber(s, pin.text)
+                           : isProjectName(pin.type) ? numberOfName(s.code_->context, pin.type, pin.text)
+                                                       : pin.value;
+                if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && in[cell] < 0))
+                    luaL_error(L, "%s, value %d (%s): %s is missing", def.key, (int)i + 1, pin.key, kindWord(pin.type));
+            }
+            cell += pinSlots(pin.type);
+        }
+        if (def.native) s.running_.host->logicCall((LogicFn)def.code, in, out, s.running_.vm->program_.texts);
+        else evalLogicOp((LogicOp)def.code, in, out);
+        cell = 0;
+        for (const PinDef& pin : def.out) {
+            push(s, L, pin.type, out + cell);
+            cell += pinSlots(pin.type);
+        }
+        return (int)def.out.size();
+    }
+
+    // What templates say (nodes of the kind Table: a rune gets tables from its compiler, a script looks it up). Names of
+    // properties and types may be put together while running, and a text of a template is a text of the match
+    // (declare() gives all of them a number), so it can go on to any function
+    static int callTable(lua_State* L) {
+        State&               s = of(L);
+        const NodeDef&       def = *(const NodeDef*)lua_tolightuserdata(L, lua_upvalueindex(1));
+        const TableRead      what = (TableRead)def.code;
+        static const TemplateTable none;
+        const TemplateTable& table = s.code_->templates ? *s.code_->templates : none;
+        const auto&          all = table.templates;
+        needsEvent(L, s, def.key);
+        if (lua_gettop(L) > (int)def.in.size())
+            luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
+        auto text = [&](int index) -> std::string_view {
+            if (lua_isnoneornil(L, index)) return def.in[(size_t)index - 1].text;
+            if (lua_type(L, index) != LUA_TSTRING)
+                luaL_error(L, "%s, value %d (%s): a text is expected, not a %s", def.key, index, def.in[(size_t)index - 1].key, luaL_typename(L, index));
+            size_t      size = 0;
+            const char* data = lua_tolstring(L, index, &size);
+            return {data, size};
+        };
+        if (what == TableRead::Nth || what == TableRead::Count) {
+            const std::string_view type = text(1);
+            const double           wanted = what == TableRead::Nth ? luaL_optnumber(L, 2, def.in[1].value) : 0;
+            double                 count = 0;
+            for (const TemplateTable::Template& t : all)
+                if (t.type == type && ++count == std::floor(wanted)) {
+                    lua_pushlstring(L, t.name.data(), t.name.size());
+                    return 1;
+                }
+            if (what == TableRead::Count) lua_pushnumber(L, count);
+            else lua_pushnil(L);
+            return 1;
+        }
+        double number = -1;
+        if (lua_isnoneornil(L, 1)) luaL_error(L, "%s, value 1 (template): %s is missing", def.key, kindWord(PinType::Template));
+        if (const std::string problem = read(s, L, 1, PinType::Template, &number); !problem.empty())
+            luaL_error(L, "%s, value 1 (template): %s", def.key, problem.c_str());
+        const TemplateTable::Template* t = number >= 0 && number < (double)all.size() ? &all[(size_t)number] : nullptr;
+        if (what == TableRead::Place) {
+            const auto isSame = [&](const TemplateTable::Template& other) { return other.type == t->type; };
+            lua_pushnumber(L, t ? 1.0 + (double)std::count_if(all.begin(), all.begin() + (ptrdiff_t)number, isSame) : 0.0);
+            return 1;
+        }
+        const std::string_view name = text(2);
+        if (what == TableRead::Text && name.empty()) {
+            const std::string_view own = t ? std::string_view(t->name) : std::string_view();
+            lua_pushlstring(L, own.data(), own.size());
+            return 1;
+        }
+        const TemplateTable::Value* value = t ? t->find(name) : nullptr;
+        if (!value && !knownProperty(&table, name))
+            luaL_error(L, "%s", std::format("no template has a property \"{}\"", name.substr(0, 60)).c_str());
+        if (what == TableRead::Link) {
+            if (const int other = value ? value->link : -1; other >= 0 && other < (int)all.size())
+                lua_pushlstring(L, all[(size_t)other].name.data(), all[(size_t)other].name.size());
+            else lua_pushnil(L);
+            return 1;
+        }
+        if (what == TableRead::Number) lua_pushnumber(L, value ? value->number : 0);
+        else lua_pushlstring(L, value ? value->text.data() : "", value ? value->text.size() : 0);
+        return 1;
+    }
+
+    static double random(State& s) { // 0 <= x < 1, from the random numbers of the match
+        const double in[2] = {0, 1};
+        double       out[kLogicOpOutputs] = {};
+        s.running_.host->logicCall(LogicFn::Random, in, out, s.running_.vm->program_.texts);
+        return std::clamp(out[0], 0.0, 0x1.fffffffffffffp-1);
+    }
+    // As in Luau: random() 0..1, random(n) a whole number 1..n, random(a, b) a whole number a..b
+    static int random(lua_State* L) {
+        State& s = of(L);
+        needsEvent(L, s, "math.random");
+        const int count = lua_gettop(L);
+        if (count == 0) return lua_pushnumber(L, random(s)), 1;
+        const double low = count > 1 ? std::floor(luaL_checknumber(L, 1)) : 1, high = std::floor(luaL_checknumber(L, count > 1 ? 2 : 1));
+        if (!(low <= high)) luaL_error(L, "math.random: the range is empty");
+        lua_pushnumber(L, low + std::floor(random(s) * (high - low + 1)));
+        return 1;
+    }
+
+    // for player in players() do
+    static int nextPlayer(lua_State* L) {
+        State& s = of(L);
+        needsEvent(L, s, "players");
+        const double in[1] = {lua_isnumber(L, 2) ? lua_tonumber(L, 2) : -1};
+        double       out[kLogicOpOutputs] = {-1};
+        s.running_.host->logicCall(LogicFn::NextPlayer, in, out, s.running_.vm->program_.texts);
+        if (out[0] < 0 || out[0] <= in[0]) lua_pushnil(L); // (the second: a host that knows no players)
+        else lua_pushnumber(L, out[0]);
+        return 1;
+    }
+    static int players(lua_State* L) {
+        needsEvent(L, of(L), "players");
+        lua_pushcfunction(L, nextPlayer, "players");
+        return 1;
+    }
+
+    static int print(lua_State* L) {
+        State& s = of(L);
+        alive(L, s);
+        if (s.declaring_ || ++s.printedNow_ > kPrintsPerEvent || ++s.printed_ > kPrints + 1) return 0;
+        std::string line;
+        for (int i = 1; i <= lua_gettop(L) && line.size() < kPrintBytes; ++i) {
+            size_t      size = 0;
+            const char* text = luaL_tolstring(L, i, &size);
+            line.append(i > 1 ? " " : "").append(text, std::min(size, kPrintBytes));
+            lua_pop(L, 1);
+        }
+        for (char& c : line)
+            if ((unsigned char)c < 0x20) c = ' ';
+        if (s.printed_ > kPrints) line = "(it printed too much: nothing more until the match begins anew)";
+        else if (s.printedNow_ == kPrintsPerEvent) line += " (no more lines in this event)";
+        logInfo("Script \"{}\": {}", s.code_->path, line);
+        return 0;
+    }
+
+    // --- Variables: the globals of a script ---
+    static int16_t atom(lua_State* L, const char* text, size_t size) {
+        const auto& numbers = of(L).variableNumbers_;
+        const auto  it = numbers.find(std::string_view(text, size));
+        return it == numbers.end() ? (int16_t)-1 : (int16_t)it->second;
+    }
+    static State::Variable& variable(lua_State* L, State& s, int index) {
+        int         number = -1;
+        const char* name = lua_tostringatom(L, index, &number);
+        if (number < 0) luaL_error(L, "there is no \"%s\"", name ? name : "?");
+        if (!s.variables_[(size_t)number].known) luaL_error(L, "\"%s\" is used before its var", name);
+        return s.variables_[(size_t)number];
+    }
+    static void pushList(State& s, lua_State* L, State::Variable& v) {
+        if (v.proxy == 0) {
+            *(int*)lua_newuserdatataggedwithmetatable(L, sizeof(int), kListTag) = (int)(&v - s.variables_.data());
+            v.proxy = lua_ref(L, -1);
+            lua_pop(L, 1);
+        }
+        lua_getref(L, v.proxy);
+    }
+    static int readGlobal(lua_State* L) {
+        State& s = of(L);
+        if (s.importing_) return 0; // (while loading: Luau would keep the value for good)
+        State::Variable& v = variable(L, s, 2);
+        if (v.def.size > 1) pushList(s, L, v);
+        else push(s, L, v.def.type, s.cells(v));
+        return 1;
+    }
+    static void set(lua_State* L, State& s, State::Variable& v, int index, int entry) {
+        alive(L, s);
+        if (!s.running_.host) luaL_error(L, "\"%s\" can only be set while an event runs - give its var a start value", v.def.name.c_str());
+        double value[3] = {};
+        if (const std::string problem = read(s, L, index, v.def.type, value); !problem.empty())
+            luaL_error(L, "\"%s\": %s", v.def.name.c_str(), problem.c_str());
+        std::copy_n(value, pinSlots(v.def.type), s.cells(v) + entry);
+        s.running_.vm->variablesChanged_ = true;
+    }
+    static int writeGlobal(lua_State* L) {
+        State&           s = of(L);
+        State::Variable& v = variable(L, s, 2);
+        if (v.def.size > 1) luaL_error(L, "\"%s\" is a list: set its entries", v.def.name.c_str());
+        set(L, s, v, 3, 0);
+        return 0;
+    }
+
+    static State::Variable& list(lua_State* L, State& s) {
+        return s.variables_[(size_t)*(int*)luaL_checkudatatagged(L, 1, kListTag)];
+    }
+    // As the nodes do it: entries count from 1, outside there is 0 and nothing is written
+    static int entryOf(lua_State* L, const State::Variable& v) {
+        if (lua_type(L, 2) != LUA_TNUMBER) luaL_error(L, "\"%s\" is a list: its entries are numbers from 1", v.def.name.c_str());
+        const double index = lua_tonumber(L, 2);
+        return index >= 1 && index < v.def.size + 1.0 ? (int)index - 1 : -1;
+    }
+    static int readEntry(lua_State* L) {
+        State&           s = of(L);
+        State::Variable& v = list(L, s);
+        const int        entry = entryOf(L, v);
+        const double     none = 0;
+        push(s, L, v.def.type, entry < 0 ? &none : s.cells(v) + entry);
+        return 1;
+    }
+    static int writeEntry(lua_State* L) {
+        State&           s = of(L);
+        State::Variable& v = list(L, s);
+        if (const int entry = entryOf(L, v); entry >= 0) set(L, s, v, 3, entry);
+        return 0;
+    }
+    static int listLength(lua_State* L) {
+        State& s = of(L);
+        lua_pushinteger(L, list(L, s).def.size);
+        return 1;
+    }
+    static int nextEntry(lua_State* L) { // list, index before
+        State&           s = of(L);
+        State::Variable& v = list(L, s);
+        const int        index = lua_tointeger(L, 2) + 1;
+        if (index < 1 || index > v.def.size) return lua_pushnil(L), 1;
+        lua_pushinteger(L, index);
+        push(s, L, v.def.type, s.cells(v) + index - 1);
+        return 2;
+    }
+    static int iterate(lua_State* L) {
+        lua_pushcfunction(L, nextEntry, "list");
+        lua_pushvalue(L, 1);
+        lua_pushinteger(L, 0);
+        return 3;
+    }
+
+    // var "NAME" or var "NAME" { value = 1, saved = true ... }
+    static int declare(lua_State* L) {
+        State& s = of(L);
+        needsTop(L, s, "var");
+        int         number = -1;
+        const char* name = lua_type(L, 1) == LUA_TSTRING ? lua_tostringatom(L, 1, &number) : nullptr;
+        if (number < 0) luaL_error(L, "var needs the name of the variable as a text written here: var \"Name\" { value = 0 }");
+        State::Variable& v = s.variables_[(size_t)number];
+        if (v.known) luaL_error(L, "the variable \"%s\" exists twice", name);
+        v.known = true;
+        if (s.declaring_) v.start.assign(1, 0.0);
+        lua_pushinteger(L, number);
+        lua_pushcclosure(L, options, "var", 1);
+        return 1;
+    }
+    static int options(lua_State* L) {
+        State&           s = of(L);
+        State::Variable& v = s.variables_[(size_t)lua_tointeger(L, lua_upvalueindex(1))];
+        needsTop(L, s, "var");
+        if (!s.declaring_) return 0; // (known from compiling)
+        const char* name = v.def.name.c_str();
+        luaL_checktype(L, 1, LUA_TTABLE);
+        LogicVariable& def = v.def;
+        bool typed = false;
+        for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {
+            const std::string_view key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+            auto yes = [&] {
+                if (!lua_isboolean(L, -1)) luaL_error(L, "\"%s\": %s = true or false", name, std::string(key).c_str());
+                return lua_toboolean(L, -1) != 0;
+            };
+            if (key == "type") {
+                typed = true;
+                if (!lua_isstring(L, -1) || !variableKindOf(lua_tostring(L, -1), def.type))
+                    luaL_error(L, "\"%s\": type = \"number\", \"bool\", \"text\", \"player\", \"enemy\", \"place\" or \"vector\"", name);
+            } else if (key == "size") {
+                const double size = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0;
+                if (size < 1 || size > kMaxListEntries || size != std::floor(size))
+                    luaL_error(L, "\"%s\": size = a whole number from 1 to %d", name, kMaxListEntries);
+                def.size = (int)size;
+            } else if (key == "saved") def.saved = yes();
+            else if (key == "kept") def.kept = yes();
+            else if (key == "show") {
+                const bool word = lua_type(L, -1) == LUA_TSTRING && (std::strcmp(lua_tostring(L, -1), "screen") == 0 ||
+                                                                     std::strcmp(lua_tostring(L, -1), "players") == 0);
+                def.show = word || yes() ? LogicVariable::Show::Screen : LogicVariable::Show::None;
+            } else if (key != "value" && key != "values")
+                luaL_error(L, "\"%s\": a variable has no \"%s\" (type, value, values, size, saved, kept, show)", name, std::string(key).c_str());
+        }
+        lua_getfield(L, 1, "value");  // 2
+        lua_getfield(L, 1, "values"); // 3
+        const bool table = lua_istable(L, 3);
+        if (!lua_isnil(L, 3) && !table) luaL_error(L, "\"%s\": values = { ... }", name);
+        const int given = table ? lua_objlen(L, 3) : 0;
+        if (table && lua_rawgetfield(L, 1, "size") == LUA_TNIL) {
+            if (given < 2 || given > kMaxListEntries) luaL_error(L, "\"%s\": a list has 2 to %d entries", name, kMaxListEntries);
+            def.size = given;
+        }
+        lua_settop(L, 3);
+        if (!typed) { // by its start value
+            if (table && lua_isnil(L, 2)) lua_rawgeti(L, 3, 1);
+            else lua_pushvalue(L, 2);
+            const int is = lua_type(L, -1);
+            def.type = is == LUA_TBOOLEAN ? PinType::Bool : is == LUA_TSTRING ? PinType::Text : is == LUA_TVECTOR ? PinType::Vector : PinType::Number;
+            lua_settop(L, 3);
+        }
+        const int  slots = pinSlots(def.type);
+        const bool plain = def.type == PinType::Number || def.type == PinType::Bool;
+        if (def.size > 1 && slots > 1) luaL_error(L, "\"%s\": a place or a vector cannot be a list", name);
+        if (given > def.size) luaL_error(L, "\"%s\": more values than entries", name);
+        if (!plain && (def.saved || def.kept || def.show != LogicVariable::Show::None))
+            luaL_error(L, "\"%s\": only numbers and true or false can be saved, kept or shown", name);
+        if ((def.type == PinType::Player || def.type == PinType::Enemy) && (!lua_isnil(L, 2) || table))
+            luaL_error(L, "\"%s\": a player or an enemy begins as nobody, without a value", name);
+        double start[3] = {def.type == PinType::Text ? textNumber(s, "") : def.type == PinType::Player ? -1.0 : 0.0};
+        if (!lua_isnil(L, 2))
+            if (const std::string problem = read(s, L, 2, def.type, start); !problem.empty())
+                luaL_error(L, "\"%s\": %s", name, problem.c_str());
+        v.start.clear();
+        for (int e = 0; e < def.size; ++e) v.start.insert(v.start.end(), start, start + slots);
+        for (int e = 0; e < given; ++e) {
+            lua_rawgeti(L, 3, e + 1);
+            if (const std::string problem = read(s, L, -1, def.type, &v.start[(size_t)e]); !problem.empty())
+                luaL_error(L, "\"%s\", value %d: %s", name, e + 1, problem.c_str());
+            lua_pop(L, 1);
+        }
+        return 0;
+    }
+
+    // on("EVENT", function(...) end) or on("EVENT", { filter = value }, function(...) end)
+    static int on(lua_State* L) {
+        State& s = of(L);
+        needsTop(L, s, "on");
+        const std::string name = luaL_checkstring(L, 1);
+        const NodeDef*    def = findNodeDef("event." + name);
+        if (!def || def->kind != NodeKind::Event || !nodeFits(*def, s.code_->side)) luaL_error(L, "there is no event \"%s\"", name.c_str());
+        const int function = lua_istable(L, 2) ? 3 : 2;
+        if (!lua_isfunction(L, function)) luaL_error(L, "on(\"%s\", function(...) end): the function is missing", name.c_str());
+        State::Rule rule{.event = def, .line = currentLine(L)};
+        if (function == 3)
+            for (lua_pushnil(L); lua_next(L, 2) != 0; lua_pop(L, 1)) {
+                const std::string_view key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+                const auto pin = std::ranges::find_if(def->in, [&](const PinDef& p) { return key == p.key; });
+                if (pin == def->in.end()) luaL_error(L, "the event \"%s\" cannot be filtered by \"%s\"", name.c_str(), std::string(key).c_str());
+                double value[3] = {};
+                if (const std::string problem = read(s, L, -1, pin->type, value); !problem.empty())
+                    luaL_error(L, "%s: %s", pin->key, problem.c_str());
+                int cell = 0;
+                for (const PinDef& out : def->out) {
+                    if (key == out.key) rule.filters.emplace_back(cell, value[0]);
+                    cell += pinSlots(out.type);
+                }
+            }
+        rule.function = lua_ref(L, function);
+        s.rules_.push_back(std::move(rule));
+        return 0;
+    }
+
+    // export("NAME", "a, who: player -> result", function(a, who) return ... end)
+    static int offer(lua_State* L) {
+        State& s = of(L);
+        needsTop(L, s, "export");
+        const std::string name = luaL_checkstring(L, 1);
+        const int         function = lua_isstring(L, 2) ? 3 : 2;
+        const std::string values = function == 3 ? lua_tostring(L, 2) : "";
+        if (!lua_isfunction(L, function)) luaL_error(L, "export(\"%s\", \"a, b -> c\", function(a, b) end): the function is missing", name.c_str());
+        if (name.empty() || name.find_first_of("#\"\\\n") != std::string::npos) luaL_error(L, "\"%s\" is no name for a function", name.c_str());
+        if (std::ranges::any_of(s.functions_, [&](const State::Function& f) { return f.def.name == name; }))
+            luaL_error(L, "the function \"%s\" is exported twice", name.c_str());
+        State::Function offered{.def = {name, values}, .values = parseEventValues(values)};
+        if (!offered.values.error.empty()) luaL_error(L, "%s", plainText(offered.values.error).c_str());
+        offered.function = lua_ref(L, function);
+        s.functions_.push_back(std::move(offered));
+        return 0;
+    }
+
+    // call("RUNE PATH", { input = value }) -> its outputs in their order
+    static int callRune(lua_State* L) {
+        State& s = of(L);
+        needsEvent(L, s, "call");
+        const std::string     path = callPath(s.code_->path, luaL_checkstring(L, 1));
+        const auto            call = std::ranges::find(s.code_->calls, path, &ScriptCode::Call::path);
+        if (call == s.code_->calls.end()) luaL_error(L, "call needs the path of a rune as a text written here");
+        LogicVm&              vm = *s.running_.vm;
+        const LogicProgram&   program = vm.program_;
+        std::vector<double>&  registers = vm.registers_;
+        const bool            given = lua_istable(L, 2);
+        if (!given && !lua_isnoneornil(L, 2)) luaL_error(L, "call(\"%s\", { input = value })", path.c_str());
+        auto pinOf = [&](std::string_view name) { return name.substr(path.size() + 1); }; // ("PATH:NAME")
+        if (given)
+            for (lua_pushnil(L); lua_next(L, 2) != 0; lua_pop(L, 1)) {
+                const std::string_view key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+                if (std::ranges::none_of(call->inputs, [&](const std::string& name) { return pinOf(name) == key; }))
+                    luaL_error(L, "the rune \"%s\" has no input \"%s\"", path.c_str(), std::string(key).c_str());
+            }
+        for (const std::string& name : call->inputs) {
+            const LogicProgram::Variable& v = *program.variable(name);
+            const std::string             pin(pinOf(name));
+            std::copy_n(program.registers.begin() + v.reg, v.registers(), registers.begin() + v.reg); // (left out: its start)
+            if (given) lua_getfield(L, 2, pin.c_str());
+            else lua_pushnil(L);
+            auto take = [&](int index, int entry) {
+                if (const std::string problem = read(s, L, index, v.type, &registers[v.reg + (size_t)entry]); !problem.empty())
+                    luaL_error(L, "\"%s\", input \"%s\": %s", path.c_str(), pin.c_str(), problem.c_str());
+            };
+            if (!lua_isnil(L, -1) && v.size > 1) {
+                if (!lua_istable(L, -1)) luaL_error(L, "\"%s\", input \"%s\": a table is expected", path.c_str(), pin.c_str());
+                for (int e = 0; e < std::min((int)v.size, lua_objlen(L, -1)); ++e) {
+                    lua_rawgeti(L, -1, e + 1);
+                    take(-1, e);
+                    lua_pop(L, 1);
+                }
+            } else if (!lua_isnil(L, -1)) {
+                take(-1, 0);
+            }
+            lua_pop(L, 1);
+        }
+        vm.variablesChanged_ = true;
+        LogicSteps& steps = *s.running_.steps;
+        bool        done = ++steps.nested <= kMaxNested;
+        if (!done) s.abort_ = packText("\"{}\" was aborted: scripts and runes call each other without end", TrArg{logicEventName(steps.event)});
+        for (const LogicProgram::Part& part : program.parts) {
+            if (!done || part.path != path) continue;
+            done = vm.execute({.event = steps.event, .pc = part.pc}, *s.running_.host, steps);
+            if (!done) s.abort_ = vm.abortText_;
+        }
+        --steps.nested;
+        if (!done) steps.aborted = true;
+        alive(L, s);
+        luaL_checkstack(L, (int)call->outputs.size() + 4, "call");
+        for (const std::string& name : call->outputs) {
+            const LogicProgram::Variable& v = *program.variable(name);
+            if (v.size < 2) {
+                push(s, L, v.type, &registers[v.reg]);
+                continue;
+            }
+            lua_createtable(L, v.size, 0);
+            for (int e = 0; e < v.size; ++e) {
+                push(s, L, v.type, &registers[v.reg + (size_t)e]);
+                lua_rawseti(L, -2, e + 1);
+            }
+        }
+        return (int)call->outputs.size();
+    }
+
+    // --- Limits ---
+    // Luau calls this at every loop round, call and return (gc < 0) and while it collects garbage (does not count: when
+    // that happens depends on the memory, the steps are the same on every machine)
+    static void interrupt(lua_State* L, int gc) {
+        State&      s = of(L);
+        LogicSteps* steps = s.running_.steps;
+        if (gc >= 0 || !steps) return;
+        bool over = --steps->left < 0;
+        if (!over && (steps->left & 15) == 0) { // (the clock is only asked in long events)
+            const auto now = std::chrono::steady_clock::now();
+            if (steps->began == std::chrono::steady_clock::time_point{}) steps->began = now;
+            over = std::chrono::duration<double>(now - steps->began).count() > kScriptSeconds;
+        }
+        if (!over && !steps->aborted) return;
+        if (!steps->aborted) {
+            steps->aborted = true;
+            const int line = currentLine(L);
+            s.abort_ = steps->left < 0
+                           ? packText("\"{}\" was aborted after {} steps (an endless loop?): script \"{}\", line {}",
+                                      TrArg{logicEventName(steps->event)}, kLogicBudget, s.code_->path, line)
+                           : packText("\"{}\" was aborted, it took too long: script \"{}\", line {}",
+                                      TrArg{logicEventName(steps->event)}, s.code_->path, line);
+            steps->left = std::min(steps->left, 0); // (whatever else it calls ends too)
+        }
+        lua_rawcheckstack(L, 4);
+        luaL_error(L, "aborted");
+    }
+
+    // Notes where an error happened, before the calls it happened in are gone
+    static int noteError(lua_State* L) {
+        State& s = of(L);
+        s.errorLine_ = currentLine(L);
+        size_t           size = 0;
+        const char*      text = lua_type(L, 1) == LUA_TSTRING ? lua_tolstring(L, 1, &size) : nullptr;
+        std::string_view message = text ? std::string_view(text, size) : std::string_view("an error without a text");
+        if (message.starts_with(s.code_->path + ":")) { // "PATH:LINE: "
+            const size_t at = message.find(": ", s.code_->path.size() + 1);
+            const std::string_view line = message.substr(0, at).substr(s.code_->path.size() + 1);
+            if (at != std::string_view::npos && std::ranges::all_of(line, [](char c) { return c >= '0' && c <= '9'; })) {
+                s.errorLine_ = std::atoi(std::string(line).c_str());
+                message = message.substr(at + 2);
+            }
+        }
+        s.error_ = message.substr(0, 300);
+        return 1;
+    }
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Running
+// ---------------------------------------------------------------------------------------------------------------------
+ScriptState::ScriptState(std::shared_ptr<const ScriptCode> code, std::vector<std::string>& texts, bool strict)
+    : code_(std::move(code)), newTexts_(&texts), texts_(texts), declaring_(true), strict_(strict) {
+    for (const std::string& name : code_->names) {
+        Variable v;
+        v.def.name = name;
+        variables_.push_back(std::move(v));
+    }
+    open();
+}
+
+ScriptState::ScriptState(const LogicProgram& program, std::vector<double>& registers)
+    : code_(program.script), texts_(program.texts) {
+    for (const std::string& name : code_->names) {
+        Variable v;
+        v.def.name = name;
+        if (const LogicProgram::Variable* known = program.variable(name)) {
+            v.def.type = known->type;
+            v.def.size = known->size;
+            v.reg = known->reg;
+        }
+        variables_.push_back(std::move(v));
+    }
+    open();
+    running_.registers = registers.data();
+    if (!load(abort_)) logInfo("Script \"{}\", line {}: {}", code_->path, errorLine_, error_); // (it went well in compileScript)
+    running_ = {};
+}
+
+ScriptState::~ScriptState() {
+    if (L_) lua_close(L_);
+}
+
+void ScriptState::open() {
+    for (size_t i = 0; i < texts_.size(); ++i) textNumbers_.try_emplace(texts_[i], (double)i);
+    for (size_t i = 0; i < variables_.size(); ++i) variableNumbers_.try_emplace(code_->names[i], (int)i);
+    lua_State* L = L_ = lua_newstate(allocate, &memory_);
+    if (!L) fatal("Out of memory");
+    lua_gc(L, LUA_GCSETGOAL, 140); // (garbage counts for the limit of the memory: collect it earlier than usual)
+    lua_callbacks(L)->userdata = this;
+    lua_callbacks(L)->interrupt = ScriptApi::interrupt;
+    lua_callbacks(L)->useratom = ScriptApi::atom;
+    const std::pair<const char*, lua_CFunction> libraries[] = {
+        {"", luaopen_base}, {LUA_TABLIBNAME, luaopen_table}, {LUA_STRLIBNAME, luaopen_string}, {LUA_MATHLIBNAME, luaopen_math},
+        {LUA_BITLIBNAME, luaopen_bit32}, {LUA_BUFFERLIBNAME, luaopen_buffer}, {LUA_VECLIBNAME, luaopen_vector}, {LUA_UTF8LIBNAME, luaopen_utf8}};
+    for (const auto& [name, library] : libraries) {
+        lua_pushcfunction(L, library, nullptr);
+        lua_pushstring(L, name);
+        lua_call(L, 1, 0);
+    }
+    for (const char* name : {"_G", "_VERSION", "getfenv", "setfenv", "newproxy", "gcinfo", "collectgarbage", "loadstring", "require"}) {
+        lua_pushnil(L);
+        lua_setglobal(L, name);
+    }
+    auto function = [&](const char* name, lua_CFunction f) {
+        lua_pushcfunction(L, f, name);
+        lua_setglobal(L, name);
+    };
+    function("print", ScriptApi::print);
+    function("var", ScriptApi::declare);
+    function("on", ScriptApi::on);
+    function("export", ScriptApi::offer);
+    function("call", ScriptApi::callRune);
+    function("players", ScriptApi::players);
+    lua_getglobal(L, "math");
+    lua_pushcfunction(L, ScriptApi::random, "random");
+    lua_setfield(L, -2, "random");
+    lua_pushnil(L);
+    lua_setfield(L, -2, "randomseed");
+    lua_pop(L, 1);
+    // The functions of the engine: "sound.play" is play in the table sound
+    for (const NodeDef& def : nodeCatalog()) {
+        if (!isFunction(def, code_->side)) continue;
+        const std::string_view key = def.key;
+        const size_t           dot = key.find('.');
+        const std::string      library(key.substr(0, dot)), name(key.substr(dot + 1));
+        if (cellsOf(def.in) > kMaxCells || cellsOf(def.out) > kMaxCells) fatal("Script: the node {} has too many pins", key);
+        if (lua_getglobal(L, library.c_str()) != LUA_TTABLE) {
+            lua_pop(L, 1);
+            lua_newtable(L);
+            lua_pushvalue(L, -1);
+            lua_setglobal(L, library.c_str());
+        }
+        if (lua_rawgetfield(L, -1, name.c_str()) == LUA_TNIL) { // (what Luau has itself stays)
+            lua_pushlightuserdata(L, (void*)&def);
+            lua_pushcclosure(L, def.kind == NodeKind::Table ? ScriptApi::callTable : ScriptApi::callNode, def.key, 1);
+            lua_setfield(L, -3, name.c_str());
+        }
+        lua_pop(L, 2);
+    }
+    // What stands for a list variable
+    lua_newtable(L);
+    const std::pair<const char*, lua_CFunction> listFunctions[] = {{"__index", ScriptApi::readEntry}, {"__newindex", ScriptApi::writeEntry},
+                                                                   {"__len", ScriptApi::listLength}, {"__iter", ScriptApi::iterate}};
+    for (const auto& [name, f] : listFunctions) {
+        lua_pushcfunction(L, f, name);
+        lua_setfield(L, -2, name);
+    }
+    lua_pushstring(L, "list");
+    lua_setfield(L, -2, "__type");
+    lua_pushstring(L, "locked");
+    lua_setfield(L, -2, "__metatable");
+    lua_setreadonly(L, -1, true);
+    lua_setuserdatametatable(L, kListTag);
+    if (!declaring_) // (lists as plain globals: faster than asking for them each time)
+        for (Variable& v : variables_)
+            if (v.def.size > 1) {
+                ScriptApi::pushList(*this, L, v);
+                lua_setglobal(L, v.def.name.c_str());
+            }
+    // Every other name is a variable
+    lua_newtable(L);
+    lua_pushcfunction(L, ScriptApi::readGlobal, "variable");
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, ScriptApi::writeGlobal, "variable");
+    lua_setfield(L, -2, "__newindex");
+    lua_setreadonly(L, -1, true);
+    lua_setmetatable(L, LUA_GLOBALSINDEX);
+    luaL_sandbox(L);
+}
+
+template <typename Push, typename Take>
+bool ScriptState::protectedCall(int function, int results, const Running& running, Push&& push, Take&& take) {
+    struct Call {
+        ScriptState& s;
+        int          function, results;
+        Push&        push;
+        Take&        take;
+        bool         done = false;
+        static int run(lua_State* L) { // (all of it protected: also what is put on the stack may need memory)
+            Call& c = *(Call*)lua_tolightuserdata(L, 1);
+            luaL_checkstack(L, kMaxCells + 8, "values");
+            lua_pushcfunction(L, ScriptApi::noteError, "error");
+            const int handler = lua_gettop(L);
+            lua_getref(L, c.function);
+            const int count = c.push(L);
+            if (lua_pcall(L, count, c.results, handler) != LUA_OK) {
+                if (c.s.error_.empty()) c.s.error_ = lua_isstring(L, -1) ? lua_tostring(L, -1) : "unknown error"; // (memory)
+                return 0;
+            }
+            c.done = c.take(L, handler + 1);
+            return 0;
+        }
+    } call{*this, function, results, push, take};
+    const Running before = std::exchange(running_, running);
+    error_.clear();
+    errorLine_ = 0;
+    const int top = lua_gettop(L_);
+    if (lua_cpcall(L_, Call::run, &call) != LUA_OK) {
+        call.done = false;
+        if (error_.empty()) error_ = lua_isstring(L_, -1) ? lua_tostring(L_, -1) : "unknown error";
+    }
+    lua_settop(L_, top);
+    if (!call.done && errorLine_ == 0) lua_gc(L_, LUA_GCCOLLECT, 0); // (probably no memory left: the next event has some)
+    // (a script may have caught the abort with pcall and ended "well")
+    if (running.steps && running.steps->aborted) call.done = false;
+    running_ = before;
+    return call.done;
+}
+
+bool ScriptState::load(std::string& problem) {
+    LogicSteps    steps;
+    const Running top{.steps = &steps, .registers = running_.registers};
+    // (the source as a function: loading it needs memory as well)
+    struct Load {
+        const ScriptCode& code;
+        ScriptState&      s;
+        int               function = 0;
+        static int run(lua_State* L) {
+            Load& load = *(Load*)lua_tolightuserdata(L, 1);
+            load.s.importing_ = true;
+            const int status = luau_load(L, ("=" + load.code.path).c_str(), load.code.bytecode.data(), load.code.bytecode.size(), 0);
+            load.s.importing_ = false;
+            if (status != 0) lua_error(L);
+            load.function = lua_ref(L, -1);
+            return 0;
+        }
+    } source{*code_, *this};
+    bool done = lua_cpcall(L_, Load::run, &source) == LUA_OK;
+    importing_ = false;
+    if (!done) {
+        error_ = lua_isstring(L_, -1) ? lua_tostring(L_, -1) : "unknown error";
+        lua_settop(L_, 0);
+    } else {
+        done = protectedCall(source.function, 0, top, [](lua_State*) { return 0; }, [](lua_State*, int) { return true; });
+        if (steps.aborted) error_ = "the top of the script does not end (an endless loop?)";
+        lua_unref(L_, source.function);
+    }
+    loaded_ = true;
+    if (!done) problem = packText("The script \"{}\" does not run: {}", code_->path, error_);
+    else abort_.clear();
+    return done;
+}
+
+std::string ScriptState::problemOf(uint8_t event) const {
+    if (!abort_.empty()) return abort_;
+    if (errorLine_ == 0) return packText("\"{}\" was aborted in the script \"{}\": {}", TrArg{logicEventName(event)}, code_->path, error_);
+    return packText("\"{}\" was aborted in the script \"{}\", line {}: {}", TrArg{logicEventName(event)}, code_->path, errorLine_, error_);
+}
+
+bool ScriptState::wants(int rule, std::span<const double> args) const {
+    if ((size_t)rule >= rules_.size()) return true; // (run says what is wrong)
+    return std::ranges::all_of(rules_[(size_t)rule].filters, [&](const auto& filter) {
+        return (size_t)filter.first < args.size() && args[(size_t)filter.first] == filter.second;
+    });
+}
+
+bool ScriptState::run(int rule, std::span<const double> args, LogicVm& vm, LogicHost& host, LogicSteps& steps, std::string& problem) {
+    if ((size_t)rule >= rules_.size()) { // the top of the script failed when it ran for the match
+        problem = abort_.empty() ? packText("The script \"{}\" does not run: {}", code_->path, std::string("its rules changed")) : abort_;
+        return false;
+    }
+    printedNow_ = 0;
+    abort_.clear();
+    const Rule& r = rules_[(size_t)rule];
+    const bool  done = protectedCall(r.function, 0, {&vm, &host, &steps, vm.registers_.data()},
+                                     [&](lua_State* L) {
+                                        size_t cell = 0;
+                                        for (const PinDef& pin : r.event->out) {
+                                            double value[3] = {-1, -1, -1};
+                                            for (int i = 0; i < pinSlots(pin.type); ++i, ++cell)
+                                                if (cell < args.size()) value[i] = args[cell];
+                                            ScriptApi::push(*this, L, pin.type, value);
+                                        }
+                                        return (int)r.event->out.size();
+                                    },
+                                     [](lua_State*, int) { return true; });
+    if (!done) problem = problemOf(steps.event);
+    return done;
+}
+
+bool ScriptState::call(std::string_view name, std::span<const double> in, std::span<double> out, LogicVm& vm, LogicHost& host,
+                       LogicSteps& steps, std::string& problem) {
+    const auto f = std::ranges::find_if(functions_, [&](const Function& one) { return one.def.name == name; });
+    if (f == functions_.end()) {
+        problem = !abort_.empty() ? abort_ : packText("There is no function \"{}\" of a script", code_->path + kScriptFunctionMark + std::string(name));
+        return false;
+    }
+    if (cellsOf(f->values.in) != (int)in.size() || cellsOf(f->values.out) != (int)out.size()) {
+        problem = packText("\"{}\" has other values in another place", code_->path + kScriptFunctionMark + std::string(name));
+        return false;
+    }
+    if (steps.nested >= kMaxNested) {
+        problem = packText("\"{}\" was aborted: scripts and runes call each other without end", TrArg{logicEventName(steps.event)});
+        steps.aborted = true;
+        return false;
+    }
+    ++steps.nested;
+    abort_.clear();
+    const bool done = protectedCall(f->function, (int)f->values.out.size(), {&vm, &host, &steps, vm.registers_.data()},
+                                    [&](lua_State* L) {
+                                        const double* value = in.data();
+                                        for (const PinDef& pin : f->values.in) {
+                                            ScriptApi::push(*this, L, pin.type, value);
+                                            value += pinSlots(pin.type);
+                                        }
+                                        return (int)f->values.in.size();
+                                    },
+                                    [&](lua_State* L, int result) {
+                                        double* value = out.data();
+                                        for (const PinDef& pin : f->values.out) {
+                                            std::string wrong;
+                                            if (lua_isnil(L, result)) value[0] = pin.type == PinType::Player ? -1 : pin.type == PinType::Text ? ScriptApi::textNumber(*this, "") : 0;
+                                            else wrong = ScriptApi::read(*this, L, result, pin.type, value);
+                                            if (!wrong.empty()) {
+                                                error_ = std::format("the result \"{}\" of \"{}\": {}", pin.key, f->def.name, wrong);
+                                                return false;
+                                            }
+                                            value += pinSlots(pin.type);
+                                            ++result;
+                                        }
+                                        return true;
+                                    });
+    --steps.nested;
+    if (!done) {
+        problem = problemOf(steps.event);
+        steps.aborted = true; // (the rune that called ends, and a script that called that rune too)
+    }
+    return done;
+}
+
+LogicVm::ScriptHolder::ScriptHolder() = default;
+LogicVm::ScriptHolder::ScriptHolder(const ScriptHolder&) {}
+LogicVm::ScriptHolder::ScriptHolder(ScriptHolder&&) noexcept = default;
+LogicVm::ScriptHolder& LogicVm::ScriptHolder::operator=(ScriptHolder other) noexcept {
+    state = std::move(other.state);
+    return *this;
+}
+LogicVm::ScriptHolder::~ScriptHolder() = default;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Compiling
+// ---------------------------------------------------------------------------------------------------------------------
+struct ScriptCompiler {
+    // Reads the source and runs its top without a game: what does it declare?
+    static std::unique_ptr<ScriptState> declare(std::string_view source, const std::shared_ptr<ScriptCode>& code, std::vector<LogicError>& errors,
+                                                std::vector<std::string>& texts, bool strict) {
+        SourceReader reader;
+        if (!parse(source, reader, errors, &code->bytecode)) return nullptr;
+        // Every text of the source gets its number now, and those pins have by themselves
+        auto intern = [&](std::string_view text) {
+            if (std::ranges::find(texts, text) == texts.end()) texts.emplace_back(text);
+        };
+        intern("");
+        for (const NodeDef& def : nodeCatalog())
+            if (isFunction(def, code->side))
+                for (const PinDef& pin : def.in)
+                    if (pin.type == PinType::Text) intern(pin.text);
+        for (const std::string& text : reader.texts) intern(text);
+        if (code->templates && std::ranges::any_of(reader.globals, [](const auto& g) { return g.name == "template"; }))
+            for (const TemplateTable::Template& t : code->templates->templates) {
+                intern(t.name);
+                for (const TemplateTable::Value& v : t.values)
+                    if (!v.text.empty()) intern(v.text);
+            }
+        for (const std::string& name : reader.variables)
+            if (std::ranges::find(code->names, name) == code->names.end()) code->names.push_back(name);
+
+        std::unique_ptr<ScriptState> state(new ScriptState(code, texts, strict));
+        lua_State* L = state->L_;
+        const auto isVariable = [&](std::string_view name) { return state->variableNumbers_.contains(name); };
+        const auto known = [&](const std::string& name) { // of the engine or of Luau
+            const int type = lua_rawgetfield(L, LUA_GLOBALSINDEX, name.c_str());
+            lua_pop(L, 1);
+            return type != LUA_TNIL;
+        };
+        for (const std::string& name : code->names) {
+            const bool letters = !name.empty() && std::ranges::all_of(name, [](char c) {
+                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+            });
+            if (!letters || (name[0] >= '0' && name[0] <= '9') || Luau::Lexer::isReserved(name))
+                addError(errors, 1, std::format("\"{}\" is no name for a variable of a script (letters, digits and _)", name));
+            else if (known(name)) addError(errors, 1, std::format("the variable \"{}\" has the name of a function", name));
+        }
+        for (const SourceReader::Name& to : reader.assigned)
+            if (!isVariable(to.name))
+                addError(errors, to.line, known(to.name) ? std::format("\"{}\" belongs to the engine and cannot be set", to.name)
+                                                         : std::format("there is no variable \"{0}\": declare it with var \"{0}\", or write local {0}", to.name));
+        for (const SourceReader::Name& name : reader.globals)
+            if (!isVariable(name.name) && !known(name.name) &&
+                std::ranges::none_of(reader.assigned, [&](const auto& a) { return a.name == name.name && a.line == name.line; }))
+                addError(errors, name.line, std::format("there is no \"{0}\": declare it with var \"{0}\", or as a local before it is used", name.name));
+        for (const SourceReader::Member& member : reader.members) {
+            if (isVariable(member.library) || !known(member.library)) continue;
+            const bool missing = lua_rawgetfield(L, LUA_GLOBALSINDEX, member.library.c_str()) == LUA_TTABLE &&
+                                 lua_rawgetfield(L, -1, member.name.c_str()) == LUA_TNIL;
+            lua_settop(L, 0);
+            if (missing) addError(errors, member.line, std::format("there is no \"{}.{}\"", member.library, member.name));
+        }
+        for (const SourceReader::Argument& a : reader.arguments)
+            if (const PinDef& pin = a.def->in[a.pin]; strict && isProjectName(pin.type) && isFunction(*a.def, code->side) &&
+                                                      numberOfName(code->context, pin.type, a.text) < 0)
+                addError(errors, a.line, plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, a.text)));
+        for (const SourceReader::Argument& a : reader.arguments)
+            if (strict && a.def->kind == NodeKind::Table && !a.text.empty() && std::string_view(a.def->in[a.pin].key) == "property" &&
+                !knownProperty(code->templates.get(), a.text))
+                addError(errors, a.line, std::format("no template has a property \"{}\"", a.text));
+        std::ranges::stable_sort(errors, {}, &LogicError::line);
+        if (!errors.empty()) return state;
+        if (std::string problem; !state->load(problem)) {
+            addError(errors, std::max(state->errorLine_, 1), state->error_);
+            return state;
+        }
+        for (const SourceReader::Name& to : reader.assigned)
+            if (const LogicVariable& v = state->variables_[(size_t)state->variableNumbers_.at(to.name)].def; v.size > 1)
+                addError(errors, to.line, std::format("\"{}\" is a list: set its entries", v.name));
+        return state;
+    }
+
+    static LogicProgram compile(std::string_view source, std::string_view path, LogicGraph graph, const LogicContext& context,
+                                std::vector<LogicError>& errors, std::vector<std::string> texts, NodeDomain side) {
+        errors.clear();
+        auto code = std::make_shared<ScriptCode>();
+        code->path = path;
+        code->context = context;
+        code->templates = graph.templates;
+        code->side = side;
+        for (const auto& [called, line] : scriptCalls(source)) {
+            ScriptCode::Call call{.path = callPath(path, called)};
+            for (const LogicVariable& v : graph.variables)
+                if (v.owner == call.path && v.pin != LogicVariable::Pin::None)
+                    (v.pin == LogicVariable::Pin::Input ? call.inputs : call.outputs).push_back(v.name);
+            if (!graph.canRun(call.path))
+                addError(errors, line, plainText(packText("The rune \"{}\" does not exist", call.path)));
+            code->calls.push_back(std::move(call));
+        }
+        const std::unique_ptr<ScriptState> state = declare(source, code, errors, texts, true);
+        if (!state || !errors.empty()) return {};
+        // Its variables in front of those of the runes it calls; one both name is one variable, as among runes
+        std::vector<LogicVariable> variables;
+        for (const ScriptState::Variable& v : state->variables_) {
+            if (!v.known) {
+                addError(errors, 1, std::format("the var of \"{}\" is never reached", v.def.name));
+                continue;
+            }
+            if (const LogicVariable* same = graph.variable(v.def.name); same && (same->type != v.def.type || same->size != v.def.size))
+                addError(errors, 1, std::format("a rune it calls has a variable \"{}\" of another kind or size", v.def.name));
+            variables.push_back(v.def);
+        }
+        for (const LogicVariable& v : graph.variables)
+            if (std::ranges::find(variables, v.name, &LogicVariable::name) == variables.end()) variables.push_back(v);
+        graph.variables = std::move(variables);
+        if (!errors.empty()) return {};
+        LogicProgram program = compileLogic(graph, context, errors, std::move(texts), side, true);
+        if (!errors.empty()) return {};
+        for (const ScriptState::Variable& v : state->variables_)
+            std::ranges::copy(v.start, program.registers.begin() + program.variable(v.def.name)->reg);
+        for (size_t i = 0; i < state->rules_.size(); ++i) {
+            const ScriptState::Rule& rule = state->rules_[i];
+            program.entries.push_back({.event = (uint8_t)rule.event->code, .node = (uint32_t)rule.line, .script = (uint16_t)(i + 1)});
+        }
+        std::ranges::stable_sort(program.entries, {}, &LogicProgram::Entry::event);
+        program.nodeCount = (int)std::ranges::count(source, '\n') + 1; // (its lines)
+        program.script = std::move(code);
+        return program;
+    }
+
+    static bool functions(std::string_view source, std::vector<ScriptFunction>& functions) {
+        functions.clear();
+        std::vector<LogicError>  errors;
+        std::vector<std::string> texts;
+        const std::unique_ptr<ScriptState> state = declare(source, std::make_shared<ScriptCode>(), errors, texts, false);
+        if (state)
+            for (const ScriptState::Function& f : state->functions_) functions.push_back(f.def);
+        return errors.empty();
+    }
+};
+
+LogicProgram compileScript(std::string_view source, std::string_view path, LogicGraph runes, const LogicContext& context,
+                           std::vector<LogicError>& errors, std::vector<std::string> texts, NodeDomain side) {
+    return ScriptCompiler::compile(source, path, std::move(runes), context, errors, std::move(texts), side);
+}
+
+bool scriptFunctions(std::string_view source, std::vector<ScriptFunction>& functions) {
+    return ScriptCompiler::functions(source, functions);
+}
+
+std::vector<std::pair<std::string, int>> scriptCalls(std::string_view source) {
+    SourceReader            reader;
+    std::vector<LogicError> errors;
+    parse(source, reader, errors, nullptr);
+    std::vector<std::pair<std::string, int>> calls;
+    for (const SourceReader::Name& call : reader.calls)
+        if (std::ranges::find(calls, call.name, &std::pair<std::string, int>::first) == calls.end()) calls.emplace_back(call.name, call.line);
+    return calls;
+}
+
+std::string scriptReference(NodeDomain side) {
+    auto values = [](const std::vector<PinDef>& pins, bool defaults) {
+        std::string text;
+        for (const PinDef& pin : pins) {
+            text += std::format("{}{}: {}", text.empty() ? "" : ", ", pin.key, plainText(pinTypeName(pin.type)));
+            if (defaults && pinIsNamed(pin.type) && *pin.text) text += std::format(" = {}", quoteText(pin.text));
+            else if (defaults && !pinIsNamed(pin.type) && !pinNeedsLink(pin.type)) text += " = " + numberText(pin.value);
+        }
+        return text;
+    };
+    std::string text;
+    for (const NodeDef& def : nodeCatalog())
+        if (def.kind == NodeKind::Event && nodeFits(def, side))
+            text += std::format("on \"{}\" ({}){}\n", std::string_view(def.key).substr(6), values(def.out, false),
+                                def.in.empty() ? "" : " filters: " + values(def.in, false));
+    for (const NodeDef& def : nodeCatalog())
+        if (isFunction(def, side))
+            text += std::format("{}({}){}\n", def.key, values(def.in, true), def.out.empty() ? "" : " -> " + values(def.out, false));
+    return text;
+}

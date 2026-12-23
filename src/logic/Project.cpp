@@ -13,6 +13,7 @@
 #include "core/Log.h"
 #include "core/System.h"
 #include "core/Text.h"
+#include "logic/Script.h"
 #include "rules/Equipment.h"
 #include "scene/Scene.h"
 
@@ -434,6 +435,24 @@ bool parseRune(std::string_view text, std::string_view file, Rune& rune, std::st
     });
 }
 
+constexpr std::string_view kRuneFile = ".rune", kScriptFile = ".luau";
+
+// A rune or a script from its file (relative to the folder "runes": path and extension)
+bool isRuneFile(const fs::path& file) { return file.extension() == kRuneFile || file.extension() == kScriptFile; }
+bool readRuneFile(std::string_view relative, std::string text, std::vector<Rune>& runes, std::string& error) {
+    const bool script = relative.ends_with(kScriptFile);
+    Rune rune;
+    rune.path = relative.substr(0, relative.size() - 5); // without ".rune" or ".luau"
+    if (std::ranges::any_of(runes, [&](const Rune& r) { return r.path == rune.path; })) {
+        error = std::format("\"{}\" is a rune and a script at once: rename or delete one of the files", rune.path);
+        return false;
+    }
+    if (script) rune.script = text.empty() ? "\n" : std::move(text); // (an empty file is a script too)
+    else if (!parseRune(text, relative, rune, error)) return false;
+    runes.push_back(std::move(rune));
+    return true;
+}
+
 // The three settings the engine itself used to bring for every world, for an older project whose runes still ask for
 // them (LogicNodes.h oldSettingNode: its nodes became "Setting of the world" with these names) – with the options of
 // then, so a world created then keeps what was chosen for it (Server::resolveSettings)
@@ -641,6 +660,10 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
     if (!parseProject(projectText, templatesText, {}, p, none, play, error))
         fatal("The built-in project {} is broken: {}", name, error);
     for (const auto& [path, text] : runeFiles) {
+        if (path.ends_with(kScriptFile)) { // (a script says so by its extension)
+            if (!readRuneFile(path, std::string(text), p.runes, error)) fatal("The built-in project {} is broken: {}", name, error);
+            continue;
+        }
         Rune rune{.path = std::string(path)};
         if (!parseRune(text, path, rune, error)) fatal("The built-in project {} is broken: {}", name, error);
         p.runes.push_back(std::move(rune));
@@ -1407,11 +1430,8 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
                 if (asset.key == kPrefabKey && asset.path == path) asset.data = readFile(it->path(), ok);
             continue;
         }
-        if (it->path().extension() != ".rune") continue;
-        Rune rune;
-        rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
-        if (!parseRune(readFile(it->path(), ok), relative, rune, error)) return std::nullopt;
-        p.runes.push_back(std::move(rune));
+        if (!isRuneFile(it->path())) continue;
+        if (!readRuneFile(relative, readFile(it->path(), ok), p.runes, error)) return std::nullopt;
     }
     // An older project: the graph of mode.txt becomes the rune "GameMode" of the project
     if (!legacyGraph.nodes.empty() || !legacyGraph.variables.empty()) {
@@ -1463,13 +1483,11 @@ std::optional<Project> Project::package(std::string_view name) {
     bool ok = false;
     std::string error;
     for (fs::recursive_directory_iterator it(runesDir, ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->is_directory(ec) || it->path().extension() != ".rune") continue;
+        if (it->is_directory(ec) || !isRuneFile(it->path())) continue;
         std::string relative = utf8Of(it->path().lexically_relative(runesDir));
         std::replace(relative.begin(), relative.end(), '\\', '/');
-        Rune rune;
-        rune.path = relative.substr(0, relative.size() - 5); // without ".rune"
-        if (parseRune(readFile(it->path(), ok), relative, rune, error)) p.runes.push_back(std::move(rune));
-        else logInfo("Package \"{}\": {}", name, error); // (a broken rune is left out, the others work)
+        if (!readRuneFile(relative, readFile(it->path(), ok), p.runes, error))
+            logInfo("Package \"{}\": {}", name, error); // (a broken rune is left out, the others work)
     }
     for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
         if (it->path().extension() == ".txt")
@@ -1480,6 +1498,7 @@ std::optional<Project> Project::package(std::string_view name) {
 }
 
 static std::string runeFileText(const Rune& rune); // (below)
+static std::string runeFileEnd(const Rune& rune) { return std::string(rune.isScript() ? kScriptFile : kRuneFile); }
 
 void Project::finishRunes() {
     for (Rune& rune : runes) {
@@ -1500,7 +1519,7 @@ void Project::finishRunes() {
     for (const Rune& rune : runes) {
         for (const std::string& used : rune.uses) named(used);
         for (const LogicNode& node : rune.graph.nodes)
-            if (node.type == "flow.run_rune") named(node.param);
+            if (node.type == "flow.run_rune" || node.type == "flow.call_script") named(node.param);
     }
 }
 
@@ -1522,7 +1541,7 @@ void Project::loadPackages() {
             packageRuneTexts.push_back(runeFileText(rune)); // (as its file says it: before the names get the mark)
             for (std::string& used : rune.uses) ofPackage(used);
             for (LogicNode& node : rune.graph.nodes)
-                if (node.type == "flow.run_rune") ofPackage(node.param);
+                if (node.type == "flow.run_rune" || node.type == "flow.call_script") ofPackage(node.param);
             rune.path = std::format("{}{}/{}", kPackageMark, name, rune.path);
             packageRunes.push_back(std::move(rune));
         }
@@ -1538,12 +1557,38 @@ void Project::loadPackages() {
 }
 
 void Project::refreshParts() {
+    // The functions of the scripts: read again only when a text has changed. With errors in it those from before stay,
+    // so the nodes that call them keep their pins and links until it works again
+    std::vector<RunePart> functions;
+    for (std::vector<Rune>* all : {&runes, &packageRunes})
+        for (Rune& script : *all) {
+            if (!script.isScript()) continue;
+            std::vector<ScriptFunction> offered;
+            if (script.functionsOf != script.script && scriptFunctions(script.script, offered)) {
+                script.functions.clear();
+                for (const ScriptFunction& f : offered) {
+                    RunePart part{.path = f.name};
+                    const EventValues values = parseEventValues(f.values);
+                    for (const PinDef& pin : values.in)
+                        part.inputs.push_back({.name = pin.key, .type = pin.type, .pin = LogicVariable::Pin::Input});
+                    for (const PinDef& pin : values.out)
+                        part.outputs.push_back({.name = pin.key, .type = pin.type, .pin = LogicVariable::Pin::Output});
+                    script.functions.push_back(std::move(part));
+                }
+                script.functionsOf = script.script;
+            }
+            for (RunePart part : script.functions) {
+                part.path = script.path + kScriptFunctionMark + part.path; // (now: the script may have been renamed)
+                functions.push_back(std::move(part));
+            }
+        }
     for (std::vector<Rune>* all : {&runes, &packageRunes})
         for (Rune& rune : *all) {
             std::vector<RunePart> parts;
+            if (rune.kind == RuneKind::Logic) parts = functions;
             for (const std::vector<Rune>* others : {&runes, &packageRunes})
                 for (const Rune& other : *others) {
-                    if (other.kind != rune.kind || other.path == rune.path) continue;
+                    if (other.kind != rune.kind || other.path == rune.path || other.isScript()) continue;
                     RunePart part{.path = other.path, .exits = runeExits(other.graph)};
                     // (a rune of a package names its neighbours without the mark: "@NAME/" is added when it is loaded)
                     for (const LogicVariable& v : other.graph.variables)
@@ -1634,7 +1679,7 @@ Rune withoutPackageMark(Rune rune, std::string_view package) {
     strip(rune.path);
     for (std::string& used : rune.uses) strip(used);
     for (LogicNode& node : rune.graph.nodes)
-        if (node.type == "flow.run_rune") strip(node.param);
+        if (node.type == "flow.run_rune" || node.type == "flow.call_script") strip(node.param);
     return rune;
 }
 } // namespace
@@ -1648,7 +1693,7 @@ bool Project::savePackages(std::string& error) {
         const Rune rune = withoutPackageMark(packageRunes[i], package);
         const std::string text = runeFileText(rune);
         if (text == packageRuneTexts[i] || !packageHasFolder(package)) continue;
-        const fs::path file = packagesDir() / pathOf(package) / "runes" / pathOf(rune.path + ".rune");
+        const fs::path file = packagesDir() / pathOf(package) / "runes" / pathOf(rune.path + runeFileEnd(rune));
         if (!writeAtomic(file, text, error)) return false;
         packageRuneTexts[i] = text;
     }
@@ -1674,8 +1719,8 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
         neighbour(rune.path);
         for (std::string& used : rune.uses) neighbour(used);
         for (LogicNode& node : rune.graph.nodes)
-            if (node.type == "flow.run_rune") neighbour(node.param);
-        const fs::path file = runesDir / pathOf(rune.path + ".rune");
+            if (node.type == "flow.run_rune" || node.type == "flow.call_script") neighbour(node.param);
+        const fs::path file = runesDir / pathOf(rune.path + runeFileEnd(rune));
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, runeFileText(rune), error)) return -1;
         ++written;
@@ -1744,13 +1789,26 @@ LogicGraph Project::graphOf(const Rune& rune, std::vector<GraphSource>* sources)
         if (std::ranges::find(done, path) != done.end()) continue; // (each once, also when runes use each other)
         done.push_back(path);
         const Rune* part = findRune(path);
-        if (!part || part->kind != rune.kind) continue; // (missing or of another kind: the editor says so)
+        if (!part || part->kind != rune.kind || part->isScript()) continue; // (missing or of another kind: the editor says so)
         open.insert(open.end(), part->uses.begin(), part->uses.end());
         const uint32_t offset = graph.merge(prepared(*part, open));
         if (sources) sources->push_back({part->path, offset});
     }
-    graph.parts.clear(); // (the graph has everything itself now: a rune that is missing shows as an error)
+    // (the graph has everything itself now: a rune that is missing shows as an error. The functions of scripts are not
+    // in it, their nodes still need to know the pins)
+    std::erase_if(graph.parts, [](const RunePart& p) { return p.path.find(kScriptFunctionMark) == std::string::npos; });
     return graph;
+}
+
+LogicProgram Project::compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts) const {
+    if (!rune.isScript()) return compileLogic(graphOf(rune), context(), errors, std::move(texts), rune.side());
+    Rune called{.path = rune.path, .kind = rune.kind}; // the runes the script calls, put together as if it used them
+    for (const auto& [path, line] : scriptCalls(rune.script)) {
+        const size_t slash = rune.path.find('/'); // (a script of a package: a rune of that package)
+        const bool   ofPackage = rune.path.starts_with(kPackageMark) && slash != std::string::npos && !path.starts_with(kPackageMark);
+        called.uses.push_back(ofPackage ? rune.path.substr(0, slash + 1) + path : path);
+    }
+    return compileScript(rune.script, rune.path, graphOf(called), context(), errors, std::move(texts), rune.side());
 }
 
 std::string_view runeKindKey(RuneKind kind) {
@@ -1784,7 +1842,7 @@ std::vector<std::string> Project::usableRunes(RuneKind kind, std::string_view ex
     std::vector<std::string> paths;
     for (const std::vector<Rune>* all : {&runes, &packageRunes})
         for (const Rune& r : *all)
-            if (r.kind == kind && r.path != except) paths.push_back(r.path);
+            if (r.kind == kind && r.path != except && !r.isScript()) paths.push_back(r.path);
     return paths;
 }
 
@@ -2067,6 +2125,7 @@ static std::string projectFileText(const Project& p) {
 
 // Content of the file of a rune
 static std::string runeFileText(const Rune& rune) {
+    if (rune.isScript()) return rune.script;
     // (version 2 of a screen rune: it says itself which parts of the built-in HUD it shows, see Rune::oldHud)
     std::string text = std::format("# best3dgame rune ({}; edit it in the editor: asset browser)\nrune {} {}\n",
                                    runeKindKey(rune.kind), rune.kind == RuneKind::Screen ? 2 : 1, runeKindKey(rune.kind));
@@ -2081,7 +2140,7 @@ static std::string runeFileText(const Rune& rune) {
 std::string Project::text() const {
     std::string all = projectFileText(*this) + templatesText();
     for (const std::string& folder : runeFolders) all += "folder " + folder + "\n";
-    for (const Rune& rune : runes) all += "file " + rune.path + "\n" + runeFileText(rune);
+    for (const Rune& rune : runes) all += (rune.isScript() ? "script " : "file ") + rune.path + "\n" + runeFileText(rune);
     for (const ProjectAsset& asset : assets)
         if (asset.key == kPrefabKey) all += "prefab " + asset.path + "\n" + asset.data;
     return all;
@@ -2100,7 +2159,7 @@ bool Project::save(const fs::path& dir, std::string& error) const {
     std::vector<fs::path> written;
     for (const Rune& rune : runes) {
         const std::string text = runeFileText(rune);
-        const fs::path file = runesDir / pathOf(rune.path + ".rune");
+        const fs::path file = runesDir / pathOf(rune.path + runeFileEnd(rune));
         fs::create_directories(file.parent_path(), ec);
         if (!writeAtomic(file, text, error)) return false;
         written.push_back(file.lexically_normal());
@@ -2142,7 +2201,7 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         std::replace(relative.begin(), relative.end(), '\\', '/');
         const bool folder = it->is_directory(ec);
         if (folder ? std::find(runeFolders.begin(), runeFolders.end(), relative) == runeFolders.end()
-                   : (it->path().extension() == ".rune" || it->path().extension() == ".prefab") &&
+                   : (isRuneFile(it->path()) || it->path().extension() == ".prefab") &&
                          std::find(written.begin(), written.end(), it->path().lexically_normal()) == written.end())
             stale.push_back(it->path());
     }

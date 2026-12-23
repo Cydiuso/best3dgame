@@ -201,6 +201,9 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   the finger (the bar is), scrolls only up and down, and all its cells are of one size - a cell cannot grow with its
   text. The other rows of the package "Standard" (add_menu in tools/menu_rules.py) and most pages of Cannon Balls still
   compute their places.
+- **Scripts** (docs/scripts.md, logic/Script): the mistakes the compiler names are English in every language; an error
+  while a match runs stands in the server log only, not at its line in the editor. Only the rules of a match can be a script: characters, cameras and
+  screens would need their variables per player and the prediction to run the script again (LogicVm is copied there).
 - **Runes as text**: a large rune is written by a Python script of the project (tools/graph.py of Cannon Balls), because
   the .rune file is made for the editor (places and node numbers). A readable text form could be compared and merged.
 - **Tests of a project**: Cannon Balls has test programs of its own in C++ with a rebuilt server and screen; a generic

@@ -79,7 +79,7 @@ int Editor::tabWindowOf(std::string_view rune) const {
 
 bool Editor::tabWindowsBusy() const {
     for (const auto& tab : tabWindows_)
-        if (tab->window.input().isMouseDown() || tab->ui.typing() || tab->view.drag != LogicDrag::None || tab->view.dividerDrag >= 0)
+        if (tab->window.input().isMouseDown() || (tab->ui.typing() && !scriptPending_) || tab->view.drag != LogicDrag::None || tab->view.dividerDrag >= 0)
             return true;
     return false;
 }
@@ -162,7 +162,7 @@ void Editor::drawTabWindowBar(TabWindow& tab) {
     rx -= width(backLabel) + 4 * S;
     const bool back = ui_->button(backLabel, rx, y, width(backLabel), h);
     const Rune* rune = project_.findRune(tab.rune);
-    iconCentered(rune ? runeIcon(rune->kind) : Icon::Rune, 8 * S + iconSize() * 0.5f, (H - line) * 0.5f, th().accent);
+    iconCentered(rune ? runeIcon(*rune) : Icon::Rune, 8 * S + iconSize() * 0.5f, (H - line) * 0.5f, th().accent);
     overlay_->text(12 * S + iconSize(), (H - line - Overlay::lineHeight(S)) * 0.5f,
                    fitPath(tab.rune + (projectDirty_ ? " *" : ""), rx - 24 * S - iconSize(), S), th().text, S, true, FontStyle::Bold);
     if (back) tab.dock = true; // (handled at the start of the next frame, like closing the window)

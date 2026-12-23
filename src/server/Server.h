@@ -365,12 +365,15 @@ private:
     bool                      wasNight_ = false;   // events "Day begins" / "Night begins"
     CharacterGraphs           characterGraphs_;    // graphs of the character runes (rules/CharacterGraph.h)
     std::vector<LogicScope>   logicScopes_;        // per program
+    std::vector<int>          logicCallers_;       // programs that wait for a script they called (beginScript)
     int                       logicRunning_ = -1;  // program that runs right now (nodes "this object", timers)
     void noteWatched(size_t program);              // for an editor that watches the match (logic/LogicWatch.h)
     bool                      wantsThink_ = false, wantsTouch_ = false; // a rule asks for these frequent events
     bool                      wantsProjectileHit_ = false; // a rule asks whom the projectiles of players hit
     void        runLogic(double now);          // execute queued events (never inside the loop over enemies)
     void        logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override;
+    LogicVm*    beginScript(std::string_view path) override; // a rune calls a function of a script of this match
+    void        endScript() override;
     void        enterPhase(int phase, float seconds, bool announce); // announce: event "Phase beginnt", save
     std::string skipPhase(double now);         // debug/API: as if the time of the phase were up; name of the new phase
     void        updateLogicTimers(double now);

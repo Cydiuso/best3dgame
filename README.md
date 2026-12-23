@@ -47,7 +47,7 @@ build.bat             :: Release -> build\Release\          (build.bat Debug -> 
 
 **Android** – `build-android.bat` or `./build-android.sh`, see [android/README.md](android/README.md).
 
-The first build downloads Jolt Physics (CMake FetchContent). Shaders are compiled into the programs. The build
+The first build downloads Jolt Physics and Luau (CMake FetchContent; both MIT licence). Shaders are compiled into the programs. The build
 folder holds `best3dgame`, `best3dgame_editor` and `best3dgame_server`.
 
 ## Playing
@@ -201,6 +201,7 @@ For individual checks, game, editor and server also support test mode.
 |----------------------------------------------|---------------------------------------------------------------|
 | [CLAUDE.md](CLAUDE.md)                       | rules for changes, conventions, overview of the source folders |
 | [docs/architecture.md](docs/architecture.md) | the architecture per folder: classes, data flow, formats      |
+| [docs/scripts.md](docs/scripts.md)           | rules as a script (Luau) instead of a rune: the language, functions, limits |
 | [docs/testing](docs/testing)                 | every flag of the test mode, for game, editor, projects and examples |
 | [docs/TODO.md](docs/TODO.md)                 | open work                                                     |
 

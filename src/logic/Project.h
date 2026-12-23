@@ -33,6 +33,7 @@
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
 //   runes/FOLDER/NAME.rune  runes (Rune), the folders as directories (also empty ones)
+//   runes/FOLDER/NAME.luau  scripts (Rune::script): rules written as text instead of a graph (logic/Script.h)
 //   runes/FOLDER/NAME.prefab prefabs: objects saved as an asset (the text of a small scene, ProjectAsset::data)
 // Older projects had the graph of the game mode in mode.txt: loading makes it a rune of the project (saving removes
 // the file); their play style ("play side", "rule KEY VALUE") becomes the runes "Character" and "SideCamera".
@@ -210,6 +211,13 @@ struct Rune {
     // does per simulation step; Hud: what is drawn per frame (the graphs inside the styles below stay empty here –
     // Project::playStyles fills them for the match)
     LogicGraph     graph;
+    // A script instead of the graph (kind Logic, file NAME.luau, logic/Script.h): its text; empty = this is a rune.
+    // Never both: the graph of a script stays empty. A rune and a script cannot have the same path
+    std::string    script;
+    bool           isScript() const { return !script.empty(); }
+    // What the runes can call of it ("SCRIPT#FUNCTION"), read from the text `functionsOf` (Project::refreshParts)
+    std::vector<RunePart> functions;
+    std::string    functionsOf;
     CharacterStyle character; // kind Character (name = path when the server packs it)
     CameraStyle    camera;    // kind Camera: the view and its values
     ScreenStyle    screen;    // kind Screen
@@ -415,9 +423,7 @@ struct Project {
     std::vector<std::string> usableRunes(RuneKind kind, std::string_view except) const;
     // Compiled program of a rune; texts: those of the programs compiled before (LogicProgram::texts), so all programs
     // of a match know a timer or volume name by the same number
-    LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const {
-        return compileLogic(graphOf(rune), context(), errors, std::move(texts), rune.side());
-    }
+    LogicProgram compileRune(const Rune& rune, std::vector<LogicError>& errors, std::vector<std::string> texts = {}) const;
     // Paths of the logic runes the templates name as the behavior of their enemies (each once)
     std::vector<std::string> behaviorRunes() const;
 

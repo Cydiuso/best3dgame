@@ -49,6 +49,9 @@ const RunePart* LogicGraph::part(std::string_view path) const {
 }
 
 namespace {
+// A node whose pins are those of another rune or of a function of a script
+bool runsPart(const LogicNode& node) { return node.type == "flow.run_rune" || node.type == "flow.call_script"; }
+
 int pinIndex(const std::vector<PinDef>& pins, std::string_view key); // (below, with the file)
 // The pins of "Run a rune": one per variable the rune marks as input (or as output), named like it, with its start
 // value as the default - from the parts the project told the graph, otherwise from the variables of that rune in this
@@ -101,7 +104,7 @@ bool LogicGraph::canRun(std::string_view path) const {
 
 void LogicGraph::resolveParts() {
     for (LogicNode& node : nodes) { // fixed values for the pins as they are now (new ones: the start value)
-        if (node.type != "flow.run_rune") continue;
+        if (!runsPart(node)) continue;
         const std::vector<PinDef> pins = inputs(node);
         for (size_t i = node.values.size(); i < pins.size(); ++i) node.values.push_back({pins[i].value, pins[i].text});
         node.values.resize(pins.size());
@@ -124,7 +127,7 @@ void LogicGraph::setParts(std::vector<RunePart> next) {
     };
     std::vector<Before> before;
     for (const LogicNode& node : nodes)
-        if (node.type == "flow.run_rune" && part(node.param))
+        if (runsPart(node) && part(node.param))
             before.push_back({node.id, keys(inputs(node)), keys(outputs(node)), execOutputKeys(node), node.values});
     parts = std::move(next);
     for (const Before& was : before) {
@@ -179,7 +182,7 @@ std::vector<std::string> LogicGraph::execOutputKeys(const LogicNode& node) const
 std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
-    if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Input);
+    if (nodeRunsPart(def->kind)) return partPins(*this, node.param, LogicVariable::Pin::Input);
     if (def->kind == NodeKind::Formula) return formulaInputs(node.param);
     if (def->kind == NodeKind::Trigger || def->kind == NodeKind::GiveBack) { // the name, then the values
         EventValues values = parseEventValues(node.param);
@@ -198,7 +201,7 @@ std::vector<PinDef> LogicGraph::inputs(const LogicNode& node) const {
 std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     const NodeDef* def = findNodeDef(node.type);
     if (!def) return {};
-    if (def->kind == NodeKind::RunRune) return partPins(*this, node.param, LogicVariable::Pin::Output);
+    if (nodeRunsPart(def->kind)) return partPins(*this, node.param, LogicVariable::Pin::Output);
     if (def->kind == NodeKind::Formula) return formulaOutputs(node.param);
     if (def->kind == NodeKind::CustomEvent) return parseEventValues(node.param).in;
     if (def->kind == NodeKind::Trigger) return parseEventValues(node.param).out;
@@ -415,6 +418,13 @@ const char* keptText(std::string_view text) {
 }
 } // namespace
 
+bool variableKindOf(std::string_view word, PinType& type) {
+    const auto it = std::ranges::find(kVariableKinds, word, &std::pair<PinType, std::string_view>::second);
+    if (it == std::end(kVariableKinds)) return false;
+    type = it->first;
+    return true;
+}
+
 EventValues parseEventValues(std::string_view text) {
     constexpr size_t kMostValues = 16, kMostLetters = 32;
     EventValues values;
@@ -515,6 +525,11 @@ void LogicGraph::appendText(std::string& out, bool withComments) const {
                                   quoteText(ins[l.toPin].key));
         }
     }
+    // Lines that wait for the pins of a rune or a function that is not there now (a script with an error): kept
+    for (const std::vector<std::string>& words : pending) {
+        for (size_t i = 0; i < words.size(); ++i) out += i == 0 ? words[i] : " " + quoteText(words[i]);
+        out += "\n";
+    }
     if (withComments)
         for (const LogicComment& c : comments)
             out += std::format("comment {} {} {} {} {} {} {}\n", c.id, numberText(std::round(c.x)), numberText(std::round(c.y)),
@@ -583,7 +598,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
     if (w[0] == "value") {
         LogicNode* node = w.size() >= 4 && number(1, a) ? find((uint32_t)a) : nullptr;
         if (!node) return error = "value NO PIN VALUE: node missing", false;
-        if (node->type == "flow.run_rune" && !canRun(node->param)) return pending.push_back(w), true; // (see pending)
+        if (runsPart(*node) && !canRun(node->param)) return pending.push_back(w), true; // (see pending)
         const std::vector<PinDef> pins = inputs(*node);
         const int pin = pinIndex(pins, w[2]);
         if (pin < 0) return error = std::format("node {} has no input \"{}\"", a, w[2]), false;
@@ -598,7 +613,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         const LogicNode* from = w.size() >= (exec ? 4u : 5u) && number(1, a) ? find((uint32_t)a) : nullptr;
         const LogicNode* to = from && number(toAt, b) ? find((uint32_t)b) : nullptr;
         if (!from || !to) return error = std::format("{}: node missing", w[0]), false;
-        if (!exec && ((from->type == "flow.run_rune" && !canRun(from->param)) || (to->type == "flow.run_rune" && !canRun(to->param))))
+        if (!exec && ((runsPart(*from) && !canRun(from->param)) || (runsPart(*to) && !canRun(to->param))))
             return pending.push_back(w), true; // (see pending)
         if (exec && from->type == "flow.run_rune" && w[2].starts_with(kExitKey) && !canRun(from->param))
             return pending.push_back(w), true;
