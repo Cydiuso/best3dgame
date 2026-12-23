@@ -238,4 +238,5 @@ struct PlayStyles {
 };
 // As text for the content: blocks "character NAME" / "camera NAME" / "hud NAME", each followed by its lines
 std::string playStylesText(const PlayStyles& styles);
-PlayStyles  parsePlayStyles(std::string_view text);
+// templates: what the templates of the content say (Project::templateTableOf), for the nodes that read them
+PlayStyles  parsePlayStyles(std::string_view text, std::shared_ptr<const TemplateTable> templates = nullptr);

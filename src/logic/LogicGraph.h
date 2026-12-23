@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -97,7 +98,27 @@ struct RunePart {
 // those of this rune (the graph a rune runs with holds several), empty = all
 std::vector<std::string> runeExits(const struct LogicGraph& graph, std::string_view path = {});
 inline constexpr std::string_view kExitKey = "exit:"; // a flow pin of an exit in the file: "exit:NAME"
+// What the templates of the project say (logic/Project.h AssetTemplate), for the nodes that read them on every side - the
+// rules, a character, a camera, the screen: the compiler lays the values asked for into the program as a table, so
+// reading one costs an instruction and needs nobody. The project gives it to every graph it puts together
+// (Project::graphOf), the client to those the server sent. Not part of the file
+struct TemplateTable {
+    struct Value {
+        std::string key, name;     // of the property: as in the file, as displayed (either works in a node)
+        double      number = 0;
+        std::string text;
+        bool        image = false; // the text names an image of the project
+    };
+    struct Template {
+        std::string        name, type; // (type = its base type or the type of the project)
+        std::vector<Value> values;
+        const Value*       find(std::string_view property) const;
+    };
+    std::vector<Template> templates; // in the order of the project: the number of a template is its place here
+};
+
 struct LogicGraph {
+    std::shared_ptr<const TemplateTable> templates;
     std::vector<LogicNode>     nodes;
     std::vector<LogicLink>     links;
     std::vector<LogicVariable> variables;

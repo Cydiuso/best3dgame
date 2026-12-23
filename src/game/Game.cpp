@@ -2393,7 +2393,7 @@ void Game::updateNetwork(double now) {
                 return std::vector<uint8_t>();
             });
             if (!map) loadProjectModels(pack, nullptr);
-            playStyles_ = parsePlayStyles(pack.rules); // characters and cameras of the match (rules/PlayStyle.h)
+            playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
             characterGraphs_.load(playStyles_, &report);

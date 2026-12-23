@@ -209,6 +209,12 @@ std::vector<PinDef> LogicGraph::outputs(const LogicNode& node) const {
     return def->out;
 }
 
+const TemplateTable::Value* TemplateTable::Template::find(std::string_view property) const {
+    for (const Value& v : values)
+        if (v.key == property || v.name == property) return &v;
+    return nullptr;
+}
+
 uint32_t LogicGraph::add(std::string_view type, float x, float y, std::string_view param) {
     if (!findNodeDef(type)) return 0;
     LogicNode node;

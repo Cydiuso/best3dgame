@@ -444,7 +444,67 @@ private:
             emit(LogicOp::Move, info.outReg[0], {reg[(size_t)f.root]});
     }
 
+    // A table of numbers in the registers: its first one. The same table twice stands there once
+    uint16_t tableOf(const std::vector<double>& values) {
+        auto [it, added] = tables_.try_emplace(values, (uint16_t)p_.registers.size());
+        if (added)
+            for (const double value : values) newRegister(value);
+        return it->second;
+    }
+
+    // What the templates of the project say: a table over all of them, read at the place of the one asked for
+    void emitTable(const Info& info) {
+        static const TemplateTable none;
+        const std::vector<TemplateTable::Template>& all = (g_.templates ? *g_.templates : none).templates;
+        const TableRead read = (TableRead)info.def->code;
+        const uint16_t  out = info.outReg[0];
+        const bool      byType = read == TableRead::Nth || read == TableRead::Count;
+        const size_t    named = byType ? 0 : 1; // the pin that names a type or a property
+        if (read != TableRead::Place && info.inFrom[named] >= 0) {
+            error(info, packText("\"{}\" is chosen in the node, it cannot be connected", TrArg{info.in[named].name}));
+            return;
+        }
+        const std::string name = read == TableRead::Place || named >= info.node->values.size() ? std::string() : info.node->values[named].text;
+        std::vector<double> values;
+        if (byType) {
+            for (size_t i = 0; i < all.size(); ++i)
+                if (all[i].type == name) values.push_back((double)i + 1); // (0 = none, taken off below)
+            if (read == TableRead::Count) {
+                emit(LogicOp::Move, out, {constant((double)values.size())});
+                return;
+            }
+        } else if (read == TableRead::Place) {
+            for (size_t i = 0; i < all.size(); ++i)
+                values.push_back(1.0 + (double)std::count_if(all.begin(), all.begin() + (ptrdiff_t)i,
+                                                             [&](const auto& t) { return t.type == all[i].type; }));
+        } else {
+            bool known = all.empty() || (read == TableRead::Text && name.empty());
+            for (const TemplateTable::Template& t : all) {
+                const TemplateTable::Value* v = t.find(name);
+                known |= v != nullptr;
+                values.push_back(read == TableRead::Number ? (v ? v->number : 0)
+                                                           : textIndex(name.empty() ? t.name : v ? v->text : std::string()));
+            }
+            if (!known && read == TableRead::Text) error( // (a number: 0, as ever)
+                    info, packText("No template has a property \"{}\"", name));
+        }
+        if (values.empty()) values.push_back(0);
+        // The number of a template counts from 0, the entries of a list from 1
+        uint16_t place = info.inReg[byType ? 1 : 0];
+        if (!byType) {
+            emit(LogicOp::Add, info.scratch, {place, constant(1)});
+            place = info.scratch;
+        }
+        if (values.size() > 0xFFF) values.resize(0xFFF);
+        emit(LogicOp::Entry, out, {tableOf(values), (uint32_t)values.size(), place});
+        if (read == TableRead::Nth) emit(LogicOp::Sub, out, {out, constant(1)});
+    }
+
     void emitOperation(const Info& info) {
+        if (info.def->kind == NodeKind::Table) {
+            emitTable(info);
+            return;
+        }
         if (info.def->kind == NodeKind::Formula) {
             emitFormula(info);
             return;
@@ -463,7 +523,7 @@ private:
         for (int from : info.inFrom) {
             if (from < 0) continue;
             const Info& source = infos_[(size_t)from];
-            const bool computed = source.def->kind == NodeKind::Pure || source.def->kind == NodeKind::Formula ||
+            const bool computed = source.def->kind == NodeKind::Pure || source.def->kind == NodeKind::Table || source.def->kind == NodeKind::Formula ||
                                   source.def->kind == NodeKind::GetEntry;
             if (!computed || source.fold == Fold::Constant || !done.insert(from).second) continue;
             emitPureInputs(source, done);
@@ -722,6 +782,7 @@ private:
 
     const LogicGraph&       g_;
     const LogicContext&     ctx_;
+    std::map<std::vector<double>, uint16_t> tables_; // (tableOf)
     std::vector<LogicError>& errors_;
     NodeDomain              side_;
     LogicProgram            p_;

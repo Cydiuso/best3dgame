@@ -504,7 +504,8 @@ bool Editor::deleteTemplate(const std::string& name) {
     return true;
 }
 
-std::string Editor::templateKindName(std::string_view base) {
+std::string Editor::templateKindName(std::string_view base) const {
+    if (const TemplateType type = project_.findType(base)) return type->name;
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
@@ -514,16 +515,16 @@ std::string Editor::templateKindName(std::string_view base) {
 
 std::string Editor::addTemplate(std::string_view base, const std::string& folder) {
     std::string name;
+    const TemplateType type = project_.findType(base);
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
-        name = base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
+        name = type ? std::format("{} {}", type->name, n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
                : base == "material" ? trf("Material {}", n)
                                    : trf("Enemy {}", n);
-    project_.templates.push_back({.name = name, .base = std::string(base)});
+    project_.templates.push_back({.name = name, .base = std::string(base), .folder = folder, .type = type});
     project_.templates.back().fillDefaults();
-    project_.templates.back().folder = folder;
     project_.sortRunes();
     projectChanged();
     return name;
@@ -883,11 +884,11 @@ void Editor::entryTip(const AssetEntry& entry) {
     }
     case EntryKind::Template: {
         const AssetTemplate& tmpl = project_.templates[entry.index];
-        const BaseTypeDef* base = findBaseType(tmpl.base);
+        const BaseTypeDef* base = tmpl.def();
         add(templateKindName(tmpl.base));
         // The values a level designer compares them by
         for (const char* key : {"health", "damage", "speed", "armor", "stack", "count", "hits", "regrow"})
-            for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
+            for (const PropertyDef& def : base && !tmpl.type ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
                 if (std::string_view(def.key) == key)
                     add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key, def.value))));
         if (const std::string model = tmpl.text("model"); !model.empty()) add(trf("Model file: {}", model));
@@ -896,6 +897,10 @@ void Editor::entryTip(const AssetEntry& entry) {
             for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
                 if (std::string_view(def.key) == key && !tmpl.text(key).empty())
                     add(trf("{}: {}", tr(def.name), tmpl.text(key)));
+        if (tmpl.type) // (a type of the project: its first numbers)
+            for (size_t i = 0, shown = 0; i < base->properties.size() && shown < 4; ++i)
+                if (const PropertyDef& def = base->properties[i]; def.kind == PropertyKind::Number)
+                    add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key))) + (def.unit.empty() ? "" : " " + def.unit)), ++shown;
         break;
     }
     case EntryKind::Asset: {
@@ -1017,6 +1022,8 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
+    for (const TemplateType& type : project_.types)
+        items.push_back({.label = type->name, .run = [this, key = type->key] { newTemplate(assetFolder_, key); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
     items.push_back({.separator = true});
     items.push_back({.label = tr("Prefab from the selected objects"), .run = [this] { makePrefab(); },
@@ -1342,6 +1349,8 @@ void Editor::drawAssets() {
             const float pic = std::min(cardW - 8 * S, cardH - 24 * S);
             if (tmpl && tmpl->base == "structure") { // (a structure: the icon of its kind, as the assets without a picture)
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->type) { // (a type of the project: the engine has no picture of it)
+                iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
             } else if (tmpl && tmpl->base == "gather") {
                 iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "faction") { // (a faction: its color)

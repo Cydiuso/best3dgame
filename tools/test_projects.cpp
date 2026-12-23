@@ -29,6 +29,41 @@ bool listed(const char* name) {
 }
 } // namespace
 
+// Types of templates a project makes itself: saved with the templates, and the templates follow their type
+void templateTypes(const fs::path& dir) {
+    writeProject(dir, "Typed");
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    require(project.has_value(), "load the project with types");
+    const auto number = [](const char* key, double value) {
+        return PropertyDef{.key = key, .name = key, .value = value, .min = 0, .max = 50, .unit = "m", .help = "a \"quoted\" help"};
+    };
+    BaseTypeDef weapon{.key = "weapon", .name = "Waffe", .properties = {number("radius", 2)}};
+    require(project->setType({}, weapon, error), "a new type");
+    require(!project->setType({}, weapon, error), "its key only once");
+    require(!project->setType({}, {.key = "enemy", .name = "Enemy", .properties = {}}, error), "no key of the engine");
+    project->templates.push_back({.name = "Ball", .base = "weapon", .type = project->findType("weapon")});
+    project->templates.back().fillDefaults();
+    require(project->templates.back().value("radius") == 2, "starts with the standard");
+    for (TemplateProperty& p : project->templates.back().properties) p.value = 7;
+
+    weapon.properties.push_back(number("recoil", 4));
+    require(project->setType("weapon", weapon, error), "one more field");
+    require(project->templates.back().value("radius") == 7 && project->templates.back().value("recoil") == 4,
+            "a template keeps its values and gets the new field");
+    require(!project->removeType("weapon"), "a type that is used stays");
+    require(project->save(dir, error), "save");
+
+    const std::optional<Project> again = Project::load(dir, error);
+    require(again && again->types.size() == 1 && again->templates.size() == project->templates.size(), "types and templates are there again");
+    const PropertyDef& field = again->types[0]->properties[1];
+    require(field.key == "recoil" && field.max == 50 && field.unit == "m" && field.help == "a \"quoted\" help", "with all of a field");
+    require(again->templates.back().type == again->types[0] && again->templates.back().value("radius") == 7, "the template knows its type");
+
+    project->templates.clear();
+    require(project->removeType("weapon") && project->types.empty(), "an unused type goes");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -40,6 +75,7 @@ int main() {
 #endif
     const fs::path elsewhere = root / "elsewhere" / "folder", other = root / "elsewhere" / "other";
     require(standardProjectsDir().string().starts_with(root.string()), "the test stays in its own data folder");
+    templateTypes(root / "typed");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

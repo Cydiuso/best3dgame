@@ -392,6 +392,10 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                every player who joins is told in the chat (Server::projectProblems_). Runes stay
                on the server. Older projects had the graph in mode.txt: Project::load makes it the rune "GameMode" of
                the project, saving removes mode.txt (phases and game mode name are in project.txt now).
+               Own types of templates (Project::types, TemplateType: a weapon, a vehicle): which fields its templates
+               have, saved in front of them in templates.txt. Runes of every side read templates with the nodes of the
+               category "Templates" (NodeKind::Table): the compiler puts the values into registers (LogicGraph::templates),
+               so a client needs nothing but the templates.txt it gets anyway. Editor: EditorTypes.cpp (table, fields).
                Files: userDataDir()/best3dgame/projects/NAME/{project.txt, templates.txt, runes/}; the example
                "Verteidigung" (assets/projects/verteidigung = the former C++ flow as a graph) is embedded
                (cmake/EmbedText.cmake) and applies as long as no project of the same name lies in the user's folder;

@@ -809,7 +809,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         const bool hot = in.mouseX() >= x && in.mouseX() < x + w && in.mouseY() >= y && in.mouseY() < y + rowH;
         if (hot) overlay_->rect(x, y, w, rowH, th().hover);
         iconCentered(Icon::Template, x + 4 * S + kIconSize * S * 0.5f, y + rowH * 0.5f, th().textDim);
-        const BaseTypeDef* type = findBaseType(t.base);
+        const BaseTypeDef* type = t.def();
         const std::string kind = type ? tr(type->name) : "?";
         const float kindW = Overlay::textWidth(kind, S * 0.9f), textY = y + (rowH - Overlay::lineHeight(S)) * 0.5f;
         const float nameX = x + 10 * S + kIconSize * S;

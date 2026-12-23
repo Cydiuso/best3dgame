@@ -158,6 +158,7 @@ std::span<const char* const> nodeExecOutputs(NodeKind kind) {
     static const char* const kLayout[] = {trKey("Inside"), trKey("Done")};
     switch (kind) {
     case NodeKind::Pure:
+    case NodeKind::Table:
     case NodeKind::Formula:
     case NodeKind::GetVariable:
     case NodeKind::GetEntry: return std::span<const char* const>(kNone, 0);
@@ -178,6 +179,7 @@ std::span<const char* const> nodeExecOutputKeys(NodeKind kind) {
     static const char* const kLayout[] = {"inside", "done"};
     switch (kind) {
     case NodeKind::Pure:
+    case NodeKind::Table:
     case NodeKind::Formula:
     case NodeKind::GetVariable:
     case NodeKind::GetEntry: return std::span<const char* const>(kOne, 0);
@@ -215,6 +217,9 @@ NodeDef value(const char* key, const char* name, const char* category, LogicFn f
 NodeDef math(const char* key, const char* name, const char* category, LogicOp op, std::vector<PinDef> in,
              std::vector<PinDef> out, const char* help) {
     return {key, name, category, K::Pure, (uint16_t)op, false, std::move(in), std::move(out), help};
+}
+NodeDef table(const char* key, const char* name, TableRead read, std::vector<PinDef> in, std::vector<PinDef> out, const char* help) {
+    return {key, name, "Templates", K::Table, (uint16_t)read, false, std::move(in), std::move(out), help, NodeDomain::Any};
 }
 NodeDef layout(const char* key, const char* name, LogicFn fn, std::vector<PinDef> in, std::vector<PinDef> out, const char* help) {
     return {key, name, "Screen", K::Layout, (uint16_t)fn, true, std::move(in), std::move(out), help};
@@ -569,9 +574,26 @@ std::vector<NodeDef> buildCatalog() {
         value("player.in_volume", "Player is in the volume", "Players", LogicFn::PlayerInVolume,
               {{"player", "Player", T::Player}, {"volume", "Volume##box", T::Text}}, {{"result", "Result", T::Bool}},
               "Whether the player stands in a volume of the map with this name right now (e.g. asked by a timer)."),
-        value("template.property", "Property of the template", "Enemies", LogicFn::TemplateProperty,
+
+        // ------------------------------------------------------------------------------------------- Templates
+        table("template.property", "Property of the template", TableRead::Number,
               {{"template", "Template", T::Template}, {"property", "Property", T::Text, 0, "health"}}, {{"value", "Value", T::Number}},
-              "Value of a property (also a custom one) from the template, e.g. health or Gold."),
+              "A number a template of the project says, e.g. health of an enemy or damage of a weapon (yes = 1, a choice "
+              "= its place from 0, a color = its number). The template may come from another node. 0 if it has no such "
+              "property."),
+        table("template.text", "Text of the template", TableRead::Text,
+              {{"template", "Template", T::Template}, {"property", "Property", T::Text}}, {{"text", "Text", T::Text}},
+              "A text a template says: its property of the kind text or image, or its name if no property is chosen. "
+              "Connect it where a text or the file of an image is asked for."),
+        table("template.number", "Template by its place", TableRead::Nth,
+              {{"type", "Type", T::Text}, {"place", "Place", T::Number, 1}}, {{"template", "Template", T::Template}},
+              "The first, second ... template of this type (its key, e.g. weapon) in the order of the project; no "
+              "template beyond the last. So a slot of the bag or a number the rules keep becomes a template."),
+        table("template.count", "Number of templates", TableRead::Count, {{"type", "Type", T::Text}}, {{"count", "Count", T::Number}},
+              "How many templates of this type the project has."),
+        table("template.place", "Place of the template", TableRead::Place, {{"template", "Template", T::Template}},
+              {{"place", "Place", T::Number}},
+              "Its place among the templates of its type, from 1 (the opposite of \"Template by its place\"). Nothing = 0."),
 
         // ------------------------------------------------------------------------------------------- Structures
         action("structure.place", "Place structure", "Structures", LogicFn::PlaceStructure,

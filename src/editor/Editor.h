@@ -394,8 +394,10 @@ private:
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes
     bool                      newSceneAsMap_ = true;
-    // labelWidth: width of the label in UI units
-    bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70);
+    // labelWidth: width of the label in UI units. owner: whose value it is, for fields with the same label (or none)
+    // beside each other (empty = that of the selected object)
+    bool numberField(std::string_view label, float& value, float x, float y, float w, float h, float labelWidth = 70,
+                     std::string_view owner = {});
     // A choice row whose value can be typed too: the arrows step as in every choice row (returns -1, +1, 0), a click on
     // the value between them turns the row into a text field - Enter or leaving it takes the number into typed (true
     // then; it stays untouched otherwise). number: what is typed over at first (the value without its unit)
@@ -970,6 +972,21 @@ private:
     void deleteEntry(const AssetEntry& entry);
     bool moveFolder(const std::string& folder, const std::string& renamed);   // with everything in it
     bool moveRune(const std::string& path, const std::string& renamed);       // references follow
+    // Types of templates of the project itself (EditorTypes.cpp): beside the values of a template the table of all of
+    // its type or the fields the type has; true = something changed the templates (the caller begins anew)
+    bool  drawTypePanel(const std::string& typeKey, float x, float y, float w, float h);
+    bool  drawTypeTable(const TemplateType& type, float x, float y, float w, float h);
+    bool  drawTypeFields(const TemplateType& type, float x, float y, float w, float h);
+    // One value of a template in a field without a label (an entry of the table); own row of the form: its color
+    void  drawTypeCell(AssetTemplate& t, const PropertyDef& def, float x, float y, float w, float h);
+    float drawTypeImage(const std::string& file, float x, float y, float w, float h); // returns the height it took
+    bool  addType(const std::string& name);
+    bool  runTypeScript(const std::vector<std::string>& w);
+    bool  typeFieldsShown_ = false; // the fields instead of the table
+    int   typeField_ = 0, typeColumn_ = 0; // the field chosen, the first column shown
+    float typeScroll_ = 0;
+    std::string newType_, newField_, typeImagesKey_;
+    double      typeImagesAt_ = 0;
     bool renameTemplate(const std::string& before, const std::string& name);
     bool deleteTemplate(const std::string& name);                              // the last one stays
     // A new template of this base type ("enemy", "structure") in the folder; newTemplate also lets the user name it
@@ -985,7 +1002,7 @@ private:
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
                : kind == AssetKind::Resource ? "gather" : "";
     }
-    static std::string templateKindName(std::string_view base); // "Enemy template", "Item template" ... (translated)
+    std::string templateKindName(std::string_view base) const; // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
     void makePrefab();                           // the selected objects become a prefab and its first instance
