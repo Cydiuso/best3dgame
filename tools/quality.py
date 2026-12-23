@@ -106,6 +106,9 @@ def main():
     folder = ROOT/'build'/'quality'
     folder.mkdir(exist_ok=True)
     label = project.name if project else 'engine'
+    if project: # (the engine finds the files of a project by the name in project.txt, not by that of the checkout)
+        named = re.search(r'^name "([^"]+)"', (project/'project.txt').read_text(encoding='utf-8'), re.M)
+        label = named.group(1) if named else label
     out = Path(tempfile.mkdtemp(prefix=label+'-', dir=folder))
     print('Quality report:', out, flush=True)
     report = {'project': label, 'checks': [], 'captures': {}, 'passed': False}
@@ -147,7 +150,7 @@ def main():
                         if WINDOWS:
                             cmd = ['cl', '/nologo', '/EHsc', '/std:c++20', '/utf-8', '/MD', '/O2',
                                    '/I'+str(ROOT/'src'), source, build/'b3d_common.lib', jolt/'Jolt.lib',
-                                   'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', '/Fe:'+str(game_test)]
+                                   'ws2_32.lib', 'iphlpapi.lib', 'shell32.lib', 'user32.lib', 'advapi32.lib', '/Fe:'+str(game_test)]
                         else:
                             cmd = [os.environ.get('CXX','c++'), '-std=c++20', '-O1', '-I'+str(ROOT/'src'),
                                    source, build/'libb3d_common.a', jolt/'libJolt.a', '-pthread', '-o', game_test]

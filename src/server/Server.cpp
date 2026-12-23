@@ -245,7 +245,8 @@ void Server::receivePackets(double now) {
             sendContent(*client, *request);
         } else if (auto* ground = std::get_if<GroundRequestMsg>(&*message)) {
             const std::vector<int> chunks(ground->chunks.begin(), ground->chunks.end());
-            sendGroundChunks(chunks, client);
+            if (!chunks.empty()) sendGroundChunks(chunks, client);
+            else if (!ground_.empty()) sendGroundRevisions(client);
         } else if (std::holds_alternative<ClientDisconnectMsg>(*message)) {
             dropClient(*client, "left the game", false);
         }

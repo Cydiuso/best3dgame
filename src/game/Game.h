@@ -408,7 +408,7 @@ private:
     void     tellTitleAbort();
     void   drawConnecting();
     void   drawLoadingScreen(); // that of the title of a project (event "Draw the loading screen")
-    bool   awaitsMatch() const; // joined from such a title, but nothing to show yet: the loading screen goes on
+    bool   awaitsMatch() const; // joined from such a title, but values or ground not here yet: the loading screen goes on
     void   drawPauseMenu();
     void   drawPerformance(); // the lines at the top left
     // The menu of a match (GameUi.cpp) is a screen rune: the project's, or one of the built-in package "Standard"
@@ -708,6 +708,10 @@ private:
     void                   onObjects(const ObjectsMsg& msg);
     void                   onProps(const PropsMsg& msg);
     void                   onGround(const GroundMsg& msg);
+    void                   awaitGround();       // while the loading screen stays: ask for the ground as the server has it
+    bool                   groundReady() const; // it is here, all of it
+    std::vector<std::optional<uint32_t>> groundGoal_; // per chunk: revision told by the server, since the values came
+    float                  groundAskAt_ = 0;
     void                   updateProps(float dt);
     void                   updateLiveObjects(float dt);
     int                    usableObject() const;  // live object within reach that can be used (E), -1 = none

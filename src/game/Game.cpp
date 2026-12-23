@@ -528,6 +528,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     case Screen::Playing: {
         updatePlaying(dt, now_);
+        if (screenSpritesWait_) awaitGround();
         if (screenSpritesWait_ && !awaitsMatch()) {
             screenSpritesWait_ = false;
             renderer_.uploadScreenSprites(screenSprites_.pixels(), screenSprites_.height());
@@ -1144,6 +1145,7 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     sceneStatic_ = {};
     sceneBlocks_.clear();
     ground_ = {};
+    groundGoal_.clear();
     player_.setGround(nullptr);
     sceneShapes_.clear();
     sceneRoads_.clear();
@@ -1190,6 +1192,7 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     liveTargets_.assign(live_.objects().size(), ObjectsMsg::Object{});
     sceneBlocks_ = scene_->solidBoxes(world_->terrain()); // (with the fixed loose objects)
     ground_ = scene_->ground;
+    groundGoal_.clear(); // (that of another match)
     player_.setGround(ground_.empty() ? nullptr : &ground_);
     sceneShapes_ = scene_->shapes(world_->terrain());
     sceneRoads_ = scene_->roadSegments(world_->terrain());
@@ -1716,6 +1719,9 @@ void Game::onGround(const GroundMsg& msg) {
             }
         ground_.setChunk(c.index, c.rows, c.cracks, c.revision);
     }
+    if (!groundGoal_.empty()) // (what the loading screen waits for)
+        for (size_t i = 0; i < msg.revisions.size() && msg.first + i < groundGoal_.size(); ++i)
+            groundGoal_[msg.first + i] = msg.revisions[i];
     GroundRequestMsg want;
     for (size_t i = 0; i < msg.revisions.size(); ++i) {
         const int index = msg.first + (int)i;
@@ -1727,6 +1733,36 @@ void Game::onGround(const GroundMsg& msg) {
         }
     }
     if (!want.chunks.empty()) net_.requestGround(want);
+}
+
+// The rules may have dug and built another ground than the map's before this player came. Their values say that they are
+// done: from then on the revisions are asked for, and what differs, until every chunk is that of the server. Asked again
+// every half a second, any of these packets can get lost.
+void Game::awaitGround() {
+    if (ground_.empty() || !screenGraph_.hasValues() || groundReady()) return;
+    if (groundGoal_.empty()) {
+        groundGoal_.assign((size_t)ground_.chunkCount(), std::nullopt);
+        groundAskAt_ = time_;
+    }
+    if (time_ < groundAskAt_) return;
+    groundAskAt_ = time_ + 0.5f;
+    GroundRequestMsg want;
+    if (std::ranges::find(groundGoal_, std::nullopt) != groundGoal_.end()) net_.requestGround(want); // (empty: the revisions)
+    for (size_t i = 0; i < groundGoal_.size(); ++i) {
+        if (groundGoal_[i] && ground_.revision((int)i) != *groundGoal_[i]) want.chunks.push_back((uint16_t)i);
+        if (want.chunks.size() == (size_t)kGroundRequestChunks || (i + 1 == groundGoal_.size() && !want.chunks.empty())) {
+            net_.requestGround(want);
+            want.chunks.clear();
+        }
+    }
+}
+
+bool Game::groundReady() const {
+    if (ground_.empty()) return true;
+    if (groundGoal_.empty()) return false;
+    for (size_t i = 0; i < groundGoal_.size(); ++i) // (a newer one than told: dug since then)
+        if (!groundGoal_[i] || (int32_t)(ground_.revision((int)i) - *groundGoal_[i]) < 0) return false;
+    return true;
 }
 
 void Game::onProps(const PropsMsg& msg) {

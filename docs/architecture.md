@@ -1027,7 +1027,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                Game::setting, titleSettings_/titleOptions_). A title may draw its own loading screen (event "Draw the loading
                screen", LogicEvent::ScreenLoading): Game::drawLoadingScreen runs it in the graph of the title while
                connecting, before a hosted start blocks the picture (titleStart_ waits three pictures) and until the
-               rules have told their first values (Game::awaitsMatch, 2 s at most) – until then the renderer keeps the
+               rules have told their first values (Game::awaitsMatch, 2 s at most) and a ground of pixels is as the server
+               has it (Game::awaitGround asks for its revisions with an empty GroundRequestMsg, 8 s at most) – until then the renderer keeps the
                images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
                server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
                (Game::titleMap_, loadMenuWorld: as --scene loads it; pickMenuSpot looks from its first start

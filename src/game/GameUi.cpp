@@ -1120,8 +1120,9 @@ void Game::drawLoadingScreen() {
 
 // (the renderer keeps the images of the title meanwhile: screenSpritesWait_)
 bool Game::awaitsMatch() const {
-    return title_ && titleGraph_.hasLoading() && screenSpritesWait_ && screenGraph_.active() &&
-           !screenGraph_.hasValues() && time_ - playingSince_ < 2;
+    if (!title_ || !titleGraph_.hasLoading() || !screenSpritesWait_ || !screenGraph_.active()) return false;
+    const float waited = time_ - playingSince_; // s (limits: rather an unfinished picture than none)
+    return screenGraph_.hasValues() ? !groundReady() && waited < 8 : waited < 2;
 }
 
 void Game::drawConnecting() {

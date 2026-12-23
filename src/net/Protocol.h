@@ -468,7 +468,7 @@ struct GroundMsg {
 size_t groundChunkBytes(const GroundMsg::Chunk& chunk);
 
 struct GroundRequestMsg {
-    std::vector<uint16_t> chunks; // at most kGroundRequestChunks
+    std::vector<uint16_t> chunks; // at most kGroundRequestChunks; none: asks for the revisions of all chunks
 };
 
 // Chunk index of the content (kContentChunk bytes, the last one shorter)
