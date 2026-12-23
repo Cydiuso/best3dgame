@@ -484,7 +484,7 @@ bool PixelGround::readLine(std::string_view key, std::istream& rest) {
     if (key == "brushrow") {
         const int stride = brush_->cols * brush_->w;
         if (brushRow_ >= brush_->rows * brush_->h) return true;
-        if (!brush_.unique()) brush_ = std::make_shared<Brush>(*brush_);
+        if (brush_.use_count() != 1) brush_ = std::make_shared<Brush>(*brush_);
         const int start = brushRow_++ * stride;
         std::string hex;
         if (rest >> hex && hex.size() == (size_t)(stride + 3) / 4) {
