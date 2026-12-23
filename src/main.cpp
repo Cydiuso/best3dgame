@@ -49,6 +49,9 @@
 //   --stop-npcs           turn on the debug switch "stop NPCs" at the start (computer players on foot stand still)
 //   --run-npcs            turn the switch off at the start (the default; like F9)
 //   --walk                walk stubbornly straight ahead (collision tests)
+//   --random N            the rules of the own server draw the same random numbers in every run (tests)
+//   --net-trouble DELAY_MS JITTER_MS LOSS_PERCENT   what this program sends arrives late or not at all; in a game of
+//                         its own that is both directions (the server has the same option)
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //                         the example "Verteidigung"
 //   --setting NAME=NUMBER new worlds have this number for the setting NAME of their project (e.g. --setting
@@ -121,6 +124,7 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "game/Game.h"
+#include "net/Socket.h"
 #include "world/WorldSettings.h"
 
 #ifdef __ANDROID__
@@ -213,6 +217,14 @@ int runGame(const std::vector<std::string>& args) {
             }
         } else if (strcmp(a, "--scene") == 0) {
             options.sceneName = arg(++i);
+        } else if (strcmp(a, "--random") == 0) {
+            options.random = strtoull(arg(++i), nullptr, 10);
+        } else if (strcmp(a, "--net-trouble") == 0) {
+            NetTrouble trouble;
+            trouble.delayMs = std::clamp(atoi(arg(++i)), 0, 5000);
+            trouble.jitterMs = std::clamp(atoi(arg(++i)), 0, 5000);
+            trouble.loss = std::clamp((float)atof(arg(++i)) / 100.0f, 0.0f, 0.95f);
+            setNetTrouble(trouble);
         } else if (strcmp(a, "--seed") == 0) {
             options.seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
         } else if (strcmp(a, "--host-menu") == 0) {

@@ -436,6 +436,12 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
 
     ui_.newFrame();
+    lastDrawnLabels_.swap(drawnLabels_);
+    // (buttons first: a heading may say the same as the button below it)
+    std::ranges::stable_partition(lastDrawnLabels_, [](const Ui::WidgetInfo& w) { return w.value == "button"; });
+    drawnLabels_.clear();
+    if (options_.maxFrames > 0) // (--ui finds what a screen rune draws by its text)
+        for (ScreenGraph* graph : {&titleGraph_, &screenGraph_, &standardMenu_}) graph->setLabels(&drawnLabels_);
     if (!uiSteps_.empty()) runUiScript(frames_);
     overlay_.clear();
     dynamicObjects_.clear();
@@ -594,6 +600,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     }
     }
 
+    updateReport();
     if (minimized) return true;
     if (!options_.screenshotPath.empty() && options_.screenshotFrom > 0 && frames_ + 1 >= options_.screenshotFrom &&
         frames_ + 1 <= options_.maxFrames) { // (a sequence: one file per frame, the number before the extension)
@@ -2241,6 +2248,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
         .shutdownMessage = trKey("The host ended the game."), // the clients translate it
         .consoleHelp = false,
         .ai = aiChat_,
+        .random = options_.random,
     };
     // Felled trees and the save states of the friends stay saved in the world. If the port is taken (e.g. a server is
     // already running), try the next of the released ports
@@ -2335,6 +2343,7 @@ void Game::updateNetwork(double now) {
                 leaveSession(trf("The content of the server cannot be read ({}).", problem), true);
                 return;
             }
+            playedProject_ = pack.project;
             monsterDefs_.assign(1, MonsterDef{});
             structureDefs_.clear();
             std::vector<AssetTemplate> templates;
@@ -4168,11 +4177,13 @@ void Game::runUiScript(int frame) {
 
     // Widget by label in the frame drawn last: exact, otherwise the first that begins like that
     auto find = [&]() -> const Ui::WidgetInfo* {
-        const auto& all = ui_.lastWidgets();
-        for (const auto& w : all) if (w.label == arg) return &w;
-        for (const auto& w : all) if (w.label.starts_with(arg)) return &w;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)}) // (the interface, then the screen runes)
+            for (const auto& w : *all) if (!arg.empty() && w.label == arg) return &w;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)})
+            for (const auto& w : *all) if (!arg.empty() && w.label.starts_with(arg)) return &w;
         std::string labels;
-        for (const auto& w : all) labels += (labels.empty() ? "" : ", ") + w.label;
+        for (const auto* all : {&ui_.lastWidgets(), &std::as_const(lastDrawnLabels_)})
+            for (const auto& w : *all) if (!w.label.empty()) labels += (labels.empty() ? "" : ", ") + w.label;
         logInfo("UI script: \"{}\" not found – present are: {}", arg, labels);
         return nullptr;
     };
@@ -4219,7 +4230,8 @@ void Game::runUiScript(int frame) {
                                                                 {"down", VK_DOWN},   {"enter", VK_RETURN},
                                                                 {"esc", VK_ESCAPE},  {"tab", VK_TAB},
                                                                 {"home", VK_HOME},   {"end", VK_END},
-                                                                {"delete", VK_DELETE}, {"backspace", VK_BACK}};
+                                                                {"delete", VK_DELETE}, {"backspace", VK_BACK},
+                                                                {"f8", VK_F1 + 7}};
         bool known = false;
         for (const auto& [name, key] : kKeys)
             if (arg == name) tap(key), known = true;
@@ -4233,6 +4245,9 @@ void Game::runUiScript(int frame) {
             else tap(code);
         }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
+    } else if (verb == "server") { // a line for the own server, as with --server: "server variable Wind 0"
+        if (host_.isRunning()) host_.consoleLine(arg);
+        else logInfo("UI script: \"{}\" - no server of its own is running", step);
     } else if (verb == "wait") {
         uiNextStepFrame_ = frame + std::max(1, std::atoi(arg.c_str()));
     } else {

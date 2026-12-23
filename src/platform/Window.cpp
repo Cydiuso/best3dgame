@@ -131,6 +131,8 @@ void Window::create(const char* titleUtf8, int clientWidth, int clientHeight, co
     CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW, x, y, r.right - r.left, r.bottom - r.top, nullptr,
                     nullptr, hinstance_, this);
     if (!hwnd_) fatal("CreateWindow failed.");
+    // Created no larger than the desktop; now WM_GETMINMAXINFO reaches this object and allows more
+    if (hidden_) SetWindowPos(hwnd_, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     DragAcceptFiles(hwnd_, TRUE); // files dragged onto the window arrive as WM_DROPFILES (editor: import)
     // Own title bar: have the frame computed anew once (WM_NCCALCSIZE with the final window)
     if (ownTitleBar_) SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
@@ -485,6 +487,10 @@ LRESULT CALLBACK Window::staticWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
 
 LRESULT Window::handleMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_GETMINMAXINFO:
+        if (!hidden_) break; // a window nobody sees (tests) may be larger than the screen
+        reinterpret_cast<MINMAXINFO*>(lp)->ptMaxTrackSize = {16384, 16384};
+        return 0;
     case WM_INPUT: {
         RAWINPUT ri;
         UINT size = sizeof ri;

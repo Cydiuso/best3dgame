@@ -5,6 +5,9 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
+
+#include "math/Random.h"
 
 // Thin wrapper around Winsock or BSD sockets: IPv6 and IPv4 addresses and a non-blocking UDP socket.
 //
@@ -49,6 +52,16 @@ struct LocalAddresses {
 };
 LocalAddresses localAddresses();
 
+// Tests: a bad connection. What every socket of this program sends arrives late, out of order or not at all (one way:
+// give it to both programs, or play alone, for both directions). Set once at the start, before any socket is open.
+struct NetTrouble {
+    int   delayMs = 0;  // every packet
+    int   jitterMs = 0; // up to so much more, different for each
+    float loss = 0;     // share of packets that never arrive, 0..1
+    bool  any() const { return delayMs > 0 || jitterMs > 0 || loss > 0; }
+};
+void setNetTrouble(const NetTrouble& trouble);
+
 class UdpSocket {
 public:
     UdpSocket() = default;
@@ -76,6 +89,17 @@ public:
 
 private:
     bool openSocket(bool ipv6, uint16_t port, std::string& error);
+    void sendNow(const NetAddress& to, std::span<const uint8_t> data, const NetAddress* local) const;
+    void sendDue() const; // what setNetTrouble held back until now
+
+    struct Late {
+        double               due = 0; // s (steady clock)
+        NetAddress           to, local;
+        bool                 hasLocal = false;
+        std::vector<uint8_t> data;
+    };
+    mutable std::vector<Late> late_;
+    mutable Random            trouble_{0x7E57u};
 
     static constexpr uintptr_t kInvalid = ~(uintptr_t)0;
     uintptr_t socket_ = kInvalid; // SOCKET or file descriptor

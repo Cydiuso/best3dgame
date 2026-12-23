@@ -1,6 +1,7 @@
 #pragma once
 
 #include <format>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -11,6 +12,7 @@ bool isHeadless();
 void setFatalDialog(void (*show)(const char* message));
 
 void logMessage(std::string_view message);
+std::string recentLog(); // the last lines of this program (for a report of the player), newest last
 [[noreturn]] void fatalMessage(std::string_view message);
 
 // logInfo("GPU: {}", name)

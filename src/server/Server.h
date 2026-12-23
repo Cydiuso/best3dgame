@@ -47,6 +47,7 @@ struct ServerConfig {
     std::string shutdownMessage = trKey("The server was shut down.");
     bool        consoleHelp = true; // show console commands at startup (not when hosted in the game)
     bool        ai = false;         // AI in the chat: start Claude Code itself on "/ki" (AiRunner); console "ai on|off"
+    std::optional<uint64_t> random;  // tests (--random N): the same random numbers in every run, else different ones
     bool        exitWhenEmpty = false; // end (saving) when the last player has left (--exit-when-empty: the editor's
                                        // online test, so no server is left behind)
 };
@@ -594,6 +595,7 @@ private:
     // are saved); returns how many pixels went
     int         carveGround(float x, float y, float radius); // a round hole; pixels that went
     int         digGround(float x0, float y0, float x1, float y1, float radius); // along a line (PixelGround::dig)
+    void        writeReport(const std::filesystem::path& folder, double now); // console: report FOLDER
     void        sendGround();                                     // changed chunks, every 2 s all revisions
     void        sendGroundRevisions(const Client* to);
     void        sendGroundChunks(std::span<const int> chunks, const Client* to); // to: one client, else all

@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <sstream>
 
 #include "core/Log.h"
@@ -100,7 +101,7 @@ Server::Server(const ServerConfig& config, WorldStore& store)
       world_(makeWorld(store, scene_)),
       // (slots beyond the humans allowed are for the computer players of a match, so a game alone has opponents too)
       clients_((size_t)std::min(std::clamp(config.maxPlayers, 1, kMaxPlayers) + kMaxBots, kMaxPlayers)),
-      rng_((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count()) {
+      rng_(config.random.value_or((uint64_t)std::chrono::steady_clock::now().time_since_epoch().count())) {
     aiAuto_ = config.ai;
     config_.maxPlayers = std::clamp(config.maxPlayers, 1, kMaxPlayers); // humans; the slots beyond are for bots
     joinable_ = config.joinable;
@@ -183,6 +184,7 @@ int Server::run() {
             nextTick += kTickDt;
         }
     }
+    executeConsoleCommands(); // (what came while the match was paused, e.g. a report just before leaving)
 
     serverLog("Server shutting down.");
     if (!logics_.empty()) {
@@ -1558,6 +1560,51 @@ int Server::saveAll(double now) {
     return saved;
 }
 
+// The world as it is now (a copy that can be played on) and what the server API tells of it. The report is passed on,
+// and whoever knows a player's key can play as that player: in the copy the keys are numbers (000...1, 000...2, ...)
+void Server::writeReport(const std::filesystem::path& folder, double now) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path inside = fs::weakly_canonical(folder, ec).lexically_relative(fs::weakly_canonical(store_.dir(), ec));
+    if (fs::exists(folder / "world", ec) || (!inside.empty() && *inside.begin() != "..")) {
+        serverLog("Report: {} has a world already or lies in the world itself, choose another folder", pathToUtf8(folder));
+        return;
+    }
+    adminCommand("save", {}, now);
+    fs::create_directories(folder / "world", ec);
+    std::map<std::string, std::string> numbers; // key of a player -> what stands for it in the copy
+    auto withoutKeys = [&](const std::string& text) {
+        std::string out;
+        for (size_t i = 0; i < text.size();) {
+            size_t end = i;
+            while (end < text.size() && isxdigit((unsigned char)text[end])) ++end;
+            if (const std::string word = text.substr(i, end - i); isValidPlayerKey(word))
+                out += numbers.try_emplace(word, std::format("{:032}", numbers.size() + 1)).first->second;
+            else out += word;
+            if (end < text.size()) out += text[end++];
+            i = end;
+        }
+        return out;
+    };
+    for (fs::recursive_directory_iterator it(store_.dir(), ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code one; // (the lock of the running server cannot be read: left out)
+        fs::path to = folder / "world" / fs::relative(it->path(), store_.dir(), one);
+        const std::string name = pathToUtf8(it->path().filename());
+        const bool ofPlayer = it->path().parent_path().filename() == "players";
+        if (it->is_directory(one)) fs::create_directories(to, one);
+        else if (ofPlayer || name.starts_with("match.txt")) { // (the only files with keys in them)
+            std::ifstream in(it->path(), std::ios::binary);
+            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            if (ofPlayer) to.replace_filename(withoutKeys(name));
+            std::ofstream(to, std::ios::binary) << withoutKeys(text);
+        }
+        else if (it->path().filename() != "server.lock") fs::copy_file(it->path(), to, fs::copy_options::overwrite_existing, one);
+    }
+    for (const char* command : {"state", "logic"})
+        std::ofstream(folder / (std::string(command) + ".json"), std::ios::binary) << adminCommand(command, {}, now) << "\n";
+    serverLog("Report: the world is in {}", pathToUtf8(folder / "world"));
+}
+
 void Server::executeConsoleCommands() {
     std::vector<std::string> lines;
     {
@@ -1582,6 +1629,10 @@ void Server::executeConsoleCommands() {
                 aiRunner_.stop();
             }
             serverLog("AI in the chat (Claude Code): {}", aiAuto_ ? "on" : "off");
+        } else if (command == "report") { // report FOLDER: what a report of the player needs of the server (F8 in the game)
+            std::string folder;
+            std::getline(in >> std::ws, folder);
+            if (!folder.empty()) writeReport(pathFromUtf8(folder), simulationSeconds());
         } else if (command == "save") {
             saveForest(simulationSeconds());
             int saved = saveAll(simulationSeconds());

@@ -84,6 +84,7 @@ A world is its own save state (the world, your figure, equipment and bag); it sa
 | Enter            |                    | chat (online)                                              |
 | Esc              | Start              | open the menu and pause single-player games                |
 | F2, F3, F4, F9   |                    | debug: panel, coordinates, flying, stop the NPC            |
+| F8               |                    | save a report of what is on the screen (picture, log, copy of the world) |
 
 A project adds the keys of its character – in *Verteidigung* **V** votes "ready", **B** places your bed and **N**
 moves the nexus; in *Runen* Q, F and R are dash, fireball and heal. What a key does depends on the project: a jump

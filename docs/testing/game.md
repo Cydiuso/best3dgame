@@ -226,15 +226,30 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   pixel.
 - End the server with SIGINT/SIGTERM, not with `pkill -f` (it hits the own shell otherwise).
 - Operating menus by script (`--ui`): steps separated by `;`, one every 6 frames – `click`, `next`, `prev`
-  (arrows of a choice row) with the label as displayed (test runs are English, see below), `type TEXT` (appends at the end of the field; after a
+  (arrows of a choice row) with the label as displayed (test runs are English, see below) – `click` also finds a text or
+  button drawn by a screen rune (the menu of a project; a label that is not there is logged with those that are) –, `type TEXT` (appends at the end of the field; after a
   caret key – left, right, home, delete, backspace – at the caret), `clear`, `key left|right|up|down|enter|esc|tab|home|
-  end|delete|backspace` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
+  end|delete|backspace|f8` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
   in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`
   (split a left click into separate steps for holds and drags), `wheel-at X Y N` (the pointer there and the
   mouse wheel N notches, + = up). At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
   saved in test runs:
   `$B/best3dgame --frames 80 --menu --page options --ui "prev Clouds; click Display; click Max. FPS; type 90"`
+- Building a situation instead of waiting for it: the step `server LINE` runs a line in the console of the own server
+  (any command of the server API, e.g. `server variable Score 5`, `server variable LootX[1] 60`), and `--random N`
+  (game and server) starts the random numbers of the rules with N, so a match draws the same map and the same targets
+  every time:
+  `$B/best3dgame --project CannonWorms --random 5 --frames 420 --ui "wait 60; click Training; wait 120; server state" --screenshot /tmp/t.bmp`
+- Bad network: `--net-trouble DELAY_MS JITTER_MS LOSS_PERCENT` (game and server) holds back and drops the packets that
+  program sends. Give it to both sides for both directions; a game that runs its own server has it in both already.
+  Together with `--realtime`: `--realtime --net-trouble 120 60 15`.
+- A report of a player (key F8, in the game and its menus): the folder `best3dgame/reports/DATE_TIME` in the user's data
+  with `picture.png`, `log.txt`, `report.txt` (seed, camera as `--cam`, what the rules have told the screen) and, when the
+  game runs its own server, `state.json`, `logic.json` and `world` – a copy to play on:
+  `$B/best3dgame --world REPORT/world` (use a copy of it to keep the report as it is). The keys of
+  the players are replaced by numbers there, so the report can be passed on; `--key` with 31 zeros and a 1 plays on as the first. The console of a dedicated server writes the
+  server's part with `report FOLDER`.
 - Language: test runs of game and editor are English unless `--lang CODE` is given (`--lang de`), so labels in `--ui`
   scripts and outputs are the same on every machine. With another language the output lists at the end the texts
   that were asked for and have no translation ("Language "de": N texts without translation"). All texts against all

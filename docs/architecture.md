@@ -41,7 +41,7 @@ src/audio/     Mixer (voices, spatial: distance/direction/muffling; audio thread
                joining a server. The same selection keeps its cursor across frames and changes of loudness. The
                music_volume setting scales just that voice below the master volume. The mixer retains project
                samples through queued commands and fading voices so the game can release them after a session.
-src/net/       Socket (UDP, non-blocking), Protocol (messages + serialization), NetClient, Content (content that
+src/net/       Socket (UDP, non-blocking; setNetTrouble holds back and drops what is sent, for tests), Protocol (messages + serialization), NetClient, Content (content that
                does not come from the seed: templates of the project, their model files and the map as one block –
                ContentPack; the Welcome names size and checksum, the NetClient loads it in pieces of 1200 B before it
                passes the Welcome on: ContentRequest/Content, window of 32 pieces, missing ones again after 0.4 s;
@@ -825,7 +825,8 @@ src/game/      FlatView: the picture of a map in 2D (Scene::flat) - a sky after 
                the HUD (the camera follows the own figure with lead and height of the camera rune); the renderer draws
                no world (WorldSettings::empty: the server makes the world of a map in 2D without landscape, but sends
                inputs and snapshots as usual - only a game without a map is sparse).
-src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), Player, PlayerActions (what the player does that the
+src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), GameReport.cpp (F8: picture, log,
+               what the rules told and a copy of the world in a folder; the server's part is Server::writeReport), Player, PlayerActions (what the player does that the
                server must carry out in order - a blow, building, a click on a button of the screen rune, moving an
                item: queued with a sequence number and sent with the input until acknowledged), PlayerInventory
                (the bag, its moves predicted),
