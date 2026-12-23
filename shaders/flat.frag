@@ -28,7 +28,8 @@ layout(location = 5) flat in float vAngle;
 
 layout(location = 0) out vec4 outColor;
 
-const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6, kFragment = 7; // FlatLayer::Kind
+const int kRect = 0, kPicture = 1, kHazeBehind = 2, kHazeFront = 3, kGround = 4, kWater = 5, kClouds = 6, kFragment = 7,
+          kFire = 8; // FlatLayer::Kind
 const int kLit = 1, kMirrored = 2, kNormals = 4, kShaded = 8, kHideWall = 16, kBlendTiles = 32;               // FlatLayer::Flag
 
 // --- The haze of the depth of a map in 2D (FlatLayer::haze) ---
@@ -193,22 +194,48 @@ vec4 clouds() {
 vec3 swell(vec2 p, float t) {
     const vec4 kx = vec4(0.28, -0.46, 0.79, 1.24);
     const vec4 kz = vec4(0.17, 0.29, -0.36, 0.56);
-    const vec4 amplitude = vec4(0.101, 0.062, 0.042, 0.025);
+    const vec4 amplitude = vec4(0.125, 0.077, 0.050, 0.029);
     vec4 phase = kx * p.x + kz * p.y + vec4(0.79, 1.09, -1.32, 1.57) * t;
     vec4 h = sin(phase);
     vec4 gradient = amplitude * cos(phase) * (1.0 + 0.46 * h);
     return vec3(dot(amplitude, h + 0.23 * (h * h - 0.5)), dot(kx, gradient), dot(kz, gradient));
 }
 
-// Crossing ripples have their own speeds and shorter wavelengths. Filter
-// the steepest frequencies first as they recede into the distance.
-vec2 ripples(vec2 p, float t, float pixelSpan) {
-    const vec4 kx = vec4(0.80, -1.19, 2.67, -4.6);
-    const vec4 kz = vec4(0.57, 1.36, 2.95, 4.77);
-    vec4 phase = p.x * kx + p.y * kz + t * vec4(-1.28, 1.66, 2.2, -2.72);
-    vec4 resolve = 1.0 - smoothstep(vec4(0.95), vec4(2.4), pixelSpan * kz);
-    vec4 gradient = cos(phase) * resolve * vec4(0.040, 0.023, 0.012, 0.006);
-    return vec2(dot(kx, gradient), dot(kz, gradient));
+// The slope of the small waves: eight trains, each shorter, faster and in another direction. Their crests are sharp
+// and their troughs wide, and every train drags the next ones along, so no regular pattern shows. A train fades out
+// before it is finer than the pixels (pixelSpan: metres along the view one of them covers).
+vec2 chop(vec2 p, float t, float pixelSpan) {
+    vec2 sum = vec2(0);
+    float k = 0.92, weight = 0.050, angle = 0.4;
+    for (int i = 0; i < 8; ++i) {
+        vec2 dir = vec2(cos(angle), sin(angle));
+        float resolve = 1.0 - smoothstep(0.9, 2.6, pixelSpan * k * (0.25 + abs(dir.y)));
+        if (resolve > 0.0) {
+            float phase = dot(dir, p) * k + t * (1.05 * sqrt(9.8 * k) * 0.55) + float(i) * 1.7;
+            float crest = exp(sin(phase) - 1.0);
+            float rise = crest * cos(phase);
+            sum += dir * (rise * weight * resolve * k);
+            p -= dir * (rise * 0.32 / k);
+        }
+        k *= 1.42;
+        weight *= 0.73;
+        angle += 2.39996; // (the golden angle)
+    }
+    return sum;
+}
+
+// A net of light as moving water throws it on what is near: bright lines that part and join. p in metres, 0..1
+float causticNet(vec2 p, float t) {
+    vec2 q = p;
+    float sum = 0.0;
+    for (int i = 0; i < 3; ++i) {
+        float s = t * (1.0 - 0.27 * float(i)) + float(i) * 2.1;
+        q = p + vec2(cos(s - q.x * 1.3) + sin(s + q.y * 1.7), sin(s * 0.9 - q.y * 1.5) + cos(s + q.x * 1.4)) * 0.62;
+        vec2 wave = vec2(sin(q.x * 1.9 + s), cos(q.y * 2.1 + s));
+        sum += 0.20 / (0.20 + abs(wave.x + wave.y) * 0.55); // (wide soft bands: thin lines would look like cobwebs)
+    }
+    sum = max(0.0, sum / 3.0 - 0.28);
+    return clamp(sum * sum * 3.2, 0.0, 1.0);
 }
 
 // A screen can use a finer repeating fill than its destructible mask. Alpha in the fill
@@ -340,7 +367,16 @@ vec3 shallows(vec3 water, vec2 uv, vec2 unit, float shore, float ppm, vec2 slope
     return mix(water, shade, bank * fade * (0.16 + 0.92 * reflection));
 }
 
-vec4 ocean() {
+// What the water mirrors: the sky by its height (0 horizon .. 1 overhead) and the hour
+vec3 mirroredSky(float up, vec3 haze, float day, float sunset) {
+    vec3 zenith = mix(vec3(0.13, 0.13, 0.36), mix(vec3(0.36, 0.63, 0.86), layer.hazeTint.rgb * vec3(0.88, 0.80, 0.78), 0.28), day);
+    zenith = mix(zenith, vec3(0.45, 0.30, 0.52), sunset * 0.8);
+    return mix(haze, zenith, smoothstep(0.03, 0.46, up));
+}
+
+// The sea seen in perspective. glow: light (linear) it adds on top of the picture - the shimmer above the waterline (near pass)
+vec4 ocean(out vec3 glow) {
+    glow = vec3(0);
     float t = vFx.z, ppm = vFx.y, height = layer.sky.w;
     float drift = layer.waves.x, breeze = abs(layer.waves.y);
     float x = vFx.x + vUv.x / ppm - drift;
@@ -355,9 +391,18 @@ vec4 ocean() {
     vec2 size = max(layer.shoreRect.zw, vec2(1));
     vec2 unit = pixelsPerUnit / size;
     vec2 uv = (gl_FragCoord.xy - layer.shoreRect.xy) / size;
+    float day = layer.sky.z;
+    float sunset = 1.0 - abs(2.0 * day - 1.0);
+    // (a tinted haze is the colour of the sky itself: the golden air of a jungle)
+    float tinted = 1.0 - min(layer.hazeTint.g, layer.hazeTint.b);
+    vec3 haze = mix(vec3(0.70, 0.90, 0.95), vec3(0.98, 0.91, 0.84), min(1.0, 2.0 * tinted)) * layer.hazeTint.rgb;
+    haze = mix(vec3(0.58, 0.42, 0.63), haze, day);
+    haze = mix(haze, vec3(0.97, 0.57, 0.37), sunset);
+    vec3 shine = mix(vec3(0.56, 0.75, 1.0), vec3(1.0, 0.93, 0.64), day);
+    shine = mix(shine, vec3(1.0, 0.53, 0.19), sunset);
     float foam = 0.0;
     float start = -feather;
-    if (coast && shore > -8.0 && shore < 2.4) {
+    if (coast && shore > -8.0 && shore < 3.6) {
         vec2 contact = uv - vec2(0, shore * unit.y);
         float land = shoreMask(contact, clamp(1.25 * ppm, 8.0, 19.0) * unit.x);
         foam = smoothstep(0.41, 0.95, land) * landAt(contact);
@@ -365,7 +410,19 @@ vec4 ocean() {
         float edge = 4.0 * land * (1.0 - land);
         start -= edge * min(0.47 * ppm, 6.0);
     }
-    if (front ? shore <= start : shore >= feather) discard;
+    if (front ? shore <= start : shore >= feather) {
+        // The water throws light upwards: a moving net on the rock close above it, a breath of haze over the rest
+        float metres = -shore / ppm, strength = layer.waves.w;
+        // (no discard: with one in this branch an AMD driver lost the far water in blocks of 8 pixels)
+        if (!front || strength <= 0.0 || metres >= 5.0) return vec4(0);
+        float fade = exp(-metres * 0.62) * (1.0 - smoothstep(3.0, 5.0, metres));
+        float land = coast ? landAt(uv) : 0.0;
+        float net = land > 0.0 ? causticNet(vec2(x * 0.62, metres * 1.15 + x * 0.10), t * 1.1) : 0.0;
+        vec3 light = mix(shine, mix(vec3(0.62, 0.80, 1.0), vec3(0.72, 1.0, 0.92), day), 0.45);
+        float veil = 0.035 * exp(-metres * 1.3) * (0.6 + 0.4 * sin(x * 0.9 + t * 0.7) * sin(x * 0.37 - t * 0.43));
+        glow = light * light * (strength * (land * net * fade * (0.16 + 0.22 * day) + veil));
+        return vec4(0);
+    }
     // Intersect the view ray with the mean plane, then refine the hit for
     // the local swell. Limit displacement near the horizon at grazing angles.
     const float focal = 810.0;
@@ -380,28 +437,16 @@ vec4 ocean() {
         p -= rayXZ * (rise * swell(p, t).x);
     }
     vec3 wave = swell(p, t);
-    vec2 slope = wave.yz * near;
-    vec2 cap = vec2(0);
-    float detail = 1.0 - smoothstep(1.7, 4.2, pixelSpan);
-    if (detail > 0.0) {
-        // Vary the length and direction of the ripples along each swell.
-        vec2 q = p + slope * 6.7;
-        vec2 bend = vec2(valueNoise(p * vec2(0.59, 0.27) - vec2(0, t * 0.25)),
-                         valueNoise(p * vec2(0.38, 0.46) + vec2(t * 0.21, 17.0))) - 0.5;
-        cap = ripples(q + bend * 2.4, t, pixelSpan)
-            + ripples(q * vec2(1.73, 1.27) - bend * 3.7, t * 1.38, pixelSpan * 1.27) * 0.77;
-        slope += cap * (1.01 + 0.57 * breeze) + bend * vec2(0.18, 0.14) * (near * detail);
-    }
+    // Gusts roughen the water in patches that wander over it
+    float gust = valueNoise(p * vec2(0.055, 0.085) + vec2(t * 0.10, -t * 0.05));
+    vec2 cap = chop(p + wave.yz * 2.0, t, pixelSpan) * (0.62 + 0.75 * gust + 0.55 * breeze);
+    vec2 slope = wave.yz * near + cap;
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 eye = normalize(vec3(-vUv.x, vUv.y, -focal));
     vec3 light = normalize(vec3(layer.sky.x, -layer.sky.y, focal));
     vec3 reflected = reflect(-eye, n);
-    float day = layer.sky.z;
-    float sunset = 1.0 - abs(2.0 * day - 1.0);
-    vec3 haze = mix(vec3(0.61, 0.44, 0.62), vec3(0.72, 0.88, 0.90) * layer.hazeTint.rgb, day);
-    haze = mix(haze, vec3(0.94, 0.55, 0.37), sunset);
-    vec3 deep = mix(vec3(0.11, 0.095, 0.32), vColor.rgb, day);
-    deep = mix(deep, vec3(0.22, 0.16, 0.27), sunset * 0.48);
+    vec3 deep = mix(vec3(0.075, 0.075, 0.27), vColor.rgb, day);
+    deep = mix(deep, vec3(0.19, 0.15, 0.29), sunset * 0.55);
     // Follow the refracted view through the water. At each depth project
     // back to the surface along the light ray to integrate scattered light.
     vec3 ray = refract(-eye, n, 0.75);
@@ -418,34 +463,138 @@ vec4 ocean() {
     float facing = clamp(dot(eye, n), 0.0, 1.0);
     float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
     float backlit = max(0.0, dot(-eye, light));
-    float peak = smoothstep(-0.055, 0.22, wave.x) * near;
-    float transmitted = (0.18 * shafts + peak * (0.28 + 0.47 * backlit)) * (0.46 + 0.54 * near);
-    vec3 scatter = mix(vec3(0.05, 0.16, 0.27), vec3(0.04, 0.36, 0.34), day);
-    vec3 body = deep * vec3(0.34, 0.54, 0.73) + scatter * transmitted;
-    vec3 sky = mix(haze, mix(vec3(0.16, 0.16, 0.38), vec3(0.26, 0.56, 0.80) * layer.hazeTint.rgb, day),
-                   smoothstep(0.03, 0.64, reflected.y));
-    float reflection = 0.048 + 0.39 * fresnel;
+    float peak = smoothstep(-0.06, 0.26, wave.x) * near;
+    float transmitted = (0.20 * shafts + peak * (0.34 + 0.55 * backlit)) * (0.46 + 0.54 * near);
+    vec3 scatter = mix(vec3(0.07, 0.18, 0.34), vec3(0.05, 0.50, 0.46), day);
+    vec3 body = deep * vec3(0.48, 0.80, 0.92) + scatter * transmitted;
+    // Only near the waterline the ground still shines through: the sea darkens towards the viewer
+    body *= mix(1.0, 0.72, smoothstep(1.0, 2.6, 1.0 / depth));
+    vec3 sky = mirroredSky(max(reflected.y, 0.0), haze, day, sunset);
+    sky *= 0.90 + 0.22 * valueNoise(reflected.xz / max(reflected.y, 0.08) * 0.55 + vec2(3.0, t * 0.02));
+    // Every facet either shows the sky or lets the eye into the water: little in between, that would only be mud
+    float reflection = 0.04 + 0.78 * smoothstep(0.07, 0.72, fresnel);
     vec3 water = mix(body, sky, reflection);
     if (coast) {
         float caustic = 1.0 - smoothstep(0.005, 0.052, abs(wave.y + 0.57 * slope.y + cap.x));
         water = shallows(water, uv, unit, shore, ppm, slope, ray, caustic, reflection);
     }
-    vec3 shine = mix(vec3(0.56, 0.75, 1.0), vec3(1.0, 0.93, 0.64), day);
-    shine = mix(shine, vec3(1.0, 0.53, 0.19), sunset);
-    // A broad sheen and a narrow core reflected only by aligned wavelets.
+    // The road of light under the sun or the moon: a soft sheen, and sparks where a wavelet faces it exactly
     float alignment = clamp(dot(light, reflected), 0.0, 1.0);
-    float glint = pow(alignment, 390.0) + 0.34 * pow(alignment, 59.0);
-    float sunPath = exp(-abs(vUv.x - layer.sky.x + 335.0 * slope.x) / 94.0);
-    float tips = smoothstep(0.066, 0.15, slope.y + 0.29 * slope.x);
-    float path = 0.55 * glint + sunPath * (0.044 + 0.72 * tips) + 0.105 * tips;
+    float sunPath = exp(-abs(vUv.x - layer.sky.x + 420.0 * slope.x) / 105.0);
+    float tips = smoothstep(0.05, 0.17, slope.y + 0.29 * slope.x);
+    float path = 0.85 * pow(alignment, 420.0) + 0.42 * pow(alignment, 48.0) + sunPath * (0.05 + 0.80 * tips) + 0.07 * tips;
+    path *= 1.0 + 0.7 * sunset + 0.9 * (1.0 - day) * (1.0 - sunset);
     water += shine * path * smoothstep(0.0, 117.0, -layer.sky.y) * mix(1.0, 0.52, smoothstep(0.88, 1.73, 1.0 / depth));
-    water = mix(haze, water, smoothstep(0.0, 0.68, 1.0 / depth));
+    water = mix(haze, water, smoothstep(0.0, 0.62, 1.0 / depth));
     float coverage = smoothstep(0.0, 9.0, vUv.y);
     if (front) {
-        water += haze * foam * (1.0 - smoothstep(0.0, 2.4, shore)) * (0.18 + 0.22 * peak);
+        // Fires and flashes over the water: a broken streak of their light runs from below them towards the viewer
+        float below = shore * pixelsPerUnit;
+        for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
+            Lamp lamp = layer.lamps[i];
+            float over = (gl_FragCoord.y - below - lamp.place.y) / lamp.place.z; // its height, in radii
+            if (over < 0.0) over = -6.0 * over; // (one below the surface is soon gone)
+            float across = (gl_FragCoord.x - lamp.place.x) / lamp.place.z + slope.x * 2.4;
+            float wide = 0.13 + 0.10 * over + 0.25 * below / lamp.place.z;
+            float streak = exp(-across * across / (wide * wide)) * exp(-0.55 * over) / (1.0 + 0.7 * over);
+            water += lamp.color.rgb * (min(lamp.place.w, 2.5) * streak * (0.10 + 0.75 * tips + 0.35 * fresnel));
+        }
+        // The rim of the water catches the sky; where it meets rock it breaks into a little foam
+        float lap = valueNoise(vec2(x * 2.6 + 0.7 * sin(t * 0.8), t * 0.9));
+        float rim = smoothstep(0.25, 0.8, valueNoise(vec2(x * 0.9 - t * 0.35, t * 0.4)));
+        water += haze * (1.0 - smoothstep(0.0, 0.8 + rim, shore)) * (0.04 + 0.22 * rim + 0.12 * peak);
+        water += mix(haze, vec3(1), 0.5) * foam * (1.0 - smoothstep(0.4, 1.0 + 3.2 * lap * rim, shore)) * (0.05 + 0.62 * lap * rim);
         coverage *= smoothstep(start, feather, shore);
     }
     return vec4(water, coverage);
+}
+
+float fbm(vec2 p) {
+    const mat2 turn = mat2(1.62, 1.18, -1.18, 1.62);
+    float sum = 0.5 * valueNoise(p);
+    p = turn * p + 3.7;
+    sum += 0.27 * valueNoise(p);
+    p = turn * p + 1.9;
+    sum += 0.15 * valueNoise(p);
+    return sum + 0.08 * valueNoise(turn * p);
+}
+
+// A fire on the ground, seen from the side: hot gas that rises, breaks up into tongues and cools from yellow to a deep
+// red, thin smoke, sparks and a bed of embers. at: x -1..1 across it, y the height above the ground (1 = as high as it
+// can get, below 0 inside the ground); ground: how high that lies above the foot of the fire; aspect: half its width as a share of that height; unitPx: pixels of that height;
+// hold: 0 where no ground lies below. Colour (sRGB, already multiplied) and how much of the picture it covers
+vec4 flames(vec2 at, float ground, float aspect, float seed, float t, float lean, float power, float unitPx, float hold) {
+    if (hold <= 0.0 || at.y < -0.14) return vec4(0);
+    float y = max(at.y, 0.0);
+    float gust = (valueNoise(vec2(seed * 17.3, t * 0.9 - y * 1.5)) - 0.5) * 0.62
+               + (valueNoise(vec2(seed * 5.1 + 40.0, t * 2.4 - y * 3.4)) - 0.5) * 0.26;
+    float x = at.x - (0.62 * lean + gust) * y * (0.45 + 0.9 * y);
+    vec2 q = vec2(x * aspect * 2.7 + seed * 31.0, y * 2.3 - t * 2.05);
+    vec2 bend = vec2(valueNoise(q * 1.25 + vec2(5.2, t * 0.6)), valueNoise(q * 1.4 + vec2(17.0, -t * 0.5))) - 0.5;
+    float n = fbm(q * vec2(1.35, 0.8) + bend * vec2(1.35, 0.9));
+    // Tongues: how high the fire reaches in this column
+    float tongue = valueNoise(vec2(x * 3.6 + seed * 9.0, t * 1.5)) * 0.58 + valueNoise(vec2(x * 8.3 - seed * 4.0, t * 2.9)) * 0.42;
+    tongue = smoothstep(0.16, 0.84, tongue);
+    float side = 1.0 - smoothstep(0.30, 1.0, abs(x) + 0.40 * (n - 0.5));
+    side *= hold;
+    float reach = power * (0.20 + 0.66 * tongue) * (0.22 + 0.78 * side) + 0.02;
+    // On a slope the tips stay level: from the lower side the flames climb past the upper one
+    float up = max(y + 0.55 * ground, 0.3 * y) / reach;
+    float heat = sqrt(side) * min(1.02 - up, 0.98) + (n - 0.52) * (1.55 + 1.5 * clamp(up, 0.0, 1.2)) * side;
+    // It licks a little over the edge of the ground in front of it
+    float foot = 0.035 + 0.05 * (valueNoise(vec2(at.x * aspect * 9.0 + seed * 21.0, t * 1.9)) - 0.35);
+    heat = clamp(heat, 0.0, 1.15) * smoothstep(-foot, 0.25 * foot, at.y) * (1.0 - smoothstep(0.78, 0.98, y));
+    // Black body: deep red over orange to a pale yellow core
+    float c = heat * (0.52 + 0.62 * n);
+    vec3 rgb = vec3(1.25 * sqrt(c), 1.42 * pow(c, 1.75), 0.95 * pow(c, 4.2));
+    float a = smoothstep(0.04, 0.40, heat);
+    vec3 glow = min(rgb, vec3(1.12, 1.0, 0.86)) * a;
+    float cover = a * (0.74 + 0.26 * smoothstep(0.2, 0.7, heat));
+    // Thin smoke above the tips
+    float smoke = smoothstep(0.25, 0.7, y / max(power, 0.3)) * (1.0 - smoothstep(0.72, 1.0, y)) * (1.0 - smoothstep(0.25, 0.8, abs(x)));
+    if (smoke > 0.0) smoke *= smoothstep(0.42, 0.75, fbm(vec2(x * aspect * 1.7 + seed * 11.0, y * 1.5 - t * 0.75)));
+    smoke *= 0.30 * hold * (1.0 - cover);
+    vec3 col = glow + vec3(0.15, 0.115, 0.10) * smoke;
+    cover += smoke;
+    // Sparks ride up in the draught and die on the way
+    float px = 1.0 / unitPx;
+    for (int i = 0; i < 7; ++i) {
+        float k = float(i) + seed * 13.0;
+        float rate = 0.42 + 0.4 * fract(k * 0.618);
+        float life = t * rate + fract(k * 0.379) * 7.0, born = floor(life);
+        life -= born;
+        float h1 = fract(sin(born * 12.98 + k * 78.2) * 437.5), h2 = fract(sin(born * 39.3 + k * 11.1) * 291.3);
+        vec2 s = vec2((h1 - 0.5) * 0.8 + (0.6 * lean + 0.35 * sin(life * 7.0 + k * 3.0)) * life * (0.3 + 0.5 * h2), life * (0.55 + 0.45 * h2) * (0.4 + 0.6 * power));
+        vec2 d = (at - s) * vec2(aspect, 1.0);
+        float size = max(0.0085 * (1.0 - 0.5 * life), 0.75 * px);
+        float spark = exp(-dot(d, d) / (size * size)) * (1.0 - life) * step(0.1, power) * hold;
+        col += vec3(1.6, 0.75, 0.18) * spark;
+        cover = max(cover, 0.8 * spark);
+    }
+    // The bed: embers on the ground and a scorched edge below it
+    if (at.y < 0.05) {
+        float down = max(-at.y, 0.0);
+        float bed = hold * (1.0 - smoothstep(0.35, 0.92, abs(at.x))) * (1.0 - smoothstep(0.02, 0.13, down));
+        float crack = valueNoise(vec2(at.x * aspect * 17.0 + seed * 50.0, at.y * 30.0));
+        float pulse = 0.65 + 0.35 * sin(t * 2.3 + crack * 9.0);
+        float ember = bed * smoothstep(0.42, 0.85, crack) * pulse * smoothstep(-0.10, -0.01, at.y) * (1.0 - smoothstep(0.0, 0.045, at.y));
+        float dark = bed * 0.62 * step(at.y, 0.0) * smoothstep(0.005, 0.03, down);
+        col = col * (1.0 - dark) + vec3(1.25, 0.34, 0.05) * ember;
+        cover = max(cover, max(dark, ember * 0.7));
+    }
+    return vec4(col, min(cover, 1.0));
+}
+
+// (the quad is an upright strip of a fire: ScreenGraph cuts it into kFireStrips, each with the height of the ground and
+// whether there is any at its two edges)
+vec4 fireStrip() {
+    const float kStrips = 8.0, kFoot = 0.7, kRange = 0.42; // ScreenGraph.cpp has the same numbers
+    vec2 span = max(fwidth(vUv), vec2(1e-6));
+    float share = clamp(vLocal.x * span.x * kStrips, 0.0, 1.0);
+    float ground = (mix(vColor.r, vColor.g, share) * 2.0 - 1.0) * kRange;
+    float high = kFoot / span.y; // pixels
+    return flames(vec2(vUv.x * 2.0 - 1.0, (kFoot - vUv.y) / kFoot - ground), ground, 0.5 / span.x / high,
+                  vFx.x, vFx.y, vFx.z, vFx.w, high, mix(vColor.b, vColor.a, share));
 }
 
 vec4 reliefGround(float span, bool blendTiles) {
@@ -482,6 +631,7 @@ vec4 reliefGround(float span, bool blendTiles) {
         rgb += rock * base * (layer.sky.z < 0.0 ? light : vec3(1.0));
     }
     rgb /= coverage;
+    vec3 face = n; // (with the lie of the edge near by)
     if (layer.sky.z >= 0.0) {
         float day = layer.sky.z;
         float sunset = 1.0 - abs(2.0 * day - 1.0);
@@ -492,7 +642,7 @@ vec4 reliefGround(float span, bool blendTiles) {
         float below = textureLod(ground, vUv + dv, 0.0).a;
         float left = textureLod(ground, vUv - du, 0.0).a;
         float right = textureLod(ground, vUv + du, 0.0).a;
-        vec3 face = normalize(n + vec3(left - right, below - above, 0) * 0.76);
+        face = normalize(n + vec3(left - right, below - above, 0) * 0.76);
         float diffuse = max(dot(face, normalize(vec3(key, 0.54))), 0.0) * smoothstep(0.0, 0.30, key.y);
         vec3 ambient = mix(vec3(0.39, 0.41, 0.67), vec3(0.79, 0.84, 0.87), day);
         vec3 beam = mix(vec3(0.24, 0.67, 0.92), vec3(0.53, 0.45, 0.32), day);
@@ -502,21 +652,37 @@ vec4 reliefGround(float span, bool blendTiles) {
         rgb += vec3(0.029, 0.028, 0.077) * (1.0 - day);
         rgb += vec3(0.015, 0.11, 0.24) * (1.0 - day) * diffuse * max(0.0, below - above);
     }
-    if (layer.origin.w > 0.0) {
-        Lamp lamp = layer.lamps[0];
+    vec3 add = vec3(0);
+    for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
+        Lamp lamp = layer.lamps[i];
         vec2 delta = (lamp.place.xy - gl_FragCoord.xy) / lamp.place.z;
         float falloff = max(0.0, 1.0 - length(delta));
+        if (falloff <= 0.0) continue;
         vec3 direction = normalize(vec3(delta.x, -delta.y, 0.28));
         float diffuse = 0.25 + 0.75 * max(0.0, dot(n, direction));
-        rgb += (rgb + 0.18) * lamp.color.rgb * (lamp.place.w * falloff * falloff * diffuse);
+        // (a ledge keeps the light of a fire on it from its own underside)
+        diffuse *= smoothstep(-1.0, -0.1, dot(normalize(face.xy + vec2(0.0, 1e-4)), direction.xy) * min(1.0, 2.0 * length(face.xy)));
+        add += lamp.color.rgb * (lamp.place.w * falloff * falloff * diffuse);
     }
+    rgb += (rgb + 0.18) * add;
     return vec4(shaded(clamp(rgb, 0.0, 1.0), n, false, false, false), coverage);
 }
+
+// The picture is blended with colours already multiplied by their coverage, so a flame can also add light
+void put(vec3 rgb, float coverage) { outColor = vec4(rgb * coverage, coverage); }
 
 void main() {
     int kind = int(vKind.x + 0.5), flags = int(vKind.y + 0.5);
     if (kind == kWater || kind == kClouds) {
-        vec4 paint = kind == kWater ? ocean() : clouds();
+        vec3 glow = vec3(0);
+        vec4 paint = kind == kWater ? ocean(glow) : clouds();
+        put(shaded(min(paint.rgb, vec3(1)), vec3(0, 0, 1), false, false, false), paint.a);
+        outColor.rgb += glow; // (light: linear)
+        return;
+    }
+    if (kind == kFire) {
+        vec4 paint = fireStrip();
+        if (paint.a <= 0.003) discard;
         outColor = vec4(shaded(paint.rgb, vec3(0, 0, 1), false, false, false), paint.a);
         return;
     }
@@ -546,24 +712,27 @@ void main() {
             float key = max(0.0, dot(n, normalize(vec3(layer.sky.xy, 0.55))));
             rgb *= mix(vec3(0.42, 0.51, 0.76), vec3(0.89, 0.90, 0.92), layer.sky.z) + 0.46 * key;
         }
-        if (layer.origin.w > 0.0) {
-            Lamp lamp = layer.lamps[0];
+        vec3 shone = vec3(0);
+        for (int i = 0; i < int(layer.origin.w + 0.5); ++i) {
+            Lamp lamp = layer.lamps[i];
             float glow = max(0.0, 1.0 - length(lamp.place.xy - gl_FragCoord.xy) / lamp.place.z);
-            rgb += (rgb + 0.15) * lamp.color.rgb * (0.57 * lamp.place.w * glow * glow);
+            shone += lamp.color.rgb * (lamp.place.w * glow * glow);
         }
-        outColor = vec4(shaded(clamp(rgb, 0.0, 1.0), n, false, false, false), alpha);
+        rgb += (rgb + 0.15) * 0.57 * shone;
+        put(shaded(clamp(rgb, 0.0, 1.0), n, false, false, false), alpha);
         return;
     }
     if (kind == kGround && layer.fillParams.z > 0.0) {
         float span = fwidth(vUv.x) * float(textureSize(ground, 0).x) * layer.fillParams.z;
-        outColor = reliefGround(span, (flags & kBlendTiles) != 0);
+        vec4 paint = reliefGround(span, (flags & kBlendTiles) != 0);
+        put(paint.rgb, paint.a);
         return;
     }
     bool lit = (flags & kLit) != 0;
     if (kind == kHazeBehind || kind == kHazeFront) {
         vec4 h = haze(kind == kHazeFront ? 1.0 : 0.0, lit);
         if (h.a <= 0.0) discard;
-        outColor = vec4(shaded(h.rgb, vec3(0.0, 0.0, 1.0), lit, false, false), h.a);
+        put(shaded(h.rgb, vec3(0.0, 0.0, 1.0), lit, false, false), h.a);
         return;
     }
     vec4 col = vColor;
@@ -609,5 +778,5 @@ void main() {
     }
     if (coverage <= 0.0) discard;
 
-    outColor = vec4(shaded(col.rgb, normal, lit, true, (flags & kShaded) != 0), col.a * coverage);
+    put(shaded(col.rgb, normal, lit, true, (flags & kShaded) != 0), col.a * coverage);
 }

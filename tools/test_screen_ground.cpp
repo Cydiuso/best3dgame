@@ -549,6 +549,98 @@ flow 6 "out" 7
     check(scene.flats().size() == 3 && !scene.flats().back().shoreLayersBack, "open water has no foam mask");
 }
 
+// Fires, their light on the ground and in the water. 20 pixels are a metre, the ground lies at y 280 to 440, x from 560
+void firesAndLight() {
+    PixelGround ground;
+    ground.resize(64, 64);
+    auto surface = [&](int fromRow, int firstColumn, int endColumn) {
+        for (int c = firstColumn; c < endColumn; ++c)
+            for (int r = 0; r < 64; ++r) ground.setMaterial(c, r, r >= fromRow ? 1 : 0);
+    };
+    surface(32, 0, 40); // 4 m high, a cliff at x = 5 m
+    const std::vector<uint8_t> pixels{15, 30, 60, 255};
+    FlatGroundImage image{&pixels, 1, 1, 10};
+    image.fillW = image.fillH = 8;
+    ScreenGraph::Frame frame;
+    frame.ground = [&](int, bool, bool) -> const FlatGroundImage& { return image; };
+    frame.terrain = &ground;
+    frame.scale = 2;
+    // A chain of nodes: each with its values
+    ScreenGraph screen;
+    Overlay overlay;
+    auto draw = [&](const std::vector<std::string>& nodes) {
+        std::string text = "node 1 screen.frame 0 0\n";
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            std::istringstream words(nodes[i]);
+            const std::string id = std::to_string(i + 2);
+            std::string kind, pin, value;
+            words >> kind;
+            text += "node " + id + " " + kind + " 0 0\n";
+            while (words >> pin >> value) text += "value " + id + " \"" + pin + "\" " + value + "\n";
+            text += "flow " + std::to_string(i + 1) + " \"out\" " + id + "\n";
+        }
+        ScreenStyle style;
+        style.graph = graph(text);
+        screen.load(style);
+        overlay.clear();
+        screen.draw(frame, overlay);
+    };
+    const std::string land = "screen.ground width 80 height 80 material 1 fill_scale 2 daylight 1";
+    const std::string fire = "screen.fire x 5 y -8 width 30 height 40 time 2 wind 0.5 seed 3";
+
+    draw({"screen.light x 2 y 4", land, "screen.light x 2 y 4 radius 3 strength 2 color \"ff0080\"", "screen.light x 3 y 4 strength 0",
+          "screen.water front 1 ppm 10 waterline 90 shimmer 1.5", "screen.water ppm 10 waterline 90 shimmer 1.5"});
+    check(overlay.flats().size() == 3, "a light draws nothing");
+    const auto& lights = overlay.flats()[0].lights;
+    check(lights.size() == 1 && lights[0].x == 600 && lights[0].y == 360 && lights[0].radius == 60 &&
+          lights[0].strength == 2 && lights[0].color[2] == 128 / 255.0f, "light in metres of the map, only on a drawn ground");
+    const FlatLayer& near_ = overlay.flats()[1];
+    check(near_.lights.size() == 1 && near_.lights[0].x == 600 && near_.shimmer == 1.5f, "the near water mirrors the lights");
+    check(near_.quads[0].y == 360 + 180 - 5 * 20, "the shimmer reaches five metres up");
+    check(overlay.flats()[2].lights.empty() && overlay.flats()[2].shimmer == 0, "the far water does neither");
+
+    std::vector<std::string> many{land};
+    for (int i = 0; i < 24; ++i) many.push_back("screen.light x " + std::to_string(i % 8) + " y 4 radius 2");
+    draw(many);
+    check(overlay.flats()[0].lights.size() == (size_t)FlatLayer::kMaxLights, "lights are bounded");
+    float strongest = 0;
+    for (const FlatLight& l : overlay.flats()[0].lights) strongest = std::max(strongest, l.strength);
+    check(strongest > 1 && strongest < 2, "a light too many makes neighbours one");
+    many.resize(1);
+    for (int i = 0; i < 16; ++i) many.push_back("screen.light x 0." + std::to_string(10 + i) + " y 4 radius 2");
+    many.push_back("screen.light x 8 y 2 radius 2");
+    many.push_back("screen.light x 90 y 2 radius 2");
+    draw(many);
+    const auto& spread = overlay.flats()[0].lights;
+    check(spread.size() == (size_t)FlatLayer::kMaxLights && spread.back().x == 720 && spread.back().radius == 40,
+          "one far from a crowd keeps its place, one off the screen takes none");
+
+    draw({land, fire, "screen.fire x 0 y -8 width 10 height 40", "screen.fire x 5000 y 0", "screen.fire x 0 y 0 strength 0"});
+    check(overlay.flats().size() == 2, "fires in a row share a layer");
+    const auto& flames = overlay.flats()[1].quads;
+    check(flames.size() == 6 + 8, "no fire beyond the cliff, none off the screen or burnt out");
+    check(flames[0].kind == FlatLayer::Fire && flames[0].x == 620 && flames[0].y == 304 && flames[0].w == 7.5f &&
+          flames[0].h == 80 && flames[0].fx[0] == 3 && flames[0].fx[1] == 2 && flames[0].fx[2] == 0.5f && flames[0].fx[3] == 1,
+          "a strip of the fire");
+    check(flames[0].color == 0x8080FFFF && flames[5].color == 0x80809900, "on level ground, thinning out towards the cliff");
+
+    std::vector<std::string> floating{land};
+    for (int i = 0; i < 6; ++i) floating.push_back("screen.fire x 35 y -30 width 10 height 10"), floating.push_back("screen.box");
+    draw(floating);
+    check(overlay.flats().size() == 1, "fires in the air open no layer");
+
+    surface(24, 40, 64); // a step of 1 m up
+    draw({land, fire});
+    check(overlay.flats()[1].quads.size() == 8 && overlay.flats()[1].quads[7].color == 0xECECFFFF, "it climbs a step");
+    surface(0, 40, 64); // a wall
+    draw({land, fire});
+    check(overlay.flats()[1].quads.size() == 8 && overlay.flats()[1].quads[7].color == 0x8080FFFF, "it burns in front of a wall");
+
+    draw({fire, "screen.box", fire, "screen.box", fire, "screen.box", fire});
+    check(overlay.flats().size() == 2 && overlay.flats()[0].quads.size() == 8 && overlay.flats()[1].quads.size() == 24 &&
+          overlay.flats()[1].quads[0].color == 0x8080FFFF, "without a ground too; draw calls are bounded");
+}
+
 void groundFragments() {
     PixelGround ground;
     ground.resize(96, 96);
@@ -1061,6 +1153,7 @@ int main() {
     fullAndPartialUpdates();
     mappedGround();
     runes();
+    firesAndLight();
     groundFragments();
     probeScreenGround();
     pointer();

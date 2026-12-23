@@ -22,8 +22,8 @@ layout(std430, set = 0, binding = FLAT_LAYER_BINDING) readonly buffer Layer {
     ivec4 fillRect;     // x, y, width, height in the sprite atlas
     vec4  fillParams;   // ground: texel origin, scale, relief
     vec4  sky;          // xy light direction or position, z daylight (-1 off), w cloud cover
-    vec4  waves;        // x displacement in metres, y signed wind strength, z blend shore tiles
-    vec4  shoreRect;    // ground rectangle in target pixels for water
+    vec4  waves;        // x displacement in metres, y signed wind strength, z blend shore tiles, w shimmer above the water
+    vec4  shoreRect;    // ground rectangle in target pixels for the near water
     Lamp  lamps[16];
     uint  bits[];       // a bit per picture pixel, row by row: the plane of what is solid, then of what only shades
 } layer;

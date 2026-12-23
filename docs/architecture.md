@@ -223,7 +223,16 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                ground mask and material in the translated ground rectangle for submerged rock and
                distorted island reflections. Foam fades at the sides of each contact and requires
                solid ground. With no ground the water continues uninterrupted. The physics surface stays
-               under game control. Each screen supports one pass of each kind.
+               under game control. Each screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light the water throws upwards: a
+               moving net on the ground up to 5 m above it and a faint veil (additive, `glow` in flat.frag).
+               `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
+               make two neighbours one). The front water copies these lights and draws a broken streak below each,
+               so call it between the ground and that pass. `screen.fire` draws a fire (kind Fire, `flames`
+               in flat.frag: noise that rises, black body colours, smoke, sparks, embers). ScreenGraph cuts it
+               into 8 upright strips with the height of the ground at their edges, so it follows a slope,
+               thins out at a cliff and burns in front of a wall. Fires in a row are one draw call; there
+               are at most two fire layers per picture. Light and fire are separate: a fire lights nothing
+               by itself.
                `match.reset_ground` restores the base terrain during a match. Rules can follow it with cuts
                to generate another layout without resetting timers, player values or the rest of the scene.
                `match.stamp_ground` fills or cuts an ellipse with optional seeded roughness. Filling normally

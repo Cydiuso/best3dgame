@@ -153,6 +153,7 @@ void FlatRenderer::createPipelines(VkDevice device, const TargetFormat& target) 
         .target = target,
         .vertexInput = {kBindings, kAttributes},
         .alphaBlend = true,
+        .premultipliedAlpha = true, // (a flame and the shimmer over water also add light)
     });
 }
 
@@ -405,6 +406,7 @@ bool FlatRenderer::prepare(const VulkanContext& ctx, VkCommandBuffer cmd, int fr
         head.sky[3] = layer.sky.cover;
         head.waves[0] = layer.waveDrift;
         head.waves[1] = layer.wind;
+        head.waves[3] = layer.shimmer;
         const size_t words = ((size_t)layer.cols * (size_t)layer.rows + 31) / 32;
         const bool masked = words > 0 && layer.solid.size() >= words && layer.shade.size() >= words;
         head.mask[0] = layer.col0;

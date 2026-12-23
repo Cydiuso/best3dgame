@@ -96,6 +96,21 @@ public:
         return layer;
     }
     FlatLayer* lastFlat() { return flatCount_ ? &flats_[flatCount_ - 1] : nullptr; }
+    // The layer with the ground of pixels drawn last, null without one
+    FlatLayer* groundFlat() {
+        for (size_t i = flatCount_; i-- > 0;)
+            if (flats_[i].ground.rgba && !flats_[i].quads.empty()) return &flats_[i];
+        return nullptr;
+    }
+    // Whether what is drawn now is cut to the same rectangle (setClip) as this layer
+    bool clippedAsNow(const FlatLayer& l) const {
+        return l.cut == clip_.on && (!l.cut || (l.cutX == clip_.x && l.cutY == clip_.y && l.cutW == clip_.w && l.cutH == clip_.h));
+    }
+    FlatLayer* lastFlatOf(float kind) {
+        for (size_t i = flatCount_; i-- > 0;)
+            if (!flats_[i].quads.empty() && flats_[i].quads.front().kind == kind) return &flats_[i];
+        return nullptr;
+    }
     std::span<const FlatLayer> flats() const { return {flats_.data(), flatCount_}; }
 
     // Only what lies in this rectangle of the picture shows of everything drawn from now on (a list that scrolls), until

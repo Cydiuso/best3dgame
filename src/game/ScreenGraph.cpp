@@ -42,6 +42,90 @@ float number(double value, double low, double high) {
     return std::isfinite(value) ? (float)std::clamp(value, low, high) : 0.0f;
 }
 
+// Where the pixel ground stands on the screen
+struct GroundPlace {
+    const PixelGround& ground;
+    float left, top, w, h; // pixels
+    float ppm() const { return w / (ground.right() - ground.left); }
+    float screenX(float x) const { return left + (x - ground.left) * ppm(); }
+    float screenY(float y) const { return top + (ground.top() - y) * h / (ground.top() - ground.bottom); }
+    float worldX(float x) const { return ground.left + (x - left) / ppm(); }
+    float worldY(float y) const { return ground.top() - (y - top) * (ground.top() - ground.bottom) / h; }
+};
+
+// A light at x, y (m) on the ground of this layer
+void lightGround(FlatLayer& layer, const GroundPlace& at, float x, float y, float radius, uint32_t rgb, float strength) {
+    const float light[] = {(float)(rgb >> 16) / 255, (float)((rgb >> 8) & 255) / 255, (float)(rgb & 255) / 255};
+    const float px = at.screenX(x), py = at.screenY(y), r = radius * at.ppm();
+    if (strength <= 0 || r < 1) return;
+    // One that reaches nothing of the picture takes no place
+    if (px + r < layer.viewX || px - r > layer.viewX + layer.viewW || py + r < layer.viewY || py - r > layer.viewY + layer.viewH)
+        return;
+    layer.addOrJoinLight(px, py, r, light, strength);
+}
+
+// A fire in this rectangle (flat.frag: fireStrip has the same three numbers). It is cut into upright strips. Each knows
+// how high the ground lies at its two edges and whether there is any, so the flames follow a slope and end at a cliff
+constexpr int   kFireStrips = 8;
+constexpr float kFireFoot = 0.7f;   // share of the height above the foot
+constexpr float kFireRange = 0.42f; // how far the ground may rise or fall, as a share of the height above the foot
+constexpr int   kMaxFireLayers = 2; // fires drawn with other things in between: more join the last layer
+
+void drawFire(Overlay& overlay, const ScreenGraph::Frame& f, float left, float top, float w, float h, float strength,
+              float time, float seed, float wind) {
+    const float foot = top + h * kFireFoot, range = h * kFireFoot * kFireRange;
+    float height[kFireStrips + 1], hold[kFireStrips + 1]; // -1..1 of the range; 0..1
+    bool known[kFireStrips + 1];                          // the height was found
+    float thinned[kFireStrips + 1];                       // hold, less beside a cliff
+    std::fill(std::begin(height), std::end(height), 0.0f);
+    std::fill(std::begin(hold), std::end(hold), 1.0f);
+    std::fill(std::begin(known), std::end(known), true);
+    const FlatLayer* land = f.terrain && !f.terrain->empty() ? overlay.groundFlat() : nullptr;
+    if (land) {
+        const FlatQuad& q = land->quads.front();
+        const GroundPlace at{*f.terrain, q.x, q.y, q.w, q.h};
+        const float middle = at.worldY(foot), reach = range / at.ppm();
+        for (int i = 0; i <= kFireStrips; ++i) {
+            const auto hit = f.terrain->probe(at.worldX(left + w * (float)i / kFireStrips), middle + reach, 0, 2 * reach);
+            known[i] = !hit.solid && hit.height != PixelGround::kNone;
+            hold[i] = known[i] || hit.solid ? 1.0f : 0.0f; // (it burns in front of a wall, not over a cliff)
+            if (known[i]) height[i] = std::clamp((hit.height - middle) / std::max(reach, 0.01f), -1.0f, 1.0f);
+        }
+        // Where there is none (or a wall) the height of the nearest ground goes on
+        for (int i = 1; i <= kFireStrips; ++i)
+            if (!known[i] && known[i - 1]) height[i] = height[i - 1], known[i] = true;
+        for (int i = kFireStrips - 1; i >= 0; --i)
+            if (!known[i] && known[i + 1]) height[i] = height[i + 1], known[i] = true;
+    }
+    if (std::none_of(std::begin(hold), std::end(hold), [](float h) { return h > 0; })) return; // nothing to burn on
+    // It thins out towards a cliff
+    for (int i = 0; i <= kFireStrips; ++i) {
+        const float beside = std::min(i > 0 ? hold[i - 1] : 1.0f, i < kFireStrips ? hold[i + 1] : 1.0f);
+        thinned[i] = hold[i] > 0 && beside <= 0 ? 0.6f : hold[i];
+    }
+    // Fires in a row share a layer: one draw call
+    FlatLayer* layer = overlay.lastFlat();
+    auto burns = [](const FlatLayer& l) { return !l.quads.empty() && l.quads.front().kind == (float)FlatLayer::Fire; };
+    if (!layer || !burns(*layer) || layer->at != overlay.quads().size() || !overlay.clippedAsNow(*layer)) {
+        if (std::ranges::count_if(overlay.flats(), burns) < kMaxFireLayers) {
+            layer = &overlay.beginFlat(f.left, f.top, f.width, f.height);
+            layer->lit = false;
+        } else {
+            layer = overlay.lastFlatOf((float)FlatLayer::Fire);
+            if (!overlay.clippedAsNow(*layer)) return;
+        }
+    }
+    auto byte = [](float share) { return (uint32_t)std::lround(std::clamp(share, 0.0f, 1.0f) * 255); };
+    for (int i = 0; i < kFireStrips; ++i) {
+        if (!hold[i] && !hold[i + 1]) continue;
+        const uint32_t ground = byte(height[i] * 0.5f + 0.5f) << 24 | byte(height[i + 1] * 0.5f + 0.5f) << 16 |
+                                byte(thinned[i]) << 8 | byte(thinned[i + 1]);
+        const float u0 = (float)i / kFireStrips, u1 = (float)(i + 1) / kFireStrips;
+        layer->quads.push_back({left + w * u0, top, w / kFireStrips, h, u0, 0, u1, 1, ground, 0, (float)FlatLayer::Fire, 0,
+                                {std::fmod(seed, 64.0f), std::fmod(time, 3600.0f), wind, strength}});
+    }
+}
+
 // At small HUD scales even a single ultrawide viewport can exceed 4000 units.
 // Let backdrops cover the longer axis with room for parallax on either side.
 float backdropLimit(const ScreenGraph::Frame& f) {
@@ -1466,8 +1550,11 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         const float halfW = f.width / (2 * unit), halfH = f.height / (2 * unit);
         const float horizon = water ? number(in[0], -16384, 16384) * scale : -halfH;
         const float line = water ? std::max(horizon + 1, number(in[1], -16384, 16384) * scale) : halfH;
-        // Allow up to six units of wave height and eight of antialiased wash.
-        const float top = std::clamp(front ? line - 14 : horizon, -halfH, halfH);
+        // Allow up to eight units of wave height and eight of antialiased wash.
+        // The shimmer reaches five metres up.
+        const float metre = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : 0;
+        const float above = std::max(18.0f, front && number(in[13], 0, 2) > 0 ? 5 * metre : 0.0f);
+        const float top = std::clamp(front ? line - above : horizon, -halfH, halfH);
         // Clouds fade completely by 68% of the view height (flat.frag).
         const float bottom = water ? std::clamp(front ? halfH : line + 8, top, halfH) : 0.36f * halfH;
         const int key = water ? 5 : 2;
@@ -1487,17 +1574,40 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         if (water) {
             layer.waveDrift = number(in[11], -1e7, 1e7);
             layer.wind = number(in[12], -1, 1);
+            if (front) {
+                layer.shimmer = number(in[13], 0, 2);
+                if (const FlatLayer* land = layer.shoreLayersBack ? overlay_->groundFlat() : nullptr) layer.lights = land->lights;
+            }
         }
         const uint32_t haze = color(in[water ? 10 : 6]);
         for (int i = 0; i < 3; ++i) layer.light.hazeTint[i] = (float)((haze >> (16 - 8 * i)) & 255) / 255;
         const float time = number(in[water ? 4 : 0], -1e7, 1e7);
         const float offset = water ? number(in[2], -65536, 65536) : number(in[1], -1e7, 1e7) * scale;
-        const float density = water ? std::max(0.1f, number(in[3], 0.01, 1024) * scale) : halfH * 2;
+        const float density = water ? metre : halfH * 2;
         const uint32_t tint = water ? withAlpha(color(in[8]), 1) : 0xFFFFFFFFu;
         layer.quads.push_back({f.left, f.top + (top + halfH) * unit, f.width, (bottom - top) * unit,
                                -halfW, top - horizon, halfW, bottom - horizon, tint, 0, (float)kind, 0,
                                {offset, density, time, (float)front}});
         note(f.left, f.top + (top + halfH) * unit, f.width, (bottom - top) * unit);
+        break;
+    }
+    case LogicFn::ScreenLight: { // x, y, radius, strength, color
+        FlatLayer* land = overlay_->groundFlat();
+        if (!land || land->ground.fillScale <= 0 || !f.terrain || f.terrain->empty()) break;
+        const FlatQuad& q = land->quads.front();
+        lightGround(*land, {*f.terrain, q.x, q.y, q.w, q.h}, number(in[0], -65536, 65536), number(in[1], -65536, 65536),
+                    number(in[2], 0, 1024), color(in[4]), number(in[3], 0, 8));
+        break;
+    }
+    case LogicFn::ScreenFire: { // x, y, width, height, anchor, time, strength, seed, wind
+        if (++drawn_ > kMaxDraws) break;
+        const float w = number(in[2], 1, 4000) * f.scale, h = number(in[3], 1, 4000) * f.scale;
+        float left, top;
+        place(f, in[4], number(in[0], -16384, 16384), number(in[1], -16384, 16384), w, h, left, top);
+        const float strength = number(in[6], 0, 1);
+        if (strength <= 0 || left > f.left + f.width || left + w < f.left || top > f.top + f.height || top + h < f.top) break;
+        drawFire(*overlay_, f, left, top, w, h, strength, number(in[5], -1e7, 1e7), number(in[7], -1e6, 1e6), number(in[8], -1, 1));
+        note(left, top, w, h);
         break;
     }
     case LogicFn::ScreenGroundDebris: {
@@ -1530,14 +1640,9 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
                 layer.sky = {-std::cos(angle), std::sin(angle), number(in[15], 0, 1)};
             }
             if (f.terrain && !f.terrain->empty() && in[11] > 0 && in[12] > 0) {
-                const PixelGround& g = *f.terrain;
-                const float ppm = w / (g.right() - g.left);
-                const float x = left + (number(in[9], -65536, 65536) - g.left) * ppm;
-                const float y = top + (g.top() - number(in[10], -65536, 65536)) * h / (g.top() - g.bottom);
-                const uint32_t rgb = color(in[13]);
-                const float light[] = {(float)(rgb >> 16) / 255, (float)((rgb >> 8) & 255) / 255,
-                                       (float)(rgb & 255) / 255};
-                layer.addLight(x, y, number(in[11], 0, 1024) * ppm, light, number(in[12], 0, 8));
+                const GroundPlace at{*f.terrain, left, top, w, h};
+                lightGround(layer, at, number(in[9], -65536, 65536), number(in[10], -65536, 65536),
+                            number(in[11], 0, 1024), color(in[13]), number(in[12], 0, 8));
             }
         }
         layer.lit = false;

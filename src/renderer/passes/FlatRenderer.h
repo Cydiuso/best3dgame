@@ -28,7 +28,7 @@ public:
     // target: as for the HudRenderer (0 = the main window, 1.. = further windows); an overlay shows at most
     // kMaxLayers maps (the editor's own view or that of the game it plays - more are not drawn)
     static constexpr int kMaxTargets = 5;
-    static constexpr int kMaxLayers = 5; // editor, clouds, distant water, ground, near water
+    static constexpr int kMaxLayers = 7; // editor, clouds, distant water, ground, two of fires, near water
 
     void init(const VulkanContext& ctx);
     void destroy(VkDevice device);
@@ -59,8 +59,8 @@ public:
         int32_t fillRect[4];     // atlas pixels x, y, width, height
         float   fillParams[4];   // plane origin in texels, fill scale and relief
         float   sky[4];          // light direction or position, daylight, cloud cover
-        float   waves[4];        // wave displacement in metres, signed wind strength, blend shore tiles
-        float   shoreRect[4];    // ground rectangle in target pixels for water
+        float   waves[4];        // wave displacement in metres, signed wind strength, blend shore tiles, shimmer
+        float   shoreRect[4];    // ground rectangle in target pixels for the near water
         struct Lamp {
             float place[4];      // x, y, radius (pixels), strength
             float color[4];

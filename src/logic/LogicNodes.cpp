@@ -1213,16 +1213,33 @@ std::vector<NodeDef> buildCatalog() {
                 {"time", "Time", T::Number}, {"light_x", "Light x", T::Number}, {"light_y", "Light y", T::Number, -180},
                 {"daylight", "Daylight", T::Number, 1}, {"color", "Color", T::Text, 0, "246680"},
                 {"front", "Foreground", T::Bool}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"},
-                {"wave_drift", "Wave drift", T::Number}, {"wind", "Wind", T::Number}}, {},
+                {"wave_drift", "Wave drift", T::Number}, {"wind", "Wind", T::Number},
+                {"shimmer", "Shimmer", T::Number}}, {},
                "Draw distant water in perspective down to the waterline. Repeat with Foreground after the playfield "
                "for the near surface. Positions are offsets from screen centre. Camera x and wave drift are in metres, "
-               "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes."),
+               "time in seconds. Use accumulated drift and wind (-1 left to 1 right) on both passes. Shimmer (0 to 2) is "
+               "the light the foreground throws up on the ground close above it. It also mirrors the lights of \"Light the "
+               "ground\"."),
         action("screen.clouds", "Draw clouds", "Screen", LogicFn::ScreenClouds,
                {{"time", "Time", T::Number}, {"drift", "Drift", T::Number}, {"light_x", "Light x", T::Number},
                 {"light_y", "Light y", T::Number, -180}, {"daylight", "Daylight", T::Number, 1},
                 {"cover", "Cloud cover", T::Number, 0.5}, {"haze_tint", "Haze tint", T::Text, 0, "ffffff"}}, {},
                "Draw moving clouds across the screen. Set time in seconds, drift and light position in screen units "
                "from the centre, daylight and cloud cover from 0 to 1."),
+        action("screen.light", "Light the ground", "Screen", LogicFn::ScreenLight,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 6},
+                {"strength", "Strength", T::Number, 1}, {"color", "Color", T::Text, 0, "ff9441"}}, {},
+               "A light on the pixel ground, for this picture. Run it after Draw pixel ground (with a Fill scale) and "
+               "before the foreground water, which mirrors it. Position and radius in metres of the map, strength 0 "
+               "to 8. Beyond 16 lights the nearest ones become one."),
+        action("screen.fire", "Draw fire", "Screen", LogicFn::ScreenFire,
+               {{"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number, 120},
+                {"height", "Height", T::Number, 160}, {"anchor", "Anchor", T::Number, 5}, {"time", "Time", T::Number},
+                {"strength", "Strength", T::Number, 1}, {"seed", "Seed", T::Number}, {"wind", "Wind", T::Number}}, {},
+               "A burning fire with smoke, sparks and embers. The rectangle holds the highest flames, the foot lies "
+               "three tenths of its height above its lower edge. Over the pixel ground the fire follows the slope below it and "
+               "goes out where there is none. Time in seconds, strength 0 to 1 (how high it burns), wind -1 (left) to 1 "
+               "(right). Give each fire another seed. Draw fires one after the other: that is one draw call."),
         action("screen.ground_debris", "Draw ground fragments", "Screen", LogicFn::ScreenGroundDebris,
                {{"event", "Event ID", T::Number}, {"elapsed", "Elapsed seconds", T::Number, -1},
                 {"x", "x", T::Number}, {"y", "y", T::Number}, {"radius", "Radius", T::Number, 3},

@@ -5,6 +5,7 @@
 // of the interface (Overlay::beginFlat) but is no interface: pictures of pixels, lit per picture pixel.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -63,7 +64,8 @@ struct FlatGroundImage {
 };
 
 struct FlatLayer {
-    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6, Fragment = 7 };
+    enum Kind { Rect = 0, Picture = 1, HazeBehind = 2, HazeFront = 3, Ground = 4, Water = 5, Clouds = 6, Fragment = 7,
+                Fire = 8 };
     // Lit: by the light of the layer (else drawn as painted: the sky, a flame); Mirrored: its normals turn with it;
     // Normals: it has a normal map; Shaded: it lies in the shade of what stands behind the play plane (`shade`)
     enum Flag { Lit = 1, Mirrored = 2, Normals = 4, Shaded = 8, HideWall = 16, BlendTiles = 32 };
@@ -77,6 +79,7 @@ struct FlatLayer {
     // Ground uses a direction, clouds and water a light position relative to the view.
     struct Sky { float x = 0, y = 0, daylight = -1, cover = 0; } sky;
     float waveDrift = 0, wind = 0; // water displacement in metres and signed wind strength
+    float shimmer = 0;             // strength of the light the near water throws on what stands above it
     std::vector<FlatLight> lights; // at most kMaxLights
     // What holds light back: a bit per picture pixel of the map (bit i of word i / 32, row by row), cols x rows of
     // them, the first at column col0, row row0 counted from the plane's origin (x right, y down). solid: what stands
@@ -96,6 +99,7 @@ struct FlatLayer {
         ground = {};
         shoreLayersBack = 0;
         sky = {};
+        waveDrift = wind = shimmer = 0;
         col0 = row0 = cols = rows = 0;
         lit = true;
     }
@@ -150,6 +154,29 @@ struct FlatLayer {
     void addLight(float x, float y, float radius, const float color[3], float strength) {
         if ((int)lights.size() >= kMaxLights || radius <= 0) return;
         lights.push_back({x, y, radius, strength, {color[0], color[1], color[2]}});
+    }
+    // As addLight, but with no place left the two lights closest to each other become one between them that reaches as
+    // far as both did: nothing goes dark. (Their radius weighs, not the strength: it may flicker)
+    void addOrJoinLight(float x, float y, float radius, const float color[3], float strength) {
+        if (radius <= 0 || strength <= 0) return;
+        lights.push_back({x, y, radius, strength, {color[0], color[1], color[2]}});
+        if (lights.size() <= (size_t)kMaxLights) return;
+        size_t first = 0, second = 1;
+        float  closest = -1;
+        for (size_t i = 0; i < lights.size(); ++i)
+            for (size_t k = i + 1; k < lights.size(); ++k) {
+                const float dx = lights[i].x - lights[k].x, dy = lights[i].y - lights[k].y, away = dx * dx + dy * dy;
+                if (closest < 0 || away < closest) closest = away, first = i, second = k;
+            }
+        FlatLight&      one = lights[first];
+        const FlatLight two = lights[second];
+        const float     share = two.radius / (one.radius + two.radius);
+        one.x += (two.x - one.x) * share;
+        one.y += (two.y - one.y) * share;
+        for (int i = 0; i < 3; ++i) one.color[i] += (two.color[i] - one.color[i]) * share;
+        one.radius = std::max(one.radius, two.radius) + std::sqrt(closest) / 2;
+        one.strength = std::max(one.strength, two.strength) + 0.35f * std::min(one.strength, two.strength);
+        lights.erase(lights.begin() + (std::ptrdiff_t)second);
     }
     // Moved by dx, dy pixels of the screen (Overlay::append: the game shown inside the editor)
     void move(float dx, float dy) {
