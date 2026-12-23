@@ -1336,6 +1336,12 @@ void Editor::runScript(int frame) {
         std::getline(in >> std::ws, projectSearch_);
         return;
     }
+    if (cmd == "projects-templates") { // projects-templates [0]: into the folder of the templates (0 = back)
+        int open = 1;
+        if (!(in >> open)) open = 1;
+        openTemplates(open != 0);
+        return;
+    }
     if (cmd == "projects-scroll") { // projects-scroll UNITS: the cards, this far down
         in >> projectScroll_;
         projectScroll_ *= s();

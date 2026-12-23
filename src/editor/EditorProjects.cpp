@@ -398,6 +398,7 @@ void Editor::duplicateProject(const std::string& name) {
         return;
     }
     projectSelected_ = -1;
+    templatesOpen_ = false; // (the copy of a template is a project)
     lastProject_ = copy;
     refreshProjects();
     for (size_t i = 0; i < projectList_.size(); ++i)
@@ -462,6 +463,7 @@ void Editor::addProject(fs::path dir) {
     }
     folderEditing_ = false;
     projectSearch_.clear();
+    templatesOpen_ = false;
     projectSelected_ = -1;
     refreshProjects();
     for (size_t i = 0; i < projectList_.size(); ++i)
@@ -497,6 +499,23 @@ bool Editor::nameTaken() {
     for (const AddedProject& p : addedProjects()) taken |= p.name == project_.name && p.dir != addedDir_;
     if (taken) say(trf("A project named {} exists already", project_.name));
     return taken;
+}
+
+void Editor::openTemplates(bool open) {
+    templatesOpen_ = open;
+    projectScroll_ = 0;
+    projectSearch_.clear();
+    ui_->focus(-1);
+}
+
+std::vector<size_t> Editor::shownProjects() const {
+    std::vector<size_t> shown;
+    const std::string search = lowered(trimmed(projectSearch_));
+    for (size_t i = 0; i < projectList_.size(); ++i)
+        if (search.empty() ? projectList_[i].example == templatesOpen_
+                           : lowered(projectList_[i].name).find(search) != std::string::npos)
+            shown.push_back(i);
+    return shown;
 }
 
 void Editor::openFolderField(bool adds) {
@@ -570,11 +589,21 @@ void Editor::drawProjectsPage() {
     const float sideW = std::clamp((W - 2 * pad) * 0.3f, 250 * S, 330 * S), listW = W - 2 * pad - sideW - gap;
 
     // --- Left: title, search, the cards ---
-    overlay_->text(x0, top, tr("Projects"), th().text, 1.5f * S, true, FontStyle::Bold);
+    float titleX = x0;
+    if (templatesOpen_) { // in the folder of the templates: the way back before its name
+        const std::string back = "\xC2\xAB " + tr("Projects");
+        const float bw = Overlay::textWidth(back, S, FontStyle::Bold) + 24 * S;
+        if (ui_->button(back, x0, top, bw, rh) || (!ui_->typing() && !folderEditing_ && in.wasKeyPressed(VK_ESCAPE))) openTemplates(false);
+        titleX += bw + 14 * S;
+    }
+    overlay_->text(titleX, top, templatesOpen_ ? tr("Templates##projects") : tr("Projects"), th().text, 1.5f * S, true, FontStyle::Bold);
     const float searchW = std::min(listW * 0.5f, 260 * S);
     ui_->textField(tr("Search"), projectSearch_, 60, x0 + listW - searchW, top, searchW, rh, 60 * S);
     std::string open;
     const float cardsTop = top + rh + 12 * S;
+    // Only a card that is shown can be the selected one
+    if (const std::vector<size_t> shown = shownProjects(); std::find(shown.begin(), shown.end(), (size_t)projectSelected_) == shown.end())
+        projectSelected_ = shown.empty() ? -1 : (int)shown.front();
     drawProjectCards(x0, cardsTop, listW, bottom - cardsTop, open);
     if (!ui_->typing() && in.wasKeyPressed(VK_RETURN) && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
         open = projectList_[(size_t)projectSelected_].name;
@@ -606,10 +635,13 @@ void Editor::drawProjectsPage() {
     }
     if (projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size()) {
         const std::string name = projectList_[(size_t)projectSelected_].name;
-        float cy = section(name, headH + 2 * (rh + rg) - rg);
+        const bool added = isAddedProject(name);
+        float cy = section(name, headH + (added ? 3 : 2) * (rh + rg) - rg);
         if (ui_->button(tr("Open"), sx + 12 * S, cy, inner, rh, true)) open = name;
         cy += rh + rg;
         if (ui_->button(tr("More ..."), sx + 12 * S, cy, inner, rh)) projectMenu(name);
+        cy += rh + rg;
+        if (added && ui_->button(tr("Remove from the list"), sx + 12 * S, cy, inner, rh)) forgetProject(name); // (its files stay)
     }
     // A project that lies elsewhere: its folder is typed in below (or dropped onto the window)
     if (ui_->button(tr("Add project"), sx, y, sideW, rh)) openFolderField(true);
@@ -636,24 +668,33 @@ void Editor::drawProjectCards(float x0, float y0, float w, float h, std::string&
     const int columns = std::max(1, (int)((w - 2 * pad + gap) / (210 * S + gap)));
     const float cardW = std::floor((w - 2 * pad - gap * (float)(columns - 1)) / (float)columns);
     const float picH = std::round(cardW * (float)kPreviewH / (float)kPreviewW), cardH = picH + 30 * S;
-    std::vector<size_t> shown; // the cards the search leaves
-    const std::string search = lowered(trimmed(projectSearch_));
-    for (size_t i = 0; i < projectList_.size(); ++i)
-        if (search.empty() || lowered(projectList_[i].name).find(search) != std::string::npos) shown.push_back(i);
-    const int rows = ((int)shown.size() + columns - 1) / columns;
+    const std::vector<size_t> shown = shownProjects();
+    const bool searching = !trimmed(projectSearch_).empty();
+    const int folder = !templatesOpen_ && !searching ? 1 : 0; // the first card: the folder of the templates
+    const int rows = ((int)shown.size() + folder + columns - 1) / columns;
     const bool over = in.mouseX() >= x0 && in.mouseX() < x0 + w && in.mouseY() >= y0 && in.mouseY() < y0 + h;
     scrollArea(projectScroll_, (float)rows * (cardH + gap) + 2 * pad - gap, x0, y0 + line, w - line, h - 2 * line,
                (cardH + gap) * 0.5f); // (the bar lies in the padding)
-    if (shown.empty())
-        overlay_->text(x0 + pad, y0 + pad, search.empty() ? tr("No projects in this folder yet") : tr("No project fits the search"),
+    if (shown.empty() && !folder)
+        overlay_->text(x0 + pad, y0 + pad, searching ? tr("No project fits the search") : tr("No projects in this folder yet"),
                        th().textDim, S);
     projectHot_.clear();
     const float atlas = (float)HudRenderer::kImageAtlasSize;
     overlay_->setClip(x0 + line, y0 + line, w - 2 * line, h - 2 * line); // (a card at the edge shows in part)
+    if (folder) {
+        const float cx = x0 + pad, cy = y0 + pad - projectScroll_;
+        const bool hot = over && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
+        overlay_->rect(cx, cy, cardW, cardH, hot ? th().hover : th().panel);
+        overlay_->rect(cx + 4 * S, cy + 4 * S, cardW - 8 * S, picH - 8 * S, th().window);
+        iconCentered(Icon::Folder, cx + cardW * 0.5f, cy + picH * 0.5f, th().accent, true);
+        overlay_->text(cx + 8 * S, cy + picH + 5 * S, tr("Templates##projects"), th().text, 1.05f * S, true, FontStyle::Bold);
+        if (hot && in.wasMouseClicked()) openTemplates(true); // (from the next frame on)
+    }
     for (size_t k = 0; k < shown.size(); ++k) {
         const ProjectEntry& e = projectList_[shown[k]];
-        const float cx = x0 + pad + (float)((int)k % columns) * (cardW + gap);
-        const float cy = y0 + pad + (float)((int)k / columns) * (cardH + gap) - projectScroll_;
+        const int place = (int)k + folder;
+        const float cx = x0 + pad + (float)(place % columns) * (cardW + gap);
+        const float cy = y0 + pad + (float)(place / columns) * (cardH + gap) - projectScroll_;
         if (cy + cardH < y0 || cy > y0 + h) continue;
         const bool selected = (int)shown[k] == projectSelected_;
         const bool hot = over && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;

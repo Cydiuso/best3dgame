@@ -72,7 +72,7 @@ the mouse), `asset-sort name|name-down|kind` (order of the cards), `tree-menu ID
 (a menu opened by a script appears at the top left). Steps for the frame of the editor: `projects`
 (project selection; a test run without a script starts there, in its small window 1080 x 680),
 `new-project NAME [empty|defense|side|runes|race|tictactoe|pixel|survival]` (without: empty; a name with spaces in quotes) and `open-project NAME` (as on that page),
-`project-search TEXT`, `projects-scroll UNITS` (its cards, this far down), `project-menu NAME` (the right click menu of a card), `project-picture NAME FILE|-` (as an image
+`project-search TEXT`, `projects-templates [0]` (into the folder of the built-in examples; 0 = back), `projects-scroll UNITS` (its cards, this far down), `project-menu NAME` (the right click menu of a card), `project-picture NAME FILE|-` (as an image
 file dropped onto its card; `-` removes its own picture), `project-picture view` (in a project: the view of the scene
 becomes its picture), `projects-folder PATH|-` (the folder of the projects; `-` = the standard one), `add-project PATH` / `forget-project NAME`
 (a project that lies elsewhere into the list and out of it, its files stay), `add-project-field` (the field for its path),

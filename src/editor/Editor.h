@@ -308,7 +308,11 @@ private:
     bool  startingInProject_ = false;              // started straight into a project: no small window meanwhile
     bool  editorMaximized_ = false;                // the editor's window as it was before the selection made it small
     int   editorSize_[2] = {1600, 900};            // pixels
-    std::string projectSearch_;                    // filter of the cards
+    std::string projectSearch_;                    // filter of the cards (over the projects and the templates)
+    // The built-in examples the user has not changed lie in a folder of their own among the cards, "Templates"
+    bool        templatesOpen_ = false;
+    void        openTemplates(bool open);
+    std::vector<size_t> shownProjects() const;     // the cards to show: places in projectList_
     std::string projectHot_;                       // the card under the mouse (an image dropped there is its picture)
     double      projectClickAt_ = -10;             // last click on a card (a double click opens it)
     void        dropOnProjects(const std::filesystem::path& file); // a file dragged onto the project selection

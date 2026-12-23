@@ -1207,7 +1207,8 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                Editor::fitWindowToPage makes the one window small while the selection is shown and gives it back the
                size of the editor – maximized as it was, "editor-size" in panels.txt – when a project opens;
                platform/Window::resize; a start straight into a project keeps the editor's size meanwhile). EditorProjects.cpp: the projects as cards with a picture and their name (the
-               ones opened last first), a search above them, a right click (or "More ...") = menu: open, show the
+               ones opened last first; the built-in examples nobody changed lie in the folder "Templates" among them,
+               openTemplates, shownProjects), a search above them over both, a right click (or "More ...") = menu: open, show the
                folder, duplicate (the whole folder), remove its own picture, delete / reset to the example; new
                project: empty (Project::empty, the default) or a copy of an example (a map it brings is copied as a
                scene of the project's name); button to the options; at the bottom the folder of the projects with
@@ -1217,7 +1218,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                "Add project" or the folder dropped onto the window - and stay there
                (logic/Project.h AddedProject, userDataDir()/best3dgame/added-projects.txt, one path per line;
                projectDirFor finds them by the name in their project.txt, so game, server and scenes need nothing
-               more). Their card offers "Remove from the list", never the deletion of the files; renamed in the editor
+               more). They have a button "Remove from the list", never the deletion of the files; renamed in the editor
                they keep their folder (followProjectName, setOpenProject). A name exists only once: a second one is refused, also
                when the open project is renamed (nameTaken: nothing is saved over another project).
                Pictures of the projects: the user's own (an image file dropped onto a card, or "This view as the
