@@ -612,7 +612,7 @@ void Editor::drawProjectsPage() {
         if (ui_->button(tr("More ..."), sx + 12 * S, cy, inner, rh)) projectMenu(name);
     }
     // A project that lies elsewhere: its folder is typed in below (or dropped onto the window)
-    if (ui_->button(tr("Add a project from another folder ..."), sx, y, sideW, rh)) openFolderField(true);
+    if (ui_->button(tr("Add project"), sx, y, sideW, rh)) openFolderField(true);
     y += rh + rg;
     // Theme, language, sizes, graphics of the preview: the options (also in the menu of the title bar)
     if (ui_->button(tr("Options ..."), sx, y, sideW, rh)) {
@@ -649,30 +649,27 @@ void Editor::drawProjectCards(float x0, float y0, float w, float h, std::string&
                        th().textDim, S);
     projectHot_.clear();
     const float atlas = (float)HudRenderer::kImageAtlasSize;
+    overlay_->setClip(x0 + line, y0 + line, w - 2 * line, h - 2 * line); // (a card at the edge shows in part)
     for (size_t k = 0; k < shown.size(); ++k) {
         const ProjectEntry& e = projectList_[shown[k]];
         const float cx = x0 + pad + (float)((int)k % columns) * (cardW + gap);
         const float cy = y0 + pad + (float)((int)k / columns) * (cardH + gap) - projectScroll_;
         if (cy + cardH < y0 || cy > y0 + h) continue;
         const bool selected = (int)shown[k] == projectSelected_;
-        const bool hot = over && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH &&
-                         cy >= y0 - 1 && cy + cardH <= y0 + h + 1;
+        const bool hot = over && in.mouseX() >= cx && in.mouseX() < cx + cardW && in.mouseY() >= cy && in.mouseY() < cy + cardH;
         if (hot) projectHot_ = e.name;
         overlay_->rect(cx, cy, cardW, cardH, selected ? th().selection : hot ? th().hover : th().panel);
-        // Only cards fully inside are drawn with their picture (the overlay has no clipping): those at the edge plain
-        const bool whole = cy >= y0 + line && cy + cardH <= y0 + h - line;
-        if (whole && e.preview >= 0) {
+        if (e.preview >= 0) {
             const float u = (float)((e.preview % kPreviewsPerRow) * kPreviewW) / atlas;
             const float v = (float)(kPreviewStripTop + (e.preview / kPreviewsPerRow) * kPreviewH) / atlas;
             overlay_->image(cx + 4 * S, cy + 4 * S, cardW - 8 * S, picH - 8 * S, u, v, u + (float)kPreviewW / atlas,
                             v + (float)kPreviewH / atlas, selected || hot ? 0xFFFFFFFF : 0xE6E6E6FF);
-        } else if (whole) {
+        } else {
             overlay_->rect(cx + 4 * S, cy + 4 * S, cardW - 8 * S, picH - 8 * S, th().window);
             iconCentered(Icon::Project, cx + cardW * 0.5f, cy + picH * 0.5f, th().textDim, true);
         }
-        if (whole)
-            overlay_->text(cx + 8 * S, cy + picH + 5 * S, fitText(e.name, cardW - 16 * S, 1.05f * S, FontStyle::Bold),
-                           th().text, 1.05f * S, true, FontStyle::Bold);
+        overlay_->text(cx + 8 * S, cy + picH + 5 * S, fitText(e.name, cardW - 16 * S, 1.05f * S, FontStyle::Bold), th().text,
+                       1.05f * S, true, FontStyle::Bold);
         if (hot && in.wasMouseClicked()) { // a second click on the same card soon after opens it
             if (selected && time_ - projectClickAt_ < 0.45) open = e.name;
             projectClickAt_ = time_;
@@ -684,6 +681,7 @@ void Editor::drawProjectCards(float x0, float y0, float w, float h, std::string&
             projectMenu(e.name);
         }
     }
+    overlay_->noClip();
 }
 
 void Editor::drawProjectsFolder(float x0, float y, float w) {

@@ -1336,6 +1336,11 @@ void Editor::runScript(int frame) {
         std::getline(in >> std::ws, projectSearch_);
         return;
     }
+    if (cmd == "projects-scroll") { // projects-scroll UNITS: the cards, this far down
+        in >> projectScroll_;
+        projectScroll_ *= s();
+        return;
+    }
     if (cmd == "projects-folder") {
         std::string dir;
         std::getline(in >> std::ws, dir);
