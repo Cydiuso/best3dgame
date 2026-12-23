@@ -45,6 +45,8 @@ std::string utf8Of(const std::filesystem::path& p) {
 // ---------------------------------------------------------------------------------------------------------------------
 void Editor::loadProject(const std::string& name) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
+    setOpenProject({}, {});
+    addedDir_ = isAddedProject(name) ? projectDirFor(name) : std::filesystem::path();
     std::string note;
     project_ = Project::forName(name, note);
     if (!project_.problem.empty()) {
@@ -61,6 +63,9 @@ void Editor::loadProject(const std::string& name) {
         project_.problem.clear();
     }
     logInfo("Editor: {}", note);
+    project_.name = savedName_ = name; // (its folder may be a copy that still names the original, or new)
+    folderNamedBy_.clear();
+    followProjectName();
     projectDirty_ = false;
     logicSelected_ = 0;
     variableSelected_ = -1;
@@ -246,9 +251,12 @@ void Editor::projectChanged() {
 
 void Editor::saveProject() {
     commitEventValues();
+    followProjectName();
+    if (nameTaken()) return;
     std::string error;
     if (project_.save(projectDirFor(project_.name), error) && project_.savePackages(error)) {
         projectDirty_ = false;
+        savedName_ = project_.name;
         recoveryAfterSave();
         status_ = trf("Project saved: {}", utf8Of(projectDirFor(project_.name)));
     } else {
@@ -306,7 +314,7 @@ void Editor::playProject() {
 #endif
     std::string error;
     const std::filesystem::path logs = userDataDir() / "editor";
-    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
+    const std::filesystem::path world = userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
     std::error_code ec;
     std::filesystem::remove_all(world, ec); // every trial starts with a new match
     if (playMode_ == PlayMode::TwoPlayers) {
@@ -449,7 +457,9 @@ bool Editor::runProjectScript(const std::string& step) {
     };
     if (w[0] == "project" && w.size() > 1) { // project NAME (load or begin a copy under a new name)
         loadProject(w[1]);
+    } else if (w[0] == "project-name" && w.size() > 1) { // project-name NAME (as typed on the page Project)
         project_.name = w[1];
+        projectDirty_ = true;
     } else if (w[0] == "save-project") {
         saveProject();
     } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as in the tab "Translations")

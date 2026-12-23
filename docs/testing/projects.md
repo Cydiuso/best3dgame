@@ -60,8 +60,8 @@ name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, 
 seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
 `rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
-Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection) – delete test
-projects afterwards. Scenes belong to their project
+Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection), or anywhere if their
+folder stands in userDataDir()/best3dgame/added-projects.txt (one path per line) – delete test projects afterwards. Scenes belong to their project
 (projects/NAME/scenes/SCENE; the editor saves there – in a test run without `project NAME` into the folder of the
 example "Verteidigung"); a scene named alone (`--scene NAME`) is found in the project given by `--project`, in the older
 shared folder userDataDir()/scenes, as a built-in example or in any project folder.

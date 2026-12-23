@@ -1213,6 +1213,13 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                scene of the project's name); button to the options; at the bottom the folder of the projects with
                "Change ..." (logic/Project.h setProjectsDir: kept in userDataDir()/best3dgame/projects-folder.txt,
                so game and server find the projects there too; a folder dropped onto the window does the same).
+               Projects that lie elsewhere (a checkout of its own, another drive) are added by their folder - button
+               "Add a project from another folder ..." or the folder dropped onto the window - and stay there
+               (logic/Project.h AddedProject, userDataDir()/best3dgame/added-projects.txt, one path per line;
+               projectDirFor finds them by the name in their project.txt, so game, server and scenes need nothing
+               more). Their card offers "Remove from the list", never the deletion of the files; renamed in the editor
+               they keep their folder (followProjectName, setOpenProject). A name exists only once: a second one is refused, also
+               when the open project is renamed (nameTaken: nothing is saved over another project).
                Pictures of the projects: the user's own (an image file dropped onto a card, or "This view as the
                picture of the project" in the inspector of the scene: preview.png/.jpg/.bmp in the folder of the
                project) or else the view of its scene the editor takes on Ctrl+S, when the project is closed and

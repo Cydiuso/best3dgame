@@ -269,6 +269,16 @@ private:
     void duplicateProject(const std::string& name);
     void deleteProject(const std::string& name);   // (a changed example goes back to the built-in one)
     void changeProjectsFolder(const std::filesystem::path& dir); // empty = the standard folder
+    // Projects that lie elsewhere (logic/Project.h AddedProject): into the list, out of it - their files stay
+    void addProject(std::filesystem::path dir);    // its folder or its project.txt
+    void forgetProject(const std::string& name);
+    // The name of the open project changed (typed, undone): an added one keeps its folder, one of the projects folder
+    // is saved under its new name there. Once per frame and before saving
+    void followProjectName();
+    bool nameTaken();                              // ... but never over another project: says so, nothing is saved
+    std::filesystem::path addedDir_;               // the folder of the open project if it is an added one
+    std::string           folderNamedBy_;          // the name its folder is found by (setOpenProject)
+    std::string           savedName_;              // its name when it was loaded or saved
 
     // --- Pictures of the projects (EditorProjects.cpp): a card in the project selection shows one – the picture the
     // user gave the project (an image file dropped onto its card, or "Use the current view as its picture": the file
@@ -303,7 +313,10 @@ private:
     double      projectClickAt_ = -10;             // last click on a card (a double click opens it)
     void        dropOnProjects(const std::filesystem::path& file); // a file dragged onto the project selection
     void        leaveProject();                    // back to the selection (closeProject, after the picture)
-    bool        folderEditing_ = false;            // the field to type another folder of the projects is open
+    bool        folderEditing_ = false;            // the field to type a folder is open: another one of the projects ...
+    bool        folderAdds_ = false;               // ... or that of a project to add to the list
+    bool        folderFresh_ = false;              // just opened: it takes the keys
+    void        openFolderField(bool adds);
     std::string folderText_;
     void openProject(const std::string& name);   // load it and show its map
     void closeProject();                         // back to the project selection

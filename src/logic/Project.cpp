@@ -2550,6 +2550,32 @@ namespace {
 std::mutex                projectsDirMutex;
 std::optional<fs::path>   chosenProjectsDir;
 fs::path projectsFolderFile() { return userDataDir() / "best3dgame" / "projects-folder.txt"; }
+
+// The projects added from elsewhere, read at the first use and whenever the projects are listed (same mutex)
+std::optional<std::vector<AddedProject>> addedList;
+AddedProject openProject; // the one open in the editor (setOpenProject)
+fs::path addedProjectsFile() { return userDataDir() / "best3dgame" / "added-projects.txt"; }
+
+std::vector<AddedProject>& readAddedProjects(bool anew) {
+    if (addedList && !anew) return *addedList;
+    addedList.emplace();
+    std::ifstream in(addedProjectsFile(), std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        if (line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3); // (written by hand: some editors begin with a BOM)
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty()) addedList->push_back({projectNameIn(pathOf(line)), pathOf(line)});
+    }
+    return *addedList;
+}
+
+bool writeAddedProjects(const std::vector<AddedProject>& list) {
+    std::error_code ec;
+    fs::create_directories(addedProjectsFile().parent_path(), ec);
+    std::ofstream out(addedProjectsFile(), std::ios::binary);
+    for (const AddedProject& p : list) out << utf8Of(p.dir) << "\n";
+    out.close();
+    return (bool)out;
+}
 } // namespace
 
 fs::path standardProjectsDir() { return userDataDir() / "best3dgame" / "projects"; }
@@ -2583,17 +2609,84 @@ void setProjectsDir(const fs::path& dir) {
 }
 
 std::vector<std::string> listProjects() {
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec))
-        if (d.is_directory() && fs::exists(d.path() / "project.txt")) names.push_back(utf8Of(d.path().filename()));
+    std::vector<std::string>  names;
+    std::vector<AddedProject> added;
+    {
+        const std::lock_guard lock(projectsDirMutex);
+        added = readAddedProjects(true);
+    }
+    std::erase_if(added, [](const AddedProject& p) { return p.name.empty(); });
+    for (const AddedProject& p : added) names.push_back(p.name);
+    std::error_code ec, none;
+    for (const fs::directory_entry& d : fs::directory_iterator(projectsDir(), ec)) {
+        if (!d.is_directory() || !fs::exists(d.path() / "project.txt")) continue;
+        // (an added one that lies here too, or is linked here, is one project: it is listed once, as the added one)
+        if (std::ranges::any_of(added, [&](const AddedProject& p) { return fs::equivalent(p.dir, d.path(), none); })) continue;
+        names.push_back(utf8Of(d.path().filename()));
+    }
     std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
     return names;
 }
 
-fs::path projectDirFor(std::string_view name) {
+std::vector<AddedProject> addedProjects() {
+    const std::lock_guard lock(projectsDirMutex);
+    return readAddedProjects(false);
+}
+
+bool isAddedProject(std::string_view name) {
+    const std::lock_guard lock(projectsDirMutex);
+    return !name.empty() && std::ranges::any_of(readAddedProjects(false), [&](const AddedProject& p) { return p.name == name; });
+}
+
+std::string projectNameIn(const fs::path& dir) {
+    bool ok = false;
+    const std::string text = readFile(dir / "project.txt", ok);
+    if (!ok) return {};
+    std::string name, error;
+    forEachLine(text, "project.txt", error, [&](const std::vector<std::string>& w, std::string&) {
+        if (w[0] == "name" && w.size() > 1) name = w[1];
+        return true;
+    });
+    return name.empty() ? utf8Of(dir.filename()) : name;
+}
+
+bool addProjectFolder(const fs::path& dir) {
+    const std::lock_guard lock(projectsDirMutex);
+    std::vector<AddedProject>& list = readAddedProjects(true); // (another editor may have changed it)
+    list.push_back({projectNameIn(dir), dir});
+    if (writeAddedProjects(list)) return true;
+    list.pop_back();
+    return false;
+}
+
+bool removeAddedProject(std::string_view name) {
+    const std::lock_guard lock(projectsDirMutex);
+    std::vector<AddedProject>& list = readAddedProjects(true);
+    const auto at = std::ranges::find(list, name, &AddedProject::name); // (only the one that is found by the name)
+    if (name.empty() || at == list.end()) return false;
+    list.erase(at);
+    return writeAddedProjects(list);
+}
+
+void setOpenProject(std::string_view name, const fs::path& dir) {
+    const std::lock_guard lock(projectsDirMutex);
+    openProject = {std::string(name), dir};
+}
+
+std::string projectFolderName(std::string_view name) {
     std::string safe;
     for (char c : name) safe += std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20 ? '_' : c;
     if (safe.empty() || safe == "." || safe == "..") safe = "Project";
-    return projectsDir() / pathOf(safe);
+    return safe;
+}
+
+fs::path projectDirFor(std::string_view name) {
+    if (!name.empty()) {
+        const std::lock_guard lock(projectsDirMutex);
+        if (openProject.name == name) return openProject.dir;
+        for (const AddedProject& p : readAddedProjects(false))
+            if (p.name == name) return p.dir;
+    }
+    return projectsDir() / pathOf(projectFolderName(name));
 }

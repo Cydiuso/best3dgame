@@ -277,6 +277,8 @@ bool Editor::viewMoved() const {
 
 void Editor::saveScene() {
     if (!scene_) return;
+    followProjectName();
+    if (nameTaken()) return;
     keepView();
     std::string error;
     // (into the project: its scenes belong to it – one opened from the shared folder becomes its own copy)
@@ -1340,6 +1342,17 @@ void Editor::runScript(int frame) {
         changeProjectsFolder(dir == "-" ? std::filesystem::path() : std::filesystem::path(std::u8string(dir.begin(), dir.end())));
         return;
     }
+    if (cmd == "add-project" || cmd == "forget-project") { // add-project PATH (one that lies elsewhere) | forget-project NAME
+        std::string what;
+        std::getline(in >> std::ws, what);
+        if (cmd == "add-project") addProject(std::filesystem::path(std::u8string(what.begin(), what.end())));
+        else forgetProject(what);
+        return;
+    }
+    if (cmd == "add-project-field") { // the field for its path, as the button "Add a project ..." opens it
+        openFolderField(true);
+        return;
+    }
     if (cmd == "project-picture") { // project-picture view | project-picture NAME FILE|-
         std::string name, file;
         in >> name;
@@ -1806,7 +1819,6 @@ int Editor::run(const EditorOptions& options) {
         whenReady([this] {
             const EditorOptions& o = options_;
             loadProject(o.project.empty() ? std::string(kDefaultProject) : o.project);
-            if (!o.project.empty()) project_.name = o.project; // new project: copy of the example under this name
             page_ = Page::Editor;
             if (!o.workspace.empty()) runTabScript({"workspace", o.workspace});
             // --project named explicitly: stay with it even if the scene belongs to another one
@@ -1874,6 +1886,7 @@ int Editor::run(const EditorOptions& options) {
             else if (page_ == Page::Editor && importImageFile(std::filesystem::path(std::u8string(file.begin(), file.end())))) {
             } else if (page_ == Page::Editor && importModelFile(std::filesystem::path(std::u8string(file.begin(), file.end()))))
                 say(trf("{} is now an asset of the project - click its card, then into the scene", pathName(cardChosen_)), 5);
+        followProjectName();
         noteInput();   // (before the menus hide it)
         updateMenu();  // an open menu takes the input of this frame before anything else sees it
         updateHelp();  // ... and so does the overview of keys and mouse (F1)

@@ -34,7 +34,7 @@ void Editor::startPlayInEditor(bool project) {
     } else if (project) {
         // A test world of the project as with "In a window": every trial starts with a new match
         const std::filesystem::path world =
-            userDataDir() / "best3dgame" / "editor-testworlds" / projectDirFor(project_.name).filename();
+            userDataDir() / "best3dgame" / "editor-testworlds" / projectFolderName(project_.name);
         std::error_code ec;
         std::filesystem::remove_all(world, ec);
         options.hostWorld = pathToUtf8(world);

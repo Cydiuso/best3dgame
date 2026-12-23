@@ -41,7 +41,7 @@ std::string localTimeText() {
 } // namespace
 
 std::filesystem::path Editor::recoveryDir() const {
-    return userDataDir() / "editor" / "recovery" / projectDirFor(project_.name).filename();
+    return userDataDir() / "editor" / "recovery" / projectFolderName(project_.name);
 }
 
 void Editor::updateAutosave() {

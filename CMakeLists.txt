@@ -717,6 +717,11 @@ add_executable(test_logic EXCLUDE_FROM_ALL tools/test_logic.cpp)
 apply_project_options(test_logic)
 target_link_libraries(test_logic PRIVATE b3d_common)
 
+# Where projects lie: the projects folder and those added from elsewhere
+add_executable(test_projects EXCLUDE_FROM_ALL tools/test_projects.cpp)
+apply_project_options(test_projects)
+target_link_libraries(test_projects PRIVATE b3d_common)
+
 # Projectile protocol, visual hit testing and decal lifetime without Vulkan.
 add_executable(test_bullet_holes EXCLUDE_FROM_ALL tools/test_bullet_holes.cpp)
 apply_project_options(test_bullet_holes)

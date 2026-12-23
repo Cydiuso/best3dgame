@@ -523,8 +523,26 @@ std::filesystem::path    projectsDir();
 std::filesystem::path    packagesDir(); // the packages the user installed: userDataDir()/best3dgame/packages/NAME
 std::filesystem::path    standardProjectsDir();
 void                     setProjectsDir(const std::filesystem::path& dir); // empty = the standard folder
-std::vector<std::string> listProjects(); // names of the user's projects (alphabetical)
+std::vector<std::string> listProjects(); // names of the user's projects, the added ones too (alphabetical)
 std::filesystem::path    projectDirFor(std::string_view name);
+// The name of a project as the name of a folder (characters a file system refuses become "_"): for what is kept per
+// project elsewhere (test worlds, recovery) - the folder of an added project may be named otherwise than the project
+std::string              projectFolderName(std::string_view name);
+// Projects that lie outside that folder and stay there (a checkout of its own, another drive): the user adds their
+// folders in the project selection of the editor. One path per line in userDataDir()/best3dgame/added-projects.txt, so
+// game and server find them too. They go by the name in their project.txt, whatever their folder is called
+struct AddedProject {
+    std::string           name; // empty = not there right now (a drive that is not connected); it stays in the list
+    std::filesystem::path dir;
+};
+std::vector<AddedProject> addedProjects();
+bool                     isAddedProject(std::string_view name);
+std::string              projectNameIn(const std::filesystem::path& dir); // by its project.txt; empty = no project there
+bool                     addProjectFolder(const std::filesystem::path& dir); // false = the list cannot be written
+bool                     removeAddedProject(std::string_view name);          // only from the list, no file is deleted
+// The project open in the editor lies in this folder, whatever it is called by now (it may have a new name that is not
+// saved yet): goes before everything else in projectDirFor. An empty name = none is open
+void                     setOpenProject(std::string_view name, const std::filesystem::path& dir);
 // Valid name of a model file: only a file name (no path) with the extension .glb
 bool isModelFileName(std::string_view name);
 constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is not sent to the clients

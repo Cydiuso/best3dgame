@@ -16,9 +16,9 @@ docs/TODO.md first (open work in that direction) and add what the new project le
   folder named in `projects-folder.txt` there (chosen in the editor). A project is found by its **folder name** -
   case-sensitive on Linux.
 - A project of the user that lives elsewhere (e.g. `~/best3dgame_projects/NAME`, a folder of the workspace, maybe its
-  own git repository): link it into the projects folder -
-  `ln -s ~/best3dgame_projects/NAME ~/.local/share/best3dgame/projects/NAME`. Look first: do not replace a folder that
-  is already there.
+  own git repository): add it in the project selection of the editor ("Add a project from another folder ...", or drop
+  its folder onto the window), or write its path as a line into `userDataDir()/best3dgame/added-projects.txt`. Game,
+  server and editor then find it by the `name` in its project.txt, whatever its folder is called.
 - Built-in examples are different: assets/projects/NAME and assets/scenes/NAME, embedded at build time, written by a
   generator in tools/ (tools/funkstille.py is the newest and fullest one), entered in Project.cpp/Scene.cpp, the
   editor's "New project" list and docs/testing/examples.md. Only make one when the user asks for an example.

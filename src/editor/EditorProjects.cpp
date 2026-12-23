@@ -3,8 +3,8 @@
 //
 // As in the project browsers of Unreal, Unity Hub and Godot: first you choose what you work on, everything else –
 // scenes, logic, templates – belongs to the open project. The projects are cards with a picture and their name; a
-// right click on one offers what can be done with it, an image file dropped onto it becomes its picture, a folder
-// dropped onto the window becomes the folder of the projects.
+// right click on one offers what can be done with it, an image file dropped onto it becomes its picture. A folder dropped
+// onto the window is added to the list if it holds a project, otherwise it becomes the folder of the projects.
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -276,7 +276,6 @@ void Editor::openProject(const std::string& name) {
         if (page_ == Page::Editor && options_.maxFrames <= 0 && !recoveryFound_) clearRecovery();
         rememberSceneView();
         loadProject(name);
-        project_.name = name; // a name without files: a copy of the example under this name
         checkRecovery();      // (by this name)
         page_ = Page::Editor;
         resetTabs(); // the tabs of the project before go
@@ -318,6 +317,7 @@ void Editor::leaveProject() {
     changed_ = projectDirty_ = false;
     select(0);
     placing_.clear();
+    setOpenProject({}, {});
     page_ = Page::Projects;
     projectSelected_ = -1; // select the one just closed
     refreshProjects();
@@ -434,9 +434,86 @@ void Editor::changeProjectsFolder(const fs::path& dir) {
     say(trf("Projects folder: {}", utf8Of(projectsDir())));
 }
 
-// A folder becomes the folder of the projects, an image the picture of the card under the mouse (or the selected one)
+void Editor::addProject(fs::path dir) {
+    std::error_code ec;
+    if (dir.filename() == "project.txt") dir = dir.parent_path();
+    dir = fs::absolute(dir, ec).lexically_normal();
+    if (!dir.has_filename()) dir = dir.parent_path(); // (a slash at the end)
+    const std::string named = projectNameIn(dir);
+    if (ec || named.empty()) {
+        say(trf("There is no project in {} (no file project.txt)", utf8Of(dir)));
+        return;
+    }
+    // (a folder of the projects folder goes by the name of the folder and is in the list)
+    const bool inside = fs::equivalent(dir.parent_path(), projectsDir(), ec);
+    const std::string name = inside ? utf8Of(dir.filename()) : named;
+    const std::vector<std::string> names = projectNames();
+    if (std::find(names.begin(), names.end(), name) == names.end()) {
+        if (!addProjectFolder(dir)) {
+            say(tr("The list of the projects cannot be written"));
+            return;
+        }
+        say(trf("Project {} added - its files stay in {}", name, utf8Of(dir)));
+    } else if (fs::equivalent(projectDirFor(name), dir, ec)) {
+        say(trf("The project {} is in the list already", name));
+    } else { // (projects are found by their name: worlds and servers could not tell the two apart)
+        say(trf("A project named {} exists already", name));
+        return;
+    }
+    folderEditing_ = false;
+    projectSearch_.clear();
+    projectSelected_ = -1;
+    refreshProjects();
+    for (size_t i = 0; i < projectList_.size(); ++i)
+        if (projectList_[i].name == name) projectSelected_ = (int)i;
+}
+
+void Editor::forgetProject(const std::string& name) {
+    if (!isAddedProject(name)) return;
+    const std::string where = utf8Of(projectDirFor(name));
+    if (!removeAddedProject(name)) {
+        say(tr("The list of the projects cannot be written"));
+        return;
+    }
+    std::erase(recent_, name);
+    saveSettings();
+    refreshProjects();
+    say(trf("Project {} is no longer in the list - its files are still in {}", name, where));
+}
+
+void Editor::followProjectName() {
+    if (project_.name.empty() || project_.name == folderNamedBy_) return;
+    folderNamedBy_ = project_.name;
+    setOpenProject(folderNamedBy_, addedDir_.empty() ? projectsDir() / pathOfUtf8(projectFolderName(folderNamedBy_)) : addedDir_);
+}
+
+bool Editor::nameTaken() {
+    if (project_.name == savedName_) return false;
+    std::error_code ec;
+    const fs::path inFolder = projectsDir() / pathOfUtf8(projectFolderName(project_.name));
+    const fs::path own = addedDir_.empty() ? projectsDir() / pathOfUtf8(projectFolderName(savedName_)) : addedDir_;
+    // (the same folder: only upper and lower case changed, on Windows)
+    bool taken = fs::exists(inFolder / "project.txt", ec) && !fs::equivalent(inFolder, own, ec);
+    for (const AddedProject& p : addedProjects()) taken |= p.name == project_.name && p.dir != addedDir_;
+    if (taken) say(trf("A project named {} exists already", project_.name));
+    return taken;
+}
+
+void Editor::openFolderField(bool adds) {
+    folderEditing_ = folderFresh_ = true;
+    folderAdds_ = adds;
+    folderText_ = adds ? std::string() : utf8Of(projectsDir());
+    statusUntil_ = 0; // (a message would cover the field)
+}
+
+// A folder with a project is added to the list, any other becomes the folder of the projects, an image the picture of
+// the card under the mouse (or the selected one)
 void Editor::dropOnProjects(const fs::path& file) {
     std::error_code ec;
+    if (file.filename() == "project.txt" || fs::exists(file / "project.txt", ec)) {
+        addProject(file);
+        return;
+    }
     if (fs::is_directory(file, ec)) {
         changeProjectsFolder(file);
         return;
@@ -445,7 +522,8 @@ void Editor::dropOnProjects(const fs::path& file) {
     if (name.empty() && projectSelected_ >= 0 && (size_t)projectSelected_ < projectList_.size())
         name = projectList_[(size_t)projectSelected_].name;
     if (name.empty() || !isPictureFile(file)) {
-        say(tr("Drop an image file onto a project to make it its picture, or a folder to keep the projects there"));
+        say(tr("Drop an image file onto a project to make it its picture, the folder of a project to add it, or another "
+               "folder to keep the projects there"));
         return;
     }
     if (setOwnPicture(name, file)) refreshProjects();
@@ -468,7 +546,10 @@ void Editor::projectMenu(const std::string& name) {
                          refreshProjects();
                      },
                      .enabled = !ownPicture(name).empty()});
-    if (!example) {
+    if (isAddedProject(name)) { // (it lies elsewhere: its files are not the editor's to delete)
+        items.push_back({.separator = true});
+        items.push_back({.label = tr("Remove from the list (the files stay)"), .run = [this, name] { forgetProject(name); }});
+    } else if (!example) {
         items.push_back({.separator = true});
         items.push_back({.label = builtIn ? tr("Reset to the example") : tr("Delete project"), .run = [this, name, builtIn] {
                              if (confirmed("delete-project " + name,
@@ -530,6 +611,9 @@ void Editor::drawProjectsPage() {
         cy += rh + rg;
         if (ui_->button(tr("More ..."), sx + 12 * S, cy, inner, rh)) projectMenu(name);
     }
+    // A project that lies elsewhere: its folder is typed in below (or dropped onto the window)
+    if (ui_->button(tr("Add a project from another folder ..."), sx, y, sideW, rh)) openFolderField(true);
+    y += rh + rg;
     // Theme, language, sizes, graphics of the preview: the options (also in the menu of the title bar)
     if (ui_->button(tr("Options ..."), sx, y, sideW, rh)) {
         optionsOpen_ = true;
@@ -620,6 +704,21 @@ void Editor::drawProjectsFolder(float x0, float y, float w) {
     }
     const std::string useLabel = tr("Use"), standardLabel = tr("Standard folder"), changeLabel = tr("Change ...");
     auto bw = [&](const std::string& label) { return Overlay::textWidth(label, S, FontStyle::Bold) + 28 * S; };
+    if (folderEditing_ && std::exchange(folderFresh_, false)) ui_->focusNextText(true);
+    if (folderEditing_ && folderAdds_) { // the folder of a project to add
+        const std::string addLabel = tr("Add"), cancelLabel = tr("Cancel");
+        const float buttons = bw(addLabel) + bw(cancelLabel) + 16 * S;
+        ui_->textField(tr("Folder of the project"), folderText_, 400, x0, y, w - buttons, rh, 160 * S);
+        float bx = x0 + w - buttons + 8 * S;
+        if (ui_->button(addLabel, bx, y, bw(addLabel), rh, true)) {
+            std::string path = trimmed(folderText_);
+            std::erase(path, '"'); // (Explorer copies a path in quotes)
+            if (!path.empty()) addProject(pathOfUtf8(path));
+        }
+        bx += bw(addLabel) + 8 * S;
+        if (ui_->button(cancelLabel, bx, y, bw(cancelLabel), rh) || window_->input().wasKeyPressed(VK_ESCAPE)) folderEditing_ = false;
+        return;
+    }
     if (folderEditing_) { // a path typed in (or a folder dropped onto the window)
         const float buttons = bw(useLabel) + bw(standardLabel) + 16 * S;
         ui_->textField(tr("Folder"), folderText_, 400, x0, y, w - buttons, rh, 60 * S);
@@ -633,11 +732,7 @@ void Editor::drawProjectsFolder(float x0, float y, float w) {
     const float button = bw(changeLabel);
     overlay_->text(x0, y + 4 * S, fitText(trf("Projects folder: {}", utf8Of(projectsDir())), w - button - 12 * S, S * 0.9f),
                    th().textDim, S * 0.9f);
-    if (ui_->button(changeLabel, x0 + w - button, y, button, rh)) {
-        folderEditing_ = true;
-        folderText_ = utf8Of(projectsDir());
-        ui_->focusNextText(true);
-    }
+    if (ui_->button(changeLabel, x0 + w - button, y, button, rh)) openFolderField(false);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
