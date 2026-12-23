@@ -194,7 +194,7 @@ public:
     const std::string& abortText() const { return abortText_; }
     // Inside LogicHost::logicCall: where in the program the call stands - the same for every run of the same node, to
     // recognize it (a button of the last picture)
-    uint32_t callPlace() const { return callPlace_; }
+    uint32_t callPlace() const;
     // Watching (logic/LogicWatch.h): while on, run() notes the nodes whose instructions ran, each once – ranNodes()
     // names those of the last run(). Off (always but for "play in the editor") it costs one branch per instruction
     void setWatched(bool on) { watched_ = on; }

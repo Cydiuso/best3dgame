@@ -317,8 +317,8 @@ public:
     };
     // A button that was clicked: the number of its name among screenButtonNames() and the number of the button
     struct Press {
-        uint8_t button = 0;
-        int16_t number = 0;
+        uint16_t button = 0;
+        int16_t  number = 0;
     };
 
     // What a node of the menu asks the game to do (the pages are those of "Open a page of the game", in its order)
@@ -461,7 +461,7 @@ public:
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
     struct Submission {
-        uint8_t field;
+        uint16_t field;
         int16_t number;
         std::string letters;
     };

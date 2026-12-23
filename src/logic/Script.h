@@ -38,10 +38,15 @@
 //   use "PATH". All of them share one set of variables; every script is a chunk of the same Luau state. trigger("NAME")
 //   and the node "Trigger custom event" reach the custom events of the runes and what the scripts export alike.
 //
+// - A script whose first line is "--!screen" draws the screen (NodeDomain::Screen) instead of being rules: the clients
+//   get its source with the content and compile it themselves (rules/PlayStyle.h ScreenStyle::scripts).
+// - A function of the engine takes its values in their order or by name: screen.text({ text = "Hi", x = 10 }).
+//
 // Scripts come with projects of other people: they get no files, no system, no code from strings; an event ends after
 // kLogicBudget steps (loop rounds and calls, counted alike on every machine), a script has kScriptMemory at most.
 constexpr size_t kScriptMemory = 32u << 20; // bytes
 constexpr double kScriptSeconds = 1.0;      // an event that still runs then ends too (few steps that each take very long)
+constexpr double kScreenSeconds = 0.1;      // ... of a screen, which is drawn anew for every picture
 
 // What others can call: export("NAME", "who: player, points -> total", function ...)
 struct ScriptFunction {
@@ -67,6 +72,15 @@ struct ScriptCode {
     };
     std::vector<Call>        calls;
 };
+
+// What the lines "--!..." at the top of a script say about it
+struct ScriptHead {
+    bool screen = false;  // "--!screen": it draws the screen
+    bool pointer = false; // "--!screen pointer": with a mouse pointer (ScreenStyle::pointer)
+};
+ScriptHead scriptHead(std::string_view source);
+// Every text written in a source, each once, in their order
+std::vector<std::string> scriptTexts(std::string_view source);
 
 // The functions a script offers; false: the text cannot be read
 bool scriptFunctions(std::string_view source, std::vector<ScriptFunction>& functions);
@@ -116,6 +130,11 @@ public:
     bool run(int rule, std::span<const double> args, LogicVm& vm, LogicHost& host, LogicSteps& steps, std::string& problem);
     bool call(std::string_view name, std::span<const double> in, std::span<double> out, LogicVm& vm, LogicHost& host,
               LogicSteps& steps, std::string& problem);
+
+    // While a function of the engine runs: which call of the source it is, with the calls it stands in - the same in
+    // every run (LogicVm::callPlace)
+    uint32_t callPlace() const;
+    bool     inFunction() const { return calling_ != nullptr; }
 
 private:
     friend struct ScriptApi;      // the functions the script calls (Script.cpp)
@@ -168,6 +187,11 @@ private:
     std::vector<std::string>*         newTexts_ = nullptr; // declaring: texts get their numbers here
     std::vector<std::string>          texts_;
     std::unordered_map<std::string, double> textNumbers_;
+    struct Native { // a function of the engine
+        const NodeDef*           def = nullptr;
+        std::vector<const char*> keys; // of its inputs as Luau keeps them (the same address for the same text)
+    };
+    std::vector<std::unique_ptr<Native>> natives_;
     std::vector<Variable>             variables_; // as ScriptCode::names
     std::unordered_map<std::string_view, int> variableNumbers_;
     std::vector<Rule>                 rules_;
@@ -175,6 +199,7 @@ private:
     std::vector<Event>                events_;
     std::vector<Chunk>                chunks_; // as ScriptCode::chunks
     lua_State*                        L_ = nullptr;
+    lua_State*                        calling_ = nullptr; // inside LogicHost::logicCall of a function of the script
     size_t                            memory_ = 0;
     bool                              declaring_ = false, loaded_ = false, importing_ = false;
     Running                           running_;

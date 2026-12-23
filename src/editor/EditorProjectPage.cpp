@@ -18,6 +18,7 @@
 #include "server/WorldStore.h"
 #include "editor/ui/EditorLayout.h"
 #include "editor/EditorLogicDetail.h"
+#include "logic/Script.h"
 #include "platform/Keys.h"
 
 using namespace logic_ui;
@@ -331,6 +332,12 @@ const std::vector<std::string>& Editor::translationTexts() {
     };
     for (const Rune& rune : project_.runes) {
         if (rune.side() != NodeDomain::Screen) continue;
+        if (rune.isScript())
+            for (const std::string& text : scriptTexts(rune.script)) { // (which of them it shows only running it would say)
+                const bool words = text.find(' ') != std::string::npos ||
+                                   (text.size() > 1 && std::isupper((unsigned char)text[0]) && std::islower((unsigned char)text[1]));
+                if (words && !isImageFileName(text) && !isColorText(text)) add(text);
+            }
         for (const LogicNode& node : rune.graph.nodes) {
             const bool draws = node.type.starts_with("screen."), block = node.type == "flow.run_rune";
             if (!draws && !block) continue;
@@ -348,7 +355,7 @@ const std::vector<std::string>& Editor::translationTexts() {
     // Names and texts of the project's own kinds of things, where a screen rune shows them ("Text of the template")
     const bool named = std::ranges::any_of(project_.runes, [](const Rune& rune) {
         return rune.side() == NodeDomain::Screen &&
-               std::ranges::find(rune.graph.nodes, "template.text", &LogicNode::type) != rune.graph.nodes.end();
+               (rune.isScript() || std::ranges::find(rune.graph.nodes, "template.text", &LogicNode::type) != rune.graph.nodes.end());
     });
     for (const AssetTemplate& t : project_.templates) {
         if (!named || !t.type) continue;

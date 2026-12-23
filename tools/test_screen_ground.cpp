@@ -884,12 +884,13 @@ flow 2 "out" 3
     check(!screen.editing() && submitted && submitted->letters == "new", "enter commits");
     InputMsg msg;
     msg.commands.resize(kMaxCommandsPerPacket);
-    msg.actions.resize(kMaxPlayerActions, {.kind = PlayerAction::Kind::SubmitText, .target = line->field,
+    msg.actions.resize(kMaxPlayerActions, {.kind = PlayerAction::Kind::SubmitText, .index = (uint16_t)(line->field + 300),
                                         .letters = std::string(kMaxFieldLetters, (char)214), .posX = line->number});
     auto packet = encode(ClientMessage{msg});
     auto received = decodeClientMessage(packet);
     check(packet.size() <= kMaxPacketSize && received && std::get<InputMsg>(*received).actions.back().letters ==
-              msg.actions.back().letters && std::get<InputMsg>(*received).actions.front().posX == 7,
+              msg.actions.back().letters && std::get<InputMsg>(*received).actions.front().posX == 7 &&
+              std::get<InputMsg>(*received).actions.front().index == line->field + 300,
           "field identity and every letter fit in a full input packet");
     msg.actions[0].letters = "a\nb";
     check(!decodeClientMessage(encode(ClientMessage{msg})), "reject control codes");

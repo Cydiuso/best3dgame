@@ -43,12 +43,12 @@ bool PlayerActions::craftRecipe(uint8_t index) { return send({.kind = Kind::Craf
 bool PlayerActions::removeStructure(uint16_t id) { return send({.kind = Kind::RemoveStructure, .index = id}); }
 bool PlayerActions::gather(uint16_t node, bool mine) { return send({.kind = mine ? Kind::Mine : Kind::Gather, .index = node}); }
 
-bool PlayerActions::submitText(uint8_t field, int16_t number, const std::string& letters) {
-    return send({.kind = Kind::SubmitText, .target = field, .letters = letters, .posX = number});
+bool PlayerActions::submitText(uint16_t field, int16_t number, const std::string& letters) {
+    return send({.kind = Kind::SubmitText, .index = field, .letters = letters, .posX = number});
 }
 
-bool PlayerActions::pressButton(uint8_t button, int16_t number) {
-    return send({.kind = Kind::Button, .target = button, .posX = number});
+bool PlayerActions::pressButton(uint16_t button, int16_t number) {
+    return send({.kind = Kind::Button, .index = button, .posX = number});
 }
 
 bool PlayerActions::pickBillet(int tree, int index) {

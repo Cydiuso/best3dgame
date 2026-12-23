@@ -748,7 +748,7 @@ private:
     // --- Scripts (EditorScript.cpp): the tab of a script shows its text ---
     void drawScriptWorkspace();
     void drawScriptWords(CodeEdit& code, float x, float y, float w, float h, bool readOnly);
-    static std::string newScriptText();       // what a new one begins with
+    static std::string newScriptText(RuneKind kind);       // what a new one begins with
     CodeEdit&   openCode();                    // of the script shown
     void        scriptTyped(const CodeEdit& code);
     void        flushScript();                 // the project follows what was typed (before saving, playing, another tab)

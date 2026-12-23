@@ -1013,6 +1013,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Folder"), .run = [this] { newRuneEntry(true); }});
     items.push_back({.label = tr("Rune"), .run = [this] { newRuneEntry(false); }});
     items.push_back({.label = tr("Script (rules as text)"), .run = [this] { newRuneEntry(false, RuneKind::Logic, true); }});
+    items.push_back({.label = tr("Script (screen as text)"), .run = [this] { newRuneEntry(false, RuneKind::Screen, true); }});
     items.push_back({.label = tr("Character"), .run = [this] { newRuneEntry(false, RuneKind::Character); }});
     items.push_back({.label = tr("Camera"), .run = [this] { newRuneEntry(false, RuneKind::Camera); }});
     items.push_back({.label = tr("Screen"), .run = [this] { newRuneEntry(false, RuneKind::Screen); }});

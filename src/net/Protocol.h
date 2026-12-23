@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 96; // 96: live objects can have another model
+constexpr uint16_t kProtocolVersion = 97; // 97: screens as scripts, the number of a button has 16 bits
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -145,7 +145,7 @@ struct ConnectMsg {
 //   LieDown: lie down in the structure index (within reach; getting up via movement, see PlayerState::lying)
 //   ChooseFigure: figure choice – play with the figure at place to among the figures of the project (PlayerState::pick)
 //   UseObject: "use" (E) at the live object index of the map (scene/LiveObjects.h; the logic decides what happens)
-//   Button: a click on a button of the screen rune - target = the number of its name (screenButtonNames), posX = the
+//   Button: a click on a button of the screen rune - index = the number of its name (screenButtonNames), posX = the
 //           number of the button; the rules get the event "Player pressed a button"
 //   Swing: side view - a blow ahead (SideRules::attackDamage); the server hits the enemies within reach
 //   ChooseRace: to = the race (a look the project has a template "race" for); ChooseSide: to = the faction (a project

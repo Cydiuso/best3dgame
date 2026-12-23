@@ -913,6 +913,10 @@ void LogicVm::startScript() {
     if (program_.script) script_.state = std::make_unique<ScriptState>(program_, registers_);
 }
 
+uint32_t LogicVm::callPlace() const {
+    return script_.state && script_.state->inFunction() ? script_.state->callPlace() : callPlace_;
+}
+
 bool LogicVm::callFunction(std::string_view name, std::span<const double> in, std::span<double> out, LogicHost& host,
                            LogicSteps& steps, std::string& problem) {
     if (program_.script && !script_.state) startScript(); // (a copy of a program that ran)
@@ -930,7 +934,7 @@ void LogicVm::run(LogicEvent event, std::span<const double> args, LogicHost& hos
     for (auto entry = first; entry != program_.entries.end() && entry->event == (uint8_t)event; ++entry) {
         if (entry->script != 0 && !script_.state->wants(entry->script - 1, args)) continue; // (its filters)
         for (size_t i = 0; i < entry->argCount; ++i) registers_[entry->argBase + i] = i < args.size() ? args[i] : -1;
-        if (watched_) chain_.assign(1, entry->node);
+        if (watched_) chain_.assign(1, entry->script != 0 ? 0 : entry->node); // (a line is no node)
         host.logicFlowBegins();
         LogicSteps steps{.event = entry->event};
         if (watched_ && entry->script != 0) noteRan(entry->node);

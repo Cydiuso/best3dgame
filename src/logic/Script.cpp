@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <unordered_set>
 
 #include "Luau/Ast.h"
 #include "Luau/BytecodeBuilder.h"
@@ -46,6 +47,7 @@ bool plainArithmetic(LogicOp op) {
 // The node is a function of scripts of this side
 bool isFunction(const NodeDef& def, NodeDomain side) {
     if (def.kind == NodeKind::Table) return nodeFits(def, side);
+    if (def.kind == NodeKind::Layout) return nodeFits(def, side);
     return (def.kind == NodeKind::Action || def.kind == NodeKind::Pure) && nodeFits(def, side) &&
            (def.native || !plainArithmetic((LogicOp)def.code)) && std::string_view(def.key) != "math.random";
 }
@@ -111,6 +113,7 @@ struct SourceReader : Luau::AstVisitor {
     std::vector<ScriptFunction> exports;
     std::vector<Member>      members;
     std::vector<Argument>    arguments;
+    std::vector<Name>        unknown; // what is wrong with the values given to a function of the engine
 
     static int lineOf(const Luau::AstNode* node) { return (int)node->location.begin.line + 1; }
     static std::string textOf(const Luau::AstExprConstantString* text) { return {text->value.data, text->value.size}; }
@@ -143,10 +146,31 @@ struct SourceReader : Luau::AstVisitor {
         if (const auto* member = node->func->as<Luau::AstExprIndexName>())
             if (const auto* library = member->expr->as<Luau::AstExprGlobal>())
                 if (const NodeDef* def = findNodeDef(std::string(library->name.value) + "." + member->index.value))
-                    for (size_t i = 0; i < node->args.size && i < def->in.size(); ++i)
-                        if (const auto* text = node->args.data[i]->as<Luau::AstExprConstantString>())
-                            arguments.push_back({def, i, textOf(text), lineOf(text)});
+                    if (def->kind == NodeKind::Table && node->args.size > 0 && node->args.data[0]->is<Luau::AstExprTable>())
+                        unknown.push_back({std::format("{} takes its values in their order", def->key), lineOf(node)});
+                    else if (const auto* named = node->args.size == 1 || (node->args.size == 2 && def->kind == NodeKind::Layout) ? node->args.data[0]->as<Luau::AstExprTable>() : nullptr)
+                        readNamed(*def, *named);
+                    else {
+                        const size_t most = def->in.size() + (def->kind == NodeKind::Layout ? 1 : 0), given = node->args.size;
+                        // (a call or ... at the end may stand for no value at all)
+                        const Luau::AstExpr* last = given ? node->args.data[given - 1] : nullptr;
+                        if (given > most && !last->is<Luau::AstExprCall>() && !last->is<Luau::AstExprVarargs>())
+                            unknown.push_back({std::format("{} takes {} values at most, not {}", def->key, most, given), lineOf(node)});
+                        for (size_t i = 0; i < node->args.size && i < def->in.size(); ++i)
+                            if (const auto* text = node->args.data[i]->as<Luau::AstExprConstantString>())
+                                arguments.push_back({def, i, textOf(text), lineOf(text)});
+                    }
         return true;
+    }
+    void readNamed(const NodeDef& def, const Luau::AstExprTable& values) { // f({ name = value })
+        for (const Luau::AstExprTable::Item& item : values.items) {
+            const auto* key = item.key ? item.key->as<Luau::AstExprConstantString>() : nullptr;
+            if (!key) continue;
+            const auto pin = std::ranges::find(def.in, textOf(key), [](const PinDef& p) { return std::string(p.key); });
+            if (pin == def.in.end()) unknown.push_back({std::format("\"{}\" has no value \"{}\"", def.key, textOf(key)), lineOf(key)});
+            else if (const auto* text = item.value->as<Luau::AstExprConstantString>())
+                arguments.push_back({&def, (size_t)(pin - def.in.begin()), textOf(text), lineOf(text)});
+        }
     }
     void assign(Luau::AstExpr* to) {
         if (const auto* global = to->as<Luau::AstExprGlobal>()) assigned.push_back({global->name.value, lineOf(to)});
@@ -328,14 +352,33 @@ struct ScriptApi {
     }
 
     // --- Functions of the engine: one per node of the catalog (the node is the upvalue) ---
-    static int callNode(lua_State* L) {
-        State&         s = of(L);
-        const NodeDef& def = *(const NodeDef*)lua_tolightuserdata(L, lua_upvalueindex(1));
-        needsEvent(L, s, def.key);
+    static const State::Native& nativeOf(lua_State* L) { return *(const State::Native*)lua_tolightuserdata(L, lua_upvalueindex(1)); }
+
+    // Something of the game is done or asked; meanwhile the call can be told from others (callPlace)
+    static void callHost(lua_State* L, State& s, LogicFn fn, const double* in, double* out) {
+        s.calling_ = L;
+        s.running_.host->logicCall(fn, in, out, s.running_.vm->program_.texts);
+        s.calling_ = nullptr;
+    }
+
+    // The values of a call into registers: in their order, or by name in one table
+    static void readInputs(lua_State* L, State& s, const State::Native& native, double* in) {
+        const NodeDef& def = *native.def;
+        const int inputs = (int)def.in.size();
+        if (lua_gettop(L) == 1 && lua_type(L, 1) == LUA_TTABLE) { // by name: every value to its place
+            luaL_checkstack(L, inputs + 4, def.key);
+            for (int i = 0; i < inputs; ++i) lua_pushnil(L);
+            for (lua_pushnil(L); lua_next(L, 1) != 0;) {
+                const char* key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : nullptr;
+                const auto  pin = std::ranges::find(native.keys, key);
+                if (!key || pin == native.keys.end()) luaL_error(L, "\"%s\" has no value \"%s\"", def.key, key ? key : "?");
+                lua_replace(L, 2 + (int)(pin - native.keys.begin()));
+            }
+            lua_remove(L, 1);
+        }
         if (lua_gettop(L) > (int)def.in.size())
             luaL_error(L, "%s takes %d values at most, not %d", def.key, (int)def.in.size(), lua_gettop(L));
-        double in[kMaxCells] = {}, out[kMaxCells] = {};
-        int    cell = 0;
+        int cell = 0;
         for (size_t i = 0; i < def.in.size(); ++i) {
             const PinDef& pin = def.in[i];
             if (!lua_isnoneornil(L, (int)i + 1)) {
@@ -350,14 +393,67 @@ struct ScriptApi {
             }
             cell += pinSlots(pin.type);
         }
-        if (def.native) s.running_.host->logicCall((LogicFn)def.code, in, out, s.running_.vm->program_.texts);
+    }
+
+    static int callNode(lua_State* L) {
+        State&               s = of(L);
+        const State::Native& native = nativeOf(L);
+        const NodeDef&       def = *native.def;
+        needsEvent(L, s, def.key);
+        double in[kMaxCells] = {}, out[kMaxCells] = {};
+        readInputs(L, s, native, in);
+        if (def.native) callHost(L, s, (LogicFn)def.code, in, out);
         else evalLogicOp((LogicOp)def.code, in, out);
-        cell = 0;
+        int cell = 0;
         for (const PinDef& pin : def.out) {
             push(s, L, pin.type, out + cell);
             cell += pinSlots(pin.type);
         }
         return (int)def.out.size();
+    }
+
+    // An area to draw in (logic/ScreenLayout.h): screen.grid({ count = 3 }, function(number, width, height) ... end) - the
+    // function runs inside of it, for a grid once per cell
+    static int callLayout(lua_State* L) {
+        State&               s = of(L);
+        const State::Native& native = nativeOf(L);
+        const NodeDef&       def = *native.def;
+        needsEvent(L, s, def.key);
+        const int last = lua_gettop(L);
+        if (last < 1 || !lua_isfunction(L, last)) luaL_error(L, "%s({ ... }, function() ... end): the function is missing", def.key);
+        lua_insert(L, 1);
+        lua_pushcfunction(L, readLayout, def.key); // (its values alone on a stack of their own)
+        lua_insert(L, 2);
+        double in[kMaxCells] = {}, out[kMaxCells] = {};
+        const std::pair<const State::Native*, double*> to{&native, in};
+        lua_pushlightuserdata(L, (void*)&to);
+        lua_insert(L, 3);
+        lua_call(L, last, 0);
+        callHost(L, s, (LogicFn)def.code, in, out);
+        auto next = [&] {
+            double cell[kMaxCells] = {};
+            callHost(L, s, LogicFn::ScreenLayoutNext, cell, cell);
+            return cell[0];
+        };
+        const bool grid = (LogicFn)def.code == LogicFn::ScreenGrid;
+        try {
+            while (const double cell = next()) {
+                if (grid) out[0] = cell;
+                lua_pushvalue(L, 1);
+                for (size_t i = 0; i < def.out.size(); ++i) lua_pushnumber(L, out[i]);
+                lua_call(L, (int)def.out.size(), 0);
+            }
+        } catch (...) { // (an error in it: what follows a pcall stands where it stood before)
+            for (int i = 0; i < kLogicBudget && next() != 0; ++i) {}
+            throw;
+        }
+        return 0;
+    }
+    static int readLayout(lua_State* L) {
+        const auto& to = *(const std::pair<const State::Native*, double*>*)lua_tolightuserdata(L, 1);
+        lua_remove(L, 1);
+        readInputs(L, of(L), *to.first, to.second);
+        return 0;
     }
 
     // What templates say (nodes of the kind Table: a rune gets tables from its compiler, a script looks it up). Names of
@@ -703,6 +799,7 @@ struct ScriptApi {
         needsTop(L, s, "on");
         const std::string name = luaL_checkstring(L, 1);
         const NodeDef*    def = findNodeDef("event." + name);
+        if (!def) def = findNodeDef(name); // ("screen.frame")
         if (!def || def->kind != NodeKind::Event || !nodeFits(*def, s.code_->side)) luaL_error(L, "there is no event \"%s\"", name.c_str());
         const int function = lua_istable(L, 2) ? 3 : 2;
         if (!lua_isfunction(L, function)) luaL_error(L, "on(\"%s\", function(...) end): the function is missing", name.c_str());
@@ -754,12 +851,15 @@ struct ScriptApi {
         vm.variablesChanged_ = true;
         bool done = ++steps.nested <= kMaxNested;
         if (!done) s.abort_ = packText("\"{}\" was aborted: scripts and runes call each other without end", TrArg{logicEventName(steps.event)});
+        const auto before = std::chrono::steady_clock::now();
         for (const uint32_t pc : starts) {
             if (!done) break;
             done = vm.execute({.event = steps.event, .pc = pc}, *s.running_.host, steps);
             if (!done) s.abort_ = vm.abortText_;
         }
         --steps.nested;
+        // (the clock is there for scripts: runes have only their steps, a large map may take them long)
+        if (steps.began != std::chrono::steady_clock::time_point{}) steps.began += std::chrono::steady_clock::now() - before;
         if (!done) steps.aborted = true;
         alive(L, s);
     }
@@ -904,7 +1004,8 @@ struct ScriptApi {
         if (!over && (steps->left & 15) == 0) { // (the clock is only asked in long events)
             const auto now = std::chrono::steady_clock::now();
             if (steps->began == std::chrono::steady_clock::time_point{}) steps->began = now;
-            over = std::chrono::duration<double>(now - steps->began).count() > kScriptSeconds;
+            over = std::chrono::duration<double>(now - steps->began).count() >
+                   (s.code_->side == NodeDomain::Screen ? kScreenSeconds : kScriptSeconds);
         }
         if (!over && !steps->aborted) return;
         if (!steps->aborted) {
@@ -978,6 +1079,16 @@ ScriptState::ScriptState(const LogicProgram& program, std::vector<double>& regis
     running_ = {};
 }
 
+uint32_t ScriptState::callPlace() const {
+    uint32_t  place = 2166136261u; // (FNV-1a over the lines of the calls)
+    lua_Debug at{};
+    for (int level = 0; calling_ && lua_getinfo(calling_, level, "sl", &at); ++level)
+        if (at.currentline > 0)
+            for (const uint32_t part : {(uint32_t)at.currentline, (uint32_t)std::hash<std::string_view>{}(at.source ? at.source : "")})
+                place = (place ^ part) * 16777619u;
+    return place;
+}
+
 ScriptState::~ScriptState() {
     if (L_) lua_close(L_);
 }
@@ -1015,7 +1126,7 @@ void ScriptState::open() {
     function("call", ScriptApi::callRune);
     function("trigger", ScriptApi::trigger);
     function("use", ScriptApi::use);
-    function("players", ScriptApi::players);
+    if (code_->side == NodeDomain::Match) function("players", ScriptApi::players);
     lua_getglobal(L, "math");
     lua_pushcfunction(L, ScriptApi::random, "random");
     lua_setfield(L, -2, "random");
@@ -1038,8 +1149,22 @@ void ScriptState::open() {
             lua_setglobal(L, library.c_str());
         }
         if (lua_rawgetfield(L, -1, name.c_str()) == LUA_TNIL) { // (what Luau has itself stays)
-            lua_pushlightuserdata(L, (void*)&def);
-            lua_pushcclosure(L, def.kind == NodeKind::Table ? ScriptApi::callTable : ScriptApi::callNode, def.key, 1);
+            if (def.kind == NodeKind::Table) {
+                lua_pushlightuserdata(L, (void*)&def);
+            } else {
+                Native& native = *natives_.emplace_back(std::make_unique<Native>());
+                native.def = &def;
+                for (const PinDef& pin : def.in) {
+                    lua_pushstring(L, pin.key);
+                    native.keys.push_back(lua_tostring(L, -1));
+                    lua_ref(L, -1); // (kept, so its address stays)
+                    lua_pop(L, 1);
+                }
+                lua_pushlightuserdata(L, &native);
+            }
+            lua_pushcclosure(L, def.kind == NodeKind::Table    ? ScriptApi::callTable
+                                 : def.kind == NodeKind::Layout ? ScriptApi::callLayout
+                                                                : ScriptApi::callNode, def.key, 1);
             lua_setfield(L, -3, name.c_str());
         }
         lua_pop(L, 2);
@@ -1274,8 +1399,9 @@ struct ScriptCompiler {
 
     // Every text of the sources gets its number now, and those pins and templates have by themselves
     void internTexts() {
+        std::unordered_set<std::string> there(texts.begin(), texts.end());
         auto intern = [&](std::string_view text) {
-            if (std::ranges::find(texts, text) == texts.end()) texts.emplace_back(text);
+            if (there.emplace(text).second) texts.emplace_back(text);
         };
         intern("");
         for (const NodeDef& def : nodeCatalog())
@@ -1330,6 +1456,7 @@ struct ScriptCompiler {
             lua_settop(L, 0);
             if (missing) out.add(member.line, std::format("there is no \"{}.{}\"", member.library, member.name));
         }
+        for (const SourceReader::Name& name : reader.unknown) out.add(name.line, name.name);
         for (const SourceReader::Argument& a : reader.arguments) {
             const PinDef& pin = a.def->in[a.pin];
             if (isProjectName(pin.type) && isFunction(*a.def, code->side) && numberOfName(code->context, pin.type, a.text) < 0)
@@ -1483,6 +1610,31 @@ ScriptLinks scriptLinks(std::string_view source) {
     return {once(reader.calls), once(reader.uses)};
 }
 
+ScriptHead scriptHead(std::string_view source) {
+    ScriptHead head;
+    while (source.starts_with("--!")) {
+        const size_t           end = std::min(source.find('\n'), source.size());
+        const std::vector<std::string> words = splitLine(source.substr(3, end - 3));
+        if (!words.empty() && words[0] == "screen") {
+            head.screen = true;
+            head.pointer = std::ranges::find(words, "pointer") != words.end();
+        }
+        source.remove_prefix(std::min(end + 1, source.size()));
+    }
+    return head;
+}
+
+std::vector<std::string> scriptTexts(std::string_view source) {
+    SourceReader            reader;
+    std::vector<LogicError> errors;
+    parse(source, reader, {errors}, nullptr);
+    std::unordered_set<std::string_view> known;
+    std::vector<std::string>             texts;
+    for (const std::string& text : reader.texts)
+        if (!text.empty() && known.insert(text).second) texts.push_back(text);
+    return texts;
+}
+
 bool renameInScript(std::string& source, std::string_view before, std::string_view after) {
     bool changed = false;
     for (const char* start : {"call(", "use(", "use "})
@@ -1515,10 +1667,10 @@ std::string scriptReference(NodeDomain side) {
     std::string text;
     for (const NodeDef& def : nodeCatalog())
         if (def.kind == NodeKind::Event && nodeFits(def, side))
-            text += std::format("on \"{}\" ({}){}\n", std::string_view(def.key).substr(6), values(def.out, false),
+            text += std::format("on \"{}\" ({}){}\n", std::string_view(def.key).substr(std::string_view(def.key).starts_with("event.") ? 6 : 0), values(def.out, false),
                                 def.in.empty() ? "" : " filters: " + values(def.in, false));
     for (const NodeDef& def : nodeCatalog())
         if (isFunction(def, side))
-            text += std::format("{}({}){}\n", def.key, values(def.in, true), def.out.empty() ? "" : " -> " + values(def.out, false));
+            text += std::format("{}({}{}){}\n", def.key, values(def.in, true), def.kind == NodeKind::Layout ? ", function" : "", def.out.empty() ? "" : " -> " + values(def.out, false));
     return text;
 }

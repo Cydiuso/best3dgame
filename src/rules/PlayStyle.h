@@ -9,6 +9,7 @@
 
 #include "core/InputCode.h"
 #include "logic/LogicGraph.h"
+#include "logic/Script.h"
 #include "rules/SideScroller.h"
 
 // How a player plays: the character (movement and figure) and the camera. Both come from runes of the project
@@ -174,14 +175,21 @@ struct ScreenStyle {
         std::string language, english, text;
     };
     std::vector<Translation> translations;
+    // The parts of it written as scripts (logic/Script.h; none: the graph is all) with the paths of the runes in the
+    // graph, and every text written in them, each once
+    ScriptSet                scripts;
+    std::vector<std::string> scriptTexts;
+    void addScript(std::string path, std::string text);
+    bool empty() const { return graph.nodes.empty() && scripts.scripts.empty(); }
 };
-// The names of the buttons of a HUD graph (nodes "Draw button" with a name), each once, in the order of the nodes: a click goes to
-// the server as the number of its name in this list (PlayerAction::Kind::Button) - client and server have the
-// same graph from the content, so they count the same
-std::vector<std::string> screenButtonNames(const LogicGraph& graph);
-// The image files a screen graph draws (nodes "Draw image"), each once: the server sends these files of the project
-// to the clients with the content
-std::vector<std::string> screenImageNames(const LogicGraph& graph);
+// The names of the buttons of a screen (nodes "Draw button" with a name), each once, in the order of the nodes: a click
+// goes to the server as the number of its name in this list (PlayerAction::Kind::Button) - client and server have the
+// same screen from the content, so they count the same. A script may hand a name through functions of its own: every
+// text written in one can be a name, those of the nodes stand first
+std::vector<std::string> screenButtonNames(const ScreenStyle& style);
+// The image files a screen draws (nodes "Draw image", names of image files in scripts), each once: the server sends
+// these files of the project to the clients with the content
+std::vector<std::string> screenImageNames(const ScreenStyle& style);
 
 // Adjustable values (editor: number fields; file: "KEY VALUE")
 template <typename Style> struct StyleField {

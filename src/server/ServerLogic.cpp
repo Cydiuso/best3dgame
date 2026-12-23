@@ -184,7 +184,8 @@ void Server::loadProject() {
     characterGraphs_.load(styles_, &report); // what a character does per step (rules/CharacterGraph.h)
     for (const std::string& line : report) serverLog("{}", line);
     if (!styles_.screen.name.empty())
-        serverLog("Screen rune \"{}\": {} nodes", styles_.screen.name, styles_.screen.graph.nodes.size());
+        serverLog("Screen rune \"{}\": {} nodes, {} scripts", styles_.screen.name, styles_.screen.graph.nodes.size(),
+                  styles_.screen.scripts.scripts.size());
     logics_.assign(programs.size(), LogicVm());
     for (size_t i = 0; i < programs.size(); ++i) logics_[i].load(std::move(programs[i]));
     // Played in the editor: it watches which nodes run (logic/LogicWatch.h); otherwise nothing is noted

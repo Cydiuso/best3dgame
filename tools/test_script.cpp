@@ -187,6 +187,100 @@ on("structure_destroyed", function(name, place) All = place.x + place.z end)
     check(std::ranges::is_sorted(script.vm.program().entries, {}, &LogicProgram::Entry::event), "entries by event");
 }
 
+// A script that draws the screen ("--!screen"): events, values by name, areas, buttons told apart by their calls
+void screens() {
+    struct Screen : LogicHost {
+        struct Drawn {
+            LogicFn             fn;
+            std::vector<double> in;
+            std::string         text;
+            uint32_t            place;
+        };
+        LogicVm            vm;
+        std::vector<Drawn> drawn;
+        int                cells = 0;
+        void logicCall(LogicFn fn, const double* in, double* out, std::span<const std::string> texts) override {
+            if (fn == LogicFn::ScreenLayoutNext) {
+                out[0] = cells > 0 ? cells-- : 0;
+                return;
+            }
+            if (fn == LogicFn::ScreenGrid) cells = (int)in[5], out[1] = 50, out[2] = 20;
+            if (fn == LogicFn::ScreenArea) cells = 1, out[0] = 300, out[1] = 200;
+            drawn.push_back({fn, {in, in + 8}, in[0] >= 0 && in[0] < (double)texts.size() ? texts[(size_t)in[0]] : "", vm.callPlace()});
+        }
+        void run(const std::string& source) {
+            std::vector<LogicError> errors;
+            const ScriptSet         set{.scripts = {{"Hud", source}}, .main = "Hud"};
+            drawn.clear();
+            vm = {};
+            vm.load(compileScript(set, {}, {}, errors, {}, NodeDomain::Screen));
+            for (const LogicError& e : errors) said = plainText(e.text);
+            const double args[2] = {0.1, 5};
+            vm.run(LogicEvent::ScreenFrame, args, *this);
+            if (errors.empty()) said = plainText(vm.abortText());
+        }
+        std::string said;
+    } screen;
+    screen.run(R"(--!screen
+local function press(name, n) screen.button({ name = name, number = n }) end
+on("screen.frame", function(delta, time)
+    screen.box({ y = time, x = 3 })
+    screen.box(3, 5)
+    for i = 1, 2 do press("Go", i) end
+    press("Stop", 1)
+    screen.grid({ count = 2 }, function(number, width, height) screen.box({ x = number, y = width + height }) end)
+    pcall(function() screen.area({}, function() error("inside") end) end)
+    screen.area({}, function(width, height) screen.box({ x = width, y = height }) end)
+end))");
+    check(screen.said.empty(), "a screen runs: " + screen.said);
+    if (screen.drawn.size() == 11) {
+        const auto& d = screen.drawn;
+        check(d[0].in == d[1].in && d[0].in[0] == 3 && d[0].in[1] == 5, "values by name and in their order");
+        check(d[2].text == "Go" && d[2].place == d[3].place && d[2].place != d[4].place, "a button is told by its call, not by its helper");
+        check(d[6].in[0] == 2 && d[7].in[0] == 1 && d[6].in[1] == 70, "a grid runs its function per cell");
+        check(d[10].in[0] == 300 && d[10].in[1] == 200, "an area gives its size");
+    } else {
+        check(false, std::format("{} calls instead of 11", screen.drawn.size()));
+    }
+    screen.run("--!screen\non(\"screen.frame\", function() screen.box({ widht = 3 }) end)");
+    check(screen.said.find("\"screen.box\" has no value \"widht\"") != std::string::npos, "a wrong name: " + screen.said);
+    screen.run("--!screen\nlocal n = template.count({ type = \"weapon\" })");
+    check(screen.said.find("in their order") != std::string::npos, "templates by name: " + screen.said);
+    screen.run("--!screen\non(\"screen.frame\", function() local w = screen.value(\"A\", 2) end)");
+    check(screen.said.find("takes 1 values at most") != std::string::npos, "too many values: " + screen.said);
+    screen.run("--!screen\non(\"screen.frame\", function() for who in players() do end end)");
+    check(screen.said.find("players") != std::string::npos, "functions of the rules are missing: " + screen.said);
+    check(scriptHead("--!screen pointer\nlocal a").pointer && !scriptHead("-- !screen").screen, "the first line of a script");
+}
+
+// What drawing costs as a script and as a rune: 400 images with ten values each
+void drawing() {
+    struct Null : LogicHost {
+        int  count = 0;
+        void logicCall(LogicFn, const double*, double*, std::span<const std::string>) override { ++count; }
+    } host;
+    std::vector<LogicError> errors;
+    LogicVm                 named, ordered;
+    const std::string       loop = "--!screen\non(\"screen.frame\", function(d, t) for i = 1, 400 do ";
+    named.load(compileScript({.scripts = {{"A", loop + "screen.image({ image = \"A.png\", x = i, y = t, width = 5, height = 6, anchor = 5, color = "
+                                                      "\"ff0000\", opacity = .5, columns = 4, frame = 2 }) end end)"}}, .main = "A"}, {}, {}, errors, {}, NodeDomain::Screen));
+    ordered.load(compileScript({.scripts = {{"A", loop + "screen.image(\"A.png\", i, t, 5, 6, 5, \"ff0000\", .5) end end)"}}, .main = "A"}, {}, {}, errors, {}, NodeDomain::Screen));
+    check(errors.empty(), "drawing: " + (errors.empty() ? "" : plainText(errors[0].text)));
+    auto measure = [&](LogicVm& vm) {
+        double best = 1e9;
+        const double args[2] = {0, 1};
+        for (int round = 0; round < 50; ++round) {
+            const auto start = std::chrono::steady_clock::now();
+            vm.run(LogicEvent::ScreenFrame, args, host);
+            best = std::min(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
+        }
+        return best / 400;
+    };
+    const double byName = measure(named), inOrder = measure(ordered);
+    check(host.count == 40000, "every image was drawn: " + plainText(named.abortText()) + plainText(ordered.abortText()));
+    std::printf("An image drawn by a script: values by name %.2f us, in their order %.2f us\n", byName, inOrder);
+}
+
 void functions() {
     Script script(R"(
 var "X" var "Z" var "Players" var "Random" var "Whole" var "Far"
@@ -244,7 +338,7 @@ void mistakes() {
     aborts("player.heal()", "is missing");
     aborts("match.set_phase(tostring(5))", "does not exist");
     aborts("match.announce(\"a\", 0/0)", "not finite");
-    aborts("match.phase(1)", "at most");
+    aborts("match.phase(table.unpack({ 1 }))", "at most"); // (written out it is a mistake already when the project loads: screens)
     aborts("error(\"my own\")", "my own");
     aborts("error({})", "without a text");
     aborts("on(\"timer\", function() end)", "top of the script");
@@ -698,12 +792,14 @@ end)
 int main(int count, char** arguments) {
     if (count > 1 && std::string_view(arguments[1]) == "--functions") { // (the list docs/scripts.md speaks of)
         std::fputs(scriptReference().c_str(), stdout);
+        std::printf("\n--!screen\n%s", scriptReference(NodeDomain::Screen).c_str());
         return 0;
     }
     variables();
     locals();
     events();
     functions();
+    screens();
     mistakes();
     sandbox();
     limits();
@@ -711,5 +807,6 @@ int main(int count, char** arguments) {
     projects();
     together();
     timing();
+    drawing();
     std::puts("Scripts OK");
 }

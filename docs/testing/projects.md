@@ -48,7 +48,7 @@ gather; in a template tab: open its tab),
 `new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
 template - with OF_TYPE only templates of that type),
-`script PATH` (opens a script, new if there is none), `script-type "TEXT"` (`\\n` = new line), `script-line N`, `script-find
+`script PATH [screen]` (opens a script, new if there is none; `screen`: one that draws the screen), `script-type "TEXT"` (`\\n` = new line), `script-line N`, `script-find
 TEXT`, `script-search TEXT` (the list at the right), `script-undo`, `script-log` (lines, rules, mistakes),
 `type-page table|fields` and `type-column N` (what stands beside the form; the server API `templates [TYPE]` names the
 values a server uses), `property TEMPLATE KEY VALUE` (keys of the base type – enemy: health, damage, structure_damage, speed, swing_pause,

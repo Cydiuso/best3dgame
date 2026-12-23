@@ -447,7 +447,10 @@ bool readRuneFile(std::string_view relative, std::string text, std::vector<Rune>
         error = std::format("\"{}\" is a rune and a script at once: rename or delete one of the files", rune.path);
         return false;
     }
-    if (script) rune.script = text.empty() ? "\n" : std::move(text); // (an empty file is a script too)
+    if (script) {
+        rune.script = text.empty() ? "\n" : std::move(text); // (an empty file is a script too)
+        rune.readHead();
+    }
     else if (!parseRune(text, relative, rune, error)) return false;
     runes.push_back(std::move(rune));
     return true;
@@ -1556,6 +1559,12 @@ void Project::loadPackages() {
     refreshParts();
 }
 
+void Rune::readHead() {
+    const ScriptHead head = scriptHead(script);
+    kind = head.screen ? RuneKind::Screen : RuneKind::Logic;
+    screen.pointer = head.pointer;
+}
+
 void Project::refreshParts() {
     // The functions of the scripts: read again only when a text has changed. With errors in it those from before stay,
     // so the nodes that call them keep their pins and links until it works again
@@ -1563,6 +1572,7 @@ void Project::refreshParts() {
     for (std::vector<Rune>* all : {&runes, &packageRunes})
         for (Rune& script : *all) {
             if (!script.isScript()) continue;
+            script.readHead();
             std::vector<ScriptFunction> offered;
             if (script.functionsOf != script.script && scriptFunctions(script.script, offered)) {
                 script.uses.clear(); // (what its text names: use "PATH", call("PATH"))
@@ -1581,6 +1591,7 @@ void Project::refreshParts() {
                 }
                 script.functionsOf = script.script;
             }
+            if (script.kind != RuneKind::Logic) continue; // (a screen is one program: "Trigger custom event" reaches them)
             for (RunePart part : script.functions) {
                 part.path = script.path + kScriptFunctionMark + part.path; // (now: the script may have been renamed)
                 functions.push_back(std::move(part));
@@ -1879,13 +1890,21 @@ ScreenStyle Project::screenStyle(const Rune& rune) const { return screenStyle(ru
 ScreenStyle Project::screenStyle(const Rune& rune, std::vector<GraphSource>* sources) const {
     ScreenStyle style = rune.screen;
     style.name = rune.path;
-    style.graph = graphOf(rune, sources);
+    std::vector<GraphSource> parts;
+    std::vector<const Rune*> scripts;
+    style.graph = graphOf(rune, sources ? sources : &parts, &scripts);
+    if (!scripts.empty()) {
+        style.scripts.main = rune.path;
+        for (const GraphSource& source : sources ? *sources : parts) style.scripts.runes.push_back(source.path);
+        for (const Rune* script : scripts) style.addScript(script->path, script->script);
+    }
     std::vector<std::string_view> drawn; // the texts of its nodes (names of values and buttons too: they rarely differ)
     for (const LogicNode& node : style.graph.nodes)
         for (const PinValue& value : node.values)
             if (!value.text.empty()) drawn.push_back(value.text);
+    drawn.insert(drawn.end(), style.scriptTexts.begin(), style.scriptTexts.end());
     // Names and texts of templates it shows ("Text of the template")
-    if (std::ranges::find(style.graph.nodes, "template.text", &LogicNode::type) != style.graph.nodes.end())
+    if (std::ranges::find(style.graph.nodes, "template.text", &LogicNode::type) != style.graph.nodes.end() || !scripts.empty())
         for (const AssetTemplate& t : templates) {
             drawn.push_back(t.name);
             for (const TemplateProperty& p : t.properties)

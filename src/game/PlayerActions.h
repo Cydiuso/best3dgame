@@ -46,8 +46,8 @@ public:
     bool chooseRace(uint8_t race);              // play as this race of the project (Race)
     bool chooseSide(uint8_t faction);           // fight for this side of the project (Faction)
     bool useObject(uint16_t object);            // "use" at a live object of the map (scene/LiveObjects.h)
-    bool submitText(uint8_t field, int16_t number, const std::string& letters);
-    bool pressButton(uint8_t button, int16_t number); // a button of the screen rune (game/ScreenGraph.h)
+    bool submitText(uint16_t field, int16_t number, const std::string& letters);
+    bool pressButton(uint16_t button, int16_t number); // a button of the screen rune (game/ScreenGraph.h)
     // Debug switches (they apply to all players)
     bool debugNpcs(bool paused);       // stop the NPCs
     bool debugTime(uint16_t fraction); // set the time of day: share of the day-night cycle in 1/65535

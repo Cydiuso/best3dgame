@@ -1,6 +1,6 @@
-# Scripts: the rules of a match as text
+# Scripts: the rules of a match and the screen as text
 
-The rules of a project are runes: graphs put together in the editor. A part of the rules can be a **script** instead, a
+The rules and the screen of a project are runes: graphs put together in the editor. A part of them can be a **script** instead, a
 text file in [Luau](https://luau.org), the small typed Lua made by Roblox. A part is one or the other, never a mixture.
 Both hear the same events, have the same kinds of variables and call the same functions of the engine, and one project
 can have both. The engine side is described in [architecture.md](architecture.md) (src/logic) and `src/logic/Script.h`.
@@ -10,7 +10,8 @@ either `Rules/Score.rune` or `Rules/Score.luau`; with both files the project doe
 names a logic rune by its path can name a script: `rune "Rules/Score"` in project.txt (runs in every match), the rune
 of a map, the rune of an object, the property "behavior" of an enemy template. In the editor a script is
 made with a right click in the tab Project ("Script (rules as text)"); its tab has the text with the mistakes marked at
-their lines and a list of all events and functions. Characters, cameras and screens are runes only, so far. Scripts run on the server; the clients never get them.
+their lines and a list of all events and functions. Characters and cameras are runes only, so far. The rules run on
+the server and the clients never get them; what [draws the screen](#the-screen) runs on every client.
 
 ```lua
 -- Ten goblins win the round
@@ -80,7 +81,7 @@ local enemy, distance = enemy.nearest(place) -- several results
 ```
 
 `build/Release/test_script --functions` (target `test_script`) lists all events and functions of this version with
-their values; in the sources they stand in `src/logic/LogicNodes.cpp`.
+their values, those for the screen below `--!screen`; in the sources they stand in `src/logic/LogicNodes.cpp`.
 
 - Names of templates, phases, items and settings are strings: `match.phase() == "Fight"`. A name the project does not
   have is an error; written as a fixed text already when the project loads. No item is `nil`.
@@ -98,6 +99,52 @@ their values; in the sources they stand in `src/logic/LogicNodes.cpp`.
 - `for who in players() do` walks over all players.
 - `math.random()` (0..1), `math.random(n)`, `math.random(a, b)` as in Lua, from the random numbers of the match.
 - `print(...)` writes into the log of the server (at most 20 lines per event and 1000 per match).
+
+- A function takes its values in their order or, better to read when it has many, **by name in one table**:
+  `sound.play({ sound = "Horn", loudness = .5 })`. The names are the keys of the inputs; a wrong one is an error.
+  Only the functions `template.*` have no such form.
+
+## The screen
+
+A script whose first line is `--!screen` draws the screen in place of a screen rune: the HUD of a match, its menu and
+the title. The first line `--!screen pointer` also gives the player a mouse pointer. In the editor: right click in the
+tab Project, "Script (screen as text)", then "Is the screen of the project" in its tab (project.txt: `screen "Hud"`).
+
+```lua
+--!screen pointer
+local MINT = "a4f5d3"
+local open = false
+
+local function press(label, y)                    -- a building block of your own
+    local hovered, pressed, focused = screen.button({ text = label, y = y, width = 200, height = 40 })
+    return pressed
+end
+
+on("screen.frame", function(delta, time)
+    screen.text({ text = "{} points", number = screen.value("Points"), y = 20, anchor = 2, color = MINT })
+    if press("Bag", 60) then open = not open end
+    if open then
+        screen.grid({ count = 12, columns = 4, cell_width = 60, cell_height = 60, gap = 6 }, function(number, width, height)
+            screen.box({ width = width, height = height, radius = 8, opacity = .6 })
+            screen.text({ text = "{}", number = number, anchor = 5 })
+        end)
+    end
+end)
+```
+
+- It runs anew for **every picture** on the computer of each player, who gets its source with the project. It cannot change the
+  match: it reads what the rules show (`screen.value("Points")`, of a list `screen.entry("Best", 3)`) and sends clicks, which the rules hear as
+  "Button of the screen pressed". Its own variables and locals live as long as the screen and are never saved.
+- Its events are `screen.frame`, `screen.menu`, `screen.title`, `screen.loading`, `screen.signal` and `screen.character`; its functions are
+  those of the screen nodes. `call`, `use`, `export` and `trigger` work as among the rules, with screen runes too.
+- `screen.area`, `screen.strip` and `screen.grid` take a function as their last value, which draws inside, once per cell; it
+  gets the number of the cell and its width and height (an area only the size).
+- A button is recognized by the lines that call it, its name and its number. In a loop give each one another `number`.
+- Texts and images must be written in the script or come from a template, as everywhere; names of buttons and text
+  fields must be written in it. All texts written in it are
+  offered for translation in the editor.
+- An event of a screen has a tenth of a second at most. One drawing costs about a quarter of a microsecond, more with values by
+  name (0.4) than in their order (0.15).
 
 ## Runes and scripts together
 

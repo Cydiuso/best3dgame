@@ -309,25 +309,29 @@ void ScreenGraph::clear() {
 
 void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
     clear();
-    if (style.graph.nodes.empty()) return;
+    if (style.empty()) return;
     std::vector<LogicError> errors;
     LogicContext context;
     for (const ItemDef& item : items().items) context.items.emplace_back(item.name, item.id); // "Own items" names one
-    LogicProgram program = compileLogic(style.graph, context, errors, {}, NodeDomain::Screen);
+    if (style.graph.templates)
+        for (const TemplateTable::Template& t : style.graph.templates->templates) context.templates.push_back(t.name);
+    LogicProgram program = style.scripts.scripts.empty() ? compileLogic(style.graph, context, errors, {}, NodeDomain::Screen)
+                                                         : compileScript(style.scripts, style.graph, context, errors, {}, NodeDomain::Screen);
     for (const LogicError& e : errors)
         logInfo("Screen rune \"{}\": error in its graph (node {}): {}", style.name, e.node, plainText(e.text));
     if (!errors.empty()) return;
-    logInfo("Screen rune \"{}\": graph with {} nodes -> {} words of bytecode", style.name, program.nodeCount, program.code.size());
+    logInfo("Screen rune \"{}\": graph with {} nodes, {} scripts -> {} words of bytecode", style.name, style.graph.nodes.size(),
+            style.scripts.scripts.size(), program.code.size());
     for (const std::string& text : program.texts) { // colors are typed as "#RRGGBB" or "RRGGBB"
         double value = 0;
         const std::string hex = text.size() == 6 ? "#" + text : text;
         colors_.push_back(hex.size() == 7 && hex[0] == '#' && parseNumberText(hex, value) ? (uint32_t)value & 0xFFFFFFu : 0xFFFFFFu);
     }
     // Which text names which button (the click goes to the server as the number of the name: screenButtonNames)
-    const std::vector<std::string> buttons = screenButtonNames(style.graph);
+    const std::vector<std::string> buttons = screenButtonNames(style);
     for (const std::string& text : program.texts) {
         const auto it = std::ranges::find(buttons, text);
-        buttonOfText_.push_back(it == buttons.end() || buttons.size() > 255 ? -1 : (int)(it - buttons.begin()));
+        buttonOfText_.push_back(it == buttons.end() || buttons.size() > 0xFFFF ? -1 : (int)(it - buttons.begin()));
     }
     // Which text names which image file
     sprites_ = sprites;
@@ -335,7 +339,7 @@ void ScreenGraph::load(const ScreenStyle& style, const ScreenSprites* sprites) {
         const ScreenSprites::Sprite* sprite = sprites ? sprites->find(text) : nullptr;
         imageOfText_.push_back(sprite ? *sprite : ScreenSprites::Sprite{});
     }
-    for (const std::string& name : screenImageNames(style.graph))
+    for (const std::string& name : screenImageNames(style))
         if (sprites && !sprites->find(name)) logInfo("Screen rune \"{}\": the image \"{}\" is missing", style.name, name);
     translations_ = style.translations;
     auto has = [&](LogicEvent event) {
@@ -626,7 +630,7 @@ void ScreenGraph::editField(const double* in, double* out, std::span<const std::
     const bool ownClick = takesClick(f, id, x, y, w, h);
     if (f.clicked && over && ownClick && !focus && !f.typing && screen_->pointerAvailable()) {
         finishEdit(true);
-        edit_ = Edit{{(uint8_t)field, id, saved}, saved};
+        edit_ = Edit{{(uint16_t)field, id, saved}, saved};
         focus = true;
     } else if (focus) {
         auto& line = edit_->line.letters;
@@ -846,7 +850,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         // Button events: only one per frame (the last button drawn lies on top), only a button with a name the server knows
         const int button = in[0] >= 0 && (size_t)in[0] < buttonOfText_.size() ? buttonOfText_[(size_t)in[0]] : -1;
         if (button >= 0) {
-            presses_.assign(1, {(uint8_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
+            presses_.assign(1, {(uint16_t)button, (int16_t)std::clamp(std::isfinite(in[1]) ? std::lround(in[1]) : 0L, -32000L, 32000L)});
         }
     };
     switch (fn) {

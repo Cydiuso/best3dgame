@@ -424,12 +424,14 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                call runes by call(): their graphs are compiled into the program of the script (Project::graphOf,
                LogicProgram::parts). LogicSteps counts the steps of one event across all of them. Sandbox: no
                system libraries, everything read-only, steps counted by the interrupt of Luau (after the end every
-               call and every write fails, so pcall gains nothing), own allocator with a limit. Only the side Match
-               so far. Several scripts and runes are one program where they use each other (Rune::uses, use "PATH";
+               call and every write fails, so pcall gains nothing), own allocator with a limit. Several scripts and runes are one program where they use each other (Rune::uses, use "PATH";
                Project::graphOf collects the graphs and the scripts, compileScript takes a ScriptSet): one Luau state
                with a chunk per script, one set of variables, trigger() and "Trigger custom event" across the border
                (LogicProgram::events for the scripts, LogicScripts for the compiler of the graph).
-               ScriptCode::side and compileScript(..., side) are there for the others.
+               Screens (first line "--!screen", scriptHead, Rune::readHead: kind Screen): ScreenStyle::scripts goes to the
+               clients as text lines of play.txt, ScreenGraph::load compiles them there. A button of a script is told by
+               the hash of the lines that lead to it (LogicVm::callPlace -> ScriptState::callPlace) where a graph has the
+               place of its node; button names, images and texts to translate are all texts of the source (scriptTexts).
                Runes that belong to something (server/ServerRunes.cpp, Server::LogicScope): the rune of one object
                of the map (SceneEntity::rune, scene line "logic ID PATH": one program per object with its own
                variables and timers; it only hears the object events of its own object, an empty pin "Object" means it;

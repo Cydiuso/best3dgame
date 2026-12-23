@@ -32,31 +32,35 @@ struct ScriptWord {
     const NodeDef* def = nullptr;
     bool           event = false;
 };
-const std::vector<ScriptWord>& scriptWords() {
-    static const std::vector<ScriptWord> all = [] {
+const std::vector<ScriptWord>& scriptWords(bool screen) {
+    auto read = [](NodeDomain side) {
         std::vector<ScriptWord> words;
-        const std::string       text = scriptReference();
+        const std::string       text = scriptReference(side);
         for (size_t at = 0; at < text.size();) {
             const size_t end = std::min(text.find('\n', at), text.size());
             ScriptWord   word{.line = text.substr(at, end - at)};
             at = end + 1;
             word.event = word.line.starts_with("on \"");
             word.key = word.event ? word.line.substr(4, word.line.find('"', 4) - 4) : word.line.substr(0, word.line.find('('));
-            word.def = findNodeDef(word.event ? "event." + word.key : word.key);
+            word.def = word.event ? findNodeDef("event." + word.key) : nullptr;
+            if (!word.def) word.def = findNodeDef(word.key);
             if (word.def) words.push_back(std::move(word));
         }
         return words;
-    }();
-    return all;
+    };
+    static const std::vector<ScriptWord> rules = read(NodeDomain::Match), drawing = read(NodeDomain::Screen);
+    return screen ? drawing : rules;
 }
-const ScriptWord* scriptWord(std::string_view key, bool event) {
+const ScriptWord* scriptWord(std::string_view key, bool event, bool screen) {
     static const auto numbers = [] { // (asked for every word of every line drawn)
-        std::array<std::unordered_map<std::string_view, const ScriptWord*>, 2> all;
-        for (const ScriptWord& word : scriptWords()) all[word.event].try_emplace(word.key, &word);
+        std::array<std::unordered_map<std::string_view, const ScriptWord*>, 4> all;
+        for (const bool side : {false, true})
+            for (const ScriptWord& word : scriptWords(side)) all[word.event + 2 * side].try_emplace(word.key, &word);
         return all;
     }();
-    const auto it = numbers[event].find(key);
-    return it == numbers[event].end() ? nullptr : it->second;
+    const auto& known = numbers[event + 2 * screen];
+    const auto  it = known.find(key);
+    return it == known.end() ? nullptr : it->second;
 }
 
 std::string pinNames(const std::vector<PinDef>& pins) {
@@ -71,7 +75,10 @@ bool containsWord(std::string_view text, std::string_view lower) {
 }
 } // namespace
 
-std::string Editor::newScriptText() {
+std::string Editor::newScriptText(RuneKind kind) {
+    if (kind == RuneKind::Screen)
+        return std::format("--!screen\n-- {}\non(\"screen.frame\", function(delta, time)\n    screen.text({{ text = \"Hello\", y = 40, anchor = 2 }})\nend)\n",
+                           tr("Draws the screen for every picture, as text: on the right stand all events and functions"));
     return std::format("-- {}\nvar \"Points\" {{ value = 0 }}\n\non(\"match_start\", function()\n    Points = 0\nend)\n",
                        tr("What happens in a match, as text: on the right stand all events and functions"));
 }
@@ -91,6 +98,7 @@ void Editor::scriptTyped(const CodeEdit& code) {
     Rune* rune = project_.findRune(runeOpen_);
     if (!rune) return;
     rune->script = code.text().empty() ? "\n" : code.text(); // (an empty text would make it a rune)
+    rune->readHead();
     projectDirty_ = true;
     scriptPending_ = historyPending_ = true;
     scriptCompile_ = true;
@@ -120,6 +128,8 @@ void Editor::drawScriptWorkspace() {
 
     const Input& in = window_->input();
     CodeEdit&    code = openCode();
+    const Rune*  shown = project_.findRune(runeOpen_);
+    const bool   screen = shown && shown->kind == RuneKind::Screen;
     const bool   readOnly = runeOpen_.starts_with(kPackageMark), ctrl = in.isKeyHeld(VK_CONTROL) && !in.isKeyHeld(VK_MENU);
     const bool   had = code.focused();
 
@@ -130,7 +140,7 @@ void Editor::drawScriptWorkspace() {
     const float bar = rowH + 2 * gap;
     const bool  changed = code.draw({.ui = *ui_, .overlay = *overlay_, .input = in, .window = *window_, .theme = th(), .x = 0,
                                      .y = top + bar, .w = x1, .h = y1 - top - bar, .scale = S, .time = (float)time_, .errorLines = broken,
-                                     .known = [](std::string_view name) { return scriptWord(name, false) != nullptr; }, .readOnly = readOnly});
+                                     .known = [screen](std::string_view name) { return scriptWord(name, false, screen) != nullptr; }, .readOnly = readOnly});
     if (changed) scriptTyped(code);
     if (code.focused()) {
         if (in.wasKeyPressed(VK_ESCAPE)) ui_->focus(-1);
@@ -193,8 +203,15 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
     panelGround(x0, y0, w0, h0);
     overlay_->rect(x0, y0, line, h0, th().border);
     float y = panelHeader(x0 + line, y0, w0 - line, tr("Events and functions")) + gap;
-    const bool runs = project_.runsInProject(runeOpen_);
-    if (ui_->checkbox(tr("Runs in every match of the project"), runs, x, y, w, rowH)) {
+    const Rune* rune = project_.findRune(runeOpen_);
+    const bool  screen = rune && rune->kind == RuneKind::Screen;
+    const bool  runs = screen ? project_.screenRune == runeOpen_ : project_.runsInProject(runeOpen_);
+    if (screen) {
+        if (ui_->checkbox(tr("Is the screen of the project"), runs, x, y, w, rowH)) {
+            project_.screenRune = runs ? std::string() : runeOpen_;
+            projectChanged();
+        }
+    } else if (ui_->checkbox(tr("Runs in every match of the project"), runs, x, y, w, rowH)) {
         const std::string path = runeOpen_;
         setRunsInProject(path, !runs);
     }
@@ -207,7 +224,7 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
     for (char& c : wanted)
         if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
     std::vector<const ScriptWord*> shown;
-    for (const ScriptWord& word : scriptWords())
+    for (const ScriptWord& word : scriptWords(screen))
         if (containsWord(word.key, wanted) || containsWord(tr(word.def->name), wanted)) shown.push_back(&word);
     const float listRow = 20 * S, helpH = std::min(190 * S, h0 * 0.4f), listH = std::max(y0 + h0 - helpH - y, listRow);
     const bool  over = in.mouseX() >= x0 && in.mouseX() < x0 + w0 && in.mouseY() >= y && in.mouseY() < y + listH && !dividerBusy();
@@ -235,7 +252,10 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
             const std::string body = std::format("on(\"{}\", function({})\n    \nend)\n", hot->key, pinNames(hot->def->out));
             code.append(body, 6); // (never into a function; the caret in the empty line)
         } else {
-            code.insert(std::format("{}({})", hot->key, pinNames(hot->def->in)), hot->def->in.empty() ? 0 : 1);
+            // (one with many values takes them by name)
+            const bool byName = hot->def->in.size() > 5;
+            code.insert(byName ? std::format("{}({{ {} = }})", hot->key, hot->def->in[0].key) : std::format("{}({})", hot->key, pinNames(hot->def->in)),
+                        byName ? 3 : hot->def->in.empty() ? 0 : 1);
         }
         code.takeKeyboard();
         scriptTyped(code);
@@ -246,7 +266,7 @@ void Editor::drawScriptWords(CodeEdit& code, float x0, float y0, float w0, float
     overlay_->rect(x0, y, w0, line, th().border);
     y += gap;
     const std::string at = code.wordAtCaret();
-    const ScriptWord* told = hot ? hot : scriptWord(at, false) ? scriptWord(at, false) : scriptWord(at, true);
+    const ScriptWord* told = hot ? hot : scriptWord(at, false, screen) ? scriptWord(at, false, screen) : scriptWord(at, true, screen);
     overlay_->setClip(x0, y, w0, y0 + h0 - y);
     if (told) {
         overlay_->text(x, y, fitText(tr(told->def->name), w, S, FontStyle::Bold), th().accent, S, true, FontStyle::Bold);
@@ -272,7 +292,7 @@ void Editor::renameRuneInScripts(const std::string& before, const std::string& a
 std::vector<std::string> Editor::offeredFunctions() const {
     std::vector<std::string> names;
     for (const Rune& rune : project_.runes) {
-        if (!rune.isScript()) continue;
+        if (!rune.isScript() || rune.kind != RuneKind::Logic) continue;
         for (const RunePart& f : rune.functions) names.push_back(rune.path + kScriptFunctionMark + f.path); // (Project::refreshParts)
     }
     return names;
@@ -285,7 +305,8 @@ bool Editor::runScriptScript(const std::vector<std::string>& w) {
         if (!project_.findRune(w[1])) {
             const size_t slash = w[1].rfind('/');
             createRune(slash == std::string::npos ? std::string() : w[1].substr(0, slash),
-                       slash == std::string::npos ? w[1] : w[1].substr(slash + 1), RuneKind::Logic, newScriptText());
+                       slash == std::string::npos ? w[1] : w[1].substr(slash + 1), w.size() > 2 && w[2] == "screen" ? RuneKind::Screen : RuneKind::Logic,
+                       newScriptText(w.size() > 2 && w[2] == "screen" ? RuneKind::Screen : RuneKind::Logic));
         }
         openRune(w[1]);
         return true;

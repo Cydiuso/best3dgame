@@ -211,10 +211,11 @@ struct Rune {
     // does per simulation step; Hud: what is drawn per frame (the graphs inside the styles below stay empty here –
     // Project::playStyles fills them for the match)
     LogicGraph     graph;
-    // A script instead of the graph (kind Logic, file NAME.luau, logic/Script.h): its text; empty = this is a rune.
+    // A script instead of the graph (kinds Logic and Screen, file NAME.luau, logic/Script.h): its text; empty = this is a rune.
     // Never both: the graph of a script stays empty. A rune and a script cannot have the same path
     std::string    script;
     bool           isScript() const { return !script.empty(); }
+    void           readHead(); // of a script: what its first line says it is (kind Screen: "--!screen")
     // What the runes can call of it ("SCRIPT#FUNCTION"), read from the text `functionsOf` (Project::refreshParts)
     std::vector<RunePart> functions;
     std::string    functionsOf;

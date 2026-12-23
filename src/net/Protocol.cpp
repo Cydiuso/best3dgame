@@ -269,7 +269,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                     } else if (a.kind == PlayerAction::Kind::Craft) {
                         w.u8(a.to);
                     } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) { // which button, its number
-                        w.u8(a.target);
+                        w.u16(a.index);
                         w.u16((uint16_t)a.posX);
                         if (a.kind == PlayerAction::Kind::SubmitText) w.str(a.letters, kMaxFieldLetters);
                     } else if (a.kind == PlayerAction::Kind::PlaceStructure) {
@@ -371,7 +371,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
             } else if (a.kind == PlayerAction::Kind::Craft) {
                 a.to = r.u8();
             } else if (a.kind == PlayerAction::Kind::Button || a.kind == PlayerAction::Kind::SubmitText) {
-                a.target = r.u8();
+                a.index = r.u16();
                 a.posX = (int16_t)r.u16();
                 if (a.kind == PlayerAction::Kind::SubmitText) {
                     a.letters = r.str();

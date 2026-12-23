@@ -232,8 +232,8 @@ void Server::handleUseObject(Client& client, int object) {
 }
 
 void Server::handleButton(Client& client, const PlayerAction& action) {
-    const int button = action.target;
-    const std::vector<std::string> names = screenButtonNames(styles_.screen.graph); // (a few nodes: only on a click)
+    const int button = action.index;
+    const std::vector<std::string> names = screenButtonNames(styles_.screen); // (only on a click)
     if (button < 0 || (size_t)button >= names.size()) return;
     const double player = (double)(&client - clients_.data()), name = logicTextOf(names[(size_t)button]);
     if (action.kind == PlayerAction::Kind::SubmitText) {

@@ -156,10 +156,10 @@ Rune* Editor::screenRuneFor(std::string_view eventType) {
         done.push_back(path);
         Rune* rune = project_.findRune(path);
         if (!rune || rune->kind != RuneKind::Screen) continue;
-        if (std::ranges::any_of(rune->graph.nodes, [&](const LogicNode& n) { return n.type == eventType; })) return rune;
+        if (!rune->isScript() && std::ranges::any_of(rune->graph.nodes, [&](const LogicNode& n) { return n.type == eventType; })) return rune;
         open.insert(open.end(), rune->uses.begin(), rune->uses.end());
     }
-    return screen;
+    return screen->isScript() ? nullptr : screen; // (a script has no nodes)
 }
 
 // A new thing in the middle of the picture: a node of this kind that runs last in "Draw the screen" - or, while the
@@ -362,7 +362,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
 
     // Add: a new thing in the middle of the picture (of the page of the menu that is shown)
     const float addY = barY + rowH + gap;
-    if (hud) {
+    if (hud && !hud->isScript()) {
         const std::string label = tr("Add");
         const float labelW = Overlay::textWidth(label, S, FontStyle::Bold) + 14 * S;
         overlay_->text(x0, addY + 4 * S, label, th().textDim, S, true, FontStyle::Bold);
@@ -392,7 +392,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         ContentPack pack;
         std::string imagesKey;
         const std::filesystem::path imageDir = projectDirFor(project_.name) / "images";
-        for (const std::string& name : screenImageNames(style.graph)) {
+        for (const std::string& name : screenImageNames(style)) {
             if (!isImageFileName(name)) continue;
             const std::filesystem::path file = imageDir / std::filesystem::path(std::u8string(name.begin(), name.end()));
             std::vector<uint8_t> bytes = projectImage(project_, name); // (or one a built-in example brings)

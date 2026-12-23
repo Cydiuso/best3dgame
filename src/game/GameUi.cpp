@@ -1218,7 +1218,7 @@ ScreenGraph& Game::menuGraph() {
 // A project without a screen rune shows what the game itself draws: the rune "Hud" of the package "Standard" asks
 // for all parts of the built-in HUD (its menu is the plain one of that package, menuGraph)
 void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
-    if (!style.graph.nodes.empty()) {
+    if (!style.empty()) {
         screenGraph_.load(style, sprites);
         if (screenGraph_.active()) return; // (one with errors: the log says so, the standard screen takes its place)
     }

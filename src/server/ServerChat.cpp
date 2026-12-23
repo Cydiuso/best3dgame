@@ -801,7 +801,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          [](Server& s, std::string& args, double) {
              int player = -1;
              if (!number(args, player) || !s.clientById(player)) return fail("This player does not exist.");
-             const std::vector<std::string> names = screenButtonNames(s.styles_.screen.graph);
+             const std::vector<std::string> names = screenButtonNames(s.styles_.screen);
              while (!args.empty() && args.front() == ' ') args.erase(0, 1);
              if (args.empty()) {
                  std::string list;

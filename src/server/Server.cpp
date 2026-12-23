@@ -533,7 +533,7 @@ void Server::buildContent() {
     // The image files the screen rune draws (folder "images" of the project), the same way - and, a map in 2D, the
     // pictures it is drawn of (game/FlatView.h): its objects and backdrop, its enemies, the figures of the characters
     size_t images = 0;
-    std::vector<std::string> imageNames = screenImageNames(styles_.screen.graph);
+    std::vector<std::string> imageNames = screenImageNames(styles_.screen);
     const size_t drawnByScreen = imageNames.size();
     auto add = [&](const std::string& name) {
         if (!name.empty() && std::ranges::find(imageNames, name) == imageNames.end()) imageNames.push_back(name);

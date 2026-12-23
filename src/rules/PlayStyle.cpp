@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <unordered_set>
 
 #include "core/Text.h"
 #include "logic/LogicGraph.h"
@@ -227,22 +228,56 @@ void appendScreenText(const ScreenStyle& style, std::string& out) {
     if (style.pointer) out += "pointer 1\n";
     for (const ScreenStyle::Translation& t : style.translations)
         out += std::format("say {} {} {}\n", t.language, quoteText(t.english), quoteText(t.text));
+    for (const std::string& path : style.scripts.runes) out += std::format("part {}\n", quoteText(path));
+    for (const ScriptSet::Source& script : style.scripts.scripts) { // (line by line: a text in quotes has no line breaks)
+        out += std::format("script {}\n", quoteText(script.path));
+        for (size_t at = 0; at < script.text.size();) {
+            const size_t end = std::min(script.text.find('\n', at), script.text.size());
+            out += std::format("| {}\n", quoteText(std::string_view(script.text).substr(at, end - at)));
+            at = end + 1;
+        }
+    }
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
 
-std::vector<std::string> screenButtonNames(const LogicGraph& graph) {
+void ScreenStyle::addScript(std::string path, std::string text) {
+    std::unordered_set<std::string> known(scriptTexts.begin(), scriptTexts.end());
+    for (std::string& one : ::scriptTexts(text))
+        if (known.insert(one).second) scriptTexts.push_back(std::move(one));
+    scripts.scripts.push_back({std::move(path), std::move(text)});
+}
+
+std::vector<std::string> screenButtonNames(const ScreenStyle& style) {
     std::vector<std::string> names;
-    for (const LogicNode& node : graph.nodes) {
+    for (const LogicNode& node : style.graph.nodes) {
         if ((node.type != "screen.button" && node.type != "screen.send_button" && node.type != "screen.edit_text") || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the name)
         if (name.empty()) continue; // (a button the screen rune itself reacts to: an entry of its menu)
         if (std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
+    std::unordered_set<std::string> known(names.begin(), names.end());
+    for (const std::string& text : style.scriptTexts)
+        if (!text.empty() && known.insert(text).second) names.push_back(text);
     return names;
 }
 
-std::vector<std::string> screenImageNames(const LogicGraph& graph) {
+// A name with the end of an image file
+static bool isPicture(std::string_view name) {
+    return name.size() > 4 && (name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".pix") || name.ends_with(".jpeg"));
+}
+
+std::vector<std::string> screenImageNames(const ScreenStyle& style) {
+    const LogicGraph&        graph = style.graph;
     std::vector<std::string> names;
+    auto add = [&](const std::string& name) {
+        if (!name.empty() && std::ranges::find(names, name) == names.end()) names.push_back(name);
+    };
+    for (const std::string& text : style.scriptTexts) {
+        if (isPicture(text)) add(text);
+        if (graph.templates) // (a script asks for a property of a template by its name)
+            for (const TemplateTable::Template& t : graph.templates->templates)
+                if (const TemplateTable::Value* v = t.find(text); v && v->image) add(v->text);
+    }
     for (const LogicNode& node : graph.nodes) {
         if ((node.type != "screen.image" && node.type != "screen.image_frame") || node.values.empty()) continue;
         const std::string& name = node.values[0].text; // (input 0: the file)
@@ -267,6 +302,12 @@ bool parseScreenLine(const std::vector<std::string>& w, ScreenStyle& style) {
     }
     if (w.size() >= 4 && w[0] == "say") {
         style.translations.push_back({w[1], w[2], w[3]});
+        return true;
+    }
+    if (w.size() >= 2 && w[0] == "part") return style.scripts.runes.push_back(w[1]), true;
+    if (w.size() >= 2 && w[0] == "script") return style.scripts.scripts.push_back({w[1], {}}), true;
+    if (w.size() >= 2 && w[0] == "|" && !style.scripts.scripts.empty()) {
+        (style.scripts.scripts.back().text += w[1]) += '\n';
         return true;
     }
     std::string problem;
@@ -433,5 +474,8 @@ PlayStyles parsePlayStyles(std::string_view text, std::shared_ptr<const Template
     for (CharacterStyle& style : styles.characters) style.graph.templates = templates;
     for (CameraStyle& style : styles.cameras) style.graph.templates = templates;
     styles.screen.graph.templates = std::move(templates);
+    styles.screen.scripts.main = styles.screen.name;
+    for (ScriptSet::Source& script : std::exchange(styles.screen.scripts.scripts, {}))
+        styles.screen.addScript(std::move(script.path), std::move(script.text));
     return styles;
 }

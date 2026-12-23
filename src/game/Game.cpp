@@ -946,7 +946,7 @@ void Game::loadTitle(const std::string& name) {
     std::string mapError;
     std::optional<Scene> flat = project.map.empty() ? std::nullopt : loadSceneNamed(project.map, mapError, project.name);
     if (flat && !flat->flat) flat.reset();
-    std::vector<std::string> names = screenImageNames(style.graph);
+    std::vector<std::string> names = screenImageNames(style);
     if (flat) // (a map in 2D behind the title: all pictures of the project, its level is drawn of them)
         for (std::string& name : projectImageNames(project))
             if (std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
@@ -968,7 +968,7 @@ void Game::loadTitle(const std::string& name) {
             const std::string stem = file.substr(0, file.size() - 4);
             if (std::ranges::any_of(style.graph.nodes, [&](const LogicNode& node) {
                     return node.type == "screen.music" && !node.values.empty() && node.values[0].text == stem;
-                }))
+                }) || std::ranges::find(style.scriptTexts, stem) != style.scriptTexts.end())
                 audio_.addTitleSound(file, projectFile(project, file));
         }
     }
@@ -2402,11 +2402,11 @@ void Game::updateNetwork(double now) {
             // The images of the screen rune (they came with the content) and its disc: into the renderer once
             // (a map in 2D draws its level of pictures in the same atlas: the built-in looks go in with them)
             const bool flat = map && map->flat;
-            if (!playStyles_.screen.graph.nodes.empty() || flat) {
+            if (!playStyles_.screen.empty() || flat) {
                 // (not the images only a material names: they are textures of the surfaces, not pictures of the screen)
                 std::vector<std::string> ofMaterials;
                 if (!flat) {
-                    const std::vector<std::string> drawn = screenImageNames(playStyles_.screen.graph);
+                    const std::vector<std::string> drawn = screenImageNames(playStyles_.screen);
                     for (const MaterialDef& material : Project::materialDefsOf(templates))
                         for (const std::string& file : material.images())
                             if (std::ranges::find(drawn, file) == drawn.end()) ofMaterials.push_back(file);

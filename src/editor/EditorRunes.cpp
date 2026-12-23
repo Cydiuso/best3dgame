@@ -185,7 +185,7 @@ void Editor::newRuneEntry(bool folder, RuneKind kind, bool script) {
                              : kind == RuneKind::Screen       ? tr("New screen")
                                                            : tr("New rune");
     const std::string name = freeEntryName(assetFolder_, base);
-    if (folder ? !createRuneFolder(assetFolder_, name) : !createRune(assetFolder_, name, kind, script ? newScriptText() : std::string())) return;
+    if (folder ? !createRuneFolder(assetFolder_, name) : !createRune(assetFolder_, name, kind, script ? newScriptText(kind) : std::string())) return;
     select(0);
     const std::string path = runePath(assetFolder_, name);
     cardChosen_ = path + (folder ? std::string(kFolderMark) : std::string());
