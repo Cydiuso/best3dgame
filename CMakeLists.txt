@@ -757,6 +757,14 @@ foreach(target best3dgame best3dgame_editor)
             $<TARGET_FILE_DIR:${target}>/lang)
 endforeach()
 
+if(CMAKE_HOST_WIN32)
+  # Building works while a program is running (the editor is open): it is moved aside before the new one is linked
+  foreach(target best3dgame best3dgame_editor best3dgame_server)
+    add_custom_command(TARGET ${target} PRE_LINK
+      COMMAND cmd /c call "$<SHELL_PATH:${CMAKE_SOURCE_DIR}/tools/free_program.bat>" "$<SHELL_PATH:$<TARGET_FILE:${target}>>")
+  endforeach()
+endif()
+
 if(MSVC)
   # Debug: console window (for validation output). Release: plain window.
   foreach(target best3dgame best3dgame_editor)
