@@ -1,6 +1,7 @@
 """Local quality checks for best3dgame and an optional trusted project."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -85,6 +86,31 @@ def together(jobs, workers):
         return [job.result() for job in running]
 
 
+def own_python():
+    """The environment of tools/setup.py, if this Python has no Pillow: start again with that one."""
+    python = ROOT/'build/venv'/('Scripts/python.exe' if WINDOWS else 'bin/python')
+    if not importlib.util.find_spec('PIL') and python.is_file() and Path(sys.prefix) != ROOT/'build/venv':
+        sys.exit(subprocess.run([python, *sys.argv], check=False).returncode)
+
+
+def compiler():
+    """Windows: cl and cmake of Visual Studio on the PATH, also when this is no developer shell."""
+    if not WINDOWS or shutil.which('cl'):
+        return
+    installer = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'))/'Microsoft Visual Studio/Installer'
+    if not (installer/'vswhere.exe').is_file():
+        return
+    os.environ['PATH'] = f'{installer};' + os.environ['PATH']
+    studio = subprocess.run([installer/'vswhere.exe', '-latest', '-products', '*', '-requires',
+                             'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
+                            capture_output=True, text=True, check=False).stdout.strip()
+    if not studio:
+        return
+    shell = subprocess.run(f'cmd /c call "{studio}\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul && set',
+                           capture_output=True, text=True, errors='replace', check=False).stdout
+    os.environ.update(line.split('=', 1) for line in shell.splitlines() if '=' in line[1:])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, help='Trusted checkout containing project.txt')
@@ -95,6 +121,9 @@ def main():
     parser.add_argument('--tolerance', type=float, default=15, help='Allowed percent slower than baseline')
     parser.add_argument('--runs', type=int, default=3, help='Benchmark repetitions')
     args = parser.parse_args()
+    own_python()
+    compiler()
+    tempfile.tempdir = str(Path(tempfile.gettempdir()).resolve()) # (Windows may give the short form NAME~1)
     if args.runs < 1 or args.max_ms <= 0 or args.tolerance < 0:
         parser.error('Invalid benchmark limits')
     project = args.project.resolve() if args.project else None

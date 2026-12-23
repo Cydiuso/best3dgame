@@ -53,7 +53,7 @@ class QualityTest(unittest.TestCase):
         except ImportError:
             self.skipTest('Pillow is required for visual runs only')
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve() # (Windows may give the short form NAME~1)
             path = root/'shot.bmp'
             image = Image.new('RGB', (1280,720))
             image.save(path)

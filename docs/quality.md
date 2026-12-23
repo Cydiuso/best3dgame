@@ -54,9 +54,11 @@ Other shared skills stay under .claude/skills with matching .agents/skills disco
 ## Automated checks
 
 Use Python 3.11+ from the engine directory. Configure Release once with `./build.sh` or
-`build.bat`. On Windows use the x64 Visual Studio developer shell with Ninja available.
-Visual checks use Pillow, also used by the art tools. Project generators and tests may
-need additional packages listed in the game. Use only a trusted checkout because the
+`build.bat` (game, server and editor may stay open: Windows keeps the running one under another name,
+the new one is there at its next start). On Windows any shell will do, the runner finds the compiler
+of Visual Studio itself. Visual checks and the art tools need Pillow and NumPy: `python tools/setup.py
+--project PATH_TO_GAME` puts them, and what the game lists in its tools/requirements.txt, into
+build/venv, which the runner then uses by itself. Use only a trusted checkout because the
 runner builds and executes its tests.
 
 ```sh
@@ -71,6 +73,8 @@ the Release build of b3d_common and Jolt and runs in the project folder. Check r
 the workflow itself and seven engine targets for skeletons, glTF motion, input, ground, music,
 projectile decals and finding games in the network. Independent checks and captures run at the
 same time, measurements always alone.
+On every push .github/workflows/linux.yml builds the engine under Linux and runs these checks and
+tools/lang.py there (without a GPU, so without pictures).
 Networked changes still require a dedicated server and client run per [game testing](testing/game.md).
 
 Each run writes a fresh directory in build/quality with a JSON report, logs and any captures.

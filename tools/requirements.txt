@@ -1,0 +1,3 @@
+# Packages of the Python tools (python tools/setup.py installs them into build/venv)
+Pillow
+numpy
