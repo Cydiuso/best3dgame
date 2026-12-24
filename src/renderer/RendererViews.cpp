@@ -90,7 +90,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         VkDescriptorSet light = lightSlots_[frameIndex_].set;
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, casterLayout_, 0, 1, &light, 0, nullptr);
         const bool studio = frame.studioBackground.has_value(); // there are no props there, trees only if asked for
-        const bool trees = !studio || frame.studioTrees;
+        const bool trees = !studio || frame.studioTrees || !frame.studioOnly.empty();
         // On "low" the middle cascade (35-130 m) too with simple tree shapes instead of real trees with leaves – the
         // leaves are mainly geometry, on phone GPUs the largest part of this cascade
         const bool treeShapes = c == ShadowMaps::kCascades - 1 || (shadowMaps_.lowDetail() && c == 2);
@@ -103,7 +103,7 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
                 if (drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd);
             } else if (trees && drawn(kSkipTrees)) {
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
-                              (TreePass)((int)TreePass::Shadow0 + c));
+                              (TreePass)((int)TreePass::Shadow0 + c), TreeRenderer::kMaxDistance, frame.studioOnly);
             }
             if (!studio && drawn(kSkipProps)) {
                 // Only what falls into this cascade - with depth clamp also all that lies towards the sun before it

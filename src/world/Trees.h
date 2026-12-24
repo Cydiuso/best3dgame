@@ -20,6 +20,7 @@ struct Tree {
     float    trunkRadius = 0.2f;  // m, trunk for the collision (World fits it to the model, growPlantShapes)
     float    trunkX = 0, trunkZ = 0; // center of the trunk for the collision (slanted trunks do not stand exactly on x, z)
     float    crownRadius = 2.0f;  // for the darkening on the ground
+    bool     blocks = true;       // PlantDef::blocks: false = no collision with its trunk
 };
 
 // Point on the center line of the main trunk (World::trunkPath): position (m) and radius (m)

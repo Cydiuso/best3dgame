@@ -152,7 +152,8 @@ $B/best3dgame --project tools/testprojects/ice --alone --seed 1337 --frames 90 -
 # Only --cam uses this setting. Without it the free camera keeps its 75 degree field of view.
 # View models one by one (model viewer, also in the main menu under "Models"): the neutral figure, or with --project the
 # races and figures of that project by their names (--project Verteidigung --viewer Ork), with animation, camp
-# banner or bed (--viewer bed) – check new models there. It is a studio on the bare ground, so it has no trees
+# banner or bed (--viewer bed) – check new models there. It is a studio on the bare ground. The plants of a project by their
+# names too: --project tools/testprojects/desert --viewer Palm (one that stands in its world, all others left out)
 # The engine's main menu: no world behind it (log "World (seed ...): 0 trees"); it lists the worlds played last and the
 # projects as cards (--ui "click NAME"), each with preview.png/.jpg in its folder, the picture the editor took
 # or the cover of an example (python tools/cover_pictures.py takes them from the game itself: docs/testing/examples.md)

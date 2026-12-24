@@ -42,7 +42,8 @@ layout(location = 7) flat out vec4 vLookC;
 invariant gl_Position;
 
 const float kLeafCode = 16.0; // 2 * kLeafKindBase
-const float kCutCode = 8.0;   // 2 * BarkPattern::Cut
+const float kCutCode = 10.0;  // 2 * BarkPattern::Cut
+const float kFrondCode = 24.0; // 2 * (kLeafKindBase + LeafShape::Fronds)
 
 // Rotation with the unit quaternion q (like rotate in src/math/Math.h)
 vec3 rotateBy(vec4 q, vec3 v) {
@@ -77,7 +78,13 @@ void main() {
     p.xz += dir * (bendAmount * h * h * (1.0 - smoothstep(0.0, 0.12, length(inTurn.xyz))) * windActive());
     if (leaf) {
         float flutter = sin(t * 4.5 + dot(p, vec3(1.7, 2.3, 1.3)) + phase) + 0.5 * sin(t * 7.3 + dot(p, vec3(-2.9, 1.1, 3.7)));
-        p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0) * windActive();
+        // A frond is held at its stalk: it sways the more, the farther out, and slowly up and down as a whole
+        float reach = 1.0;
+        if (inColor.b >= kFrondCode) {
+            reach = inColor.r * 0.5 + 0.5;
+            p.y += sin(t * 1.6 + dot(inPosition.xz, vec2(1.3, 1.9)) * 0.4 + phase) * (0.02 + 0.22 * local) * reach * reach * windActive();
+        }
+        p += n * flutter * (0.01 + 0.07 * local) * min(h * 3.0, 1.0) * windActive() * reach;
     }
 #endif
     // (Into the depth image of the sun – -DSHADOW_CASTER – without wind: like the ray-tracing scene the shadow caster

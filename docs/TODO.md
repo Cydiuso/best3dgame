@@ -31,9 +31,9 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   they take the character "Set computer players" names (the standard one otherwise), never one of several by chance.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
-- **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also FellingMsg and plants.txt
-  of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
-  fronds or a plant from a model of the project (GLB) would be further ones.
+- **Plants**: a plant from a model of the project (GLB, like the `model` of a detail) is missing: it needs its own two
+  detail levels, a trunk for the collision and the cut, and an outline for the distance. A felled bush lies as one thin
+  trunk (the physics knows only the stem in the middle), and a fallen one can be bumped into although `blocks` is off.
 - **Numbers that are the same for every project** (each a constant today; a project value within the budget of the network would be better): at most
   12 computer players and opponents (Server.h kMaxBots, Project.h kMaxOpponents), 60 enemies (Match.h kMaxMonsters), 30 guards, 8 waves,
   4 factions (Faction.h, 2 bits in the network), 640 structures; the grid of structures and of the enemies' ways is 2 m (Structure.h

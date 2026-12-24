@@ -752,13 +752,20 @@ std::vector<PropertyDef> plantProperties() {
     number("shape_seed", trKey("Shape number"), d.shapeSeed, 0, 9999, "", trKey("Another number grows other shapes from the same values"));
 
     section = trKey("Trunk");
-    number("trunk_min", trKey("Length from"), 4, 0.5, 30, "m",
+    number("trunk_min", trKey("Length from"), 4, 0.1, 30, "m",
            trKey("At size 1. With tiers the trunk reaches up to the tip: the height of the plant"));
-    number("trunk_max", trKey("Length to"), 5, 0.5, 30, "m", trKey("At size 1: the longest of its shapes"));
+    number("trunk_max", trKey("Length to"), 5, 0.1, 30, "m", trKey("At size 1: the longest of its shapes"));
     number("trunk_radius", trKey("Radius"), d.trunkRadius, 0.03, 2, "m", trKey("At the foot, at size 1. What players and vehicles bump into"));
     number("trunk_tip", trKey("Radius at the end"), d.trunkTip, 0, 1, "", trKey("Share of the radius at the foot: 0 = it runs out to a point"));
     number("lean", trKey("Lean"), d.lean, 0, 30, "°", trKey("It leans by at most this much, to any side"));
     number("crooked", trKey("Crooked"), d.crooked, 0, 0.6, "", trKey("0 = straight as a pole"));
+    number("roots", trKey("Wider at the foot"), d.roots, 0, 2, "", trKey("How much the foot widens into roots; 0 = it goes straight into the ground"));
+    flag("round_tips", trKey("Round ends"), d.roundTips, trKey("Trunk and branches end round instead of in a point: a fleshy plant"));
+    number("stems", trKey("Stems"), d.stems, 1, 8, "",
+           trKey("So many come out of the ground: a bush, a clump. The plant still is one: the stem in the middle is what one bumps "
+                 "into and what is felled"));
+    number("stem_spread", trKey("Stems lean out"), d.stemSpread, 0, 80, "°", trKey("With several stems: all but the one in the middle, by up to this much"));
+    flag("blocks", trKey("In the way"), d.blocks, trKey("One bumps into its trunk. Off: one walks and drives through it, like through a bush"));
 
     section = trKey("Crown");
     number("crown_start", trKey("Starts at"), d.crownStart, 0.02, 0.95, "", trKey("Share of the trunk below the first branches"));
@@ -768,7 +775,8 @@ std::vector<PropertyDef> plantProperties() {
     flag("even_tiers", trKey("Even rings"), d.evenTiers,
          trKey("The branches of a ring stand evenly around the trunk; otherwise they are scattered"));
     when.clear();
-    number("branches", trKey("Branches"), d.branches, 1, 16, "", trKey("Out of the trunk; with tiers: in every ring"));
+    number("branches", trKey("Branches"), d.branches, 0, 16, "",
+           trKey("Out of the trunk; with tiers: in every ring. 0 = none, the leaves sit at the end of the trunk"));
     number("branch_angle", trKey("Angle at the bottom"), d.branchAngle, 0, 150, "°",
            trKey("Of the lowest branches to the trunk: 0 = along it, 90 = level, more = they hang"));
     number("branch_angle_top", trKey("Angle at the top"), d.branchAngleTop, 0, 150, "°", trKey("... and of the topmost ones"));
@@ -778,9 +786,11 @@ std::vector<PropertyDef> plantProperties() {
     number("crown_curve", trKey("Outline"), d.crownCurve, 0.2, 3, "", trKey("1 = a straight cone, less = rounder, more = a narrow tip"));
     when.clear();
     number("branch_thickness", trKey("Thickness"), d.branchThickness, 0.05, 1, "", trKey("Of the branches, as a share of what they grow from"));
+    number("branch_tip", trKey("Thickness at the end"), d.branchTip, 0.05, 1, "", trKey("Share of the thickness at their start: 1 = as thick as there"));
     number("gnarl", trKey("Gnarled"), d.gnarl, 0, 0.6, "", trKey("How crooked the branches are"));
     number("rise", trKey("Bend up"), d.rise, -0.3, 0.3, "", trKey("The branches bend upwards on their way out (less than 0: downwards)"));
     number("droop", trKey("Sag"), d.droop, 0, 1, "", trKey("They sag, the thin or lower ones the most: a weeping crown"));
+    number("turn_up", trKey("Turn upwards"), d.turnUp, 0, 1, "", trKey("Soon after they leave the trunk the branches turn upwards: 1 = like the arms of a candelabra"));
     when = kTiers;
     number("tips_up", trKey("Tips turn up"), d.tipsUp, 0, 1, "", trKey("The ends of the branches turn up again"));
     number("stubs", trKey("Dead stubs"), d.stubs, 0, 20, "", trKey("Broken branches on the trunk below the crown"));
@@ -800,19 +810,23 @@ std::vector<PropertyDef> plantProperties() {
     when.clear();
 
     section = trKey("Leaves");
-    add({"leaf", trKey("Leaves"), 0, 0, 3, "", trKey("What is painted on the clusters of leaves"), PropertyKind::Choice, true,
+    add({"leaf", trKey("Leaves"), 0, 0, 5, "",
+         trKey("What is painted on the clusters of leaves. Fronds: long feather leaves in a rosette that arch and hang with \"Sag\""),
+         PropertyKind::Choice, true,
          {{"broad", trKey("Broad leaves")}, {"small", trKey("Small leaves")}, {"twigs", trKey("Flat needle twigs")},
-          {"tufts", trKey("Needle tufts")}}});
+          {"tufts", trKey("Needle tufts")}, {"fronds", trKey("Fronds")}, {"none", trKey("None (a bare plant)")}}});
     color("leaf_color", trKey("Leaf color"), d.leafColor, trKey("Every leaf varies a little around it"));
     color("through_color", trKey("Lit from behind"), d.throughColor, trKey("The color of the sun that shines through a leaf from behind"));
     number("leaf_size", trKey("Size of a cluster"), d.leafSize, 0.1, 4, "m",
-           trKey("Leaves sit in clusters at the ends of the twigs (flat needle twigs: a factor on their width)"));
-    number("leaf_cards", trKey("Density of a cluster"), d.leafCards, 1, 12, "", trKey("So many painted cards make up one; more = denser and slower to draw"));
+           trKey("Leaves sit in clusters at the ends of the twigs (flat needle twigs: a factor on their width; fronds: their length)"));
+    number("leaf_cards", trKey("Density of a cluster"), d.leafCards, 1, 12, "",
+           trKey("So many painted cards make up one (fronds: so many pairs); more = denser and slower to draw"));
     flag("leaf_top", trKey("Leaves on the tip"), d.leafTop, trKey("Leaves at the end of the trunk as well"));
     flag("drops_leaves", trKey("Loses leaves"), d.dropsLeaves, trKey("Now and then a leaf falls, more of them in the wind"));
 
-    add({"bark", trKey("Bark"), 0, 0, 3, "", trKey("The pattern of trunk and branches"), PropertyKind::Choice, true,
-         {{"furrows", trKey("Furrows")}, {"bands", trKey("Crosswise bands")}, {"plates", trKey("Plates")}, {"scales", trKey("Scales")}}});
+    add({"bark", trKey("Bark"), 0, 0, 4, "", trKey("The pattern of trunk and branches"), PropertyKind::Choice, true,
+         {{"furrows", trKey("Furrows")}, {"bands", trKey("Crosswise bands")}, {"plates", trKey("Plates")}, {"scales", trKey("Scales")},
+          {"ribs", trKey("Lengthwise ribs")}}});
     color("bark_color", trKey("Bark color"), d.barkColor, trKey("Trunk and branches"));
     color("furrow_color", trKey("Furrow color"), d.furrowColor, trKey("The furrows, bands and gaps in the bark"));
     color("bark_top_color", trKey("Bark farther up"), d.barkTopColor, trKey("The trunk takes this color higher up (see \"Farther up from\")"));
@@ -821,6 +835,9 @@ std::vector<PropertyDef> plantProperties() {
     number("bark_top_from", trKey("Farther up from"), d.barkTopFrom, 0, 50, "m",
            trKey("At this height the trunk takes the color \"Bark farther up\"; 0 = nowhere"));
     flag("moss", trKey("Moss"), d.moss, trKey("On one side of the foot"));
+    when = "bark=ribs";
+    flag("spines", trKey("Spines"), d.spines, trKey("Small light spines along the ribs"));
+    when.clear();
 
     section = trKey("In a landscape");
     number("size_min", trKey("Size from"), d.sizeMin, 0.2, 4, "", trKey("Where it grows by itself: factor on all its lengths at least"));
@@ -3214,11 +3231,13 @@ PlantDef Project::plantDefOf(const AssetTemplate& t) {
     d.trunkMin = real("trunk_min"), d.trunkMax = std::max(d.trunkMin, real("trunk_max"));
     d.trunkRadius = real("trunk_radius"), d.trunkTip = real("trunk_tip");
     d.lean = real("lean"), d.crooked = real("crooked");
+    d.stems = whole("stems"), d.stemSpread = real("stem_spread"), d.roots = real("roots");
     d.crownStart = real("crown_start"), d.crownSpread = real("crown_spread");
     d.branches = whole("branches");
     d.branchAngle = real("branch_angle"), d.branchAngleTop = real("branch_angle_top");
     d.branchLength = real("branch_length"), d.taper = real("taper"), d.crownCurve = real("crown_curve");
-    d.branchThickness = real("branch_thickness");
+    d.branchThickness = real("branch_thickness"), d.branchTip = real("branch_tip");
+    d.turnUp = real("turn_up"), d.roundTips = number("round_tips") != 0;
     d.tierSpacing = real("tier_spacing"), d.evenTiers = number("even_tiers") != 0;
     d.gnarl = real("gnarl"), d.rise = real("rise"), d.droop = real("droop"), d.tipsUp = real("tips_up");
     d.sideBranches = whole("side_branches");
@@ -3232,8 +3251,10 @@ PlantDef Project::plantDefOf(const AssetTemplate& t) {
     d.bark = (BarkPattern)whole("bark");
     d.barkColor = color("bark_color"), d.furrowColor = color("furrow_color"), d.barkTopColor = color("bark_top_color");
     d.barkTopFrom = real("bark_top_from"), d.moss = number("moss") != 0, d.woodColor = color("wood_color");
+    d.spines = number("spines") != 0;
     d.sizeMin = real("size_min"), d.sizeMax = std::max(d.sizeMin, real("size_max"));
-    d.shade = real("shade"), d.dropsLeaves = number("drops_leaves") != 0;
+    d.shade = real("shade"), d.dropsLeaves = number("drops_leaves") != 0 && d.leaf != LeafShape::None;
+    d.blocks = number("blocks") != 0;
     d.fellable = number("fellable") != 0;
     d.work = whole("work"), d.item = t.text("item"), d.yield = whole("yield");
     d.pieces = whole("pieces"), d.pieceYield = whole("piece_yield"), d.regrow = real("regrow");

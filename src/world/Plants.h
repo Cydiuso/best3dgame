@@ -18,12 +18,13 @@
 // How a plant grows
 enum class PlantGrowth : uint8_t {
     Forking = 0, // the trunk forks into branches, these into side branches, these into twigs; leaves at the ends
-    Tiers = 1,   // a straight trunk up to the tip with tiers of branches around it (a conifer, a palm-like crown)
+    Tiers = 1,   // a straight trunk up to the tip with tiers of branches around it (a conifer)
 };
-// What is drawn on the cards of the leaves (the order is that of the layers of the leaf atlas, leafpattern.glsl)
-enum class LeafShape : uint8_t { Broad = 0, Small = 1, Twigs = 2, Tufts = 3 };
-// Pattern of the bark (the order is that in bark.frag)
-enum class BarkPattern : uint8_t { Furrows = 0, Bands = 1, Plates = 2, Scales = 3, Cut = 4 }; // Cut: a cut face
+// What is drawn on the cards of the leaves (the order is that of the layers of the leaf atlas, leafpattern.glsl).
+// Fronds: long arching feather leaves in a rosette instead of clusters of cards. None: a bare plant, no leaves at all
+enum class LeafShape : uint8_t { Broad = 0, Small = 1, Twigs = 2, Tufts = 3, Fronds = 4, None = 5 };
+// Pattern of the bark (the order is that in bark.frag). Ribs: a fleshy stem with lengthwise ribs. Cut: a cut face
+enum class BarkPattern : uint8_t { Furrows = 0, Bands = 1, Plates = 2, Scales = 3, Ribs = 4, Cut = 5 };
 
 constexpr int kMaxPlantKinds = 32;  // species of a project (a tree keeps its species in a byte, the models take memory)
 constexpr int kMaxPlantShapes = 4;  // different models per species
@@ -42,6 +43,9 @@ struct PlantDef {
     float trunkTip = 0.35f;            // radius at its end as a share of the foot
     float lean = 2.3f;                 // degrees at most
     float crooked = 0.06f;             // 0 = straight as a pole
+    int   stems = 1;                   // so many out of the ground; the one in the middle is the trunk of the plant ...
+    float stemSpread = 25;             // ... the others lean outwards by up to this much
+    float roots = 1;                   // how much the foot widens into roots; 0 = it goes straight into the ground
     float crownStart = 0.5f;           // share of the (mean) trunk below the first branches
     float crownSpread = 0;             // Tiers: by how much more it may be, from plant to plant
     int   branches = 5;                // out of the trunk (Tiers: per tier)
@@ -50,11 +54,14 @@ struct PlantDef {
     float taper = 0.4f;                // how much shorter towards the tip
     float crownCurve = 1;              // Tiers: 1 = a straight cone, less = a rounder crown
     float branchThickness = 0.65f;     // share of what they grow from (Tiers: of the foot of the trunk)
+    float branchTip = 0.25f;           // radius at their end as a share of that at their start
     float tierSpacing = 0.5f;          // Tiers: m from tier to tier
     bool  evenTiers = true;            // Tiers: the branches of a tier stand evenly around the trunk
     float gnarl = 0.2f;                // how crooked branches are
     float rise = 0.06f, droop = 0.25f; // branches bend upwards; the farther out or lower down, the more they sag
+    float turnUp = 0;                  // they turn upwards soon after they leave the trunk (1 = a candelabra)
     float tipsUp = 0;                  // Tiers: the ends of the branches turn up again
+    bool  roundTips = false;           // trunk and branches end round instead of in a point
     int   sideBranches = 4;            // out of a branch
     float sideAngle = 43, sideLength = 0.6f, sideStart = 0.3f;
     int   twigs = 3;                   // Forking: out of a side branch
@@ -63,8 +70,8 @@ struct PlantDef {
 
     // --- Leaves and bark (colors sRGB 0xRRGGBB) ---
     LeafShape   leaf = LeafShape::Broad;
-    float       leafSize = 1.15f;      // m, a cluster of leaves (Twigs: factor on the width of a twig)
-    int         leafCards = 7;         // cards per cluster
+    float       leafSize = 1.15f;      // m, a cluster of leaves (Twigs: factor on the width of a twig, Fronds: length)
+    int         leafCards = 7;         // cards per cluster (Fronds: pairs of them in a rosette)
     bool        leafTop = false;       // leaves at the end of the trunk as well
     uint32_t    leafColor = 0x426C2D, throughColor = 0x739538; // throughColor: light that shines through a leaf
     BarkPattern bark = BarkPattern::Furrows;
@@ -72,12 +79,14 @@ struct PlantDef {
     uint32_t    barkTopColor = 0xA2693F; // farther up ...
     float       barkTopFrom = 0;         // ... from this height on (0 = nowhere)
     bool        moss = true;             // on one side of the foot
+    bool        spines = false;          // Ribs: small light spines along the ribs
     uint32_t    woodColor = 0xCEAD81;    // inside: cut faces, chips, pieces
 
     // --- In the world ---
     float sizeMin = 0.8f, sizeMax = 1.35f; // where it grows by itself
     float shade = 3.8f;                    // m around the trunk the ground lies in the shade of its crown
     bool  dropsLeaves = true;              // lets a leaf fall now and then
+    bool  blocks = true;                   // one bumps into its trunk; otherwise one walks and drives through it
 
     // --- Felling (Felling.h) ---
     bool        fellable = true;
@@ -89,7 +98,8 @@ struct PlantDef {
     int         pieceYield = 1;   // for picking up one of them
     float       regrow = 900;     // s until it stands again; 0 = never
 
-    bool hasLeavesOfTrees() const { return leaf == LeafShape::Broad || leaf == LeafShape::Small; } // (they rustle)
+    // (they rustle)
+    bool hasLeavesOfTrees() const { return leaf == LeafShape::Broad || leaf == LeafShape::Small || leaf == LeafShape::Fronds; }
     bool operator==(const PlantDef&) const = default;
 };
 

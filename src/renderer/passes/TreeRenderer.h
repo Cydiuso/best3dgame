@@ -72,7 +72,7 @@ public:
     // Expects SceneConstants to be set. motions: trees currently being felled, felled or growing back.
     // cameraPosition picks the detail level (for shadows that of the game camera, so they match the picture).
     // Shadow passes draw with the depth pipelines.
-    // only: with TreePass::Outline the trees to draw (numbers as uploaded) – all others are left out
+    // only: the trees to draw (numbers as uploaded) – all others are left out; empty: all, with TreePass::Outline none
     void record(const VulkanContext& ctx, VkCommandBuffer cmd, int frameSlot, const Mat4& viewProj,
                 const Vec3& cameraPosition, const TreeMotionTable& motions, TreePass pass = TreePass::Main,
                 float maxDistance = kMaxDistance, std::span<const uint32_t> only = {});
@@ -87,7 +87,7 @@ public:
 private:
     struct FarTree { // must match the inputs of treefar.vert
         float x, y, z, height;
-        float halfWidth, pointed, tint; // pointed: 1 = outline of a cone, 0 = round
+        float halfWidth, outline, tint; // outline: FarOutline + half width of the trunk as a share (0..1)
         uint32_t leaf, through, bark;    // PlantLook
     };
     struct Cell {

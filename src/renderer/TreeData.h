@@ -26,11 +26,14 @@ constexpr int kLeafKindBase = 8;      // leaf kinds in the color channel from he
 
 // Colors of a species as tree.vert and treefar.vert get them: sRGB, red in the lowest byte, a value in the highest
 constexpr float kBarkTopScale = 51.0f; // m: the height in the highest byte of PlantLook::bark at 255
+// Outline of a plant in the distance (treefar.frag, treefarshadow.frag): a round crown on a trunk, a pointed cone, a bare
+// plant (trunk and branches), a rosette of fronds on a trunk, a crown down to the ground (a bush)
+enum class FarOutline : uint8_t { Round = 0, Pointed = 1, Bare = 2, Fronds = 3, Bush = 4 };
 struct PlantLook {
     uint32_t leaf = 0, through = 0; // reflected light, light through the leaf
     uint32_t bark = 0;              // highest byte: from which height on barkTop takes over (0 = nowhere)
     uint32_t furrow = 0;            // highest byte: 255 = moss on one side of the foot
-    uint32_t barkTop = 0, wood = 0;
+    uint32_t barkTop = 0, wood = 0; // highest byte of barkTop: 255 = spines on the ribs
 };
 
 // Index range of a part (bark or leaves) in the shared mesh
@@ -51,7 +54,8 @@ struct TreeModelRanges {
     float         boundRadius = 6;  // sphere around (0, height/2, 0), for culling
     float         cutHeight = 0.45f; // m at size 1
     float         crownRadius = 3;   // m at size 1: largest horizontal extent of the leaves (distant trees as impostors)
-    bool          pointed = false;   // outline as an impostor: a pointed cone, otherwise a round crown
+    FarOutline    outline = FarOutline::Round; // as an impostor
+    float         farTrunk = 0;      // half width of its trunk as a share of crownRadius (Bare and Fronds), below 1
     PlantLook     look;
 };
 

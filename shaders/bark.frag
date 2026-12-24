@@ -16,7 +16,7 @@ layout(location = 3) flat in vec3 vInstance;
 layout(location = 4) in float vSun; // from tree.vert, always 1 for bark
 layout(location = 5) flat in vec4 vLookA; // color of the bark (cut face: of the wood), a = height where vLookC begins
 layout(location = 6) flat in vec4 vLookB; // color in its furrows, a = 1: moss on one side of the foot
-layout(location = 7) flat in vec4 vLookC; // color of the bark farther up
+layout(location = 7) flat in vec4 vLookC; // color of the bark farther up, a = 1: spines on the ribs
 
 layout(location = 0) out vec4 outColor;
 
@@ -28,7 +28,8 @@ const int kFurrows = 0;
 const int kBands = 1;
 const int kPlates = 2;
 const int kScales = 3;
-const int kBarkCut = 4; // cut face: r = distance from the center (0..1), g = radius (m)
+const int kRibs = 4;    // fleshy stem with lengthwise ribs, one per period around it
+const int kBarkCut = 5; // cut face: r = distance from the center (0..1), g = radius (m)
 
 // End grain with growth rings, heartwood and sapwood, a strip of bark outside
 vec3 cutWood(float rel, float radius, vec3 world) {
@@ -54,7 +55,21 @@ float periodicNoise(vec2 p, float period) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// Clusters of spines on the ridges of the ribs: small light stars. f = place across the rib (0..1), pixel in m
+float spines(float rib, float f, float v, float pixel) {
+    float row = v * 0.75 + hash12(vec2(rib, 3.0)); // one every ~16 cm, shifted from rib to rib
+    float shift = (hash12(vec2(floor(row), rib)) - 0.5) * 0.35;
+    vec2 d = vec2((f - 0.5) * 0.12, (fract(row) - 0.5 + shift) * 0.16); // m
+    float r = length(d), turn = hash12(vec2(rib, floor(row))) * 6.28;
+    float ray = abs(sin(atan(d.y, d.x) * 3.0 + turn)) * r / 3.0; // m to the nearest of six spines
+    float star = smoothstep(0.0012 + pixel, 0.0012, ray) * smoothstep(0.045, 0.03, r);
+    return max(star, smoothstep(0.008 + pixel, 0.006, r)) * smoothstep(0.03, 0.006, pixel); // the cushion they sit on
+}
+
 void main() {
+    // How the place around the stem changes over the surface (ribs, below); derivatives before any branch
+    vec3 px = dFdx(vWorld), py = dFdy(vWorld);
+    vec2 du = vec2(dFdx(vColor.r), dFdy(vColor.r));
     if (kAfterPrepass == 0 && !lodKeep(vInstance)) discard;
 
     int kind = int(floor(vColor.b * 0.5));
@@ -88,6 +103,22 @@ void main() {
         float foot = smoothstep(14.0, 4.0, v + patches * 6.0);
         albedo = mix(bark, vLookB.rgb, max(dark, foot * smoothstep(0.35, 0.55, periodicNoise(vec2(u, v * 1.5), K))));
         relief = 1.0 - dark * 0.5;
+    } else if (kind == kRibs) {
+        float f = fract(u), wide = max(abs(du.x), abs(du.y)) * K; // ribs per pixel
+        float ridge = mix(sin(3.14159265 * f), 0.64, smoothstep(0.3, 0.8, wide)); // 1 on the ridge, 0 in the groove
+        relief = smoothstep(0.0, 0.7, ridge);
+        albedo = mix(vLookB.rgb, bark, relief) * mix(0.92, 1.22, smoothstep(0.75, 1.0, ridge));
+        albedo *= 0.88 + 0.24 * periodicNoise(vec2(u * 2.0, v * 0.7), 2.0 * K); // brush strokes
+        // The surface falls off to both sides of a ridge: tilt the normal along the gradient of u (m of height per rib)
+        vec3 g = cross(px, py);
+        vec3 grad = (cross(py, g) * du.x + cross(g, px) * du.y) * K / max(dot(g, g), 1e-16);
+        float height = 0.034 * cos(3.14159265 * f) * 3.14159265 * (1.0 - smoothstep(0.3, 0.8, wide));
+        vec3 bent = n - clamp(grad * height, -1.5, 1.5);
+        n = dot(bent, bent) > 1e-6 ? normalize(bent) : n;
+        if (vLookC.a > 0.5) {
+            float pixel = max(length(px), length(py));
+            albedo = mix(albedo, vec3(0.66, 0.57, 0.38), spines(floor(u), f, v, pixel) * 0.9);
+        }
     } else {
         // Furrows along the trunk: narrow grooves where the noise crosses the middle (dense across, stretched along),
         // plus fine structure on the bark. The shorter they are along the trunk, the more it looks like plates and scales

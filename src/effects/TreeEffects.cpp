@@ -260,7 +260,7 @@ void TreeEffects::breakCrown(int tree) {
         const float along = H * (0.45f + 0.5f * (u(rng_) * 0.5f + 0.5f));
         const Vec3 at = pivot + rotate(turn, {0, along, 0}) +
                         Vec3{u(rng_), u(rng_) * 0.5f + 0.4f, u(rng_)} * (t.crownRadius * 0.6f);
-        const bool isLeaf = i % 4 != 0;
+        const bool isLeaf = i % 4 != 0 && plant.leaf != LeafShape::None;
         chips_.push_back({
             .pos = at,
             .vel = Vec3{u(rng_) * 1.6f, 1.0f + (u(rng_) * 0.5f + 0.5f) * 2.2f, u(rng_) * 1.6f},

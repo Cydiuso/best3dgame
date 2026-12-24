@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -56,6 +57,7 @@ public:
     // (nullptr: model not loaded, then the fallback model into mesh)
     void appendMeshes(MeshData& mesh, MeshData& toon, std::vector<ModelInstance>* models);
     Vec3 studioBackground() const; // linear
+    std::span<const uint32_t> shownTrees() const; // the plant shown, as its number in the world (empty = none)
     // screenX: where the model should stand horizontally in the picture (0..1, left of the control panel); aspect =
     // width/height
     Camera camera(float aspect, float screenX) const;
@@ -114,7 +116,7 @@ private:
     std::vector<std::string> species_;
     int                      speciesIndex_ = 0;
     int                      treeOrdinal_ = 0; // which tree of this species from rankedTrees_
-    std::vector<int>         rankedTrees_;     // indices into world.trees()
+    std::vector<uint32_t>    rankedTrees_;     // indices into world.trees()
     // Camera around the model (radians); the figure looks along -z, so the camera at first obliquely from the front (+z
     // direction)
     float                    yaw_ = kPi - 0.6f, pitch_ = -0.18f;

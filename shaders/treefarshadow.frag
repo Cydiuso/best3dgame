@@ -53,10 +53,17 @@ const float kCrownScaleY = 0.25;  // vertical radius / height
 void main() {
     vec3 d = scene.sunDir.xyz;
     float height = vShape.x, halfWidth = vShape.y;
-    bool pointed = vShape.z > 0.5;
+    int outline = int(floor(vShape.z)); // FarOutline in src/renderer/TreeData.h, see treefar.frag
     float trunkRadius = max(0.07 * halfWidth, 0.2);
     bool hit;
-    if (pointed)
+    if (outline == 2) // bare: its trunk
+        hit = hitTrunk(vLocal, d, max(fract(vShape.z) * halfWidth, 0.1), 0.95 * height);
+    else if (outline == 3) // fronds on a trunk
+        hit = hitEllipsoid(vLocal, d, vec3(0.0, 0.8 * height, 0.0), vec3(0.55 * halfWidth, 0.1 * height, 0.55 * halfWidth)) ||
+              hitTrunk(vLocal, d, max(fract(vShape.z) * halfWidth, 0.1), 0.8 * height);
+    else if (outline == 4) // a bush
+        hit = hitEllipsoid(vLocal, d, vec3(0.0, 0.42 * height, 0.0), vec3(0.65 * halfWidth, 0.4 * height, 0.65 * halfWidth));
+    else if (outline == 1)
         hit = hitCone(vLocal, d, height, 0.12 * height, kConeScale * 0.88 * halfWidth) ||
               hitTrunk(vLocal, d, trunkRadius, 0.15 * height);
     else

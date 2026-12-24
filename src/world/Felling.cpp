@@ -607,7 +607,7 @@ void Felling::planFallHits(const World& world, int tree) {
     const std::span<const Tree> trees = world.trees();
     for (size_t i = 0; i < trees.size() && i < trees_.size(); ++i) {
         const Tree& n = trees[i];
-        if ((int)i == tree || trees_[i].felled) continue;
+        if ((int)i == tree || trees_[i].felled || !n.blocks) continue;
         const float ox = n.trunkX - pivot.x, oz = n.trunkZ - pivot.z;
         const float along = ox * dir.x + oz * dir.z, side = ox * across.x + oz * across.z;
         if (along < -1.0f || along > reach + 1.0f || std::abs(side) > 3.0f) continue;

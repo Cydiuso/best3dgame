@@ -127,6 +127,7 @@ Tree makeTree(const Terrain& terrain, const PlantCatalog& plants, int species, f
     t.trunkZ = z;
     t.height = (def.trunkMin + def.trunkMax) * 0.5f * scale;
     t.crownRadius = def.shade * scale;
+    t.blocks = def.blocks;
     t.variant = variant;
     return t;
 }
