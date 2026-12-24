@@ -75,6 +75,7 @@ public:
 private:
     void detailPoint(TerrainData& data, const OcclusionMap& occlusion, int ix, int iz) const; // one point of the fine grid
     float baseHeight(float x, float z) const; // hills without pond and mountains
+    void  noPond();
 
     uint32_t  seed_;
     std::shared_ptr<const HeightGrid> custom_; // custom map, otherwise empty

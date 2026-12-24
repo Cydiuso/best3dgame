@@ -27,6 +27,7 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "core/System.h"
+#include "logic/Project.h"
 #include "net/Socket.h"
 #include "server/Server.h"
 #include "server/WorldStore.h"
@@ -69,19 +70,12 @@ void printUsage() {
     logInfo("  --world        load or create a world: name (under {}) or path (default \"{}\")",
             pathToUtf8(worldsDir()), kDefaultWorld);
     logInfo("  --seed         seed for a new world (default {})", kDefaultSeed);
-    logInfo("  Settings of a new world, level 0..3 or minutes (default in parentheses):");
-    logInfo("  --mountains    mountains: hill country, low mountains, (mountains), high mountains");
-    logInfo("  --valley-mountains  mountains in the valley: (none), hills, single mountains, many mountains");
-    logInfo("  --lakes        lakes: (none), few, some, many");
-    logInfo("  --rivers       rivers: (none), brooks, brooks and rivers, plus a large stream");
-    logInfo("  --trees        forest: sparse, (normal), dense, primeval");
-    logInfo("  --weather      weather: (changeable), mostly sunny, mostly overcast, stormy");
-    logInfo("  --day MIN      day length in minutes, 5..720 in steps of 5 (15)");
-    logInfo("  --night MIN    night length in minutes, likewise (5)");
-    logInfo("  --mode         game mode: 0 no project (the bare valley), 1 a match of a project; plus:");
-    logInfo("  --project      project with the rules of the match (editor, area logic); default: the example Verteidigung");
+    logInfo("  --project      a new world plays this project: its name, or the path of its folder. It says what the world is made");
+    logInfo("                 of (map or landscape, weather, rules); without: a flat bare ground without rules");
     logInfo("  --setting NAME=NUMBER  a setting of the project for this world, e.g. --setting Runden=15 (several: one");
-    logInfo("                 option each; without: the standard of the project; later: server API command setting)");
+    logInfo("                 option each; without: the standard of the project; later: server API command setting). A name like");
+    logInfo("                 TEMPLATE.field puts the number into this field of a template, e.g. \"Tal.mountains=3\"");
+    logInfo("  --mode         0 no project, 1 the project (as --project; without a name: the example Verteidigung)");
     logInfo("  --port         UDP port (default {})", kDefaultPort);
     logInfo("  --max-players  1..{} (default 16)", kMaxPlayers);
     logInfo("  --name         name of the server");
@@ -106,12 +100,9 @@ void listWorlds() {
         return list.empty() ? list : list + ")";
     };
     for (const WorldInfo& w : worlds)
-        logInfo("  {:<20} seed {:<11} {} players   created {}   last played {}   {}, {}, forest {}, {}",
-                pathToUtf8(w.dir.filename()), w.seed, w.players, w.created, w.lastPlayed.empty() ? "never" : w.lastPlayed,
-                mountainsName(w.settings.mountains), std::string("lakes ") + lakesName(w.settings.lakes),
-                treesName(w.settings.trees),
-                w.settings.isMatch() ? std::format("{}, project {}{}", weatherName(w.settings.weather), w.project, chosen(w))
-                                     : std::string(weatherName(w.settings.weather)));
+        logInfo("  {:<20} seed {:<11} {} players   created {}   last played {}   {}", pathToUtf8(w.dir.filename()), w.seed,
+                w.players, w.created, w.lastPlayed.empty() ? "never" : w.lastPlayed,
+                w.settings.isMatch() ? std::format("project {}{}", w.project, chosen(w)) : std::string("no project"));
 }
 
 } // namespace
@@ -128,15 +119,10 @@ int main() {
     std::optional<uint32_t> seed;
     WorldSettings settings;
     bool settingsGiven = false;
-    const std::pair<const char*, uint8_t*> settingOptions[] = {
-        {"--mountains", &settings.mountains}, {"--valley-mountains", &settings.valleyMountains},
-        {"--lakes", &settings.lakes},         {"--rivers", &settings.rivers},
-        {"--trees", &settings.trees},         {"--weather", &settings.weather},
-        {"--mode", &settings.mode}};
     const std::vector<std::string> args = utf8Arguments();
     const int argc = (int)args.size();
     auto arg = [&](int i) { return i < argc ? args[i].c_str() : ""; };
-    std::string project; // --project NAME: new worlds get this project (game mode as a graph)
+    std::string project; // --project NAME or PATH: new worlds get this project
     for (int i = 1; i < argc; ++i) {
         const char* a = args[i].c_str();
         if (strcmp(a, "--port") == 0) {
@@ -162,24 +148,8 @@ int main() {
             setNetTrouble(trouble);
         } else if (strcmp(a, "--seed") == 0) {
             seed = (uint32_t)strtoul(arg(++i), nullptr, 10);
-        } else if (auto o = std::ranges::find_if(settingOptions, [&](const auto& s) { return strcmp(a, s.first) == 0; });
-                   o != std::end(settingOptions)) {
-            const int level = atoi(arg(++i));
-            if (level < 0 || level >= WorldSettings::kLevels) {
-                logInfo("{} needs a level 0..{}.", a, WorldSettings::kLevels - 1);
-                return 1;
-            }
-            *o->second = (uint8_t)level;
-            settingsGiven = true;
-        } else if (strcmp(a, "--day") == 0 || strcmp(a, "--night") == 0) {
-            const int minutes = atoi(arg(++i));
-            if (minutes < WorldSettings::kMinMinutes || minutes > WorldSettings::kMaxMinutes ||
-                minutes % WorldSettings::kMinuteStep != 0) {
-                logInfo("{} needs minutes from {} to {} in steps of {}.", a, WorldSettings::kMinMinutes,
-                        WorldSettings::kMaxMinutes, WorldSettings::kMinuteStep);
-                return 1;
-            }
-            (strcmp(a, "--day") == 0 ? settings.dayMinutes : settings.nightMinutes) = (uint16_t)minutes;
+        } else if (strcmp(a, "--mode") == 0) {
+            settings.mode = atoi(arg(++i)) != 0 ? 1 : 0;
             settingsGiven = true;
         } else if (strcmp(a, "--setting") == 0) { // --setting NAME=NUMBER: a setting of the project for a new world
             const std::string text = arg(++i);
@@ -199,10 +169,17 @@ int main() {
                     "now - --setting NAME=NUMBER (e.g. --setting Runden=15 --setting Schwierigkeit=1.3 --setting "
                     "Vorbereitung=240 --setting Gebiet=400).", a);
             return 1;
+        } else if (std::ranges::any_of(std::initializer_list<const char*>{"--mountains", "--valley-mountains", "--lakes", "--rivers",
+                                       "--trees", "--weather", "--day", "--night"}, [&](const char* old) { return strcmp(a, old) == 0; })) {
+            logInfo("{} is gone: what a world is made of is said by the landscape template of its project - and by its settings, "
+                    "--setting NAME=NUMBER (e.g. --setting Berge=3), or --setting TEMPLATE.field=NUMBER.", a);
+            return 1;
         } else if (strcmp(a, "--max-players") == 0) {
             config.maxPlayers = atoi(arg(++i));
         } else if (strcmp(a, "--project") == 0) {
-            project = arg(++i);
+            project = projectFromArgument(arg(++i));
+            settings.mode = 1;
+            settingsGiven = true;
         } else if (strcmp(a, "--ai") == 0) {
             config.ai = true;
         } else if (strcmp(a, "--exit-when-empty") == 0) { // end when the last player has left (editor: online test)

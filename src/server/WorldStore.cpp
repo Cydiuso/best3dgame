@@ -89,17 +89,11 @@ bool parseNumber(std::string_view text, T& value) {
     return ec == std::errc{} && end == text.data() + text.size();
 }
 
-// World settings from world.txt; missing entries (older worlds) stay at the default
+// What world.txt has of the settings: whether it plays its project, and what was chosen for that
 WorldSettings readSettings(KeyValues& v) {
     WorldSettings s;
-    const std::pair<const char*, uint8_t*> keys[] = {
-        {"mountains", &s.mountains}, {"valleyMountains", &s.valleyMountains}, {"lakes", &s.lakes},
-        {"rivers", &s.rivers},       {"trees", &s.trees},                     {"weather", &s.weather},
-        {"mode", &s.mode}};
-    for (auto [key, value] : keys) {
-        unsigned level = 0;
-        if (parseNumber(v[key], level)) *value = (uint8_t)std::min(level, 255u);
-    }
+    unsigned mode = 0;
+    if (parseNumber(v["mode"], mode)) s.mode = (uint8_t)std::min(mode, 1u);
     // What was chosen for the settings of the project: "setting:NAME=NUMBER"
     for (const auto& [key, text] : v) {
         double number = 0;
@@ -114,13 +108,6 @@ WorldSettings readSettings(KeyValues& v) {
         if (noneChosen && s.mode == 1 && parseNumber(v[key], level))
             s.match.push_back({std::string("old:") + key, (double)std::min(level, 3u)});
     }
-    // For a short time day/night existed as levels 0..3 ("day", "night"): convert
-    unsigned minutes = 0;
-    constexpr uint16_t kOldDay[] = {10, 15, 30, 60}, kOldNight[] = {2, 5, 10, 15};
-    if (parseNumber(v["day"], minutes) && minutes < 4) s.dayMinutes = kOldDay[minutes];
-    if (parseNumber(v["night"], minutes) && minutes < 4) s.nightMinutes = kOldNight[minutes];
-    if (parseNumber(v["dayMinutes"], minutes)) s.dayMinutes = (uint16_t)std::min(minutes, 65535u);
-    if (parseNumber(v["nightMinutes"], minutes)) s.nightMinutes = (uint16_t)std::min(minutes, 65535u);
     s.clamp();
     return s;
 }
@@ -243,15 +230,10 @@ bool WorldStore::inUse(const fs::path& dir) {
 static std::string worldFileText(const WorldInfo& info) {
     const WorldSettings& s = info.settings;
     std::string content = std::format(
-        "# best3dgame world. Settings per level 0..3: mountains (hill country .. high mountains), mountains in the valley (none, "
-        "hills, single, many), lakes (none .. many), rivers (none, brooks, brooks and rivers, with stream), forest "
-        "(sparse .. primeval), weather (changeable, mostly sunny, mostly overcast, stormy); day and night in minutes "
-        "(5..720); game mode (0 no project: the bare valley, 1 a match of the project) with what was chosen for the settings of the "
-        "project (setting:NAME=NUMBER)\n"
-        "version={}\nseed={}\nmountains={}\nvalleyMountains={}\nlakes={}\nrivers={}\ntrees={}\n"
-        "weather={}\ndayMinutes={}\nnightMinutes={}\nmode={}\n",
-        kWorldFileVersion, info.seed, s.mountains, s.valleyMountains, s.lakes, s.rivers, s.trees, s.weather,
-        s.dayMinutes, s.nightMinutes, s.mode);
+        "# best3dgame world: its seed, whether it plays its project (mode 1; 0: a flat bare ground) and what was chosen for the "
+        "settings of the project (setting:NAME=NUMBER)\n"
+        "version={}\nseed={}\nmode={}\n",
+        kWorldFileVersion, info.seed, s.mode);
     for (const MatchSetting& m : s.match)
         if (!m.name.starts_with("old:")) content += std::format("setting:{}={}\n", m.name, m.value);
     content += std::format("project={}\ncreated={}\n", info.project, info.created);
@@ -838,9 +820,9 @@ bool WorldStore::hasClock() const {
     return fs::exists(info_.dir / "sky.txt", ec);
 }
 
-WorldClock WorldStore::loadClock() const {
+WorldClock WorldStore::loadClock(const WorldSettings& world) const {
     WorldClock clock;
-    clock.setWorld(info_.settings); // day/night length and weather type of the world
+    clock.setWorld(world);
     KeyValues v;
     if (!readKeyValues(info_.dir / "sky.txt", v)) return clock;
     float time = clock.time, moon = clock.moonPhase;

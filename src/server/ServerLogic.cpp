@@ -36,10 +36,15 @@ std::string sizeOf(const LogicProgram& program) {
 
 void Server::loadProject() {
     std::string note;
-    project_ = Project::forName(projectOfWorld(store_.settings(), store_.project()), note);
+    project_ = Project::ofWorld(projectOfWorld(store_.settings(), store_.project()), store_.settings().match, note);
     serverLog("{}", note);
     projectProblems_.clear();
     if (!project_.problem.empty()) projectProblems_.push_back(project_.problem);
+    if (world_.settings().bare && !project_.name.empty()) {
+        serverLog("ERROR: the project \"{}\" has no landscape template \"{}\" - a flat bare ground applies", project_.name,
+                  scene_ && !scene_->landscape.empty() ? scene_->landscape : project_.landscape);
+        projectProblems_.push_back(trKey("The project of this world names a landscape it does not have - the match plays on a flat ground."));
+    }
     // A match always is in one of its phases
     if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", PhaseKind::Attack});
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by
@@ -213,7 +218,7 @@ void Server::resolveSettings() {
     }
     if (!line.empty()) serverLog("Settings of the world: {}", line);
     for (const MatchSetting& m : chosen)
-        if (!m.name.starts_with("old:") && !project_.findSetting(m.name))
+        if (!m.name.starts_with("old:") && m.name.find('.') == std::string::npos && !project_.findSetting(m.name))
             serverLog("The world has a number for the setting \"{}\" - the project \"{}\" has no setting of that name", m.name,
                       project_.name);
 }
@@ -229,6 +234,7 @@ bool Server::setSetting(std::string_view name, double value) {
         if (!m.name.starts_with("old:") && !project_.findSetting(m.name)) match.push_back(m);
     std::string error;
     if (!store_.saveMatchSettings(std::move(match), error)) serverLog("ERROR: {}", plainText(error));
+    if (!it->sets.empty()) serverLog("The setting \"{}\" sets \"{}\": it applies when the world is started the next time", it->name, it->sets);
     return true;
 }
 

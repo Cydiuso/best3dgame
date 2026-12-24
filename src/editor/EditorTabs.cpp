@@ -87,6 +87,7 @@ void Editor::enterTab(size_t index) {
     commentSelected_ = 0;
     variableSelected_ = -1;
     suggestOpen_ = false;
+    if (tab.kind == Workspace::Scene) followLandscape();
     if (tab.kind != Workspace::Scene) volumePick_ = {}; // (picking a volume ends where the scene is left)
     logicDrag_ = LogicDrag::None;
     runeOpen_ = tab.kind == Workspace::Logic ? tab.name : std::string();

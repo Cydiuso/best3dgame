@@ -826,15 +826,22 @@ void Game::updateBindCapture() {
 // ---------------------------------------------------------------------------
 // World selection (single player and hosting): choose a saved world or create a new one
 // ---------------------------------------------------------------------------
-namespace {
-// Settings of a world in one line, e.g. "Gebirge · Teich · Wald normal · Wechselhaft · Tag 15/Nacht 5 min"
-std::string settingsSummary(const WorldSettings& w) {
-    return trf("{} · Valley: {} · Lakes: {} · Rivers: {} · Forest {} · {} · Day {} / Night {}",
-                       tr(mountainsName(w.mountains)), tr(valleyMountainsName(w.valleyMountains)), tr(lakesName(w.lakes)),
-                       tr(riversName(w.rivers)), tr(treesName(w.trees)), tr(weatherName(w.weather)), durationText(w.dayMinutes),
-                       durationText(w.nightMinutes));
+// A saved world in one line: its project, the seed if that makes its landscape, and what was chosen for the settings of
+// the project beside their standards, e.g. "Verteidigung · Seed 1337 · Lakes: Many"
+std::string Game::worldSummary(const WorldInfo& world) {
+    std::string note;
+    const Project project = Project::forName(world.settings.isMatch() ? world.project : std::string(), note);
+    std::string line = world.settings.isMatch() ? world.project : std::string(tr("No project"));
+    if (project.landscapeFromSeed()) line += trf(" · Seed {}", world.seed);
+    for (const ProjectSetting& setting : project.settings) {
+        const auto chosen = std::ranges::find(world.settings.match, setting.name, &MatchSetting::name);
+        if (chosen == world.settings.match.end() || chosen->value == setting.standardValue()) continue;
+        const int option = setting.optionOf(chosen->value);
+        line += std::format(" · {}: {}", setting.name,
+                            option >= 0 ? setting.options[(size_t)option].label : std::format("{}", chosen->value));
+    }
+    return line;
 }
-} // namespace
 
 void Game::drawWorldsMenu() {
     const float s = uiScale();
@@ -879,7 +886,7 @@ void Game::drawWorldsMenu() {
         const std::string name = fitText(pathToUtf8(world.dir.filename()), w - infoW - 40 * s, s);
         o.text(x + 12 * s, textY, name, UiColor::kText, s, true, FontStyle::Bold);
         o.text(x + w - 12 * s - infoW, textY, info, UiColor::kTextDim, s);
-        o.text(x + 12 * s, textY + lh + 4 * s, fitText(settingsSummary(world.settings), w - 24 * s, s),
+        o.text(x + 12 * s, textY + lh + 4 * s, fitText(worldLines_[(size_t)i], w - 24 * s, s),
                UiColor::kTextDim, s);
         cy += rowH + rowGap;
     }
@@ -921,7 +928,8 @@ void Game::drawWorldsMenu() {
     }
 }
 
-// New world: name, seed and settings; then play or host right away
+// New world: its project, a name, the seed if that makes its landscape, and the settings the project offers (what the
+// landscape is like, the weather, the difficulty ... - all of it the project's); then play or host right away
 void Game::drawNewWorldMenu() {
     const float s = uiScale();
     Overlay& o = overlay_;
@@ -934,140 +942,63 @@ void Game::drawNewWorldMenu() {
     const float bh = kRowHeight * s, gap = 10 * s, lh = Overlay::lineHeight(s);
     float cy = pagePanel(o, a.x, a.y, a.w, a.h, tr("New world"), s);
 
-    // Name and seed next to each other
-    const float nameW = (w - gap) * 0.6f, seedW = w - gap - nameW;
-    bool create = ui_.textField(tr("Name"), newWorldName_, kMaxWorldNameBytes, x, cy, nameW, bh,
-                                Overlay::textWidth(tr("Name"), s) + 14 * s);
-    create |= ui_.textField(tr("Seed"), newWorldSeed_, 10, x + nameW + gap, cy, seedW, bh,
-                            Overlay::textWidth(tr("Seed"), s) + 14 * s);
-    cy += bh + 6 * s;
-    o.text(x + nameW + gap, cy, fitText(tr("empty = random"), seedW, s), UiColor::kTextDim, s);
-    cy += lh + gap;
-
-    // Settings in two columns; arrows switch the level (it stops at the ends), dots below show where you are
+    // Which project the world plays (editor: runes, templates, page Project) and the settings it defines for its worlds
+    // (logic/Project.h ProjectSetting: they reach its templates and its rules)
     WorldSettings& n = newWorldSettings_;
-    struct Setting {
-        std::string_view label;
-        uint8_t*    level;
-        std::string value;
-    };
-    const float colW = (w - gap) * 0.5f;
-    // The project the world plays (editor: runes, templates, page Project) and the settings the project defines for
-    // its worlds (logic/Project.h ProjectSetting: the rules of the match read what is chosen here)
-    cy = sectionTitle(o, x, cy, tr("Game"), s);
-    std::string map; // if the project brings a map (scene from the editor), the landscape comes from there
-    bool screenOnly = false; // the project is a game on the screen: no landscape, weather or time of day to choose
-    // The settings of the project if they do not fit into this section (three rows: six places): then the lower part
-    // of the page shows them instead of landscape, weather and time, and a button here switches between the two
-    const std::vector<ProjectSetting>* lowerSettings = nullptr;
-    {
-        const auto it = std::find(projectChoices_.begin(), projectChoices_.end(),
-                                  newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
-        const int at = it == projectChoices_.end() ? 0 : (int)(it - projectChoices_.begin());
-        static const std::vector<ProjectSetting> kNone;
-        const std::vector<ProjectSetting>& own =
-            n.isMatch() && (size_t)at < projectSettings_.size() ? projectSettings_[(size_t)at] : kNone;
-        if (n.isMatch() && (size_t)at < projectMaps_.size()) map = projectMaps_[(size_t)at];
-        screenOnly = n.isMatch() && (size_t)at < projectScreenOnly_.size() && projectScreenOnly_[(size_t)at] != 0;
-        if (n.isMatch() && newWorldOptionsOf_ != projectChoices_[(size_t)at]) { // another project: its standards
-            newWorldOptionsOf_ = projectChoices_[(size_t)at];
-            newWorldMatchPage_ = false;
-            newWorldOptions_.clear();
-            for (const ProjectSetting& setting : own) newWorldOptions_.push_back(setting.standard);
-        }
-        float labelW = Overlay::textWidth(tr("Project"), s);
+    n.mode = 1; // (every new world plays a project: 0 is the bare ground of test runs)
+    const auto it = std::find(projectChoices_.begin(), projectChoices_.end(),
+                              newWorldProject_.empty() ? std::string(kDefaultProject) : newWorldProject_);
+    const size_t at = it == projectChoices_.end() ? 0 : (size_t)(it - projectChoices_.begin());
+    const std::vector<ProjectSetting>& own = projectSettings_[at];
+    const ProjectGround& ground = projectGrounds_[at];
+    if (newWorldOptionsOf_ != projectChoices_[at]) { // another project: its standards
+        newWorldOptionsOf_ = projectChoices_[at];
+        newWorldOptions_.clear();
+        for (const ProjectSetting& setting : own) newWorldOptions_.push_back(setting.standard);
+    }
+
+    // Two columns: project and name, below them the seed or what the world is made of
+    const float colW = (w - gap) * 0.5f, arrows = 2 * ui_.choiceArrowWidth() + 4 * s;
+    const float projectLabelW = Overlay::textWidth(tr("Project"), s);
+    const float projectValueW = colW - 12 * s - projectLabelW - 16 * s - arrows;
+    const int step = ui_.choice(tr("Project"), fitText(projectChoices_[at], projectValueW, s), x, cy, colW, bh, (int)at,
+                                (int)projectChoices_.size(), projectValueW);
+    if (step != 0)
+        newWorldProject_ = projectChoices_[(size_t)std::clamp((int)at + step, 0, (int)projectChoices_.size() - 1)];
+    bool create = ui_.textField(tr("Name"), newWorldName_, kMaxWorldNameBytes, x + colW + gap, cy, colW, bh,
+                                Overlay::textWidth(tr("Name"), s) + 14 * s);
+    cy += bh + 6 * s;
+    if (ground.fromSeed) {
+        create |= ui_.textField(tr("Seed"), newWorldSeed_, 10, x, cy, colW, bh, Overlay::textWidth(tr("Seed"), s) + 14 * s);
+        o.text(x + colW + gap, cy + (bh - lh) * 0.5f, fitText(tr("The landscape comes from it (empty = random)"), colW, s),
+               UiColor::kTextDim, s);
+    } else {
+        const std::string from = !ground.map.empty() ? trf("Map \"{}\" from the project", ground.map)
+                                 : ground.screenOnly ? std::string(tr("This project is a game on the screen: it has no landscape."))
+                                                     : std::string(tr("This project has no landscape: a flat bare ground."));
+        o.text(x, cy + (bh - lh) * 0.5f, fitText(from, w, s), ground.map.empty() ? UiColor::kTextDim : UiColor::kAccent, s);
+    }
+    cy += bh + gap;
+
+    // The settings of the project, all on this page (arrows switch the option, dots show where it stands); many of them
+    // move closer together
+    if (!own.empty()) {
+        cy = sectionTitle(o, x, cy, tr("Settings"), s);
+        const float rows = (float)((own.size() + 1) / 2), space = a.y + a.h - m - bh - gap - cy;
+        const float pitch = std::min(bh + 4 * s, space / rows), rowH = std::min(bh, pitch - 2 * s);
+        float labelW = 0;
         for (const ProjectSetting& setting : own) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
         labelW = std::min(labelW, colW * 0.45f);
-        const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-        size_t slot = 0;
-        // One row of the grid: label, value, where it stands among how many; returns the new place
-        auto row = [&](std::string_view label, std::string_view value, int position, int count) {
-            const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
-            ++slot;
-            const int d = ui_.choice(fitText(std::string(label), labelW, s), fitText(std::string(value), valueW, s), sx, sy, colW, bh, position, count, valueW);
-            return std::clamp(position + d, 0, count - 1);
-        };
-        n.mode = 1; // (every new world plays a project: 0 is the bare valley of older worlds and of test runs)
-        {
-            const int project = row(tr("Project"), projectChoices_[(size_t)at], at, (int)projectChoices_.size());
-            if (project != at) newWorldProject_ = projectChoices_[(size_t)project];
-            for (int& option : newWorldOptions_) option = std::max(option, 0);
-            if (slot + own.size() <= 6) {
-                for (size_t i = 0; i < own.size() && i < newWorldOptions_.size(); ++i) {
-                    int& option = newWorldOptions_[i];
-                    option = std::min(option, (int)own[i].options.size() - 1);
-                    option = row(own[i].name, own[i].options[(size_t)option].label, option, (int)own[i].options.size());
-                }
-            } else {
-                const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
-                ++slot;
-                if (ui_.button(newWorldMatchPage_ ? tr("Landscape and weather ...") : trf("Settings of the match ({}) ...", own.size()),
-                               sx, sy, colW, bh))
-                    newWorldMatchPage_ = !newWorldMatchPage_;
-                if (newWorldMatchPage_) lowerSettings = &own;
-            }
-        }
-        cy += (float)((slot + 1) / 2) * (bh + 4 * s) + gap;
-    }
-    if (lowerSettings) { // up to eight in four rows – as high as the landscape with day and night
-        cy = sectionTitle(o, x, cy, tr("Settings of the match"), s);
-        float labelW = 0;
-        for (const ProjectSetting& setting : *lowerSettings) labelW = std::max(labelW, Overlay::textWidth(setting.name, s));
-        labelW = std::min(labelW, colW * 0.45f);
-        const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-        for (size_t i = 0; i < lowerSettings->size() && i < newWorldOptions_.size(); ++i) {
-            const ProjectSetting& setting = (*lowerSettings)[i];
-            const int count = (int)setting.options.size();
+        const float valueW = colW - 12 * s - labelW - 16 * s - arrows;
+        for (size_t i = 0; i < own.size() && i < newWorldOptions_.size(); ++i) {
+            const int count = (int)own[i].options.size();
             int& option = newWorldOptions_[i];
-            option = std::min(option, count - 1);
-            const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * (bh + 4 * s);
-            const int d = ui_.choice(fitText(setting.name, labelW, s), fitText(setting.options[(size_t)option].label, valueW, s), sx,
-                                     sy, colW, bh, option, count, valueW);
+            option = std::clamp(option, 0, count - 1);
+            const float sx = x + (float)(i % 2) * (colW + gap), sy = cy + (float)(i / 2) * pitch;
+            const int d = ui_.choice(fitText(own[i].name, labelW, s), fitText(own[i].options[(size_t)option].label, valueW, s),
+                                     sx, sy, colW, rowH, option, count, valueW);
             option = std::clamp(option + d, 0, count - 1);
         }
-    } else if (screenOnly) {
-        o.text(x, cy, fitText(tr("This project is a game on the screen: it has no landscape."), w, s), UiColor::kTextDim, s);
-    } else {
-    cy = sectionTitle(o, x, cy, map.empty() ? tr("Landscape, weather and time") : tr("Weather and time"), s);
-    const Setting settings[] = {
-        {tr("Mountains"), &n.mountains, tr(mountainsName(n.mountains))},
-        {tr("In the valley##mountains"), &n.valleyMountains, tr(valleyMountainsName(n.valleyMountains))},
-        {tr("Lakes"), &n.lakes, tr(lakesName(n.lakes))},
-        {tr("Rivers"), &n.rivers, tr(riversName(n.rivers))},
-        {tr("Forest"), &n.trees, tr(treesName(n.trees))},
-        {tr("Weather"), &n.weather, tr(weatherName(n.weather))},
-    };
-    // Value column as wide as the longest label leaves – the same for all rows (grid), so long values like "Einzelne
-    // Berge" fit in completely
-    float labelW = 0;
-    for (const Setting& set : settings) labelW = std::max(labelW, Overlay::textWidth(set.label, s));
-    const float valueW = colW - 12 * s - labelW - 16 * s - 2 * ui_.choiceArrowWidth() - 4 * s;
-    const size_t firstShown = map.empty() ? 0 : std::size(settings) - 1; // with a map only the weather
-    for (size_t i = firstShown; i < std::size(settings); ++i) {
-        const Setting& set = settings[i];
-        const size_t slot = i - firstShown;
-        const float sx = x + (float)(slot % 2) * (colW + gap), sy = cy + (float)(slot / 2) * (bh + 4 * s);
-        if (int d = ui_.choice(set.label, set.value, sx, sy, colW, bh, *set.level, WorldSettings::kLevels, valueW))
-            *set.level = (uint8_t)std::clamp(*set.level + d, 0, WorldSettings::kLevels - 1);
-    }
-    if (!map.empty()) { // in place of the landscape: where it comes from
-        const float ty = cy + bh + 4 * s + (bh - Overlay::lineHeight(s)) * 0.5f;
-        o.text(x, ty, trf("Map \"{}\" from the project", map), UiColor::kAccent, s);
-        o.text(x, ty + Overlay::lineHeight(s) + 4 * s, tr("Terrain, forest and waters as built in the editor."),
-               UiColor::kTextDim, s);
-    }
-    // Day and night: 5 min to 12 h in 5 min steps – too many for arrows, hence sliders (snap to 5 min steps; with focus
-    // the arrow keys move by 5 min)
-    cy += 3 * (bh + 4 * s);
-    const float sliderH = bh + 8 * s;
-    for (int i = 0; i < 2; ++i) {
-        uint16_t& minutes = i == 0 ? n.dayMinutes : n.nightMinutes;
-        float value = minutes;
-        if (ui_.slider(i == 0 ? tr("Day") : tr("Night"), value, (float)WorldSettings::kMinMinutes,
-                       (float)WorldSettings::kMaxMinutes, durationText(minutes), x + (float)i * (colW + gap), cy, colW,
-                       sliderH, (float)WorldSettings::kMinuteStep))
-            minutes = (uint16_t)std::lround(value);
-    }
     }
 
     // Bottom: create or back
@@ -1654,15 +1585,15 @@ void Game::drawDebugPanel() {
     Overlay& o = overlay_;
     ui_.begin(o, window_.input(), window_, s, uiTime_);
 
-    // Only what this world has: sky, weather, water and the picture belong to a valley in 3D, the figure and the
+    // Only what this world has: sky, weather, water and the picture belong to a world in 3D, the figure and the
     // collision to any world; a game on the screen has none of it. What a project needs for trying out its own game
     // (a phase over, enemies gone) is a page of its own menu (e.g. the debug page of the example "Verteidigung").
-    const bool valley = !worldSettings_.empty && !flatMap(), world = valley || flatMap(); // (a map in 2D has no landscape)
+    const bool outdoors = !worldSettings_.empty && !flatMap(), world = outdoors || flatMap(); // (a map in 2D has no sky)
     const float pw = 270 * s, m = 10 * s, rowH = 24 * s, sliderH = 40 * s, gap = 5 * s;
     const float px = W - pw - 12 * s, py = 56 * s, x = px + m, w = pw - 2 * m;
     // (a map in 2D has its time of day too: sun, moon and night light it - game/FlatView lighting)
-    const int sliders = valley ? 5 : world ? 1 : 0;            // time of day, moon, clouds, cirrus, wind
-    const int rows = (valley ? 6 : world ? 1 : 0) + (world ? 3 : 0); // switches and choices
+    const int sliders = outdoors ? 5 : world ? 1 : 0;            // time of day, moon, clouds, cirrus, wind
+    const int rows = (outdoors ? 6 : world ? 1 : 0) + (world ? 3 : 0); // switches and choices
     const float ph = m + Overlay::lineHeight(s) + 8 * s + (float)sliders * (sliderH + gap) + (float)rows * (rowH + gap) +
                      Overlay::lineHeight(s) + m;
     panel(o, px, py, pw, ph, s);
@@ -1690,7 +1621,7 @@ void Game::drawDebugPanel() {
         stop = ui_.checkbox(tr("Time runs"), !clock_.stopped, x, cy, w, rowH);
         cy += rowH + gap;
     }
-    if (valley) {
+    if (outdoors) {
         moonChanged = ui_.slider(tr("Moon"), moon, 0.0f, 0.999f,
                                  std::format("{} {:.0f} %", tr(moonPhaseName(moon)), moon * 100.0f), x, cy, w, sliderH);
         cy += sliderH + gap;
@@ -1724,7 +1655,7 @@ void Game::drawDebugPanel() {
         camera = ui_.checkbox(tr("Coordinates (F3)"), showCamera_, x, cy, w, rowH);
         cy += rowH + gap;
     }
-    if (valley) {
+    if (outdoors) {
         fly = ui_.checkbox(tr("Fly (F4)"), flying(), x, cy, w, rowH);
         cy += rowH + gap;
         // Ambience (only for this player; number = particles in the picture, to estimate the cost)
@@ -1736,7 +1667,7 @@ void Game::drawDebugPanel() {
         collision = ui_.checkbox(tr("Show collision"), showCollision_, x, cy, w, rowH);
         cy += rowH + gap;
     }
-    if (valley) {
+    if (outdoors) {
         static constexpr const char* kWaterViews[] = {trKey("normal"), trKey("Fresnel"), trKey("Normals"),
                                                       trKey("reflection only"), trKey("SSR/probe")};
         water = ui_.choice(tr("Water"), tr(kWaterViews[waterView_]), x, cy, w, rowH);
@@ -2100,7 +2031,7 @@ void Game::applyChoiceWishes(ScreenGraph& graph) {
 void Game::drawPerformance() {
     const float s = hudScale();
     Overlay& o = overlay_;
-    // Below it in the bare valley: game time including weather (so screenshots show under which conditions something
+    // Below it without a project: game time including weather (so screenshots show under which conditions something
     // happened) and connection
     const double skyTime = remotes_.serverSeconds().value_or(time_);
     std::string perf = std::format("{} FPS · 1 % Low {} · {:.1f} ms · CPU {:.1f} ms", fps_.fps(), fps_.lowFps(),
@@ -2111,14 +2042,11 @@ void Game::drawPerformance() {
                                     clockText(clock_), cloudCover(clock_, skyTime, worldSeed_) * 100.0f,
                                     cirrusAmount(clock_, skyTime, worldSeed_) * 100.0f,
                                     windStrength(clock_, skyTime, worldSeed_) * 100.0f);
-    // with the world code (seed + settings, --world-code), so every picture can be reproduced
     std::string line2 = (mode_ == Mode::Online
                              ? trn("Online · {} player · {} ms", "Online · {} players · {} ms", humanCount(), net_.pingMs())
-                             : std::string(tr("Local"))) +
-                        (worldIsTest_ ? std::string(tr(" · test world"))
-                                      : tr(" · world ") + worldCode(worldSeed_, worldSettings_));
-    // The performance is the engine's to show in every game. Weather, connection and world code are facts of the
-    // game: the bare valley (a world without a project: older worlds, test runs) shows them here, a project shows what
+                             : std::string(tr("Local")));
+    // The performance is the engine's to show in every game. Weather and connection are facts of the
+    // game: a world without a project (a landscape alone, test runs) shows them here, a project shows what
     // it wants itself (screen rune: "Time and weather", "Session") – there only the camera line remains, which the
     // developer asks for (F3)
     struct Line {
@@ -2130,7 +2058,7 @@ void Game::drawPerformance() {
         lines.push_back({line1, UiColor::kText});
         lines.push_back({line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim});
     }
-    if (showCamera_) lines.push_back({cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""), UiColor::kAccent});
+    if (showCamera_) lines.push_back({cameraCommand(), UiColor::kAccent});
     const float lh = Overlay::lineHeight(s);
     float bw = 0;
     for (const Line& line : lines) bw = std::max(bw, Overlay::textWidth(line.text, s));

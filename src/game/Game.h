@@ -70,7 +70,7 @@ struct GameOptions {
     std::string connectAddress;   // --connect: connect directly to this server
     bool        host = false;     // --host: host a game directly
     std::string hostWorld;        // --world: host this world (name or path), empty = "hosted"
-    std::string worldCode;        // --world-code: world from seed + settings (worldCode), locally without save state
+    bool        alone = false;    // --alone: the landscape or map of --project without its rules and its title, locally
     std::string sceneName;        // --scene: play a scene from the editor (userDataDir()/scenes/NAME), locally
     std::optional<uint32_t> seed; // --seed: seed in case the world is created anew
     bool        hostMenu = false; // --host-menu: show the world selection in test mode
@@ -119,8 +119,9 @@ struct GameOptions {
     bool        grass = true;       // --no-grass: no grass (check ground textures)
     bool        walk = false;       // --walk: walk stubbornly straight ahead (collision tests)
     bool        fly = false;        // --fly: start flying (F4)
-    bool        match = false;      // --match: new worlds are matches of a project (not the bare valley)
-    std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example
+    bool        match = false;      // --match: new worlds are matches of a project (not a flat ground without rules)
+    std::string project;            // --project NAME: new worlds with this project (logic/Project.h) instead of the example;
+                                    // without a world: its title, or (a test run, --alone) its landscape or map
     int         titlePage = 0;      // --title-page N: the title of the project opens on this page of its menu
     std::string continueWorld;      // --continue NAME: continue this saved world of the project, as its title would
     bool        title = false;      // inside the editor: start as a player does, at the title of the project
@@ -144,7 +145,6 @@ struct GameOptions {
     std::optional<Faction> faction; // --faction N: the side wished for (1st, 2nd ... faction of the project)
     bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
     std::string audioOut;           // --audio-out: do not output sound but record it as a WAV file (tests)
-    bool        testWorld = false;  // --testworld: locally trees at fixed spots (placeTestTrees) instead of a random forest
     std::optional<Camera> freeCamera; // --cam: in the game draw from here instead of from the figure's view (tests)
     float       cameraTurn = 0;    // --cam-turn: the free camera rotates this fast (radians per s)
     float       timeHours = -1;    // --time: start locally at this time of day (hours, e.g. 22.5)
@@ -235,9 +235,8 @@ private:
     };
 
     // Sessions
-    // testLayout: test world (local only, --testworld)
-    void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
-    // Scene from the editor (--scene): terrain (custom map or seed valley), trees, objects in it
+    void loadWorld(uint32_t seed, const WorldSettings& settings = {});
+    // Scene from the editor (--scene): terrain (custom map or a landscape from a seed), trees, objects in it
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {}, const struct ContentPack* pack = nullptr);
     void uploadBuildingMesh(); // static things of the scene and the structures that are building pieces as one fixed mesh
@@ -261,7 +260,8 @@ private:
     std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
     // Play locally: with worldDir in this saved world (creates it with seedIfNew/settings if new; loads and saves
-    // forest, clock and the own figure), without it in a world without save state (test runs)
+    // forest, clock and the own figure), without it in a world without save state (test runs: the landscape or map of
+    // the project of --project from the seed, or --scene)
     void startLocal(const std::filesystem::path* worldDir = nullptr, uint32_t seedIfNew = 0,
                     const WorldSettings& settings = {});
     void saveLocal(); // write the save state of the local world (nothing without save state)
@@ -363,6 +363,7 @@ private:
     void sendClockDebug(); // collected changes of the sliders to the server (at most 10/s)
     // F3: camera as a test command (--cam X Y Z YAW PITCH), so a spot can be reproduced exactly
     std::string cameraCommand() const;
+    std::string worldCommand() const;
     // F4: fly (debug, noclip). The figure itself flies (simulatePlayer with kButtonFly) – online everyone sees it, and
     // when switching off you stand where you flew to (falls to the ground).
     void   toggleFlying();
@@ -404,7 +405,8 @@ private:
     MenuArea viewerViewPanel() const; // bottom left: time of day, camera, grass, back
     void     setViewerGrass(bool on);
     void     drawWorldsMenu();   // world selection (single player or "Spiel hosten" under "Mehrspieler")
-    void     drawNewWorldMenu(); // new world: name, seed and world settings
+    void     drawNewWorldMenu(); // new world: project, name, seed and the settings of the project
+    static std::string worldSummary(const WorldInfo& world);
     void     drawMenuMessage(const MenuArea& area);
     void     tellTitleAbort();
     void   drawConnecting();
@@ -567,15 +569,15 @@ private:
     std::unique_ptr<World> world_;
     // A world computed on another thread beside the start of the program (the valley of the main menu: most of a
     // second), taken by loadWorld if it asks for exactly this one
-    void prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout);
+    void prepareWorld(uint32_t seed, const WorldSettings& settings);
     std::future<std::unique_ptr<World>> preparedWorld_;
     uint32_t      preparedSeed_ = 0;
     WorldSettings preparedSettings_;
-    bool          preparedTest_ = false;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
     WindModel              wind_;      // wind from server time and seed (Wind.h)
-    bool                   worldIsTest_ = false;
+    std::string               shownProject_;  // the project of the world shown (empty = none) and what was chosen for its
+    std::vector<MatchSetting> shownSettings_; // settings (only what is not the standard): worldCommand names them
     // Play style of the world's project (comes with the content from the server): side view = jump-and-run with its own
     // movement (rules/SideScroller.h), camera from the side, own figure in the picture, different HUD
     // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
@@ -583,7 +585,7 @@ private:
     PlayStyles             playStyles_;
     // What the templates of the project of the match say besides enemies and structures (from the content of the
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
-    // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
+    // a landscape alone and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
     std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
@@ -663,7 +665,7 @@ private:
     int                               titleStartPictures_ = 0;
     void readTitleSaves();
     void deleteTitleSave(const std::string& name); // a saved world of the title's project, for good
-    // The map of the project in 3D: what stands behind its title (at its first start point) instead of the valley.
+    // The map of the project in 3D: what stands behind its title (at its first start point) instead of its landscape.
     // A map in 2D is no world behind it (bareTitle): it is drawn as its level of pictures without a figure (titleFlat_
     // with its world for the heights, and where its view stands: the first start point, or "Camera of the title")
     std::optional<Scene> titleMap_, titleFlat_;
@@ -686,7 +688,9 @@ private:
         float laneZ = 0, distance = 26, height = 1, fov = 30;
     };
     std::optional<TitleSide> titleSide_;
-    // The picture behind the menus: the map of the title, otherwise the valley (the main menu of the engine)
+    // ... without a map: what its landscape makes (Project::worldSettings), also weather and length of day of the map
+    WorldSettings titleWorldSettings_;
+    // The picture behind the menus: map or landscape of the title, otherwise that of the main menu of the engine
     void loadMenuWorld();
     bool bareTitle() const { return title_ && !titleWorld_; }
     void loadTitle(const std::string& project);
@@ -1036,6 +1040,7 @@ private:
     // World selection (single player and hosting) and new world
     WorldsPurpose       worldsPurpose_ = WorldsPurpose::Singleplayer;
     std::vector<WorldInfo> worlds_; // last played first
+    std::vector<std::string> worldLines_; // per world what it is, in one line (worldSummary)
     int                 worldsPage_ = 0;
     std::string         newWorldName_;
     std::string         newWorldSeed_; // empty = random
@@ -1044,16 +1049,17 @@ private:
     std::string              newWorldProject_;
     std::vector<std::string> projectChoices_;
     std::vector<std::string> templateModelFiles_; // model files the templates of the match name (Project::modelFilesOf)
-    std::vector<uint8_t>     projectScreenOnly_; // per project: 1 = a game on the screen, no world (Project::hasWorld)
-    std::vector<std::string> projectMaps_; // per project its map (scene), empty = valley from seed and settings
+    struct ProjectGround {
+        std::string map;             // its map (scene), empty = none
+        bool        fromSeed = false;   // the seed of the world makes its landscape (the page asks for one then)
+        bool        screenOnly = false; // a game on the screen, no world (Project::hasWorld)
+    };
+    std::vector<ProjectGround> projectGrounds_; // per project
     // ... and the settings of its worlds (logic/Project.h ProjectSetting); for the project chosen on the page the
     // option chosen per setting (another project: its standards)
     std::vector<std::vector<ProjectSetting>> projectSettings_;
     std::vector<int>         newWorldOptions_;
     std::string              newWorldOptionsOf_;
-    // More settings than fit beside game mode, project and area: the lower part of the page shows them instead of
-    // the landscape while this is set (a button switches)
-    bool                     newWorldMatchPage_ = false;
     // Save state of the local world (only single player in a saved world; locks it for servers)
     std::unique_ptr<WorldStore> localStore_;
     double              localEarlierPlay_ = 0;  // s of play time from earlier sessions

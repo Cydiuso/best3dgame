@@ -90,7 +90,9 @@ private:
 
     // --- Scene ---
     void newCustomScene(const std::string& name, float halfSize);
-    void newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings);
+    void newSeedScene(const std::string& name, uint32_t seed, const std::string& landscape); // (a template of the project)
+    WorldSettings sceneWorldSettings() const;
+    void followLandscape();
     void newFlatScene(const std::string& name); // a map in 2D (Scene::flatMap)
 
     // --- A map in 2D (Scene::flat, EditorFlat.cpp): edited in a view of its pictures as the game draws them
@@ -713,6 +715,7 @@ private:
     void drawProjectWorkspace();
     float drawProjectColumn(float x, float y, float w);   // name, map, play style (returns the y below it)
     float drawGameModeColumn(float x, float y, float w);  // game mode and its phases
+    void  drawSettingTarget(ProjectSetting& setting, size_t index, float x, float& y, float w);
     float drawProjectRunesColumn(float x, float y, float w); // runes of the project, templates
     std::string runeToAdd_;                // choice "Add" in the list of the runes of the project
     float projectPageScroll_ = 0, projectPageHeight_ = 0; // the page scrolls when it is longer than the window
@@ -725,7 +728,7 @@ private:
                   Icon icon = Icon::Count, bool translate = false);
 
     // --- Project: visual logic and templates (EditorLogic.cpp) ---
-    void loadProject(const std::string& name);
+    void loadProject(const std::string& nameOrPath);
     // All projects to choose from: the built-in examples and those in the user's folder
     std::vector<std::string> projectNames() const;
     // If the scene is the map of another project, load that one – then "Spielen (F5)" plays it with its rules and play
@@ -1008,7 +1011,7 @@ private:
     float typeScroll_ = 0;
     std::string newType_, newField_, typeImagesKey_;
     double      typeImagesAt_ = 0;
-    bool renameTemplate(const std::string& before, const std::string& name);
+    bool renameTemplate(std::string before, const std::string& name); // (a copy: it may be the name that changes)
     bool deleteTemplate(const std::string& name);                              // the last one stays
     // A new template of this base type ("enemy", "structure") in the folder; newTemplate also lets the user name it
     std::string addTemplate(std::string_view base, const std::string& folder = {});
@@ -1390,10 +1393,11 @@ private:
     TreeData      treeData_;      // models once per seed, placements per change
     uint32_t      treeSeed_ = 0;
     bool          hasTreeData_ = false;
-    // Seed mode: where the forest of the valley leaves room for the things of the scene (Scene::treeClearings, as in a
-    // match) and how many of the valley's trees stand - the scene's own trees follow them in the uploaded list
+    // Seed mode: where the plants of the landscape leave room for the things of the scene (Scene::treeClearings, as in a
+    // match) and how many of its trees stand - the scene's own trees follow them in the uploaded list
+    WorldSettings          sceneSettings_; // what the landscape of the open scene was made of (sceneWorldSettings)
     std::vector<GrassBare> treeClearings_;
-    uint32_t               valleyTrees_ = 0;
+    uint32_t               worldTrees_ = 0;
     bool                   clearingsChanged(); // computes them anew; true if they differ from those shown
     bool          treeModelsUploaded_ = false; // the renderer has the models of treeData_ (afterwards only placements)
 
@@ -1545,10 +1549,10 @@ private:
 
     // List of the scenes: form "new scene"
     std::string   newName_;          // set at startup: "New scene" in the language of the user
-    int           newMode_ = 0;      // 0 = custom map, 1 = seed
+    int           newMode_ = 0;      // 0 = custom map, 1 = from a landscape of the project + seed, 2 = map in 2D
     int           newSize_ = 1;      // index into kMapSizes
     std::string   newSeed_ = "1337";
-    WorldSettings newSettings_;
+    std::string   newLandscape_;     // landscape template of the project for it
     std::vector<std::string> sceneList_;
 
     MeshData                      meshes_;

@@ -179,9 +179,9 @@ void Editor::newCustomScene(const std::string& name, float halfSize) {
     changed_ = true;
 }
 
-void Editor::newSeedScene(const std::string& name, uint32_t seed, const WorldSettings& settings) {
+void Editor::newSeedScene(const std::string& name, uint32_t seed, const std::string& landscape) {
     rememberSceneView();
-    scene_ = Scene::seedMap(name, seed, settings);
+    scene_ = Scene::seedMap(name, seed, landscape);
     select(0);
     loadSceneWorld();
     camera_ = {.position = {0, world_->terrain().heightAt(0, 30) + 20, 30}, .yaw = 0, .pitch = radians(-15)};
@@ -340,6 +340,19 @@ void Editor::useEngineModels() {
     if (!projectModelFiles_.empty()) reloadProjectModels(true);
 }
 
+// What the landscape of the project makes of the open scene - with the standards of the settings, as a new world has it
+WorldSettings Editor::sceneWorldSettings() const {
+    Project shown = project_;
+    shown.applySettings({});
+    return shown.worldSettings({}, &*scene_);
+}
+
+// A landscape from a seed follows the templates of the project (its landscape changed in another tab, undo)
+void Editor::followLandscape() {
+    if (scene_ && world_ && scene_->terrainMode == Scene::TerrainMode::Seed && !(sceneWorldSettings() == sceneSettings_))
+        loadSceneWorld(false);
+}
+
 void Editor::loadSceneWorld(bool fresh) {
     useEngineModels();
     Clock clock;
@@ -352,10 +365,11 @@ void Editor::loadSceneWorld(bool fresh) {
         lockedAll_.clear();
         treeSearch_.clear();
     }
+    sceneSettings_ = sceneWorldSettings();
     if (scene_->terrainMode == Scene::TerrainMode::Custom)
         world_ = std::make_unique<World>(scene_->seed, scene_->worldGrid(), std::span<const Tree>{});
     else
-        world_ = std::make_unique<World>(scene_->seed, scene_->settings);
+        world_ = std::make_unique<World>(scene_->seed, sceneSettings_);
     wind_.reset(scene_->seed);
     std::vector<WaterSurface> surfaces;
     const MeshData water = world_->buildWaterMesh(surfaces);
@@ -366,7 +380,7 @@ void Editor::loadSceneWorld(bool fresh) {
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed ? buildProps(*world_, scene_->seed,
+    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed && sceneSettings_.generated() ? buildProps(*world_, scene_->seed,
                                                                                       !Project::gatherDefsOf(project_.templates).empty())
                                                                            : MeshData{});
     renderer_.uploadBuildings({});
@@ -451,7 +465,7 @@ void Editor::uploadTrees() {
     trees.reserve(world_->trees().size());
     for (const Tree& t : world_->trees())
         if (!World::inClearing(t.x, t.z, treeClearings_)) trees.push_back(t);
-    valleyTrees_ = (uint32_t)trees.size();
+    worldTrees_ = (uint32_t)trees.size();
     for (const Tree& t : shownScene().trees(terrain)) // (without what the list of the objects hides)
     {
         trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
@@ -469,12 +483,12 @@ void Editor::uploadTrees() {
 
 void Editor::markChanged(bool trees) {
     changed_ = true;
-    if (trees || clearingsChanged()) uploadTrees(); // (a house moved: the forest of the valley makes room elsewhere)
+    if (trees || clearingsChanged()) uploadTrees(); // (a house moved: the plants of the landscape make room elsewhere)
     if (world_) setGrassBare(); // (a slab moved: the grass follows)
 }
 
 void Editor::setGrassBare() {
-    if (scene_->noGround) // (no ground: no grass either)
+    if (scene_->noGround || !sceneSettings_.generated() || !sceneSettings_.grass) // (no ground or a bare one: no grass)
         grass_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
     else
         grass_.setBare(shownScene().grassBare(world_->terrain())); // no grass under roads, floors and blocks
@@ -1182,7 +1196,7 @@ void Editor::buildOutline() {
         if (chosen(t.entity)) outlineSurfaces_.push_back({t.firstIndex, t.indexCount});
     for (const SceneParts::Model& m : sceneParts_.models)
         if (chosen(m.entity) && m.instance < models_.size()) outlineModels_.push_back(models_[m.instance]);
-    uint32_t tree = valleyTrees_; // scene trees follow those of the world (uploadTrees)
+    uint32_t tree = worldTrees_; // scene trees follow those of the world (uploadTrees)
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Tree) continue;
@@ -1836,7 +1850,7 @@ int Editor::run(const EditorOptions& options) {
             // --project named explicitly: stay with it even if the scene belongs to another one
             if (!o.openScene.empty()) openScene(o.openScene, o.project.empty());
             else if (o.newScene == "custom") newCustomScene("Testkarte", 128.0f);
-            else if (o.newScene == "seed") newSeedScene("Testtal", 1337, {});
+            else if (o.newScene == "seed") newSeedScene("Testtal", 1337, project_.firstLandscape());
             else if (o.newScene == "flat") newFlatScene("Testlevel");
             if (scene_ && o.hours >= 0) scene_->hours = o.hours;
             if (scene_ && o.camera) camera_ = *o.camera;

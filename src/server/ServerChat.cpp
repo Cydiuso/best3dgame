@@ -1078,7 +1078,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok(std::format("\"materials\":[{}],\"missing\":[{}]", list, missing));
          }},
         {"logic", "",
-         "Logic of the match (project from the editor): project, map (scene, empty = valley from the seed), the runes "
+         "Logic of the match (project from the editor): project, map (scene, empty = a landscape from the seed, see world), the runes "
          "running (those of the project, then the one of the map), play style, phases, how many items, recipes and "
          "kinds of gathering spots its templates give, what is "
          "wrong with the project (problems: missing, runes with errors that do not run), the settings of the world "
@@ -1126,8 +1126,10 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          }},
         {"setting", "[NAME VALUE]",
          "The settings of the world its project defines (what was chosen when the world was created): without "
-         "arguments every setting with its number and its options; NAME VALUE sets one (any number - the rules read "
-         "it the next time they ask, usually at the start of a match: command restart) and saves it with the world",
+         "arguments every setting with its number, its options and what it sets (sets: TEMPLATE.field, empty = only the "
+         "rules read it); NAME VALUE sets one (any number - the rules read it the next time they ask, usually at the "
+         "start of a match: command restart; a field of a template has it when the server starts the world the next "
+         "time) and saves it with the world",
          [](Server& s, std::string& args, double) {
              if (!args.empty()) { // (the name may contain spaces: the last word is the value)
                  const size_t split = args.find_last_of(' ');
@@ -1146,8 +1148,9 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  for (const SettingOption& option : setting.options)
                      options += std::format("{}{{\"label\":{},\"value\":{}}}", options.empty() ? "" : ",",
                                             jsonString(option.label), option.value);
-                 list += std::format("{}{{\"name\":{},\"value\":{},\"standard\":{},\"options\":[{}]}}", list.empty() ? "" : ",",
-                                     jsonString(setting.name), s.settingValues_[i], setting.standardValue(), options);
+                 list += std::format("{}{{\"name\":{},\"value\":{},\"standard\":{},\"sets\":{},\"options\":[{}]}}",
+                                     list.empty() ? "" : ",", jsonString(setting.name), s.settingValues_[i],
+                                     setting.standardValue(), jsonString(setting.sets), options);
              }
              return ok(std::format("\"settings\":[{}]", list));
          }},
@@ -1189,15 +1192,32 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  s.activeCount(), d.villageX, d.villageZ, areaRadius(s.world_.settings()),
                  s.guardCount(), s.mapGuards_.size()));
          }},
-        {"world", "", "World: seed, game mode, world settings, trees (felled), players online/maximum",
+        {"world", "",
+         "World: seed, game mode, its landscape (name of the template, empty = a map with its own terrain or a flat ground) with "
+         "the values of its fields, weather, length of day and night, trees (felled), players online/maximum",
          [](Server& s, std::string&, double now) {
              const WorldSettings& w = s.world_.settings();
+             // The fields of the landscape by the keys of the base type and of its options
+             std::string name, values;
+             if (w.generated() && (!s.scene_ || s.scene_->terrainMode == Scene::TerrainMode::Seed)) {
+                 name = s.scene_ && !s.scene_->landscape.empty() ? s.scene_->landscape : s.project_.landscape;
+                 if (const AssetTemplate* landscape = s.project_.findLandscape(name))
+                     for (const PropertyDef& def : landscape->def()->properties) {
+                         const double value = landscape->value(def.key);
+                         values += std::format("{}{}:{}", values.empty() ? "" : ",", jsonString(def.key),
+                                               def.kind == PropertyKind::Text     ? jsonString(landscape->text(def.key))
+                                               : def.kind == PropertyKind::Choice ? jsonString(def.options[(size_t)value].key)
+                                                                                  : std::format("{}", value));
+                     }
+             }
+             const std::vector<PropertyOption>& weather =
+                 std::ranges::find(findBaseType("landscape")->properties, "weather", &PropertyDef::key)->options;
              return ok(std::format(
-                 "\"seed\":{},\"mode\":{},\"mountains\":{},\"valley_mountains\":{},\"lakes\":{},\"rivers\":{},\"forest\":{},"
+                 "\"seed\":{},\"mode\":{},\"landscape\":{},\"landscape_values\":{{{}}},"
                  "\"weather\":{},\"day_minutes\":{},\"night_minutes\":{},\"trees\":{},\"trees_felled\":{},"
                  "\"players_online\":{},\"players_max\":{},\"world\":{}",
-                 s.world_.seed(), jsonString(w.isMatch() ? "match" : "none"), w.mountains, w.valleyMountains, w.lakes, w.rivers,
-                 w.trees, w.weather, w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
+                 s.world_.seed(), jsonString(w.isMatch() ? "match" : "none"), jsonString(name), values,
+                 jsonString(weather[std::min<size_t>(w.weather, weather.size() - 1)].key), w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
         {"billets", "", "Firewood billets of chopped trunks that are still lying around: tree, number and position (x, z in m)",

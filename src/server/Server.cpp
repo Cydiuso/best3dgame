@@ -53,7 +53,7 @@ constexpr double kBotRoamStuck = 3.0;     // s: ... or when it has not come 0.5 
 constexpr float  kChopTolerance = 0.75f; // m more reach than at the client (delay, interpolation)
 constexpr float  kAttackTolerance = 1.5f; // m, likewise for attacks (the target moves too)
 
-// Map of the world: the scene its project names (none - a world without a project too: the valley from the seed)
+// Map of the world: the scene its project names (none: the landscape of the project, Project::worldSettings)
 std::optional<Scene> loadMap(const WorldStore& store) {
     const std::string name(projectOfWorld(store.settings(), store.project()));
     std::string note;
@@ -62,8 +62,8 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     std::string error;
     std::optional<Scene> scene = loadSceneNamed(project.map, error, name); // (its own scenes first)
     if (!scene) {
-        serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - the valley from the seed applies",
-                  project.map, project.name, error);
+        serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - {} applies", project.map, project.name,
+                  error, project.findLandscape(project.landscape) ? "the landscape of the project" : "a flat bare ground");
         return scene;
     }
     // Instances of prefabs that changed since the scene was saved get the objects of the prefab as it is now
@@ -76,18 +76,12 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     return scene;
 }
 
-// World from the map or from seed and settings of the world
+// World from the map, or from its seed and the landscape of the project, with what was chosen for its settings
 World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
-    WorldSettings settings = store.settings();
-    { // how large the player area is, the project says (a map: at most as large as it is; no project: no border)
-        std::string note;
-        const Project project = Project::forName(projectOfWorld(settings, store.project()), note);
-        settings.areaMeters = (uint16_t)project.areaOf(settings.match);
-        // a game on the screen or a map in 2D: no landscape
-        settings.empty = scene ? scene->flat : !project.hasWorld();
-        settings.factions = project.hasFactions();      // camps, and everyone starts at the one of their faction
-    }
-    if (!settings.empty) logInfo("Generating terrain ..."); // (a game on the screen has none)
+    std::string note;
+    const Project project = Project::ofWorld(projectOfWorld(store.settings(), store.project()), store.settings().match, note);
+    const WorldSettings settings = project.worldSettings(store.settings(), scene ? &*scene : nullptr);
+    if (settings.generated()) logInfo("Generating terrain ..."); // (a game on the screen has none)
     if (scene) return std::move(*scene->makeWorld(settings));
     return World(store.seed(), settings);
 }
@@ -146,15 +140,15 @@ int Server::run() {
                   scene_->terrainMode == Scene::TerrainMode::Custom
                       ? std::format("custom map ±{:.0f} m, area {:.0f} m", scene_->grid->halfSize,
                                     areaRadius(world_.settings()))
-                      : std::string("valley from its seed"),
+                      : std::format("made from a landscape and the seed {}", scene_->seed),
                   scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.villages.size(),
                   scene_->structures(world_.terrain()).size());
     }
     loadForest(simulationSeconds());
     const bool newClock = !store_.hasClock();
-    clock_ = store_.loadClock();
+    clock_ = store_.loadClock(world_.settings());
     if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
-    loadMatch(); // (every world is a world of a project: one without a project that of the bare valley)
+    loadMatch(); // (every world is a world of a project: one without a project that of the flat ground)
     if (config_.consoleHelp)
         serverLog("Commands: status, save, kick <id|name>, quit, restart (the match from the start)   (Ctrl+C quits as well)");
 
@@ -460,7 +454,12 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
 
 void Server::buildContent() {
     ContentPack pack;
-    pack.templates = project_.templatesText();
+    pack.templates = project_.templatesText(); // (with the numbers of the settings in them: Project::applySettings)
+    for (size_t i = 0; i < project_.settings.size(); ++i)
+        if (settingValues_[i] != project_.settings[i].standardValue())
+            pack.settings += std::format("{}={}\n", project_.settings[i].name, settingValues_[i]);
+    for (const MatchSetting& m : store_.settings().match) // (a field of a template set directly)
+        if (m.name.find('.') != std::string::npos && !project_.findSetting(m.name)) pack.settings += std::format("{}={}\n", m.name, m.value);
     pack.rules = playStylesText(styles_); // characters and cameras of the match
     // A project every player has ("content installed"): the map and the files stay where they are - the block names
     // what the server has of them, the clients compare with their own copy. Otherwise everything goes in the block

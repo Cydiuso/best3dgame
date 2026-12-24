@@ -408,12 +408,17 @@ def project_files():
                 "# reloads from the reserve, boxes of ammunition lie in the houses; its lamp lights where one looks.\n"
                 "name \"Funkstille\"\nmap \"Funkstille\"\ncharacter \"Überlebender\"\ncamera \"Schulter\"\nscreen \"Hud\"\n"
                 'asset "Wohnhaus" model.file "Wohnhaus.glb"\n'
-                "mode \"Funkstille\"\nfeatures\narea 300\n"
+                # (the map is made of this landscape and a seed; it also says the weather and the length of the day)
+                "landscape \"Tal\"\nmode \"Funkstille\"\nfeatures\narea 300\n"
                 "phase \"Suche\" attack\nphase \"Funkspruch\" attack\nphase \"Gerettet\" won\n"
                 "rune \"GameMode\"\nuse \"Standard\"\n")
     with open(os.path.join(PROJECT, "templates.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# best3dgame templates of the example \"Funkstille\" (tools/funkstille.py): the infected - pale, thin, slow\n"
-                "# but hard to stop, and a few fast ones - and what the players carry\n")
+                "# but hard to stop, and a few fast ones -, the land and what the players carry\n"
+                # the land its map is made of (scene.txt: "terrain seed 4711 Tal"): mountains around hills, a lake, brooks
+                'template "Tal" landscape\nproperty "mountains" range\nproperty "inner_mountains" hills\n'
+                'property "lakes" few\nproperty "rivers" brooks\nproperty "plant_density" normal\n'
+                'property "weather" stormy\n')
 
         def enemy(name, health, damage, speed, attention, size, width, body, growth, eyes):
             f.write(f'template "{name}" enemy\nproperty "health" {health}\nproperty "damage" {damage}\n'
@@ -442,7 +447,7 @@ def project_files():
 
 
 # ======================================================================================================================
-# The map: the valley from the seed, a village of shapes, the tower on the ridge
+# The map: its landscape from a seed, a village of shapes, the tower on the ridge
 # ======================================================================================================================
 STONE, WOOD, GRASS, SAND, METAL, PLASTER, BRICK, ASPHALT, RED = range(9)  # ShapeLook (scene/Scene.h)
 
@@ -625,7 +630,7 @@ def scene():
         e = m.add("enemy", x, z, yaw=yaw, name=kind)
         m.extra.append(f"template {e} {kind}")
     m.add("village", -40, -150, name="Waldrand")
-    m.write(["scene 1", "name Funkstille", "terrain seed 4711 2 1 1 1 1 3", "time 17.5"])
+    m.write(["scene 1", "name Funkstille", "terrain seed 4711 Tal", "time 17.5"])
 
 
 def title_image(picture, hide):

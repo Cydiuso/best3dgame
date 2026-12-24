@@ -41,8 +41,6 @@ WorldSettings cliWorldSettings(const GameOptions& options) {
     WorldSettings s;
     if (options.match) {
         s.mode = 1;
-        s.lakes = 1;
-        s.rivers = 1;
         s.match = options.settings; // (what is not named: the standard of the project)
     }
     return s;
@@ -243,7 +241,7 @@ bool Game::begin(const GameOptions& options) {
             preloadImportedModels();
             // The valley behind the menus (most of a second of computing) when the game starts into its main menu
             if (options.project.empty() && !options.host && options.hostWorld.empty() && options.sceneName.empty() && !options.viewer)
-                prepareWorld(kLocalSeed, {}, options.testWorld);
+                prepareWorld(kLocalSeed, {});
         }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
@@ -299,17 +297,17 @@ bool Game::begin(const GameOptions& options) {
         }
         if (renderer_.mobilePath() && !mobilePresetSaved_) chooseMobileGpuPreset();
     }
-    // Background for the menu and the local game (--scene loads the scene right away: the valley would be wasted).
+    // Background for the menu (--scene and --alone load what they show right away: another world would be wasted).
     // Started straight into a world of a server (--world, --host, --connect): nothing but a bare ground until that
-    // world arrives - the valley is the picture of the main menu and of no project (leaveSession loads it for the menu)
+    // world arrives - the picture of the main menu belongs to no project (leaveSession loads it for the menu)
     // (inside the editor only when its project says "play title": otherwise it plays a match right away)
     if ((!embedded_ || options.title) && !options.project.empty() && !options.host && !options.hostMenu &&
         options.hostWorld.empty() && options.connectAddress.empty() && options.sceneName.empty() &&
-        options.worldCode.empty() && !options.viewer && options.menuPage.empty()) {
+        !options.alone && !options.viewer && options.menuPage.empty()) {
         loadTitle(options.project);
         if (title_ && options.titlePage > 0) titleGraph_.showMenuPage(options.titlePage);
     }
-    if (options.sceneName.empty() && (!embedded_ || title_)) {
+    if (options.sceneName.empty() && !options.alone && (!embedded_ || title_)) {
         WorldSettings background;
         background.empty = options.host || !options.hostWorld.empty() || !options.connectAddress.empty() || bareTitle();
         // ... and the models of the engine (files of several MB) wait until a world shows one: their places stay empty
@@ -317,8 +315,8 @@ bool Game::begin(const GameOptions& options) {
         if (embedded_) engineModels_ = true;
         else if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
-        if (titleMap_ && !background.empty) loadMenuWorld();
-        else loadWorld(kLocalSeed, background, options.testWorld);
+        if (title_ && !background.empty) loadMenuWorld();
+        else loadWorld(kLocalSeed, background);
     } else if (embedded_) {
         engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
     } else {
@@ -374,7 +372,7 @@ bool Game::begin(const GameOptions& options) {
         const std::filesystem::path dir = hostWorldPath(options.hostWorld);
         startLocal(&dir, options.seed.value_or(kLocalSeed), cliWorldSettings(options));
     }
-    else if (!options.worldCode.empty() || !options.sceneName.empty()) startLocal();
+    else if (options.alone || !options.sceneName.empty()) startLocal();
     else if (!options.connectAddress.empty()) startOnline(addressInput_);
     else if (options.viewer) {
         openViewer();
@@ -936,7 +934,7 @@ int Game::end() {
 // The title screen of a project: its screen rune as a match would get it, read here because no server is asked yet.
 void Game::loadTitle(const std::string& name) {
     std::string note;
-    const Project project = Project::forName(name, note);
+    const Project project = Project::ofWorld(name, options_.settings, note); // (its landscape as a new world has it)
     const Rune* rune = project.findRune(project.screenRune);
     if (!rune) return;
     const ScreenStyle style = project.screenStyle(*rune);
@@ -1014,6 +1012,10 @@ void Game::loadTitle(const std::string& name) {
                 titleSide_ = TitleSide{side->laneZ, view.distance, view.height, view.fov > 0 ? view.fov : 30.0f};
         }
     }
+    // Without a map its landscape stands behind the title
+    titleWorldSettings_ = project.worldSettings({.match = options_.settings}, titleMap_ ? &*titleMap_ : nullptr);
+    titleWorldSettings_.areaMeters = 0;
+    titleWorldSettings_.factions = false; // (nobody plays: no border, no camps)
     titleSettings_ = project.settings;
     titleOptions_.clear();
     for (const ProjectSetting& setting : titleSettings_) titleOptions_.push_back(setting.standard);
@@ -1106,15 +1108,12 @@ void Game::deleteTitleSave(const std::string& name) {
 
 void Game::loadMenuWorld() {
     if (!titleMap_) {
-        loadWorld(kLocalSeed, {}, options_.testWorld);
+        loadWorld(kLocalSeed, title_ ? titleWorldSettings_ : WorldSettings{});
         return;
     }
-    // As --scene plays a map alone: its weather, no player area, its time of day (a still picture at its start)
-    WorldSettings alone;
-    if (titleMap_->terrainMode == Scene::TerrainMode::Seed) alone.weather = titleMap_->settings.weather;
-    alone.areaMeters = 0;
+    // As --scene plays a map alone: no player area, its time of day (a still picture at its start)
     const float hours = titleMap_->hours;
-    loadScene(*titleMap_, alone);
+    loadScene(*titleMap_, titleWorldSettings_);
     loadSceneMaterials();
     loadSceneModels();
     localClock_ = clockAtHours(hours, 0.5f);
@@ -1127,21 +1126,20 @@ void Game::useEngineModels() {
     renderer_.uploadModels(loadImportedModels());
 }
 
-void Game::prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+void Game::prepareWorld(uint32_t seed, const WorldSettings& settings) {
     if (preparedWorld_.valid()) return;
     preparedSeed_ = seed;
     preparedSettings_ = settings;
-    preparedTest_ = testLayout;
-    preparedWorld_ = std::async(std::launch::async, [=] { return std::make_unique<World>(seed, settings, testLayout); });
+    preparedWorld_ = std::async(std::launch::async, [=] { return std::make_unique<World>(seed, settings); });
 }
 
-void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     if (!settings.empty) useEngineModels();
     projectiles_.clear();
     tracers_.clear();
     seenShots_.clear();
     bulletHoles_ = {};
-    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
+    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings) return;
     Clock loadClock;
     if (scene_) { // objects of the scene played last
         renderer_.uploadBuildings({});
@@ -1169,13 +1167,12 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     std::unique_ptr<World> made;
     if (preparedWorld_.valid()) {
         made = preparedWorld_.get();
-        if (preparedSeed_ != seed || !(preparedSettings_ == settings) || preparedTest_ != testLayout) made.reset();
+        if (preparedSeed_ != seed || !(preparedSettings_ == settings)) made.reset();
     }
-    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings, testLayout);
+    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings);
     worldSeed_ = seed;
     worldSettings_ = settings;
-    worldIsTest_ = testLayout;
-    finishWorldLoad(loadClock, testLayout ? "Test world" : "World");
+    finishWorldLoad(loadClock, "World");
 }
 
 void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack* pack) {
@@ -1183,7 +1180,6 @@ void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack*
     world_ = scene.makeWorld(match); // the same world as on the server (trees, places)
     worldSeed_ = scene.seed;
     worldSettings_ = world_->settings();
-    worldIsTest_ = false;
     sceneMatch_ = match.isMatch();
     scene_ = std::move(scene);
     // Live objects of a match (what the logic moves): found first, the fixed parts below then leave them out
@@ -1951,10 +1947,11 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     }
     // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
-    const MeshData props = customMap || worldSettings_.empty ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
+    const MeshData props = customMap || !worldSettings_.generated() ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
-    if (worldSettings_.empty || (scene_ && scene_->noGround)) // (no landscape, or none at all: bare everywhere)
+    // (no landscape, a bare one, one without grass or a map without a ground: no blade anywhere)
+    if (!worldSettings_.generated() || !worldSettings_.grass || (scene_ && scene_->noGround))
         grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
     else
         grassField_.setBare(scene_ ? scene_->grassBare(world_->terrain()) : std::vector<GrassBare>{}); // (roads, floors)
@@ -1983,9 +1980,17 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
     // Open a saved world (locks it: meanwhile nobody else plays it, not even a server)
     localStore_.reset();
-    uint32_t seed = kLocalSeed;
+    uint32_t seed = options_.seed.value_or(kLocalSeed);
     WorldSettings worldSettings;
     std::optional<PlayerRecord> record;
+    // --project: its landscape or map alone, without its rules (a test picture of a place) - as a world has it that is
+    // created with these settings; without a project a flat bare ground
+    std::string note;
+    const std::string shown = worldDir ? std::string() : options_.project;
+    const Project project = Project::ofWorld(shown, worldDir ? std::vector<MatchSetting>{} : options_.settings, note);
+    if (!shown.empty()) logInfo("{}", note);
+    shownProject_ = shown;
+    shownSettings_ = worldDir ? std::vector<MatchSetting>{} : options_.settings;
     if (worldDir) {
         auto store = std::make_unique<WorldStore>();
         std::string error;
@@ -2003,42 +2008,40 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         }
         record = store->loadPlayer(playerKey_);
         localStore_ = std::move(store);
-    } else if (auto code = parseWorldCode(options_.worldCode)) { // --world-code
-        seed = code->seed;
-        worldSettings = code->settings;
     }
-    loadScreen({}, nullptr); // (from here on it is the bare valley alone: the screen of the package "Standard"; a
+    loadScreen({}, nullptr); // (from here on it is a landscape alone: the screen of the package "Standard"; a
                              // match gets its own from its server)
     std::optional<Scene> scene;
-    if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
+    const std::string sceneName = worldDir || !options_.sceneName.empty() ? (worldDir ? std::string() : options_.sceneName) : project.map;
+    if (!sceneName.empty()) { // --scene: from the editor, or the map of the project
         std::string error;
-        scene = loadSceneNamed(options_.sceneName, error, options_.project); // (--project: its scenes first)
+        scene = loadSceneNamed(sceneName, error, options_.project); // (--project: its scenes first)
         if (!scene) {
-            menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", options_.sceneName, trText(error));
+            menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", sceneName, trText(error));
             menuMessageIsError_ = true;
             logInfo("{}", menuMessage_);
-            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // the menu needs a background
+            if (!world_) loadWorld(kLocalSeed, {}); // the menu needs a background
             return;
         }
-        worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
+        worldSettings = project.worldSettings(worldSettings, &*scene); // (its landscape and weather)
+        worldSettings.areaMeters = 0; // (alone: no player area - a map ends where it ends - and no sides)
+        worldSettings.factions = false;
         const float hours = scene->hours;
-        WorldSettings alone{.weather = worldSettings.weather}; // alone: the weather of the scene ...
-        alone.areaMeters = 0;                                  // ... and no player area (a map ends where it ends)
-        loadScene(std::move(*scene), alone);
+        loadScene(std::move(*scene), worldSettings);
         loadSceneMaterials();
         loadSceneModels();
         localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
-        // The bare valley: no player area, no sides (the settings of a world carry those for a match, which its
-        // project says; a server does the same: makeWorld)
+        // The landscape of the project from the seed: no player area, no sides (those belong to a match)
+        worldSettings = project.worldSettings(worldSettings);
         worldSettings.areaMeters = 0;
         worldSettings.factions = false;
-        loadWorld(seed, worldSettings, options_.testWorld);
+        loadWorld(seed, worldSettings);
     }
 
     // Start point: --pos, otherwise the saved position (with the same faction, as online), otherwise the start place
-    // of the valley as on a server (scene: its spawn point, otherwise the middle)
+    // of the landscape as on a server (scene: its spawn point, otherwise the middle)
     const Vec3 start = defaultStart(*world_);
     PlayerState spawn = scene_ ? spawnPlayerState(*world_, 0, 0, 0) : spawnPlayerState(*world_, start.x, start.z - 4, 0);
     Vec3 sceneFeet;
@@ -2077,7 +2080,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     forestShown_ = forest_.revision();
     // Clock: saved time of day and weather of the world; test options (--time ...) apply on top
     if (localStore_) {
-        localClock_ = localStore_->loadClock();
+        localClock_ = localStore_->loadClock(worldSettings);
         applyClockOptions(localClock_);
     }
     localClock_.setWorld(worldSettings);
@@ -2170,6 +2173,8 @@ void Game::openWorlds(WorldsPurpose purpose) {
     worlds_ = WorldStore::list(hostedWorldsDir());
     // Last played first (timestamps are sortable as text), never played ones afterwards by name
     std::ranges::stable_sort(worlds_, std::ranges::greater{}, &WorldInfo::lastPlayed);
+    worldLines_.clear();
+    for (const WorldInfo& world : worlds_) worldLines_.push_back(worldSummary(world));
     worldsPage_ = 0;
     screen_ = Screen::Worlds; // focus jumps to the first row: the last played world
 }
@@ -2179,23 +2184,19 @@ void Game::openNewWorld() {
     newWorldName_.clear();
     newWorldSeed_.clear();
     newWorldSettings_ = {};
-    newWorldSettings_.mode = 1;   // a new world plays a project
-    newWorldSettings_.lakes = 1;  // new worlds: a few lakes and brooks (the default of WorldSettings is the old
-    newWorldSettings_.rivers = 1; // world without, for worlds created before these settings)
+    newWorldSettings_.mode = 1; // a new world plays a project
     // Projects to choose from (a match): the built-in example and those from the editor
     projectChoices_.assign(std::begin(kBuiltinProjects), std::end(kBuiltinProjects)); // the built-in examples
     for (const std::string& name : listProjects())
         if (!isBuiltinProject(name)) projectChoices_.push_back(name);
-    projectScreenOnly_.clear();
-    projectMaps_.clear(); // if a project brings its own map, the page shows no landscape to choose
+    projectGrounds_.clear();
     projectSettings_.clear();
     newWorldOptionsOf_ = "\n"; // (no project: the page takes the standards of the one chosen)
-    newWorldMatchPage_ = false;
     for (const std::string& name : projectChoices_) {
         std::string note;
         Project project = Project::forName(name, note);
-        projectMaps_.push_back(project.map);
-        projectScreenOnly_.push_back(project.hasWorld() ? 0 : 1);
+        // Does the seed make its world? Without a map its landscape comes from it (a map has a seed of its own)
+        projectGrounds_.push_back({project.map, project.landscapeFromSeed(), !project.hasWorld()});
         projectSettings_.push_back(std::move(project.settings));
     }
     screen_ = Screen::NewWorld;
@@ -2276,7 +2277,7 @@ void Game::startHosting(const std::filesystem::path& worldDir, uint32_t seedIfNe
 void Game::leaveSession(std::string message, bool isError) {
     saveLocal(); // single player: secure the save state and release the world
     localStore_.reset();
-    items_.reset(); // (menus and the bare valley: no items, no races)
+    items_.reset(); // (menus: no items, no races)
     useItems(nullptr);
     races_.reset();
     useRaces(nullptr);
@@ -2345,6 +2346,15 @@ void Game::updateNetwork(double now) {
                 return;
             }
             playedProject_ = pack.project;
+            shownProject_ = welcome->world.isMatch() ? welcome->project : std::string();
+            shownSettings_.clear();
+            for (size_t at = 0; at < pack.settings.size();) { // lines NAME=NUMBER
+                const size_t end = std::min(pack.settings.find('\n', at), pack.settings.size());
+                const std::string line = pack.settings.substr(at, end - at);
+                if (const size_t equals = line.rfind('='); equals != std::string::npos)
+                    shownSettings_.push_back({line.substr(0, equals), std::atof(line.c_str() + equals + 1)});
+                at = end + 1;
+            }
             monsterDefs_.assign(1, MonsterDef{});
             structureDefs_.clear();
             std::vector<AssetTemplate> templates;
@@ -3351,7 +3361,7 @@ void Game::onCombatSnapshot(const SnapshotMsg& snapshot) {
 }
 
 // ---------------------------------------------------------------------------
-// Local game: the bare valley without a server - only clock and own figure (a project always plays on a server)
+// Local game: a landscape alone without a server - only clock and own figure (a project always plays on a server)
 // ---------------------------------------------------------------------------
 void Game::toggleDebugPanel() {
     debugPanel_ = !debugPanel_;
@@ -3361,10 +3371,7 @@ void Game::toggleDebugPanel() {
 
 void Game::toggleCameraInfo() {
     showCamera_ = !showCamera_;
-    // with the world, so the spot can be reproduced in every world
-    const std::string command = (worldIsTest_ ? std::string("--testworld ")
-                                              : "--world-code " + worldCode(worldSeed_, worldSettings_) + " ") +
-                                cameraCommand();
+    const std::string command = worldCommand() + cameraCommand(); // (with the world: the spot in every world)
     if (showCamera_) {
         window_.setClipboardText(command);
         notify(tr("Camera copied: ") + command, UiColor::kAccent);
@@ -3972,6 +3979,19 @@ void Game::toggleScreenShake() {
     screenShake_ = !screenShake_;
     if (!screenShake_) shake_ = 0;
     saveSettings();
+}
+
+// The options of the command line that show the landscape or map of this world again, without its rules
+std::string Game::worldCommand() const {
+    auto quoted = [](const std::string& text) {
+        return text.find_first_of(" ;&|<>()") == std::string::npos ? text : "\"" + text + "\"";
+    };
+    if (shownProject_.empty()) return scene_ ? std::format("--scene {} ", quoted(scene_->name)) : std::string();
+    std::string command = std::format("--project {} --alone ", quoted(shownProject_));
+    if (scene_ && !options_.sceneName.empty()) command += std::format("--scene {} ", quoted(scene_->name));
+    if (!scene_) command += std::format("--seed {} ", worldSeed_);
+    for (const MatchSetting& m : shownSettings_) command += std::format("--setting {} ", quoted(std::format("{}={}", m.name, m.value)));
+    return command;
 }
 
 std::string Game::cameraCommand() const {

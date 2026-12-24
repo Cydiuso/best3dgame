@@ -4,3 +4,4 @@
 "Defeat all enemies" = "Alle Gegner besiegen"
 "Restart the match" = "Partie neu beginnen"
 "Give resources (50 each)" = "Rohstoffe geben (je 50)"
+"Landscape" = "Landschaft"

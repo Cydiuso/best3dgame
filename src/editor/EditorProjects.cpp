@@ -812,7 +812,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
     overlay_->text(x0, y0, tr("Scenes"), th().text, 1.5f * S, true, FontStyle::Bold);
     const std::string mapText =
         !project_.map.empty()   ? trf("The project {} plays on the scene {} - its map.", project_.name, project_.map)
-        : project_.hasWorld()   ? trf("The project {} has no map: its matches play in the valley from the seed.", project_.name)
+        : project_.hasWorld()   ? trf("The project {} has no map: its matches play in its landscape, made from the seed of the world.", project_.name)
                                 : trf("The project {} has no world yet: make a scene and choose it as the map on the page Project.", project_.name);
     overlay_->text(x0, y0 + 32 * S, fitText(mapText, w, S), th().textDim, S);
     const float top = y0 + 62 * S, bottom = py1 - 20 * S;
@@ -873,16 +873,23 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
 
     // --- Right: new scene ---
     const float sx = x0 + listW + gap, inner = sideW - 24 * S, fx = sx + 12 * S;
-    const int rows = newMode_ == 0 ? 5 : newMode_ == 1 ? 9 : 4;
+    std::vector<std::string> landscapes; // (templates of the project: only with one there is a scene from a seed)
+    for (const AssetTemplate& t : project_.templates)
+        if (t.base == "landscape") landscapes.push_back(t.name);
+    if (landscapes.empty() && newMode_ == 1) newMode_ = 0;
+    if (std::ranges::find(landscapes, newLandscape_) == landscapes.end()) newLandscape_ = project_.firstLandscape();
+    const int rows = newMode_ == 0 ? 5 : newMode_ == 1 ? 6 : 4;
     const float formH = std::min(bottom - top, std::round(kHeaderH * S) + 20 * S + (float)rows * (rh + rg));
     panelGround(sx, top, sideW, formH);
     overlay_->outline(sx, top, sideW, formH, line, th().border);
     float y = panelHeader(sx + line, top + line, sideW - 2 * line, tr("New scene")) + 10 * S;
     ui_->textField(tr("Name"), newName_, 48, fx, y, inner, rh, 84 * S);
     y += rh + rg;
-    static const char* kModes[] = {trKey("Custom map"), trKey("Seed (valley)"), trKey("Map in 2D")};
-    if (const int st = ui_->choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, newMode_, 3))
-        newMode_ = std::clamp(newMode_ + st, 0, 2);
+    static const char* kModes[] = {trKey("Custom map"), trKey("From a landscape"), trKey("Map in 2D")};
+    const std::vector<int> modes = landscapes.empty() ? std::vector<int>{0, 2} : std::vector<int>{0, 1, 2};
+    const int modeAt = (int)(std::ranges::find(modes, newMode_) - modes.begin());
+    if (const int st = ui_->choice(tr("Terrain"), tr(kModes[newMode_]), fx, y, inner, rh, modeAt, (int)modes.size()))
+        newMode_ = modes[(size_t)std::clamp(modeAt + st, 0, (int)modes.size() - 1)];
     y += rh + rg;
     if (newMode_ == 2) {
         // (a map in 2D: a level seen from the side, drawn of pixel pictures - nothing more to choose)
@@ -891,18 +898,12 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
             newSize_ = std::clamp(newSize_ + st, 0, 3);
         y += rh + rg;
     } else {
+        const int at = (int)(std::ranges::find(landscapes, newLandscape_) - landscapes.begin());
+        if (const int st = ui_->choice(tr("Landscape"), newLandscape_, fx, y, inner, rh, at, (int)landscapes.size()))
+            newLandscape_ = landscapes[(size_t)std::clamp(at + st, 0, (int)landscapes.size() - 1)];
+        y += rh + rg;
         ui_->textField(tr("Seed"), newSeed_, 10, fx, y, inner, rh, 84 * S);
         y += rh + rg;
-        auto level = [&](std::string_view label, uint8_t& v, const char* (*name)(int)) {
-            if (const int st = ui_->choice(label, tr(name(v)), fx, y, inner, rh, v, WorldSettings::kLevels))
-                v = (uint8_t)std::clamp((int)v + st, 0, WorldSettings::kLevels - 1);
-            y += rh + rg;
-        };
-        level(tr("Mountains"), newSettings_.mountains, mountainsName);
-        level(tr("In the valley"), newSettings_.valleyMountains, valleyMountainsName);
-        level(tr("Lakes"), newSettings_.lakes, lakesName);
-        level(tr("Rivers"), newSettings_.rivers, riversName);
-        level(tr("Forest"), newSettings_.trees, treesName);
     }
     if (ui_->checkbox(tr("Use as the map of the project"), newSceneAsMap_, fx, y, inner, rh)) newSceneAsMap_ = !newSceneAsMap_;
     y += rh + rg;
@@ -914,7 +915,7 @@ void Editor::drawScenesPage(float px0, float py0, float px1, float py1) {
                    confirmed("new-scene", trf("{} has unsaved changes - save first (Ctrl+S), or click again to discard them", scene_->name))) {
             if (newMode_ == 0) newCustomScene(name, kMapSizes[newSize_]);
             else if (newMode_ == 2) newFlatScene(name);
-            else newSeedScene(name, (uint32_t)std::strtoul(newSeed_.c_str(), nullptr, 10), newSettings_);
+            else newSeedScene(name, (uint32_t)std::strtoul(newSeed_.c_str(), nullptr, 10), newLandscape_);
             if (newSceneAsMap_) {
                 project_.map = name;
                 projectDirty_ = true;

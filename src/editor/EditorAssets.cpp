@@ -473,7 +473,7 @@ bool Editor::moveRune(const std::string& path, const std::string& renamed) {
     return true;
 }
 
-bool Editor::renameTemplate(const std::string& before, const std::string& name) {
+bool Editor::renameTemplate(std::string before, const std::string& name) {
     const int index = project_.templateIndex(before);
     // (the logic names a template by its name alone: it must be the only one of that name in the whole project)
     if (index < 0 || !isRuneName(name) || project_.templateIndex(name) >= 0 ||
@@ -483,6 +483,11 @@ bool Editor::renameTemplate(const std::string& before, const std::string& name) 
     if (cardChosen_ == runePath(t.folder, before)) cardChosen_ = runePath(t.folder, name);
     t.name = name;
     renameReferences(PinType::Template, before, name); // nodes and placed enemies follow along
+    project_.renameTemplateReferences(before, name);   // ... the landscape of the project and what its settings set
+    if (scene_ && scene_->landscape == before) {
+        scene_->landscape = name;
+        changed_ = true;
+    }
     renameTabs(Workspace::Templates, before, name);
     if (placingTemplate_ == before) placingTemplate_ = name;
     projectChanged();
@@ -509,7 +514,7 @@ std::string Editor::templateKindName(std::string_view base) const {
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
-           : base == "material" ? tr("Material")
+           : base == "material" ? tr("Material") : base == "landscape" ? tr("Landscape template")
                                : tr("Enemy template");
 }
 
@@ -521,7 +526,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
         name = type ? std::format("{} {}", typeText(type->name), n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
-               : base == "material" ? trf("Material {}", n)
+               : base == "material" ? trf("Material {}", n) : base == "landscape" ? trf("Landscape {}", n)
                                    : trf("Enemy {}", n);
     project_.templates.push_back({.name = name, .base = std::string(base), .folder = folder, .type = type});
     project_.templates.back().fillDefaults();
@@ -934,7 +939,7 @@ void Editor::entryTip(const AssetEntry& entry) {
         add(tr("Scene"));
         if (const SceneFacts facts = sceneFacts(name); facts.found) {
             const long long edge = std::llround(2 * facts.halfSize);
-            add(facts.custom ? trf("Custom map, {} x {} m", edge, edge) : tr("Valley from seed"));
+            add(facts.custom ? trf("Custom map, {} x {} m", edge, edge) : tr("Landscape from a seed"));
             add(trn("{} object", "{} objects", (long long)facts.objects));
         }
         if (project_.map == name) add(tr("Map of the project"), th().accent);
@@ -1025,6 +1030,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
+    items.push_back({.label = tr("Landscape template"), .run = [this] { newTemplate(assetFolder_, "landscape"); }});
     for (const TemplateType& type : project_.types)
         items.push_back({.label = typeText(type->name), .run = [this, key = type->key] { newTemplate(assetFolder_, key); }});
     items.push_back({.label = tr("Scene ..."), .run = [this] { closeScene(); }}); // the page with the form "New scene"
@@ -1352,6 +1358,8 @@ void Editor::drawAssets() {
             const float pic = std::min(cardW - 8 * S, cardH - 24 * S);
             if (tmpl && tmpl->base == "structure") { // (a structure: the icon of its kind, as the assets without a picture)
                 iconCentered(kindIcon(AssetKind::Structure), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (tmpl && tmpl->base == "landscape") {
+                iconCentered(Icon::Scene, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->type) { // (a type of the project: the engine has no picture of it)
                 iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
             } else if (tmpl && tmpl->base == "gather") {

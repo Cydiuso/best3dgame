@@ -17,6 +17,7 @@
 #include "rules/Faction.h"
 #include "rules/Race.h"
 #include "rules/SideScroller.h"
+#include "world/WorldSettings.h"
 
 // Project: what is developed in the editor without C++ – templates (assets with properties), the phases of the game
 // mode and runes: graphs of visual logic (LogicGraph.h) with variables and rules. Shared code: editor, game and server
@@ -29,6 +30,8 @@
 //                           default character and camera ("character PATH", "camera PATH": runes of these kinds) and
 //                           the assets of the project in their folders ("assets 1", "asset PATH KEY [DATA]",
 //                           "template-folder NAME FOLDER", "scene-folder NAME FOLDER" – ProjectAsset)
+//                           Without a map its landscape is what a world is made of ("landscape NAME": a template of
+//                           the base type "landscape", "landscape none": no world)
 //   scenes/NAME/            the scenes of the project (scene/Scene.h; one of them is its map)
 //   templates.txt           templates: "template NAME BASETYPE", below it per property "property KEY VALUE"
 //   models/FILE.glb         custom models of the templates (property "model", from Blender as glTF binary)
@@ -172,6 +175,11 @@ struct ProjectSetting {
     std::string                name;         // unique in the project
     std::vector<SettingOption> options;      // at least one
     int                        standard = 0; // the option a new world starts with (index)
+    // What the number is put into, without a rune: "TEMPLATE.field" (a property by its key) - the mountains of the
+    // landscape, the health of an enemy, a price. The templates of a world have the chosen number there from the
+    // start (Project::applySettings), at the server and at every client. Empty = only the rules read it
+    // (project.txt: setting NAME STANDARD OPTIONS sets "TEMPLATE.field")
+    std::string                sets;
 
     double standardValue() const;
     int    optionOf(double value) const; // index of the option with this number, -1 = none
@@ -181,7 +189,7 @@ struct ProjectSetting {
     std::string optionsText() const;
     bool        setOptions(std::string_view text, std::string& problem);
 };
-inline constexpr size_t kMaxProjectSettings = 8, kMaxSettingOptions = 8; // (the page "New world" shows them all)
+inline constexpr size_t kMaxProjectSettings = 16, kMaxSettingOptions = 8; // (the page "New world" shows them all)
 inline constexpr size_t kMaxSettingNameBytes = 24, kMaxSettingLabelBytes = 24;
 // Valid name of a setting: not empty, no '=', ',', '"' or line break, at most kMaxSettingNameBytes
 bool isSettingName(std::string_view name);
@@ -268,7 +276,7 @@ std::string runePath(std::string_view folder, std::string_view name);
 
 struct Project {
     std::string                name = "Project";
-    // Map of the match: name of a scene (scenesDir()/NAME). Empty = the valley from seed and world settings
+    // Map of the match: name of a scene (scenesDir()/NAME). Empty = the landscape (below) from the seed of the world
     std::string                map;
     // Default character and camera of a match (paths of runes of these kinds; empty = free movement, first person)
     std::string                characterRune, cameraRune;
@@ -285,8 +293,8 @@ struct Project {
     bool removeType(std::string_view key); // only one without templates
     GameMode                   mode;
     std::vector<ProjectSetting> settings;    // what the creator of a world chooses for its matches
-    // The player area of a match: a circle around the middle of the world nobody leaves (enemy villages of the
-    // valley lie behind it, its gathering spots inside). Its radius in m (0 = no border) – or, if areaSetting names
+    // The player area of a match: a circle around the middle of the world nobody leaves (the enemy villages of a
+    // landscape from the seed lie behind it, its gathering spots inside). Its radius in m (0 = no border) – or, if areaSetting names
     // one of the settings, the number chosen for that one. A map is never larger than it is. project.txt "area N" /
     // "area SETTING"
     int                        areaMeters = 250;
@@ -321,17 +329,43 @@ struct Project {
     std::string                playSave;
     // ... for a world with these choices (WorldSettings::match): 0 or WorldSettings::kMinArea..kMaxArea
     int                        areaOf(const std::vector<MatchSetting>& chosen) const;
-    // What a match plays in when the project names no map: the valley the engine makes from the seed of the world
-    // (terrain, water, trees - the defense) or nothing at all (an empty project, a game on the screen). project.txt
-    // "landscape valley|none". A project.txt from before this line (landscapeSaid false) has the valley unless every
-    // camera of the project shows only the screen rune (CameraView::Screen).
-    bool                       valley = true;
-    bool                       landscapeSaid = false;
-    bool                       valleyWithoutMap() const; // (what "landscape" says, also for an older project.txt)
-    // Whether a match of this project has a world at all: a map or the valley. Without one nothing of a world is
+    // The landscape of its worlds: name of a template of the base type "landscape" (project.txt "landscape NAME";
+    // empty = "landscape none"). Without a map a match plays in what that template makes of the seed of the world
+    // (mountains, water, plants); on a map of its own it only gives weather and length of day - a map that is itself
+    // made from a landscape and a seed names its own (Scene::landscape). Neither map nor landscape: no world at all
+    // (an empty project, a game on the screen). A name the project has no template of: a flat bare ground
+    std::string                landscape;
+    const AssetTemplate*       findLandscape(std::string_view templateName) const; // nullptr: none of that name
+    // Whether a match of this project has a world at all: a map or a landscape. Without one nothing of a world is
     // made or loaded (WorldSettings::empty) and the picture is only what the screen rune draws; the editor shows the
     // screen instead of scenes
-    bool                       hasWorld() const { return !map.empty() || valleyWithoutMap(); }
+    bool                       hasWorld() const { return !map.empty() || !landscape.empty(); }
+    // What a world of this project is made of, besides the seed: its landscape (that of the map, if this is one made
+    // from a landscape), the player area, camps of factions. `world` brings its mode and what was chosen for the
+    // settings (applied to the templates before: applySettings). Server, game and editor all ask here
+    WorldSettings              worldSettings(WorldSettings world, const class Scene* map = nullptr) const;
+    // Name of the first landscape template, empty = there is none (what a new scene from a seed takes)
+    std::string                firstLandscape() const;
+    // The seed of the world makes its landscape (no map, which has its own; not a flat bare ground)
+    bool                       landscapeFromSeed() const { return map.empty() && findLandscape(landscape) != nullptr; }
+    // Puts the numbers chosen for the settings (those not chosen: their standard) into the fields of the templates they
+    // name (ProjectSetting::sets) - before anything reads the templates. A chosen name that is no setting but
+    // "TEMPLATE.field" sets that field directly (tests, a server: --setting "Tal.mountains=3"). Returns what names no
+    // field the project has (for the log)
+    std::vector<std::string>   applySettings(const std::vector<MatchSetting>& chosen);
+    // The field "TEMPLATE.field" names, if it takes a number: number, choice, flag or color of the template's type or
+    // a custom property (def: nullptr then). False: there is none
+    struct Field {
+        AssetTemplate*     owner = nullptr;
+        std::string        key;
+        const PropertyDef* def = nullptr;
+    };
+    bool                       findField(std::string_view target, Field& field);
+    // Keys of the fields of a template a setting may set
+    static std::vector<std::string> settableFields(const AssetTemplate& t);
+    // What a setting sets after its name or that of a template changed ("" = it is gone): the settings and the
+    // landscape follow (the scenes of the project name theirs themselves)
+    void                       renameTemplateReferences(std::string_view before, std::string_view after);
     // The number a world has for a setting: what was chosen for it, otherwise its standard (a world from when the
     // engine itself had rounds, difficulty, preparation time and area: the value its level meant, if the setting has
     // exactly the four values of then – whatever its name)
@@ -446,19 +480,22 @@ struct Project {
     // camera draws the world in large pixels (CameraStyle::pixels), with loose crates as physics objects
     static Project builtinPixelJump();
     // Seventh example "Funkstille" (assets/projects/funkstille + assets/scenes/funkstille, tools/funkstille.py):
-    // survival in the rain - a village of shapes in the valley from the seed, infected that roam it, a pistol with a
+    // survival in the rain - a village of shapes in a landscape from a seed, infected that roam it, a pistol with a
     // lamp and a magazine the rules count, batteries to find and a radio tower to hold; a picture as the title screen
     static Project builtinFunkstille();
-    // What a world without a project plays (an older world, a server or a test run without one): the valley from the
-    // seed and nothing else - no rules, no items, no sides; menu and HUD those of the package "Standard"
-    static Project bareValley();
+    // What a world without a project plays (a server or a test run without one): a flat bare ground and nothing else -
+    // no rules, no items, no sides; menu and HUD those of the package "Standard"
+    static Project none();
     // A project with nothing in it: one phase, one logic rune "GameMode" without nodes, no building block of the
-    // built-in game, no map (the valley from the seed), free movement in first person. What a new project starts from
+    // built-in game, no map and no landscape, free movement in first person. What a new project starts from
     static Project empty(std::string_view name);
     // Project of this name: from the user's folder, otherwise the embedded example of this name. One that is missing or
     // cannot be loaded is never replaced by an example: an empty project of that name comes back with Project::problem
     // set (message in note)
     static Project forName(std::string_view name, std::string& note);
+    // ... as a world has it for which this was chosen: forName with applySettings. What a server, a game that shows its
+    // landscape and the page of a world take
+    static Project ofWorld(std::string_view name, const std::vector<MatchSetting>& chosen, std::string& note);
     // Playing in the editor: the project as the editor has it right now, unsaved – forName hands out a copy of it
     // under its name for the time it is set (the game's server runs in the editor's process). nullopt clears it.
     // Thread-safe (the server thread reads it)
@@ -530,8 +567,7 @@ inline constexpr std::string_view kTicTacToeProject = "TicTacToe";
 inline constexpr std::string_view kPixelProject = "Pixelsprung";
 inline constexpr std::string_view kFunkstilleProject = "Funkstille";
 // Names of the built-in examples (they apply as long as no project of the same name lies in the user's folder)
-// The project of a world: the one it was created with; none ("": Project::bareValley) for a world of mode 0 (older
-// ones are of a time before projects or played the free play that was once built in)
+// The project of a world: the one it was created with; none ("": Project::none) for a world of mode 0
 inline std::string_view projectOfWorld(const WorldSettings& settings, std::string_view named) {
     return settings.isMatch() ? named : std::string_view();
 }
@@ -572,6 +608,10 @@ struct AddedProject {
 std::vector<AddedProject> addedProjects();
 bool                     isAddedProject(std::string_view name);
 std::string              projectNameIn(const std::filesystem::path& dir); // by its project.txt; empty = no project there
+// A project on the command line (--project): its name, or the path of its folder wherever that lies (a test project of a
+// checkout) - then this process finds it there from now on (setOpenProject). Returns the name; a path without a project
+// comes back as it is, and is reported as missing like any unknown name
+std::string              projectFromArgument(const std::string& nameOrPath);
 bool                     addProjectFolder(const std::filesystem::path& dir); // false = the list cannot be written
 bool                     removeAddedProject(std::string_view name);          // only from the list, no file is deleted
 // The project open in the editor lies in this folder, whatever it is called by now (it may have a new name that is not

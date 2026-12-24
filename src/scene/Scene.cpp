@@ -46,7 +46,7 @@ const unsigned char kBuiltinCaveMap[] = {
 };
 constexpr std::string_view kBuiltinCaveMapName = "Pixelsprung Höhlen";
 // The map of the example project "Funkstille" (assets/scenes/funkstille, tools/funkstille.py): a village of shapes and
-// a radio tower in the valley from the seed
+// a radio tower in a landscape from a seed
 const unsigned char kBuiltinFunkstilleMap[] = {
 #include "funkstille-scene.txt.inc"
 };
@@ -166,12 +166,12 @@ Scene Scene::flatMap(std::string name) {
     return s;
 }
 
-Scene Scene::seedMap(std::string name, uint32_t seed, const WorldSettings& settings) {
+Scene Scene::seedMap(std::string name, uint32_t seed, std::string landscape) {
     Scene s;
     s.name = std::move(name);
     s.terrainMode = TerrainMode::Seed;
     s.seed = seed;
-    s.settings = settings;
+    s.landscape = std::move(landscape);
     return s;
 }
 
@@ -449,13 +449,7 @@ std::vector<Vec3> Scene::spawns(const Terrain& terrain) const {
 // --- Map of a match ---------------------------------------------------------------------------------------------
 WorldSettings Scene::worldSettings(const WorldSettings& match) const {
     WorldSettings w = match;
-    if (terrainMode == TerrainMode::Seed) { // the scene determines the landscape; the match the weather and day length
-        w.mountains = settings.mountains;
-        w.valleyMountains = settings.valleyMountains;
-        w.lakes = settings.lakes;
-        w.rivers = settings.rivers;
-        w.trees = settings.trees;
-    } else if (grid) { // player area not larger than the map (outside it would just continue flat)
+    if (terrainMode == TerrainMode::Custom && grid) { // player area not larger than the map (beyond it is only flat)
         if (w.areaMeters == 0 || (float)w.areaMeters > grid->halfSize) w.areaMeters = (uint16_t)grid->halfSize;
     }
     return w;
@@ -913,7 +907,8 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 // scene.txt, one line per entry:
 //   scene 1
 //   name TEXT
-//   terrain custom HALF_EDGE          (heights in heights.bin)   or   terrain seed SEED B T S F W W
+//   terrain custom HALF_EDGE          (heights in heights.bin)
+//   terrain seed SEED [NAME...]       (made from the seed and this landscape of the project: Scene::landscape)
 //   terrain custom HALF_EDGE flat H   (without heights.bin: height H everywhere – for hand-written or generated
 //                                     scenes)
 //   terrain custom HALF_EDGE ... none (at the end of a custom terrain line: no ground at all, Scene::noGround)
@@ -953,9 +948,7 @@ std::string Scene::text() const {
         out << std::format("terrain custom {}{}\n", grid->halfSize, noGround ? " none" : "");
         out << std::format("seed {}\n", seed);
     } else {
-        const WorldSettings& w = settings;
-        out << std::format("terrain seed {} {} {} {} {} {} {}\n", seed, w.mountains, w.valleyMountains, w.lakes,
-                           w.rivers, w.trees, w.weather);
+        out << std::format("terrain seed {}{}{}\n", seed, landscape.empty() ? "" : " ", landscape);
     }
     out << std::format("time {}\n", hours);
     if (atmosphere) {
@@ -1124,15 +1117,8 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 }
             } else {
                 s.terrainMode = TerrainMode::Seed;
-                int v[6] = {2, 0, 0, 0, 1, 0};
-                ls >> s.seed >> v[0] >> v[1] >> v[2] >> v[3] >> v[4] >> v[5];
-                s.settings.mountains = (uint8_t)v[0];
-                s.settings.valleyMountains = (uint8_t)v[1];
-                s.settings.lakes = (uint8_t)v[2];
-                s.settings.rivers = (uint8_t)v[3];
-                s.settings.trees = (uint8_t)v[4];
-                s.settings.weather = (uint8_t)v[5];
-                s.settings.clamp();
+                ls >> s.seed;
+                std::getline(ls >> std::ws, s.landscape);
             }
         } else if (key == "seed") {
             ls >> s.seed;

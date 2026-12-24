@@ -28,13 +28,14 @@ float Pond::distanceTo(float x, float z) const { return std::hypot(x - centerX, 
 // ---------------------------------------------------------------------------
 Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
     : seed_(seed),
-      heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels], settings.valleyMountains) {
+      heightmap_(seed, kMountainScale[settings.mountains % WorldSettings::kLevels], settings.innerMountains) {
     // Pond somewhat in front of the start point (the player initially looks along -Z)
     pond_.radius = 13.0f;
     pond_.centerX = 4.0f;
     pond_.centerZ = -32.0f;
     pondGround_ = baseHeight(pond_.centerX, pond_.centerZ);
     pond_.waterLevel = pondGround_ - kWaterBelowGround;
+    if (!settings.pond) noPond();
     // Lakes and rivers by the world settings, from the terrain without water (hills and mountains)
     water_.build(seed, settings, kDetailHalfSize - 40.0f,
                  [this](float x, float z) { return baseHeight(x, z) + heightmap_.heightAt(x, z); });
@@ -42,7 +43,10 @@ Terrain::Terrain(uint32_t seed, const WorldSettings& settings)
 
 Terrain::Terrain(uint32_t seed, std::shared_ptr<const HeightGrid> grid)
     : seed_(seed), custom_(std::move(grid)), heightmap_(seed, 0.0f, 0, true) { // (the grid has the heights)
-    // No pond: far out and deep down (all queries about it come up empty)
+    noPond();
+}
+
+void Terrain::noPond() { // far out and deep down (all queries about it come up empty)
     pond_.radius = 0.0f;
     pond_.centerX = pond_.centerZ = 1.0e7f;
     pond_.waterLevel = pondGround_ = -1.0e6f;
