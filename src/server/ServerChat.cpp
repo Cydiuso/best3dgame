@@ -294,7 +294,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              s.saveMatch(); // record defeated guards right away
              for (Client& c : s.clients_)
                  if (c.active && c.bot && !s.styles_.character(c.character).driveRules() && c.life.alive()) {
-                     applyHit(c.life, 100000, kNoAttacker, now);
+                     applyHit(c.life, 100000, kNoAttacker, now, s.vitalsOf(c).respawnSeconds);
                      ++killed;
                  }
              serverLog("API: {} enemies defeated", killed);
@@ -310,7 +310,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  if (!c.active) continue;
                  c.state = s.campSpawn(c.faction);
                  ++c.life.lives; // jump (do not interpolate)
-                 respawn(c.life, maxHealth(c.inventory.equipment()), now);
+                 respawn(c.life, s.vitalsOf(c), startHealth(c.inventory.equipment(), s.vitalsOf(c)), now);
                  if (c.bot) c.brain.lastFeet = c.state.feet;
              }
              serverLog("API: all players back to the camp");
@@ -440,7 +440,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (size_t i = 0; i < s.clients_.size(); ++i) {
                  Client& c = s.clients_[i];
                  if (!c.active || (player >= 0 && (int)i != player) || !c.life.alive()) continue;
-                 c.life.health = maxHealth(c.inventory.equipment());
+                 c.life.health = maxHealth(c.inventory.equipment(), s.vitalsOf(c));
                  ++n;
              }
              return n > 0 ? ok(std::format("\"players\":{}", n)) : fail("No matching player found.");
@@ -1404,9 +1404,9 @@ std::string Server::playerJson(const Client& c, double now) const {
         "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"start\":{},\"structures\":{},\"lying\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
         &c - clients_.data(), jsonString(c.name), c.bot ? "true" : "false", jsonString(factionDef(c.faction).name),
-        jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
+        jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment(), vitalsOf(c)),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
-        now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,
+        now < c.life.protectedUntil ? "true" : "false", c.life.lives, staminaTenths(c.state.stamina, vitalsOf(c)) / 10.0f, c.state.feet.x,
         c.state.feet.y, c.state.feet.z, c.state.yaw * 180.0f / kPi, c.state.onGround ? "true" : "false",
         bed, ownedStructures(c, -1), c.state.lying ? "true" : "false", equipment, bag, materials);
 }

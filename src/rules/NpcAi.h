@@ -77,7 +77,8 @@ NpcAction steerNpc(NpcBrain& brain, const PlayerState& self, const Vec3& target,
 // (nearestNpcTarget, else home) around the structures in the grid - nullptr: straight towards it
 // waypoint: the next point of a way over the map (WalkGrid; nullptr: none) - it walks there instead of straight on
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
-                   float swingSeconds, bool paused, const FlowField* way = nullptr, const Vec3* waypoint = nullptr);
+                   float swingSeconds, bool paused, const FlowField* way = nullptr, const Vec3* waypoint = nullptr,
+                   float reach = kPlainVitals.blowReach); // m, VitalRules::blowReach
 
 // Fighting from afar (CharacterStyle::botAction), on top of what thinkNpc decided: with the target in sight and within
 // range it aims at it (view and pitch from the eyes to the chest, a little off - a new error for every shot, so not

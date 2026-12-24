@@ -12,6 +12,11 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 
 ## Generic engine: still the engine's
 
+- **Vitals** (the character says them, rules/Combat.h VitalRules): what stays the engine's is the life of an enemy
+  (its template), the computer players' sense of when a jump is worth it (NpcAi), the 0.4 s no dexterity goes below,
+  the corpse time and the protection after a touch in 2D. The names of the four attributes of items are fixed.
+  Nothing counts down to the revival on screen, and a character that never comes back has no spectator view. Under
+  a changed "Stamina use" factor other than 0 or 1 sprinting now costs exactly that factor (it was rounded).
 - **Looks of the engine's parts**: the minimap (part 2: a picture of the terrain rendered for it, a rune can only
   place it), the line where the chat is typed (part 12), Game::drawPlayerList and the notices for older runes. Parts 4
   to 11 cannot be placed (only 1 to 3, "Draw a part ...").

@@ -26,7 +26,6 @@ class World;
 enum class PhaseKind : uint8_t { Setup = 0, Prepare = 1, Attack = 2, Won = 3, Lost = 4 };
 
 constexpr float kCorpseSeconds = 2.5f;           // a defeated enemy still lies there this long (death animation)
-constexpr float kMatchRespawnSeconds = 10.0f; // players come back after this many seconds
 constexpr float kSpawnBeyond = 45.0f;         // m: without one on the map the enemy spawn point lies this far behind the border
 constexpr int   kMaxMonsters = 60;              // at most this many enemies at once (network, performance)
 

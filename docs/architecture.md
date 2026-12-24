@@ -643,7 +643,13 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                looks. Open: skeleton animation
                for custom models (rigid so far), behavior in the side view (enemies patrol there, and strike when their template says so),
                switching the HUD per player. Items are named in the logic by the name of their template.
-src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
+src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the time until one comes back and what a point
+               of an item's attribute is worth are numbers of the character (Combat.h VitalRules, lines "vital KEY
+               VALUE" of its rune, only those that differ from the standard) - of the character and not of the project,
+               because a tank and a scout differ in one match; a project with one character sets them once. Server
+               and prediction read them from the content (MoveObstacles::vitals); stamina in tenths, rates that are
+               not whole per step are spread by the number of the step (PlayerCommand::sequence).
+               PlayStyle (how a player plays: CharacterStyle = movement free, jump and run or drive (a vehicle:
                DriveRules, driveStep in PlayerMovement.cpp – gas, brake, steering by speed, grip and drift, bouncing
                off walls; MoveObstacles::drive. A vehicle collides with the outline of its body, not a circle
                (PlayerMovement.h VehicleOutline: a box along its heading with rounded corners, from the rules

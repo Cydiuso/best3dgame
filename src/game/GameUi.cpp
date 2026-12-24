@@ -751,9 +751,9 @@ void Game::describeCommands() {
     use.walks = seen || reads;
     use.back = use.walks && (!sideways || side.crouchHeight > 0);
     use.sprints = reads || (use.walks && character.movement == Movement::Free);
-    // (side view: only a character with a blow; a vehicle has none; on foot anybody can strike a player of another team)
+    // (side view: only a character with a blow; a vehicle has none; on foot the bare hand, an item or a plant to fell)
     use.strikes = seen && !drives &&
-                  (!sideways || side.attackDamage > 0 || side.attackDig > 0);
+                  (sideways ? side.attackDamage > 0 || side.attackDig > 0 : character.vitals.blowDamage > 0 || items || trees);
     use.uses = seen &&
                (trees || !resources_.empty() ||
                 std::ranges::any_of(live_.objects(), [](const LiveObject& o) { return o.usable; }) ||
@@ -1495,8 +1495,8 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     for (size_t a = 0; a < ownCharacter().actions.size(); ++a) actionKeys.push_back(bindings_.actionLabel(a));
     ScreenGraph::Frame frame{.picture = pictures_,
             .health = ownHealth_,
-            .maxHealth = maxHealth(inventory_.view().equipment()),
-            .stamina = (float)player_.state().stamina / (float)kMaxStamina,
+            .maxHealth = ownMaxHealth(),
+            .stamina = ownStaminaShare(),
             .secondsLeft = match_.active() ? match.secondsLeft : -1.0f,
             .enemies = match.enemiesLeft,
             .won = match_.active() && match_.state().phase == PhaseKind::Won,
@@ -2605,7 +2605,7 @@ float Game::drawVitalsAndHotbar(float s) {
     const float healthH = l.healthH, staminaH = l.staminaH, staminaY = l.staminaY, healthY = l.healthY;
     const int maximum = std::max(1, ownMaxHealth());
     const float health = std::clamp((float)ownHealth_ / (float)maximum, 0.0f, 1.0f);
-    const float stamina = (float)player_.state().stamina / (float)kMaxStamina;
+    const float stamina = ownStaminaShare();
     o.rect(x0 - t, healthY - t, totalW + 2 * t, healthH + staminaH + 3 * s + 2 * t, 0x000000A8);
     o.rect(x0, healthY, totalW * health, healthH, health < 0.3f ? 0xD0382EFF : 0xA8302AFF);
     o.rect(x0, healthY, totalW * health, std::max(1.0f, 2 * s), 0xE0605080); // gloss edge at the top

@@ -255,6 +255,9 @@ void Editor::drawStyleWorkspace() {
         } else {
             fields(characterFields(), c);
         }
+        y += rowGap;
+        heading(x0, y, tr("Health, stamina and blows"));
+        fields(vitalFields(), c.vitals);
         // Own keys: the graph of the character and the rules of the match hear of them by their name
         y += rowGap;
         heading(x0, y, tr("Actions"));

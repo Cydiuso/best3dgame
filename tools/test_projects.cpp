@@ -116,9 +116,10 @@ void landscapes(const fs::path& dir) {
             "settings, and fields named directly");
     require(project.worldSettings({}).lakes == 3 && project.worldSettings({}).mountains == 3, "chosen, within the limits of the field");
     require(world.form == LandForm{}, "gentle hills in a valley, unless the landscape says otherwise");
-    require(project.applySettings({{"Tal.hills", 1}, {"Tal.hill_height", 500}, {"Tal.mountain_height", 0}, {"Tal.step_height", 12}}).empty(),
+    Project shaped = *loaded;
+    require(shaped.applySettings({{"Tal.hills", 1}, {"Tal.hill_height", 500}, {"Tal.mountain_height", 0}, {"Tal.step_height", 12}}).empty(),
             "the shape of the land");
-    const LandForm form = project.worldSettings({}).form;
+    const LandForm form = shaped.worldSettings({}).form;
     require(form.hills == LandForm::Hills::Dunes && form.hillHeight == LandForm::kMaxHillHeight && form.mountainHeight == 0 &&
                 form.stepHeight == 12 && form.mountainsFrom == 900, "its values, within their limits");
     const AssetTemplate& goblin = project.templates[(size_t)project.templateIndex("Goblin")];

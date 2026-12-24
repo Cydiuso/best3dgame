@@ -356,8 +356,9 @@ void Server::updateProjectiles(double now) {
                         continue;
                     wakeUp(c);
                     const int armor = equipmentStats(c.inventory.equipment()).armor;
-                    if (applyHit(c.life, damageAfterArmor(p.damage, armor), kMonsterAttacker, now)) {
-                        c.life.respawnAt = now + kMatchRespawnSeconds;
+                    const VitalRules& vitals = vitalsOf(c);
+                    if (applyHit(c.life, damageAfterArmor(p.damage, armor, vitals), kMonsterAttacker, now,
+                                 vitals.respawnSeconds)) {
                         firePlayerDefeated(id);
                     }
                     impact = ProjectileImpact::Hit;

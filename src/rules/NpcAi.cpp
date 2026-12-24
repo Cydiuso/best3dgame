@@ -46,7 +46,8 @@ const NpcTarget* nearestNpcTarget(const PlayerState& self, std::span<const NpcTa
 }
 
 NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, std::span<const NpcTarget> enemies,
-                   float swingSeconds, bool paused, const FlowField* way, const Vec3* waypoint) {
+                   float swingSeconds, bool paused, const FlowField* way, const Vec3* waypoint,
+                   float reach) {
     NpcAction action;
     action.command.sequence = ++brain.sequence;
     action.command.yaw = self.yaw;
@@ -110,16 +111,16 @@ NpcAction thinkNpc(NpcBrain& brain, const PlayerState& self, const Vec3& home, s
     if (wantsToMove) {
         action.command.buttons |= kButtonForward;
         if (target && distance > kSprintDistance) action.command.buttons |= kButtonSprint; // homewards without hurry
-        if (brain.detourSeconds > kDetourSeconds * 0.8f && self.stamina > kJumpStamina * 3)
+        if (brain.detourSeconds > kDetourSeconds * 0.8f && self.stamina > 360) // (enough for three jumps)
             action.command.buttons |= kButtonJump; // over small obstacles
     }
 
     // Strike when the target is within reach and roughly in front of it
     const float aimError = std::abs(std::remainder(targetYaw - action.command.yaw, 2.0f * kPi));
-    if (target && brain.swingCooldown <= 0 && distance <= kAttackReach * 0.95f && aimError < kAttackAim * 0.8f) {
+    if (target && brain.swingCooldown <= 0 && distance <= reach * 0.95f && aimError < kAttackAim * 0.8f) {
         action.attackTarget = target->id;
         brain.swingCooldown = swingSeconds;
-    } else if (target && blocking != 0 && brain.swingCooldown <= 0 && toNext <= kAttackReach * 1.5f &&
+    } else if (target && blocking != 0 && brain.swingCooldown <= 0 && toNext <= reach * 1.5f &&
                aimError < kAttackAim) { // (only on its way to a target: homewards it never breaks a wall)
         action.attackStructure = blocking; // (the next cell lies behind it: the structure stands right in front)
         brain.swingCooldown = swingSeconds;

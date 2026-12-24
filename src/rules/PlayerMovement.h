@@ -5,6 +5,7 @@
 #include <span>
 #include <vector>
 
+#include "rules/Combat.h"
 #include "rules/Race.h"
 #include "math/Math.h"
 
@@ -23,12 +24,11 @@ constexpr float kPlayerMaxPitch = 1.55f;           // just below 90°
 constexpr int   kCharacterMemory = 4;              // PlayerState::memory: variables of a character graph
 
 // Stamina in tenths of a point (1000 = 100.0): whole numbers, so server and prediction compute bit-exactly the same.
-// Sprinting and jumping cost stamina, otherwise it comes back by itself.
-constexpr int kMaxStamina = 1000;
-constexpr int kSprintStaminaPerTick = 2;  // 12 points/s -> a good 8 s of sprint from a full reserve
-constexpr int kStaminaRegenPerTick = 2;   // 12 points/s (per race RaceDef::staminaRegen)
-constexpr int kJumpStamina = 120;         // 12 points per jump
-constexpr int kSprintStartStamina = 150;  // start sprinting again only from 15 points (otherwise it flickers at 0)
+// Sprinting and jumping cost stamina, otherwise it comes back by itself. How much of it there is and what that costs
+// says the character (rules/Combat.h VitalRules)
+constexpr uint16_t kFullStamina = 0xFFFF; // PlayerState::stamina of a fresh figure: the next step makes it the most
+int staminaCapacity(const VitalRules& vitals);                  // tenths
+int staminaTenths(uint16_t stamina, const VitalRules& vitals); // PlayerState::stamina as what the figure has
 
 // Lying figure (in bed, PlayerState::lying) for the picture and the camera: body axis this far above the feet (m), the
 // upper body raised by this much (radians) – the head lies on the pillow instead of in it
@@ -206,6 +206,7 @@ struct MoveObstacles {
     float speedFactor = 1.0f;             // factor on the speed (enemies: leisurely in the first rounds)
     float jumpFactor = 1.0f;              // factor on the jump height (free movement: character of the player)
     float staminaFactor = 1.0f;           // factor on what sprinting and jumping cost (character; 0 = endless stamina)
+    const VitalRules* vitals = nullptr;   // stamina of the character (rules/Combat.h); nullptr = the standard
     // Play style side view (rules/SideScroller.h): set = jump-and-run movement in the plane z = laneZ, the boxes are
     // then blocks you stand on; other figures do not push (you jump on enemies)
     const SideRules* side = nullptr;
@@ -243,7 +244,7 @@ struct PlayerState {
     float yaw = 0, pitch = 0;  // view direction (radians)
     float velForward = 0, velRight = 0, velY = 0;
     bool  onGround = true;
-    uint16_t stamina = kMaxStamina; // tenths of a point
+    uint16_t stamina = kFullStamina; // tenths of a point
     // Lies in a structure one can rest in (rules/Structure.h, a bed): only the server decides (action LieDown), then
     // the figure lies still, yaw is the direction of the structure (head end), feet the foot point on top of it.
     // Walking or jumping: get up, next to it

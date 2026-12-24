@@ -356,7 +356,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     // The race belongs to the save state: whoever has been here before stays what they were
     c.race = offeredRace(record ? record->race : msg.race); // (a race the project does not have: its first one)
     c.faction = faction;
-    c.life.health = maxHealth(c.inventory.equipment());
+    c.life.health = startHealth(c.inventory.equipment(), vitalsOf(c));
     c.returning = record.has_value();
     c.earlierPlaySeconds = record ? record->playSeconds : 0.0;
     c.firstSeen = record && !record->firstSeen.empty() ? record->firstSeen : localTimestamp();
@@ -809,7 +809,7 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
         ++client.inventoryRevision;
         if (client.inventory.equipment() != before) {
             playerListDirty_ = true; // look has changed
-            client.life.health = std::min(client.life.health, maxHealth(client.inventory.equipment())); // stamina removed
+            client.life.health = std::min(client.life.health, maxHealth(client.inventory.equipment(), vitalsOf(client))); // stamina removed
         }
     }
 }
@@ -878,29 +878,34 @@ void Server::handleAttack(Client& attacker, int targetId, double now) {
     if (!target.active || &target == &attacker || target.life.health <= 0) return;
     if (!mayHurt(attacker, target)) return;
     // The attacker sees the target somewhat in the past (interpolation, ping): hence some slack
-    if (!inAttackRange(attacker.state.feet, target.state.feet, kAttackTolerance)) return;
+    if (!inAttackRange(attacker.state.feet, target.state.feet, kAttackTolerance, vitalsOf(attacker).blowReach)) return;
+    const int blow = attackDamage(attacker.inventory.equipment(), vitalsOf(attacker));
+    if (blow <= 0) return; // nothing in the hand, and this character has no blow without a weapon
     if (attacker.swingCredit < 1.0f) return;
     attacker.swingCredit -= 1.0f;
     ++attacker.chops; // animation for the others
     attacker.lastNoiseAt = now; // (computer players near it hear the blow)
 
     const int armor = equipmentStats(target.inventory.equipment()).armor;
-    const int damage = damageAfterArmor(attackDamage(attacker.inventory.equipment()), armor);
-    if (target.bot) target.knock = knockbackFrom(attacker.state.feet, target.state.feet);
+    const int damage = damageAfterArmor(blow, armor, vitalsOf(target));
+    if (target.bot)
+        target.knock = knockbackFrom(attacker.state.feet, target.state.feet, vitalsOf(attacker).knockback);
     if (target.life.vulnerable(now)) wakeUp(target); // a hit wakes up
-    if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now)) return;
+    if (!applyHit(target.life, damage, (uint8_t)(&attacker - clients_.data()), now, vitalsOf(target).meleeRespawnSeconds))
+        return;
     serverLog("{} ({}) defeated {} ({})", attacker.name, factionDef(attacker.faction).name, target.name,
               factionDef(target.faction).name);
 }
 
 void Server::updateLife(Client& c, double now) {
-    const int maximum = maxHealth(c.inventory.equipment());
+    const VitalRules& vitals = vitalsOf(c);
+    const int maximum = maxHealth(c.inventory.equipment(), vitals);
     // (lying in a structure one can rest in – a bed – heals faster)
-    if (!updateVitality(c.life, maximum, now, kTickDt, c.state.lying ? c.restRegen : 0.0f)) return;
-    // Revival with full health and stamina: in the camp of the faction where the project has factions, otherwise at
+    if (!updateVitality(c.life, vitals, maximum, now, kTickDt, c.state.lying ? c.restRegen : 0.0f)) return;
+    // Revival with the health of the start and full stamina: in the camp of the faction where the project has factions, otherwise at
     // the own structure one starts at, or the start
     c.state = project_.hasFactions() ? campSpawn(c.faction) : ownSpawn(c);
-    respawn(c.life, maximum, now);
+    respawn(c.life, vitals, startHealth(c.inventory.equipment(), vitals), now);
     if (c.bot) newBotLife(c);
 }
 
@@ -925,6 +930,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
     return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
             .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .ground = &ground_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
+            .vitals = &character.vitals,
             .side = sideOf(self), .drive = character.driveRules(), .roads = roads_, .script = &characterGraphs_};
 }
 
@@ -991,7 +997,7 @@ void Server::setBots(int count, std::string_view character, double now, float st
             c.faction = npcFactionAgainst(human == clients_.end() ? Faction{} : human->faction);
             c.inventory = starterInventory();
         }
-        c.life.health = maxHealth(c.inventory.equipment());
+        c.life.health = startHealth(c.inventory.equipment(), vitalsOf(c));
         c.state = project_.hasFactions() ? campSpawn(c.faction) : startSpawn(&c);
         c.brain.lastFeet = c.state.feet;
         // A character with a figure choice: they choose too (one of the figures of the project at random)
@@ -1070,7 +1076,7 @@ void Server::updateBots(double now) {
                 // A blow of its weapon at what blocks the way (the damage of a blow at a player: attackDamage)
                 c.swingCredit -= 1.0f;
                 ++c.chops; // (the others see the swing)
-                hitStructure(*blocker, attackDamage(c.inventory.equipment()), 0);
+                hitStructure(*blocker, attackDamage(c.inventory.equipment(), vitalsOf(c)), 0);
             }
             continue;
         } else if (c.life.alive()) { // nobody to go for: it still does what needs nobody (heal, a horn)
@@ -1110,7 +1116,7 @@ uint16_t Server::pressBotActions(Client& c, const CharacterStyle& style, const M
         // (at most half the pause sooner: the key has to be let go of between two presses)
         if (now < at - (sometimes && sooner ? std::min(kSoonerSeconds, 0.5 * (double)action.botValue) : 0.0)) continue;
         if (action.bot == BotPress::Hurt &&
-            (float)c.life.health >= action.botValue * (float)maxHealth(c.inventory.equipment()))
+            (float)c.life.health >= action.botValue * (float)maxHealth(c.inventory.equipment(), vitalsOf(c)))
             continue;
         if (action.bot == BotPress::Near) {
             const Client* target = opponent(action.botValue);
@@ -1267,8 +1273,8 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
             ++c.walkAt;
         if (c.walkAt < c.walk.size()) waypoint = &c.walk[c.walkAt];
     }
-    NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment()),
-                                npcsPaused_ || !c.life.alive(), way, waypoint);
+    NpcAction action = thinkNpc(c.brain, c.state, home, enemies, swingSeconds(c.inventory.equipment(), vitalsOf(c)),
+                                npcsPaused_ || !c.life.alive(), way, waypoint, vitalsOf(c).blowReach);
     if (!c.life.alive()) action.command.buttons = 0, action.attackTarget = -1;
     return action;
 }
@@ -1366,13 +1372,13 @@ void Server::tick(double now) {
     for (Client& c : clients_) {
         if (!c.active) continue;
         if (c.bot) { // no connection: only blows and health
-            c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
+            c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment(), vitalsOf(c)) * 0.85f), 2.0f);
             updateLife(c, now);
             continue;
         }
         c.credit = std::min(c.credit + 1.0f, kMaxCredit);
         // The budget for blows grows with the speed of the equipment (some slack for fluctuating packets)
-        c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment()) * 0.85f), 2.0f);
+        c.swingCredit = std::min(c.swingCredit + kTickDt / (swingSeconds(c.inventory.equipment(), vitalsOf(c)) * 0.85f), 2.0f);
         updateLife(c, now);
         if (now - c.lastHeard > (c.playing ? kClientTimeout : kLoadingTimeout)) dropClient(c, trKey("Timeout"), true);
     }

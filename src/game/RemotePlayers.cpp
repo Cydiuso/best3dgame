@@ -92,7 +92,7 @@ void RemotePlayers::onSnapshot(const SnapshotMsg& snapshot) {
         } else if (p.chops != r.chops) {
             // Play the blow at the speed of the equipment, the way the player sees it themselves
             const PlayerInfo* info = findInfo(roster_, p.id);
-            const float seconds = info ? swingSeconds(info->equipment) : kChopInterval;
+            const float seconds = info ? swingSeconds(info->equipment, vitalsOf(p.state.character)) : kChopInterval;
             r.animation.startChop(kChopInterval / seconds);
             swings_.push_back({p.id, seconds});
         }
@@ -206,7 +206,7 @@ void RemotePlayers::update(float frameTime, const std::function<float(const Vec3
             .faction = info ? info->faction : Faction::First,
             .race = info ? info->race : Race::Human,
             .health = r.health,
-            .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}),
+            .maxHealth = maxHealth(info ? info->equipment : EquipmentIds{}, vitalsOf(r.current.character)),
             .lying = r.current.lying,
             .yaw = r.current.yaw,
             .vehicle = isVehicleFigure(r.current.figure),

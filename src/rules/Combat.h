@@ -9,31 +9,49 @@
 // Combat rules – shared by server and game.
 //
 // Health (health points) is decided by the server alone; the client only displays it. The damage of a hit depends on
-// the weapon in the hand (ItemDef::damage, the fist without a weapon), the attacker's strength and the armor of the one
-// hit. Dexterity shortens the time between two blows, stamina (equipment stat) raises the maximum health. Whoever drops
-// to 0 is dead and is revived after kRespawnSeconds in the camp of their faction. After kRegenDelay seconds without a
-// hit, health slowly heals by itself.
+// the weapon in the hand (ItemDef::damage, without one the blow of the character), the attacker's strength and the
+// armor of the one hit. Dexterity shortens the time between two blows, stamina (equipment stat) raises the maximum
+// health. Whoever drops to 0 is dead and comes back after a while where the server puts them. How much health and
+// stamina there is, how it heals, what the bare hand does and how long one stays down is said by the character of the
+// player (VitalRules: a tank and a scout differ in one match); the engine only has the standard values.
 
-constexpr int   kBaseHealth = 100;       // health points without equipment
-constexpr int   kHealthPerStamina = 10;  // per point of "stamina" of the equipment
-constexpr int   kFistDamage = 4;         // without a weapon
-constexpr float kDamagePerStrength = 0.06f; // +6 % damage per point of strength
-constexpr float kArmorHalf = 40.0f;      // this much armor halves the damage
-constexpr float kAttackReach = 2.6f;     // m between the body centers (the axe reaches this far in the picture)
-constexpr float kAttackAim = 0.7f;       // radians: the target may stand this far beside the view direction
-constexpr float kMinSwingSeconds = 0.4f; // no blow is faster than this, no matter how much dexterity
-constexpr float kSpeedPerAgility = 0.03f; // +3 % attack speed per point of dexterity
-constexpr float kRespawnSeconds = 5.0f;
-constexpr float kRegenDelay = 8.0f;      // s without a hit until health heals
-constexpr float kRegenPerSecond = 3.0f;  // health points per second
-constexpr float kSpawnProtection = 5.0f; // s invulnerable after revival (against attacks in the camp)
-constexpr uint8_t kNoAttacker = 255;     // "hit by nobody" (instead of a player ID)
+// Health, stamina and blows of a character (rules/PlayStyle.h CharacterStyle::vitals, lines "vital KEY VALUE" of its
+// rune). Client and server have the same from the content, so both compute the same
+struct VitalRules {
+    float health = 100;             // health points at most, without equipment
+    float startHealth = 0;          // health points on joining and coming back; 0 = full
+    float healDelay = 8;            // s without a hit until health heals by itself
+    float healPerSecond = 3;        // health points per second; 0 = it does not heal by itself
+    float stamina = 100;            // points at most
+    float sprintCost = 12;          // points per second of sprinting
+    float jumpCost = 12;            // points per jump
+    float staminaRefill = 12;       // points per second (a race with another staminaRegen than 2 scales it)
+    float sprintFrom = 15;          // points from which one may start to sprint again (otherwise it flickers at 0)
+    float blowDamage = 4;           // health points of a blow without a weapon; 0 = there is none
+    float blowReach = 2.6f;         // m between the body centers, of every blow (the axe reaches this far in the picture)
+    float blowSeconds = 0.7f;       // s of a blow without dexterity (also of felling)
+    float knockback = 4.5f;         // m/s a computer-controlled figure is pushed back with by the blow
+    float respawnSeconds = 10;      // s until one comes back (enemies, the rules, a fall); 0 = at once, < 0 = never
+    float meleeRespawnSeconds = 5;  // the same after a blow of another player
+    float protectSeconds = 5;       // s invulnerable after coming back
+    // What a point of the attributes of the worn pieces is worth
+    float healthPerStamina = 10;    // health points
+    float damagePerStrength = 6;    // % more damage
+    float speedPerDexterity = 3;    // % faster blows
+    float armorHalf = 40;           // this much armor halves the damage
+    bool operator==(const VitalRules&) const = default;
+};
+inline const VitalRules kPlainVitals{}; // of figures without a character (enemies)
+
+constexpr float kAttackAim = 0.7f;        // radians: the target may stand this far beside the view direction
+constexpr float kMinSwingSeconds = 0.4f;  // dexterity makes no blow faster than this
+constexpr uint8_t kNoAttacker = 255;      // "hit by nobody" (instead of a player ID)
 constexpr uint8_t kMonsterAttacker = 254; // a match: hit by an enemy
 
 // Life state of a figure at the authority (server or local game); the clients only see health, revivals and the last
 // attacker of it (snapshot)
 struct Vitality {
-    int     health = kBaseHealth;
+    int     health = 100;
     float   regen = 0;            // accumulated healing below one whole point
     double  lastHurtAt = -100;    // s, time of the last hit (healing pauses after it)
     double  respawnAt = 0;        // s, dead: time of revival
@@ -46,38 +64,42 @@ struct Vitality {
     bool vulnerable(double now) const { return alive() && now >= protectedUntil; }
 };
 
-// Apply a hit (damage after armor); returns true if the target dies from it
-bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now);
+// Apply a hit (damage after armor); returns true if the target dies from it. backAfter: s until it comes back
+// (VitalRules::respawnSeconds or meleeRespawnSeconds; < 0 = never by itself)
+bool applyHit(Vitality& target, int damage, uint8_t attackerId, double now, float backAfter);
 // One tick (dt s): healing up to maxHealth. Returns true if a dead one should be revived now – then put the figure into
 // the camp and call respawn(). resting > 0: lies in a structure one can rest in (rules/Structure.h) – heals immediately
 // with this many health points per second
-bool updateVitality(Vitality& v, int maxHealth, double now, float dt, float resting = 0.0f);
-void respawn(Vitality& v, int maxHealth, double now);
+bool updateVitality(Vitality& v, const VitalRules& rules, int maxHealth, double now, float dt, float resting = 0.0f);
+void respawn(Vitality& v, const VitalRules& rules, int maxHealth, double now);
 
 // Strength, dexterity etc. of the worn pieces (also for other players whose equipment is known)
 ItemStats equipmentStats(const EquipmentIds& equipment);
 
-int   maxHealth(const EquipmentIds& equipment);
+int   maxHealth(const EquipmentIds& equipment, const VitalRules& rules);
+int   startHealth(const EquipmentIds& equipment, const VitalRules& rules); // on joining and coming back
 // Duration of a blow (s) – applies to trees and enemies, also determines the speed of the animation
-float swingSeconds(const EquipmentIds& equipment);
-// Damage of a hit before the target's armor
-int   attackDamage(const EquipmentIds& attacker);
-// Damage after subtracting the armor (at least 1)
-int   damageAfterArmor(int damage, int armor);
+float swingSeconds(const EquipmentIds& equipment, const VitalRules& rules);
+// Damage of a hit before the target's armor; 0 = no blow (nothing in the hand and the character has none)
+int   attackDamage(const EquipmentIds& attacker, const VitalRules& rules);
+// Damage after subtracting the armor (at least 1); rules: of the one hit
+int   damageAfterArmor(int damage, int armor, const VitalRules& rules);
 
 // Knockback after a hit (only computer-controlled figures: enemies and NPC – the client predicts players):
-// initial speed kKnockbackSpeed away from the attacker, decays by kKnockbackDecay per s – a good 0.5 m in total. The
+// initial speed VitalRules::knockback away from the attacker, decays by kKnockbackDecay per s – a good 0.5 m in total. The
 // movement afterwards (simulatePlayer) pushes out of walls and figures again
-constexpr float kKnockbackSpeed = 4.5f; // m/s
 constexpr float kKnockbackDecay = 9.0f; // 1/s
-Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet); // initial velocity (horizontal)
+Vec3 knockbackFrom(const Vec3& attackerFeet, const Vec3& targetFeet,
+                   float speed = kPlainVitals.knockback); // initial velocity (horizontal)
 // Push one step dt further and let it decay
 void applyKnockback(Vec3& feet, Vec3& velocity, float dt);
 
 // Is the target close enough for a hit? tolerance = additional reach (m) for the authority, because the attacker sees
 // its target somewhat in the past (interpolation, ping)
-bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance);
+bool inAttackRange(const Vec3& attackerFeet, const Vec3& targetFeet, float tolerance,
+                   float reach = kPlainVitals.blowReach);
 
 // Target for a blow: the enemy within reach that stands most exactly in the view direction (yaw). candidates: positions
 // (feet) of possible targets; returns the index or -1.
-int findAttackTarget(const Vec3& feet, float yaw, std::span<const Vec3> candidates);
+int findAttackTarget(const Vec3& feet, float yaw, std::span<const Vec3> candidates,
+                     float reach = kPlainVitals.blowReach);

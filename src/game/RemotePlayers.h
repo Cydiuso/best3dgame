@@ -14,6 +14,7 @@
 #include "models/PlayerModel.h"
 #include "net/Protocol.h"
 #include "renderer/MeshData.h"
+#include "rules/PlayStyle.h"
 #include "rules/SideScroller.h" // kNoFigure
 
 // The other players on the server as this client sees them.
@@ -24,6 +25,8 @@
 // and its turning over that time (update: lead) and shown there – the model is what one collides with.
 class RemotePlayers {
 public:
+    // The characters of the match: the most health and the pace of the blows of each player (must stay valid)
+    void setStyles(const PlayStyles* styles) { styles_ = styles; }
     struct Shown {
         uint8_t     id;
         std::string name;
@@ -118,6 +121,11 @@ private:
         float              hurt = -1; // s since the last hit (-1 = none)
     };
 
+    const VitalRules& vitalsOf(uint8_t character) const {
+        return styles_ ? styles_->character(character).vitals : kPlainVitals;
+    }
+
+    const PlayStyles*         styles_ = nullptr;
     uint8_t                   localId_ = 255;
     std::map<uint8_t, Remote> remotes_;
     std::vector<PlayerInfo>   roster_;
