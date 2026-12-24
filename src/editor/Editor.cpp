@@ -1358,8 +1358,8 @@ void Editor::runScript(int frame) {
         closeProject();
         return;
     }
-    // new-project NAME [empty|defense|side|runes|race|tictactoe|pixel|survival] (without: empty); open-project NAME
-    // (a name with spaces in quotes: new-project "Rennen (wird ersetzt)" race)
+    // new-project NAME [EXAMPLE] (the name of a built-in example: kBuiltinProjects; without: empty); open-project NAME
+    // (a name with spaces in quotes: new-project "Rennen (wird ersetzt)" Rennen)
     if (cmd == "new-project" || cmd == "open-project") {
         std::string name, base;
         in >> std::quoted(name) >> base;
@@ -1367,8 +1367,10 @@ void Editor::runScript(int frame) {
             openProject(name);
         } else {
             newProjectName_ = name;
-            newProjectBase_ = base == "defense" ? 1 : base == "side" ? 2 : base == "runes" ? 3 : base == "race" ? 4
-                              : base == "tictactoe" ? 5 : base == "pixel" ? 6 : base == "survival" ? 7 : 0;
+            const auto example = std::ranges::find(kBuiltinProjects, base);
+            newProjectBase_ = example == std::end(kBuiltinProjects) ? 0 : 1 + (int)(example - std::begin(kBuiltinProjects));
+            if (newProjectBase_ == 0 && !base.empty() && base != "empty")
+                logInfo("Editor: no example is called \"{}\" - {} starts empty", base, name);
             refreshProjects();
             createProject();
         }

@@ -32,7 +32,7 @@ docs/TODO.md first (open work in that direction) and add what the new project le
   Then copy the folder to where the project lives. It has: project.txt (`landscape none`, `screen "Screen"`, one
   phase, `use "Standard"`), runes/GameMode.rune (empty logic), runes/Screen.rune (`use "@Standard/Menu"`), an empty
   templates.txt.
-- **From an example**: `new-project "NAME" BASE` (bases: see docs/testing/editor.md, e.g. `survival` = Funkstille).
+- **From an example**: `new-project "NAME" EXAMPLE` (the name of a built-in example, e.g. `Funkstille`).
 - Folder name = `name` in project.txt; keep them equal.
 
 ## 3. The files (all text; the editor reads and rewrites them)

@@ -19,16 +19,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The examples: the editor's key of the start (new-project NAME KEY) and the name of the example
-EXAMPLES = [
-    ("defense", "Verteidigung"),
-    ("side", "Sprunglauf"),
-    ("pixel", "Pixelsprung"),
-    ("runes", "Runen"),
-    ("race", "Rennen"),
-    ("tictactoe", "TicTacToe"),
-    ("survival", "Funkstille"),
-]
+# The examples by their names (new-project NAME EXAMPLE of the editor)
+EXAMPLES = ["Verteidigung", "Sprunglauf", "Pixelsprung", "Runen", "Rennen", "TicTacToe", "Funkstille"]
 MARK = " (wird ersetzt)"  # what makes these projects recognizable: the next run replaces them
 
 
@@ -57,11 +49,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         env = dict(os.environ, LOCALAPPDATA=scratch, XDG_DATA_HOME=scratch, XDG_CONFIG_HOME=scratch)
         made = Path(scratch) / "best3dgame" / "projects"
-        for key, example in EXAMPLES:
+        for example in EXAMPLES:
             name = example + MARK
             # (hidden: no window pops up; the editor saves the new project and ends after a few frames)
             run = subprocess.run([str(editor), "--hidden", "--frames", "20", "--novsync",
-                                  "--script", f'new-project "{name}" {key}; save'], env=env,
+                                  "--script", f'new-project "{name}" {example}; save'], env=env,
                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
             if not (made / name / "project.txt").exists():
                 print(f"{name}: FAILED", run.stdout[-2000:], run.stderr[-2000:], sep="\n")

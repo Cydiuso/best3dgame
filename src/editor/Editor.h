@@ -391,8 +391,8 @@ private:
     int                       projectSelected_ = 0;
     float                     projectScroll_ = 0, sceneListScroll_ = 0;
     std::string               newProjectName_;
-    // What a new project starts from: 0 = empty (Project::empty – nothing of the built-in game), then copies of the
-    // examples: 1 = defense, 2 = jump and run, 3 = runes, 4 = race, 5 = tic tac toe
+    // What a new project starts from: 0 = empty (Project::empty – nothing of the built-in game), N = a copy of the Nth
+    // built-in example (kBuiltinProjects)
     int                       newProjectBase_ = 0;
     std::string               lastProject_;         // opened last (= recent_.front()): listed first
     bool                      scenesOpen_ = false;  // workspace Scene shows the list of the scenes

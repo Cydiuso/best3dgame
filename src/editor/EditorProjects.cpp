@@ -315,14 +315,7 @@ void Editor::createProject() {
             say(trf("A project named {} exists already", name));
             return;
         }
-    Project p = newProjectBase_ == 1   ? Project::builtinDefense()
-                : newProjectBase_ == 2 ? Project::builtinSideScroller()
-                : newProjectBase_ == 3 ? Project::builtinRunes()
-                : newProjectBase_ == 4 ? Project::builtinRace()
-                : newProjectBase_ == 5 ? Project::builtinTicTacToe()
-                : newProjectBase_ == 6 ? Project::builtinPixelJump()
-                : newProjectBase_ == 7 ? Project::builtinFunkstille()
-                                       : Project::empty(name);
+    Project p = newProjectBase_ == 0 ? Project::empty(name) : *Project::builtin(kBuiltinProjects[newProjectBase_ - 1]);
     p.name = name;
     if (newProjectBase_ == 0) { // an empty project says where its menu comes from: a screen rune of its own that
         // uses the menu of the package "Standard" ("Make it my own" there turns it into a rune of the project)
@@ -618,12 +611,11 @@ void Editor::drawProjectsPage() {
         float cy = section(tr("New project"), headH + 3 * (rh + rg));
         ui_->textField(tr("Name"), newProjectName_, 40, sx + 12 * S, cy, inner, rh, 74 * S);
         cy += rh + rg;
-        // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example
-        static const char* kBases[] = {trKey("Empty##project"), trKey("Defense"), trKey("Jump and run"), trKey("Runes"),
-                                       trKey("Race##game"), trKey("Tic Tac Toe"), trKey("Pixel jump and run"),
-                                       trKey("Survival")};
-        constexpr int kBaseCount = (int)std::size(kBases);
-        if (const int step = ui_->choice(tr("Start from"), tr(kBases[newProjectBase_]), sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
+        // Empty (nothing of the built-in game: everything comes from its runes), or a copy of a built-in example (their
+        // names are content: not translated)
+        constexpr int kBaseCount = 1 + (int)std::size(kBuiltinProjects);
+        const std::string base(newProjectBase_ == 0 ? std::string_view(tr("Empty##project")) : kBuiltinProjects[newProjectBase_ - 1]);
+        if (const int step = ui_->choice(tr("Start from"), base, sx + 12 * S, cy, inner, rh, newProjectBase_, kBaseCount))
             newProjectBase_ = std::clamp(newProjectBase_ + step, 0, kBaseCount - 1);
         cy += rh + rg;
         if (ui_->button(tr("Create project"), sx + 12 * S, cy, inner, rh, true)) createProject();

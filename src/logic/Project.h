@@ -543,6 +543,8 @@ struct Project {
     // survival in the rain - a village of shapes in a landscape from a seed, infected that roam it, a pistol with a
     // lamp and a magazine the rules count, batteries to find and a radio tower to hold; a picture as the title screen
     static Project builtinFunkstille();
+    // The one of this name (kBuiltinProjects), as it comes with the program; nullopt = no example is called so
+    static std::optional<Project> builtin(std::string_view name);
     // What a world without a project plays (a server or a test run without one): a flat bare ground and nothing else -
     // no rules, no items, no sides; menu and HUD those of the package "Standard"
     static Project none();

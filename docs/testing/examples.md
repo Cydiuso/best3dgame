@@ -38,7 +38,7 @@ NAME_n.png from the form its drawing names (facets or heights; else guessed from
 normal_map; at both ends a wooded hill with ivy closes the world,
 its first step too high for the double jump, and the camera stops at the outermost blocks - FlatView::levelBounds); the
 server log says "Content for the clients: 1 templates, 85 images and the map". Where nothing names a picture the built-in looks (assets/pixel/looks.txt) apply.
-`new-project Probe pixel; save` in the editor writes the images into projects/Probe/images. The title (`--project Pixelsprung --frames 120 --screenshot ...`) has the level behind it (its first start point; the node "Camera of the title" of a copy of the project moves it - a rune line `node N screen.title_camera` with x and y after the event "Draw the title screen"). `--world W --match --project Pixelsprung --bot --realtime --frames 3600`: the log says
+`new-project Probe Pixelsprung; save` in the editor writes the images into projects/Probe/images. The title (`--project Pixelsprung --frames 120 --screenshot ...`) has the level behind it (its first start point; the node "Camera of the title" of a copy of the project moves it - a rune line `node N screen.title_camera` with x and y after the event "Draw the title screen"). `--world W --match --project Pixelsprung --bot --realtime --frames 3600`: the log says
 "Map: 8 loose objects (physics)" (crates in the plane, Jolt Plane2D), "jumped on a Schleimling", "Geschafft! Gleich geht
 es von vorn los." and a prediction correction below a metre (a map in 2D sends every input: only a game without a map
 sends sparsely; the largest is the bounce off a slime, which only the server decides - docs/TODO.md). Standing on a
@@ -142,7 +142,7 @@ $B/best3dgame_editor --new custom --frames 300 --novsync --script 'project MeinL
 ```
 
 Runes beyond the rules (third built-in example "Runen", assets/projects/runen + assets/scenes/runen; a new project
-starts from it with `new-project NAME runes`): a door and a sundial to use (E), a lift, a trap (live objects with their
+starts from it with `new-project NAME Runen`): a door and a sundial to use (E), a lift, a trap (live objects with their
 own runes), an enemy with the behavior rune "Archer" (keeps its distance, shoots), the character "Hero" with own keys
 (Q dash, F fireball, R heal) and a graph (dash, a second jump in the air), the camera "ChaseCamera" and the screen rune
 "Hud". Three areas of the map (volumes with a floor plate) switch the camera while a player stands in them (rules in
@@ -176,7 +176,7 @@ $B/best3dgame --connect 127.0.0.1:8185 --frames 1300 --realtime --act 0 &   # th
 # (rides the lift: state shows y up to 6), teleport 0 -10 18 (trap: health 85), object 3 use 0 (night, chat line)
 ```
 
-Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes/rennen; `new-project NAME race`): an
+Racing (fourth built-in example "Rennen", assets/projects/rennen + assets/scenes/rennen; `new-project NAME Rennen`): an
 arcade race over three laps on a figure-eight track against five computer players, with items. Nothing of it is
 racing code in the engine – only building blocks any project can use: the character "Auto" has the movement Drive
 (rules/PlayStyle.h DriveRules, driveStep in rules/PlayerMovement.cpp – "rule KEY VALUE" lines with top_speed,
@@ -227,7 +227,7 @@ $B/best3dgame --connect 127.0.0.1:8186 --frames 5000 --realtime --hold w &   # t
 # collides with, as a box around its body (it must sit on the model – also at speed, see RemotePlayers)
 ```
 
-A game in 2D (fifth built-in example "TicTacToe", assets/projects/tictactoe; `new-project NAME tictactoe`): the camera
+A game in 2D (fifth built-in example "TicTacToe", assets/projects/tictactoe; `new-project NAME TicTacToe`): the camera
 "Brett" has the view "Only the screen (2D)" (`view screen`: no world is drawn – the frame is a cleared image and
 the HUD, GPU ~0.2 ms – and, as no camera of the project shows a world and it has no map, none is generated either:
 the log says "0 trees", the API `logic` says `"landscape":false`, "New world" offers no landscape for it), the screen rune "Bildschirm" (`pointer 1`: the mouse is a pointer) draws the board as nine buttons "Feld"
@@ -239,7 +239,7 @@ PLAYER_ID NAME NUMBER` is the click (without a name it lists the buttons of the 
 the `--ui` step `click-at X Y` clicks a pixel of the window and so also tests the way over the network (at 1280 x 720
 the middle cell is at 640 343, its neighbours 77 pixels apart). The picture fits the smallest
 layout of the interface (960 x 540 units: cells of 100 units). In the editor the tab Scene of such a project is "Screen":
-the screen rune drawn with the start values, no list of scenes (`new-project T tictactoe` and a screenshot show it); the
+the screen rune drawn with the start values, no list of scenes (`new-project T TicTacToe` and a screenshot show it); the
 script step `play` plays it without an open scene.
 
 Every example draws its own menu (Esc; `--menu --page pause` shows it, see [game.md](game.md)) in its own colors:
@@ -257,7 +257,7 @@ whose language file says them in German: a test run (English) clicks "Options", 
 with `--lang de` "Optionen", "Verbindung", "Verlassen", "Zurück".
 
 Images and large lists have no built-in example (an embedded project has no image files) - test them with a copy:
-`new-project T tictactoe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the
+`new-project T TicTacToe; save-all`, then `asset-import FILE.png` (the file goes into the folder "images" of the
 project, as when dropped onto the editor) and a node `screen.image` with `value N "image" "FILE.png"` in its
 runes/Bildschirm.rune; a variable `list=200 show=screen` in GameMode.rune arrives whole (node `screen.entry`). The log
 of the server says "Content for the clients: ..., 1 images", that of the game "Screen rune: 1 images" - and names an
@@ -298,7 +298,7 @@ $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp
 ```
 
 Survival (seventh built-in example "Funkstille", assets/projects/funkstille + assets/scenes/funkstille, scene and rules
-by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in its landscape "Tal" from a seed (seed
+by `python tools/funkstille.py`; `new-project NAME Funkstille`): an abandoned village in its landscape "Tal" from a seed (seed
 4711, few trees), houses of shapes (plaster, brick, wood; roofs of slanted boxes), infected that guard it and a radio
 tower on the ridge. Find three batteries (store, greenhouse, barn: usable objects), give the breaker box at the tower
 power, then the transmitter needs 90 s while waves come from the edge of the forest (the enemy spawn point "Waldrand": the
@@ -320,9 +320,9 @@ Inspect the [ivy and mortar](wohnhaus-ivy.jpg) with `--cam -3 16 -29 -106 4`.
 Inspect the [entrance](wohnhaus-door.jpg) with `--cam -3 1.7 -21 -79 -2` and the [roof](wohnhaus-roof.jpg) with
 `--cam -2 25 -17 -67 -29`. The GLB imports into Blender for inspection. Keep the generator as the source because
 the grid ranges refer to the exact vertex and index order, which can change during export.
-An editor copy (`new-project Probe survival`) should contain an identical `models/Wohnhaus.glb`.
+An editor copy (`new-project Probe Funkstille`) should contain an identical `models/Wohnhaus.glb`.
 Test from a fresh data folder with `best3dgame_editor --hidden --frames 55 --novsync --cam 5 17 -16 -72 -17
---script "new-project Probe survival; asset-place Wohnhaus -14 -46; rotate 204 90; grid 204 4 3 3; grid 93 7 9 5; undo; redo; save-all"`.
+--script "new-project Probe Funkstille; asset-place Wohnhaus -14 -46; rotate 204 90; grid 204 4 3 3; grid 93 7 9 5; undo; redo; save-all"`.
 The two grid rows should have counts 7 9 5 and 4 3 3. Reopen with `--project Probe --scene Probe --cam 8 15 -52 -105 -20
 --script "pick-center"` and check for `Picked object 204`. The two houses have three and nine floors in the same match
 (`--project Probe --match --cam 25 24 -34 -90 -12`), with just one model sent by the server.
