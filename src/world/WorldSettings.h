@@ -50,6 +50,12 @@ struct WorldSettings {
     // seed. For a project that shows no world (a game on the screen, Project::hasWorld): the server puts it here when
     // it builds the world and the welcome carries it to the clients, like the area. Not in world.txt
     bool empty = false;
+    // Which plants grow by themselves in a landscape made from the seed: names of templates of the base type "plant" of
+    // the project with their shares, groups that form groves of their own divided by "|", e.g.
+    // "Oak 7, Birch 3 | Spruce 65, Pine 35". Empty = none. The project says it (its landscape); put here and carried to
+    // the clients like the area. Not in world.txt
+    std::string plants;
+    static constexpr size_t kMaxPlantsText = 200; // bytes
     // The players have factions (Project::factions): each starts and comes back at the camp of theirs, the camps
     // stand in the world. The project says it; put here and carried to the clients like the area. Not in world.txt
     bool factions = false;

@@ -439,6 +439,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 // (bit 7: no landscape, bit 6: the players have factions)
                 w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0)));
                 w.u16(m.world.areaMeters);
+                w.str(m.world.plants, WorldSettings::kMaxPlantsText);
                 w.u32(m.serverTick);
                 w.u8(m.maxPlayers);
                 w.str(m.serverName, 64);
@@ -814,6 +815,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.world.factions = (m.world.mode & 0x40) != 0;
         m.world.mode &= 0x3F;
         m.world.areaMeters = r.u16();
+        m.world.plants = r.str();
         m.world.clamp();
         m.serverTick = r.u32();
         m.maxPlayers = r.u8();
