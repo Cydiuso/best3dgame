@@ -39,6 +39,13 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   cannot bring one, a screen rune plays none (the title has none), no OGG/MP3 (a new library: ask first); a sound
   "Play sound" names first in a game without a world is missed once.
 
+## The engine's main menu
+
+- No built-in example ships a picture: their cards are painted from the name until the editor has taken one
+  (or a `preview.png` lies in the project's folder).
+- A local game started from the command line makes its world after the start of window and GPU (before, beside it).
+- Not checked with a real mouse and gamepad.
+
 ## Title screen of a project
 
 - "New world" of a project in the engine's menu plays at once, without the project's title (decided: the main menu is
@@ -147,7 +154,7 @@ of images). Open:
 
 About 1.1 s on the developer's machine (from 2.6 s): start of the GPU 0.2 s, the passes of a world 0.14 s, terrain
 data, trees and upload about 0.5 s (could be prepared beside the start like the World). Server and client of a game
-alone each make their World (trees and water computed twice). The bare valley alone loads the valley twice. A
+alone each make their World (trees and water computed twice). A
 pipeline cache on disk brought nothing here (worth a look on phones).
 
 ## Smaller things
