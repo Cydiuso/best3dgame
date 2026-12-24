@@ -2,7 +2,7 @@
 // Needs common.glsl and tree.glsl.
 //
 // The pattern itself (single leaves, needle twigs, needle clusters) is procedural, but only computed once at startup:
-// leafbake.frag (-> LEAF_BAKE) bakes it per leaf kind into a layer of the leaf atlas
+// leafbake.frag (-> LEAF_BAKE) bakes it per leaf shape into a layer of the leaf atlas
 // (src/renderer/passes/PatternAtlas.h, set 0 binding 4). In the picture and in the shadow maps leafPattern() only reads
 // this texture – computing the pattern per pixel (three leaf layers with two random values each, and that for each of
 // the many overlapping cards) cost almost half of the frame time on integrated GPUs.
@@ -13,14 +13,15 @@
 
 // Must match PatternAtlas::kLeafSize: texels in card coordinates (the card runs from -1 to 1)
 const float kLeafTexelUv = 2.0 / 1024.0;
-// Width of the edge ramp in the atlas (6 texels): small enough that no leaf kind passes into its far pattern (leafFar)
+// Width of the edge ramp in the atlas (6 texels): small enough that no leaf shape passes into its far pattern (leafFar)
 // while baking, wide enough for smooth edges at strong magnification
 const float kLeafRampUv = 6.0 * kLeafTexelUv;
 
-const int kOak = 0;
-const int kBirch = 1;
-const int kSpruce = 2;
-const int kPine = 3;
+// LeafShape in src/world/Plants.h
+const int kBroad = 0; // large leaves
+const int kSmall = 1; // small leaves
+const int kTwigs = 2; // flat twigs with needles or leaflets on both sides
+const int kTufts = 3; // long needles radiating from a middle
 
 struct Leaf {
     float coverage; // 0..1 share of the pixel
@@ -80,9 +81,9 @@ Leaf broadLeaves(vec2 uv, float cells, float aspect, float pixelUv) {
     return best;
 }
 
-// Spruce twig: x runs from the branch (-1) to the tip (1), needles slanting forwards (herringbone pattern)
+// Flat twig: x runs from the branch (-1) to the tip (1), needles slanting forwards (herringbone pattern)
 // outline = outline of the whole twig (for the far pattern, leafFar)
-Leaf spruceTwig(vec2 uv, float pixelUv, out float outline) {
+Leaf flatTwig(vec2 uv, float pixelUv, out float outline) {
     float along = uv.x * 0.5 + 0.5;
     float halfWidth = 0.95 * smoothstep(0.0, 0.25, along) * (1.0 - 0.55 * smoothstep(0.55, 1.0, along));
     halfWidth *= 0.8 + 0.25 * valueNoise(vec2(along * 14.0, uv.y > 0.0 ? 3.0 : 9.0));
@@ -98,8 +99,8 @@ Leaf spruceTwig(vec2 uv, float pixelUv, out float outline) {
     return Leaf(outline * max(needle, twig), shade, vec2(0.0));
 }
 
-// Pine cluster: long needles radiate from the center
-Leaf pineTuft(vec2 uv, float pixelUv) {
+// Tuft: long needles radiate from the center
+Leaf needleTuft(vec2 uv, float pixelUv) {
     float r = length(uv);
     float a = atan(uv.y, uv.x) / 6.2831853 + 0.5;
     float cov = edgeCoverage(0.25 - r, pixelUv);
@@ -123,15 +124,15 @@ Leaf pineTuft(vec2 uv, float pixelUv) {
 // Pattern of a leaf kind from close by, with edges of width pixelUv
 Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
     outline = 0.0;
-    if (kind == kSpruce) return spruceTwig(uv, pixelUv, outline);
-    if (kind == kPine) return pineTuft(uv, pixelUv);
-    if (kind == kBirch) return broadLeaves(uv, 9.0, 0.6, pixelUv);
+    if (kind == kTwigs) return flatTwig(uv, pixelUv, outline);
+    if (kind == kTufts) return needleTuft(uv, pixelUv);
+    if (kind == kSmall) return broadLeaves(uv, 9.0, 0.6, pixelUv);
     return broadLeaves(uv, 7.0, 0.55, pixelUv);
 }
 #else
 // ---- In the game: the baked pattern from the atlas ----
 // One layer per leaf kind: r = coverage as a ramp around the edge (0.5 = edge), g = brightness / 2, ba = tilt of the
-// leaf + 0.5 – for the spruce b holds the outline of the twig instead (tilt 0 there)
+// leaf + 0.5 – for twigs b holds the outline of the twig instead (tilt 0 there)
 layout(set = 0, binding = 4) uniform sampler2DArray uLeafAtlas;
 
 Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
@@ -141,22 +142,22 @@ Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
     // it is
     float coverage = clamp((t.r - 0.5) * max(kLeafRampUv / pixelUv, 1.0) + 0.5, 0.0, 1.0);
     outline = t.b;
-    return Leaf(coverage, t.g * 2.0, kind == kSpruce ? vec2(0.0) : t.ba - 0.5);
+    return Leaf(coverage, t.g * 2.0, kind == kTwigs ? vec2(0.0) : t.ba - 0.5);
 }
 #endif
 
 // From afar leaves and needles are smaller than a pixel: then medium density instead of flicker (scatter).
-// outline: outline of the spruce twig (leafNear)
+// outline: outline of the twig (leafNear)
 Leaf leafFar(Leaf leaf, int kind, vec2 uv, float pixelUv, float outline) {
     float far, density;
-    if (kind == kSpruce) {
-        far = smoothstep(0.25, 0.6, length(vec2(11.0, 6.0)) * pixelUv); // needle rows per pixel (spruceTwig)
+    if (kind == kTwigs) {
+        far = smoothstep(0.25, 0.6, length(vec2(11.0, 6.0)) * pixelUv); // needle rows per pixel (flatTwig)
         density = outline * 0.85;
-    } else if (kind == kPine) {
+    } else if (kind == kTufts) {
         far = smoothstep(0.03, 0.08, pixelUv);
         density = 0.8 * smoothstep(1.0, 0.3, length(uv));
     } else {
-        far = smoothstep(0.3, 0.7, pixelUv * (kind == kBirch ? 4.5 : 3.5)); // pixel size in cells (broadLeaves)
+        far = smoothstep(0.3, 0.7, pixelUv * (kind == kSmall ? 4.5 : 3.5)); // pixel size in cells (broadLeaves)
         density = 0.8 * smoothstep(1.05, 0.5, length(uv));
     }
     leaf.coverage = mix(leaf.coverage, scatter(density, uv, pixelUv), far);

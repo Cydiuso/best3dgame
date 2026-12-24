@@ -25,14 +25,7 @@ void Editor::stageThumbnail(int asset) {
     Vec3 center;
     float radius;
     entityBounds(e, p, center, radius);
-    if (def.kind == AssetKind::Tree) {
-        Tree t;
-        t.type = def.treeType;
-        t.variant = def.variantMin + (def.variantMax - def.variantMin) * e.variant;
-        const float h = treeHeight(t);
-        center = p.position + Vec3{0, h * 0.5f, 0};
-        radius = h * 0.55f;
-    } else if (def.kind == AssetKind::Banner) { // tall mast
+    if (def.kind == AssetKind::Banner) { // tall mast
         center = p.position + Vec3{0, 1.7f, 0};
         radius = 2.3f;
     } else if (def.kind == AssetKind::EnemySpawn) { // its marker
@@ -88,7 +81,7 @@ uint64_t Editor::thumbKey(const AssetDef& def) {
     const uint32_t fixed[] = {kThumbVersion, (uint32_t)kThumbSize, (uint32_t)kThumbFrames};
     mix(fixed, sizeof fixed);
     mix(def.key, std::strlen(def.key));
-    const float values[] = {(float)def.kind, (float)def.treeType, def.variantMin, def.variantMax, (float)def.model, (float)def.sub};
+    const float values[] = {(float)def.kind, (float)def.model, (float)def.sub};
     mix(values, sizeof values);
     return h;
 }
@@ -162,6 +155,7 @@ void Editor::saveThumbnails() const {
 void Editor::initThumbnails(bool renderAll) {
     thumbAtlas_.assign((size_t)HudRenderer::kImageAtlasSize * HudRenderer::kImageAtlasSize, 0u);
     hasThumb_.assign(assetCatalog().size(), false);
+    plantPictures_.clear();
     Clock clock;
     if (!renderAll) loadThumbnails();
     const size_t cached = (size_t)std::count(hasThumb_.begin(), hasThumb_.end(), true);
@@ -182,11 +176,38 @@ void Editor::queueAllThumbnails() {
         if (catalog[i].kind == AssetKind::Group || catalog[i].kind == AssetKind::Enemy || catalog[i].kind == AssetKind::Volume ||
             catalog[i].kind == AssetKind::Fog ||
             catalog[i].kind == AssetKind::ModelFile || catalog[i].kind == AssetKind::Structure ||
-            catalog[i].kind == AssetKind::Resource)
+            catalog[i].kind == AssetKind::Resource || catalog[i].kind == AssetKind::Tree) // (drawPlantPictures)
             continue;
         if (!hasThumb_[i]) thumbQueue_.push_back((int)i);
     }
     thumbTotal_ = (int)thumbQueue_.size();
+}
+
+bool Editor::drawPlantPictures() {
+    const size_t count = plants_ ? plants_->plants.size() : 0;
+    plantPictures_.resize(std::min(plantPictures_.size(), count));
+    const int perRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
+    for (size_t i = 0; i < count; ++i) {
+        const PlantDef& plant = plants_->plants[i];
+        if (i < plantPictures_.size() && plantPictures_[i] == plant) continue;
+        const int cell = (int)(assetCatalog().size() + i);
+        if (cell / perRow >= kThumbRows || thumbAtlas_.empty()) return false; // (the atlas is full: the card shows an icon)
+        const std::vector<uint32_t> pixels = plantPicture(plant, kThumbSize);
+        for (int y = 0; y < kThumbSize; ++y)
+            std::memcpy(&thumbAtlas_[(size_t)(cell / perRow * kThumbSize + y) * HudRenderer::kImageAtlasSize +
+                                     (size_t)(cell % perRow * kThumbSize)],
+                        &pixels[(size_t)y * kThumbSize], (size_t)kThumbSize * 4);
+        if (i < plantPictures_.size()) plantPictures_[i] = plant;
+        else plantPictures_.push_back(plant);
+        return true;
+    }
+    return false;
+}
+
+int Editor::plantPictureCell(const std::string& plant) const {
+    for (size_t i = 0; i < plantPictures_.size(); ++i)
+        if (plantPictures_[i].name == plant) return (int)(assetCatalog().size() + i);
+    return -1;
 }
 
 void Editor::whenReady(std::function<void()> step) {

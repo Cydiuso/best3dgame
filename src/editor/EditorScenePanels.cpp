@@ -624,11 +624,12 @@ void Editor::drawInspector() {
             chosen != e->templateName) {
             const std::string before = e->templateName;
             e->templateName = chosen;
-            // (an enemy is named like its template as long as it is not named separately; a structure keeps its name –
+            // (an enemy or a plant is named like its template as long as it is not named separately; a structure keeps its name –
             // the rules know it by that)
-            if (def->kind == AssetKind::Enemy && (e->name == before || e->name == tr("Enemy") || e->name == "Enemy"))
+            if ((def->kind == AssetKind::Enemy || def->kind == AssetKind::Tree) &&
+                (e->name == before || e->name == tr(def->name) || e->name == def->name))
                 e->name = e->templateName;
-            changed_ = true;
+            markChanged(def->kind == AssetKind::Tree); // (another species: other models stand there)
         }
         y += rowH + gap;
         if (at < 0 && !e->templateName.empty()) {

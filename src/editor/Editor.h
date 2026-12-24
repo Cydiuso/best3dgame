@@ -482,6 +482,12 @@ private:
     std::vector<int>      thumbQueue_;     // assets still to render (indices into assetCatalog)
     std::vector<uint32_t> thumbAtlas_;
     std::vector<bool>     hasThumb_;       // per asset (index into assetCatalog)
+    // Plants: drawn from their values (models/TreeModels plantPicture), in the cells behind those of the assets - the
+    // project may change while its scene is open, and then the renderer has no room for a map of thumbnails
+    std::vector<PlantDef> plantPictures_;  // whose pictures lie there
+    bool     drawPlantPictures();          // the next one that is missing or outdated (one per frame); true = atlas changed
+    // Cell of the atlas with the picture of this plant (-1 = none yet)
+    int      plantPictureCell(const std::string& plant) const;
     std::vector<std::function<void()>> waiting_;
     Clock                 thumbClock_;
 
@@ -1019,11 +1025,12 @@ private:
     // The asset of a scene a template of this base type is placed as ("" = it is not placed: items, recipes), and the
     // base type whose templates an asset of this kind names ("" = none)
     static const char* placedAs(std::string_view base) {
-        return base == "enemy" ? "enemy" : base == "structure" ? "structure" : base == "gather" ? "gather" : "";
+        return base == "enemy" ? "enemy" : base == "structure" ? "structure" : base == "gather" ? "gather"
+               : base == "plant" ? "plant" : "";
     }
     static std::string_view baseOf(AssetKind kind) {
         return kind == AssetKind::Enemy ? "enemy" : kind == AssetKind::Structure ? "structure"
-               : kind == AssetKind::Resource ? "gather" : "";
+               : kind == AssetKind::Resource ? "gather" : kind == AssetKind::Tree ? "plant" : "";
     }
     std::vector<std::string> soundChoices() const; // sounds of the project, then those of the game
     std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
@@ -1389,6 +1396,13 @@ private:
     GrassField    grass_;
     std::unique_ptr<World> world_;
     std::optional<Scene>   scene_;
+    // The plants of the project (world/Plants.h) for the scene shown; the models below belong to them
+    void refreshPlants();         // after a change of the project: sets plantsChanged_ if its plants are others now
+    std::shared_ptr<const PlantCatalog> plants_;
+    std::string   plantsGrowing_; // which of them grow in a landscape from the seed (Project::plantsText)
+    bool          plantsChanged_ = false; // the scene still shows the old ones (built anew when it is drawn next)
+    std::optional<PlantDef> previewPlant_; // the one the renderer holds instead of the scene's (preview of a template)
+    float         previewTall_ = 1, previewWide_ = 1; // m, its height and half the width of its shapes in a row
     TreeData      treeData_;      // models once per seed, placements per change
     uint32_t      treeSeed_ = 0;
     bool          hasTreeData_ = false;

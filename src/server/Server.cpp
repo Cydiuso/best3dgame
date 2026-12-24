@@ -3,6 +3,7 @@
 
 #include <random>
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -81,9 +82,10 @@ World makeWorld(const WorldStore& store, const std::optional<Scene>& scene) {
     std::string note;
     const Project project = Project::ofWorld(projectOfWorld(store.settings(), store.project()), store.settings().match, note);
     const WorldSettings settings = project.worldSettings(store.settings(), scene ? &*scene : nullptr);
+    const std::shared_ptr<const PlantCatalog> plants = Project::plantCatalogOf(project.templates);
     if (settings.generated()) logInfo("Generating terrain ..."); // (a game on the screen has none)
-    if (scene) return std::move(*scene->makeWorld(settings));
-    return World(store.seed(), settings);
+    if (scene) return std::move(*scene->makeWorld(settings, plants));
+    return World(store.seed(), settings, plants);
 }
 
 } // namespace
@@ -811,8 +813,9 @@ void Server::handlePlayerActions(Client& client, const std::vector<PlayerAction>
 }
 
 void Server::handleChop(Client& client, int tree, double now) {
-    // Only with an axe in the hand, close enough to a standing tree and not faster than the animation
-    if (client.life.health <= 0 || !canChop(client.inventory.slots[kSlotTool])) return;
+    // Only with a tool in the hand that fells, close enough to a standing tree and not faster than the animation
+    const int points = blowPoints(client.inventory.slots[kSlotTool], client.race);
+    if (client.life.health <= 0 || points <= 0) return;
     if (!forest_.standing(tree)) { // lying trunk: chop up
         if (tree < 0 || tree >= (int)forest_.size() ||
             forest_.logDistance(world_, tree, client.state.feet, now) > kChopReach + kChopTolerance)
@@ -822,11 +825,13 @@ void Server::handleChop(Client& client, int tree, double now) {
         ++client.chops;
         forestDirty_ = true;
         if (forest_.chopLog(world_, tree, now))
-            serverLog("{} chopped up a trunk (#{}) - {} billets lie there", client.name, tree,
-                      billetCount(world_.trees()[(size_t)tree]));
+            serverLog("{} chopped up a trunk ({} #{}) - {} pieces lie there", client.name,
+                      world_.plant(world_.trees()[(size_t)tree]).name, tree, std::popcount(forest_.billets(tree)));
         return;
     }
     const Tree& t = world_.trees()[(size_t)tree];
+    const PlantDef& plant = world_.plant(t);
+    if (!plant.fellable) return;
     if (chopDistance(t, client.state.feet) > kChopReach + kChopTolerance) return;
     if (client.swingCredit < 1.0f) return;
     client.swingCredit -= 1.0f;
@@ -835,20 +840,20 @@ void Server::handleChop(Client& client, int tree, double now) {
 
     // Fall direction: away from the player
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
-    if (!forest_.chop(world_, tree, now, fallYaw, client.race)) return;
+    if (!forest_.chop(world_, tree, now, fallYaw, points)) return;
 
-    // What the tree gives: the item of the match that comes from trees (none: only the tree falls)
-    const int wood = woodFromTree(t, client.race);
-    const int added = addItem(client.inventory, items().wood, wood);
+    // What it gives says its template (nothing: it only falls)
+    const int yield = yieldOf(plant, client.race);
+    const int added = addItem(client.inventory, (ItemId)plant.itemId, yield);
     if (added > 0) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
     }
-    serverLog("{} felled a tree (#{}) and got {} wood{}", client.name, tree, added,
-              added < wood ? " - bag full" : "");
+    serverLog("{} felled a plant ({} #{}) and got {} {}{}", client.name, plant.name, tree, added, plant.item,
+              plant.itemId && added < yield ? " - bag full" : "");
 }
 
-// Pick up a billet: is it still there and is the player close enough (a bit more slack because of the delay)?
+// Pick up a piece of a trunk: is it still there and is the player close enough (a bit more slack because of the delay)?
 void Server::handlePickBillet(Client& client, int tree, int index) {
     if (client.life.health <= 0 || tree < 0 || tree >= (int)forest_.size() || index < 0 || index >= kMaxBillets) return;
     if (!(forest_.billets(tree) & (1u << index))) return;
@@ -857,7 +862,8 @@ void Server::handlePickBillet(Client& client, int tree, int index) {
         return;
     forest_.takeBillet(tree, index);
     forestDirty_ = true;
-    if (addItem(client.inventory, items().wood, kWoodPerBillet) > 0) {
+    const PlantDef& plant = world_.plant(world_.trees()[(size_t)tree]);
+    if (addItem(client.inventory, (ItemId)plant.itemId, plant.pieceYield) > 0) {
         ++client.inventoryRevision;
         ++client.inventoryGrants;
     }
@@ -1267,13 +1273,13 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
 void Server::loadForest(double now) {
     const auto felled = store_.loadForest(world_.trees().size());
     for (const Forest::FelledTree& f : felled) forest_.restoreFelled(f.tree, f.regrowIn, now);
-    if (!felled.empty()) serverLog("Forest: {} felled trees loaded", felled.size());
+    if (!felled.empty()) serverLog("Plants: {} felled ones loaded", felled.size());
 }
 
 bool Server::saveForest(double now) {
     std::string error;
     if (store_.saveForest(forest_.felledTrees(now), world_.trees().size(), error)) return true;
-    serverLog("ERROR saving the forest: {}", error);
+    serverLog("ERROR saving the felled plants: {}", error);
     return false;
 }
 
@@ -1680,7 +1686,7 @@ void Server::executeConsoleCommands() {
         } else if (command == "status" || command == "list") {
             serverLog("{} | port {} | seed {} | {}/{} players", config_.name, config_.port, world_.seed(),
                       activeCount(), config_.maxPlayers);
-            serverLog("World: {} | created {} | {} players saved | {} of {} trees felled",
+            serverLog("World: {} | created {} | {} players saved | {} of {} plants felled",
                       pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),
                       forest_.felledTrees(simulationSeconds()).size(), forest_.size());
             double now = simulationSeconds();

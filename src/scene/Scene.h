@@ -53,7 +53,7 @@ struct MapPlaces;
 // that look); EnemySpawn: enemy spawn point of a match
 // (waves set out from there; invisible in the game, a marker in the editor); Enemy: enemy from a
 // template of the project (logic/Project.h, SceneEntity::templateName) – in the match the server places it as a guard
-// at this spot (rules/Match.h); Structure: a thing with health from a template of the project of the base type
+// at this spot (rules/Match.h); Tree: a plant of a template of the project (world/Plants.h); Structure: a thing with health from a template of the project of the base type
 // "structure" (rules/Structure.h; templateName, and the rules know it by the name of the object) – in the match the
 // server places it; one whose template stands in the grid snaps into it (older scenes had building pieces as assets
 // of the engine, "piece.*": they load as structures with the template "look:KEY" = the first of the project with that
@@ -88,12 +88,10 @@ constexpr int kMinSteps = 2, kMaxSteps = 40; // stairs
 
 // Entry in the asset browser
 struct AssetDef {
-    const char* key;      // in the file, e.g. "tree.oak"
+    const char* key;      // in the file, e.g. "shape.box"
     const char* name;     // displayed
     const char* category; // tab in the asset browser
     AssetKind   kind;
-    TreeType    treeType = TreeType::Broadleaf;
-    float       variantMin = 0, variantMax = 1; // trees: range of the variant (picks the species, see treeHeight)
     ModelId     model = ModelId::Bed;
     uint8_t     sub = 0; // type within kind (ResourceKind, ShapeKind ...)
 };
@@ -110,11 +108,11 @@ struct SceneEntity {
                                  // height); otherwise a fixed height above the parent (top level: above y = 0)
     float       yaw = 0;    // degrees about the vertical axis, relative to the parent
     float       scale = 1;
-    float       variant = 0.5f; // 0..1: growth of a tree within its species, color of a light ...
+    float       variant = 0.5f; // 0..1: which of the shapes of its species a plant has, color of a light ...
     // Editor: color of its row in the list of the objects (0 = none, 1..kEntityColors) – to tell things apart at a
     // glance; means nothing in the game
     uint8_t     color = 0;
-    // AssetKind::Enemy, Structure and Resource: name of the template in the project (empty or unknown = the first one of that
+    // AssetKind::Enemy, Structure, Resource and Tree (a plant): name of the template in the project (empty or unknown = the first one of that
     // base type). The scene only names it – values and look come from the project that uses the scene as its map
     std::string templateName;
     // AssetKind::ModelFile: name of the model file in the folder "models" of the project (as the templates name theirs)
@@ -377,8 +375,8 @@ public:
     // off the ground has the shape it was built in, independent of the terrain. Returns how many objects changed
     int  setGrounded(SceneEntity& e, bool grounded, const class Terrain& terrain);
 
-    // Trees from the objects (for World in custom map mode or additionally in seed mode)
-    std::vector<Tree> trees(const class Terrain& terrain) const;
+    // Plants from the objects (for World in custom map mode or additionally in seed mode), of the species of the project
+    std::vector<Tree> trees(const class Terrain& terrain, const PlantCatalog& plants) const;
     // Spawn points (position in the world) – empty: the game uses the origin
     std::vector<Vec3> spawns(const class Terrain& terrain) const;
 
@@ -386,8 +384,8 @@ public:
     // World settings: what the project says of a world on this map (Project::worldSettings: levels of its landscape,
     // weather, area). Custom map: the player area at most as large as the map
     WorldSettings worldSettings(const WorldSettings& match) const;
-    // World of this scene: terrain, trees (in object order) and places
-    std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
+    // World of this scene: terrain, plants (in object order; the species: Project::plantCatalogOf) and places
+    std::unique_ptr<World> makeWorld(const WorldSettings& match = {}, std::shared_ptr<const PlantCatalog> plants = nullptr) const;
     MapPlaces                 places(const class Terrain& terrain) const;
     std::vector<PlacedGather> resources(const class Terrain& terrain) const; // placed gathering spots
     std::vector<PlacedEnemy>  enemies(const class Terrain& terrain) const;   // placed enemies (guards)

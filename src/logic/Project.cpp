@@ -724,6 +724,127 @@ std::vector<PropertyOption> itemLookOptions() {
     for (const ItemLook& look : itemLooks()) options.push_back({look.key, look.name});
     return options;
 }
+
+// The values of a plant (world/Plants.h PlantDef; the standards are those of a plain broadleaf tree). In groups, and
+// what only one way of growing reads is only shown with that one
+std::vector<PropertyDef> plantProperties() {
+    std::vector<PropertyDef> list;
+    std::string section, when;
+    const PlantDef d;
+    auto add = [&](PropertyDef def) {
+        def.section = std::exchange(section, std::string());
+        def.when = when;
+        list.push_back(std::move(def));
+    };
+    auto number = [&](const char* key, const char* name, double value, double min, double max, const char* unit, const char* help) {
+        // (a float as it is meant: 0.32, not 0.319999992)
+        add({key, name, std::round(value * 10000) / 10000, min, max, unit, help});
+    };
+    auto flag = [&](const char* key, const char* name, bool value, const char* help) {
+        add({key, name, value ? 1.0 : 0.0, 0, 1, "", help, PropertyKind::Flag});
+    };
+    auto color = [&](const char* key, const char* name, uint32_t value, const char* help) {
+        add({key, name, (double)value, 0, 0xFFFFFF, "", help, PropertyKind::Color, true});
+    };
+    constexpr const char* kForking = "growth=forking";
+    constexpr const char* kTiers = "growth=tiers";
+
+    add({"growth", trKey("Way of growing"), 0, 0, 1, "",
+         trKey("Forking: a crown of branches that fork into thinner ones. Tiers: a straight trunk up to the tip with rings of "
+               "branches around it, like a conifer"),
+         PropertyKind::Choice, false, {{"forking", trKey("Forking")}, {"tiers", trKey("Tiers")}}});
+    number("shapes", trKey("Different shapes"), d.shapes, 1, kMaxPlantShapes, "",
+           trKey("So many models are grown from these values; which one a plant has is fixed per plant"));
+    number("shape_seed", trKey("Shape number"), d.shapeSeed, 0, 9999, "", trKey("Another number grows other shapes from the same values"));
+
+    section = trKey("Trunk");
+    number("trunk_min", trKey("Length from"), 4, 0.5, 30, "m",
+           trKey("At size 1. With tiers the trunk reaches up to the tip: the height of the plant"));
+    number("trunk_max", trKey("Length to"), 5, 0.5, 30, "m", trKey("At size 1: the longest of its shapes"));
+    number("trunk_radius", trKey("Radius"), d.trunkRadius, 0.03, 2, "m", trKey("At the foot, at size 1. What players and vehicles bump into"));
+    number("trunk_tip", trKey("Radius at the end"), d.trunkTip, 0, 1, "", trKey("Share of the radius at the foot: 0 = it runs out to a point"));
+    number("lean", trKey("Lean"), d.lean, 0, 30, "°", trKey("It leans by at most this much, to any side"));
+    number("crooked", trKey("Crooked"), d.crooked, 0, 0.6, "", trKey("0 = straight as a pole"));
+
+    section = trKey("Crown");
+    number("crown_start", trKey("Starts at"), d.crownStart, 0.02, 0.95, "", trKey("Share of the trunk below the first branches"));
+    when = kTiers;
+    number("crown_spread", trKey("Varies by"), d.crownSpread, 0, 0.5, "", trKey("The first branches start by up to this share higher"));
+    number("tier_spacing", trKey("Distance of the tiers"), d.tierSpacing, 0.15, 5, "m", trKey("From one ring of branches to the next"));
+    flag("even_tiers", trKey("Even rings"), d.evenTiers,
+         trKey("The branches of a ring stand evenly around the trunk; otherwise they are scattered"));
+    when.clear();
+    number("branches", trKey("Branches"), d.branches, 1, 16, "", trKey("Out of the trunk; with tiers: in every ring"));
+    number("branch_angle", trKey("Angle at the bottom"), d.branchAngle, 0, 150, "°",
+           trKey("Of the lowest branches to the trunk: 0 = along it, 90 = level, more = they hang"));
+    number("branch_angle_top", trKey("Angle at the top"), d.branchAngleTop, 0, 150, "°", trKey("... and of the topmost ones"));
+    number("branch_length", trKey("Length"), d.branchLength, 0.02, 1.5, "", trKey("Of the lowest branches, as a share of the trunk"));
+    number("taper", trKey("Shorter upwards"), d.taper, 0, 1, "", trKey("0 = all branches are as long as the lowest, 1 = they shrink to nothing"));
+    when = kTiers;
+    number("crown_curve", trKey("Outline"), d.crownCurve, 0.2, 3, "", trKey("1 = a straight cone, less = rounder, more = a narrow tip"));
+    when.clear();
+    number("branch_thickness", trKey("Thickness"), d.branchThickness, 0.05, 1, "", trKey("Of the branches, as a share of what they grow from"));
+    number("gnarl", trKey("Gnarled"), d.gnarl, 0, 0.6, "", trKey("How crooked the branches are"));
+    number("rise", trKey("Bend up"), d.rise, -0.3, 0.3, "", trKey("The branches bend upwards on their way out (less than 0: downwards)"));
+    number("droop", trKey("Sag"), d.droop, 0, 1, "", trKey("They sag, the thin or lower ones the most: a weeping crown"));
+    when = kTiers;
+    number("tips_up", trKey("Tips turn up"), d.tipsUp, 0, 1, "", trKey("The ends of the branches turn up again"));
+    number("stubs", trKey("Dead stubs"), d.stubs, 0, 20, "", trKey("Broken branches on the trunk below the crown"));
+    when.clear();
+
+    section = trKey("Side branches");
+    number("side_branches", trKey("Count"), d.sideBranches, 0, 8, "", trKey("Out of every branch (0 = the leaves sit on the branches)"));
+    number("side_angle", trKey("Angle"), d.sideAngle, 0, 120, "°", trKey("To the branch they grow from"));
+    number("side_length", trKey("Length"), d.sideLength, 0.05, 1.5, "", trKey("Share of the branch they grow from"));
+    number("side_start", trKey("Starts at"), d.sideStart, 0, 0.9, "", trKey("Share of the branch without side branches"));
+    when = kForking;
+    section = trKey("Twigs");
+    number("twigs", trKey("Count"), d.twigs, 0, 6, "", trKey("Out of every side branch"));
+    number("twig_angle", trKey("Angle"), d.twigAngle, 0, 120, "°", trKey("To the side branch"));
+    number("twig_length", trKey("Length"), d.twigLength, 0.05, 1.5, "", trKey("Share of the side branch"));
+    number("twig_start", trKey("Starts at"), d.twigStart, 0, 0.9, "", trKey("Share of the side branch without twigs"));
+    when.clear();
+
+    section = trKey("Leaves");
+    add({"leaf", trKey("Leaves"), 0, 0, 3, "", trKey("What is painted on the clusters of leaves"), PropertyKind::Choice, true,
+         {{"broad", trKey("Broad leaves")}, {"small", trKey("Small leaves")}, {"twigs", trKey("Flat needle twigs")},
+          {"tufts", trKey("Needle tufts")}}});
+    color("leaf_color", trKey("Leaf color"), d.leafColor, trKey("Every leaf varies a little around it"));
+    color("through_color", trKey("Light through leaves"), d.throughColor, trKey("The color of the sun that shines through a leaf from behind"));
+    number("leaf_size", trKey("Size of a cluster"), d.leafSize, 0.1, 4, "m",
+           trKey("Leaves sit in clusters at the ends of the twigs (flat needle twigs: a factor on their width)"));
+    number("leaf_cards", trKey("Density of a cluster"), d.leafCards, 1, 12, "", trKey("So many painted cards make up one; more = denser and slower to draw"));
+    flag("leaf_top", trKey("Leaves on the tip"), d.leafTop, trKey("Leaves at the end of the trunk as well"));
+    flag("drops_leaves", trKey("Loses leaves"), d.dropsLeaves, trKey("Now and then a leaf falls, more of them in the wind"));
+
+    add({"bark", trKey("Bark"), 0, 0, 3, "", trKey("The pattern of trunk and branches"), PropertyKind::Choice, true,
+         {{"furrows", trKey("Furrows")}, {"bands", trKey("Crosswise bands")}, {"plates", trKey("Plates")}, {"scales", trKey("Scales")}}});
+    color("bark_color", trKey("Bark color"), d.barkColor, trKey("Trunk and branches"));
+    color("furrow_color", trKey("Furrow color"), d.furrowColor, trKey("The furrows, bands and gaps in the bark"));
+    color("bark_top_color", trKey("Bark farther up"), d.barkTopColor, trKey("The trunk takes this color higher up (see \"Farther up from\")"));
+    color("wood_color", trKey("Inside"), d.woodColor, trKey("The cut face, the chips and the pieces of a felled trunk"));
+    section = trKey("Bark");
+    number("bark_top_from", trKey("Farther up from"), d.barkTopFrom, 0, 50, "m",
+           trKey("At this height the trunk takes the color \"Bark farther up\"; 0 = nowhere"));
+    flag("moss", trKey("Moss"), d.moss, trKey("On one side of the foot"));
+
+    section = trKey("In a landscape");
+    number("size_min", trKey("Size from"), d.sizeMin, 0.2, 4, "", trKey("Where it grows by itself: factor on all its lengths at least"));
+    number("size_max", trKey("Size to"), d.sizeMax, 0.2, 4, "", trKey("... and at most"));
+    number("shade", trKey("Shade"), d.shade, 0, 12, "m", trKey("Around the trunk less grass grows, the ground is darker"));
+
+    section = trKey("Felling");
+    flag("fellable", trKey("Can be felled"), d.fellable, trKey("With a tool that has work points; its trunk falls and takes others along"));
+    number("work", trKey("Work"), d.work, 1, 250, "",
+           trKey("Points until it falls, at size 1 (an item says how many one blow of it does)"));
+    add({"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name); empty = nothing"), PropertyKind::Text});
+    number("yield", trKey("Amount for felling"), d.yield, 0, 999, "", trKey("So many of the item for who fells it"));
+    number("pieces", trKey("Pieces"), d.pieces, 0, kMaxPlantPieces, "",
+           trKey("The chopped trunk falls into this many pieces to pick up, at size 1; 0 = it just disappears"));
+    number("piece_yield", trKey("Amount per piece"), d.pieceYield, 0, 999, "", trKey("So many of the item for picking up a piece"));
+    number("regrow", trKey("Back after"), d.regrow, 0, 86400, "s", trKey("Until a felled one stands there again; 0 = never"));
+    return list;
+}
 } // namespace
 
 std::span<const BaseTypeDef> baseTypes() {
@@ -794,13 +915,11 @@ std::span<const BaseTypeDef> baseTypes() {
              {"agility", trKey("Agility"), 0, 0, 1000, "", trKey("worn: faster blows")},
              {"stamina", trKey("Stamina"), 0, 0, 1000, "", trKey("worn: more health")},
              {"damage", trKey("Damage"), 0, 0, 255, "", trKey("in the hand: per hit, before strength and armor")},
-             {"chops", trKey("Fells trees"), 0, 0, 1, "", trKey("in the hand: its blows fell trees"), PropertyKind::Flag},
+             {"work", trKey("Work points"), 0, 0, 250, "",
+              trKey("in the hand: its blows fell plants - this much work per blow; 0 = it cannot")},
              {"mine", trKey("Mining"), 0, 0, 100, "",
               trKey("in the hand: its blows mine gathering spots that need a tool - this much per blow; 0 = it cannot")},
              {"light", trKey("Light"), 0, 0, 1, "", trKey("in the hand: it gives light - a torch burns, a flashlight or a gun (a lamp under its barrel) shines where its holder looks"), PropertyKind::Flag},
-             {"from_trees", trKey("From trees"), 0, 0, 1, "",
-              trKey("Felling a tree and picking up its billets gives this item (the first such item of the project)"),
-              PropertyKind::Flag},
              {"start", trKey("At the start"), 0, 0, 3, "",
               trKey("What a new player has of it: nothing, wearing it, at the front of the bag (the quick bar, keys 1 "
                     "to 6) or in the bag"),
@@ -895,6 +1014,8 @@ std::span<const BaseTypeDef> baseTypes() {
              {"night_minutes", trKey("Night"), 5, WorldSettings::kMinMinutes, WorldSettings::kMaxMinutes, "min",
               trKey("From sunset to sunrise, in steps of 5 minutes")},
          }},
+        // A species of plant (world/Plants.h): grows by itself in a landscape or stands on a map
+        {"plant", trKey("Plant"), plantProperties()},
         // A race the players may choose (rules/Race.h): one of the four built-in figure looks with the values of this
         // project. A project without races: every figure computes with the neutral values
         {"race", trKey("Race"),
@@ -907,9 +1028,9 @@ std::span<const BaseTypeDef> baseTypes() {
              {"jump", trKey("Jump"), 1, 0.5, 2, "", trKey("Factor on the take-off speed (the height grows with its square)")},
              {"stamina_regen", trKey("Stamina back"), 2, 0, 20, "",
               trKey("Stamina regenerated per tick (60 a second) in tenths of a point; 2 = normal")},
-             {"chop_power", trKey("Chopping"), 2, 0, 20, "",
-              trKey("Chop points per blow of an axe; 2 = normal, 3 fells a tree with about two thirds of the blows")},
-             {"bonus_wood", trKey("Extra wood"), 0, 0, 20, "", trKey("Additional wood per felled tree")},
+             {"work_power", trKey("Work power"), 1, 0.1, 10, "",
+              trKey("Factor on the work points of its tools: 1.5 fells a plant with about two thirds of the blows")},
+             {"extra_yield", trKey("Extra yield"), 0, 0, 20, "", trKey("It gets this much more of what a felled plant gives")},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
               PropertyKind::Text},
          }},
@@ -2117,7 +2238,7 @@ void Project::sortRunes() {
 }
 
 std::string Project::templatesText() const {
-    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, race,\n"
+    std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, plant, race,\n"
                        "# faction, material, landscape, or a type of the project)\n";
     for (const TemplateType& type : types) {
         text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
@@ -2376,8 +2497,8 @@ std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetT
         def.moveSpeed = std::clamp((float)t.value("speed", 1), 0.5f, 2.0f);
         def.jumpSpeed = std::clamp((float)t.value("jump", 1), 0.5f, 2.0f);
         def.staminaRegen = std::clamp((int)t.value("stamina_regen", 2), 0, 20);
-        def.chopPower = std::clamp((int)t.value("chop_power", kChopPowerNormal), 0, 20);
-        def.bonusWood = std::clamp((int)t.value("bonus_wood", 0), 0, 20);
+        def.workPower = std::clamp((float)t.value("work_power", 1), 0.1f, 10.0f);
+        def.extraYield = std::clamp((int)t.value("extra_yield", 0), 0, 20);
     }
     return catalog->any() ? catalog : nullptr;
 }
@@ -2422,11 +2543,10 @@ ItemDef Project::itemDefOf(const AssetTemplate& t) {
         def.description = t.text("description");
         def.maxStack = (uint16_t)std::max(1, whole("stack", 9999));
         def.damage = (uint8_t)whole("damage", 255);
-        def.chops = t.value("chops") != 0;
+        def.work = (uint8_t)whole("work", 250);
         def.mine = (uint8_t)whole("mine", 100);
         def.light = t.value("light") != 0;
         def.resource = t.value("resource") != 0;
-        def.fromTrees = t.value("from_trees") != 0;
         def.start = (ItemStart)whole("start", 3);
         def.pouchPlace = (uint8_t)whole("pouch_place", kPouchSlots);
         def.translated = t.value("translated") != 0;
@@ -2451,10 +2571,9 @@ AssetTemplate Project::itemTemplate(const ItemDef& item, std::string_view name) 
     t.set("agility", item.stats.agility);
     t.set("stamina", item.stats.stamina);
     t.set("damage", item.damage);
-    t.set("chops", item.chops ? 1 : 0);
+    t.set("work", item.work);
     t.set("mine", item.mine);
     t.set("light", item.light ? 1 : 0);
-    t.set("from_trees", item.fromTrees ? 1 : 0);
     t.set("start", (double)item.start);
     t.set("pouch_place", item.pouchPlace);
     t.set("translated", item.translated ? 1 : 0);
@@ -2476,6 +2595,65 @@ std::vector<Recipe> Project::recipesOf(std::span<const AssetTemplate> templates)
         recipes.push_back(std::move(recipe)); // (one without a result stays in the list: the numbers must not shift)
     }
     return recipes;
+}
+
+PlantDef Project::plantDefOf(const AssetTemplate& t) {
+    // (the ranges are those of the properties: one place says them)
+    const BaseTypeDef* type = findBaseType("plant");
+    auto number = [&](const char* key) {
+        for (const PropertyDef& def : type->properties)
+            if (def.key == key) return std::clamp(t.value(key, def.value), def.min, def.max);
+        return 0.0;
+    };
+    auto real = [&](const char* key) { return (float)number(key); };
+    auto whole = [&](const char* key) { return (int)std::lround(number(key)); };
+    auto color = [&](const char* key) { return (uint32_t)number(key); };
+    PlantDef d;
+    d.name = t.name;
+    d.growth = (PlantGrowth)whole("growth");
+    d.shapes = whole("shapes"), d.shapeSeed = whole("shape_seed");
+    d.trunkMin = real("trunk_min"), d.trunkMax = std::max(d.trunkMin, real("trunk_max"));
+    d.trunkRadius = real("trunk_radius"), d.trunkTip = real("trunk_tip");
+    d.lean = real("lean"), d.crooked = real("crooked");
+    d.crownStart = real("crown_start"), d.crownSpread = real("crown_spread");
+    d.branches = whole("branches");
+    d.branchAngle = real("branch_angle"), d.branchAngleTop = real("branch_angle_top");
+    d.branchLength = real("branch_length"), d.taper = real("taper"), d.crownCurve = real("crown_curve");
+    d.branchThickness = real("branch_thickness");
+    d.tierSpacing = real("tier_spacing"), d.evenTiers = number("even_tiers") != 0;
+    d.gnarl = real("gnarl"), d.rise = real("rise"), d.droop = real("droop"), d.tipsUp = real("tips_up");
+    d.sideBranches = whole("side_branches");
+    d.sideAngle = real("side_angle"), d.sideLength = real("side_length"), d.sideStart = real("side_start");
+    d.twigs = whole("twigs");
+    d.twigAngle = real("twig_angle"), d.twigLength = real("twig_length"), d.twigStart = real("twig_start");
+    d.stubs = whole("stubs");
+    d.leaf = (LeafShape)whole("leaf");
+    d.leafSize = real("leaf_size"), d.leafCards = whole("leaf_cards"), d.leafTop = number("leaf_top") != 0;
+    d.leafColor = color("leaf_color"), d.throughColor = color("through_color");
+    d.bark = (BarkPattern)whole("bark");
+    d.barkColor = color("bark_color"), d.furrowColor = color("furrow_color"), d.barkTopColor = color("bark_top_color");
+    d.barkTopFrom = real("bark_top_from"), d.moss = number("moss") != 0, d.woodColor = color("wood_color");
+    d.sizeMin = real("size_min"), d.sizeMax = std::max(d.sizeMin, real("size_max"));
+    d.shade = real("shade"), d.dropsLeaves = number("drops_leaves") != 0;
+    d.fellable = number("fellable") != 0;
+    d.work = whole("work"), d.item = t.text("item"), d.yield = whole("yield");
+    d.pieces = whole("pieces"), d.pieceYield = whole("piece_yield"), d.regrow = real("regrow");
+    return d;
+}
+
+std::shared_ptr<const PlantCatalog> Project::plantCatalogOf(std::span<const AssetTemplate> templates) {
+    auto catalog = std::make_shared<PlantCatalog>();
+    const auto items = itemNamesOf(templates);
+    for (const AssetTemplate& t : templates) {
+        if (t.base != "plant" || (int)catalog->plants.size() >= kMaxPlantKinds) continue;
+        PlantDef def = plantDefOf(t);
+        for (const auto& [name, id] : items)
+            if (name == def.item) def.itemId = id;
+        catalog->plants.push_back(std::move(def));
+    }
+    if (catalog->empty()) return nullptr;
+    catalog->finish();
+    return catalog;
 }
 
 std::vector<std::string> MaterialDef::images() const {
@@ -2656,6 +2834,25 @@ void Project::renameTemplateReferences(std::string_view before, std::string_view
         const size_t dot = setting.sets.rfind('.');
         if (dot == std::string::npos || std::string_view(setting.sets).substr(0, dot) != before) continue;
         setting.sets = after.empty() ? std::string() : std::string(after) + setting.sets.substr(dot);
+    }
+    // ... and in the list of what grows in a landscape: "Oak 7, Birch 3 | Pine" (a deleted one is left out as unknown)
+    if (after.empty()) return;
+    for (AssetTemplate& t : templates) {
+        if (t.base != "landscape") continue;
+        const std::string old = t.text("plants");
+        std::string text;
+        for (size_t at = 0; at < old.size();) {
+            const size_t end = std::min(old.find_first_of(",|", at), old.size());
+            const std::string_view entry = std::string_view(old).substr(at, end - at);
+            const size_t from = std::min(entry.find_first_not_of(' '), entry.size());
+            size_t       to = entry.find_last_not_of(" 0123456789.") + 1; // (without its share)
+            if (to < from) to = entry.size();
+            const bool same = entry.substr(from, to - from) == before;
+            text += same ? std::string(entry.substr(0, from)) + std::string(after) + std::string(entry.substr(to)) : std::string(entry);
+            if (end < old.size()) text += old[end];
+            at = end + 1;
+        }
+        if (text != old) t.setText("plants", text);
     }
 }
 

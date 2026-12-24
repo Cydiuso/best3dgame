@@ -75,116 +75,116 @@ object 69 0 light.torch 89.00 0.00 0.00 0.0 1 0.5 Fackel Ziel
 object 70 0 shape.box 109.20 0.00 0.00 0.0 1 0.5 Startbogen Pfosten
 object 71 0 light.torch 111.00 0.00 0.00 0.0 1 0.5 Fackel Ziel
 object 72 0 shape.box 100.00 7.00 0.00 0.0 1 0.5 Startbogen Balken
-object 73 0 tree.pine -46.51 0.00 -92.18 26.1 1.12 0.39 Baum 1
-object 74 0 tree.pine -116.69 0.00 1.96 30.9 1.06 0.29 Baum 2
-object 75 0 tree.pine 13.48 0.00 -116.39 341.1 1.17 0.57 Baum 3
-object 76 0 tree.pine -115.67 0.00 22.58 351.5 0.87 0.79 Baum 4
-object 77 0 tree.pine -55.54 0.00 -93.92 205.5 1.13 0.65 Baum 5
-object 78 0 tree.pine -82.40 0.00 -106.28 203.2 1.16 0.5 Baum 6
-object 79 0 tree.birch 8.37 0.00 73.19 210.8 1.08 0.34 Baum 7
-object 80 0 tree.birch -67.56 0.00 19.65 315.0 1.21 0.33 Baum 8
-object 81 0 tree.birch 126.77 0.00 -100.83 59.4 1.02 0.85 Baum 9
-object 82 0 tree.pine -20.67 0.00 121.97 275.2 1.14 0.8 Baum 10
-object 83 0 tree.oak -11.56 0.00 89.75 170.7 1.18 0.15 Baum 11
-object 84 0 tree.oak 130.18 0.00 84.99 258.0 1.29 0.38 Baum 12
-object 85 0 tree.pine 116.33 0.00 -38.16 177.7 0.96 0.33 Baum 13
-object 86 0 tree.birch 62.93 0.00 -26.96 29.0 1.07 0.54 Baum 14
-object 87 0 tree.oak 101.21 0.00 84.29 254.3 1.34 0.65 Baum 15
-object 88 0 tree.pine -31.56 0.00 -71.08 63.4 0.97 0.29 Baum 16
-object 89 0 tree.birch -62.63 0.00 -130.92 192.5 1.15 0.35 Baum 17
-object 90 0 tree.pine -98.87 0.00 94.83 164.4 1.29 0.86 Baum 18
-object 91 0 tree.birch 47.67 0.00 15.65 143.6 0.9 0.61 Baum 19
-object 92 0 tree.spruce -115.57 0.00 -114.22 158.6 0.9 0.58 Baum 20
-object 93 0 tree.pine 9.67 0.00 118.52 25.3 0.95 0.4 Baum 21
-object 94 0 tree.oak 35.48 0.00 120.24 170.7 0.91 0.49 Baum 22
-object 95 0 tree.oak 126.15 0.00 -5.18 30.9 0.9 0.37 Baum 23
-object 96 0 tree.spruce -62.10 0.00 86.82 185.9 0.95 0.86 Baum 24
-object 97 0 tree.oak 109.33 0.00 68.15 352.3 1.28 0.66 Baum 25
-object 98 0 tree.oak -87.90 0.00 71.79 229.1 1.16 0.73 Baum 26
-object 99 0 tree.spruce 68.20 0.00 -80.48 294.6 1.22 0.28 Baum 27
-object 100 0 tree.pine 4.66 0.00 -38.13 356.3 1.25 0.48 Baum 28
-object 101 0 tree.oak -41.11 0.00 81.46 343.8 1.03 0.28 Baum 29
-object 102 0 tree.spruce -72.11 0.00 -80.07 173.8 1.34 0.59 Baum 30
-object 103 0 tree.oak -131.50 0.00 108.03 287.9 0.89 0.63 Baum 31
-object 104 0 tree.spruce 108.18 0.00 74.53 172.1 0.94 0.73 Baum 32
-object 105 0 tree.birch 124.52 0.00 -27.50 267.6 0.89 0.23 Baum 33
-object 106 0 tree.birch 130.18 0.00 -124.73 290.3 0.92 0.76 Baum 34
-object 107 0 tree.oak 126.80 0.00 41.52 56.1 1.12 0.12 Baum 35
-object 108 0 tree.spruce -104.87 0.00 65.87 156.2 1.29 0.76 Baum 36
-object 109 0 tree.oak -54.66 0.00 -68.50 93.4 1.06 0.2 Baum 37
-object 110 0 tree.spruce -127.06 0.00 -15.81 219.1 1.24 0.22 Baum 38
-object 111 0 tree.birch -100.23 0.00 -115.70 282.3 0.9 0.55 Baum 39
-object 112 0 tree.pine 71.88 0.00 2.04 273.6 1.31 0.45 Baum 40
-object 113 0 tree.spruce 29.71 0.00 1.47 249.4 1.08 0.53 Baum 41
-object 114 0 tree.oak -5.80 0.00 116.56 332.2 1.3 0.26 Baum 42
-object 115 0 tree.spruce -28.42 0.00 -48.58 154.2 0.96 0.34 Baum 43
-object 116 0 tree.oak -99.70 0.00 73.11 51.5 1.29 0.87 Baum 44
-object 117 0 tree.birch -74.03 0.00 119.46 318.6 0.93 0.63 Baum 45
-object 118 0 tree.birch 130.44 0.00 -25.39 70.5 1.01 0.68 Baum 46
-object 119 0 tree.birch -126.86 0.00 14.27 253.1 1.04 0.51 Baum 47
-object 120 0 tree.pine -54.00 0.00 121.64 354.6 1.24 0.88 Baum 48
-object 121 0 tree.pine -104.34 0.00 -61.89 326.1 0.94 0.7 Baum 49
-object 122 0 tree.oak 84.42 0.00 92.29 146.1 1.12 0.51 Baum 50
-object 123 0 tree.oak -1.42 0.00 -45.66 20.7 1.19 0.44 Baum 51
-object 124 0 tree.pine -112.88 0.00 115.72 288.6 0.89 0.78 Baum 52
-object 125 0 tree.birch -114.41 0.00 95.77 4.2 1.35 0.43 Baum 53
-object 126 0 tree.pine -120.59 0.00 55.32 348.9 0.98 0.24 Baum 54
-object 127 0 tree.spruce 114.11 0.00 33.97 104.4 1.1 0.24 Baum 55
-object 128 0 tree.oak -40.39 0.00 -127.20 13.3 0.86 0.5 Baum 56
-object 129 0 tree.spruce 126.21 0.00 3.76 336.5 0.9 0.76 Baum 57
-object 130 0 tree.spruce 1.77 0.00 49.56 123.4 1.27 0.67 Baum 58
-object 131 0 tree.spruce -40.25 0.00 -117.64 5.1 1.16 0.8 Baum 59
-object 132 0 tree.birch -18.28 0.00 -117.37 313.4 1.19 0.33 Baum 60
-object 133 0 tree.birch -10.70 0.00 -90.41 1.3 1.03 0.36 Baum 61
-object 134 0 tree.pine 128.02 0.00 -46.59 347.6 1 0.39 Baum 62
-object 135 0 tree.birch -131.72 0.00 -31.25 100.4 1.18 0.3 Baum 63
-object 136 0 tree.pine 72.93 0.00 -108.02 51.8 1.14 0.42 Baum 64
-object 137 0 tree.spruce -109.70 0.00 120.82 236.7 1.21 0.8 Baum 65
-object 138 0 tree.spruce 127.97 0.00 -92.54 15.8 1.27 0.81 Baum 66
-object 139 0 tree.spruce 33.62 0.00 61.74 327.6 1.23 0.55 Baum 67
-object 140 0 tree.spruce 82.61 0.00 -127.75 30.6 0.87 0.61 Baum 68
-object 141 0 tree.birch 121.31 0.00 -32.57 201.1 1.16 0.6 Baum 69
-object 142 0 tree.pine 47.70 0.00 -2.83 164.5 0.89 0.85 Baum 70
-object 143 0 tree.pine 105.03 0.00 -107.73 268.5 1.09 0.75 Baum 71
-object 144 0 tree.spruce 91.38 0.00 -70.02 83.1 1.17 0.47 Baum 72
-object 145 0 tree.oak 91.22 0.00 -111.74 276.1 1.16 0.61 Baum 73
-object 146 0 tree.oak -111.55 0.00 -93.08 234.6 1.2 0.6 Baum 74
-object 147 0 tree.pine -3.75 0.00 124.74 249.2 1.19 0.33 Baum 75
-object 148 0 tree.spruce -8.89 0.00 -100.72 112.2 0.89 0.48 Baum 76
-object 149 0 tree.birch -55.55 0.00 -111.81 357.8 1.04 0.83 Baum 77
-object 150 0 tree.pine 113.66 0.00 -112.30 51.0 1.11 0.86 Baum 78
-object 151 0 tree.oak -96.99 0.00 84.54 319.3 1.2 0.29 Baum 79
-object 152 0 tree.birch -125.44 0.00 -131.05 245.4 1.05 0.68 Baum 80
-object 153 0 tree.spruce -26.86 0.00 116.13 256.7 1.3 0.33 Baum 81
-object 154 0 tree.oak 131.68 0.00 23.54 333.1 1.23 0.78 Baum 82
-object 155 0 tree.oak -57.91 0.00 -118.37 228.6 0.92 0.88 Baum 83
-object 156 0 tree.oak -16.83 0.00 -48.68 282.7 1.06 0.12 Baum 84
-object 157 0 tree.spruce 69.08 0.00 -26.39 259.0 0.87 0.69 Baum 85
-object 158 0 tree.oak -12.97 0.00 66.70 174.8 1.31 0.54 Baum 86
-object 159 0 tree.birch -24.76 0.00 -68.99 200.6 1.05 0.23 Baum 87
-object 160 0 tree.birch -89.32 0.00 -77.12 198.1 1.08 0.37 Baum 88
-object 161 0 tree.spruce 68.44 0.00 -19.16 87.9 0.94 0.54 Baum 89
-object 162 0 tree.pine 81.67 0.00 -78.63 269.9 1.06 0.43 Baum 90
-object 163 0 tree.oak 6.38 0.00 -32.51 270.8 1.1 0.56 Baum 91
-object 164 0 tree.pine -49.63 0.00 82.99 45.8 1.06 0.71 Baum 92
-object 165 0 tree.birch 80.32 0.00 123.63 0.1 1.05 0.84 Baum 93
-object 166 0 tree.pine 124.67 0.00 -66.41 80.6 0.93 0.88 Baum 94
-object 167 0 tree.birch -103.25 0.00 85.90 30.6 1.24 0.1 Baum 95
-object 168 0 tree.birch 122.08 0.00 33.39 251.5 0.91 0.16 Baum 96
-object 169 0 tree.oak 26.68 0.00 -129.24 358.7 0.99 0.35 Baum 97
-object 170 0 tree.oak -124.27 0.00 -23.28 19.9 0.95 0.81 Baum 98
-object 171 0 tree.spruce 38.85 0.00 -110.59 240.2 1.31 0.28 Baum 99
-object 172 0 tree.birch -123.00 0.00 -42.75 130.4 1.05 0.11 Baum 100
-object 173 0 tree.pine -54.88 0.00 91.12 73.9 1.33 0.35 Baum 101
-object 174 0 tree.spruce 84.48 0.00 -71.07 95.4 1.29 0.19 Baum 102
-object 175 0 tree.spruce 108.34 0.00 -117.11 331.9 0.88 0.12 Baum 103
-object 176 0 tree.birch 55.40 0.00 -83.40 323.3 1.29 0.69 Baum 104
-object 177 0 tree.oak 131.35 0.00 113.94 68.6 1.18 0.52 Baum 105
-object 178 0 tree.birch -8.55 0.00 -49.68 302.1 1.34 0.45 Baum 106
-object 179 0 tree.pine -103.24 0.00 -111.34 126.5 1.33 0.2 Baum 107
-object 180 0 tree.oak 122.57 0.00 -77.25 276.7 1 0.74 Baum 108
-object 181 0 tree.spruce -108.83 0.00 54.19 134.2 1.31 0.25 Baum 109
-object 182 0 tree.pine -35.84 0.00 104.81 227.4 0.97 0.6 Baum 110
+object 73 0 plant -46.51 0.00 -92.18 26.1 1.12 0.39 Baum 1
+object 74 0 plant -116.69 0.00 1.96 30.9 1.06 0.29 Baum 2
+object 75 0 plant 13.48 0.00 -116.39 341.1 1.17 0.57 Baum 3
+object 76 0 plant -115.67 0.00 22.58 351.5 0.87 0.79 Baum 4
+object 77 0 plant -55.54 0.00 -93.92 205.5 1.13 0.65 Baum 5
+object 78 0 plant -82.40 0.00 -106.28 203.2 1.16 0.5 Baum 6
+object 79 0 plant 8.37 0.00 73.19 210.8 1.08 0.34 Baum 7
+object 80 0 plant -67.56 0.00 19.65 315.0 1.21 0.33 Baum 8
+object 81 0 plant 126.77 0.00 -100.83 59.4 1.02 0.85 Baum 9
+object 82 0 plant -20.67 0.00 121.97 275.2 1.14 0.8 Baum 10
+object 83 0 plant -11.56 0.00 89.75 170.7 1.18 0.15 Baum 11
+object 84 0 plant 130.18 0.00 84.99 258.0 1.29 0.38 Baum 12
+object 85 0 plant 116.33 0.00 -38.16 177.7 0.96 0.33 Baum 13
+object 86 0 plant 62.93 0.00 -26.96 29.0 1.07 0.54 Baum 14
+object 87 0 plant 101.21 0.00 84.29 254.3 1.34 0.65 Baum 15
+object 88 0 plant -31.56 0.00 -71.08 63.4 0.97 0.29 Baum 16
+object 89 0 plant -62.63 0.00 -130.92 192.5 1.15 0.35 Baum 17
+object 90 0 plant -98.87 0.00 94.83 164.4 1.29 0.86 Baum 18
+object 91 0 plant 47.67 0.00 15.65 143.6 0.9 0.61 Baum 19
+object 92 0 plant -115.57 0.00 -114.22 158.6 0.9 0.58 Baum 20
+object 93 0 plant 9.67 0.00 118.52 25.3 0.95 0.4 Baum 21
+object 94 0 plant 35.48 0.00 120.24 170.7 0.91 0.49 Baum 22
+object 95 0 plant 126.15 0.00 -5.18 30.9 0.9 0.37 Baum 23
+object 96 0 plant -62.10 0.00 86.82 185.9 0.95 0.86 Baum 24
+object 97 0 plant 109.33 0.00 68.15 352.3 1.28 0.66 Baum 25
+object 98 0 plant -87.90 0.00 71.79 229.1 1.16 0.73 Baum 26
+object 99 0 plant 68.20 0.00 -80.48 294.6 1.22 0.28 Baum 27
+object 100 0 plant 4.66 0.00 -38.13 356.3 1.25 0.48 Baum 28
+object 101 0 plant -41.11 0.00 81.46 343.8 1.03 0.28 Baum 29
+object 102 0 plant -72.11 0.00 -80.07 173.8 1.34 0.59 Baum 30
+object 103 0 plant -131.50 0.00 108.03 287.9 0.89 0.63 Baum 31
+object 104 0 plant 108.18 0.00 74.53 172.1 0.94 0.73 Baum 32
+object 105 0 plant 124.52 0.00 -27.50 267.6 0.89 0.23 Baum 33
+object 106 0 plant 130.18 0.00 -124.73 290.3 0.92 0.76 Baum 34
+object 107 0 plant 126.80 0.00 41.52 56.1 1.12 0.12 Baum 35
+object 108 0 plant -104.87 0.00 65.87 156.2 1.29 0.76 Baum 36
+object 109 0 plant -54.66 0.00 -68.50 93.4 1.06 0.2 Baum 37
+object 110 0 plant -127.06 0.00 -15.81 219.1 1.24 0.22 Baum 38
+object 111 0 plant -100.23 0.00 -115.70 282.3 0.9 0.55 Baum 39
+object 112 0 plant 71.88 0.00 2.04 273.6 1.31 0.45 Baum 40
+object 113 0 plant 29.71 0.00 1.47 249.4 1.08 0.53 Baum 41
+object 114 0 plant -5.80 0.00 116.56 332.2 1.3 0.26 Baum 42
+object 115 0 plant -28.42 0.00 -48.58 154.2 0.96 0.34 Baum 43
+object 116 0 plant -99.70 0.00 73.11 51.5 1.29 0.87 Baum 44
+object 117 0 plant -74.03 0.00 119.46 318.6 0.93 0.63 Baum 45
+object 118 0 plant 130.44 0.00 -25.39 70.5 1.01 0.68 Baum 46
+object 119 0 plant -126.86 0.00 14.27 253.1 1.04 0.51 Baum 47
+object 120 0 plant -54.00 0.00 121.64 354.6 1.24 0.88 Baum 48
+object 121 0 plant -104.34 0.00 -61.89 326.1 0.94 0.7 Baum 49
+object 122 0 plant 84.42 0.00 92.29 146.1 1.12 0.51 Baum 50
+object 123 0 plant -1.42 0.00 -45.66 20.7 1.19 0.44 Baum 51
+object 124 0 plant -112.88 0.00 115.72 288.6 0.89 0.78 Baum 52
+object 125 0 plant -114.41 0.00 95.77 4.2 1.35 0.43 Baum 53
+object 126 0 plant -120.59 0.00 55.32 348.9 0.98 0.24 Baum 54
+object 127 0 plant 114.11 0.00 33.97 104.4 1.1 0.24 Baum 55
+object 128 0 plant -40.39 0.00 -127.20 13.3 0.86 0.5 Baum 56
+object 129 0 plant 126.21 0.00 3.76 336.5 0.9 0.76 Baum 57
+object 130 0 plant 1.77 0.00 49.56 123.4 1.27 0.67 Baum 58
+object 131 0 plant -40.25 0.00 -117.64 5.1 1.16 0.8 Baum 59
+object 132 0 plant -18.28 0.00 -117.37 313.4 1.19 0.33 Baum 60
+object 133 0 plant -10.70 0.00 -90.41 1.3 1.03 0.36 Baum 61
+object 134 0 plant 128.02 0.00 -46.59 347.6 1 0.39 Baum 62
+object 135 0 plant -131.72 0.00 -31.25 100.4 1.18 0.3 Baum 63
+object 136 0 plant 72.93 0.00 -108.02 51.8 1.14 0.42 Baum 64
+object 137 0 plant -109.70 0.00 120.82 236.7 1.21 0.8 Baum 65
+object 138 0 plant 127.97 0.00 -92.54 15.8 1.27 0.81 Baum 66
+object 139 0 plant 33.62 0.00 61.74 327.6 1.23 0.55 Baum 67
+object 140 0 plant 82.61 0.00 -127.75 30.6 0.87 0.61 Baum 68
+object 141 0 plant 121.31 0.00 -32.57 201.1 1.16 0.6 Baum 69
+object 142 0 plant 47.70 0.00 -2.83 164.5 0.89 0.85 Baum 70
+object 143 0 plant 105.03 0.00 -107.73 268.5 1.09 0.75 Baum 71
+object 144 0 plant 91.38 0.00 -70.02 83.1 1.17 0.47 Baum 72
+object 145 0 plant 91.22 0.00 -111.74 276.1 1.16 0.61 Baum 73
+object 146 0 plant -111.55 0.00 -93.08 234.6 1.2 0.6 Baum 74
+object 147 0 plant -3.75 0.00 124.74 249.2 1.19 0.33 Baum 75
+object 148 0 plant -8.89 0.00 -100.72 112.2 0.89 0.48 Baum 76
+object 149 0 plant -55.55 0.00 -111.81 357.8 1.04 0.83 Baum 77
+object 150 0 plant 113.66 0.00 -112.30 51.0 1.11 0.86 Baum 78
+object 151 0 plant -96.99 0.00 84.54 319.3 1.2 0.29 Baum 79
+object 152 0 plant -125.44 0.00 -131.05 245.4 1.05 0.68 Baum 80
+object 153 0 plant -26.86 0.00 116.13 256.7 1.3 0.33 Baum 81
+object 154 0 plant 131.68 0.00 23.54 333.1 1.23 0.78 Baum 82
+object 155 0 plant -57.91 0.00 -118.37 228.6 0.92 0.88 Baum 83
+object 156 0 plant -16.83 0.00 -48.68 282.7 1.06 0.12 Baum 84
+object 157 0 plant 69.08 0.00 -26.39 259.0 0.87 0.69 Baum 85
+object 158 0 plant -12.97 0.00 66.70 174.8 1.31 0.54 Baum 86
+object 159 0 plant -24.76 0.00 -68.99 200.6 1.05 0.23 Baum 87
+object 160 0 plant -89.32 0.00 -77.12 198.1 1.08 0.37 Baum 88
+object 161 0 plant 68.44 0.00 -19.16 87.9 0.94 0.54 Baum 89
+object 162 0 plant 81.67 0.00 -78.63 269.9 1.06 0.43 Baum 90
+object 163 0 plant 6.38 0.00 -32.51 270.8 1.1 0.56 Baum 91
+object 164 0 plant -49.63 0.00 82.99 45.8 1.06 0.71 Baum 92
+object 165 0 plant 80.32 0.00 123.63 0.1 1.05 0.84 Baum 93
+object 166 0 plant 124.67 0.00 -66.41 80.6 0.93 0.88 Baum 94
+object 167 0 plant -103.25 0.00 85.90 30.6 1.24 0.1 Baum 95
+object 168 0 plant 122.08 0.00 33.39 251.5 0.91 0.16 Baum 96
+object 169 0 plant 26.68 0.00 -129.24 358.7 0.99 0.35 Baum 97
+object 170 0 plant -124.27 0.00 -23.28 19.9 0.95 0.81 Baum 98
+object 171 0 plant 38.85 0.00 -110.59 240.2 1.31 0.28 Baum 99
+object 172 0 plant -123.00 0.00 -42.75 130.4 1.05 0.11 Baum 100
+object 173 0 plant -54.88 0.00 91.12 73.9 1.33 0.35 Baum 101
+object 174 0 plant 84.48 0.00 -71.07 95.4 1.29 0.19 Baum 102
+object 175 0 plant 108.34 0.00 -117.11 331.9 0.88 0.12 Baum 103
+object 176 0 plant 55.40 0.00 -83.40 323.3 1.29 0.69 Baum 104
+object 177 0 plant 131.35 0.00 113.94 68.6 1.18 0.52 Baum 105
+object 178 0 plant -8.55 0.00 -49.68 302.1 1.34 0.45 Baum 106
+object 179 0 plant -103.24 0.00 -111.34 126.5 1.33 0.2 Baum 107
+object 180 0 plant 122.57 0.00 -77.25 276.7 1 0.74 Baum 108
+object 181 0 plant -108.83 0.00 54.19 134.2 1.31 0.25 Baum 109
+object 182 0 plant -35.84 0.00 104.81 227.4 0.97 0.6 Baum 110
 road 9 14.0 1
 box 38 18 6 4
 box 39 18 6 4
@@ -207,3 +207,113 @@ box 72 20.2 1.1 1.1
 shape 72 1 8 1 1 1 1
 ghost 72
 floating 72
+template 73 Kiefer
+template 74 Kiefer
+template 75 Kiefer
+template 76 Kiefer
+template 77 Kiefer
+template 78 Kiefer
+template 79 Birke
+template 80 Birke
+template 81 Birke
+template 82 Kiefer
+template 83 Eiche
+template 84 Eiche
+template 85 Kiefer
+template 86 Birke
+template 87 Eiche
+template 88 Kiefer
+template 89 Birke
+template 90 Kiefer
+template 91 Birke
+template 92 Fichte
+template 93 Kiefer
+template 94 Eiche
+template 95 Eiche
+template 96 Fichte
+template 97 Eiche
+template 98 Eiche
+template 99 Fichte
+template 100 Kiefer
+template 101 Eiche
+template 102 Fichte
+template 103 Eiche
+template 104 Fichte
+template 105 Birke
+template 106 Birke
+template 107 Eiche
+template 108 Fichte
+template 109 Eiche
+template 110 Fichte
+template 111 Birke
+template 112 Kiefer
+template 113 Fichte
+template 114 Eiche
+template 115 Fichte
+template 116 Eiche
+template 117 Birke
+template 118 Birke
+template 119 Birke
+template 120 Kiefer
+template 121 Kiefer
+template 122 Eiche
+template 123 Eiche
+template 124 Kiefer
+template 125 Birke
+template 126 Kiefer
+template 127 Fichte
+template 128 Eiche
+template 129 Fichte
+template 130 Fichte
+template 131 Fichte
+template 132 Birke
+template 133 Birke
+template 134 Kiefer
+template 135 Birke
+template 136 Kiefer
+template 137 Fichte
+template 138 Fichte
+template 139 Fichte
+template 140 Fichte
+template 141 Birke
+template 142 Kiefer
+template 143 Kiefer
+template 144 Fichte
+template 145 Eiche
+template 146 Eiche
+template 147 Kiefer
+template 148 Fichte
+template 149 Birke
+template 150 Kiefer
+template 151 Eiche
+template 152 Birke
+template 153 Fichte
+template 154 Eiche
+template 155 Eiche
+template 156 Eiche
+template 157 Fichte
+template 158 Eiche
+template 159 Birke
+template 160 Birke
+template 161 Fichte
+template 162 Kiefer
+template 163 Eiche
+template 164 Kiefer
+template 165 Birke
+template 166 Kiefer
+template 167 Birke
+template 168 Birke
+template 169 Eiche
+template 170 Eiche
+template 171 Fichte
+template 172 Birke
+template 173 Kiefer
+template 174 Fichte
+template 175 Fichte
+template 176 Birke
+template 177 Eiche
+template 178 Birke
+template 179 Kiefer
+template 180 Eiche
+template 181 Fichte
+template 182 Kiefer

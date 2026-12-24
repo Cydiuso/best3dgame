@@ -947,9 +947,10 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
         y += rowH + 2 * S;
     }
     y += gap;
-    const float half = (w - gap) * 0.5f, third = (w - 2 * gap) / 3.0f;
-    if (ui_->button(tr("+ Enemy"), x, y, half, rowH)) openTab(Workspace::Templates, addTemplate("enemy"));
-    else if (ui_->button(tr("+ Structure"), x + half + gap, y, half, rowH)) openTab(Workspace::Templates, addTemplate("structure"));
+    const float third = (w - 2 * gap) / 3.0f;
+    if (ui_->button(tr("+ Enemy"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("enemy"));
+    else if (ui_->button(tr("+ Structure"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("structure"));
+    else if (ui_->button(tr("+ Plant"), x + 2 * (third + gap), y, third, rowH)) openTab(Workspace::Templates, addTemplate("plant"));
     y += rowH + gap;
     if (ui_->button(tr("+ Item"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("item"));
     else if (ui_->button(tr("+ Recipe"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("recipe"));

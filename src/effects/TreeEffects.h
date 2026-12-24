@@ -37,8 +37,8 @@ public:
     // negative: only that much later (so it only falls when the own axe hits)
     void fell(int tree, float fallYaw, float landing, float elapsed);
     // Axe blow on the lying trunk at spot at (chips towards the player, view direction fromYaw)
-    void hitLog(const Vec3& at, float fromYaw);
-    // Lying trunk was chopped up: it disappears immediately, firewood billets fly out and stay briefly
+    void hitLog(int tree, const Vec3& at, float fromYaw);
+    // Lying trunk was chopped up: it disappears immediately, its pieces fly out and stay briefly
     void clearLog(int tree, const Forest& forest);
     // Align the display with the state: felled ones without animation (e.g. after joining) immediately as a stump,
     // regrown ones grow
@@ -52,7 +52,7 @@ public:
     void attachTrunks(const Forest& forest);
     // Wood chips as small blocks
     void appendChips(MeshData& mesh) const;
-    // Lying firewood billets (Forest: which are still there) within 60 m around around; hidden: already picked up
+    // Lying pieces of trunks (Forest: which are still there) within 60 m around around; hidden: already picked up
     // (prediction)
     void appendBillets(MeshData& mesh, const Forest& forest, double now, const Vec3& around,
                        const std::function<bool(int, int)>& hidden) const;
@@ -79,11 +79,11 @@ private:
         Vec3  color;
         bool  resting;
         Vec3  half{0.0175f, 0.006f, 0.011f}; // half edge lengths (m): chip 3.5 x 1.2 x 2.2 cm, billet larger
-        Vec3  endColor{-1, 0, 0};            // end faces (x), < 0: like color (billets: light wood, bark outside)
+        Vec3  endColor{-1, 0, 0};            // end faces (x), < 0: like color (pieces: light inside, bark outside)
         float until = -1;                    // > 0: stop drawing after this many s (flying billet lands)
         float age = 0;
     };
-    void spawnChips(const Vec3& at, const Vec3& toward, int count);
+    void spawnChips(int tree, const Vec3& at, const Vec3& toward, int count);
     void breakCrown(int tree); // leaves and bark burst up where the crown hits
 
     void  rebuildMotions();

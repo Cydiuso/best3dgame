@@ -7,6 +7,7 @@
 #include "common.glsl"
 #include "shadow.glsl"
 #include "mirrorclip.glsl"
+#include "tree.glsl"
 
 // Tree models (Vertex from src/renderer/MeshData.h), one instance per tree (TreeInstance in src/renderer/TreeData.h)
 layout(location = 0) in vec3 inPosition; // in the model, foot at the origin
@@ -16,6 +17,11 @@ layout(location = 3) in vec4 inPlacement; // xyz = foot point, w = rotation
 layout(location = 4) in vec4 inParams;    // size, color variation, drawn pixel share from..to
 layout(location = 5) in vec4 inTurn;      // felled: rotation about the center of the cut face (quaternion), otherwise (0,0,0,1)
 layout(location = 6) in vec4 inShift;     // xyz = offset of this center (m), w = height of the cut face (m at size 1)
+#ifndef SHADOW_CASTER
+// Colors of the plant (PlantLook in src/renderer/TreeData.h)
+layout(location = 7) in uvec4 inLook;  // leaf, light through the leaf, bark, its furrows
+layout(location = 8) in uvec2 inLook2; // bark farther up, wood of the cut face
+#endif
 
 layout(location = 0) out vec3 vWorld;
 layout(location = 1) out vec3 vNormal;
@@ -24,11 +30,19 @@ layout(location = 3) flat out vec3 vInstance; // color variation, drawn pixel sh
 // Leaves only, with ray tracing: sun at this vertex (1 = free). Per vertex instead of per pixel, because the leaf cards
 // overlap many times and every ray must go through the crown – per pixel that would be far too expensive.
 layout(location = 4) out float vSun;
+#ifndef SHADOW_CASTER
+// Leaves: color, light through them. Bark: color (a: height from which vLookC takes over / 51 m), furrows (a: moss),
+// color farther up. Cut face: the wood
+layout(location = 5) flat out vec4 vLookA;
+layout(location = 6) flat out vec4 vLookB;
+layout(location = 7) flat out vec4 vLookC;
+#endif
 
 // Depth prepass and color pass (TreeRenderer) must deliver the same depth
 invariant gl_Position;
 
 const float kLeafCode = 16.0; // 2 * kLeafKindBase
+const float kCutCode = 8.0;   // 2 * BarkPattern::Cut
 
 // Rotation with the unit quaternion q (like rotate in src/math/Math.h)
 vec3 rotateBy(vec4 q, vec3 v) {
@@ -80,6 +94,11 @@ void main() {
     vNormal = n;
     vColor = inColor;
     vInstance = inParams.yzw;
+#ifndef SHADOW_CASTER
+    vLookA = plantColor(leaf ? inLook.x : inColor.b >= kCutCode ? inLook2.y : inLook.z);
+    vLookB = plantColor(leaf ? inLook.y : inLook.w);
+    vLookC = leaf ? vec4(0.0) : plantColor(inLook2.x);
+#endif
     // Minimum distance 0.5 m: the neighboring cards of the same cluster should not shade the leaf.
     // Softly averaged, otherwise the leaves flicker when the sun moves (shadow.glsl)
     vSun = leaf && kSunShadows ? sunVisibilitySoft(inPlacement.xyz + rest, n, 0.5) : 1.0;

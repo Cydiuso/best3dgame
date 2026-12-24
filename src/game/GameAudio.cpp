@@ -130,7 +130,9 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
     // Night: comes in within an hour after sunset (8 pm), goes out again before sunrise (6 am)
     night_ = std::max(smoothstep(20.0f, 21.0f, hours), 1.0f - smoothstep(5.0f, 6.0f, hours));
     // Crickets: continuously at night, quieter in wind (drowned out or they fall silent)
-    mixer_.setGain(cricketVoice_, world ? kCricketGain * night_ * (1.0f - 0.8f * smoothstep(0.3f, 0.9f, windLevel_)) : 0.0f);
+    // (birds, crickets, owls and frogs live where something grows: a bare ground is silent)
+    const bool alive = world && !world->trees().empty();
+    mixer_.setGain(cricketVoice_, alive ? kCricketGain * night_ * (1.0f - 0.8f * smoothstep(0.3f, 0.9f, windLevel_)) : 0.0f);
     if (!world) return;
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
 
@@ -138,7 +140,7 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
     nextOwl_ -= dt;
     if (nextOwl_ <= 0) {
         nextOwl_ = 9.0f + 22.0f * unit(rng_);
-        if (unit(rng_) < night_) {
+        if (alive && unit(rng_) < night_) {
             const float angle = 2.0f * kPi * unit(rng_), distance = 20.0f + 35.0f * unit(rng_);
             const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 8.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
             play(Sound::Owl, at(p, 0.5f, 8.0f, 110.0f), 0.04f);
@@ -147,7 +149,7 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
     nextFrog_ -= dt;
     if (nextFrog_ <= 0) {
         nextFrog_ = 0.5f + 2.0f * unit(rng_);
-        if (unit(rng_) < night_) { // a spot around: if it lies in the water close to the shore, one croaks there
+        if (alive && unit(rng_) < night_) { // a spot around: if it lies in the water close to the shore, one croaks there
             const Terrain& terrain = world->terrain();
             const float angle = 2.0f * kPi * unit(rng_), distance = 6.0f + 30.0f * unit(rng_);
             const float x = listener_.x + std::cos(angle) * distance, z = listener_.z + std::sin(angle) * distance;
@@ -160,7 +162,7 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
     nextBird_ -= dt;
     if (nextBird_ <= 0) {
         nextBird_ = 2.5f + 6.0f * unit(rng_);
-        if (unit(rng_) >= night_) { // silent at night, rarer at dusk
+        if (alive && unit(rng_) >= night_) { // silent at night, rarer at dusk
             const float angle = 2.0f * kPi * unit(rng_), distance = 12.0f + 25.0f * unit(rng_);
             const Vec3 p = listener_ + Vec3{std::cos(angle) * distance, 6.0f + 6.0f * unit(rng_), std::sin(angle) * distance};
             play(Sound::Bird, at(p, 0.25f + 0.2f * unit(rng_), 5.0f, 70.0f), 0.12f);
@@ -181,14 +183,14 @@ void GameAudio::updateAmbience(float dt, const World* world, float hours) {
 }
 
 void GameAudio::updateWind(float dt, const World* world, const Wind& wind) {
-    // Count the broadleaf trees around (near counts more), only now and then – going through all trees costs something
+    // Count the plants with leaves that rustle around (near counts more), only now and then – going through all trees costs something
     nextFoliage_ -= dt;
     if (nextFoliage_ <= 0) {
         nextFoliage_ = 0.5f;
         float sum = 0;
         if (world)
             for (const Tree& t : world->trees()) {
-                if (t.type != TreeType::Broadleaf) continue;
+                if (!world->plant(t).hasLeavesOfTrees()) continue;
                 const float d = std::hypot(t.x - listener_.x, t.z - listener_.z);
                 if (d < 30.0f) sum += 1.0f - d / 30.0f;
             }

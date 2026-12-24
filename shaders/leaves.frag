@@ -8,12 +8,14 @@
 #include "leafpattern.glsl"
 
 // Leaves of the trees: cards onto which single leaves, needle twigs or needle clusters are drawn here.
-// Color: r, g = position on the card (-1..1), b = 2 * (8 + leaf kind) + occlusion (see src/renderer/TreeData.h)
+// Color: r, g = position on the card (-1..1), b = 2 * (8 + leaf shape) + occlusion (see src/renderer/TreeData.h)
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec3 vColor;
 layout(location = 3) flat in vec3 vInstance;
 layout(location = 4) in float vSun; // with ray tracing: sun (computed per vertex of the card, see tree.vert)
+layout(location = 5) flat in vec4 vLookA; // color of the leaves of this plant
+layout(location = 6) flat in vec4 vLookB; // color of the light that shines through them
 
 layout(location = 0) out vec4 outColor;
 
@@ -34,10 +36,7 @@ void main() {
     float exposure = clamp(vColor.b - 2.0 * float(kind + 8), 0.0, 1.0);
 
     Leaf leaf = leafPattern(kind, uv, pixelUv);
-    vec3 albedo = kind == kSpruce ? vec3(0.034, 0.088, 0.046)
-                : kind == kPine   ? vec3(0.055, 0.115, 0.035)
-                : kind == kBirch  ? vec3(0.095, 0.20, 0.035)
-                                  : vec3(0.055, 0.15, 0.026);
+    vec3 albedo = vLookA.rgb;
     if (kAfterPrepass == 0 && leaf.coverage < (kAlphaToCoverage ? 0.02 : 0.5)) discard;
 
     // Trees differ a little: some more yellowish, some darker
@@ -58,13 +57,11 @@ void main() {
     // - through: the back side faces the sun (independent of the view) – crowns are not solid bodies, the shadow side
     // also gets some light through the leaves in front
     // - forward: you look against the sun – then the whole crown glows at the edge and in gaps (forward scattering)
-    // Needles are thicker and packed denser than leaves: they let less through. In the inside of the crown (exposure
-    // small) less arrives, and behind shaded parts of the crown only a remainder
+    // In the inside of the crown (exposure small) less arrives, and behind shaded parts of the crown only a remainder
     // Transmitted light is lighter and more yellow than the reflected one (chlorophyll filters red and blue more
-    // strongly than green), hence its own color instead of the base color; trees with a yellowish tint more yellowish
-    // here too
-    vec3 transColor = (kind == kSpruce || kind == kPine) ? vec3(0.07, 0.13, 0.03) : vec3(0.17, 0.30, 0.04);
-    transColor *= mix(vec3(0.85, 0.9, 0.9), vec3(1.2, 1.1, 0.7), tint);
+    // strongly than green), hence a color of its own in the plant template (needles are thicker and packed denser than
+    // leaves: darker there); trees with a yellowish tint more yellowish here too
+    vec3 transColor = vLookB.rgb * mix(vec3(0.85, 0.9, 0.9), vec3(1.2, 1.1, 0.7), tint);
     float through = max(dot(-n, l), 0.0);
     float forward = pow(max(dot(-v, l), 0.0), 2.0);
     float transmitted = (through * 0.35 + forward) * mix(0.3, 1.0, exposure) * mix(0.35, 1.0, sun);

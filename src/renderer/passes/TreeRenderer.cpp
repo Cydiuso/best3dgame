@@ -71,6 +71,8 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 4, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, scale)},
     {.location = 5, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, turn)},
     {.location = 6, .binding = 1, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = (uint32_t)offsetof(TreeInstance, shift)},
+    {.location = 7, .binding = 1, .format = VK_FORMAT_R32G32B32A32_UINT, .offset = (uint32_t)offsetof(TreeInstance, look)},
+    {.location = 8, .binding = 1, .format = VK_FORMAT_R32G32_UINT, .offset = (uint32_t)offsetof(TreeInstance, look.barkTop)},
 };
 
 // Parts of a tree drawn separately. After the impact the crown has broken apart: only the trunk left
@@ -88,15 +90,16 @@ size_t bucketOf(uint32_t model, int lod, Part part) {
 
 // Distant trees (impostor or shadow shape): instances fixed (all trees, TreeRenderer::FarTree), plus one byte per tree
 // per frame (fade out)
-constexpr uint32_t kFarTreeStride = 32;
+constexpr uint32_t kFarTreeStride = 40;
 const VkVertexInputBindingDescription kFarBindings[] = {
     {.binding = 0, .stride = kFarTreeStride, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
     {.binding = 1, .stride = 1, .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE},
 };
 const VkVertexInputAttributeDescription kFarAttributes[] = {
     {.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 0},
-    {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16},
+    {.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = 16},
     {.location = 2, .binding = 1, .format = VK_FORMAT_R8_UINT, .offset = 0},
+    {.location = 3, .binding = 0, .format = VK_FORMAT_R32G32B32_UINT, .offset = 28},
 };
 
 } // namespace
@@ -261,7 +264,8 @@ void TreeRenderer::setPlacements(const VulkanContext& ctx, std::span<const TreeP
     farList.reserve(trees_.size());
     for (const TreePlacement& t : trees_) {
         const TreeModelRanges& m = models_[t.model];
-        farList.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, (float)m.species, t.tint, 0});
+        farList.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, m.pointed ? 1.0f : 0.0f, t.tint,
+                           m.look.leaf, m.look.through, m.look.bark});
     }
     if (!farList.empty())
         farTrees_ = createDeviceLocalBuffer(ctx, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, std::as_bytes(std::span(farList)));
@@ -339,7 +343,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         if (pass == TreePass::Probe) share = share >= 0.5f ? 1.0f : 0.0f;
         auto add = [&](Part part, const Quat& turn, const Vec3& shift, float fade) {
             TreeInstance inst{{t.x, t.y, t.z}, t.rotation, scale, t.tint, 0.0f, share * fade,
-                              {turn.x, turn.y, turn.z, turn.w}, {shift.x, shift.y, shift.z}, m.cutHeight};
+                              {turn.x, turn.y, turn.z, turn.w}, {shift.x, shift.y, shift.z}, m.cutHeight, m.look};
             if (share > 0.0f && fade > 0.0f) buckets_[bucketOf(t.model, 0, part)].push_back(inst);
             if (share < 1.0f && fade > 0.0f) {
                 inst.keepFrom = share;

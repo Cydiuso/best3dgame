@@ -135,7 +135,7 @@ private:
         uint32_t    lastAction = 0;     // last processed action
         uint32_t    lastChatSeq = 0;    // last arrived chat line
         uint32_t    inventoryRevision = 0;
-        uint32_t    inventoryGrants = 0; // changes by the server (wood)
+        uint32_t    inventoryGrants = 0; // changes by the server (what a plant gave)
         bool        inventoryDirty = false; // send the inventory message in the next tick
         float       swingCredit = 2;    // blows (tree or enemy) in stock, against striking too fast
         double      sideSwingReady = 0; // s: side view - the next blow ahead counts from then on

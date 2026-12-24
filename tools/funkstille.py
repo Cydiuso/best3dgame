@@ -23,6 +23,8 @@ import shutil
 import subprocess
 import sys
 
+from plant_templates import ALL, write_plants
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "assets", "projects", "funkstille")
 SCENE = os.path.join(ROOT, "assets", "scenes", "funkstille")
@@ -417,6 +419,8 @@ def project_files():
                 # the land its map is made of (scene.txt: "terrain seed 4711 Tal"): mountains around hills, a lake, brooks
                 'template "Tal" landscape\nproperty "mountains" range\nproperty "inner_mountains" hills\n'
                 'property "lakes" few\nproperty "rivers" brooks\nproperty "plant_density" normal\n'
+                # (groves of broadleaf trees and groves of conifers, the numbers are their shares in a grove)
+                'property "plants" "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"\n'
                 'property "weather" stormy\n')
 
         def enemy(name, health, damage, speed, attention, size, width, stoop, clothes, skin, hair, eyes):
@@ -444,6 +448,7 @@ def project_files():
         item("Mütze", "cap", "#2A2C2E", "#3A3C3E", "cloth", "worn", 0, 0, "Hält den Regen aus den Augen.")
         item("Hose", "trousers", "#3A3E46", "#2A2622", "cloth", "worn", 0, 0, "Arbeitshose mit Flicken.")
         item("Stiefel", "boots", "#3A2E24", "#2A2420", "leather", "worn", 0, 0, "Eingelaufen, aber trocken.")
+    write_plants(os.path.join(PROJECT, "templates.txt"), ALL)
 
 
 # ======================================================================================================================

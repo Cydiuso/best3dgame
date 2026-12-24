@@ -1012,7 +1012,7 @@ def aim_rune():
     at_enemy = flow(shown, node("flow.branch", 40 + 2 * COL, 60), "true")
     data(enemy, "result", at_enemy, "condition")
     at_tree = flow(at_enemy, node("flow.branch", 40 + 3 * COL, 2 * ROW), "false")
-    data(of, "tree", at_tree, "condition")  # (bright while the axe reaches a tree, whatever is named below)
+    data(of, "plant", at_tree, "condition")  # (bright while the axe reaches a tree, whatever is named below)
     crosses = []
     for i, (source, pin, color, opacity) in enumerate([(at_enemy, "true", "#FF6A58", 0.94),
                                                        (at_tree, "true", "#FFFFFF", 0.878),

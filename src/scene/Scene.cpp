@@ -52,7 +52,6 @@ const unsigned char kBuiltinFunkstilleMap[] = {
 };
 constexpr std::string_view kBuiltinFunkstilleMapName = "Funkstille";
 
-// Species as in treeHeight/TreeModels: broadleaf below variant 0.3 birch, otherwise oak; conifer below 0.35 pine
 constexpr AssetDef kAssets[] = {
     {"group", trKey("Group"), trKey("General"), AssetKind::Group},
     {"spawn", trKey("Spawn point"), trKey("General"), AssetKind::Spawn},
@@ -67,34 +66,32 @@ constexpr AssetDef kAssets[] = {
     {"structure", trKey("Structure"), trKey("Templates"), AssetKind::Structure},
     // Gathering spot from a template of the project (rules/Resources.h), likewise
     {"gather", trKey("Gathering spot"), trKey("Templates"), AssetKind::Resource},
-    {"tree.oak", trKey("Oak"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.3f, 1.0f},
-    {"tree.birch", trKey("Birch"), trKey("Trees"), AssetKind::Tree, TreeType::Broadleaf, 0.0f, 0.3f},
-    {"tree.pine", trKey("Pine"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.0f, 0.35f},
-    {"tree.spruce", trKey("Spruce"), trKey("Trees"), AssetKind::Tree, TreeType::Conifer, 0.35f, 1.0f},
-    {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, TreeType::Broadleaf, 0, 1, ModelId::Bed},
+    // Plant of a species of the project (world/Plants.h): a card per template, in a category of their own
+    {"plant", trKey("Plant"), trKey("Plants"), AssetKind::Tree},
+    {"model.bed", trKey("Bed"), trKey("Models"), AssetKind::Model, ModelId::Bed},
     {"model.banner", trKey("Camp banner"), trKey("Models"), AssetKind::Banner},
     // (only a model: something with health that enemies attack is a structure of a template)
     {"model.nexus", trKey("Crystal on a base"), trKey("Models"), AssetKind::Nexus},
-    {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"light.point", trKey("Point light"), trKey("Light"), AssetKind::Light, ModelId::Bed, 1},
     {"light.torch", trKey("Torch"), trKey("Light"), AssetKind::Light},
-    {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
+    {"block.grass", trKey("Grass block"), trKey("Jump and run"), AssetKind::Block, ModelId::Bed, 0},
+    {"block.stone", trKey("Stone block"), trKey("Jump and run"), AssetKind::Block, ModelId::Bed, 1},
+    {"pickup.spring", trKey("Jump spring"), trKey("Jump and run"), AssetKind::Pickup, ModelId::Bed, 0},
     // An item box: whoever touches it takes it (any movement – on foot, a vehicle); the rules decide what it gives
-    {"pickup.box", trKey("Item box"), trKey("General"), AssetKind::Pickup, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
+    {"pickup.box", trKey("Item box"), trKey("General"), AssetKind::Pickup, ModelId::Bed, 1},
     // Shapes (ShapeKind): bodies of any size for building a level, with collision
     // A model file of the project: the asset browser has one card per file (SceneEntity::model)
     {"model.file", trKey("Model"), trKey("Models"), AssetKind::ModelFile},
-    {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 0},
-    {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 1},
-    {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 2},
-    {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, TreeType::Broadleaf, 0, 1, ModelId::Bed, 3},
+    {"shape.box", trKey("Box"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 0},
+    {"shape.wedge", trKey("Wedge"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 1},
+    {"shape.stairs", trKey("Stairs"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 2},
+    {"shape.sphere", trKey("Sphere"), trKey("Shapes"), AssetKind::Shape, ModelId::Bed, 3},
     // Roads (SceneRoad): a smooth road through its points; the points are made at the road ("Add point")
     {"road", trKey("Road"), trKey("Roads"), AssetKind::Road},
     {"road.point", trKey("Road point"), trKey("Roads"), AssetKind::RoadPoint},
-    {"loose.cone", trKey("Traffic cone"), trKey("Physics objects"), AssetKind::Loose, TreeType::Broadleaf, 0, 1, ModelId::Bed,
+    {"loose.cone", trKey("Traffic cone"), trKey("Physics objects"), AssetKind::Loose, ModelId::Bed,
      (uint8_t)LooseKind::Cone},
-    {"loose.crate", trKey("Crate"), trKey("Physics objects"), AssetKind::Loose, TreeType::Broadleaf, 0, 1, ModelId::Bed,
+    {"loose.crate", trKey("Crate"), trKey("Physics objects"), AssetKind::Loose, ModelId::Bed,
      (uint8_t)LooseKind::Crate},
 };
 
@@ -419,20 +416,18 @@ bool Scene::reparent(uint32_t id, uint32_t parent, const Terrain& terrain) {
     return true;
 }
 
-std::vector<Tree> Scene::trees(const Terrain& terrain) const {
+std::vector<Tree> Scene::trees(const Terrain& terrain, const PlantCatalog& plants) const {
     std::vector<Tree> out;
     for (const SceneEntity& e : entities) {
         const AssetDef* def = findAsset(e.asset);
         if (!def || def->kind != AssetKind::Tree) continue;
+        const int species = plants.meant(e.templateName);
+        if (species < 0) continue; // (the project has no plants)
         const WorldPlacement p = placement(e, terrain);
-        Tree t;
-        t.type = def->treeType;
-        t.x = p.position.x;
+        // (size open upwards: a number field in the editor)
+        Tree t = makeTree(terrain, plants, species, p.position.x, p.position.z, std::max(p.scale, 0.01f), p.yaw,
+                          std::clamp(e.variant, 0.0f, 0.999f));
         t.y = p.position.y - 0.1f; // as makeTree: foot slightly in the ground (the same when free in the air)
-        t.z = p.position.z;
-        t.scale = std::max(p.scale, 0.01f); // open upwards (editor: number field)
-        t.rotation = p.yaw;
-        t.variant = def->variantMin + (def->variantMax - def->variantMin) * std::clamp(e.variant, 0.0f, 0.999f);
         out.push_back(t);
     }
     return out;
@@ -455,13 +450,13 @@ WorldSettings Scene::worldSettings(const WorldSettings& match) const {
     return w;
 }
 
-std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match) const {
+std::unique_ptr<World> Scene::makeWorld(const WorldSettings& match, std::shared_ptr<const PlantCatalog> plants) const {
     const WorldSettings w = worldSettings(match);
     std::unique_ptr<World> world = terrainMode == TerrainMode::Custom && grid
-                                       ? std::make_unique<World>(seed, worldGrid(), std::span<const Tree>{}, w)
-                                       : std::make_unique<World>(seed, w);
+                                       ? std::make_unique<World>(seed, worldGrid(), std::span<const Tree>{}, w, plants)
+                                       : std::make_unique<World>(seed, w, plants);
     if (terrainMode == TerrainMode::Seed) world->clearTrees(treeClearings(world->terrain())); // room for the map's things
-    world->addTrees(trees(world->terrain())); // the hand-placed ones (seed mode: in addition to the forest)
+    world->addTrees(trees(world->terrain(), world->plants())); // the hand-placed ones (seed mode: in addition to those there)
     world->setPlaces(places(world->terrain()));
     return world;
 }
@@ -925,7 +920,7 @@ std::vector<PlacedEnemy> Scene::enemies(const Terrain& terrain) const {
 //   object ID PARENT ASSET X Y Z YAW SIZE VARIANT NAME...
 //   floating ID                       (object does not stick to the ground: Y is a fixed height,
 //                                     SceneEntity::grounded)
-//   template ID NAME...               (enemy, structure: name of its template in the project, SceneEntity::templateName)
+//   template ID NAME...               (enemy, structure, plant: name of its template in the project, SceneEntity::templateName)
 //   box ID WIDTH HEIGHT DEPTH         (volume and shape: its size in m, SceneEntity::size)
 //   shape ID LOOK STEPS C0 C1 C2 C3   (shape: look, steps of stairs, heights of the top face at the corners 0..1)
 //   collision-only ID                 (shape without a rendered surface)
@@ -1178,6 +1173,11 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                     e.asset = "gather";
                     e.templateName = std::string("look:") + look;
                 }
+            // ... and four species of trees ("tree.NAME"): plants of the template of that name
+            if (e.asset.starts_with("tree.")) {
+                e.templateName = e.asset.substr(5);
+                e.asset = "plant";
+            }
             if (e.id != 0 && !s.find(e.id)) s.entities.push_back(e);
         } else if (key == "floating") {
             uint32_t id = 0;

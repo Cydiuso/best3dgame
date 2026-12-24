@@ -43,7 +43,7 @@ public:
 
     // Set up in the middle of the world (ground height, collect the tree species it has)
     void open(const World& world);
-    // Command line: "human", "elf", "orc", "mossling", "sprout", tree species ("oak", "birch", "spruce", "pine"),
+    // Command line: "human", "elf", "orc", "mossling", "sprout", name of a plant of the world,
     // "banner", "enemy", "nexus" or "bed"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
@@ -72,7 +72,7 @@ public:
 
     // The next (step +1) or previous thing to show that there is something of
     void nextSubject(int step);
-    // Tree species in the world (name as treeSpeciesName) and which one is shown
+    // Species of the plants in the world (names of their templates) and which one is shown
     const std::vector<std::string>& treeSpecies() const { return species_; }
     int  speciesIndex() const { return speciesIndex_; }
     void nextSpecies();

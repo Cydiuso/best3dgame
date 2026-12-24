@@ -15,6 +15,8 @@ import os
 import struct
 import sys
 
+from plant_templates import ALL, PROJECTS, write_plants
+
 BLOCK = 2.0
 x_of = lambda i: i * BLOCK + BLOCK / 2  # center of column i
 
@@ -40,7 +42,7 @@ class Level:
 
     def add(self, asset, x, y, z=0.0, yaw=0.0, scale=1.0, variant=0.5, name=None, floating=False, **extra):
         """extra: picture= an image of the project it is drawn as (a map in 2D), box= (w, h, d) of a shape,
-        ghost=True without collision, glow=(reach m, "RRGGBB") the light it gives on a map in 2D."""
+        ghost=True without collision, species= the template of a plant, glow=(reach m, "RRGGBB") the light it gives on a map in 2D."""
         self.entities.append((asset, x, y, z, yaw, scale, variant, name or asset, floating, extra))
 
     # Ground: per column blocks from the terrain up to the ground height; the top layers grass, stone in the depth.
@@ -59,7 +61,7 @@ class Level:
         # Order in the scene tree: first what one looks for (start, goal, enemies, ...), then the blocks and the
         # trees each in a group (group at 0/0: the coordinates of the children stay as they are)
         is_block = lambda e: e[0].startswith("block.")
-        is_tree = lambda e: e[0].startswith("tree.")
+        is_tree = lambda e: e[0] == "plant"
         is_decor = lambda e: e[7] == "Deko"
         ordered = [(e, 0) for e in self.entities if not is_block(e) and not is_tree(e) and not is_decor(e)]
         for title, pick in (("Blöcke", is_block), ("Bäume", is_tree), ("Deko", is_decor)):
@@ -80,6 +82,8 @@ class Level:
                 floating_lines.append(f"floating {number}")
             if asset == "enemy":
                 templates.append(f"template {number} {self.templates[label]}")
+            if "species" in extra:
+                templates.append(f"template {number} {extra['species']}")
             if label in self.contact:
                 contact_lines.append(f"{self.contact[label]} {number}")
             if asset == "volume":
@@ -139,18 +143,19 @@ def sprunglauf(target):
     add("pickup.spring", x_of(9), top(9), name="Sprungfeder")  # right in front of the wall: impossible to miss
 
     # Trees: some stand at the back of the blocks (the figure walks past in front), many behind them on the meadow
-    for i, asset, variant in ((-40, "tree.birch", 0.3), (-22, "tree.oak", 0.7), (-12, "tree.birch", 0.6),
-                              (2, "tree.pine", 0.4), (12, "tree.oak", 0.5), (22, "tree.birch", 0.8),
-                              (33, "tree.pine", 0.7), (40, "tree.oak", 0.3)):
-        add(asset, x_of(i) + 0.3, top(i), z=-1.4, yaw=(i * 37) % 360, scale=0.8, variant=variant, name="Baum",
-            floating=True)
+    for i, species, variant in ((-40, "Birke", 0.3), (-22, "Eiche", 0.7), (-12, "Birke", 0.6),
+                                (2, "Kiefer", 0.4), (12, "Eiche", 0.5), (22, "Birke", 0.8),
+                                (33, "Kiefer", 0.7), (40, "Eiche", 0.3)):
+        add("plant", x_of(i) + 0.3, top(i), z=-1.4, yaw=(i * 37) % 360, scale=0.8, variant=variant, name="Baum",
+            floating=True, species=species)
     for n in range(22):  # far enough back so the figure in front stays easy to see
         x = -100 + n * 9.4 + (n * 7919 % 5) - 2
         z = -30 - (n * 104729 % 40)
-        asset = ("tree.spruce", "tree.oak", "tree.pine", "tree.birch")[n * 31 % 4]
-        add(asset, x, 0, z=z, yaw=(n * 53) % 360, scale=1.5 + (n * 17 % 6) * 0.1, variant=(n * 29 % 10) / 10.0,
-            name="Wald")
+        species = ("Fichte", "Eiche", "Kiefer", "Birke")[n * 31 % 4]
+        add("plant", x, 0, z=z, yaw=(n * 53) % 360, scale=1.5 + (n * 17 % 6) * 0.1, variant=(n * 29 % 10) / 10.0,
+            name="Wald", species=species)
     level.write("Sprunglauf", target, 15.5, 4711)
+    write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
 
 
 def pixelsprung(target):

@@ -43,7 +43,7 @@ std::string renameKeyOf(std::string_view path) { return "card " + std::string(pa
 const char* assetKindHelp(const AssetDef& def) {
     switch (def.kind) {
     case AssetKind::Group: return trKey("Empty object that holds others together");
-    case AssetKind::Tree: return trKey("Tree of the forest - players can fell it");
+    case AssetKind::Tree: return trKey("Plant of a template of the project - it stands, casts shade and can be felled if the template says so");
     case AssetKind::Model:
     case AssetKind::Banner: return trKey("Model of the engine");
     case AssetKind::Light: return def.sub == 1 ? trKey("Point light") : trKey("Point light with a flame");
@@ -103,7 +103,8 @@ bool Editor::inEngineTabs(const AssetDef& def) { return def.kind != AssetKind::M
 std::vector<std::string> Editor::engineCategories(AssetTab tab) const {
     std::vector<std::string> categories;
     for (const AssetDef& def : assetCatalog())
-        if (inEngineTabs(def) && engineTabOf(def) == tab && std::ranges::find(categories, def.category) == categories.end())
+        if (inEngineTabs(def) && engineTabOf(def) == tab && std::ranges::find(categories, def.category) == categories.end() &&
+            (def.kind != AssetKind::Tree || plants_)) // (a project without plants has no such category)
             categories.push_back(def.category);
     return categories;
 }
@@ -512,6 +513,7 @@ bool Editor::deleteTemplate(const std::string& name) {
 std::string Editor::templateKindName(std::string_view base) const {
     if (const TemplateType type = project_.findType(base)) return typeText(type->name);
     return base == "structure" ? tr("Structure template") : base == "item" ? tr("Item template")
+           : base == "plant"   ? tr("Plant template")
            : base == "recipe"  ? tr("Recipe template") : base == "gather" ? tr("Gathering spot template")
            : base == "race"    ? tr("Race template") : base == "faction" ? tr("Faction template")
            : base == "material" ? tr("Material") : base == "landscape" ? tr("Landscape template")
@@ -524,6 +526,7 @@ std::string Editor::addTemplate(std::string_view base, const std::string& folder
     for (int n = (int)project_.templates.size() + 1;
          name.empty() || project_.templateIndex(name) >= 0 || !entryNameFree(folder, name); ++n)
         name = type ? std::format("{} {}", typeText(type->name), n) : base == "structure" ? trf("Structure {}", n) : base == "item" ? trf("Item {}", n)
+               : base == "plant"   ? trf("Plant {}", n)
                : base == "recipe"  ? trf("Recipe {}", n) : base == "gather" ? trf("Gathering spot {}", n)
                : base == "race"    ? trf("Race {}", n) : base == "faction" ? trf("Faction {}", n)
                : base == "material" ? trf("Material {}", n) : base == "landscape" ? trf("Landscape {}", n)
@@ -1027,6 +1030,7 @@ void Editor::newEntryMenu() {
     items.push_back({.label = tr("Item template"), .run = [this] { newTemplate(assetFolder_, "item"); }});
     items.push_back({.label = tr("Recipe template"), .run = [this] { newTemplate(assetFolder_, "recipe"); }});
     items.push_back({.label = tr("Gathering spot template"), .run = [this] { newTemplate(assetFolder_, "gather"); }});
+    items.push_back({.label = tr("Plant template"), .run = [this] { newTemplate(assetFolder_, "plant"); }});
     items.push_back({.label = tr("Race template"), .run = [this] { newTemplate(assetFolder_, "race"); }});
     items.push_back({.label = tr("Faction template"), .run = [this] { newTemplate(assetFolder_, "faction"); }});
     items.push_back({.label = tr("Material"), .run = [this] { newTemplate(assetFolder_, "material"); }});
@@ -1364,6 +1368,14 @@ void Editor::drawAssets() {
                 iconCentered(Icon::Template, cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().textDim, true);
             } else if (tmpl && tmpl->base == "gather") {
                 iconCentered(kindIcon(AssetKind::Resource), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
+            } else if (const int plantCell = tmpl && tmpl->base == "plant" ? plantPictureCell(tmpl->name) : -1; plantCell >= 0) {
+                const int atlasRow = (int)HudRenderer::kImageAtlasSize / kThumbSize;
+                const float cell = (float)kThumbSize / (float)HudRenderer::kImageAtlasSize;
+                const float u = (float)(plantCell % atlasRow) * cell, v = (float)(plantCell / atlasRow) * cell;
+                overlay_->image(cx + (cardW - pic) * 0.5f, cy + 3 * S, pic, pic, u, v, u + cell, v + cell,
+                                armed || selected ? 0xFFFFFFFF : 0xE6E6E6FF);
+            } else if (tmpl && tmpl->base == "plant") {
+                iconCentered(kindIcon(AssetKind::Tree), cx + cardW * 0.5f, cy + (cardH - 20 * S) * 0.5f, th().text, true);
             } else if (tmpl && tmpl->base == "faction") { // (a faction: its color)
                 const float side = pic * 0.6f;
                 overlay_->rect(cx + (cardW - side) * 0.5f, cy + 3 * S + (pic - side) * 0.5f, side, side,

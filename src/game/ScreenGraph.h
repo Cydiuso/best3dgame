@@ -283,13 +283,13 @@ public:
         std::span<const float> pouchTextY;
         // What the cross in the middle aims at (node "Target ahead"; {target} and {target_hint} of a text): whether
         // there is a cross now (a world in 3D, the figure alive), kind 0 nothing, 1 a thing to gather or pick up, 2 an
-        // enemy, 3 a tree to fell (share: how far), the hint says what is missing, the own blow hit just now
+        // enemy, 3 a plant to fell (share: how far), the hint says what is missing, the own blow hit just now
         struct Aim {
             bool             shown = false;
             int              kind = 0;
             float            share = 0;
             bool             problem = false, hit = false;
-            bool             tree = false; // a tree within the reach of the axe in the hand (even when kind is 1)
+            bool             tree = false; // a plant the tool in the hand can fell from here (even when kind is 1)
             int              doing = 0, count = 0, of = 0; // what its key does there (Game::AimTarget::Doing)
             std::string_view name, hint;
         } aim;

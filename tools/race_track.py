@@ -22,6 +22,8 @@ import math
 import os
 import random
 
+from plant_templates import ALL, PROJECTS, write_plants
+
 A, B = 100.0, 50.0      # m: half the length of the eight, and how far each loop reaches across
 ROAD = 14.0             # m wide
 MAP = 140               # m: half the edge of the map
@@ -135,7 +137,7 @@ box("shape.box", x, z, yaw, "Startbogen Balken", ROAD + 6.2, 1.1, 1.1, y=7.0, lo
 # clearing south of the course stays free)
 course = [point(2 * math.pi * k / 600) for k in range(600)]
 rng = random.Random(7)
-SPECIES = ["tree.pine", "tree.spruce", "tree.oak", "tree.birch"]
+SPECIES = ["Kiefer", "Fichte", "Eiche", "Birke"]  # templates of the project (tools/plant_templates.py)
 placed = []
 while len(placed) < TREES:
     x, z = rng.uniform(-MAP + 8, MAP - 8), rng.uniform(-MAP + 8, MAP - 8)
@@ -144,8 +146,10 @@ while len(placed) < TREES:
     if math.hypot(x, z + B + 45) < 10 or any(math.hypot(x - px, z - pz) < 5 for px, pz in placed):
         continue
     placed.append((x, z))
-    add(rng.choice(SPECIES), x, z, rng.uniform(0, 360), f"Baum {len(placed)}", size=round(rng.uniform(0.85, 1.35), 2),
+    species = rng.choice(SPECIES)
+    add("plant", x, z, rng.uniform(0, 360), f"Baum {len(placed)}", size=round(rng.uniform(0.85, 1.35), 2),
         variant=round(rng.uniform(0.1, 0.9), 2))
+    extra.append(f"template {len(objects)} {species}")
 
 lines = ["scene 1", "name Rennen", f"terrain custom {MAP} flat 0", "seed 2024", "time 15"]
 lines += objects + extra
@@ -154,3 +158,4 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(lines) + "\n")
 print(f"{out}: {len(objects)} objects")
+write_plants(os.path.join(PROJECTS, "rennen", "templates.txt"), ALL)

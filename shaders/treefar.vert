@@ -3,16 +3,18 @@
 #define VERTEX_STAGE
 #include "common.glsl"
 #include "mirrorclip.glsl"
+#include "tree.glsl"
 
 // Distant trees as impostors (src/renderer/passes/TreeRenderer.h): one upright quad per tree that faces the camera.
 // All trees lie fixed in memory; near ones (the real tree stands there), felled ones and ones too far away are
 // discarded here.
 layout(location = 0) in vec4 inPosHeight; // xyz = foot point (m), w = height (m)
-layout(location = 1) in vec4 inParams;    // x = half width (m), y = species (0 oak, 1 birch, 2 spruce, 3 pine), z = color variation
+layout(location = 1) in vec3 inParams;    // x = half width (m), y = outline (1 pointed, 0 round), z = color variation
 layout(location = 2) in uint inHidden;    // 1 = do not draw right now (felled, falling, growing back)
+layout(location = 3) in uvec3 inLook;     // colors of the plant (PlantLook): leaf, light through the leaf, bark
 
 layout(location = 0) out vec2 vUV;          // x -1..1 across, y 0..1 from the foot to the tip
-layout(location = 1) flat out int vSpecies;
+layout(location = 1) flat out int vPointed;
 layout(location = 2) out vec3 vLight;       // light (without base color), already prepared with side shading
 layout(location = 3) flat out vec3 vAlbedo;
 layout(location = 4) out float vFog;
@@ -20,6 +22,7 @@ layout(location = 5) out float vFade;       // 0..1: fade in after the real tree
 layout(location = 6) out float vSunSide;    // -1..1: on which side of the picture the sun stands
 layout(location = 7) out vec3 vTransmit;   // backlight through the crown (already with color)
 layout(location = 8) out vec3 vFogColor;   // haze in the view direction (fogColorToward)
+layout(location = 9) flat out vec3 vBark;
 
 // Must match TreeRenderer::kFarStart/kMaxDistance or (shader detail "simple") kSimpleFarStart/kSimpleMaxDistance
 // Variant (GraphicsPipelineDesc::shaderVariant): 1 = lean path for phone GPUs, impostors already from 70 m
@@ -46,15 +49,12 @@ void main() {
     vec3 right = vec3(-forward.z, 0.0, forward.x);
     vec3 world = foot + right * (c.x * inParams.x) + vec3(0.0, c.y * height, 0.0);
 
-    int species = int(inParams.y + 0.5);
-    vec3 albedo = species == 2 ? vec3(0.034, 0.088, 0.046)
-                : species == 3 ? vec3(0.055, 0.115, 0.035)
-                : species == 1 ? vec3(0.095, 0.20, 0.035)
-                               : vec3(0.055, 0.15, 0.026);   // as in leaves.frag
+    vec3 albedo = plantColor(inLook.x).rgb; // as in leaves.frag
     albedo *= mix(vec3(0.8, 0.85, 0.9), vec3(1.25, 1.12, 0.7), inParams.z);
 
     vUV = c * vec2(1.0, 1.0);
-    vSpecies = species;
+    vPointed = int(inParams.y + 0.5);
+    vBark = plantColor(inLook.z).rgb * 0.65; // (with its dark furrows)
     // Crowns are lit from above and by the sun; shadows only of the mountains (the shadow maps do not reach this far),
     // queried at half the height of the crown
     float terrainSun = terrainShade(foot + vec3(0.0, height * 0.6, 0.0));
@@ -62,8 +62,7 @@ void main() {
     // Backlight through the leaves, as in leaves.frag (about this strong on average over the crown there); not times
     // base color
     float againstSun = pow(max(dot(normalize(world - scene.cameraPosTime.xyz), scene.sunDir.xyz), 0.0), 2.0);
-    vec3 transColor = species >= 2 ? vec3(0.07, 0.13, 0.03) : vec3(0.17, 0.30, 0.04);
-    vTransmit = transColor * kSunColor * againstSun * 0.55 * terrainSun;
+    vTransmit = plantColor(inLook.y).rgb * kSunColor * againstSun * 0.55 * terrainSun;
     vAlbedo = albedo;
     vFog = fogAmount(world);
     vFogColor = fogColorToward(world - scene.cameraPosTime.xyz);

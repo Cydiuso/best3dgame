@@ -9,6 +9,7 @@
 
 #include "logic/Project.h"
 #include "scene/Scene.h"
+#include "world/World.h"
 
 namespace fs = std::filesystem;
 
@@ -154,6 +155,57 @@ void landscapes(const fs::path& dir) {
     setOpenProject({}, {});
 }
 
+// Plants: species are templates (world/Plants.h); without any nothing grows, and the shares say what does
+void plants(const fs::path& dir) {
+    writeProject(dir, "Plants");
+    std::ofstream(dir / "project.txt", std::ios::app) << "landscape \"Marsh\"\n";
+    std::ofstream(dir / "templates.txt") << "template \"Fern\" plant\nproperty \"shapes\" 2\nproperty \"trunk_min\" 1\n"
+                                            "property \"trunk_max\" 1.5\n"
+                                            "template \"Bamboo\" plant\nproperty \"growth\" tiers\nproperty \"shapes\" 4\n"
+                                            "property \"item\" \"Cane\"\nproperty \"work\" 5\n"
+                                            "template \"Cane\" item\n"
+                                            "template \"Marsh\" landscape\nproperty \"plants\" \"Fern 3, Bamboo | Fern\"\n";
+    std::string error;
+    auto project = Project::load(dir, error);
+    require(project.has_value(), "loads");
+    require(project->worldSettings({}).plants == "Fern 3, Bamboo | Fern", "the landscape says what grows");
+    Project renamed = *project;
+    renamed.renameTemplateReferences("Fern", "Giant fern");
+    require(renamed.worldSettings({}).plants == "Giant fern 3, Bamboo | Giant fern", "a new name follows into the landscape");
+    const auto catalog = Project::plantCatalogOf(project->templates);
+    require(catalog && catalog->plants.size() == 2 && catalog->models == 6, "two species with their shapes");
+    require(catalog->plants[1].growth == PlantGrowth::Tiers && catalog->plants[1].itemId == 1 && catalog->plants[1].work == 5,
+            "their values");
+    require(catalog->named("bamboo") == 1 && catalog->named("Oak") == -1 && catalog->meant("Oak") == 0, "found by name");
+    require(catalog->modelOf(0, 0.99f) == 1 && catalog->modelOf(1, 0.0f) == 2 && catalog->modelOf(1, 0.99f) == 5, "models");
+
+    const PlantMix mix = PlantMix::parse("Fern 3, Bamboo | Oak 5 | Bamboo", *catalog);
+    require(mix.groups.size() == 2 && mix.groups[0].size() == 2, "a group of names nobody knows is left out");
+    float low = 0.1f, high = 0.9f;
+    require(mix.pick(0.0f, low) == 0 && mix.pick(0.0f, high) == 1 && high > 0.59f && high < 0.61f, "picked by the shares");
+
+    WorldSettings settings;
+    settings.plants = "Fern 3, Bamboo";
+    const World a(7, settings, catalog), b(7, settings, catalog), bare(7, settings), none(7, {}, catalog);
+    require(!a.trees().empty() && a.trees().size() == b.trees().size(), "they grow");
+    for (size_t i = 0; i < a.trees().size(); i += 97)
+        require(a.trees()[i].species == b.trees()[i].species && a.trees()[i].model == b.trees()[i].model &&
+                    a.trees()[i].trunkRadius == b.trees()[i].trunkRadius, "the same everywhere");
+    require(bare.trees().empty() && none.trees().empty(), "nothing grows without plants or without a mix");
+
+    // A map: its plants name templates; those of an older version ("tree.fern") are the template of that name
+    fs::create_directories(dir / "map");
+    std::ofstream(dir / "map" / "scene.txt") << "scene 1\nname Map\nterrain custom 32 flat 0\nseed 7\n"
+                                                "object 1 0 plant 5 0 5 0 1 0.5 One\nobject 2 0 tree.fern -5 0 5 0 2 0.5 Two\n"
+                                                "template 1 Bamboo\n";
+    const auto scene = Scene::load(dir / "map", error);
+    require(scene.has_value(), "the map loads");
+    const auto world = scene->makeWorld({}, catalog);
+    require(world->trees().size() == 2 && world->plant(world->trees()[0]).name == "Bamboo" &&
+                world->plant(world->trees()[1]).name == "Fern", "plants of a map");
+    require(scene->makeWorld()->trees().empty(), "a project without plants shows none");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -167,6 +219,7 @@ int main() {
     require(standardProjectsDir().string().starts_with(root.string()), "the test stays in its own data folder");
     templateTypes(root / "typed");
     landscapes(root / "land");
+    plants(root / "plants");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

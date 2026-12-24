@@ -28,6 +28,7 @@
 #include "core/Text.h"
 #include "models/ImportedModels.h"
 #include "models/MonsterModel.h"
+#include "models/TreeModels.h"
 #include "platform/Keys.h"
 #include "ui/ItemIcons.h"
 
@@ -225,6 +226,7 @@ int Editor::projectModelIndex(const std::string& file) const {
 
 void Editor::compileProject() {
     compiledRevision_ = projectRevision_;
+    refreshPlants();
     // The rune shown: its errors at the canvas
     logicProgram_ = {};
     logicErrors_.clear();
@@ -1740,7 +1742,7 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
-             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"},
+             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Plant"), "plant"}, {tr("+ Race"), "race"},
              {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}, {tr("+ Landscape"), "landscape"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
@@ -1804,8 +1806,8 @@ void Editor::drawTemplatesWorkspace() {
     float hintX = 0, hintY = 0;
     auto numberRow = [&](TemplateProperty& p, const PropertyDef* def, float rx, float ry, float rw, float labelUnits) {
         float number = (float)p.value;
-        // Label unique per template and property (numberField remembers the field by it)
-        if (numberField(def ? word(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits)) {
+        // (remembered by template and property: a base type may have several "Length", each below its own heading)
+        if (numberField(def ? word(def->name) : p.name, number, rx, ry, rw, rowH, labelUnits, t.name + "/" + p.name)) {
             p.value = def ? std::clamp((double)number, def->min, def->max) : (double)number;
             projectChanged();
         }
@@ -1831,12 +1833,32 @@ void Editor::drawTemplatesWorkspace() {
         projectChanged();
         return true;
     };
+    // A value that only counts with one option of a choice (PropertyDef::when, "KEY=OPTION")
+    auto shownNow = [&](const PropertyDef& def) {
+        const size_t equals = def.when.find('=');
+        if (equals == std::string::npos) return true;
+        for (const PropertyDef& choice : type->properties)
+            if (choice.key == def.when.substr(0, equals)) {
+                const size_t at = (size_t)std::max(t.value(choice.key), 0.0);
+                return at < choice.options.size() && choice.options[at].key == def.when.substr(equals + 1);
+            }
+        return true;
+    };
+    std::string heading; // of the next value shown (PropertyDef::section)
     int removeProperty = -1;
     bool own = false;
     for (size_t i = 0; i < t.properties.size(); ++i) {
         TemplateProperty& p = t.properties[i];
         const PropertyDef* def = defOf(p);
+        if (def && !def->section.empty()) heading = def->section;
         if (def && def->look && twoColumns) continue; // stands next to the preview
+        if (def && !shownNow(*def)) continue;
+        if (def && !heading.empty()) {
+            y += gap;
+            overlay_->text(x, y, word(heading), th().textDim, S, true, FontStyle::Bold);
+            y += 22 * S;
+            heading.clear();
+        }
         if (!def && !own) { // the custom ones from here
             own = true;
             y += gap;
@@ -2146,6 +2168,36 @@ void Editor::drawTemplatesWorkspace() {
             previewCamera_.yaw = std::atan2(dir.x, -dir.z);
             previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
             previewCamera_.fovYDegrees = 35.0f;
+        } else if (t.base == "plant") {
+            // A plant: all the shapes its values grow side by side, the camera circles. They take the place of the trees
+            // of the scene in the renderer until that is shown again (treeModelsUploaded_)
+            previewMesh_ = {};
+            previewModels_.clear();
+            PlantDef plant = Project::plantDefOf(t);
+            if (previewPlant_ != plant) {
+                PlantCatalog one;
+                one.plants = {plant};
+                one.finish();
+                TreeData grown = buildTreeData({}, one, scene_ ? scene_->seed : 1337u);
+                const float apart = 1.6f * std::ranges::max(grown.models, {}, &TreeModelRanges::crownRadius).crownRadius + 0.5f;
+                previewTall_ = std::ranges::max(grown.models, {}, &TreeModelRanges::height).height;
+                previewWide_ = 0.5f * apart * (float)grown.models.size();
+                for (size_t i = 0; i < grown.models.size(); ++i)
+                    grown.trees.push_back({((float)i - 0.5f * (float)(grown.models.size() - 1)) * apart, 0, 0, 0, 1, 0.5f, (uint32_t)i});
+                renderer_.uploadTrees(grown);
+                previewPlant_ = std::move(plant);
+                treeModelsUploaded_ = false;
+            }
+            const float aspect = previewW_ / std::max(previewH_, 1.0f), fov = 35.0f;
+            const float half = std::max(0.55f * previewTall_, std::max(previewWide_, 1.0f) / aspect);
+            const float angle = 0.35f * std::sin((float)time_ * 0.3f), distance = half / std::tan(radians(fov * 0.5f)) + previewWide_ * 0.4f;
+            const Vec3 target{0, 0.5f * previewTall_, 0};
+            previewCamera_ = {};
+            previewCamera_.position = target + Vec3{std::sin(angle) * distance, 0.1f * distance, -std::cos(angle) * distance};
+            const Vec3 dir = target - previewCamera_.position;
+            previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+            previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+            previewCamera_.fovYDegrees = fov;
         } else if (t.base == "material") {
             // A material: a block of 2 m with a ball on it, both covered with it, the camera circles. A plate of the
             // tile size shows there as large as on any shape of a map

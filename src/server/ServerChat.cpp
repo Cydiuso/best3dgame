@@ -1220,7 +1220,51 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  jsonString(weather[std::min<size_t>(w.weather, weather.size() - 1)].key), w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
-        {"billets", "", "Firewood billets of chopped trunks that are still lying around: tree, number and position (x, z in m)",
+        {"plants", "[TEMPLATE [X Z]]",
+         "The plants of the world by species (templates of the base type plant): how many stand, how many are felled, work until "
+         "one of size 1 falls, what it gives. With TEMPLATE the 20 of this species nearest to X Z (0 0): number, position, "
+         "size, blow points taken, felled",
+         [](Server& s, std::string& args, double) {
+             const PlantCatalog& plants = s.world_.plants();
+             const std::span<const Tree> trees = s.world_.trees();
+             std::string list;
+             const std::string name = nextQuoted(args);
+             if (name.empty()) {
+                 std::vector<std::pair<int, int>> counts(plants.plants.size()); // standing, felled
+                 for (size_t i = 0; i < trees.size(); ++i) {
+                     auto& [standing, felled] = counts[trees[i].species];
+                     ++(s.forest_.standing((int)i) ? standing : felled);
+                 }
+                 for (size_t k = 0; k < counts.size(); ++k) {
+                     const PlantDef& def = plants.plants[k];
+                     list += std::format("{}{{\"template\":{},\"standing\":{},\"felled\":{},\"fellable\":{},\"work\":{},"
+                                         "\"item\":{},\"yield\":{},\"pieces\":{},\"piece_yield\":{},\"regrow_seconds\":{}}}",
+                                         list.empty() ? "" : ",", jsonString(def.name), counts[k].first, counts[k].second,
+                                         def.fellable, def.work, jsonString(def.itemId ? def.item : std::string()), def.yield,
+                                         def.pieces, def.pieceYield, def.regrow);
+                 }
+                 return ok("\"plants\":[" + list + "]");
+             }
+             const int species = plants.named(name);
+             if (species < 0) return fail("No plant template of this name in the project.");
+             float x = 0, z = 0;
+             number(args, x), number(args, z);
+             std::vector<int> found;
+             for (size_t i = 0; i < trees.size(); ++i)
+                 if (trees[i].species == species) found.push_back((int)i);
+             auto away = [&](int i) { return std::hypot(trees[(size_t)i].x - x, trees[(size_t)i].z - z); };
+             const size_t shown = std::min<size_t>(found.size(), 20);
+             std::ranges::partial_sort(found, found.begin() + (ptrdiff_t)shown, {}, away);
+             for (size_t k = 0; k < shown; ++k) {
+                 const Tree& t = trees[(size_t)found[k]];
+                 list += std::format("{}{{\"tree\":{},\"x\":{:.1f},\"z\":{:.1f},\"size\":{:.2f},\"work_done\":{},\"felled\":{}}}",
+                                     list.empty() ? "" : ",", found[k], t.x, t.z, t.scale, s.forest_.damage(found[k]),
+                                     !s.forest_.standing(found[k]));
+             }
+             return ok(std::format("\"template\":{},\"count\":{},\"nearest\":[{}]", jsonString(plants.plants[(size_t)species].name),
+                                   found.size(), list));
+         }},
+        {"pieces", "", "Pieces of chopped trunks that still lie around: tree, number, position (x, z in m) and the item they give",
          [](Server& s, std::string&, double) {
              std::vector<Forest::BilletPile> piles;
              s.forest_.piles(piles);
@@ -1229,10 +1273,12 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  for (int i = 0; i < kMaxBillets; ++i) {
                      if (!(p.mask & (1u << i))) continue;
                      const BilletSpot spot = s.forest_.billetSpotOf(s.world_, p.tree, i);
-                     list += std::format("{}{{\"tree\":{},\"index\":{},\"x\":{:.1f},\"z\":{:.1f}}}",
-                                         list.empty() ? "" : ",", p.tree, i, spot.pos.x, spot.pos.z);
+                     const PlantDef& plant = s.world_.plant(s.world_.trees()[p.tree]);
+                     list += std::format("{}{{\"tree\":{},\"index\":{},\"x\":{:.1f},\"z\":{:.1f},\"item\":{},\"count\":{}}}",
+                                         list.empty() ? "" : ",", p.tree, i, spot.pos.x, spot.pos.z,
+                                         jsonString(plant.itemId ? plant.item : std::string()), plant.pieceYield);
                  }
-             return ok("\"billets\":[" + list + "]");
+             return ok("\"pieces\":[" + list + "]");
          }},
         {"time", "[HOURS]",
          "Without a number: time of day, day/night, moon, cloud cover, wind. With a number: set the clock for everyone (0..24)",
@@ -1383,8 +1429,10 @@ std::string Server::aiSay(std::string text, bool goesOn, double now) {
 }
 
 std::string Server::adminCommand(const std::string& command, std::string args, double now) {
-    // ("defense": the older name of the command "match")
-    const std::string_view asked = command == "defense" ? std::string_view("match") : std::string_view(command);
+    // ("defense": the older name of the command "match", "billets" that of "pieces")
+    const std::string_view asked = command == "defense"   ? std::string_view("match")
+                                   : command == "billets" ? std::string_view("pieces")
+                                                          : std::string_view(command);
     for (const AdminCommand& c : adminCommands())
         if (asked == c.name) return c.run(*this, args, now);
     return fail(std::format("Unknown command \"{}\" (help shows all).", command));

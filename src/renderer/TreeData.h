@@ -17,14 +17,21 @@
 //
 // Vertex color of the models (see tree.vert, bark.frag, leaves.frag):
 //   bark:  r = circumference periods K + share of the circumference (0..1), g = length along the branch in m,
-//          b = 2 * bark kind + occlusion (0..1)
-//   cut face: r = distance from the center (0..1), g = radius in m, b = 2 * BarkKind::Cut + 1
-//   leaves: r, g = position on the card (-1..1), b = 2 * (kLeafKindBase + leaf kind) + occlusion
+//          b = 2 * bark pattern + occlusion (0..1)
+//   cut face: r = distance from the center (0..1), g = radius in m, b = 2 * BarkPattern::Cut + 1
+//   leaves: r, g = position on the card (-1..1), b = 2 * (kLeafKindBase + leaf shape) + occlusion
+// (patterns and shapes: world/Plants.h; the colors of the species come with the instance, PlantLook)
 constexpr int kTreeLodCount = 2;      // 0 = near (full detail), 1 = far (simplified)
 constexpr int kLeafKindBase = 8;      // leaf kinds in the color channel from here on, so tree.vert recognizes them
 
-enum class BarkKind : uint8_t { Oak, Birch, Pine, Spruce, Cut };
-enum class LeafKind : uint8_t { Oak, Birch, Spruce, Pine };
+// Colors of a species as tree.vert and treefar.vert get them: sRGB, red in the lowest byte, a value in the highest
+constexpr float kBarkTopScale = 51.0f; // m: the height in the highest byte of PlantLook::bark at 255
+struct PlantLook {
+    uint32_t leaf = 0, through = 0; // reflected light, light through the leaf
+    uint32_t bark = 0;              // highest byte: from which height on barkTop takes over (0 = nowhere)
+    uint32_t furrow = 0;            // highest byte: 255 = moss on one side of the foot
+    uint32_t barkTop = 0, wood = 0;
+};
 
 // Index range of a part (bark or leaves) in the shared mesh
 struct TreeMeshRange {
@@ -44,7 +51,8 @@ struct TreeModelRanges {
     float         boundRadius = 6;  // sphere around (0, height/2, 0), for culling
     float         cutHeight = 0.45f; // m at size 1
     float         crownRadius = 3;   // m at size 1: largest horizontal extent of the leaves (distant trees as impostors)
-    int           species = 0;       // 0 oak, 1 birch, 2 spruce, 3 pine (as in leafpattern.glsl)
+    bool          pointed = false;   // outline as an impostor: a pointed cone, otherwise a round crown
+    PlantLook     look;
 };
 
 // A tree of the world
@@ -70,8 +78,9 @@ struct TreeInstance {
     float turn[4];
     float shift[3];
     float cutHeight; // m at size 1
+    PlantLook look;
 };
-static_assert(sizeof(TreeInstance) == 64, "TreeInstance must be tightly packed");
+static_assert(sizeof(TreeInstance) == 88, "TreeInstance must be tightly packed");
 
 // A tree that currently looks different from "just standing there" (axe blow, felling, stump, regrowth)
 struct TreeMotion {

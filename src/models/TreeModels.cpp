@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "world/Forest.h" // kStumpHeight
-#include "core/Text.h"
 #include "math/Noise.h"
 #include "math/Random.h"
 
@@ -51,19 +50,19 @@ struct Branch {
 };
 
 struct Card {
-    Vec3     center, u, v; // u, v = half edges; for needles u points from the branch to the tip
-    LeafKind kind;
+    Vec3     center, u, v; // u, v = half edges; for twigs u points from the branch to the tip
+    LeafShape kind;
 };
 
 struct Skeleton {
     std::vector<Branch> branches;
     std::vector<Card>   cards[kTreeLodCount];
-    BarkKind            bark = BarkKind::Oak;
-    // Crown for occlusion and leaf normals: ellipsoid (from the cards) or cone (spruce)
+    BarkPattern         bark = BarkPattern::Furrows;
+    // Crown for occlusion and leaf normals: ellipsoid (from the cards) or cone (even tiers)
     bool  cone = false;
     float coneBase = 0, coneTop = 0, coneRadius = 0;
-    // Far detail level: twigs (branch level 2) thinner than this radius (m) are dropped. For the spruce all of them –
-    // they lie under the needle cards there and were almost 90 % of the triangles of the far tree
+    // Far detail level: branches of level 2 thinner than this radius (m) are dropped. Under flat twigs all of them – they
+    // lie under the cards there and were almost 90 % of the triangles of the far tree
     float farTwigRadius = 0.03f;
     Vec3  crownCenter, crownRadius{1, 1, 1};
 };
@@ -92,9 +91,14 @@ void closeTip(Branch& b) {
     b.nodes.push_back({last.pos + d * extra, 0.002f, last.v + extra});
 }
 
+// However a template combines its numbers: a model stays drawable (the species of the examples have about 100 to 400
+// branches and 500 to 1500 cards)
+constexpr size_t kMaxBranches = 3000, kMaxCards = 8000;
+bool full(const Skeleton& sk) { return sk.branches.size() >= kMaxBranches || sk.cards[0].size() >= kMaxCards; }
+
 // Cluster of several cards in different positions; for the far level two large crossed cards
 void addCluster(Skeleton& sk, Random& rng, const Vec3& center, const Vec3& outward, float size, int cards,
-                LeafKind kind, float lod1Chance) {
+                LeafShape kind, float lod1Chance) {
     for (int i = 0; i < cards; ++i) {
         Vec3 c = center + randomUnit(rng) * (size * 0.35f);
         Vec3 n = normalize(randomUnit(rng) + outward * 0.5f + kUp * 0.6f);
@@ -117,133 +121,103 @@ void addCluster(Skeleton& sk, Random& rng, const Vec3& center, const Vec3& outwa
 }
 
 // ---------------------------------------------------------------------------
-// Broadleaf trees: recursive growth (trunk -> main branches -> branches -> twigs)
+// PlantGrowth::Forking: recursive growth (trunk -> branches -> side branches -> twigs)
 // ---------------------------------------------------------------------------
-struct Deciduous {
-    float    trunkLength = 4.5f, trunkRadius = 0.3f, lean = 0.04f, trunkTip = 0.35f;
-    int      children[3] = {5, 4, 3};
-    float    childStart[3] = {0.5f, 0.3f, 0.35f};
-    float    childAngle[3] = {0.85f, 0.75f, 0.7f};
-    float    childLength[3] = {0.75f, 0.6f, 0.55f};
-    float    childRadius = 0.65f;
-    float    gnarl[4] = {0.06f, 0.2f, 0.28f, 0.35f};
-    float    gravity = 0.25f, upward = 0.06f, apical = 0.4f;
-    float    clusterSize = 1.15f;
-    int      clusterCards = 7;
-    float    lod1Chance = 1.0f;
-    bool     leaderCluster = false; // leaves also at the trunk tip (continuous trunk)
-    LeafKind leaf = LeafKind::Oak;
-    int      segments[4] = {10, 6, 4, 3};
-};
+float meanTrunk(const PlantDef& p) { return (p.trunkMin + p.trunkMax) * 0.5f; }
 
-void grow(Skeleton& sk, Random& rng, const Deciduous& p, Vec3 pos, Vec3 dir, float length, float radius, float v,
+// What sprouts out of a branch of the level (0 = trunk): how many, from which share of its length on, at which angle
+// (radians) and how long as a share of it
+struct Sprouts {
+    int   count;
+    float start, angle, angleTop, length;
+};
+Sprouts sproutsOf(const PlantDef& p, int level) {
+    if (level == 0) return {p.branches, p.crownStart, radians(p.branchAngle), radians(p.branchAngleTop), p.branchLength};
+    if (level == 1) return {p.sideBranches, p.sideStart, radians(p.sideAngle), radians(p.sideAngle), p.sideLength};
+    if (level == 2) return {p.twigs, p.twigStart, radians(p.twigAngle), radians(p.twigAngle), p.twigLength};
+    return {};
+}
+
+void grow(Skeleton& sk, Random& rng, const PlantDef& p, Vec3 pos, Vec3 dir, float length, float radius, float v,
           int level) {
+    if (level > 0 && full(sk)) return;
     Branch b;
     b.level = level;
-    const int segs = p.segments[level];
+    constexpr int kSegments[4] = {0, 6, 4, 3};
+    constexpr float kGnarl[4] = {0, 1.0f, 1.4f, 1.75f}; // thinner ones are more crooked
+    const int segs = level == 0 ? std::clamp((int)std::lround(8.6f + 0.31f * meanTrunk(p)), 6, 16) : kSegments[level];
     const float tip = level == 0 ? p.trunkTip : 0.25f;
+    const float gnarl = level == 0 ? p.crooked : p.gnarl * kGnarl[level];
     Vec3 d = dir;
     b.nodes.push_back({pos, radius, v});
     for (int i = 1; i <= segs; ++i) {
         float t = (float)i / segs;
-        Vec3 bend = randomUnit(rng) * p.gnarl[level] + kUp * p.upward - kUp * (p.gravity * t * (float)level / 3.0f);
+        Vec3 bend = randomUnit(rng) * gnarl + kUp * p.rise - kUp * (p.droop * t * (float)level / 3.0f);
         d = normalize(d + bend);
         pos = pos + d * (length / segs);
         v += length / segs;
         b.nodes.push_back({pos, std::max(radius * (1.0f - t * (1.0f - tip)), 0.006f), v});
     }
 
-    if (level < 3) {
-        int n = p.children[level] + (rng.uniform() < 0.5f ? 1 : 0) - (level > 0 && rng.uniform() < 0.3f ? 1 : 0);
+    const Sprouts sprouts = sproutsOf(p, level);
+    if (sprouts.count > 0) {
+        int n = sprouts.count + (rng.uniform() < 0.5f ? 1 : 0) - (level > 0 && rng.uniform() < 0.3f ? 1 : 0);
         float azimuth = rng.range(0.0f, 2.0f * kPi);
-        const float start = p.childStart[level];
+        const float start = sprouts.start;
         for (int k = 0; k < n; ++k) {
-            float t = start + (1.0f - start) * (((float)k + rng.range(0.2f, 0.9f)) / (float)n);
+            const float along = ((float)k + rng.range(0.2f, 0.9f)) / (float)n; // 0 at the lowest, 1 at the tip
+            float t = start + (1.0f - start) * along;
             BranchPoint at = pointOn(b.nodes, t);
             azimuth += 2.39996f + rng.range(-0.3f, 0.3f); // golden angle: branches spread all around
-            Vec3 cdir = deflect(at.dir, p.childAngle[level] * rng.range(0.8f, 1.2f), azimuth);
-            float clen = length * p.childLength[level] * (1.0f - p.apical * (t - start)) * rng.range(0.8f, 1.15f);
-            float crad = at.radius * p.childRadius * rng.range(0.85f, 1.1f);
+            const float angle = sprouts.angle + (sprouts.angleTop - sprouts.angle) * along;
+            Vec3 cdir = deflect(at.dir, angle * rng.range(0.8f, 1.2f), azimuth);
+            float clen = length * sprouts.length * (1.0f - p.taper * (t - start)) * rng.range(0.8f, 1.15f);
+            float crad = at.radius * p.branchThickness * rng.range(0.85f, 1.1f);
             grow(sk, rng, p, at.pos, cdir, clen, crad, at.v, level + 1);
         }
     }
 
-    // Leaves on the outer twigs
+    // Leaves on the outer twigs (without twigs: at the ends of what there is)
     const Vec3 tipPos = b.nodes.back().pos;
     const Vec3 outward = horizontal(tipPos + d * 0.01f);
     if (level == 3) {
-        addCluster(sk, rng, tipPos, outward, p.clusterSize, p.clusterCards, p.leaf, p.lod1Chance);
+        addCluster(sk, rng, tipPos, outward, p.leafSize, p.leafCards, p.leaf, 1.0f);
         BranchPoint mid = pointOn(b.nodes, 0.45f);
-        addCluster(sk, rng, mid.pos, outward, p.clusterSize * 0.8f, std::max(2, p.clusterCards - 3), p.leaf,
-                   p.lod1Chance * 0.5f);
-    } else if (level == 2) {
-        addCluster(sk, rng, tipPos, outward, p.clusterSize * 0.9f, p.clusterCards, p.leaf, p.lod1Chance);
-    } else if (level == 0 && p.leaderCluster) {
-        addCluster(sk, rng, tipPos, kUp, p.clusterSize, p.clusterCards + 2, p.leaf, 1.0f);
+        addCluster(sk, rng, mid.pos, outward, p.leafSize * 0.8f, std::max(2, p.leafCards - 3), p.leaf, 0.5f);
+    } else if (level == 2 || (level == 1 && sprouts.count == 0)) {
+        addCluster(sk, rng, tipPos, outward, p.leafSize * 0.9f, p.leafCards, p.leaf, 1.0f);
+    } else if (level == 0 && p.leafTop) {
+        addCluster(sk, rng, tipPos, kUp, p.leafSize, p.leafCards + 2, p.leaf, 1.0f);
     }
     if (level <= 1) closeTip(b);
     sk.branches.push_back(std::move(b));
 }
 
-Skeleton growDeciduous(Random& rng, const Deciduous& p, BarkKind bark) {
+Skeleton growForking(Random& rng, const PlantDef& p) {
     Skeleton sk;
-    sk.bark = bark;
-    Vec3 dir = normalize(kUp + Vec3{rng.range(-1.0f, 1.0f), 0, rng.range(-1.0f, 1.0f)} * p.lean);
-    grow(sk, rng, p, Vec3{0, -0.4f, 0}, dir, p.trunkLength + 0.4f, p.trunkRadius, 0.0f, 0);
+    const float length = rng.range(p.trunkMin, p.trunkMax);
+    const float lean = std::tan(radians(p.lean));
+    Vec3 dir = normalize(kUp + Vec3{rng.range(-1.0f, 1.0f), 0, rng.range(-1.0f, 1.0f)} * lean);
+    grow(sk, rng, p, Vec3{0, -0.4f, 0}, dir, length + 0.4f, p.trunkRadius, 0.0f, 0);
     return sk;
 }
 
-Skeleton makeOak(Random& rng) {
-    Deciduous p;
-    p.trunkLength = 4.4f * rng.range(0.9f, 1.15f);
-    p.trunkRadius = 0.32f;
-    return growDeciduous(rng, p, BarkKind::Oak);
-}
-
-Skeleton makeBirch(Random& rng) {
-    Deciduous p;
-    p.trunkLength = 11.0f * rng.range(0.9f, 1.1f);
-    p.trunkRadius = 0.18f;
-    p.lean = 0.07f;
-    p.trunkTip = 0.2f;
-    p.children[0] = 10;
-    p.children[1] = 3;
-    p.children[2] = 2;
-    p.childStart[0] = 0.35f;
-    p.childStart[1] = 0.25f;
-    p.childStart[2] = 0.3f;
-    p.childAngle[0] = 0.75f;
-    p.childAngle[1] = 0.6f;
-    p.childAngle[2] = 0.5f;
-    p.childLength[0] = 0.32f;
-    p.childLength[1] = 0.55f;
-    p.childLength[2] = 0.6f;
-    p.childRadius = 0.55f;
-    p.gnarl[0] = 0.03f;
-    p.gravity = 0.6f; // hanging twigs
-    p.upward = 0.05f;
-    p.apical = 0.75f; // shorter branches at the top: narrow crown
-    p.clusterSize = 0.85f;
-    p.leaderCluster = true;
-    p.leaf = LeafKind::Birch;
-    p.segments[0] = 12;
-    return growDeciduous(rng, p, BarkKind::Birch);
-}
-
 // ---------------------------------------------------------------------------
-// Conifers
+// PlantGrowth::Tiers: tiers of branches around a straight trunk
 // ---------------------------------------------------------------------------
-Branch straightTrunk(Random& rng, float height, float radius, float curve) {
+Branch straightTrunk(Random& rng, const PlantDef& p, float height) {
     Branch trunk;
     const int segs = 14;
-    const float lx = rng.range(-0.03f, 0.03f), lz = rng.range(-0.03f, 0.03f);
+    const float lean = std::tan(radians(p.lean));
+    const float lx = rng.range(-lean, lean), lz = rng.range(-lean, lean);
     const float phase = rng.range(0.0f, 2.0f * kPi);
     for (int i = 0; i <= segs; ++i) {
         float t = (float)i / segs;
         float y = -0.4f + (height + 0.4f) * t;
-        Vec3 pos{lx * y + std::sin(t * kPi * 1.3f + phase) * curve * t, y,
-                 lz * y + std::cos(t * kPi * 1.1f + phase) * curve * t};
-        trunk.nodes.push_back({pos, radius * std::pow(1.0f - t, 0.85f) + 0.008f, y + 0.4f});
+        Vec3 pos{lx * y + std::sin(t * kPi * 1.3f + phase) * p.crooked * t, y,
+                 lz * y + std::cos(t * kPi * 1.1f + phase) * p.crooked * t};
+        const float radius = std::lerp(std::pow(1.0f - t, 0.85f), 1.0f, p.trunkTip) * p.trunkRadius;
+        trunk.nodes.push_back({pos, radius + 0.008f, y + 0.4f});
     }
     return trunk;
 }
@@ -257,155 +231,136 @@ Vec3 trunkAt(const Branch& trunk, float y, float* radius = nullptr, float* v = n
     return p.pos;
 }
 
-Skeleton makeSpruce(Random& rng) {
-    Skeleton sk;
-    sk.bark = BarkKind::Spruce;
-    const float H = 13.0f * rng.range(0.9f, 1.1f);
-    const float base = 1.2f + rng.range(0.0f, 0.3f);
-    sk.branches.push_back(straightTrunk(rng, H, 0.26f, 0.05f));
-    const Branch trunk = sk.branches.front();
-
-    float phase = rng.range(0.0f, 2.0f * kPi);
-    int whorl = 0;
-    for (float y = base; y < H - 0.35f; y += 0.32f * rng.range(0.85f, 1.15f), ++whorl) {
-        const float rel = (H - y) / (H - base); // 1 at the bottom, 0 at the top
-        const int n = rel > 0.15f ? 5 + (int)(rng.uniform() * 3.0f) : 4;
-        phase += 0.6f;
-        float trunkRadius = 0, trunkV = 0;
-        const Vec3 origin = trunkAt(trunk, y, &trunkRadius, &trunkV);
-        for (int k = 0; k < n; ++k) {
-            const float az = phase + (float)k * 2.0f * kPi / (float)n + rng.range(-0.25f, 0.25f);
-            const float L = (0.35f + 2.9f * std::pow(rel, 0.9f)) * rng.range(0.85f, 1.1f);
-            const float droop = 0.05f + 0.4f * rel; // lower branches hang more
-            Vec3 d = normalize(Vec3{std::cos(az), 0.25f - 0.45f * rel, std::sin(az)});
-
-            Branch b;
-            b.level = 2;
-            const float r0 = 0.012f + 0.03f * std::sqrt(L / 3.0f);
-            Vec3 pos = origin;
-            float v = trunkV;
-            b.nodes.push_back({pos, r0, v});
-            for (int i = 1; i <= 4; ++i) {
-                d = normalize(d + kUp * (i == 4 ? 0.25f : -droop * 0.35f) + randomUnit(rng) * 0.06f);
-                pos = pos + d * (L / 4.0f);
-                v += L / 4.0f;
-                b.nodes.push_back({pos, std::max(r0 * (1.0f - 0.2f * i), 0.005f), v});
+// Flat twigs (LeafShape::Twigs) along a branch of the length: cards on it with a slight tilt, steeper ones on long
+// branches; rel 1 = lowest tier, 0 = tip. far: one card over the whole branch is enough, crossed: with a second one
+void addTwigCards(Skeleton& sk, Random& rng, const PlantDef& p, const Branch& b, float length, float rel, bool crossed) {
+    const int m = std::max(1, (int)std::round(length / 0.75f));
+    for (int i = 0; i < m; ++i) {
+        BranchPoint at = pointOn(b.nodes, ((float)i + 0.5f) / (float)m);
+        Vec3 side = normalize(cross(kUp, at.dir));
+        Vec3 lift = cross(at.dir, side);
+        float roll = rng.range(-0.35f, 0.35f);
+        Vec3 across = side * std::cos(roll) + lift * std::sin(roll);
+        float halfLen = length / (2.0f * (float)m) * 1.25f + 0.12f;
+        float halfWid = (0.38f + 0.2f * rel) * p.leafSize;
+        sk.cards[0].push_back({at.pos + at.dir * 0.05f, at.dir * halfLen, across * halfWid, p.leaf});
+        if (length > 0.6f) {
+            for (float tilt : {1.1f, -1.1f}) {
+                Vec3 steep = side * std::cos(tilt) + lift * std::sin(tilt);
+                sk.cards[0].push_back({at.pos - lift * 0.08f, at.dir * halfLen * 0.9f, steep * halfWid * 0.6f, p.leaf});
             }
-
-            // Needle cards along the branch, flat with a slight tilt, a second steeper one on long branches
-            const int m = std::max(1, (int)std::round(L / 0.75f));
-            for (int i = 0; i < m; ++i) {
-                BranchPoint at = pointOn(b.nodes, ((float)i + 0.5f) / (float)m);
-                Vec3 side = normalize(cross(kUp, at.dir));
-                Vec3 lift = cross(at.dir, side);
-                float roll = rng.range(-0.35f, 0.35f);
-                Vec3 across = side * std::cos(roll) + lift * std::sin(roll);
-                float halfLen = L / (2.0f * (float)m) * 1.25f + 0.12f;
-                float halfWid = 0.38f + 0.2f * rel;
-                sk.cards[0].push_back({at.pos + at.dir * 0.05f, at.dir * halfLen, across * halfWid, LeafKind::Spruce});
-                if (L > 0.6f) {
-                    for (float tilt : {1.1f, -1.1f}) {
-                        Vec3 steep = side * std::cos(tilt) + lift * std::sin(tilt);
-                        sk.cards[0].push_back({at.pos - lift * 0.08f, at.dir * halfLen * 0.9f, steep * halfWid * 0.6f,
-                                               LeafKind::Spruce});
-                    }
-                }
-            }
-            // Far level: one card over the whole branch, only for every second branch (wider instead)
-            {
-                BranchPoint at = pointOn(b.nodes, 0.55f);
-                Vec3 side = normalize(cross(kUp, at.dir));
-                Vec3 lift = cross(at.dir, side);
-                Vec3 across = side * std::cos(0.25f) + lift * std::sin(0.25f);
-                const float halfWid = 0.65f + 0.35f * rel;
-                sk.cards[1].push_back({at.pos, at.dir * (L * 0.6f + 0.2f), across * halfWid, LeafKind::Spruce});
-                if (k % 2 == (whorl & 1) && L > 0.8f) { // crossed diagonally so the tree looks dense from the side
-                    Vec3 steep = side * std::cos(1.1f) + lift * std::sin(1.1f);
-                    sk.cards[1].push_back({at.pos, at.dir * (L * 0.55f + 0.2f), steep * halfWid * 0.6f, LeafKind::Spruce});
-                }
-            }
-            sk.branches.push_back(std::move(b));
         }
     }
-
-    // Tip: two crossed upright cards
-    const Vec3 top = trunkAt(trunk, H - 0.45f);
-    for (int lod = 0; lod < kTreeLodCount; ++lod) {
-        sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0.3f, 0, 0}, LeafKind::Spruce});
-        sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0, 0, 0.3f}, LeafKind::Spruce});
+    // Far level: one card over the whole branch, only for every second branch (wider instead)
+    BranchPoint at = pointOn(b.nodes, 0.55f);
+    Vec3 side = normalize(cross(kUp, at.dir));
+    Vec3 lift = cross(at.dir, side);
+    Vec3 across = side * std::cos(0.25f) + lift * std::sin(0.25f);
+    const float halfWid = (0.65f + 0.35f * rel) * p.leafSize;
+    sk.cards[1].push_back({at.pos, at.dir * (length * 0.6f + 0.2f), across * halfWid, p.leaf});
+    if (crossed && length > 0.8f) { // crossed diagonally so the tree looks dense from the side
+        Vec3 steep = side * std::cos(1.1f) + lift * std::sin(1.1f);
+        sk.cards[1].push_back({at.pos, at.dir * (length * 0.55f + 0.2f), steep * halfWid * 0.6f, p.leaf});
     }
-
-    sk.farTwigRadius = 0.06f;
-    sk.cone = true;
-    sk.coneBase = base;
-    sk.coneTop = H;
-    sk.coneRadius = 3.2f;
-    return sk;
 }
 
-Skeleton makePine(Random& rng) {
+Skeleton growTiers(Random& rng, const PlantDef& p) {
     Skeleton sk;
-    sk.bark = BarkKind::Pine;
-    const float H = 15.0f * rng.range(0.9f, 1.1f);
-    sk.branches.push_back(straightTrunk(rng, H, 0.28f, 0.3f));
+    const float mean = meanTrunk(p);
+    const float H = rng.range(p.trunkMin, p.trunkMax);
+    // (when the start of the crown is drawn makes no difference to a new species, but the shapes of those the examples
+    // have hang on the order of the random numbers)
+    float base = mean * p.crownStart;
+    if (p.evenTiers) base += rng.range(0.0f, mean * p.crownSpread);
+    sk.branches.push_back(straightTrunk(rng, p, H));
     const Branch trunk = sk.branches.front();
-    const float crownStart = H * rng.range(0.5f, 0.6f);
+    if (!p.evenTiers) base = H * rng.range(p.crownStart, p.crownStart + p.crownSpread);
+    base = std::min(base, H * 0.9f);
+    const bool flat = p.leaf == LeafShape::Twigs; // the leaves lie along the branches; otherwise clusters at their ends
+    // Without an even arrangement everything varies a little more
+    const float jitter = p.evenTiers ? 0.15f : 0.2f;
+    const float longest = mean * p.branchLength, thickest = p.trunkRadius * p.branchThickness;
+    const float stepY = std::max(p.tierSpacing, 0.1f);
 
-    float az = rng.range(0.0f, 2.0f * kPi);
-    for (float y = crownStart; y < H - 0.5f; y += 0.8f * rng.range(0.8f, 1.2f)) {
-        const float rel = (H - y) / (H - crownStart);
-        const int n = 3 + (int)(rng.uniform() * 3.0f);
+    float phase = rng.range(0.0f, 2.0f * kPi);
+    int tier = 0;
+    for (float y = base; y < H - std::max(0.35f, 0.625f * stepY) && !full(sk); y += stepY * rng.range(1.0f - jitter, 1.0f + jitter), ++tier) {
+        const float rel = (H - y) / (H - base); // 1 at the bottom, 0 at the top
+        // (up to two more than named; an even tier near the tip has fewer: they would lie on top of each other)
+        const int n = p.evenTiers && rel <= 0.15f ? std::max(p.branches - 1, 1) : p.branches + (int)(rng.uniform() * 3.0f);
+        if (p.evenTiers) phase += 0.6f;
         float trunkRadius = 0, trunkV = 0;
         const Vec3 origin = trunkAt(trunk, y, &trunkRadius, &trunkV);
+        const float angle = radians(std::lerp(p.branchAngleTop, p.branchAngle, rel));
+        const float sag = p.rise - p.droop * rel; // the lower ones hang more
         for (int k = 0; k < n; ++k) {
-            az += 2.39996f + rng.range(-0.3f, 0.3f);
-            const float L = (0.8f + 2.6f * std::pow(rel, 0.7f)) * rng.range(0.8f, 1.15f);
-            Vec3 d = deflect(kUp, 0.6f + 0.65f * rel, az);
+            float az;
+            if (p.evenTiers) az = phase + (float)k * 2.0f * kPi / (float)n + rng.range(-0.25f, 0.25f);
+            else az = phase += 2.39996f + rng.range(-0.3f, 0.3f); // golden angle
+            const float share = 1.0f - p.taper * (1.0f - std::pow(rel, p.crownCurve));
+            const float L = longest * share * (p.evenTiers ? rng.range(0.85f, 1.1f) : rng.range(0.8f, 1.15f));
+            Vec3 d = p.evenTiers ? Vec3{std::cos(az) * std::sin(angle), std::cos(angle), std::sin(az) * std::sin(angle)}
+                                 : deflect(kUp, angle, az);
 
             Branch b;
-            b.level = 1;
-            const float r0 = 0.02f + 0.07f * std::sqrt(L / 3.0f);
+            b.level = flat ? 2 : 1;
+            const int segs = flat ? 4 : 5;
+            const float shrink = flat ? 0.2f : 0.15f, thinnest = flat ? 0.005f : 0.008f;
+            const float r0 = thickest * (0.286f + 0.714f * std::sqrt(L / 3.0f));
             Vec3 pos = origin;
             float v = trunkV;
             b.nodes.push_back({pos, r0, v});
-            for (int i = 1; i <= 5; ++i) {
-                d = normalize(d + randomUnit(rng) * 0.25f + kUp * 0.08f);
-                pos = pos + d * (L / 5.0f);
-                v += L / 5.0f;
-                b.nodes.push_back({pos, std::max(r0 * (1.0f - 0.15f * i), 0.008f), v});
+            for (int i = 1; i <= segs; ++i) {
+                d = normalize(d + kUp * (i == segs && p.tipsUp > 0 ? p.tipsUp : sag) + randomUnit(rng) * p.gnarl);
+                pos = pos + d * (L / (float)segs);
+                v += L / (float)segs;
+                b.nodes.push_back({pos, std::max(r0 * (1.0f - shrink * (float)i), thinnest), v});
             }
-            // Side twigs with needle clusters
-            const int subs = 2 + (int)(rng.uniform() * 2.0f);
-            for (int s = 0; s < subs; ++s) {
-                BranchPoint at = pointOn(b.nodes, rng.range(0.4f, 0.9f));
-                Vec3 sd = deflect(at.dir, 0.7f, rng.range(0.0f, 2.0f * kPi));
+            if (flat) {
+                addTwigCards(sk, rng, p, b, L, rel, k % 2 == (tier & 1));
+                sk.branches.push_back(std::move(b));
+                continue;
+            }
+            // Side branches with clusters
+            const int sides = p.sideBranches > 0 ? p.sideBranches + (int)(rng.uniform() * 2.0f) : 0;
+            for (int s = 0; s < sides; ++s) {
+                BranchPoint at = pointOn(b.nodes, rng.range(std::min(p.sideStart, 0.9f), 0.9f));
+                Vec3 sd = deflect(at.dir, radians(p.sideAngle), rng.range(0.0f, 2.0f * kPi));
                 Branch sb;
                 sb.level = 2;
                 Vec3 sp = at.pos;
                 float sv = at.v;
-                float sl = L * 0.45f * rng.range(0.7f, 1.1f);
+                float sl = L * p.sideLength * rng.range(0.7f, 1.1f);
                 sb.nodes.push_back({sp, at.radius * 0.6f, sv});
                 for (int i = 1; i <= 3; ++i) {
-                    sd = normalize(sd + randomUnit(rng) * 0.3f + kUp * 0.1f);
+                    sd = normalize(sd + randomUnit(rng) * (p.gnarl * 1.2f) + kUp * (sag * 1.25f));
                     sp = sp + sd * (sl / 3.0f);
                     sv += sl / 3.0f;
                     sb.nodes.push_back({sp, std::max(at.radius * 0.6f * (1.0f - 0.25f * i), 0.006f), sv});
                 }
-                addCluster(sk, rng, sp, horizontal(sp), 1.1f, 6, LeafKind::Pine, 1.0f);
+                addCluster(sk, rng, sp, horizontal(sp), p.leafSize * 0.92f, std::max(p.leafCards - 1, 2), p.leaf, 1.0f);
                 sk.branches.push_back(std::move(sb));
             }
-            addCluster(sk, rng, pos, horizontal(pos), 1.2f, 7, LeafKind::Pine, 1.0f);
+            addCluster(sk, rng, pos, horizontal(pos), p.leafSize, p.leafCards, p.leaf, 1.0f);
             closeTip(b);
             sk.branches.push_back(std::move(b));
         }
     }
-    const Vec3 top = trunk.nodes.back().pos;
-    addCluster(sk, rng, top, kUp, 1.1f, 5, LeafKind::Pine, 1.0f);
 
-    // Dead branch stubs below the crown
-    const int stubs = 6 + (int)(rng.uniform() * 5.0f);
+    if (p.leafTop && flat) { // the tip: two crossed upright cards
+        const Vec3 top = trunkAt(trunk, H - 0.45f);
+        for (int lod = 0; lod < kTreeLodCount; ++lod) {
+            sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0.3f, 0, 0}, p.leaf});
+            sk.cards[lod].push_back({top, kUp * 0.6f, Vec3{0, 0, 0.3f}, p.leaf});
+        }
+    } else if (p.leafTop) {
+        addCluster(sk, rng, trunk.nodes.back().pos, kUp, p.leafSize * 0.92f, std::max(p.leafCards - 2, 2), p.leaf, 1.0f);
+    }
+
+    // Dead branch stubs below the crown, from 2.5 m up (nobody gets caught in them)
+    const int stubs = p.stubs > 0 && base > 3.0f ? p.stubs + (int)(rng.uniform() * 5.0f) : 0;
     for (int i = 0; i < stubs; ++i) {
-        float y = rng.range(2.5f, crownStart - 0.3f);
+        float y = rng.range(2.5f, base - 0.3f);
         float r = 0, v = 0;
         Vec3 origin = trunkAt(trunk, y, &r, &v);
         Vec3 d = deflect(kUp, rng.range(1.2f, 1.6f), rng.range(0.0f, 2.0f * kPi));
@@ -417,6 +372,13 @@ Skeleton makePine(Random& rng) {
         b.nodes.push_back({origin + d * L, 0.006f, v + L});
         sk.branches.push_back(std::move(b));
     }
+
+    // The branches under flat twigs are hidden by them: leave them out in the distance
+    if (flat) sk.farTwigRadius = 0.06f;
+    sk.cone = p.evenTiers;
+    sk.coneBase = base;
+    sk.coneTop = H;
+    sk.coneRadius = longest * 0.985f;
     return sk;
 }
 
@@ -526,7 +488,7 @@ void emitCutFace(MeshData& mesh, std::vector<uint32_t>& indices, uint32_t ring, 
     for (int j = 0; j < sides; ++j) radius = std::max(radius, length(mesh.vertices[ring + (uint32_t)j].position - center));
 
     const Vec3 normal = up ? kUp : -kUp;
-    const float code = 2.0f * (float)BarkKind::Cut + 1.0f;
+    const float code = 2.0f * (float)BarkPattern::Cut + 1.0f;
     const uint32_t base = (uint32_t)mesh.vertices.size();
     mesh.vertices.push_back({center, normal, Vec3{0, radius, code}});
     for (int j = 0; j <= sides; ++j) {
@@ -624,163 +586,202 @@ void measure(const MeshData& mesh, size_t firstVertex, TreeModelRanges& ranges) 
     ranges.crownRadius = crown;
 }
 
-enum class Species { Oak, Birch, Spruce, Pine };
-
-// Order of the models; the assignment in buildTreeData relies on it
-constexpr Species kModels[] = {Species::Oak,    Species::Oak,    Species::Oak,  Species::Birch, Species::Birch,
-                               Species::Spruce, Species::Spruce, Species::Spruce, Species::Pine, Species::Pine};
-constexpr uint32_t kFirstOak = 0, kOakCount = 3, kFirstBirch = 3, kBirchCount = 2;
-constexpr uint32_t kFirstSpruce = 5, kSpruceCount = 3, kFirstPine = 8, kPineCount = 2;
-
-uint32_t pick(float variant, float from, float to, uint32_t first, uint32_t count) {
-    float t = (variant - from) / (to - from);
-    return first + std::min(count - 1, (uint32_t)(std::max(t, 0.0f) * (float)count));
+// The seed of a model hangs on the world and on the number its template names, not on its place in the catalog: another
+// species before it does not change how it looks
+Skeleton growModel(const PlantDef& p, uint32_t seed, int shape) {
+    Random rng((uint64_t)seed * 7919u + (uint64_t)(p.shapeSeed + shape) * 104729u + 17u);
+    Skeleton sk = p.growth == PlantGrowth::Tiers ? growTiers(rng, p) : growForking(rng, p);
+    sk.bark = p.bark;
+    return sk;
 }
 
-uint32_t modelFor(const Tree& t) {
-    if (t.type == TreeType::Broadleaf)
-        return t.variant < 0.3f ? pick(t.variant, 0.0f, 0.3f, kFirstBirch, kBirchCount)
-                                : pick(t.variant, 0.3f, 1.0f, kFirstOak, kOakCount);
-    return t.variant < 0.35f ? pick(t.variant, 0.0f, 0.35f, kFirstPine, kPineCount)
-                             : pick(t.variant, 0.35f, 1.0f, kFirstSpruce, kSpruceCount);
-}
-
-} // namespace
-
-namespace {
-Skeleton growModel(uint32_t seed, size_t i) {
-    Random rng((uint64_t)seed * 7919u + i * 104729u + 17u);
-    switch (kModels[i]) {
-    case Species::Oak: return makeOak(rng);
-    case Species::Birch: return makeBirch(rng);
-    case Species::Spruce: return makeSpruce(rng);
-    case Species::Pine: return makePine(rng);
-    }
-    return makeOak(rng);
+// The colors of a species as the shaders get them (PlantLook)
+PlantLook lookOf(const PlantDef& p) {
+    const auto packed = [](uint32_t rgb, float alpha) {
+        return (rgb >> 16 & 0xFF) | (rgb & 0xFF00) | (rgb & 0xFF) << 16 |
+               (uint32_t)std::lround(std::clamp(alpha, 0.0f, 1.0f) * 255.0f) << 24;
+    };
+    return {.leaf = packed(p.leafColor, 0),
+            .through = packed(p.throughColor, 0),
+            .bark = packed(p.barkColor, p.barkTopFrom / kBarkTopScale),
+            .furrow = packed(p.furrowColor, p.moss ? 1.0f : 0.0f),
+            .barkTop = packed(p.barkTopColor, 0),
+            .wood = packed(p.woodColor, 0)};
 }
 
 // Radius of the trunk at height h above the trunk foot as in emitBranch: root flare with mean rib height
 float flaredRadius(float radius, float h) { return radius * (1.0f + std::exp(-std::max(h - 0.2f, 0.0f) * 2.2f) * 0.35f); }
+// Vertical cylinder around the trunk between the ground and head height (PlantShape)
+void fitTrunk(const std::vector<Node>& n, PlantShape& s) {
+    // Center and radius per height between the ground (model y 0.1: trees stand 0.1 m deep) and head height 1.9 m
+    struct Slice {
+        float x, z, r;
+    };
+    std::vector<Slice> slices;
+    for (float y = 0.15f; y <= 2.0f; y += 0.1f)
+        for (size_t k = 0; k + 1 < n.size(); ++k) {
+            if (y < n[k].pos.y || y > n[k + 1].pos.y) continue;
+            const float t = (y - n[k].pos.y) / std::max(n[k + 1].pos.y - n[k].pos.y, 1e-4f);
+            const Vec3 p = n[k].pos + (n[k + 1].pos - n[k].pos) * t;
+            const float r = n[k].radius + (n[k + 1].radius - n[k].radius) * t;
+            slices.push_back({p.x, p.z, flaredRadius(r, y + 0.4f)});
+            break;
+        }
+    if (slices.empty()) return;
+    float mx = 0, mz = 0;
+    for (const Slice& c : slices) {
+        mx += c.x;
+        mz += c.z;
+    }
+    s.x = mx / (float)slices.size();
+    s.z = mz / (float)slices.size();
+    s.radius = 0;
+    for (const Slice& c : slices) s.radius = std::max(s.radius, std::hypot(c.x - s.x, c.z - s.z) + c.r);
+}
+
+// The rigid part of the trunk as a chain of points (PlantShape::path)
+void trunkPoints(const std::vector<Node>& nodes, std::vector<TrunkPoint>& out) {
+    // Walk along the nodes and set a point about every kTrunkPathStep m (nodes lie denser)
+    float sinceLast = 1e9f;
+    for (size_t k = 0; k < nodes.size(); ++k) {
+        const Node& n = nodes[k];
+        if (n.radius < kTrunkPathMinRadius) {
+            if (!out.empty() && k > 0) out.push_back({n.pos, kTrunkPathMinRadius}); // tip of the rigid part
+            break;
+        }
+        if (k > 0) sinceLast += length(n.pos - nodes[k - 1].pos);
+        const bool last = k + 1 == nodes.size();
+        if (sinceLast >= kTrunkPathStep || out.empty() || last) {
+            out.push_back({n.pos, n.radius});
+            sinceLast = 0;
+        }
+    }
+}
 } // namespace
 
-std::vector<TrunkShape> treeTrunkShapes(uint32_t seed) {
-    std::vector<TrunkShape> shapes;
-    for (size_t i = 0; i < std::size(kModels); ++i) {
-        const Skeleton sk = growModel(seed, i);
-        const Branch* trunk = nullptr;
-        for (const Branch& b : sk.branches)
-            if (b.level == 0) trunk = &b;
-        if (!trunk) {
-            shapes.push_back({});
-            continue;
-        }
-        // Center and radius per height between the ground (model y 0.1: trees stand 0.1 m deep) and head height 1.9 m
-        struct Slice {
-            float x, z, r;
-        };
-        std::vector<Slice> slices;
-        const std::vector<Node>& n = trunk->nodes;
-        for (float y = 0.15f; y <= 2.0f; y += 0.1f)
-            for (size_t k = 0; k + 1 < n.size(); ++k) {
-                if (y < n[k].pos.y || y > n[k + 1].pos.y) continue;
-                const float t = (y - n[k].pos.y) / std::max(n[k + 1].pos.y - n[k].pos.y, 1e-4f);
-                const Vec3 p = n[k].pos + (n[k + 1].pos - n[k].pos) * t;
-                const float r = n[k].radius + (n[k + 1].radius - n[k].radius) * t;
-                slices.push_back({p.x, p.z, flaredRadius(r, y + 0.4f)});
-                break;
+std::vector<PlantShape> growPlantShapes(const PlantCatalog& plants, uint32_t seed) {
+    std::vector<PlantShape> shapes;
+    for (const PlantDef& def : plants.plants)
+        for (int i = 0; i < std::clamp(def.shapes, 1, kMaxPlantShapes); ++i) {
+            const Skeleton sk = growModel(def, seed, i);
+            PlantShape& s = shapes.emplace_back();
+            float height = 0;
+            for (const Branch& b : sk.branches) {
+                height = std::max(height, b.nodes.back().pos.y);
+                if (b.level != 0) continue;
+                fitTrunk(b.nodes, s);
+                trunkPoints(b.nodes, s.path);
             }
-        TrunkShape s;
-        if (!slices.empty()) {
-            float mx = 0, mz = 0;
-            for (const Slice& c : slices) {
-                mx += c.x;
-                mz += c.z;
-            }
-            s.x = mx / (float)slices.size();
-            s.z = mz / (float)slices.size();
-            s.radius = 0;
-            for (const Slice& c : slices) s.radius = std::max(s.radius, std::hypot(c.x - s.x, c.z - s.z) + c.r);
+            for (const Card& c : sk.cards[0]) height = std::max(height, c.center.y + std::abs(c.u.y) + std::abs(c.v.y));
+            s.height = height;
         }
-        shapes.push_back(s);
-    }
     return shapes;
 }
 
-std::vector<std::vector<TrunkPoint>> treeTrunkPaths(uint32_t seed) {
-    std::vector<std::vector<TrunkPoint>> paths;
-    for (size_t i = 0; i < std::size(kModels); ++i) {
-        const Skeleton sk = growModel(seed, i);
-        std::vector<TrunkPoint>& out = paths.emplace_back();
-        for (const Branch& b : sk.branches) {
-            if (b.level != 0) continue;
-            // Walk along the nodes and set a point about every kTrunkPathStep m (nodes lie denser)
-            float sinceLast = 1e9f;
-            for (size_t k = 0; k < b.nodes.size(); ++k) {
-                const Node& n = b.nodes[k];
-                if (n.radius < kTrunkPathMinRadius) {
-                    if (!out.empty() && k > 0) out.push_back({n.pos, kTrunkPathMinRadius}); // tip of the rigid part
-                    break;
-                }
-                if (k > 0) sinceLast += length(n.pos - b.nodes[k - 1].pos);
-                const bool last = k + 1 == b.nodes.size();
-                if (sinceLast >= kTrunkPathStep || out.empty() || last) {
-                    out.push_back({n.pos, n.radius});
-                    sinceLast = 0;
-                }
-            }
-            break;
-        }
-    }
-    return paths;
-}
-
-uint32_t treeModelIndex(const Tree& tree) { return modelFor(tree); }
-
-namespace {
-struct SpeciesName {
-    Species     species;
-    const char* key;  // command line (--viewer oak)
-    const char* name; // displayed
-};
-constexpr SpeciesName kSpeciesNames[] = {{Species::Oak, "oak", trKey("Oak")},
-                                         {Species::Birch, "birch", trKey("Birch")},
-                                         {Species::Spruce, "spruce", trKey("Spruce")},
-                                         {Species::Pine, "pine", trKey("Pine")}};
-} // namespace
-
-const char* treeSpeciesName(const Tree& tree) {
-    for (const SpeciesName& s : kSpeciesNames)
-        if (s.species == kModels[modelFor(tree)]) return s.name;
-    return trKey("Tree");
-}
-
-const char* treeSpeciesNameForKey(std::string_view key) {
-    for (const SpeciesName& s : kSpeciesNames)
-        if (key == s.key) return s.name;
-    return nullptr;
-}
-
-TreeData buildTreeData(std::span<const Tree> trees, uint32_t seed) {
+TreeData buildTreeData(std::span<const Tree> trees, const PlantCatalog& plants, uint32_t seed) {
     TreeData data;
-    for (size_t i = 0; i < std::size(kModels); ++i) {
-        Skeleton sk = growModel(seed, i);
-        const size_t firstVertex = data.mesh.vertices.size();
-        TreeModelRanges ranges = emitModel(data.mesh, sk);
-        measure(data.mesh, firstVertex, ranges);
-        ranges.species = (int)kModels[i]; // order of Species = species in leafpattern.glsl
-        data.models.push_back(ranges);
-    }
+    for (const PlantDef& def : plants.plants)
+        for (int i = 0; i < std::clamp(def.shapes, 1, kMaxPlantShapes); ++i) {
+            Skeleton sk = growModel(def, seed, i);
+            const size_t firstVertex = data.mesh.vertices.size();
+            TreeModelRanges ranges = emitModel(data.mesh, sk);
+            measure(data.mesh, firstVertex, ranges);
+            ranges.pointed = def.growth == PlantGrowth::Tiers;
+            ranges.look = lookOf(def);
+            data.models.push_back(ranges);
+        }
 
     setTreePlacements(data, trees, seed);
     return data;
+}
+
+std::vector<uint32_t> plantPicture(const PlantDef& plant, int size) {
+    Skeleton sk = growModel(plant, 1337u, 0);
+    MeshData mesh;
+    TreeModelRanges ranges = emitModel(mesh, sk);
+    measure(mesh, 0, ranges);
+    // Seen level from the front; the plant fills the picture. Computed three times as fine, then averaged
+    constexpr int kFine = 3;
+    const int n = size * kFine;
+    const float half = std::max(ranges.height * 0.5f, ranges.crownRadius) * 1.04f;
+    const float scale = (float)n * 0.5f / half;
+    std::vector<float> depth((size_t)n * (size_t)n, -1e9f);
+    std::vector<Vec3>  color((size_t)n * (size_t)n);
+    const Vec3 sun = normalize(Vec3{-0.45f, 0.7f, 0.55f});
+    const auto rgb = [](uint32_t c) { return Vec3{(float)(c >> 16 & 0xFF), (float)(c >> 8 & 0xFF), (float)(c & 0xFF)}; };
+    const auto triangles = [&](const TreeMeshRange& range, bool leaves) {
+        for (uint32_t i = range.firstIndex; i + 2 < range.firstIndex + range.indexCount; i += 3) {
+            const Vertex* v[3];
+            float x[3], y[3];
+            for (int k = 0; k < 3; ++k) {
+                v[k] = &mesh.vertices[mesh.indices[i + (uint32_t)k]];
+                x[k] = (float)n * 0.5f + v[k]->position.x * scale;
+                y[k] = (float)n * 0.5f - (v[k]->position.y - ranges.height * 0.5f) * scale;
+            }
+            const float area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+            if (std::abs(area) < 1e-4f) continue;
+            const int x0 = std::max((int)std::floor(std::min({x[0], x[1], x[2]})), 0);
+            const int x1 = std::min((int)std::ceil(std::max({x[0], x[1], x[2]})), n - 1);
+            const int y0 = std::max((int)std::floor(std::min({y[0], y[1], y[2]})), 0);
+            const int y1 = std::min((int)std::ceil(std::max({y[0], y[1], y[2]})), n - 1);
+            for (int py = y0; py <= y1; ++py)
+                for (int px = x0; px <= x1; ++px) {
+                    const float cx = (float)px + 0.5f, cy = (float)py + 0.5f;
+                    const float b = ((cx - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (cy - y[0])) / area;
+                    const float c = ((x[1] - x[0]) * (cy - y[0]) - (cx - x[0]) * (y[1] - y[0])) / area;
+                    const float a = 1 - b - c;
+                    if (a < 0 || b < 0 || c < 0) continue;
+                    const size_t at = (size_t)py * (size_t)n + (size_t)px;
+                    const float z = v[0]->position.z * a + v[1]->position.z * b + v[2]->position.z * c;
+                    if (z <= depth[at]) continue;
+                    const Vec3 k = v[0]->color * a + v[1]->color * b + v[2]->color * c; // (see TreeData.h)
+                    const Vec3 normal = normalize(v[0]->normal * a + v[1]->normal * b + v[2]->normal * c);
+                    Vec3 tone;
+                    if (leaves) { // single leaves in a grid on the card, the needles as stripes
+                        const bool needles = plant.leaf == LeafShape::Twigs || plant.leaf == LeafShape::Tufts;
+                        const float cells = plant.leaf == LeafShape::Broad ? 2.5f : 3.5f;
+                        const float u = k.x * cells, w = (needles ? k.y * 4.0f + std::abs(k.x) : k.y * cells);
+                        const int cu = (int)std::floor(u), cw = (int)std::floor(w);
+                        const float fu = u - (float)cu - 0.5f, fw = w - (float)cw - 0.5f;
+                        if (needles ? std::abs(fw) > 0.34f || k.y * k.y > 0.9f - 0.4f * k.x
+                                    : fu * fu + fw * fw > 0.2f || k.x * k.x + k.y * k.y > 1) continue;
+                        tone = rgb(plant.leafColor) * (0.85f + 0.4f * hashToUnit(cu + (int)i, cw, 7));
+                    } else {
+                        const bool top = plant.barkTopFrom > 0 && k.y > plant.barkTopFrom;
+                        tone = rgb(top ? plant.barkTopColor : plant.barkColor);
+                    }
+                    const float occlusion = k.z - 2.0f * std::floor(k.z * 0.5f);
+                    depth[at] = z;
+                    color[at] = tone * ((0.55f + 0.85f * std::max(dot(normal, sun), 0.0f)) * (0.55f + 0.45f * occlusion));
+                }
+        }
+    };
+    triangles(ranges.bark[0], false);
+    triangles(ranges.leaves[0], true);
+    std::vector<uint32_t> out((size_t)size * (size_t)size);
+    for (int py = 0; py < size; ++py)
+        for (int px = 0; px < size; ++px) {
+            Vec3 sum{};
+            int count = 0;
+            for (int s = 0; s < kFine * kFine; ++s) {
+                const size_t at = (size_t)(py * kFine + s / kFine) * (size_t)n + (size_t)(px * kFine + s % kFine);
+                if (depth[at] < -1e8f) continue;
+                sum = sum + color[at];
+                ++count;
+            }
+            if (!count) continue;
+            const auto channel = [&](float v) { return (uint32_t)std::clamp(v / (float)count, 0.0f, 255.0f); };
+            out[(size_t)py * (size_t)size + (size_t)px] = channel(sum.x) | channel(sum.y) << 8 | channel(sum.z) << 16 |
+                                                          (uint32_t)(count * 255 / (kFine * kFine)) << 24;
+        }
+    return out;
 }
 
 void setTreePlacements(TreeData& data, std::span<const Tree> trees, uint32_t seed) {
     data.trees.clear();
     data.trees.reserve(trees.size());
     for (const Tree& t : trees) {
-        const uint32_t model = modelFor(t);
         float tint = hashToUnit((int32_t)(t.x * 8.0f), (int32_t)(t.z * 8.0f), seed + 400);
-        data.trees.push_back({t.x, t.y, t.z, t.rotation, t.scale, tint, model});
+        data.trees.push_back({t.x, t.y, t.z, t.rotation, t.scale, tint, t.model});
     }
 }

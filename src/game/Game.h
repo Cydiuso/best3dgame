@@ -235,7 +235,7 @@ private:
     };
 
     // Sessions
-    void loadWorld(uint32_t seed, const WorldSettings& settings = {});
+    void loadWorld(uint32_t seed, const WorldSettings& settings = {}); // (with the species of plants_)
     // Scene from the editor (--scene): terrain (custom map or a landscape from a seed), trees, objects in it
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {}, const struct ContentPack* pack = nullptr);
@@ -291,7 +291,7 @@ private:
     void closeCharacter();
     void updateBotInventory();
     // Left click (held: again and again) swings the weapon: against an opponent within reach, otherwise against a tree
-    // (only with the lumberjack axe)
+    // (only with a tool that has work points)
     void updateChopping(float dt);
     void updateSideAttack(float dt); // side view: a blow ahead with the key "attack" (SideRules::attackDamage)
     // A blow of a figure (feet, facing, crouched) of this character into the ground of pixels: what it meets shows
@@ -390,7 +390,7 @@ private:
     void onForest(const ForestMsg& msg);
     void onLogs(const LogsMsg& msg); // poses of the trunks from the server (physics)
     void updateBillets();
-    void woodNotice(const Tree& tree, int added, int wood);
+    void yieldNotice(const PlantDef& plant, int added, int yield); // what felling it gave
     uint8_t  ownColorIndex() const; // index into kPlayerColors
 
     // UI (GameUi.cpp)
@@ -460,12 +460,12 @@ private:
         int         kind = Nothing;
         std::string name, hint; // its name and what the player can do with it (empty: no hint)
         bool        problem = false; // the hint says what is missing (a tool)
-        float       share = 0;       // a tree: how far it is felled (0..1)
-        bool        treeInReach = false; // a tree the axe in the hand reaches (the cross is bright; the words may
-                                         // be of firewood or a gathering spot in front of it)
+        float       share = 0;       // a plant: how far it is felled (0..1)
+        bool        treeInReach = false; // a plant the tool in the hand can fell from here (the cross is bright; the
+                                         // words may be of a piece or a gathering spot in front of it)
         // What its key does there, for a rune that words the hint itself: 0 nothing, 1 pick up (key use), 2 chop a
-        // trunk into firewood, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
-        // (a trunk), blows left (a tree), what one picks up (firewood); 6 use an object of the map (key use)
+        // trunk into pieces, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
+        // (a trunk), blows left (a plant), how much one picks up; 6 use an object of the map (key use)
         enum Doing { None = 0, PickUp = 1, ChopTrunk = 2, Mine = 3, Attack = 4, Fell = 5, Use = 6 };
         int         doing = None, count = 0, of = 0;
     };
@@ -587,6 +587,7 @@ private:
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
     // a landscape alone and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
+    std::shared_ptr<const PlantCatalog> plants_; // the species of plants of the project (world/Plants.h): worlds are made with it
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
     std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
     std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_

@@ -15,7 +15,6 @@ constexpr float kShakeKick = 0.14f;       // rad/s per hit
 constexpr float kFadeSeconds = 1.5f;      // fade out after it has lain for kLogSeconds
 constexpr float kGrowSeconds = 6.0f;
 constexpr float kChipLife = 1.6f;
-constexpr uint32_t kBilletBark = 0x5A4030, kBilletWood = 0xD9B47E; // bark outside, light end faces
 
 constexpr float kClearFadeSeconds = 0.3f; // chopped trunk: fade out this fast
 
@@ -52,16 +51,18 @@ void TreeEffects::hit(int tree, float fromYaw) {
     // Chips fly from the hit spot towards the player
     const Tree& t = world_->trees()[(size_t)tree];
     const Vec3 toTree{std::sin(fromYaw), 0, -std::cos(fromYaw)};
-    spawnChips(Vec3{t.x, t.y + 1.05f, t.z} - toTree * (t.trunkRadius * 1.05f), toTree * -1.0f, 9);
+    spawnChips(tree, Vec3{t.x, t.y + 1.05f, t.z} - toTree * (t.trunkRadius * 1.05f), toTree * -1.0f, 9);
 }
 
-void TreeEffects::hitLog(const Vec3& at, float fromYaw) {
-    spawnChips(at, Vec3{-std::sin(fromYaw), 0, std::cos(fromYaw)}, 12);
+void TreeEffects::hitLog(int tree, const Vec3& at, float fromYaw) {
+    if (!world_ || tree < 0 || tree >= (int)anims_.size()) return;
+    spawnChips(tree, at, Vec3{-std::sin(fromYaw), 0, std::cos(fromYaw)}, 12);
 }
 
-void TreeEffects::spawnChips(const Vec3& at, const Vec3& toward, int count) {
+void TreeEffects::spawnChips(int tree, const Vec3& at, const Vec3& toward, int count) {
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
-    const Vec3 wood = linearColorFromHex(0xD9B47E), dark = linearColorFromHex(0x8A6038);
+    const Vec3 wood = linearColorFromHex(world_->plant(world_->trees()[(size_t)tree]).woodColor); // light as inside ...
+    const Vec3 dark{wood.x * 0.37f, wood.y * 0.26f, wood.z * 0.19f};                              // ... to old and brown
     for (int i = 0; i < count; ++i) {
         const float k = u(rng_) * 0.5f + 0.5f;
         chips_.push_back({
@@ -110,13 +111,13 @@ void TreeEffects::clearLog(int tree, const Forest& forest) {
     if (a.phase != Phase::Lying) return;
     a.timer = std::max(a.timer, (float)kLogSeconds + kFadeSeconds - kClearFadeSeconds); // fade out right away
 
-    // The billets themselves fall with the physics (Forest::billetStart, world/LogPhysics); here only chips where they
+    // The pieces themselves fall with the physics (Forest::billetStart, world/LogPhysics); here only chips where they
     // jump out of the trunk
     const Tree& t = world_->trees()[(size_t)tree];
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
-    for (int i = 0; i < billetCount(t); ++i) {
+    for (int i = 0; i < billetCount(world_->plant(t), t); ++i) {
         const BilletStart start = forest.billetStart(*world_, tree, i);
-        spawnChips(start.pos, Vec3{u(rng_), 0, u(rng_)}, 3);
+        spawnChips(tree, start.pos, Vec3{u(rng_), 0, u(rng_)}, 3);
     }
     if (chips_.size() > 400) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 400));
 }
@@ -247,11 +248,13 @@ void TreeEffects::breakCrown(int tree) {
     // Leaves and bark burst up where the crown hits (landing angle, upper half of the tree)
     const Anim& a = anims_[(size_t)tree];
     const Tree& t = world_->trees()[(size_t)tree];
-    const float H = treeHeight(t);
+    const PlantDef& plant = world_->plant(t);
+    const float H = t.height;
     const Quat turn = tiltTurn(a.target, a.yaw);
     const Vec3 pivot = logPivot(t);
-    const Vec3 leaf = t.type == TreeType::Broadleaf ? linearColorFromHex(0x5E8A2A) : linearColorFromHex(0x2F5A2E);
-    const Vec3 bark = linearColorFromHex(kBilletBark);
+    // (in the light on all sides: between the color of a leaf and that of the light through it)
+    const Vec3 leaf = (linearColorFromHex(plant.leafColor) + linearColorFromHex(plant.throughColor)) * 0.5f;
+    const Vec3 bark = linearColorFromHex(plant.barkColor);
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     for (int i = 0; i < 46; ++i) {
         const float along = H * (0.45f + 0.5f * (u(rng_) * 0.5f + 0.5f));
@@ -315,9 +318,10 @@ void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now
     forest.piles(piles);
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
     static const Vec3 kNormals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    const Vec3 bark = linearColorFromHex(kBilletBark), wood = linearColorFromHex(kBilletWood);
     for (const Forest::BilletPile& p : piles) {
         const Tree& t = world_->trees()[p.tree];
+        const PlantDef& plant = world_->plant(t);
+        const Vec3 bark = linearColorFromHex(plant.barkColor), wood = linearColorFromHex(plant.woodColor);
         (void)now;
         const Vec3 half = billetHalf(t);
         for (int i = 0; i < kMaxBillets; ++i) {

@@ -217,7 +217,7 @@ struct LogPhysics::Impl {
             const Vec3 foot{t.x, t.y, t.z};
             for (TrunkPoint& p : path) p.pos = p.pos - foot;
             const JPH::ShapeSettings::ShapeResult shape = trunkShape(path, 1000.0f, kTrunkColliderHeight);
-            const float half = std::max(std::min(treeHeight(t) * 0.5f, kTrunkColliderHeight) * 0.5f, 0.2f);
+            const float half = std::max(std::min(t.height * 0.5f, kTrunkColliderHeight) * 0.5f, 0.2f);
             const JPH::BodyID id = !shape.HasError()
                                        ? addStatic(shape.Get(), foot)
                                        : addStatic(new JPH::CapsuleShape(half, r), {t.trunkX, t.y + half, t.trunkZ});
@@ -514,14 +514,14 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
     m.listener.hits.clear();
     m.system.Update(dt, 1, &m.temp, &m.jobs);
 
-    // Rolling trunks that hit a standing tree with force: chop points by the energy, it may fall
+    // Rolling trunks that hit a standing tree with force: work points by the energy, it may fall
     for (const HitListener::Hit& h : m.listener.hits) {
         auto it = m.piles.find(h.log);
         if (it == m.piles.end() || forest.fallHits(h.log, h.tree)) continue; // already hit during the fall
         std::vector<uint16_t>& hit = it->second.hit;
         if (std::find(hit.begin(), hit.end(), h.tree) != hit.end()) continue;
         hit.push_back(h.tree);
-        const int damage = (int)std::lround(h.energy / kJoulesPerChopPoint);
+        const int damage = (int)std::lround(h.energy / kJoulesPerWorkPoint);
         const float yaw = std::atan2(h.velocity.x, -h.velocity.z);
         if (forest.hitTree(world, h.tree, damage, yaw, now))
             logInfo("Physics: rolling trunk {} fells tree {} ({:.0f} J)", h.log, h.tree, h.energy);

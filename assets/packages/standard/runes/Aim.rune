@@ -19,7 +19,7 @@ flow 3 "true" 6
 data 4 "result" 6 "condition"
 node 7 flow.branch 850 240
 flow 6 "false" 7
-data 2 "tree" 7 "condition"
+data 2 "plant" 7 "condition"
 node 8 screen.box 1120 60
 value 8 "x" 0
 value 8 "y" 0
