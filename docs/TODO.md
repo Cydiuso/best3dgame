@@ -79,8 +79,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Packages**: the asset browser shows each package the project uses as a folder "@NAME" with its runes (open,
   "Make it my own"; nothing is renamed, moved, deleted or made there); a package itself cannot be renamed or deleted
   in the editor, packages of packages are not loaded, no version, Undo does not reach a package.
-  A package holds only runes and language files (no templates, images, models). The server UI does not check that a
-  server has the packages of its project.
+  Templates of a package are only shown in the editor, also those of a package of the user: they are changed by a
+  stand-in, in the file, or by writing the package anew; so are its types. Two packages may bring a type of the same key:
+  the first one counts. A character, camera or screen of the project cannot be one of a package (as before). The server
+  UI does not check that a server has the packages of its project.
 - **Copies of the examples keep their old screen rune** (e.g. the user's `projects/Sprunglauf`): the editor could offer
   "Take the runes of the example".
 - **Screen elements as assets** (the fields of TicTacToe as placed things runes address by name) would be a second

@@ -9,7 +9,7 @@ name "Verteidigung"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 # No map: the match plays in a landscape made from the seed of the world - what it is like says its template
 # (templates.txt), and the settings below change it
-landscape "Tal"
+landscape "@Natur/Tal"
 mode "Verteidigung"
 # (older versions of the engine brought systems a project named here; everything is templates now: templates.txt has
 # the items, the recipes, the gathering spots and what players build)
@@ -27,14 +27,14 @@ setting "Runden" 10 "5 Runden = 5, 10 Runden = 10, 15 Runden = 15, 20 Runden = 2
 setting "Schwierigkeit" 1 "Leicht = 0.75, Normal = 1, Schwer = 1.3, Sehr schwer = 1.6"
 setting "Vorbereitung" 180 "2 min = 120, 3 min = 180, 4 min = 240, 5 min = 300"
 setting "Gebiet" 250 "Klein = 150, Mittel = 250, Groß = 400, Riesig = 600"
-setting "Berge" 2 "Hügelland = 0, Mittelgebirge = 1, Gebirge = 2, Hochgebirge = 3" sets "Tal.mountains"
-setting "Berge im Tal" 0 "Keine = 0, Hügel = 1, Einzelne Berge = 2, Viele Berge = 3" sets "Tal.inner_mountains"
-setting "Seen" 1 "Keine = 0, Wenige = 1, Einige = 2, Viele = 3" sets "Tal.lakes"
-setting "Flüsse" 1 "Keine = 0, Bäche = 1, Bäche und Flüsse = 2, Großer Fluss = 3" sets "Tal.rivers"
-setting "Wald" 1 "Licht = 0, Normal = 1, Dicht = 2, Sehr dicht = 3" sets "Tal.plant_density"
-setting "Wetter" 0 "Wechselhaft = 0, Meist sonnig = 1, Meist trüb = 2, Stürmisch = 3" sets "Tal.weather"
-setting "Tag" 15 "5 min = 5, 10 min = 10, 15 min = 15, 20 min = 20, 30 min = 30, 1 h = 60, 3 h = 180, 12 h = 720" sets "Tal.day_minutes"
-setting "Nacht" 5 "5 min = 5, 10 min = 10, 15 min = 15, 20 min = 20, 30 min = 30, 1 h = 60, 3 h = 180, 12 h = 720" sets "Tal.night_minutes"
+setting "Berge" 2 "Hügelland = 0, Mittelgebirge = 1, Gebirge = 2, Hochgebirge = 3" sets "@Natur/Tal.mountains"
+setting "Berge im Tal" 0 "Keine = 0, Hügel = 1, Einzelne Berge = 2, Viele Berge = 3" sets "@Natur/Tal.inner_mountains"
+setting "Seen" 1 "Keine = 0, Wenige = 1, Einige = 2, Viele = 3" sets "@Natur/Tal.lakes"
+setting "Flüsse" 1 "Keine = 0, Bäche = 1, Bäche und Flüsse = 2, Großer Fluss = 3" sets "@Natur/Tal.rivers"
+setting "Wald" 1 "Licht = 0, Normal = 1, Dicht = 2, Sehr dicht = 3" sets "@Natur/Tal.plant_density"
+setting "Wetter" 0 "Wechselhaft = 0, Meist sonnig = 1, Meist trüb = 2, Stürmisch = 3" sets "@Natur/Tal.weather"
+setting "Tag" 15 "5 min = 5, 10 min = 10, 15 min = 15, 20 min = 20, 30 min = 30, 1 h = 60, 3 h = 180, 12 h = 720" sets "@Natur/Tal.day_minutes"
+setting "Nacht" 5 "5 min = 5, 10 min = 10, 15 min = 15, 20 min = 20, 30 min = 30, 1 h = 60, 3 h = 180, 12 h = 720" sets "@Natur/Tal.night_minutes"
 # Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it
 area "Gebiet"
 rune "GameMode"
@@ -45,6 +45,7 @@ screen "Hud"
 # Packages this project uses: the menu is made of building blocks of the built-in package "Standard" (runes
 # "@Standard/..."; tools/menu_rules.py). A package is no project: it lies beside the projects (folder "packages")
 use "Standard"
+use "Natur"
 # What the list of the keys calls commands of the game (lang/de.txt translates): key COMMAND "NAME" [KEY ALT PAD]
 key attack "Attack, fell a tree, build"
 key use "Pick up, use, lie down"

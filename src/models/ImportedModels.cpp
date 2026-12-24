@@ -452,7 +452,8 @@ std::vector<ModelData> loadProjectModels(const std::filesystem::path& dir, std::
     std::vector<ModelData> models;
     TextureCache cache; // (the files of a project often hold the same images)
     for (const std::string& file : files)
-        models.push_back(loadModel(dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
+        models.push_back(loadModel(project && file.starts_with(kPackageMark) ? projectFilePath(project->name, "models", file)
+                                       : dir / std::filesystem::path(std::u8string(file.begin(), file.end())), {}, file.c_str(),
                                    cache, project ? project->embeddedModel(file) : std::string_view{}, materials));
     return models;
 }

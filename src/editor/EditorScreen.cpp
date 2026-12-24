@@ -391,10 +391,9 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         // Its images, as a server sends them (Server::buildContent): into the renderer when a file changed
         ContentPack pack;
         std::string imagesKey;
-        const std::filesystem::path imageDir = projectDirFor(project_.name) / "images";
         for (const std::string& name : screenImageNames(style)) {
             if (!isImageFileName(name)) continue;
-            const std::filesystem::path file = imageDir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+            const std::filesystem::path file = projectFilePath(project_.name, "images", name);
             std::vector<uint8_t> bytes = projectImage(project_, name); // (or one a built-in example brings)
             if (bytes.empty()) continue;
             std::error_code ec;

@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""The nature of the built-in examples: plants (templates of the base type "plant", src/world/Plants.h, with the values of
-four species), what lies on the ground of their landscapes (base type "detail", src/world/Details.h) and what lives in the
-air of them (fields of the landscape). The engine knows none of it - a project has what it carries in its templates.txt.
+"""Writes the built-in package "Natur" (assets/packages/natur/templates.txt): plants, what lies on the ground between them
+and landscapes for any project, as templates of the base types "plant" (src/world/Plants.h), "detail" (src/world/Details.h)
+and "landscape" (docs/testing/projects.md), with the animals of the air as fields of the landscapes. The engine knows none
+of them - a project has them by the line `use "Natur"` in its project.txt and names them "@Natur/Eiche".
 
-The generators of the examples write them with write_plants(), write_details() and LIFE; on its own the script renews them
-in the projects whose templates are not generated:
+What felling gives is a matter of the rules of a project: the plants of the package cannot be felled. A project where
+they can has templates of its own that stand in for them (`replaces "@Natur/Eiche"`) and say only what differs -
+write_stand_ins() writes these for Verteidigung and the test project "landscape":
 
-    python tools/plant_templates.py            # Verteidigung, Rennen, Sprunglauf and the test project "landscape"
+    python tools/plant_templates.py
 """
 import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = os.path.join(HERE, "..", "assets", "projects")
+PACKAGE = os.path.join(HERE, "..", "assets", "packages", "natur")
 
 # What all four have in common
-COMMON = dict(shapes=3, wood_color="#CEAD81", furrow_color="#3C332B", size_min=0.8, size_max=1.35, regrow=900)
+COMMON = dict(shapes=3, wood_color="#CEAD81", furrow_color="#3C332B", size_min=0.8, size_max=1.35, fellable=0, regrow=900)
 
 PLANTS = {
     # A short, strong trunk that soon forks into a wide, gnarled crown
@@ -53,9 +56,7 @@ PLANTS = {
                    moss=0, shade=2.8, work=10, pieces=5),
 }
 
-INTRO = ("# The plants of this project (base type plant): how they grow, what they look like, what felling them takes and "
-         "gives.\n# The values come from tools/plant_templates.py\n")
-
+ALL = tuple(PLANTS)
 
 # What lies on the ground: per 100 m2 (shore: per 10 m of it). The order counts where several could lie at a spot
 DETAILS = {
@@ -77,81 +78,61 @@ DETAILS = {
     "Quellfels": dict(look="boulder", color="#7A756B", second_color="#5A564E", top_color="#4C5A26", top_share=0.6,
                       size_min=0.6, size_max=1.4, scattered=0, sources=1),
 }
-DETAIL_INTRO = ("# What lies on the ground of the landscape (base type detail, named in its field \"details\"): only to look at.\n"
-                "# The values come from tools/plant_templates.py\n")
 # What lives in the landscape (1 = as usual), after the other fields of its template
 LIFE = dict(fog_banks=1, birds=1, butterflies=1, beetles=1, midges=1, fireflies=1, frogs=1)
+# Both, for a landscape of the package
+NATURE = dict(details=f'"{", ".join(DETAILS)}"') | LIFE
+
+LANDSCAPES = {
+    # A valley: mountains around, groves of broadleaf trees and of conifers, a lake and brooks
+    "Tal": dict(mountains="range", inner_mountains="none", lakes="few", rivers="brooks", pond=1, grass=1,
+                plant_density="normal", plants='"Birke 3, Eiche 7 | Kiefer 35, Fichte 65"', weather="changeable",
+                day_minutes=15, night_minutes=5) | NATURE,
+    # Open country: low hills to the horizon, single birches and oaks, more water, mostly sunny
+    "Hügelland": dict(mountains="hills", inner_mountains="hills", lakes="some", rivers="brooks", pond=1, grass=1,
+                      plant_density="sparse", plants='"Birke 2, Eiche"', weather="sunny", day_minutes=15, night_minutes=5) | NATURE,
+    # A meadow without mountains, to the horizon; also the air over a map built by hand (weather, birds, insects)
+    "Wiese": dict(mountains="hills", mountain_height=0, hill_height=8, hill_length=160, lakes="none", rivers="none",
+                  pond=1, grass=1, plant_density="sparse", plants='"Birke 2, Eiche"', weather="changeable",
+                  day_minutes=15, night_minutes=5) | NATURE,
+}
 
 
-def life_text():
-    return "".join(f'property "{key}" {value}\n' for key, value in LIFE.items())
+def template_text(name, base, values, replaces=None):
+    head = f'template "{name}" {base}\n' + (f'replaces "{replaces}"\n' if replaces else "")
+    return head + "".join(f'property "{key}" {value}\n' for key, value in values.items())
 
 
-def plant_text(name, item=None):
-    """item: what felling it gives (name of an item of the project)."""
-    values = COMMON | PLANTS[name]
-    if item:
-        values |= {"item": f'"{item}"', "yield": 1, "piece_yield": 1}
-    else:
-        values |= {"fellable": 0}  # (nobody has a tool there, and it would give nothing)
-        for key in ("work", "pieces", "regrow"):
-            values.pop(key)
-    return f'template "{name}" plant\n' + "".join(f'property "{key}" {value}\n' for key, value in values.items())
+def write_package():
+    os.makedirs(PACKAGE, exist_ok=True)
+    with open(os.path.join(PACKAGE, "templates.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('# The built-in package "Natur": plants (how they grow and what they look like), what lies on the ground between\n'
+                '# them (base type detail, only to look at) and landscapes made of them.\n'
+                "# Written by tools/plant_templates.py\n")
+        f.write("".join(template_text(name, "landscape", values) for name, values in LANDSCAPES.items()))
+        f.write("".join(template_text(name, "plant", COMMON | values) for name, values in PLANTS.items()))
+        f.write("".join(template_text(name, "detail", values) for name, values in DETAILS.items()))
+    print("assets/packages/natur/templates.txt:", ", ".join([*LANDSCAPES, *PLANTS, *DETAILS]))
 
 
-def write_plants(templates_file, names, item=None):
-    """Puts these species at the end of a templates.txt, in place of the plants it had."""
+INTRO = ("# The plants of the package \"Natur\" as they are here: they can be felled and give wood. Everything else is as there\n"
+         "# (tools/plant_templates.py)\n")
+
+
+def write_stand_ins(templates_file, item):
+    """Puts them at the end of a templates.txt, in place of the plants it had. item: what felling gives."""
     with open(templates_file, encoding="utf-8") as f:
         text = f.read()
     text = text.replace(INTRO, "")
-    text = re.sub(r'^template "[^"\n]*" plant\n(?:property .*\n?)*', "", text, flags=re.M)
-    text = text.rstrip("\n") + "\n" + INTRO + "".join(plant_text(name, item) for name in names)
+    text = re.sub(r'^template "[^"\n]*" plant\n(?:(?!template ).*\n?)*', "", text, flags=re.M)
+    text = text.rstrip("\n") + "\n" + INTRO + "".join(
+        template_text(name, "plant", {"fellable": 1, "item": f'"{item}"'}, f"@Natur/{name}") for name in ALL)
     with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(names)}")
+    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(ALL)}")
 
-
-def write_details(templates_file, landscape):
-    """Puts the details at the end of a templates.txt, in place of those it had, and names them in this landscape, with
-    what lives there."""
-    with open(templates_file, encoding="utf-8") as f:
-        text = f.read()
-    text = text.replace(DETAIL_INTRO, "")
-    text = re.sub(r'^template "[^"\n]*" detail\n(?:property .*\n?)*', "", text, flags=re.M)
-    start = text.index(f'template "{landscape}" landscape\n')
-    body = re.compile(r'(?:property .*\n)*').match(text, text.index("\n", start) + 1)
-    fields = re.sub(r'property "(?:details|' + "|".join(LIFE) + r')" .*\n', "", body.group())
-    fields += f'property "details" "{", ".join(DETAILS)}"\n' + life_text()
-    text = text[:body.start()] + fields + text[body.end():]
-    text = text.rstrip("\n") + "\n" + DETAIL_INTRO
-    for name, values in DETAILS.items():
-        text += f'template "{name}" detail\n' + "".join(f'property "{key}" {value}\n' for key, value in values.items())
-    with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(DETAILS)}")
-
-
-def write_air(templates_file, landscape):
-    """The landscape of a project with a map of its own: only what lives above it (the map makes the ground). Its template
-    is written anew at the end."""
-    with open(templates_file, encoding="utf-8") as f:
-        text = f.read()
-    intro = "# The air above the map (project.txt \"landscape\"): weather, length of the day and what lives there\n"
-    text = text.replace(intro, "")
-    text = re.sub(r'^template "[^"\n]*" landscape\n(?:property .*\n?)*', "", text, flags=re.M)
-    text = text.rstrip("\n") + "\n" + intro + f'template "{landscape}" landscape\nproperty "weather" changeable\n' + life_text()
-    with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-
-
-ALL = ("Eiche", "Birke", "Kiefer", "Fichte")
 
 if __name__ == "__main__":
-    write_plants(os.path.join(PROJECTS, "verteidigung", "templates.txt"), ALL, item="Holz")
-    write_plants(os.path.join(PROJECTS, "rennen", "templates.txt"), ALL)
-    write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
-    write_plants(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), ALL, item="Holz")
-    write_details(os.path.join(PROJECTS, "verteidigung", "templates.txt"), "Tal")
-    write_details(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), "Land")
-    write_air(os.path.join(PROJECTS, "rennen", "templates.txt"), "Landschaft")
-    write_air(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), "Landschaft")
+    write_package()
+    write_stand_ins(os.path.join(PROJECTS, "verteidigung", "templates.txt"), "Holz")
+    write_stand_ins(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), "Holz")

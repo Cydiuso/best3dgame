@@ -53,6 +53,7 @@ opponents 1               # computer opponents while humans play (on a side agai
 spawn far                 # start and come back at the spawn point farthest from opponents (else: random)
 rune "GameMode"           # runes every match runs
 use "Standard"            # the built-in package: menu, HUD parts
+use "Natur"               # built in too: plants and landscapes, named "@Natur/Eiche", landscape "@Natur/Tal"
 assets 1
 ```
 Optional: `content installed` (every player has the project: nothing is downloaded - large models; else the server
@@ -68,7 +69,8 @@ UNIT NAME HELP; kinds number, flag, choice with `option KEY NAME` lines, text, i
 `template.text` = also the file of an image or sound, `template.link` = the template a field names, `template.number` = the
 Nth of a type); `object.model` shows a live object with the model a field names.
 
-**templates.txt** - `template "NAME" BASE` then `property "KEY" VALUE` lines. Bases: enemy (no word), structure, item,
+**templates.txt** - `template "NAME" BASE` then `property "KEY" VALUE` lines (`replaces "@PACKAGE/NAME"` below the first
+one: it stands in for that template of a package and says only what differs). Bases: enemy (no word), structure, item,
 recipe, gather, race, faction, figure. The keys: docs/testing/projects.md ("property TEMPLATE KEY VALUE"). An item a
 player starts with in the hand: `property "start" worn`. Gun looks: `pistol`, `rifle`, `flashlight`, `crowbar`.
 

@@ -226,12 +226,15 @@ bool Editor::assetFolderThere(const std::string& folder) const {
 
 std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder) const {
     std::vector<AssetEntry> entries, rest;
-    // The packages the project uses: a folder "@NAME" at the top with their runes (to open them; they are changed in
-    // the package, not moved or renamed here - Project::loadPackages names them "@NAME/PATH")
+    // The packages the project uses: a folder "@NAME" at the top with their runes and templates (to open them; they are
+    // changed in the package, not moved or renamed here - Project::loadPackages names them "@NAME/PATH")
     for (const std::string& f : packageFoldersIn(folder)) entries.push_back({EntryKind::Folder, f, 0});
     if (folder.starts_with(kPackageMark)) {
         for (const Rune& rune : project_.packageRunes)
             if (pathFolder(rune.path) == folder) rest.push_back({EntryKind::Rune, rune.path, kNoIndex});
+        for (size_t i = 0; i < project_.templates.size(); ++i) // (named "@NAME/TEMPLATE")
+            if (project_.templates[i].ofPackage() && pathFolder(project_.templates[i].name) == folder)
+                rest.push_back({EntryKind::Template, project_.templates[i].name, i});
         std::sort(rest.begin(), rest.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.path < b.path; });
         entries.insert(entries.end(), rest.begin(), rest.end());
         return entries;
@@ -241,7 +244,7 @@ std::vector<Editor::AssetEntry> Editor::folderEntries(const std::string& folder)
     for (size_t i = 0; i < project_.runes.size(); ++i)
         if (pathFolder(project_.runes[i].path) == folder) rest.push_back({EntryKind::Rune, project_.runes[i].path, i});
     for (size_t i = 0; i < project_.templates.size(); ++i)
-        if (project_.templates[i].folder == folder)
+        if (project_.templates[i].folder == folder && !project_.templates[i].ofPackage())
             rest.push_back({EntryKind::Template, runePath(folder, project_.templates[i].name), i});
     for (size_t i = 0; i < project_.assets.size(); ++i)
         if (pathFolder(project_.assets[i].path) == folder) rest.push_back({EntryKind::Asset, project_.assets[i].path, i});
@@ -332,6 +335,7 @@ std::vector<Editor::AssetEntry> Editor::searchEntries() const {
     std::vector<AssetEntry> found;
     std::vector<std::string> folders{std::string()};
     folders.insert(folders.end(), project_.runeFolders.begin(), project_.runeFolders.end());
+    for (const std::string& package : project_.packages) folders.push_back(kPackageMark + package);
     for (const std::string& folder : folders)
         for (const AssetEntry& entry : folderEntries(folder)) {
             if (entry.kind == EntryKind::Folder && assetFilter_ != AssetFilter::All) continue;
@@ -352,11 +356,13 @@ bool Editor::findEntry(std::string_view path, AssetEntry& entry) const {
     }
     for (const std::string& f : project_.runeFolders)
         if (f == path) return entry = {EntryKind::Folder, f, 0}, true;
-    if (path.starts_with(kPackageMark)) { // a package or one of its runes
+    if (path.starts_with(kPackageMark)) { // a package, one of its runes or templates
         if (std::ranges::find(project_.packages, path.substr(1)) != project_.packages.end())
             return entry = {EntryKind::Folder, std::string(path), 0}, true;
         for (const Rune& rune : project_.packageRunes)
             if (rune.path == path) return entry = {EntryKind::Rune, std::string(path), kNoIndex}, true;
+        for (size_t i = 0; i < project_.templates.size(); ++i)
+            if (project_.templates[i].name == path) return entry = {EntryKind::Template, std::string(path), i}, true;
         return false;
     }
     for (size_t i = 0; i < project_.runes.size(); ++i)
@@ -410,7 +416,7 @@ void Editor::dropEngineAssets() {
     if (!project_.assetsListed) {
         project_.assetsListed = true;
         for (AssetTemplate& t : project_.templates)
-            if (t.folder.empty() && entryNameFree(tr("Templates"), t.name)) t.folder = tr("Templates");
+            if (t.folder.empty() && !t.ofPackage() && entryNameFree(tr("Templates"), t.name)) t.folder = tr("Templates");
     }
     project_.sortRunes();
 }
@@ -477,7 +483,7 @@ bool Editor::moveRune(const std::string& path, const std::string& renamed) {
 bool Editor::renameTemplate(std::string before, const std::string& name) {
     const int index = project_.templateIndex(before);
     // (the logic names a template by its name alone: it must be the only one of that name in the whole project)
-    if (index < 0 || !isRuneName(name) || project_.templateIndex(name) >= 0 ||
+    if (index < 0 || project_.templates[(size_t)index].ofPackage() || !isRuneName(name) || project_.templateIndex(name) >= 0 ||
         !entryNameFree(project_.templates[(size_t)index].folder, name))
         return false;
     AssetTemplate& t = project_.templates[(size_t)index];
@@ -497,15 +503,23 @@ bool Editor::renameTemplate(std::string before, const std::string& name) {
 
 bool Editor::deleteTemplate(const std::string& name) {
     const int index = project_.templateIndex(name);
-    if (index < 0) return false;
+    if (index < 0 || project_.templates[(size_t)index].ofPackage()) return false; // (one of a package stays in it)
     if (project_.templates.size() <= 1) {
         say(tr("The last template stays - a project needs one"));
         return false;
     }
-    closeTabsOf(Workspace::Templates, name);
+    const std::string gone = name; // (`name` may be that of the template itself)
+    const std::string theirs = project_.templates[(size_t)index].theirs ? project_.templates[(size_t)index].replaces : std::string();
+    closeTabsOf(Workspace::Templates, gone);
     project_.templates.erase(project_.templates.begin() + index);
+    if (!theirs.empty()) { // it stood in for one of a package: that one is back
+        renameReferences(PinType::Template, gone, theirs);
+        project_.renameTemplateReferences(gone, theirs);
+        if (scene_ && scene_->landscape == gone) scene_->landscape = theirs, changed_ = true;
+        project_.loadPackages();
+    }
     templateSelected_ = std::clamp(templateSelected_, 0, (int)project_.templates.size() - 1);
-    if (placingTemplate_ == name) placing_.clear();
+    if (placingTemplate_ == gone) placing_.clear();
     projectChanged(); // nodes that name it now show an error
     return true;
 }
@@ -557,7 +571,7 @@ bool Editor::renameEntryNow(const AssetEntry& entry, const std::string& name) {
     const std::string folder = pathFolder(entry.path), before = pathName(entry.path);
     if (name == before) return true;
     if (entry.path.starts_with(kPackageMark)) {
-        say(tr("A package and its runes are not renamed here"));
+        say(tr("A package and what is in it are not renamed here"));
         return false;
     }
     if (entry.kind == EntryKind::Scene) return renameScene(before, name); // (its folder on disk: EditorSceneFiles.cpp)
@@ -598,7 +612,7 @@ bool Editor::moveEntry(const AssetEntry& entry, const std::string& folder) {
 bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
     if (entry.kind == EntryKind::Engine) return false; // (it lies in its category)
     if (entry.path.starts_with(kPackageMark) || folder.starts_with(kPackageMark)) {
-        say(tr("The runes of a package stay in it: \"Make it my own\" on the project page copies one"));
+        say(tr("What is in a package stays in it: \"Make it my own\" on the project page copies one"));
         return false;
     }
     const std::string name = pathName(entry.path);
@@ -630,7 +644,7 @@ bool Editor::moveEntryNow(const AssetEntry& entry, const std::string& folder) {
 void Editor::deleteEntry(const AssetEntry& entry) {
     if (entry.kind == EntryKind::Engine) return; // (it belongs to the engine, not to the project)
     if (entry.path.starts_with(kPackageMark)) { // (a package is switched off on the project page, not deleted here)
-        say(tr("A package is switched off on the project page; its runes are not deleted here"));
+        say(tr("A package is switched off on the project page; nothing in it is deleted here"));
         return;
     }
     const std::string name = pathName(entry.path);
@@ -895,6 +909,8 @@ void Editor::entryTip(const AssetEntry& entry) {
         const AssetTemplate& tmpl = project_.templates[entry.index];
         const BaseTypeDef* base = tmpl.def();
         add(templateKindName(tmpl.base));
+        if (tmpl.ofPackage()) add(tr("Of a package: \"Make it my own\" to change it"), th().textDim);
+        if (!tmpl.replaces.empty()) add(trf("Stands in for {}", tmpl.replaces), th().textDim);
         // The values a level designer compares them by
         for (const char* key : {"health", "damage", "speed", "armor", "stack", "count", "hits", "regrow"})
             for (const PropertyDef& def : base && !tmpl.type ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
@@ -922,9 +938,8 @@ void Editor::entryTip(const AssetEntry& entry) {
         } else if (asset.key == kModelFileKey) {
             add(trf("Model file: {}", asset.data));
             std::error_code ec;
-            const std::u8string file(asset.data.begin(), asset.data.end());
             const auto embedded = project_.embeddedModel(asset.data);
-            const auto bytes = embedded.empty() ? std::filesystem::file_size(projectDirFor(project_.name) / "models" / file, ec)
+            const auto bytes = embedded.empty() ? std::filesystem::file_size(projectFilePath(project_.name, "models", asset.data), ec)
                                                 : embedded.size();
             if (ec) add(tr("The file is missing in the folder \"models\" of the project"), th().error);
             else add(trf("{} KB", (bytes + 1023) / 1024));
@@ -973,6 +988,10 @@ void Editor::entryMenu(const AssetEntry& entry) {
         items.push_back({.label = tr("Open"), .run = with(&Editor::openEntry)});
     if (entry.kind == EntryKind::Asset || entry.kind == EntryKind::Template || entry.kind == EntryKind::Engine)
         items.push_back({.label = tr("Place in the scene"), .run = with(&Editor::armEntry)});
+    if (entry.kind == EntryKind::Template && path.starts_with(kPackageMark))
+        items.push_back({.label = tr("Make it my own"), .run = [this, path] {
+                             if (const std::string own = takePackageTemplate(path); !own.empty()) openTab(Workspace::Templates, own);
+                         }});
     const std::string key = entryKey(entry);
     items.push_back({.label = isFavorite(key) ? tr("Remove from the favorites") : tr("Add to the favorites"),
                      .run = [this, key] { toggleFavorite(key); }});
@@ -1713,6 +1732,20 @@ bool Editor::drawAssetInspector(float x, float& y, float w) {
     const AssetDef* def = asset ? findAsset(asset->key) : nullptr;
     const bool prefab = asset && asset->key == kPrefabKey, modelFile = asset && asset->key == kModelFileKey;
     heading(entry.kind == EntryKind::Template ? tr("Template") : prefab ? tr("Prefab") : def ? tr(def->name) : tr("Asset"));
+    if (entry.path.starts_with(kPackageMark)) { // a template of a package: placed, read or made the project's own
+        const std::string path = entry.path;
+        overlay_->text(x, y, fitText(path, w, S), th().text, S);
+        y += 26 * S;
+        if (ui_->button(tr("Open (double click)"), x, y, w, rowH, true)) {
+            openEntry(entry);
+            return true;
+        }
+        y += rowH + gap;
+        if (ui_->button(tr("Make it my own"), x, y, w, rowH))
+            if (const std::string own = takePackageTemplate(path); !own.empty()) openTab(Workspace::Templates, own);
+        y += rowH + gap;
+        return true;
+    }
     if (std::string name; nameField(tr("Name"), before, name, x, y, w, rowH, labelW)) renameEntry(entry, name);
     y += rowH + gap;
     overlay_->text(x, y, fitText(trf("Folder: {}", folder.empty() ? tr("(top level)") : folder), w, S), th().textDim, S);

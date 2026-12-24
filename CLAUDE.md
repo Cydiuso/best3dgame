@@ -105,8 +105,11 @@ multilingual: the English text stands in the source and is the key, every furthe
    own with its options and its colors, a project without one and a world without a project get runes of the built-in package
    "Standard" (assets/packages/standard). The engine has no menu in C++, only pages a rune may open (key bindings,
    bag). A building block is made once: runes use and run other runes ("Run a rune" with the
-   variables a rune marks as pins), packages hold runes for several projects (folder "packages" beside "projects",
-   built in: assets/packages/standard) - a package is no project, and a project never uses another project. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
+   variables a rune marks as pins), packages hold building blocks for several projects: runes, templates (plants,
+   landscapes, items, types ...), the images, models and sounds they name, words (folder "packages" beside "projects";
+   built in: assets/packages/standard and natur, whose plants and landscapes the examples share). They are named
+   "@PACKAGE/NAME", and a template of the project may stand in for one (`replaces`, "Make it my own") - a package is no
+   project, and a project never uses another project. What is still to do on this way stands in [docs/TODO.md](docs/TODO.md) – read it before such
    work and keep it current.
 
 ## Building and testing
@@ -210,7 +213,7 @@ src/renderer/  Vulkan renderer: vulkan/ (context, pipelines, buffers), passes/ (
 src/server/    Server (60 Hz tick; ServerMatch, ServerStructures, ServerLogic, ServerRunes, ServerChat = server API),
                WorldStore (saving), HostedServer (server thread in the game), AiRunner
 shaders/       GLSL (common.glsl, shadow.glsl), compiled by CMake into embedded .inc files
-tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py,
+tools/         mcp (AI in the game chat), server-ui (web interface), Python generators (lang.py, race_track.py, plant_templates.py,
                race_rules.py, jump_level.py, pixel_art.py, example_projects.py, defense_rules.py, tictactoe_rules.py, menu_rules.py,
                funkstille.py, cover_pictures.py, test_model.py)
 assets/        lang, the built-in example projects and scenes (embedded), icons (SVG), models (glTF), terrain textures

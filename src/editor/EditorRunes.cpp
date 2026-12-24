@@ -169,6 +169,46 @@ std::string Editor::takePackageRune(const std::string& path) {
     return mine;
 }
 
+// Makes a template of a package the project's own: a new one of the project that stands in for it
+// (AssetTemplate::replaces). It keeps everything it does not say itself from the package, and whoever names the one of
+// the package - runes, templates, the landscape, maps, also the package itself - means it from now on. Returns its name
+std::string Editor::takePackageTemplate(const std::string& name) {
+    const int index = project_.templateIndex(name);
+    if (index < 0 || !project_.templates[(size_t)index].ofPackage()) return {};
+    AssetTemplate mine = project_.templates[(size_t)index];
+    const std::string theirs = mine.name, plain(shownName(theirs));
+    mine.name = plain;
+    for (int n = 2; project_.templateIndex(mine.name) >= 0 || !entryNameFree({}, mine.name); ++n) mine.name = std::format("{} {}", plain, n);
+    mine.replaces = theirs;
+    mine.folder.clear();
+    const std::string own = mine.name;
+    project_.templates.push_back(std::move(mine));
+    project_.loadPackages(); // (the one of the package leaves, and what names it follows)
+    takeStandInsInScene();
+    assetPathChanged(theirs, own);
+    if (placingTemplate_ == theirs) placingTemplate_ = own;
+    if (cardChosen_ == theirs) cardChosen_ = own;
+    renameTabs(Workspace::Templates, theirs, own);
+    project_.sortRunes();
+    projectChanged();
+    say(trf("{} is a template of the project now: {}", theirs, own));
+    return own;
+}
+
+// The open scene names a template of a package the project has a stand-in for
+void Editor::takeStandInsInScene() {
+    if (!scene_) return;
+    auto replaced = [&](const std::string& name) {
+        const int at = name.starts_with(kPackageMark) ? project_.templateIndex(name) : -1;
+        return at >= 0 && !project_.templates[(size_t)at].ofPackage();
+    };
+    if (!replaced(scene_->landscape) &&
+        std::ranges::none_of(scene_->entities, [&](const SceneEntity& e) { return replaced(e.templateName) || replaced(e.material); }))
+        return;
+    project_.takeStandIns(*scene_);
+    changed_ = true;
+}
+
 void Editor::deleteRuneFolder(const std::string& folder) {
     AssetEntry entry;
     if (findEntry(folder, entry) && entry.kind == EntryKind::Folder) deleteEntry(entry); // with everything in it
@@ -357,12 +397,14 @@ bool Editor::runRuneScript(const std::vector<std::string>& w) {
         projectChanged();
     } else if (w[0] == "take-rune" && w.size() > 1) { // take-rune @PACKAGE/PATH: as "Make it my own"
         if (const std::string copy = takePackageRune(w[1]); !copy.empty()) openRune(copy);
+    } else if (w[0] == "take-template" && w.size() > 1) { // take-template @PACKAGE/NAME: the same for a template
+        if (const std::string own = takePackageTemplate(w[1]); !own.empty()) openTab(Workspace::Templates, own);
     } else if (w[0] == "make-package" && w.size() > 1) { // make-package NAME [FOLDER]: as the button of the project page
         newPackageName_ = w[1];
         std::vector<std::string> outside;
         std::string error;
         const int written = project_.writePackage(w[1], w.size() > 2 ? w[2] : std::string(), outside, error);
-        logInfo("Editor: package \"{}\": {} runes written, {} they need are outside{}", w[1], written, outside.size(),
+        logInfo("Editor: package \"{}\": {} runes and templates written, {} they need are outside{}", w[1], written, outside.size(),
                 error.empty() ? "" : " - " + error);
         if (written >= 0) {
             project_.packages.push_back(w[1]);

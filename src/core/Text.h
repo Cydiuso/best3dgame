@@ -80,6 +80,14 @@ std::string trText(std::string_view packed);
 // Fill in without translating: English, for logs and the console of the server
 std::string plainText(std::string_view packed);
 
+// Things of a project that come from a package are named "@PACKAGE/NAME" (logic/Project.h Project::packages); players
+// read the name alone. Whatever shows the name of a template takes this
+inline constexpr char kPackageMark = '@';
+constexpr std::string_view shownName(std::string_view name) {
+    const size_t slash = name.find('/');
+    return name.starts_with(kPackageMark) && slash != std::string_view::npos ? name.substr(slash + 1) : name;
+}
+
 // --- Languages ---
 struct Language {
     std::string code; // "en", "de", ... = name of the file without ".txt"

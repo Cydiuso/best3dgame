@@ -23,7 +23,6 @@ import shutil
 import subprocess
 import sys
 
-from plant_templates import ALL, write_details, write_plants
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "assets", "projects", "funkstille")
@@ -412,15 +411,13 @@ def project_files():
                 # (the map is made of this landscape and a seed; it also says the weather and the length of the day)
                 "landscape \"Tal\"\nmode \"Funkstille\"\nfeatures\narea 300\n"
                 "phase \"Suche\" attack\nphase \"Funkspruch\" attack\nphase \"Gerettet\" won\n"
-                "rune \"GameMode\"\nuse \"Standard\"\nkey attack \"Strike\"\nkey use \"Search, use\"\n")
+                "rune \"GameMode\"\nuse \"Standard\"\nuse \"Natur\"\nkey attack \"Strike\"\nkey use \"Search, use\"\n")
     with open(os.path.join(PROJECT, "templates.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# best3dgame templates of the example \"Funkstille\" (tools/funkstille.py): the infected - pale, thin, slow\n"
                 "# but hard to stop, and a few fast ones -, the land and what the players carry\n"
-                # the land its map is made of (scene.txt: "terrain seed 4711 Tal"): mountains around hills, a lake, brooks
-                'template "Tal" landscape\nproperty "mountains" range\nproperty "inner_mountains" hills\n'
-                'property "lakes" few\nproperty "rivers" brooks\nproperty "plant_density" normal\n'
-                # (groves of broadleaf trees and groves of conifers, the numbers are their shares in a grove)
-                'property "plants" "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"\n'
+                # the land its map is made of (scene.txt: "terrain seed 4711 Tal"): the valley of the package "Natur",
+                # here with hills in the middle and stormy
+                'template "Tal" landscape\nreplaces "@Natur/Tal"\nproperty "inner_mountains" hills\n'
                 'property "weather" stormy\n')
 
         def enemy(name, health, damage, speed, attention, size, width, stoop, clothes, skin, hair, eyes):
@@ -448,8 +445,6 @@ def project_files():
         item("Mütze", "cap", "#2A2C2E", "#3A3C3E", "cloth", "worn", 0, 0, "Hält den Regen aus den Augen.")
         item("Hose", "trousers", "#3A3E46", "#2A2622", "cloth", "worn", 0, 0, "Arbeitshose mit Flicken.")
         item("Stiefel", "boots", "#3A2E24", "#2A2420", "leather", "worn", 0, 0, "Eingelaufen, aber trocken.")
-    write_plants(os.path.join(PROJECT, "templates.txt"), ALL)
-    write_details(os.path.join(PROJECT, "templates.txt"), "Tal")
 
 
 # ======================================================================================================================

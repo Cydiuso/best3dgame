@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/Text.h"
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
 #include "renderer/GroundLook.h" // GroundZone
@@ -60,7 +61,8 @@
 // folder (text instead of a number, TemplateProperty::text)
 // Rune: path of a logic rune of the project (text too) – the behavior of the enemies of a template
 // Choice: one of the options of the property (value = its index; file: its key), Flag: yes or no (1 or 0),
-// Text: free text (TemplateProperty::text)
+// Text: free text (TemplateProperty::text). With options it names templates of these types, alone or as a list with
+// counts ("Holz 4, Stein 3", "Eiche 7 | Fichte"): renaming one and packages know them by that
 // Image: name of an image file in the project's "images" folder (text too) – a map of a material
 // Sound: name of a sound as the nodes take it (a WAV file of the folder "sounds" without its ending, or one of the game)
 // Template: name of another template (text too); its options name the types it may have (none = any)
@@ -82,7 +84,7 @@ struct PropertyDef {
     std::string  help;
     PropertyKind kind = PropertyKind::Number;
     bool         look = false; // belongs to the look (the editor shows these next to the preview)
-    std::vector<PropertyOption> options; // PropertyKind::Choice
+    std::vector<PropertyOption> options; // PropertyKind::Choice, Template and Text (see there)
     std::string  section = {}; // heading the editor shows above it: a group of values begins here
     std::string  when = {};    // "KEY=OPTION": only means something (and is only shown) with this option of a choice
 };
@@ -90,6 +92,7 @@ struct BaseTypeDef {
     std::string              key;  // in the file
     std::string              name; // displayed
     std::vector<PropertyDef> properties;
+    std::string              package = {}; // a type a package brings (its name); empty = the engine's or the project's
 };
 // A type of the project itself (a weapon, a vehicle, a level): the engine knows nothing of it, only the runes and
 // scripts of the project read its templates (nodes of the category "Templates"). It says which values such a thing has,
@@ -112,11 +115,18 @@ struct TemplateProperty {
     std::string text; // only properties with text (PropertyKind::Model)
 };
 struct AssetTemplate {
-    std::string                   name;
+    std::string                   name;            // of a package: "@PACKAGE/NAME" (Project::packages)
     std::string                   base = "enemy"; // BaseTypeDef::key
     std::vector<TemplateProperty> properties;      // those of the base type (all) and custom ones
     std::string                   folder;          // folder the asset browser shows it in (like Rune::folder; empty = top)
     TemplateType                  type;            // of a type of the project (base = its key), otherwise empty
+    // "@PACKAGE/NAME": it stands in for this template of a package (file: the line `replaces "@PACKAGE/NAME"`, in the
+    // editor "Make it my own"). What it does not say itself it has from that one - its lines in the file are only what
+    // differs -, and whoever names the one of the package, the package itself included, gets this one
+    std::string                          replaces;
+    std::shared_ptr<const AssetTemplate> theirs;   // ... as the package has it (Project::loadPackages), empty: missing
+    std::vector<std::string>             given;    // ... the properties the file said itself
+    bool ofPackage() const { return name.starts_with(kPackageMark); }
 
     const BaseTypeDef* def() const { return type ? type.get() : findBaseType(base); } // what it is (nullptr: unknown)
 
@@ -395,8 +405,8 @@ struct Project {
     bool                       findField(std::string_view target, Field& field);
     // Keys of the fields of a template a setting may set
     static std::vector<std::string> settableFields(const AssetTemplate& t);
-    // What a setting sets after its name or that of a template changed ("" = it is gone): the settings and the
-    // landscape follow (the scenes of the project name theirs themselves)
+    // Whoever names a template after its name changed ("" = it is gone): the settings, the landscape, the other
+    // templates and the nodes of the runes follow (the scenes of the project name theirs themselves)
     void                       renameTemplateReferences(std::string_view before, std::string_view after);
     // The number a world has for a setting: what was chosen for it, otherwise its standard (a world from when the
     // engine itself had rounds, difficulty, preparation time and area: the value its level meant, if the setting has
@@ -416,11 +426,15 @@ struct Project {
     std::string sceneFolder(std::string_view scene) const;
     void        setSceneFolder(std::string_view scene, std::string_view folder);
     std::vector<std::string>   projectRunes; // paths of the logic runes every match runs, in this order
-    // Packages: collections of runes a project may build with (project.txt "use NAME"). A package is no project -
-    // it has its own place (packagesDir()/NAME, or built into the program: "Standard" brings the menus and their
-    // building blocks) and nothing of a game: no mode, no map, no templates. A project never uses another project.
-    // The runes of its packages are loaded with the project (loadPackages; not saved with it) and named
-    // "@NAME/PATH" (kPackageMark)
+    // Packages: collections of building blocks a project may use (project.txt "use NAME"): runes, templates (plants,
+    // landscapes, enemies ... and types of its own), the images, models and sounds they name, words for them. A
+    // package is no project - it has its own place (packagesDir()/NAME, or built into the program: "Standard" brings
+    // the menus and their building blocks, "Natur" plants and landscapes) and nothing of a game: no mode, no map. A
+    // project never uses another project.
+    // All of it is loaded with the project (loadPackages; not saved with it) and named "@NAME/..." (kPackageMark):
+    // its runes are packageRunes, its templates stand in `templates` behind those of the project (so catalogs, nodes
+    // and the clients know them like any other), a file is "@NAME/FILE". Inside a package its own things are named
+    // without the mark. A template of the project may stand in for one (AssetTemplate::replaces)
     std::vector<std::string>   packages;
     std::vector<Rune>          packageRunes;
     std::vector<std::string>   packageRuneTexts; // their files as loaded (savePackages writes those that differ now)
@@ -440,7 +454,13 @@ struct Project {
     // Views into static GLB data of built-in examples. Disk projects use their own files in models/.
     std::vector<std::pair<std::string, std::string_view>> embeddedModels;
     std::string_view embeddedModel(std::string_view file) const;
-    void loadPackages(); // fills packageRunes and adds the languages of the packages
+    void loadPackages(); // fills packageRunes, adds templates, files and languages (again: after a change in the editor)
+    // Marked names ("@NAME/TEMPLATE") the project uses that no package of it has (it was renamed there, or the
+    // package is missing): its landscape, settings, templates and nodes. For the messages of server and editor
+    std::vector<std::string> missingTemplates() const;
+    // A map names a template of a package the project has a stand-in for: it gets the name of that one (before its
+    // world is made - at the server and wherever the game takes a map from the project)
+    void takeStandIns(class Scene& scene) const;
     // After its runes were read: the screen rune of an older project gets what its switch "built-in HUD" meant as a
     // rune of the package "Standard" it uses (Rune::oldHud), and a package its runes name is one the project uses
     void finishRunes();
@@ -459,19 +479,21 @@ struct Project {
     // scripts: those among them (they have no graph; without it they are left out)
     LogicGraph graphOf(const Rune& rune, std::vector<GraphSource>* sources = nullptr, std::vector<const Rune*>* scripts = nullptr) const;
     ScreenStyle screenStyle(const Rune& rune, std::vector<GraphSource>* sources) const;
-    // The package of this name (its runes and language files, as a Project without a game): from packagesDir(), or
-    // the built-in "Standard"
+    // The package of this name (runes, templates and language files, as a Project without a game): from packagesDir(),
+    // or a built-in one. Its names have no mark yet
     static std::optional<Project> package(std::string_view name);
-    static Project builtinStandard(); // the package "Standard" (assets/packages/standard): menus and their building blocks
-    // The packages there are: the built-in "Standard" and every folder of packagesDir() with runes
+    static const Project& builtinStandard(); // the package "Standard" (assets/packages/standard): menus and their building blocks
+    static const Project& builtinNature();   // the package "Natur" (assets/packages/natur): plants and landscapes
+    // The packages there are: the built-in ones and every folder of packagesDir() with runes or templates
     static std::vector<std::string> installedPackages();
     static bool packageHasFolder(std::string_view name); // a package of the user (false: built in, or missing)
     // Writes the runes of the packages that were changed since they were loaded (the editor edits them like its
     // own) - only packages with a folder: what is built into the program cannot be changed
     bool savePackages(std::string& error);
-    // A new package NAME from the runes in this folder of the project ("" = all of them): their files into
-    // packagesDir()/NAME/runes, named without the folder; what they use or run among themselves follows. Returns
-    // how many were written, -1 + error if nothing could be. outside: runes they need that are not in the folder
+    // A new package NAME from the runes and templates in this folder of the project ("" = all of them): into
+    // packagesDir()/NAME (runes/ named without the folder, templates.txt, and the images, models and sounds they name);
+    // what they use, run or name among themselves follows. Returns how many were written, -1 + error if nothing could
+    // be. outside: runes and templates they need that are not in the folder
     int writePackage(std::string_view name, std::string_view folder, std::vector<std::string>& outside, std::string& error) const;
 
     Rune*       findRune(std::string_view path);
@@ -540,6 +562,8 @@ struct Project {
     // The templates as text (content of templates.txt) – this is how the server sends them to the clients
     // (net/Content.h)
     std::string templatesText() const;
+    // ... as a match has them: also those of the packages, every value written out
+    std::string matchTemplatesText() const;
     // What the templates say, for the nodes that read them (LogicGraph::templates)
     static std::shared_ptr<const TemplateTable> templateTableOf(std::span<const AssetTemplate> templates);
     static bool parseTemplates(std::string_view text, std::vector<AssetTemplate>& templates, std::string& error);
@@ -601,7 +625,9 @@ struct Project {
     static AssetTemplate structurePreset(std::string_view name, StructureLook look);
     // Model files the templates name (each once, in template order)
     static std::vector<std::string> modelFilesOf(std::span<const AssetTemplate> templates);
-    int templateIndex(std::string_view name) const; // -1 = does not exist
+    // Its place in `templates`, -1 = does not exist. "@PACKAGE/NAME" finds the stand-in of the project too
+    int templateIndex(std::string_view name) const;
+    int meantTemplate(std::string_view name) const; // ... as a person writes it (server API, --setting): also without the mark
 };
 
 inline constexpr std::string_view kDefaultProject = "Verteidigung";
@@ -631,8 +657,7 @@ constexpr bool isBuiltinProject(std::string_view name) {
 // Folder of the projects: userDataDir()/best3dgame/projects, or the folder the user chose in the project selection of
 // the editor (setProjectsDir). The choice lies in userDataDir()/best3dgame/projects-folder.txt, so the game, the server
 // and the editor all find the projects in the same place
-inline constexpr char             kPackageMark = '@';        // first character of the path of a rune of a package
-inline constexpr std::string_view kStandardPackage = "Standard";
+inline constexpr std::string_view kStandardPackage = "Standard", kNaturePackage = "Natur"; // (built in)
 inline constexpr int              kMaxRuneUses = 32;         // runes one rune is made of at most
 std::filesystem::path    projectsDir();
 std::filesystem::path    packagesDir(); // the packages the user installed: userDataDir()/best3dgame/packages/NAME
@@ -671,7 +696,11 @@ bool                     removeAddedProject(std::string_view name);          // 
 // The project open in the editor lies in this folder, whatever it is called by now (it may have a new name that is not
 // saved yet): goes before everything else in projectDirFor. An empty name = none is open
 void                     setOpenProject(std::string_view name, const std::filesystem::path& dir);
-// Valid name of a model file: only a file name (no path) with the extension .glb
+// Where a file of a project lies: in its folder "models", "images" or "sounds" - or that of the package its name
+// says ("@PACKAGE/FILE")
+std::filesystem::path    projectFilePath(std::string_view project, const char* folder, std::string_view file);
+// Valid name of a model file: only a file name (no path, but "@PACKAGE/" in front of one of a package) with the
+// extension .glb
 bool isModelFileName(std::string_view name);
 constexpr size_t kMaxModelFileBytes = 6u << 20; // a model larger than this is not sent to the clients
 // Valid name of an image file a screen rune draws (folder "images" of the project): only a file name with the

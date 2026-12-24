@@ -155,8 +155,8 @@ every change. `leaf`, `bark` and the colors are its look, `size_min`/`size_max` 
 itself. Felling: `fellable`, `work` (points at size 1), `item`, `yield`, `pieces`, `piece_yield`, `regrow` (s). Which of
 them grow by themselves in the landscape says the line `plants "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"` of project.txt
 (groups divided by | are groves of their own, the numbers shares in them; without the line all plant templates alike,
-`plants "none"` nothing); on a map `place plant X Z TEMPLATE`. The four trees of the examples come from
-tools/plant_templates.py (`write_plants`), which the generators of the examples call: change them there. Test: the
+`plants "none"` nothing); on a map `place plant X Z TEMPLATE`. The four trees of the examples are
+those of the package "Natur" (tools/plant_templates.py: change them there and run it). Test: the
 server API `plants [NAME [X Z]]`, `--viewer NAME --project PROJECT`; tests in tools/test_projects.cpp (`plants`).
 Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four): each names one of the four figures
 (`look human|elf|orc|mossling`) and its `speed`, `jump`, `stamina_regen`, `work_power` (factor on the work
@@ -325,13 +325,14 @@ the rune that is run: `variable "Text" text "" in`, `variable "Twice" number 0 o
 building block hands a flow back by `node N flow.run_exit X Y` + `value N "name" "Clicked"`: the node that runs it then
 has the flow output `flow N "exit:Clicked" M` (what is connected there runs when the rune reaches the exit; a test:
 count in a variable how often an exit ran and read it with the API command `logic`).
-project.txt names the packages (`use "NAME"`, editor: project page "Packages"; their runes are `@NAME/PATH`). A
-package is a folder `packages/NAME` beside the folder `projects` in the test data (`runes/*.rune`, `lang/CODE.txt`) -
-never a project. In the editor: `package NAME 0|1` (the project uses it or not, the checkbox of the project page),
+project.txt names the packages (`use "NAME"`, editor: project page "Packages"; their runes and templates are
+`@NAME/PATH`, their files `@NAME/FILE`). A package is a folder `packages/NAME` beside the folder `projects` in the test
+data (`runes/*.rune`, `templates.txt`, `images/`, `models/`, `sounds/`, `lang/CODE.txt`) - never a project. In the editor: `package NAME 0|1` (the project uses it or not, the checkbox of the project page),
 `rune @NAME/PATH` opens a rune of a package (changes are saved with `save-project` if the package has a folder, never
 for the built-in one), `take-rune @NAME/PATH` makes it a rune of the project ("Make it my own": a copy, and the runes
-of the project use the copy), `make-package NAME [FOLDER]` writes the runes of that folder of the project (without:
-all) as a new package and uses it (the log says how many and how many runes they need lie outside). A new empty
+of the project use the copy), `take-template @NAME/TEMPLATE` makes a template of the project that stands in for the one
+of the package, `make-package NAME [FOLDER]` writes the runes and templates of that folder of the project (without:
+all) and the files they name as a new package and uses it (the log says how many and how many they need lie outside). A new empty
 project (`new-project NAME`) has `use "Standard"` and a screen rune "Screen" with `use "@Standard/Menu"`.
 The built-in package "Standard" brings the menus: a project with `use "Standard"` and a screen rune
 with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
@@ -349,6 +350,28 @@ in the inspector of a screen rune, `style PATH builtin 1|0|none` in a script. A 
 without a screen rune gets "Hud" of the package (the log of the game: 'Screen rune "Hud"'). The node `screen.defeat`
 (defeated, seconds) and `{killer}` in a text are for a death screen of one's own. A project without any menu
 gets "Menu" of the package by itself; a folder `packages/Standard` replaces the built-in package.
+
+Templates of packages: a project names them with the mark wherever a template is named - `landscape "@Natur/Tal"`,
+`setting ... sets "@Natur/Tal.mountains"`, `property "plants" "@Natur/Eiche 7, @Natur/Birke"`, pins of nodes, scripts,
+`template 5 @Natur/Kiefer` in a scene.txt. The server API and `--setting` also find them without it (`plants Eiche`,
+`--setting Tal.mountains=3`). In the file of the package they name each other without the mark. A template of the
+project that stands in for one, in its templates.txt - only what differs, the rest comes from the package:
+
+```text
+template "Eiche" plant
+replaces "@Natur/Eiche"
+property "fellable" 1
+property "item" "Holz"
+```
+
+Whoever names "@Natur/Eiche" (also the landscape of the package) means it then. The built-in package "Natur"
+(`python tools/plant_templates.py`, rebuild afterwards) has the plants Eiche, Birke, Fichte and Kiefer, what lies
+between them (Farn, Schilf, Uferstein, Zweig, Feldstein, Quellfels) and the landscapes Tal, Hügelland and Wiese. Cases for all of it (references, stand-in, what is missing, files, types): `packages()` in
+tools/test_projects.cpp. A new project with a landscape from it, in the editor:
+
+```sh
+XDG_DATA_HOME=/tmp/ed $B/best3dgame_editor --hidden --script "new-project Wiese; package Natur 1; landscape @Natur/Hügelland; save-project" ...
+```
 
 ## Background music
 

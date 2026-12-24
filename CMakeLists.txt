@@ -379,6 +379,7 @@ set(EMBED_FILES
   "packages/standard/runes/GraphicsOptions.rune|standard-graphicsoptions.rune"
   "packages/standard/runes/Connection.rune|standard-connection.rune"
   "packages/standard/lang/de.txt|standard-lang-de.txt"
+  "packages/natur/templates.txt|natur-templates.txt"
   "lang/de.txt|lang-de.txt")
 foreach(entry ${EMBED_FILES})
   string(REPLACE "|" ";" parts "${entry}")

@@ -81,6 +81,12 @@ void Editor::findModelChoices() {
         const std::u8string u8 = d.path().filename().u8string();
         if (const std::string name(u8.begin(), u8.end()); d.is_regular_file() && isModelFileName(name)) modelChoices_.push_back(name);
     }
+    for (const std::string& package : project_.packages) // (those of its packages: "@PACKAGE/FILE")
+        for (const std::filesystem::directory_entry& d : std::filesystem::directory_iterator(packagesDir() / package / "models", ec)) {
+            const std::u8string u8 = d.path().filename().u8string();
+            const std::string   name = std::format("{}{}/{}", kPackageMark, package, std::string(u8.begin(), u8.end()));
+            if (d.is_regular_file() && isModelFileName(name)) modelChoices_.push_back(name);
+        }
     std::ranges::sort(modelChoices_);
 }
 
@@ -123,11 +129,10 @@ float Editor::drawTypeImage(const std::string& file, float x, float y, float w, 
                     if (const std::string image = t.text(def.key); def.kind == PropertyKind::Image && !image.empty() &&
                                                                    std::ranges::find(names, image) == names.end())
                         names.push_back(image);
-        const std::filesystem::path dir = projectDirFor(project_.name) / "images";
         std::string key;
         for (const std::string& name : names) {
             std::error_code ec;
-            const auto changed = std::filesystem::last_write_time(dir / std::filesystem::path(std::u8string(name.begin(), name.end())), ec);
+            const auto changed = std::filesystem::last_write_time(projectFilePath(project_.name, "images", name), ec);
             key += std::format("{}:{};", name, ec ? 0 : changed.time_since_epoch().count());
         }
         if (key != typeImagesKey_ || flatSpritesFresh_ || !screenImagesKey_.empty()) {
@@ -199,7 +204,7 @@ bool Editor::drawTypeTable(const TemplateType& type, float x, float y, float w, 
     const std::vector<PropertyDef>& fields = type->properties;
     std::vector<size_t> rows;
     for (size_t i = 0; i < project_.templates.size(); ++i)
-        if (project_.templates[i].type == type) rows.push_back(i);
+        if (project_.templates[i].type == type && !project_.templates[i].ofPackage()) rows.push_back(i);
     if (fields.empty()) {
         wrappedText(*overlay_, x, y, w, tr("This type has no fields yet: add them under \"Fields of the type\"."), th().textDim, S);
         return false;

@@ -217,7 +217,10 @@ void drawActionIcon(Overlay& overlay, ActionIcon icon, float x, float y, float p
     });
 }
 
-std::string itemName(const ItemDef& item) { return item.translated ? std::string(tr(item.name)) : item.name; }
+std::string itemName(const ItemDef& item) {
+    const std::string_view name = shownName(item.name);
+    return item.translated ? std::string(tr(name)) : std::string(name);
+}
 
 std::string itemDescription(const ItemDef& item) {
     return item.translated ? std::string(tr(item.description)) : item.description;

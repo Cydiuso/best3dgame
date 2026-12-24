@@ -63,6 +63,7 @@ std::optional<Scene> loadMap(const WorldStore& store) {
     if (project.map.empty()) return std::nullopt;
     std::string error;
     std::optional<Scene> scene = loadSceneNamed(project.map, error, name); // (its own scenes first)
+    if (scene) project.takeStandIns(*scene);
     if (!scene) {
         serverLog("ERROR: the map \"{}\" of the project \"{}\" cannot be loaded ({}) - {} applies", project.map, project.name,
                   error, project.findLandscape(project.landscape) ? "the landscape of the project" : "a flat bare ground");
@@ -458,7 +459,7 @@ WelcomeMsg Server::welcomeFor(const Client& client, uint8_t id) const {
 
 void Server::buildContent() {
     ContentPack pack;
-    pack.templates = project_.templatesText(); // (with the numbers of the settings in them: Project::applySettings)
+    pack.templates = project_.matchTemplatesText(); // (with those of its packages and the numbers of the settings in them: Project::applySettings)
     for (size_t i = 0; i < project_.settings.size(); ++i)
         if (settingValues_[i] != project_.settings[i].standardValue())
             pack.settings += std::format("{}={}\n", project_.settings[i].name, settingValues_[i]);

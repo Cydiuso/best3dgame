@@ -1484,7 +1484,7 @@ ScreenGraph::Frame Game::screenFrame(std::vector<std::string>& actionKeys) {
     if (buildMode_ && inGameView()) {
         const StructureView spot = buildCandidate();
         const StructureDef& def = structureDef(structureDefs_, spot.kind);
-        screenBuildName_ = def.name; // (content of the project: not translated)
+        screenBuildName_ = shownName(def.name); // (content of the project: not translated)
         for (const Ingredient& in : def.cost)
             if (in.item != 0)
                 screenBuildCost_ += std::format("{}{} {}", screenBuildCost_.empty() ? "" : ", ", in.count,
@@ -1793,7 +1793,7 @@ void Game::fillCraftFrame(ScreenGraph::Frame& frame) {
             // (the name of a station is content of the project: named by a structure template that serves as it)
             std::string station;
             for (const StructureDef& def : structureDefs_)
-                if (!r.station.empty() && def.station == r.station && station.empty()) station = def.name;
+                if (!r.station.empty() && def.station == r.station && station.empty()) station = shownName(def.name);
             shown.name = r.station.empty() ? itemName(*result)
                                            : std::format("{} · {}", itemName(*result), station.empty() ? r.station : station);
             for (const Ingredient& in : r.needs) {
@@ -1844,7 +1844,7 @@ void Game::drawCrafting(float s) {
         // (the name of a station is content of the project: named by a structure template that serves as it)
         std::string station;
         for (const StructureDef& def : structureDefs_)
-            if (!r.station.empty() && def.station == r.station && station.empty()) station = def.name;
+            if (!r.station.empty() && def.station == r.station && station.empty()) station = shownName(def.name);
         const std::string name = r.station.empty() ? itemName(*result)
                                                    : std::format("{} · {}", itemName(*result), station.empty() ? r.station : station);
         o.text(tx, cy + 2 * s, fitText(name, tw, s), ok ? UiColor::kText : UiColor::kTextDim, s);
@@ -2425,7 +2425,7 @@ Game::AimTarget Game::aimTarget() const {
             // (it is called like the item it gives - if it gives none, like the plant)
             const PlantDef& plant = world_->plant(world_->trees()[(size_t)billet]);
             const ItemDef* item = plant.pieceYield > 0 ? findItem((ItemId)plant.itemId) : nullptr;
-            a.name = item ? itemName(*item) : plant.name;
+            a.name = item ? itemName(*item) : std::string(shownName(plant.name));
             a.hint = item ? trf("{}: pick up (+{} {})", bindings_.label(Command::Use), plant.pieceYield, itemName(*item))
                           : trf("{}: pick up", bindings_.label(Command::Use));
             a.doing = AimTarget::PickUp;
@@ -2435,7 +2435,7 @@ Game::AimTarget Game::aimTarget() const {
         const int log = target < 0 ? forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) : -1;
         if (log >= 0) {
             a.kind = AimTarget::Thing;
-            a.name = trf("{} (felled)", world_->plant(world_->trees()[(size_t)log]).name);
+            a.name = trf("{} (felled)", shownName(world_->plant(world_->trees()[(size_t)log]).name));
             a.hint = points > 0 ? trf("{}: chop up ({} blows)", bindings_.label(Command::Attack), kLogChops)
                                 : std::string(tr("A tool for felling needed"));
             a.problem = points <= 0;
@@ -2460,7 +2460,7 @@ Game::AimTarget Game::aimTarget() const {
                         : std::string(tr("A tool for mining needed"));
             // (its name is the name of its template: content of the project)
             a.kind = AimTarget::Thing;
-            a.name = gatherDef(gatherDefs_, n.kind).name;
+            a.name = shownName(gatherDef(gatherDefs_, n.kind).name);
             a.hint = hint;
             a.problem = mining && !pick;
             a.doing = !mining ? AimTarget::PickUp : pick ? AimTarget::Mine : AimTarget::None;
@@ -2499,7 +2499,7 @@ Game::AimTarget Game::aimTarget() const {
     const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * points : 0;
     const int damage = std::min(toughness, forest_.damage(target) + pending);
     const int left = hitsLeft(plant, t, damage, points);
-    a.name = plant.name; // (that of its template: content of the project)
+    a.name = shownName(plant.name); // (that of its template: content of the project)
     a.share = (float)damage / (float)toughness;
     a.doing = AimTarget::Fell;
     a.count = left;
@@ -3083,7 +3083,7 @@ void Game::drawBuildHud(float s) {
         if (in.item != 0) cost += std::format("{}{} {}", cost.empty() ? "" : ", ", in.count, itemName(*findItem(in.item)));
     const std::string problem = buildProblem(spot);
     // (the name of a template is content of the project: not translated)
-    const std::string line1 = cost.empty() ? trf("Build: {}", def.name) : trf("Build: {} ({})", def.name, cost);
+    const std::string line1 = cost.empty() ? trf("Build: {}", shownName(def.name)) : trf("Build: {} ({})", shownName(def.name), cost);
     auto key = [&](Command command) { return bindings_.label(command); };
     const std::string line2 =
         problem.empty() ? trf("{}: build · {}: turn · {}: next · {}: tear down · {}: done", key(Command::Attack),

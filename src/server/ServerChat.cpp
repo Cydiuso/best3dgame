@@ -352,7 +352,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
          "there are per template. Without a template only those that stand free or have a name (not every wall); "
          "with one the first 40 of that template",
          [](Server& s, std::string& args, double) {
-             const std::string only = nextQuoted(args);
+             std::string only = nextQuoted(args);
+             if (const int meant = s.project_.meantTemplate(only); meant >= 0) only = s.project_.templates[(size_t)meant].name;
              std::string list;
              std::map<std::string, int> counts;
              int shown = 0;
@@ -400,7 +401,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  const std::string templateName = nextQuoted(args);
                  if (!number(args, x) || !number(args, z)) return fail("Specify TEMPLATE X Z [NAME].");
                  std::string problem;
-                 const Structure* placed = s.placeStructure(s.project_.templateIndex(templateName), x, z, nextQuoted(args), problem);
+                 const Structure* placed = s.placeStructure(s.project_.meantTemplate(templateName), x, z, nextQuoted(args), problem);
                  if (!placed) return fail(std::format("It cannot stand there: {}.", problem));
                  s.runLogic(now); // (saves)
                  return ok(std::format("\"id\":{},\"name\":{}", placed->id, jsonString(placed->name)));
@@ -409,7 +410,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  int id = -1;
                  if (!number(args, id) || id < 0 || (size_t)id >= s.clients_.size() || !s.clients_[(size_t)id].active)
                      return fail("Specify PLAYER_ID TEMPLATE (a player who is here).");
-                 const int kind = s.project_.templateIndex(nextQuoted(args));
+                 const int kind = s.project_.meantTemplate(nextQuoted(args));
                  if (kind < 0 || !s.structureDefs_[(size_t)kind].structure) return fail("No such structure template.");
                  Client& c = s.clients_[(size_t)id];
                  std::string problem;
@@ -1247,7 +1248,8 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  }
                  return ok("\"plants\":[" + list + "]");
              }
-             const int species = plants.named(name);
+             const int meant = s.project_.meantTemplate(name); // ("Eiche" finds "@Natur/Eiche" too)
+             const int species = plants.named(meant < 0 ? name : s.project_.templates[(size_t)meant].name);
              if (species < 0) return fail("No plant template of this name in the project.");
              float x = 0, z = 0;
              number(args, x), number(args, z);

@@ -75,8 +75,17 @@ const char* kindWord(PinType type) {
     }
 }
 
-// Number of a name of the project, -1 = there is none
-double numberOfName(const LogicContext& context, PinType type, std::string_view name) {
+// Number of a name of the project, -1 = there is none. script: the one that names it - in a package its templates and
+// items have no mark. templates: which of them stands in for one of a package (AssetTemplate::replaces)
+double numberOfName(const LogicContext& context, const TemplateTable* templates, PinType type, std::string_view name,
+                    std::string_view script = {}) {
+    if (type == PinType::Item || type == PinType::Template) {
+        if (script.starts_with(kPackageMark) && !name.starts_with(kPackageMark))
+            if (const double own = numberOfName(context, templates, type, scriptPath(script, name)); own >= 0) return own;
+        if (templates && name.starts_with(kPackageMark))
+            if (const auto t = std::ranges::find(templates->templates, name, &TemplateTable::Template::replaces); t != templates->templates.end())
+                name = t->name;
+    }
     if (type == PinType::Item) {
         for (const auto& [item, number] : context.items)
             if (item == name) return number;
@@ -280,6 +289,12 @@ struct ScriptApi {
         return s.textNumbers_[std::string(text)] = (double)(s.newTexts_->size() - 1);
     }
 
+    // A name of the project: what the script that names it means by it (asked only where scripts of packages run)
+    static double numberOf(State& s, lua_State* L, PinType type, std::string_view text) {
+        const bool packaged = std::ranges::any_of(s.code_->chunks, [](const ScriptCode::Chunk& c) { return c.path.starts_with(kPackageMark); });
+        return numberOfName(s.code_->context, s.code_->templates.get(), type, text, packaged ? currentPlace(L).path : std::string());
+    }
+
     // A value of the script into registers. Returns what is wrong with it (empty: nothing)
     static std::string read(State& s, lua_State* L, int index, PinType type, double* out) {
         const int is = lua_type(L, index);
@@ -307,7 +322,7 @@ struct ScriptApi {
             size_t                 size = 0;
             const char*            data = lua_tolstring(L, index, &size);
             const std::string_view text(data, size);
-            out[0] = type == PinType::Text ? textNumber(s, text) : numberOfName(s.code_->context, type, text);
+            out[0] = type == PinType::Text ? textNumber(s, text) : numberOf(s, L, type, text);
             if (out[0] >= 0) return {};
             if (type == PinType::Text)
                 return std::format("the text \"{}\" was put together while the script runs - only texts written in it work here",
@@ -393,7 +408,7 @@ struct ScriptApi {
                     luaL_error(L, "%s, value %d (%s): %s", def.key, (int)i + 1, pin.key, problem.c_str());
             } else { // left out: what the pin has by itself
                 in[cell] = pin.type == PinType::Text    ? textNumber(s, pin.text)
-                           : isProjectName(pin.type) ? numberOfName(s.code_->context, pin.type, pin.text)
+                           : isProjectName(pin.type) ? numberOf(s, L, pin.type, pin.text)
                                                        : pin.value;
                 if (pinNeedsLink(pin.type) || (isProjectName(pin.type) && in[cell] < 0))
                     luaL_error(L, "%s, value %d (%s): %s is missing", def.key, (int)i + 1, pin.key, kindWord(pin.type));
@@ -510,7 +525,8 @@ struct ScriptApi {
         const std::string_view name = text(2);
         if (what == TableRead::Text && name.empty()) {
             const std::string_view own = t ? std::string_view(t->name) : std::string_view();
-            lua_pushlstring(L, own.data(), own.size());
+            const std::string_view shown = shownName(own); // (the name players read)
+            lua_pushlstring(L, shown.data(), shown.size());
             return 1;
         }
         const TemplateTable::Value* value = t ? t->find(name) : nullptr;
@@ -1427,6 +1443,7 @@ struct ScriptCompiler {
         if (!code->templates || !asksTemplates) return;
         for (const TemplateTable::Template& t : code->templates->templates) {
             intern(t.name);
+            intern(shownName(t.name));
             for (const TemplateTable::Value& v : t.values)
                 if (!v.text.empty()) intern(v.text);
         }
@@ -1446,7 +1463,7 @@ struct ScriptCompiler {
     }
 
     // The names a script uses are there
-    void checkNames(const SourceReader& reader, ScriptErrors out) const {
+    void checkNames(const SourceReader& reader, std::string_view script, ScriptErrors out) const {
         lua_State* L = state->L_;
         for (const std::string& name : reader.variables) {
             if (!isIdentifier(name)) out.add(1, std::format("\"{}\" is no name for a variable of a script (letters, digits and _)", name));
@@ -1470,7 +1487,8 @@ struct ScriptCompiler {
         for (const SourceReader::Name& name : reader.unknown) out.add(name.line, name.name);
         for (const SourceReader::Argument& a : reader.arguments) {
             const PinDef& pin = a.def->in[a.pin];
-            if (isProjectName(pin.type) && isFunction(*a.def, code->side) && numberOfName(code->context, pin.type, a.text) < 0)
+            if (isProjectName(pin.type) && isFunction(*a.def, code->side) &&
+                numberOfName(code->context, code->templates.get(), pin.type, a.text, script) < 0)
                 out.add(a.line, plainText(packText("The {} \"{}\" does not exist", TrArg{pinTypeName(pin.type)}, a.text)));
             if (a.def->kind == NodeKind::Table && !a.text.empty() && std::string_view(pin.key) == "property" &&
                 !knownProperty(code->templates.get(), a.text))
@@ -1536,7 +1554,7 @@ struct ScriptCompiler {
                 v.ofRune = true;
                 v.known = i >= code->declared;
             }
-        for (size_t i = 0; i < readers.size(); ++i) checkNames(readers[i], errorsOf(i));
+        for (size_t i = 0; i < readers.size(); ++i) checkNames(readers[i], set.scripts[i].path, errorsOf(i));
         std::ranges::stable_sort(errors, {}, &LogicError::line);
         if (!errors.empty()) return false;
         if (std::string problem; !state->load(problem)) {

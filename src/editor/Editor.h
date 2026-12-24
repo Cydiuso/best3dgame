@@ -881,6 +881,10 @@ private:
     bool createRune(const std::string& folder, const std::string& name, RuneKind kind = RuneKind::Logic, std::string script = {});
     bool createRuneFolder(const std::string& folder, const std::string& name);
     std::string takePackageRune(const std::string& path); // a rune of a package becomes one of the project
+    std::string takePackageTemplate(const std::string& name); // ... a template: one of the project stands in for it
+    void takeStandInsInScene();
+    // The page of a template of a package: what it says, to read (true: it is the project's own now, or another page)
+    bool drawPackageTemplate(const AssetTemplate& t, float x, float& y, float w);
     int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
     void setScreenBuiltinHud(Rune& rune, int shows);
     float drawCommandNames(float x, float y, float w);

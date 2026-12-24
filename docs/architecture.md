@@ -417,18 +417,36 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                graph is edited it knows the other runes as LogicGraph::parts (Project::refreshParts after loading
                and after every change; LogicGraph::setParts keeps links and fixed values at the pins of the same
                name when a rune gets or loses a pin or an exit); lines of a rune file that name pins of a rune read later wait in
-               LogicGraph::pending. Packages: collections of runes a project builds with (Project::packages,
-               project.txt "use NAME"; their runes are loaded with the project as packageRunes, path
-               "@NAME/PATH", and never saved with it). Editor (project page, Editor::drawPackages): every
-               package there is (Project::installedPackages) with a checkbox, the runes of those in use with
+               LogicGraph::pending. Packages: collections of building blocks a project uses (Project::packages,
+               project.txt "use NAME"; Project::loadPackages loads them with the project, nothing of them is saved
+               with it). Their runes are packageRunes, path "@NAME/PATH". Their templates (packages/NAME/templates.txt,
+               types of their own too) stand in Project::templates behind those of the project, named
+               "@NAME/TEMPLATE" - so catalogs, nodes, scripts, maps, settings ("@NAME/TEMPLATE.KEY") and the content for the
+               clients (Project::matchTemplatesText) treat them like any other. Files (images/, models/, sounds/ of
+               the package) are "@NAME/FILE" (projectFilePath, projectFile); the client keeps those it loads in a folder of
+               that name in its cache. Inside a package its own things are named without the mark; loadPackages gives them
+               the full names: properties of the kind Template, texts that name templates (PropertyDef::options of a
+               Text says of which types: "Holz 4, Stein 3", "Eiche 7 | Fichte"), runes, files, pins of nodes, names in
+               scripts. A new property whose text names templates needs these options, or renaming and packages do not
+               know it. Stand-in: a template of the project with the line `replaces "@NAME/TEMPLATE"`
+               (AssetTemplate::replaces, theirs) has every value it does not say itself from the one of the package; its
+               file holds only what differs. That one leaves the list, and whoever names it - the project, its maps
+               (Project::takeStandIns), the package itself - means the stand-in. Names of a package that are not there
+               (Project::missingTemplates) are told at the start of a match and in the editor. What players see
+               is without the mark (shownName, core/Text.h). Editor (project page, Editor::drawPackages): every
+               package there is (Project::installedPackages) with a checkbox, the runes and templates of those in use with
                "Open" (a tab like any rune: changes to a package with a folder are written by
                Project::savePackages when the project is saved - packageRuneTexts remembers the files as
-               loaded -, the built-in one cannot be changed) and "Make it my own" (Editor::takePackageRune: a
-               copy in the project that its runes use from then on), and "New package" from the runes of a
-               folder of the project (Project::writePackage: what they use among themselves becomes
+               loaded -, the built-in one cannot be changed; a template of a package is only shown) and "Make it my
+               own" (Editor::takePackageRune: a copy in the project that its runes use from then on;
+               Editor::takePackageTemplate: a stand-in), and "New package" from the runes and templates of a
+               folder of the project with the files they name (Project::writePackage: what they use among themselves becomes
                neighbours). A new empty project uses "Standard" and has a screen rune that uses its menu. A package is no project and a project
                never uses another project: a package has its own place (packagesDir(): the folder "packages"
-               beside the projects, NAME/runes and NAME/lang) or is built in - "Standard"
+               beside the projects, NAME/runes, templates.txt, images, models, sounds, lang) or is built in - "Natur"
+               (assets/packages/natur, tools/plant_templates.py, Project::builtinNature: four trees that cannot be felled
+               - that and what it gives is a rule of a project, see the stand-ins of Verteidigung - and the
+               landscapes "Tal" and "Hügelland"; the examples share them) and "Standard"
                (assets/packages/standard, Project::builtinStandard): the plain menu and
                the building blocks all menus are made of ("Entry" = a button with the exit "Clicked", "DisplayOptions",
                "GraphicsOptions", "Connection").

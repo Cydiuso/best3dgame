@@ -526,7 +526,7 @@ private:
                 known |= v != nullptr;
                 values.push_back(read == TableRead::Link     ? (v ? v->link + 1.0 : 0)
                                  : read == TableRead::Number ? (v ? v->number : 0)
-                                                           : textIndex(name.empty() ? t.name : v ? v->text : std::string()));
+                                                           : textIndex(name.empty() ? std::string(shownName(t.name)) : v ? v->text : std::string()));
             }
             if (!known && read != TableRead::Number) error( // (a number: 0, as ever)
                     info, packText("No template has a property \"{}\"", name));

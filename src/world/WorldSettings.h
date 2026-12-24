@@ -80,7 +80,7 @@ struct WorldSettings {
     // "Oak 7, Birch 3 | Spruce 65, Pine 35". Empty = none. The project says it (its landscape); put here and carried to
     // the clients like the area. Not in world.txt
     std::string plants;
-    static constexpr size_t kMaxPlantsText = 200; // bytes
+    static constexpr size_t kMaxPlantsText = 250; // bytes (one byte of the message says how many)
     // The players have factions (Project::factions): each starts and comes back at the camp of theirs, the camps
     // stand in the world. The project says it; put here and carried to the clients like the area. Not in world.txt
     bool factions = false;
