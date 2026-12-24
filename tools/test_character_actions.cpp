@@ -138,7 +138,7 @@ void vitalRules() {
         PlayerState state = spawnPlayerState(world, 0, 0, 0);
         const MoveObstacles obstacles{.staminaFactor = style.stamina, .vitals = &style.vitals};
         for (uint32_t i = 1; i <= (uint32_t)(seconds * kTickRate); ++i)
-            simulatePlayer(state, {.sequence = i, .buttons = kButtonForward | kButtonSprint}, world, Race::Human, obstacles);
+            simulatePlayer(state, {.sequence = i, .buttons = kButtonForward | kButtonSprint}, world, Race::None, obstacles);
         return (int)state.stamina;
     };
     check(sprint(standard, 2) == 760, "Standard sprint cost");
