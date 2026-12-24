@@ -1,6 +1,7 @@
 #include "game/RemotePlayers.h"
 #include "models/PlayerModel.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -150,9 +151,73 @@ void remoteSteps() {
     others.update(kTickDt, flat);
     check(!others.find(player.id)->footfall.has_value(), "Built-in figure lost distance footsteps");
 }
+
+// The building blocks of a figure (rules/Race.h FigureShape): every option of every choice, with small, large and
+// neutral numbers and in every pose, gives a whole mesh that stands on the ground and is as high as its shape says
+void shapes() {
+    std::vector<FigureShape> list(1);
+    auto with = [&](auto&& change) { change(list.emplace_back()); };
+    for (int i = 0; i < 8; ++i) // (the numbers beyond the last option of a choice draw nothing: still a whole figure)
+        with([&](FigureShape& f) {
+            f.ears = (FigureEars)std::min(i, (int)FigureEars::Flat);
+            f.brows = (FigureBrows)std::min(i, (int)FigureBrows::Ridge);
+            f.nose = (FigureNose)std::min(i, (int)FigureNose::Knob);
+            f.mouth = (FigureMouth)std::min(i, (int)FigureMouth::Pout);
+            f.teeth = (FigureTeeth)std::min(i, (int)FigureTeeth::Tusks);
+            f.hair = (FigureHair)std::min(i, (int)FigureHair::Thin);
+            f.beard = (FigureBeard)std::min(i, (int)FigureBeard::Long);
+            f.horns = (FigureHorns)std::min(i, (int)FigureHorns::Horns);
+            f.clothes = (FigureClothes)std::min(i, (int)FigureClothes::Tunic);
+            f.glowingEyes = i % 2 != 0;
+        });
+    for (int i = 1; i <= (int)FigureHeadgear::Helmet; ++i)
+        with([&](FigureShape& f) { f.headgear = (FigureHeadgear)i, f.hair = FigureHair::Long, f.beard = FigureBeard::Long; });
+    with([](FigureShape& f) { f.body = {0.5f, 0.4f, 0.5f}, f.head = {2, 2, 2}, f.legLength = 0.4f, f.armLength = 0.5f, f.eyeSize = 2; });
+    with([](FigureShape& f) { f.body = {2, 1.8f, 2}, f.head = {0.5f, 0.5f, 0.5f}, f.legLength = 1.4f, f.armLength = 1.4f, f.hunch = 0.6f; });
+    size_t vertices = 0;
+    for (FigureShape& f : list) {
+        f.eyeHeight = standingEyeHeight(f);
+        for (int at = 0; at < 5; ++at) { // standing, walking, running, jumping, striking
+            PlayerPose pose;
+            pose.shape = &f;
+            pose.look = (uint8_t)at;
+            pose.animation.move = at == 1 || at == 2 ? 1.0f : 0.0f;
+            pose.animation.run = at == 2 ? 1.0f : 0.0f;
+            pose.animation.phase = 0.7f * (float)at;
+            pose.animation.air = at == 3 ? 1.0f : 0.0f;
+            pose.animation.chop = at == 4 ? 0.2f : -1.0f;
+            MeshData mesh;
+            appendPlayerModel(mesh, pose);
+            check(!mesh.vertices.empty() && mesh.indices.size() % 3 == 0, "A figure without a mesh");
+            float low = 99, high = -99;
+            for (const auto& v : mesh.vertices) {
+                check(std::isfinite(v.position.x + v.position.y + v.position.z + v.normal.x + v.normal.y + v.normal.z), "NaN in a figure");
+                low = std::min(low, v.position.y), high = std::max(high, v.position.y);
+            }
+            for (uint32_t index : mesh.indices) check(index < mesh.vertices.size(), "Index beyond the vertices of a figure");
+            vertices = std::max(vertices, mesh.vertices.size());
+            if (at != 0) continue;
+            check(std::abs(low) < 0.03f * f.body.y + 0.01f, "A standing figure is not on the ground");
+            check(high > f.eyeHeight - 0.35f * f.body.y && high < f.eyeHeight + 0.75f, "The eye height does not fit the figure");
+        }
+    }
+    // What the drawing costs (built anew every frame): the neutral figure and the one with the most on it
+    for (const FigureShape* f : {&list[0], &list[7]}) {
+        MeshData mesh;
+        const auto from = std::chrono::steady_clock::now();
+        constexpr int kTimes = 2000;
+        for (int i = 0; i < kTimes; ++i) {
+            mesh.vertices.clear(), mesh.indices.clear();
+            appendPlayerModel(mesh, {.shape = f});
+        }
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count() / kTimes;
+        std::printf("Figure: %zu triangles, %.0f us\n", mesh.indices.size() / 3, us);
+    }
+}
 } // namespace
 
 int main() {
+    shapes();
     for (int hz : {30, 60, 120}) {
         stride(hz, 1.5f, 0);
         stride(hz, 6.75f, 0);
