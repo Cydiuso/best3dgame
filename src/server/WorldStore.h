@@ -74,8 +74,8 @@ struct MatchRecord {
 struct WorldInfo {
     std::filesystem::path dir;
     uint32_t              seed = 0;
-    // mountains, water, forest, weather, day/night, and what was chosen for the settings of its project (world.txt,
-    // missing = default)
+    // Only what world.txt has: whether it plays its project (mode) and what was chosen for the settings of that
+    // (match). The rest the project says (Project::worldSettings)
     WorldSettings         settings;
     std::string           created;
     std::string           project = "Verteidigung"; // project with the game mode (logic/Project.h, world.txt)
@@ -89,7 +89,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 
 // A saved world on disk:
 //
-//   <world folder>/world.txt               seed, world settings (also those of its project) and creation date
+//   <world folder>/world.txt               seed, project, what was chosen for its settings and creation date
 //   <world folder>/forest.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
 //   <world folder>/match.txt             match: phase, variables of the rules, start place, structures
@@ -167,8 +167,8 @@ public:
     // The saved variables of the rules of a world that is not open (match.txt; empty: none) - for the title screen
     static KeptValues savedVariables(const std::filesystem::path& worldDir);
 
-    // Time of day and moon phase (new world: morning, full moon)
-    WorldClock loadClock() const;
+    // Time of day and moon phase (new world: morning, full moon); world: its weather and length of day
+    WorldClock loadClock(const WorldSettings& world) const;
     bool       hasClock() const; // false = new world, the clock has never been saved
     bool       saveClock(const WorldClock& clock, std::string& error) const;
 

@@ -495,13 +495,14 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "map" && w.size() > 1) p.map = w[1];
             else if (w[0] == "mode" && w.size() > 1) p.mode.name = w[1];
             else if (w[0] == "phase" && w.size() >= 3) return parsePhaseLine(w, p, problem);
-            else if (w[0] == "setting" && w.size() >= 4) { // setting NAME STANDARD OPTIONS
+            else if (w[0] == "setting" && w.size() >= 4) { // setting NAME STANDARD OPTIONS [sets "TEMPLATE.field"]
                 ProjectSetting setting{.name = w[1]};
                 double standard = 0;
                 if (!isSettingName(w[1]) || p.findSetting(w[1])) return problem = std::format("setting \"{}\": name twice or not valid", w[1]), false;
                 if (p.settings.size() >= kMaxProjectSettings) return problem = "too many settings", false;
                 if (!setting.setOptions(w[3], problem)) return false;
                 if (parseNumberText(w[2], standard)) setting.standard = std::max(0, setting.optionOf(standard));
+                if (w.size() > 5 && w[4] == "sets") setting.sets = w[5];
                 p.settings.push_back(std::move(setting));
             }
             else if (w[0] == "area" && w.size() > 1) { // area METRES | SETTING
@@ -510,10 +511,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                 if (parseNumberText(w[1], meters)) p.areaMeters = (int)meters;
                 else p.areaSetting = w[1];
             }
-            else if (w[0] == "landscape" && w.size() > 1) {
-                p.valley = w[1] == "valley";
-                p.landscapeSaid = true;
-            }
+            else if (w[0] == "landscape" && w.size() > 1) p.landscape = w[1] == "none" ? std::string() : w[1];
             else if (w[0] == "sides" && w.size() > 1) oldFactions = w[1] == "factions"; // (older: see below)
             else if (w[0] == "content" && w.size() > 1) p.sendContent = w[1] != "installed"; // (else: send)
             else if (w[0] == "play" && w.size() > 1) { // play map | title [PAGE] | save NAME
@@ -554,8 +552,15 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error, &p.types)) return false;
-    // An older project: the size of the area was a setting of the engine for every world. One that plays in the
-    // valley gets it as a setting of its own (a map says how large it is)
+    // ("landscape valley": its older word, when the engine had one landscape - the first template of the project)
+    if (p.landscape == "valley" && !p.findLandscape("valley"))
+        for (const AssetTemplate& t : p.templates)
+            if (t.base == "landscape") {
+                p.landscape = t.name;
+                break;
+            }
+    // An older project: the size of the area was a setting of the engine for every world. One that plays in a
+    // landscape gets it as a setting of its own (a map says how large it is)
     if (!areaNamed && p.map.empty() && !p.findSetting("Area") && p.settings.size() < kMaxProjectSettings) {
         ProjectSetting setting{.name = "Area"};
         std::string problem;
@@ -581,7 +586,7 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
                  {"Palisade", StructureLook::Palisade}, {"Workbench", StructureLook::Workbench}})
             if (missing(name)) p.templates.push_back(Project::structurePreset(name, look));
     if (oldBeds && !builds && missing("Bed")) p.templates.push_back(Project::structurePreset("Bed", StructureLook::Bed));
-    // An older project with "sides factions": the engine had three factions with camps around the valley - they
+    // An older project with "sides factions": the engine had three factions with camps around the middle - they
     // become its templates (with their English names, colors and directions)
     if (oldFactions && !p.hasFactions())
         for (const auto& [name, color, degrees, where] : std::initializer_list<std::tuple<const char*, int, int, const char*>>{
@@ -839,18 +844,56 @@ std::span<const BaseTypeDef> baseTypes() {
               PropertyKind::Flag},
              {"hits", trKey("Blows"), 1, 1, 255, "", trKey("It holds this many blows (a stronger tool does several at once)")},
              {"regrow", trKey("Back after"), 300, 1, 86400, "s", trKey("until a spot that is used up is there again")},
-             {"spread", trKey("In the valley"), 0, 0, 4, "",
-              trKey("Where the valley from the seed has them by itself. A map of your own only has the ones you place"),
+             {"spread", trKey("In the landscape"), 0, 0, 4, "",
+              trKey("Where a landscape from the seed has them by itself. A map of your own only has the ones you place"),
               PropertyKind::Choice, false,
               {{"none", trKey("Nowhere")},
                {"scattered", trKey("Scattered")},
                {"under_trees", trKey("Under trees")},
                {"rocky", trKey("Rocky patches")},
                {"veins", trKey("Veins in rocky patches")}}},
-             {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many the valley has")},
+             {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many a landscape has")},
              {"model", trKey("Model"), 0, 0, 0, "",
               trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
+         }},
+        // A landscape (Project::landscape, world/WorldSettings.h): what a world is made of from its seed, with its
+        // weather and the length of its days. The order of the options is the level of the generator (WorldSettings)
+        {"landscape", trKey("Landscape"),
+         {
+             {"mountains", trKey("Mountains around"), 2, 0, 3, "", trKey("How high the mountains on the horizon are"),
+              PropertyKind::Choice, false,
+              {{"hills", trKey("Hill country")}, {"low", trKey("Low mountains")}, {"range", trKey("Mountain range")},
+               {"high", trKey("High mountains")}}},
+             {"inner_mountains", trKey("Mountains in the middle"), 0, 0, 3, "",
+              trKey("What rises between the start and the mountains around (the first 250 m stay gentle)"),
+              PropertyKind::Choice, false,
+              {{"none", trKey("None")}, {"hills", trKey("Hills")}, {"single", trKey("Single mountains")},
+               {"many", trKey("Many mountains")}}},
+             {"lakes", trKey("Lakes"), 0, 0, 3, "", trKey("At least 230 m away from the start"), PropertyKind::Choice, false,
+              {{"none", trKey("None")}, {"few", trKey("Few")}, {"some", trKey("Some")}, {"many", trKey("Many")}}},
+             {"rivers", trKey("Rivers"), 0, 0, 3, "", trKey("They come from the mountains and flow into a lake or out of the land"),
+              PropertyKind::Choice, false,
+              {{"none", trKey("None")}, {"brooks", trKey("Brooks")}, {"rivers", trKey("Brooks, rivers")},
+               {"stream", trKey("Large river")}}},
+             {"pond", trKey("Pond"), 1, 0, 1, "", trKey("A small pond near the start"), PropertyKind::Flag},
+             {"grass", trKey("Grass"), 1, 0, 1, "", trKey("Grass grows on the ground"), PropertyKind::Flag},
+             {"plant_density", trKey("Density of plants"), 1, 0, 3, "", trKey("How close the plants of the landscape stand"),
+              PropertyKind::Choice, false,
+              {{"sparse", trKey("Sparse")}, {"normal", trKey("Normal")}, {"dense", trKey("Dense")},
+               {"very_dense", trKey("Very dense")}}},
+             {"plants", trKey("Plants"), 0, 0, 0, "",
+              trKey("Which plants grow by themselves: names of templates with their shares, e.g. \"Oak 7, Birch 3\"; groups "
+                    "that form groves of their own are divided by |. Empty = none"),
+              PropertyKind::Text},
+             {"weather", trKey("Weather"), 0, 0, 3, "", trKey("What the sky does by itself (the rules may change it)"),
+              PropertyKind::Choice, false,
+              {{"changeable", trKey("Changeable")}, {"sunny", trKey("Mostly sunny")}, {"overcast", trKey("Mostly overcast")},
+               {"stormy", trKey("Stormy")}}},
+             {"day_minutes", trKey("Day"), 15, WorldSettings::kMinMinutes, WorldSettings::kMaxMinutes, "min",
+              trKey("From sunrise to sunset, in steps of 5 minutes")},
+             {"night_minutes", trKey("Night"), 5, WorldSettings::kMinMinutes, WorldSettings::kMaxMinutes, "min",
+              trKey("From sunset to sunrise, in steps of 5 minutes")},
          }},
         // A race the players may choose (rules/Race.h): one of the four built-in figure looks with the values of this
         // project. A project without races: every figure computes with the neutral values
@@ -1386,16 +1429,23 @@ Project Project::forName(std::string_view name, std::string& note) {
         note = "Project \"Verteidigung\" (built-in)";
         return builtinDefense();
     } else if (name.empty()) { // a world without a project
-        note = "No project: the bare valley";
-        return bareValley();
+        note = "No project: a flat bare ground";
+        return none();
     }
     note = std::format("ERROR: the project \"{}\" is missing ({}) - the match runs without rules", name, utf8Of(dir));
     return instead(trKey("The project of this world is missing - the match runs without rules."));
 }
 
-Project Project::bareValley() {
+Project Project::ofWorld(std::string_view name, const std::vector<MatchSetting>& chosen, std::string& note) {
+    Project p = forName(name, note);
+    for (const std::string& target : p.applySettings(chosen))
+        note += std::format(" - a setting sets \"{}\", which is no field of a template of the project", target);
+    return p;
+}
+
+Project Project::none() {
     Project p = empty("");
-    p.valley = true;
+    p.landscape = "ground"; // (it has no template of that name: a flat bare ground)
     p.runes.clear(); // (no rules at all; its menu and HUD are those of the package "Standard")
     p.projectRunes.clear();
     return p;
@@ -1407,9 +1457,7 @@ Project Project::empty(std::string_view name) {
     p.mode.name = p.name;
     p.mode.phases.push_back({"Match", PhaseKind::Attack}); // (one phase: the match simply runs)
     p.assetsListed = true; // (nothing of the engine's assets is listed in a project anymore)
-    p.valley = false;      // no world either: a map of the project or "landscape valley" brings one
-    p.landscapeSaid = true;
-    p.areaMeters = 0;      // (and no border around a player area)
+    p.areaMeters = 0;      // (no border around a player area; no world either: a map or a landscape brings one)
     p.runes.push_back(Rune{.path = std::string(kExampleRune)}); // (an empty rune for its rules: where one begins)
     p.projectRunes.push_back(std::string(kExampleRune));
     return p;
@@ -2070,7 +2118,7 @@ void Project::sortRunes() {
 
 std::string Project::templatesText() const {
     std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, race,\n"
-                       "# faction, material, or a type of the project)\n";
+                       "# faction, material, landscape, or a type of the project)\n";
     for (const TemplateType& type : types) {
         text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
         for (const PropertyDef& def : type->properties) {
@@ -2140,8 +2188,8 @@ static std::string projectFileText(const Project& p) {
     std::string projectText = std::format("# best3dgame project\nname {}\n", quoteText(p.name));
     if (!p.map.empty()) // map: a scene from the editor
         projectText += std::format("map {}\n", quoteText(p.map));
-    // Without a map: the valley the engine makes from the seed of the world, or no world at all (only the screen)
-    projectText += std::format("landscape {}\n", p.valleyWithoutMap() ? "valley" : "none");
+    // Without a map: the template that says what a world is made of from its seed, or no world at all (only the screen)
+    projectText += std::format("landscape {}\n", p.landscape.empty() ? "none" : quoteText(p.landscape));
     if (!p.commands.empty())
         projectText += "# Keys of the game: what this project calls them, and their standard keys (key alternative gamepad)\n";
     for (const CommandStyle& command : p.commands) projectText += commandLine(command);
@@ -2156,10 +2204,12 @@ static std::string projectFileText(const Project& p) {
     for (const ModePhase& phase : p.mode.phases) projectText += std::format("phase {} {}\n", quoteText(phase.name), phaseKindKey(phase.kind));
     if (!p.settings.empty())
         projectText += "# Settings of a world of this project: what whoever creates one chooses (the rules read the number of the\n"
-                       "# chosen option, node \"Setting of the world\"): setting NAME STANDARD \"TEXT = NUMBER, ...\"\n";
+                       "# chosen option, node \"Setting of the world\"): setting NAME STANDARD \"TEXT = NUMBER, ...\", and what the\n"
+                       "# number is put into without a rune: sets \"TEMPLATE.field\"\n";
     for (const ProjectSetting& setting : p.settings)
-        projectText += std::format("setting {} {} {}\n", quoteText(setting.name), numberText(setting.standardValue()),
-                                   quoteText(setting.optionsText()));
+        projectText += std::format("setting {} {} {}{}\n", quoteText(setting.name), numberText(setting.standardValue()),
+                                   quoteText(setting.optionsText()),
+                                   setting.sets.empty() ? std::string() : " sets " + quoteText(setting.sets));
     projectText += "# Player area of a match: radius in m around the middle of the world (0 = no border), or the setting that says it\n";
     projectText += p.findSetting(p.areaSetting) ? std::format("area {}\n", quoteText(p.areaSetting))
                                                 : std::format("area {}\n", p.areaMeters);
@@ -2516,11 +2566,97 @@ int Project::areaOf(const std::vector<MatchSetting>& chosen) const {
     return (int)std::clamp(meters, (double)WorldSettings::kMinArea, (double)WorldSettings::kMaxArea);
 }
 
-bool Project::valleyWithoutMap() const {
-    if (landscapeSaid) return valley;
-    const Rune* standard = findRune(cameraRune);
-    if (!standard || standard->kind != RuneKind::Camera) return true; // (the built-in camera looks into the world)
-    return std::ranges::any_of(runes, [](const Rune& r) { return r.kind == RuneKind::Camera && r.camera.view != CameraView::Screen; });
+const AssetTemplate* Project::findLandscape(std::string_view templateName) const {
+    const auto it = std::ranges::find_if(templates, [&](const AssetTemplate& t) { return t.base == "landscape" && t.name == templateName; });
+    return it == templates.end() ? nullptr : &*it;
+}
+
+WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) const {
+    // (a map in 2D or a game on the screen: no landscape)
+    const bool fromSeed = !map || map->terrainMode == Scene::TerrainMode::Seed;
+    const AssetTemplate* own = findLandscape(landscape);
+    const AssetTemplate* ground = map && !map->landscape.empty() ? findLandscape(map->landscape) : own;
+    world.empty = map ? map->flat : !hasWorld();
+    world.bare = !world.empty && fromSeed && !ground;
+    if (fromSeed && ground) {
+        auto level = [&](const char* key) { return (uint8_t)std::lround(ground->value(key)); };
+        world.mountains = level("mountains");
+        world.innerMountains = level("inner_mountains");
+        world.lakes = level("lakes");
+        world.rivers = level("rivers");
+        world.trees = level("plant_density");
+        world.pond = ground->value("pond", 1) != 0;
+        world.grass = ground->value("grass", 1) != 0;
+        world.plants = ground->text("plants").substr(0, WorldSettings::kMaxPlantsText);
+    }
+    if (const AssetTemplate* sky = own ? own : ground) {
+        world.weather = (uint8_t)std::lround(sky->value("weather"));
+        world.dayMinutes = (uint16_t)std::lround(sky->value("day_minutes", 15));
+        world.nightMinutes = (uint16_t)std::lround(sky->value("night_minutes", 5));
+    }
+    world.areaMeters = (uint16_t)areaOf(world.match);
+    world.factions = hasFactions(); // camps, and everyone starts at the one of their faction
+    world.clamp();
+    return world;
+}
+
+std::string Project::firstLandscape() const {
+    if (findLandscape(landscape)) return landscape; // (the one the project names comes first)
+    const auto first = std::ranges::find(templates, "landscape", &AssetTemplate::base);
+    return first == templates.end() ? std::string() : first->name;
+}
+
+bool Project::findField(std::string_view target, Field& field) {
+    const size_t dot = target.rfind('.'); // (a name of a template may have one, the key of a field has none)
+    if (dot == std::string_view::npos) return false;
+    const auto owner = std::ranges::find(templates, target.substr(0, dot), &AssetTemplate::name);
+    if (owner == templates.end()) return false;
+    field = {.owner = &*owner, .key = std::string(owner->keyOf(target.substr(dot + 1)))};
+    if (const BaseTypeDef* type = owner->def())
+        if (const auto def = std::ranges::find(type->properties, field.key, &PropertyDef::key); def != type->properties.end())
+            field.def = &*def;
+    return field.def ? !propertyHasText(field.def->kind) : owner->find(field.key) != nullptr;
+}
+
+std::vector<std::string> Project::settableFields(const AssetTemplate& t) {
+    std::vector<std::string> keys;
+    const BaseTypeDef* type = t.def();
+    if (type)
+        for (const PropertyDef& def : type->properties)
+            if (!propertyHasText(def.kind)) keys.push_back(def.key);
+    for (const TemplateProperty& p : t.properties) // (the custom ones)
+        if (!type || std::ranges::find(type->properties, p.name, &PropertyDef::key) == type->properties.end()) keys.push_back(p.name);
+    return keys;
+}
+
+std::vector<std::string> Project::applySettings(const std::vector<MatchSetting>& chosen) {
+    std::vector<std::string> unknown;
+    auto put = [&](const std::string& target, double value) {
+        Field field;
+        if (!std::isfinite(value) || !findField(target, field)) {
+            unknown.push_back(target);
+            return;
+        }
+        if (field.def) {
+            value = std::clamp(value, field.def->min, field.def->max);
+            if (field.def->kind != PropertyKind::Number) value = std::round(value);
+        }
+        field.owner->set(field.key, value);
+    };
+    for (const ProjectSetting& setting : settings)
+        if (!setting.sets.empty()) put(setting.sets, chosenValue(setting, chosen));
+    for (const MatchSetting& m : chosen)
+        if (m.name.find('.') != std::string::npos && !findSetting(m.name)) put(m.name, m.value);
+    return unknown;
+}
+
+void Project::renameTemplateReferences(std::string_view before, std::string_view after) {
+    if (landscape == before) landscape = after;
+    for (ProjectSetting& setting : settings) {
+        const size_t dot = setting.sets.rfind('.');
+        if (dot == std::string::npos || std::string_view(setting.sets).substr(0, dot) != before) continue;
+        setting.sets = after.empty() ? std::string() : std::string(after) + setting.sets.substr(dot);
+    }
 }
 
 double ProjectSetting::standardValue() const {
@@ -2975,6 +3111,16 @@ std::string projectNameIn(const fs::path& dir) {
         return true;
     });
     return name.empty() ? utf8Of(dir.filename()) : name;
+}
+
+std::string projectFromArgument(const std::string& nameOrPath) {
+    if (nameOrPath.find_first_of("/\\") == std::string::npos) return nameOrPath;
+    std::error_code ec;
+    const fs::path dir = fs::absolute(pathOf(nameOrPath), ec).lexically_normal();
+    const std::string name = projectNameIn(dir);
+    if (name.empty()) return nameOrPath;
+    setOpenProject(name, dir);
+    return name;
 }
 
 bool addProjectFolder(const fs::path& dir) {

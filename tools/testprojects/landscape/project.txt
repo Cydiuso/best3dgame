@@ -1,0 +1,8 @@
+# best3dgame project for test pictures (docs/testing/game.md, tools/quality.py): plants at fixed spots around the pond of a
+# landscape from a seed. Played by its path and without rules:
+#   best3dgame --project tools/testprojects/landscape --alone --cam 3 2.5 -7 10 -12 --screenshot pond.bmp
+name "Testland"
+map "Testland"
+landscape "Land"
+area 0
+features

@@ -109,7 +109,7 @@ figure of a player" sets it too.
 Own level in the editor: folder "Jump and run" of the asset browser (grass block, stone block, jump spring; `place block.grass X Z` stacks in the
 column, everything else lands on the top block), project with `play side` and `rule KEY VALUE` (or a character rune
 with `movement side` and a camera rune with `view side`).
-Switching during the match (e.g. first person in the valley, jump and run in a section): nodes "Set character" /
+Switching during the match (e.g. first person in a landscape, jump and run in a section): nodes "Set character" /
 "Set camera" (player.set_character, player.set_camera; the pin names the rune), or the server API `character
 PLAYER_ID NAME` / `camera PLAYER_ID NAME` (`character` alone lists characters and who plays which).
 A camera of your own (graph of a camera rune, game/CameraGraph.h): `camera-rune PATH`, then nodes as in a rule rune –
@@ -260,16 +260,16 @@ nodes `screen.image` with `value N "columns" 4` and `"frame"`, `"turn" 90`, `"mi
 For pixel art, compare an enlarged sprite with and without `value N "pixel_art" 1`. The first keeps sharp edges
 even at a fractional zoom while the default blends across an entire source pixel.
 A copy of TicTacToe runs as a match only with its own world: `--world W --match --project T` (without `--world` the game
-plays the bare valley without a project). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
+plays a bare ground without a project). An older project (kind `hud`, nodes `hud.NAME`, `show=hud`, the line `hud`
 in project.txt) loads unchanged and is saved with the names of today.
 ```sh
 $B/best3dgame --world /tmp/t --match --project TicTacToe --frames 120 --screenshot /tmp/ttt.bmp
 # Started with the project alone: its title screen (event "Draw the title screen" of the rune "Menu"; the log says
-# "Title screen of the project ... (no world behind it)" and no valley, no model is loaded). Its buttons are widgets:
+# "Title screen of the project ... (no world behind it)" and no landscape, no model is loaded). Its buttons are widgets:
 $B/best3dgame --project TicTacToe --menu --frames 300 --ui "wait 10; click Play; wait 120; click Leave; wait 30" \
   --screenshot /tmp/title.bmp          # plays alone, "Leave" leads back to the title (--menu: the Esc menu is open)
 $B/best3dgame --project Rennen --frames 60 --time 13 --screenshot /tmp/t.bmp  # every example has one (in the look
-# of its menu, the valley behind those with a world); images of a project of the user's come from its folder "images"
+# of its menu, its map or landscape behind those with a world); images of a project of the user's come from its folder "images"
 $B/best3dgame --project TicTacToe --realtime --frames 300 --ui "wait 10; click Join a game; wait 10; click Address; \
   type 127.0.0.1:8187; click Connect"  # joins the server below; "Play with friends" hosts (page "Connection")
 # Settings of a new world on the title ("Draw a setting" with "world:NAME"): Verteidigung, page "New game"; the
@@ -291,7 +291,7 @@ $B/best3dgame --connect 127.0.0.1:8187 --frames 900 --realtime --screenshot /tmp
 ```
 
 Survival (seventh built-in example "Funkstille", assets/projects/funkstille + assets/scenes/funkstille, scene and rules
-by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in the valley from the seed (seed
+by `python tools/funkstille.py`; `new-project NAME survival`): an abandoned village in its landscape "Tal" from a seed (seed
 4711, few trees), houses of shapes (plaster, brick, wood; roofs of slanted boxes), infected that guard it and a radio
 tower on the ridge. Find three batteries (store, greenhouse, barn: usable objects), give the breaker box at the tower
 power, then the transmitter needs 90 s while waves come from the edge of the forest (the enemy spawn point "Waldrand": the

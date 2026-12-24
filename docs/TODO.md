@@ -27,11 +27,11 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
-  "What the key does ahead"); the trees of the valley stand in every world with a landscape.
+  "What the key does ahead"); the trees of the engine stand in every world with a landscape from a seed.
 - **The model viewer** shows figures without equipment (there are no items without a project).
-- **The bare valley alone runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
+- **A landscape alone (--alone) runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
   purpose: a test run with --screenshot is reproducible only alone (a server in the game runs in real time), and a
-  world without a folder (test run, world code, `--scene`) has nothing a server could open. To delete it the game
+  world without a folder (test run, `--scene`) has nothing a server could open. To delete it the game
   would need a server it steps itself.
 - **A world without a landscape** still has a figure per player on the server, the match message (1/s) and the
   inventory (1/s per player) - small (about 0.24 KB/s per player); worth removing only together with a project's own

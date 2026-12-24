@@ -43,10 +43,11 @@ std::string utf8Of(const std::filesystem::path& p) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Load, save, play the project
 // ---------------------------------------------------------------------------------------------------------------------
-void Editor::loadProject(const std::string& name) {
+void Editor::loadProject(const std::string& nameOrPath) {
     keepOpenRuneViews(runeViews_); // (the runes open now belong to the project before)
     setOpenProject({}, {});
-    addedDir_ = isAddedProject(name) ? projectDirFor(name) : std::filesystem::path();
+    const std::string name = projectFromArgument(nameOrPath); // (--project with a path: it stays in that folder)
+    addedDir_ = name != nameOrPath || isAddedProject(name) ? projectDirFor(name) : std::filesystem::path();
     std::string note;
     project_ = Project::forName(name, note);
     if (!project_.problem.empty()) {
@@ -402,7 +403,9 @@ void Editor::logProjectSummary() const {
             project_.name, project_.mode.name, project_.mode.phases.size(),
             projectRunes.empty() ? std::string("none") : projectRunes, projectPlayable() ? "" : " - NOT playable");
     for (const ProjectSetting& setting : project_.settings)
-        logInfo("  Setting \"{}\": {} (standard {})", setting.name, setting.optionsText(), numberText(setting.standardValue()));
+        logInfo("  Setting \"{}\": {} (standard {}){}", setting.name, setting.optionsText(), numberText(setting.standardValue()),
+                setting.sets.empty() ? std::string() : std::format(" sets \"{}\"", setting.sets));
+    logInfo("  Landscape: {}", project_.landscape.empty() ? std::string("none") : std::format("\"{}\"", project_.landscape));
     logInfo("  Player area: {}", project_.findSetting(project_.areaSetting) ? std::format("the setting \"{}\"", project_.areaSetting)
                                  : project_.areaMeters > 0 ? std::format("{} m", project_.areaMeters) : std::string("no border"));
     std::string tabs;
@@ -480,10 +483,13 @@ bool Editor::runProjectScript(const std::string& step) {
         translationMissing_ = w.size() > 2 && w[2] == "missing";
         translationSearch_ = w.size() > 3 ? w[3] : std::string();
         translationScroll_ = 0;
-    } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = valley from seed)
+    } else if (w[0] == "map" && w.size() > 1) { // map SCENE: map of the project ("-" = none)
         project_.map = w[1] == "-" ? std::string() : w[1];
         projectDirty_ = true;
-    } else if (w[0] == "setting" && w.size() > 2) { // setting NAME "TEXT = NUMBER, ..." [STANDARD]: create or change
+    } else if (w[0] == "landscape" && w.size() > 1) { // landscape TEMPLATE | none: the landscape of the project
+        project_.landscape = w[1] == "none" ? std::string() : w[1];
+        projectChanged();
+    } else if (w[0] == "setting" && w.size() > 2) { // setting NAME "TEXT = NUMBER, ..." [STANDARD ["TEMPLATE.field"]]: create or change
         auto it = std::ranges::find_if(project_.settings, [&](const ProjectSetting& s) { return s.name == w[1]; });
         if (it == project_.settings.end() && isSettingName(w[1]) && project_.settings.size() < kMaxProjectSettings) {
             project_.settings.push_back({.name = w[1]});
@@ -497,6 +503,7 @@ bool Editor::runProjectScript(const std::string& step) {
             if (it->options.empty()) project_.settings.erase(it); // (it was new)
         } else if (w.size() > 3) {
             it->standard = std::max(0, it->optionOf(number(3)));
+            if (w.size() > 4) it->sets = w[4] == "-" ? std::string() : w[4];
         }
         projectChanged();
     } else if (w[0] == "rename-setting" && w.size() > 2) { // rename-setting NAME NEW_NAME (as typing into its field)
@@ -1734,7 +1741,7 @@ void Editor::drawTemplatesWorkspace() {
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
              {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Race"), "race"},
-             {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}}) {
+             {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}, {tr("+ Landscape"), "landscape"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
             openTab(Workspace::Templates, addTemplate(base));

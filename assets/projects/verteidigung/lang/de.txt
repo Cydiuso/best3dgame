@@ -6,3 +6,4 @@
 "Give resources (50 each)" = "Rohstoffe geben (je 50)"
 "Attack, fell a tree, build" = "Schlagen, Baum fällen, bauen"
 "Pick up, use, lie down" = "Aufheben, benutzen, hinlegen"
+"Landscape" = "Landschaft"

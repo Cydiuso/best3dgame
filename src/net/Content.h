@@ -18,7 +18,7 @@
 // The rules (the graph) are not included: the logic runs only on the server.
 struct ContentPack {
     std::string          templates; // templates (text as in templates.txt)
-    std::string          scene;     // map (text as in scene.txt); empty = valley from seed and settings
+    std::string          scene;     // map (text as in scene.txt); empty = the landscape from seed and settings
     std::vector<uint8_t> heights;   // heights of a custom map (as heights.bin)
     // Models of the templates (.glb from the project's "models" folder): file name and content
     struct File {
@@ -37,6 +37,9 @@ struct ContentPack {
         uint32_t    hash = 0; // contentHash
     };
     std::vector<Check>   checks;
+    // What was chosen for the settings of the world where it differs from the standard: lines "NAME=NUMBER" (as --setting
+    // takes them). The templates above have the numbers already - this is to name the world (Game::toggleCameraInfo)
+    std::string          settings;
     bool installed() const { return !project.empty(); }
 };
 // Names of the checks of the map (a file name always has an extension and never begins with "*")

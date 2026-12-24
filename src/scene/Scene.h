@@ -28,10 +28,10 @@ struct MapPlaces;
 // server read the same file.
 //
 // Terrain in two modes:
-// - Custom map: height grid (HeightGrid), shaped with the brush in the editor, without water and without forest from
+// - Custom map: height grid (HeightGrid), shaped with the brush in the editor, without water and without plants from
 // the seed.
-// - Seed mode: the valley as before from seed and world settings (mountains, lakes, rivers, forest) – the objects come
-// on top.
+// - Seed mode: made from a seed and a landscape of the project (a template of the base type "landscape": mountains,
+// water, plants) – the objects come on top.
 //
 // Objects form a tree (scene tree): each has a parent (0 = top level). Position x/z and rotation are relative to the
 // parent (moving/rotating a group takes the children along); the height is a distance above the ground at the object's
@@ -290,8 +290,8 @@ public:
 
     std::string   name = "New scene";
     TerrainMode   terrainMode = TerrainMode::Custom;
-    uint32_t      seed = 1337;          // seed mode: the valley; custom map: tree models and grass
-    WorldSettings settings;             // seed mode
+    uint32_t      seed = 1337;          // seed mode: the landscape; custom map: tree models and grass
+    std::string   landscape;            // seed mode: name of the template (empty = the landscape of the project)
     std::shared_ptr<HeightGrid> grid;   // custom map
     // A custom map without a ground (file: "terrain custom EDGE none"): a level only of what is placed, hanging in the
     // air. Nothing is drawn below it and nothing catches a fall - whoever falls below the map has fallen off (event
@@ -336,9 +336,9 @@ public:
     FlatAir     air;
     std::vector<SceneEntity> entities;
 
-    // New scene: custom map (halfSize m around the origin, flat at height base) or valley from seed
+    // New scene: custom map (halfSize m around the origin, flat at height base) or a landscape of the project from a seed
     static Scene customMap(std::string name, float halfSize, float base);
-    static Scene seedMap(std::string name, uint32_t seed, const WorldSettings& settings);
+    static Scene seedMap(std::string name, uint32_t seed, std::string landscape);
     // New map in 2D (Scene::flat): a custom map flat at y = 0, with a floor of grass blocks and a start
     static Scene flatMap(std::string name);
 
@@ -383,8 +383,8 @@ public:
     std::vector<Vec3> spawns(const class Terrain& terrain) const;
 
     // --- Map of a match ---
-    // World settings: match (game mode, rounds, area, day length ... of the match) with the landscape of this scene.
-    // Custom map: the player area at most as large as the map
+    // World settings: what the project says of a world on this map (Project::worldSettings: levels of its landscape,
+    // weather, area). Custom map: the player area at most as large as the map
     WorldSettings worldSettings(const WorldSettings& match) const;
     // World of this scene: terrain, trees (in object order) and places
     std::unique_ptr<World> makeWorld(const WorldSettings& match = {}) const;
@@ -401,7 +401,7 @@ public:
     // Ground covered by shapes and blocks that stand on it (also those without collision: a road slab): no grass
     // grows there (world/Grass.h). Not what the logic moves
     std::vector<GrassBare> grassBare(const class Terrain& terrain) const;
-    // Where the forest of the valley leaves room (seed mode, World::clearTrees): what stands on the ground of the map -
+    // Where the plants from the seed leave room (seed mode, World::clearTrees): what stands on the ground of the map -
     // shapes and blocks, structures, models, banners, lights, spawn points, enemy spawn points and roads. A house of boxes
     // stands on a clearing instead of among trunks. Trees placed by hand stay where they are
     std::vector<GrassBare> treeClearings(const class Terrain& terrain) const;

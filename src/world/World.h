@@ -30,9 +30,7 @@ class World {
 public:
     static constexpr float kPlayerLimit = 1200.0f; // the player stays within -1200..1200 m (in the fine terrain grid)
 
-    // testLayout: trees at fixed spots instead of from the seed (test world, only in the local game – a server does not
-    // know it)
-    explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    explicit World(uint32_t seed, const WorldSettings& settings = {});
     // Custom map (scene): terrain from grid, trees as placed (species, position x/z, size, rotation, variant – World
     // recomputes height and dimensions). seed only picks tree models and grass anymore
     // settings: only the settings of the match (game mode, rounds, area, ...) – the landscape comes from grid

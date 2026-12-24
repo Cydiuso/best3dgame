@@ -3,7 +3,7 @@
 #include <cstring>
 
 namespace {
-constexpr char kMagic[] = "B3DCONTENT5"; // identifier and version of the block (5: a project the players have)
+constexpr char kMagic[] = "B3DCONTENT6"; // identifier and version of the block (6: the settings of the world)
 
 void putU32(std::vector<uint8_t>& out, uint32_t v) {
     for (int shift = 0; shift < 32; shift += 8) out.push_back((uint8_t)(v >> shift)); // little endian
@@ -55,6 +55,7 @@ std::vector<uint8_t> packContent(const ContentPack& pack) {
         putU32(out, check.size);
         putU32(out, check.hash);
     }
+    putPart(out, pack.settings);
     return out;
 }
 
@@ -92,6 +93,9 @@ bool unpackContent(std::span<const uint8_t> bytes, ContentPack& pack) {
         check.name.assign(name.begin(), name.end());
         pack.checks.push_back(std::move(check));
     }
+    std::span<const uint8_t> settings;
+    if (!takePart(bytes, pos, settings)) return false;
+    pack.settings.assign(settings.begin(), settings.end());
     return true;
 }
 

@@ -1,6 +1,19 @@
 # best3dgame templates: assets with properties (base type: enemy, structure)
 # The engine uses the properties of the base type; "Gold" is a custom one - only the logic reads it (runes/GameMode.rune)
 # Look: size (factor, also on body radius and height), width, antlers (0 = none) and colors as #RRGGBB
+# The landscape of the matches (project.txt "landscape"): a valley with a pond at the start, mountains around it, a few
+# lakes and brooks. The settings of a world put their numbers into these fields
+template "Tal" landscape
+property "mountains" range
+property "inner_mountains" none
+property "lakes" few
+property "rivers" brooks
+property "pond" 1
+property "grass" 1
+property "plant_density" normal
+property "weather" changeable
+property "day_minutes" 15
+property "night_minutes" 5
 template "Waldwesen" enemy
 property "look" brute
 property "health" 55

@@ -8,6 +8,7 @@
 #include <fstream>
 
 #include "logic/Project.h"
+#include "scene/Scene.h"
 
 namespace fs = std::filesystem;
 
@@ -84,6 +85,75 @@ void templateTypes(const fs::path& dir) {
     require(project->removeType("weapon") && project->types.empty(), "an unused type goes");
 }
 
+// The landscape of a project (base type "landscape"), settings that set a value of a template, and what a world is made
+// of from both (WorldSettings)
+void landscapes(const fs::path& dir) {
+    fs::create_directories(dir);
+    std::ofstream(dir / "project.txt") << "name \"Land\"\nlandscape \"Tal\"\narea 250\nfeatures\n"
+                                          "setting \"Lakes\" 1 \"None = 0, Few = 1, Many = 3\" sets \"Tal.lakes\"\n"
+                                          "setting \"Health\" 50 \"Weak = 20, Strong = 50\" sets \"Goblin.health\"\n"
+                                          "setting \"Rounds\" 5 \"5, 10\"\n";
+    std::ofstream(dir / "templates.txt") << "template \"Tal\" landscape\nproperty \"mountains\" high\nproperty \"rivers\" stream\n"
+                                            "property \"weather\" stormy\nproperty \"night_minutes\" 30\nproperty \"pond\" 0\n"
+                                            "template \"Moor\" landscape\nproperty \"plant_density\" very_dense\n"
+                                            "template \"Goblin\" enemy\nproperty \"Gold\" 2\n";
+    std::string error;
+    std::optional<Project> loaded = Project::load(dir, error);
+    require(loaded && loaded->landscape == "Tal" && loaded->findLandscape("Moor") && !loaded->findLandscape("Goblin"), "a landscape");
+    require(loaded->hasWorld() && loaded->landscapeFromSeed(), "its worlds are made from their seed");
+    require(loaded->settings.size() == 3 && loaded->settings[0].sets == "Tal.lakes" && loaded->settings[2].sets.empty(), "what settings set");
+
+    // The standards of the settings, then what was chosen
+    Project project = *loaded;
+    require(project.applySettings({}).empty(), "every setting finds its field");
+    WorldSettings world = project.worldSettings({.mode = 1});
+    require(world.mountains == 3 && world.lakes == 1 && world.rivers == 3 && world.weather == 3 && world.nightMinutes == 30 &&
+                world.dayMinutes == 15 && !world.pond && world.grass && world.generated() && world.mode == 1,
+            "a world of the template");
+    project = *loaded;
+    require(project.applySettings({{"Lakes", 3}, {"Health", 20}, {"Rounds", 10}, {"Goblin.Gold", 9}, {"Tal.mountains", 99}}).empty(),
+            "settings, and fields named directly");
+    require(project.worldSettings({}).lakes == 3 && project.worldSettings({}).mountains == 3, "chosen, within the limits of the field");
+    const AssetTemplate& goblin = project.templates[(size_t)project.templateIndex("Goblin")];
+    require(goblin.value("health") == 20 && goblin.value("Gold") == 9, "also of an enemy, also a value of the project");
+    require(project.applySettings({{"Tal.unknown", 1}, {"Nobody.health", 1}, {"Tal.plants", 1}}).size() == 3, "what is no number field is reported");
+
+    // Saved and loaded again; a template gets another name
+    project = *loaded;
+    project.templates[(size_t)project.templateIndex("Tal")].name = "Valley";
+    project.renameTemplateReferences("Tal", "Valley");
+    require(project.landscape == "Valley" && project.settings[0].sets == "Valley.lakes" && project.settings[1].sets == "Goblin.health", "references follow");
+    require(project.save(dir, error), "save");
+    const std::optional<Project> again = Project::load(dir, error);
+    require(again && again->landscape == "Valley" && again->settings[0].sets == "Valley.lakes" && again->settings[0].standard == 1 &&
+                again->worldSettings({}) == project.worldSettings({}), "all of it is there again");
+
+    // A map of its own: from a landscape it names itself, or built by hand - the weather is that of the project
+    const Scene fromSeed = Scene::seedMap("Map", 7, "Moor");
+    const std::optional<Scene> read = Scene::parse(fromSeed.text(), {}, error);
+    require(read && read->landscape == "Moor" && read->seed == 7, "a scene keeps its landscape");
+    world = loaded->worldSettings({}, &*read);
+    require(world.trees == 3 && world.mountains == 2 && world.pond && world.weather == 3 && world.nightMinutes == 30, "a map from a landscape");
+    const Scene custom = Scene::customMap("Map", 64, 0);
+    world = loaded->worldSettings({}, &custom);
+    require(world.generated() && world.weather == 3 && world.mountains == WorldSettings{}.mountains, "a map built by hand");
+
+    // Without a landscape: no world at all, one that is missing or no project a flat bare ground
+    project = *loaded;
+    project.landscape.clear();
+    require(!project.hasWorld() && project.worldSettings({}).empty && !project.worldSettings({}).generated(), "a game on the screen");
+    project.landscape = "Nowhere";
+    require(project.hasWorld() && project.worldSettings({}).bare && !project.landscapeFromSeed(), "a missing landscape: bare ground");
+    require(Project::none().worldSettings({}).bare && Project::none().worldSettings({}).areaMeters == 0, "no project: bare ground");
+
+    // A project named by its folder (--project PATH)
+    require(projectFromArgument("Some name") == "Some name", "a name stays a name");
+    require(projectFromArgument(dir.string()) == "Land" && projectDirFor("Land") == dir, "a path: found there");
+    std::string note;
+    require(Project::ofWorld("Land", {{"Lakes", 0}}, note).worldSettings({}).lakes == 0, "as a world has it");
+    setOpenProject({}, {});
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -96,6 +166,7 @@ int main() {
     const fs::path elsewhere = root / "elsewhere" / "folder", other = root / "elsewhere" / "other";
     require(standardProjectsDir().string().starts_with(root.string()), "the test stays in its own data folder");
     templateTypes(root / "typed");
+    landscapes(root / "land");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

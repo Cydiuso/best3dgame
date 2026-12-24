@@ -94,10 +94,17 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         mapChoicesAt_ = time_;
     }
     if (pickName(tr("Scene"), project_.map, mapChoices_, tr("None##map").c_str(), x, y, w)) projectDirty_ = true;
-    if (project_.map.empty()) { // no map: the valley the engine makes, or no world at all
-        if (ui_->checkbox(tr("Valley from the seed"), project_.valleyWithoutMap(), x, y, w, rowH)) {
-            project_.valley = !project_.valleyWithoutMap();
-            project_.landscapeSaid = true;
+    // Landscape: a template of the project - without a map the seed of the world makes its ground, with one it says
+    // weather and length of day; none and no map: no world at all
+    std::vector<std::string> landscapes;
+    for (const AssetTemplate& t : project_.templates)
+        if (t.base == "landscape") landscapes.push_back(t.name);
+    if (pickName(tr("Landscape"), project_.landscape, landscapes, tr("None##landscape").c_str(), x, y, w)) {
+        projectChanged();
+    }
+    if (landscapes.empty()) {
+        if (ui_->button(tr("+ Landscape"), x, y, w, rowH)) {
+            project_.landscape = addTemplate("landscape");
             projectChanged();
         }
         y += rowH + gap;
@@ -111,14 +118,15 @@ float Editor::drawProjectColumn(float x, float y, float w) {
         y += rowH + gap;
     }
     y += wrappedText(*overlay_, x, y, w,
-                     project_.map.empty() && project_.valleyWithoutMap()
-                         ? tr("Without a map the match plays in the valley of the world (seed and settings under \"New world\").")
+                     project_.map.empty() && project_.hasWorld()
+                         ? tr("Without a map the match plays in the landscape: every world has its own, from its seed and "
+                              "the values of the template.")
                      : project_.map.empty()
-                         ? tr("No map and no valley: the project has no world. Nothing of one is made or loaded - no "
+                         ? tr("No map and no landscape: the project has no world. Nothing of one is made or loaded - no "
                               "ground, no figures; the picture is what the screen rune draws.")
                          : tr("The match plays on this scene: terrain, trees, gathering spots and structures as "
-                              "placed; spawn points, structures and enemy spawn points "
-                              "set the places."),
+                               "placed; spawn points, structures and enemy spawn points set the places. The landscape "
+                               "says the weather and the length of day and night."),
                      th().textDim, S * 0.9f) + gap;
     // Player area: a fixed radius, or the setting of the worlds that says it
     {
@@ -752,7 +760,7 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
     y += wrappedText(*overlay_, x, y, w,
                      tr("What whoever creates a world chooses for its matches (menu \"New world\", a server: --setting). "
                         "The options are short texts with the number the rules get, e.g. \"Easy = 0.75, Normal = 1\" "
-                        "(node \"Setting of the world\")."),
+                        "(node \"Setting of the world\"). \"Sets\" puts the number into a value of a template, without a rune."),
                      th().textDim, S * 0.9f) + gap;
     const float wideLabel = 96 * S;
     int removeSetting = -1;
@@ -786,7 +794,9 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
             setting.standard = std::clamp(setting.standard + step, 0, (int)setting.options.size() - 1);
             projectChanged();
         }
-        y += rowH + 2 * gap;
+        y += rowH + 2 * S;
+        drawSettingTarget(setting, i, x, y, w - 28 * S);
+        y += 2 * gap;
     }
     if (removeSetting >= 0) {
         project_.settings.erase(project_.settings.begin() + removeSetting);
@@ -803,6 +813,51 @@ float Editor::drawGameModeColumn(float x, float y, float w) {
     }
     y += rowH;
     return y;
+}
+
+// What a setting sets (ProjectSetting::sets): the template, then one of its values that take a number
+void Editor::drawSettingTarget(ProjectSetting& setting, size_t index, float x, float& y, float w) {
+    const float S = s(), rowH = kRowH * S;
+    const size_t dot = setting.sets.rfind('.');
+    std::string owner = dot == std::string::npos ? std::string() : setting.sets.substr(0, dot);
+    std::string key = dot == std::string::npos ? std::string() : setting.sets.substr(dot + 1);
+    std::vector<DropItem> items{{.value = std::string(), .label = tr("- (the rules read it)")}};
+    for (const AssetTemplate& t : project_.templates)
+        if (!Project::settableFields(t).empty()) items.push_back({.value = t.name});
+    std::string chosen;
+    const int at = project_.templateIndex(owner);
+    if (dropRow(std::format("setting target {}", index), tr("Sets##setting"),
+                owner.empty() ? tr("- (the rules read it)") : at < 0 ? owner + " ?" : owner, owner, std::move(items), x, y, w, rowH,
+                chosen, !owner.empty() && at < 0) &&
+        chosen != owner) {
+        const int to = project_.templateIndex(chosen);
+        const std::vector<std::string> fields = to < 0 ? std::vector<std::string>{} : Project::settableFields(project_.templates[(size_t)to]);
+        setting.sets = fields.empty() ? std::string() : chosen + "." + fields.front();
+        projectChanged();
+        y += rowH;
+        return;
+    }
+    y += rowH;
+    if (at < 0) return;
+    y += 2 * S;
+    const AssetTemplate& t = project_.templates[(size_t)at];
+    auto nameOf = [&](const std::string& field) {
+        if (const BaseTypeDef* type = t.def())
+            for (const PropertyDef& def : type->properties)
+                if (field == def.key) return t.type ? typeText(def.name) : tr(def.name);
+        return field; // (a custom property)
+    };
+    items.clear();
+    const std::vector<std::string> fields = Project::settableFields(t);
+    for (const std::string& field : fields) items.push_back({.value = field, .label = nameOf(field)});
+    const bool known = std::ranges::find(fields, key) != fields.end();
+    if (dropRow(std::format("setting field {}", index), tr("Value##setting"), known ? nameOf(key) : key + " ?", key, std::move(items),
+                x, y, w, rowH, chosen, !known) &&
+        chosen != key) {
+        setting.sets = owner + "." + chosen;
+        projectChanged();
+    }
+    y += rowH;
 }
 
 float Editor::drawProjectRunesColumn(float x, float y, float w) {
@@ -905,5 +960,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     else if (ui_->button(tr("+ Faction"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("faction"));
     else if (ui_->button(tr("+ Material"), x + 2 * (third + gap), y, third, rowH))
         openTab(Workspace::Templates, addTemplate("material"));
+    y += rowH + gap;
+    if (ui_->button(tr("+ Landscape"), x, y, w, rowH)) openTab(Workspace::Templates, addTemplate("landscape"));
     return drawTranslationsSummary(x, y + rowH + 18 * S, w);
 }

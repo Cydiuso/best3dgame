@@ -431,13 +431,14 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 Writer w(MessageType::Welcome);
                 w.u8(m.playerId);
                 w.u32(m.worldSeed);
-                for (uint8_t v : {m.world.mountains, m.world.valleyMountains, m.world.lakes, m.world.rivers,
+                for (uint8_t v : {m.world.mountains, m.world.innerMountains, m.world.lakes, m.world.rivers,
                                   m.world.trees, m.world.weather})
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
-                // (bit 7: no landscape, bit 6: the players have factions)
-                w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0)));
+                // (bit 7: no landscape, 6: the players have factions, 5: a bare ground, 4: no pond, 3: no grass)
+                w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0) |
+                               (m.world.bare ? 0x20 : 0) | (m.world.pond ? 0 : 0x10) | (m.world.grass ? 0 : 0x08)));
                 w.u16(m.world.areaMeters);
                 w.str(m.world.plants, WorldSettings::kMaxPlantsText);
                 w.u32(m.serverTick);
@@ -806,7 +807,7 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         WelcomeMsg m;
         m.playerId = r.u8();
         m.worldSeed = r.u32();
-        for (uint8_t* v : {&m.world.mountains, &m.world.valleyMountains, &m.world.lakes, &m.world.rivers,
+        for (uint8_t* v : {&m.world.mountains, &m.world.innerMountains, &m.world.lakes, &m.world.rivers,
                            &m.world.trees, &m.world.weather})
             *v = r.u8();
         m.world.dayMinutes = r.u16();
@@ -814,7 +815,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         m.world.mode = r.u8();
         m.world.empty = (m.world.mode & 0x80) != 0;
         m.world.factions = (m.world.mode & 0x40) != 0;
-        m.world.mode &= 0x3F;
+        m.world.bare = (m.world.mode & 0x20) != 0;
+        m.world.pond = (m.world.mode & 0x10) == 0;
+        m.world.grass = (m.world.mode & 0x08) == 0;
+        m.world.mode &= 0x07;
         m.world.areaMeters = r.u16();
         m.world.plants = r.str();
         m.world.clamp();

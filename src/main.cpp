@@ -13,10 +13,10 @@
 //   --connect HOST[:PORT] connect directly to a server
 //   --host                host a game directly (friends connect to this address, port 8172)
 //                         "hosted"); in the menu: single player or "Spiel hosten ..."
-//   --world-code CODE     play the world from the code at the top left (SEED-BTSFWW-DAY-NIGHT) locally, without save
-//   --world-code CODE           play the world from the code at the top left (SEED-BTSFWW-DAY-NIGHT) locally, without save
-//                         state – F3 copies it together with the camera (reproduce spots from any world)
-//   --seed N              seed in case the world is created anew (default 1337)
+//   --project NAME        play this project: its title and its menu (a folder with a project.txt works too); see below
+//   --alone               ... or only its landscape or map without its rules, locally and without save state: with --seed,
+//                         --setting and --cam every spot of every world can be shown again (F3 copies that command)
+//   --seed N              seed in case the world is created anew (default 1337), also of the landscape of --alone
 //   --name NAME           player name
 //   --race RACE           human, elf, orc, mossling: race for new characters (otherwise the one chosen in the main
 //   menu)
@@ -55,7 +55,8 @@
 //   --project NAME        new worlds get this project (game mode, runes, templates; from the editor) instead of
 //                         the example "Verteidigung"
 //   --setting NAME=NUMBER new worlds have this number for the setting NAME of their project (e.g. --setting
-//                         Runden=5; without: the standard of the project)
+//                         Runden=5; without: the standard of the project). NAME may also be a field of a template of
+//                         the project: --setting "Tal.lakes=3"
 //   --match             create new worlds (--world, --host) as matches of a project; --ready taps the first action
 //                         of the character once (the example "Verteidigung": the vote "Bereit" – alone the attack
 //                         begins immediately), --debug-match N sends the debug command N once (1 as if the time of
@@ -100,7 +101,6 @@
 //   --test-size W H       request a window size for frame-limited tests (default 1280 720)
 //   --hidden              test runs: no window on the screen (rendering and --screenshot work as usual)
 //   --sound               output sound in test mode too (test runs are otherwise silent)
-//   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
 //   --cam X Y Z YAW PITCH picture from this camera instead of from the figure (world coordinates in m, angles in
 //   degrees)
 //   --cam-fov DEG         vertical field of view of --cam in degrees (e.g. 24 for a portrait)
@@ -124,6 +124,7 @@
 #include "core/CommandLine.h"
 #include "core/Log.h"
 #include "game/Game.h"
+#include "logic/Project.h"
 #include "net/Socket.h"
 #include "world/WorldSettings.h"
 
@@ -208,13 +209,6 @@ int runGame(const std::vector<std::string>& args) {
             options.host = true;
         } else if (strcmp(a, "--world") == 0) {
             options.hostWorld = arg(++i);
-        } else if (strcmp(a, "--world-code") == 0) {
-            options.worldCode = arg(++i);
-            if (!parseWorldCode(options.worldCode)) {
-                std::fprintf(stderr, "--world-code: invalid code \"%s\" (expected SEED-BTSFWW-DAY-NIGHT, e.g. 1337-200010-15-5)\n",
-                             options.worldCode.c_str());
-                return 1;
-            }
         } else if (strcmp(a, "--scene") == 0) {
             options.sceneName = arg(++i);
         } else if (strcmp(a, "--random") == 0) {
@@ -246,7 +240,9 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--walk") == 0) {
             options.walk = true;
         } else if (strcmp(a, "--project") == 0) {
-            options.project = arg(++i);
+            options.project = projectFromArgument(arg(++i));
+        } else if (strcmp(a, "--alone") == 0) {
+            options.alone = true;
         } else if (strcmp(a, "--title-page") == 0 && i + 1 < argc) {
             options.titlePage = std::clamp(atoi(arg(++i)), 0, 99);
         } else if (strcmp(a, "--continue") == 0 && i + 1 < argc) {
@@ -312,8 +308,6 @@ int runGame(const std::vector<std::string>& args) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
-        } else if (strcmp(a, "--testworld") == 0) {
-            options.testWorld = true;
         } else if (strcmp(a, "--sound") == 0) {
             options.sound = true;
         } else if (strcmp(a, "--audio-out") == 0) {

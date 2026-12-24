@@ -80,7 +80,7 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                of the billet + rotation); clients get them via LogsMsg (moving ones 20/s, all 2/s; 17 B per trunk, 18 B
                per billet) and glide there; lying trunks -> MoveObstacles (logs(): the same capsule pieces) for
                simulatePlayer),
-               Heightmap (valley ±1 km with mountains up to 8 km: formula from ridge and eroded noise, computed into an
+               Heightmap (a valley of ±1 km with mountains up to 8 km: formula from ridge and eroded noise, computed into an
                8 m grid when loading - or read from the user's data, cache/heightmap-*.bin, where the last start
                left it: a file counts only if points computed anew are bit for bit what it holds; the core up to
                250 m is the old terrain with the pond, unchanged),
@@ -133,28 +133,31 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                figure where the prediction has it (Game::updateProps) and takes the server's poses over (onProps,
                moved on by half the ping; the jump glides away in propShift_/propTurn_) except for objects its own
                figure touched within 0.25 s + ping – there it is ahead. Server API `props`),
-               WorldSettings (world settings when creating: mountains, mountains in the valley (heightmap massifs),
-               lakes, rivers, forest, weather kind per level 0..3, day/night length in minutes 5..720; default = the
-               previous world; in world.txt, in the Welcome to the clients; the clock carries weather kind and lengths
+               WorldSettings (what the world is made of beside its seed: mountains around, mountains in the middle
+               (heightmap massifs), lakes, rivers, density of plants, weather kind per level 0..3, pond, grass,
+               day/night length in minutes 5..720. The project says all of it: Project::worldSettings fills it from
+               the landscape of the project (a template of the base type "landscape", src/logic) after the settings
+               of the world were put into the templates - server, local game and editor all ask there. It travels in
+               the Welcome to the clients; world.txt only has seed, project and what was chosen for the settings; the
+               clock carries weather kind and lengths
                in the snapshot. Also: which project the world plays (1 = the one the world names - every new world; 0 = none:
-               the bare valley, Project::bareValley - older worlds, a server or a test run without a project;
+               a flat bare ground, Project::none - a server or a test run without a project;
                logic/Project.h projectOfWorld - the server treats both alike: it loads the project, runs its rules,
                saves match.txt, takes every action and API command; Project::factions - the players have a
                faction (the server puts a new one on the smallest side; ChooseSide or the API "faction" move it), start
                and come back at its camp - and Project::opponents - the computer opponent of
                rules/NpcAi - are properties any project may name; WorldSettings::factions carries the first to the
                clients for the camps and the messages), the size of the area of
-               a match in the valley, and WorldSettings::match – what was chosen for the settings the project of the
+               a match, and WorldSettings::match – what was chosen for the settings the project of the
                world defines (MatchSetting: name and number; only the server needs them, they are not in the
                Welcome), and WorldSettings::empty – no landscape: World then is a flat, bare ground with no
                trees, water or details and nothing is generated from the seed (a few hundred ms instead of well
                over a second to load; the server sets it for a project without a world, Project::hasWorld – no
-               map and project.txt "landscape none": an empty project, a game on the screen; "landscape valley" is
-               the valley from the seed, a project.txt without the line has it unless every camera shows only the
-               screen rune –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
+               map and project.txt "landscape none": an empty project, a game on the screen –, the Welcome carries it; the game then draws only the screen rune (Game::screenView),
                grows no tree models, loads none of the engine's model files (Game::useEngineModels: only before a
-               world that can show one);
-               the menu "New world" offers no landscape, weather or time). A map with its own height
+               world that can show one),
+               WorldSettings::bare – the same flat ground, but drawn: no project, or a landscape the project does not
+               have (generated() = neither of both). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; the server
                keeps it, sky.txt; weather from the server time: stormy weather rains under dense clouds, weatherRain;
@@ -288,8 +291,16 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                model (PropertyKind::Model: text, .glb in the folder models of the project) -> MonsterStyle in
                MonsterDef, rules/Match.h; properties of the base type are stored by their key, PropertyDef::key,
                and displayed with their translated name), a game mode (GameMode: name and phases with kind =
-               PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = valley
-               from the seed and settings of the world). LogicNodes: catalog of the nodes (events, flow, variables,
+               PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = its
+               landscape from the seed of the world). The landscape (Project::landscape, project.txt `landscape "NAME"`
+               or none) is a template of the base type "landscape": mountains around and in the middle, lakes, rivers,
+               pond, grass, density of plants and which grow, weather, minutes of day and night. A scene made from a
+               seed names one too (Scene::landscape, `terrain seed SEED NAME`); weather and day come from that of the
+               project. A setting of the project (ProjectSetting) may set a value of any template: `setting NAME
+               STANDARD "TEXT = NUMBER, ..." sets "TEMPLATE.field"` - Project::ofWorld puts the numbers chosen for a
+               world into the templates (applySettings) before anything reads them; the clients get those templates
+               with the content (net/Content), so both sides compute with the same. A chosen name that is no setting but
+               "TEMPLATE.field" sets that value directly (tests: --setting "Tal.lakes=3"). LogicNodes: catalog of the nodes (events, flow, variables,
                match, players, enemies, structures, math, comparison, places) – large finished building blocks as in
                Overwatch Workshop/Halo Forge, not "code as boxes"; nodes and pins have a key for the file (NodeDef::key,
                PinDef::key, nodeExecOutputKeys) and a displayed name. LogicGraph: nodes, links, variables and the file
@@ -515,7 +526,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                give it. Every thread names the catalog it computes with (useItems; findItem, addItem ... read it):
                the server the one of its project (Server::items_, set in loadProject and at the start of run – the
                server inside the game runs in its own thread), the game the one from the content of its server
-               (Game::items_), and without one – the bare valley, the menus – none (the engine has no table of
+               (Game::items_), and without one – a landscape alone, the menus – none (the engine has no table of
                items). An item also says what a new player has of it (ItemDef::start: worn, quick bar, bag -
                starterInventory reads the catalog, so one project starts empty and another equipped without a
                special case), its place in the pouch (pouchPlace) and whether its name and description are
@@ -525,7 +536,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                ingredients, station = StructureDef::station of a structure nearby, empty = by hand; action Craft =
                place among the recipe templates). Gathering spots (rules/Resources.h, Project::gatherDefsOf ->
                GatherDef, index = number of the template): look, item, amount per pick or blow, mined with a tool or
-               picked up by hand, blows it holds, regrowth, and where the valley from the seed has them (GatherSpread
+               picked up by hand, blows it holds, regrowth, and where a landscape from the seed has them (GatherSpread
                – generateResources; a map places them as the asset "gather" with a template). An older project that
                named the features gathering or crafting gets these templates when loaded (Project.cpp addOldItems,
                addOldGathering, addOldRecipes), and project.txt keeps an empty line "features" that tells a project
@@ -605,9 +616,9 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                up", queued), 2 "Remove all enemies", 3 "Start a new match" (match.restart: Server::resetMatch after
                the pass of the rules, restartRequested_ – it runs the rules itself), 4 50 of each of its resources.
                The debug panel of the engine (F2) has nothing of a match: only what the world has (Game::drawDebugPanel
-               – sky, weather, water, picture, flying in a valley in 3D; NPCs, coordinates, collision in any world).
-               World -> project: world.txt "project" (WorldStore::project, --project, "New world" – if the project
-               brings a map, the page shows only weather and time instead of the landscape). Clients do not need the
+               – sky, weather, water, picture, flying in a world in 3D; NPCs, coordinates, collision in any world).
+               World -> project: world.txt "project" (WorldStore::project, --project, "New world": project, name, the seed if it makes
+               the landscape of the project, and all settings of the project). Clients do not need the
                files (unless the project says "content installed"): everyone loads templates and map from the server
                when connecting (net/Content,
                Game::monsterDefs_); the rules stay on the server. Model files of a project also serve gathering
@@ -907,7 +918,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                SkyLight (clock -> Environment: sun/moon, light and sky colors, clouds, ground fog; haze and ground fog
                are computed by fogAmount in common.glsl, haze color warmer towards the sun: fogColorToward),
                GrassField (no grass under shapes and blocks lying on the ground: Scene::grassBare -> setBare;
-               grass in 8 m pieces reloaded around the camera – the valley is too large for everything at
+               grass in 8 m pieces reloaded around the camera – the land is too large for everything at
                once; tuft kinds short/medium/tall bunches/flowers by noise masks in world/Grass.cpp, GrassKind; thins
                out tuft by tuft from 15 to 75 m (fixed rank, GrassData.h grassKeep), the ground becomes turf to the
                same degree (terrain.frag); density by grassMask – the terrain gets the same mask per grid point: forest
@@ -1092,7 +1103,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                images of the title (screenSpritesWait_). "Delete a saved world" leaves a world alone that a running
                server holds (WorldStore::inUse). Behind the title stands the project's map in 3D
                (Game::titleMap_, loadTitleWorld: as --scene loads it; pickMenuSpot looks from its first start
-               point, from the side for a jump and run: titleSide_), a map in 2D has nothing behind it. A project
+               point, from the side for a jump and run: titleSide_; without a map its landscape, titleWorldSettings_), a map in 2D has nothing behind it. A project
                without a world (Project::hasWorld) then never loads one (Game::bareTitle). The engine only
                keeps pages a rune may open: its options page (Game::drawPauseMenu; with "only the key bindings"
                just Game::drawControlsOptions), the bag, the debug panel – the options page is drawn in the
@@ -1142,7 +1153,7 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                menus, Game::hudScale), the menu at the scale of the menus (Game::uiScale). The screen rune is drawn also while the mouse is free (under the menu; inside the editor
                after the first Esc) – a game in 2D is nothing but this picture. The lines at the top left
                (Game::drawPerformance, on top of everything) are the performance in every game; weather,
-               connection and the world code only in the bare valley – they are facts of a game, a project shows
+               and connection only in a world without a project – they are facts of a game, a project shows
                what it wants with those nodes)
 src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected, typing(); textField with caret and
                selection: arrow keys, Home/End, Ctrl = by words, Shift selects, click/drag/double click, Ctrl+A/C/X/V,
@@ -1165,7 +1176,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                not saved: every start of the map begins with the objects as built. At most kMaxLiveObjects (64).)
                Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
-               it: without mountains around, pond, waters and seed forest) or seed mode (valley as before), plus placed
+               it: without mountains around, pond, waters and seed forest) or seed mode (a landscape of the project from a seed), plus placed
                objects in the scene tree (parent, position x/z + rotation relative, height above the ground – the
                heights of grounded parents add up, so lifting a group lifts everything in it; not grounded = fixed height
                above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
@@ -1236,9 +1247,9 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                the unmoving uploaded once, torches/models per frame; start at the first spawn point). The editor's
                "Play (F5)" saves and starts the game like that (output in editor/play.log).
                Map of a match: if the project of the world names a scene (Project::map), the server builds
-               the world from it (Server::scene_, Scene::makeWorld: own map or valley from the seed of the scene + placed
-               trees; in the valley the trees of the seed give way to what the map places - Scene::treeClearings,
-               World::clearTrees, the editor shows the same; settings of the match from world.txt, area at most as large as the map) and reads what it
+               the world from it (Server::scene_, Scene::makeWorld: own map or landscape from the seed of the scene + placed
+               trees; in a landscape the trees of the seed give way to what the map places - Scene::treeClearings,
+               World::clearTrees, the editor shows the same; its settings from Project::worldSettings, area at most as large as the map) and reads what it
                prescribes for the match: spawn points, enemy spawn points (World::places = MapPlaces –
                defaultStart/enemySpawnFor in rules/Match: number 1 the first, then in turn - the number is an input of the nodes "Place enemy spawn point" (mark on the minimap, optional camp) and "Start wave"; startSpawn), structures
                (Scene::structures -> Server::placeMapStructures), guards
@@ -1248,8 +1259,8 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                the order of trees and gathering spots (numbers in the network) in Scene. In the picture the client
                then leaves out what is state of the match (appendSceneStatic/Dynamic with match: structures, gathering
                spots, enemy spawn point and placed enemies come from the server); the unmoving of the scene and the structures
-               that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the valley
-               from the seed applies
+               that are building pieces share one mesh (Game::uploadBuildingMesh). If the scene is missing: message, the
+               landscape of the project from the seed of the world applies
 src/editor/    EditorFlat.cpp: a map in 2D in the editor - the same picture as the game (FlatView, between the panels,
                the renderer draws no world: FrameData::screenOnly), a faint grid of the cells; the right button drags
                the view, the wheel zooms about the mouse (FlatCamera::pixels 1..12). groundUnderCursor and pickEntity
@@ -1506,7 +1517,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                (matchRuneErrors_, projectPlayable: F5 only plays without errors).
                Workspaces: "Scene" (EditorScenePanels.cpp, as follows; the strip above the scene names the scene –
                a click opens the list of the scenes: open, new, "use as the map of the project"; without a scene the
-               list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map and no valley; its button "Scenes" leads to the list, a scene chosen as the map gives the project a world), where the tab
+               list is shown – except in a game in 2D (screenProject: Project::hasWorld says no – no map and no landscape; its button "Scenes" leads to the list, a scene chosen as the map gives the project a world), where the tab
                is "Screen" and shows drawScreenPage (EditorScreen.cpp; a project with a world opens it from the inspector
                of its screen rune, Editor::screenPageOpen_): the screen rune as the player sees it, run by a
                ScreenGraph of its own with the start values of the variables shown for the HUD - in the shape of
@@ -1789,7 +1800,7 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                FrameLight.terrainShadow), included in sunVisibility() – also light shafts, water, far trees
                (treefar.vert, bark.frag far); not computed in shadow mode "off". That way the valley lies in the shadow
                of the ridge in the morning, in the evening only the peaks glow. Test:
-               --world-code 1137344796-201110-15-5 --cam -29.81 90 42.59 86.7 -12 --time 7.2|7.6|8.6|18.8
+               --project Verteidigung --alone --seed 1137344796 --cam -29.81 90 42.59 86.7 -12 --time 7.2|7.6|8.6|18.8
   lighting/    LightClusters: point lights (FrameData::lights, PointLight in LightData.h) via clustered forward
                shading – 16 x 9 tiles x 24 exponential depth slices (0.5–300 m), assignment on the CPU (after
                Persson/Avalanche), set 0 binding 1; shaders: pointLighting() + addLocalLight() in common.glsl (torch

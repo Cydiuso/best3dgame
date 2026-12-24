@@ -157,7 +157,7 @@ void Editor::drawViewBar() {
     for (const ToolButton& b : kTools) fullW += width(tr(b.full)) + 3 * S;
     const bool brief = x + fullW > limit;
     for (const ToolButton& b : kTools) {
-        if (b.sculpt && (!scene_->grid || scene_->noGround)) continue; // the valley from the seed (and no ground) cannot be shaped
+        if (b.sculpt && (!scene_->grid || scene_->noGround)) continue; // a landscape from a seed (and no ground) cannot be shaped
         const std::string& label = tr(brief ? b.brief : b.full);
         const float bw = width(label);
         if (x + bw > limit) break;
@@ -432,7 +432,8 @@ void Editor::drawInspector() {
         heading(tr("Scene"));
         overlay_->text(x, y, fitText(scene_->name, w, S), th().text, S);
         y += 20 * S;
-        overlay_->text(x, y, fitText(scene_->terrainMode == Scene::TerrainMode::Custom ? tr("Custom map") : tr("Seed (valley)"), w, S),
+        overlay_->text(x, y, fitText(scene_->terrainMode == Scene::TerrainMode::Custom ? tr("Custom map")
+                                      : trf("Landscape \"{}\" from the seed {}", scene_->landscape, scene_->seed), w, S),
                       th().textDim, S);
         y += 24 * S;
         float hours = scene_->hours;

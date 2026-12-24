@@ -62,8 +62,9 @@ cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armo
 chops 0|1, mine, light 0|1, from_trees 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
 gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
 none|scattered|under_trees|rocky|veins, density, model; the displayed English
-name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` = valley from
-seed), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
+name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` =
+none), `landscape TEMPLATE|none` (the landscape of the project), `setting NAME "TEXT = NUMBER, ..." [STANDARD ["TEMPLATE.field"]]`
+(a setting of its worlds, and the value it sets), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
 `rule KEY VALUE` (a rule of the project's character), `save-project`. The output names at the end the runes of every match, the
 tabs (`*` = active), the rune shown with nodes, bytecode, rules and errors, every rune, and all templates. A script needs 3 frames per step (choose --frames generously, otherwise the saving is missing).
 Projects lie in userDataDir()/best3dgame/projects (or the folder chosen in the project selection), or anywhere if their
@@ -110,14 +111,13 @@ $B/best3dgame --frames 160 --menu --page new-world --ui "next Game mode; next Sc
 ```
 
 An empty project (test that a project stands on its own): the editor's `new-project NAME` writes it - no templates
-(no items, nothing to gather, craft or build), no map and `landscape none` (no valley either: it has no world), a
+(no items, nothing to gather, craft or build), no map and `landscape none` (it has no world), a
 screen rune that only uses the menu of the package "Standard". Played, the picture is black (only what its screen rune
-draws; Esc opens the menu), the game loads no valley, no trees and none of the engine's model files (the log has no
+draws; Esc opens the menu), the game loads no landscape, no trees and none of the engine's model files (the log has no
 line "Model ...", and "World (seed N): 0 trees (0 models ..."), the server names "0 templates (0 items, 0 recipes, 0
 kinds of gathering spots)" and the API `logic` says `"landscape":false`. In the editor its workspace Scene shows the
 page "Screen" (button "Scenes": make a scene and choose it as the map on the page Project - then it has a world; or
-tick "Valley from the seed" there, as the defense has it: project.txt `landscape valley`). A project.txt without the
-line `landscape` (older ones) has the valley unless all its cameras show only the screen. A project that is missing or has a
+"+ Landscape" there: a template of the base type "landscape", project.txt `landscape "NAME"`, as the defense has it). A project that is missing or has a
 rune with errors runs as far as it works and says so in the chat ("Chat: The project of this world ...").
 ```sh
 XDG_DATA_HOME=/tmp/e $B/best3dgame_editor --frames 120 --novsync --script "new-project Leer; save-project"
@@ -133,7 +133,7 @@ six) and whether felling trees gives it (`from_trees`); its number in a match is
 save states name items by their names. A recipe names its result, what it needs ("Holz 3, Stein 2") and the station
 (a structure nearby whose template has that `station`; empty = by hand); the list in the character window shows the
 recipes in template order. A gathering spot says its look, the item and the amount per pick or blow, whether it is
-mined (`mined`, `hits`), `regrow` and where the valley from the seed has them (`spread`; on a map `place gather X Z
+mined (`mined`, `hits`), `regrow` and where a landscape from the seed has them (`spread`; on a map `place gather X Z
 TEMPLATE`). The server names "N templates (I items, R recipes, G kinds of gathering spots)" and "Match: N gathering
 spots", the game "Gathering spots: N (Ast 214, ...)" and at the end "resources: Holz 43, Stein 48, ...". Test: `--gather`,
 `--debug-match 4`, `--craft N` ("Crafting Rezept: Steinaxt"; the server "... crafted Steinaxt"), server API

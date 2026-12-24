@@ -40,7 +40,7 @@ docs/TODO.md first (open work in that direction) and add what the new project le
 **project.txt** - one setting per line:
 ```
 name "qmatch"
-landscape none            # the world is the map (valley = the valley from the seed)
+landscape none            # the world is the map ("NAME" = a template "landscape": from the seed)
 map "Arena"               # scenes/Arena/scene.txt of the project
 character "Schütze"       # runes/Schütze.rune (kind character) - the default for every player
 camera "Ego"              # runes/Ego.rune (kind camera)

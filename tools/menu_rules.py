@@ -2005,12 +2005,13 @@ def options_pages(title_look, boxes, back, extras=0, texts=("Options", "Graphics
 
 def title_pages(name, look, boxes, faint, extras=0, size=None,
                 texts=("Join a game", "Options", "Graphics", "Controls", "Back"), settings=(), races=False,
-                graphics_page=True):
-    """The title screen of a game with a world (the first screen of the game started alone, the valley behind it): play,
+                graphics_page=True, landscape=()):
+    """The title screen of a game with a world (the first screen of the game started alone, its map or landscape behind it): play,
     play with friends, join, the options of the game. look: what every page shares (title_color ...), boxes(i): the
     ground of page i (0 the first, 1 joining, 2 and 3 the options, 4 a new game, 5 the saved games, 6 asks before one is deleted). settings: names of settings of the
     project - then "Play" leads to a page "New game" that shows them before the world starts. races: "New game" has a
-    button "Race" too, to page 7 with the races of the project (the choice is the wish the game brings to the world)."""
+    button "Race" too, to page 7 with the races of the project (the choice is the wish the game brings to the world).
+    landscape: more settings of the project, on a page 8 of their own behind a button "Landscape"."""
     join_word, options, graphics, controls, back_word = texts
     play = ([("button", "Continue", page(5)), ("button", "New game", page(4))] if settings else
             [("button", "Play", PLAY), ("button", "Play with friends", PLAY_OPEN)])
@@ -2027,10 +2028,12 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
              *options_pages(look, lambda i: boxes(2 + i), 0, extras, (options, graphics, controls, back_word), first=2,
                             graphics_page=graphics_page)]
     assert graphics_page or not settings and not races, "the pages after the options count on the page graphics"
+    assert not landscape or settings and races, "the page landscape comes after those of the settings and the races"
     if settings:
         pages.append(dict(look, title="New game", boxes=boxes(4), rows=[
             *[("setting", "world:" + s) for s in settings], ("gap", 10),
             *([("button", "Race", page(7))] if races else []),
+            *([("button", "Landscape", page(8))] if landscape else []),
             ("button", "Play", PLAY_NEW), ("button", "Play with friends", PLAY_NEW_OPEN), ("button", back_word, page(0))]))
         pages.append(dict(look, title="Saved games", boxes=boxes(5), rows=[  # page 5: the worlds to play on
             ("text", "Last played first", faint, 1), ("gap", 8),
@@ -2040,6 +2043,9 @@ def title_pages(name, look, boxes, faint, extras=0, size=None,
         if races:  # page 7: the races of the project, before a world
             pages.append(dict(look, title="Race", boxes=boxes(7), rows=[
                 ("choose", "race", 4, faint), ("gap", 8), ("button", back_word, page(4))]))
+        if landscape:  # page 8: what the land of the new world is like
+            pages.append(dict(look, title="Landscape", boxes=boxes(8), rows=[
+                *[("setting", "world:" + s) for s in landscape], ("gap", 8), ("button", back_word, page(4))]))
     return pages
 
 
@@ -2114,9 +2120,10 @@ def main():
         dict(title="Race", title_color=gold, boxes=board(344, 340), rows=[
             ("choose", "race", 4, dim), ("gap", 8), ("button", "Back", page(0))]),
     ], title=title_pages("Verteidigung", dict(title_color=gold), lambda i: [board(344, 344), board(480, 300),
-                         board(480, 520), board(480, 480), board(480, 424), board(480, 534), board(480, 260),
-                         board(344, 340)][i], dim, 2, 2.4,
-                         settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet"), races=True),
+                         board(480, 520), board(480, 480), board(480, 468), board(480, 534), board(480, 260),
+                         board(344, 340), board(480, 500)][i], dim, 2, 2.4,
+                         settings=("Runden", "Schwierigkeit", "Vorbereitung", "Gebiet"), races=True,
+                         landscape=("Berge", "Berge im Tal", "Seen", "Flüsse", "Wald", "Wetter", "Tag", "Nacht")),
        colors=dict(text=parchment, accent="#E8BE6A", field="#120D09", border="#5A4426"), button="#3A2C1C", anchor=5,
          ground="#000000", dim=0.5, size=(280, 36), gap=8, frame_color=6)
 
@@ -2342,7 +2349,9 @@ def main():
         "Restart the match": "Partie neu beginnen", "Give resources (50 each)": "Rohstoffe geben (je 50)",
         # (what its project.txt calls the keys)
         "Attack, fell a tree, build": "Schlagen, Baum fällen, bauen",
-        "Pick up, use, lie down": "Aufheben, benutzen, hinlegen"},
+        "Pick up, use, lie down": "Aufheben, benutzen, hinlegen",
+        # (its page for a new game)
+        "Landscape": "Landschaft"},
         "the example \"Verteidigung\"")
 
 

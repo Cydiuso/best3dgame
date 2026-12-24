@@ -1,5 +1,12 @@
 # best3dgame templates of the example "Funkstille" (tools/funkstille.py): the infected - pale, thin, slow
-# but hard to stop, and a few fast ones - and what the players carry
+# but hard to stop, and a few fast ones -, the land and what the players carry
+template "Tal" landscape
+property "mountains" range
+property "inner_mountains" hills
+property "lakes" few
+property "rivers" brooks
+property "plant_density" normal
+property "weather" stormy
 template "Befallener" enemy
 property "look" figure
 property "health" 70

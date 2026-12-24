@@ -32,7 +32,7 @@ ResourceNode nodeOf(const GatherDef& def, int kind, const Vec3& pos, float yaw, 
     return {pos, yaw, size, (uint8_t)kind, def.look, def.mined, (uint8_t)std::clamp(def.hits, 1, 255)};
 }
 
-// Gathering spots from seed and terrain in the player area: per cell of 6 m at most one. Which templates the valley
+// Gathering spots from seed and terrain in the player area: per cell of 6 m at most one. Which templates a landscape
 // has where says their "spread"; several with the same one share its spots
 std::vector<ResourceNode> seedResources(const World& world, std::span<const GatherDef> defs) {
     std::vector<ResourceNode> nodes;

@@ -40,11 +40,7 @@ const kMaxPlayers = 32;
 const kMaxWorldNameBytes = 24;
 const kMaxServerNameBytes = 64;
 const kMaxSeed = 0xffffffff;
-// Settings of a new world: server option --<key> with level 0..3 or (day, night) minutes 5..720 in steps of 5
-// (WorldSettings in src/world/WorldSettings.h); the same list in src/components/ServerForm.jsx (there with names)
-const kWorldSettings = ['mountains', 'valley-mountains', 'lakes', 'rivers', 'trees', 'weather', 'day', 'night',
-    'mode'];
-// The settings a project defines for its worlds (rounds, difficulty ... – whatever it has): the form takes them as
+// The settings a project defines for its worlds (landscape, rounds, difficulty ... – whatever it has): the form takes them as
 // one line "NAME=NUMBER, NAME=NUMBER" -> one server option --setting NAME=NUMBER each. Throws for the interface
 function parseMatchSettings(text) {
     const args = [];
@@ -58,10 +54,6 @@ function parseMatchSettings(text) {
     }
     return args;
 }
-const isMinutes = (key) => key === 'day' || key === 'night';
-const validSetting = (key, v) =>
-    Number.isInteger(v) &&
-    (isMinutes(key) ? v >= 5 && v <= 720 && v % 5 === 0 : v >= 0 && v <= (key === 'mode' ? 1 : 3));
 const kMaxLogLines = 2000;
 const kStopTimeoutMs = 20000; // the server may take this long to save, then it is killed
 
@@ -181,12 +173,7 @@ async function listWorlds(dir) {
             // "YYYY-MM-DD hh:mm:ss" can be compared as text
             if (player?.lastSeen && player.lastSeen > lastPlayed) lastPlayed = player.lastSeen;
         }
-        const settings = {};
-        for (const key of kWorldSettings) {
-            // world.txt: dayMinutes, nightMinutes, valleyMountains
-            const fileKey = isMinutes(key) ? `${key}Minutes` : key === 'valley-mountains' ? 'valleyMountains' : key;
-            if (/^\d+$/.test(values[fileKey] ?? '')) settings[key] = Number(values[fileKey]);
-        }
+        const settings = { mode: values.mode === '1' ? 1 : 0 }; // 1 = a match of its project, 0 = none
         // What was chosen for the settings of its project: "setting:NAME=NUMBER"
         const match = Object.entries(values).filter(([key]) => key.startsWith('setting:')).map(([key, value]) => `${key.slice(8)} ${value}`);
         worlds.push({ name: entry.name, seed: Number(values.seed), settings, match, project: values.project ?? '',
@@ -346,15 +333,10 @@ async function buildLaunch(input, binary) {
     let seed = null;
     const settingArgs = [];
     if (newWorld) {
-        for (const key of kWorldSettings) {
-            const level = input.settings?.[key];
-            if (level === undefined) continue; // default of the server
-            if (!validSetting(key, level))
-                throw new Error(isMinutes(key) ? `${key === 'day' ? 'Tag' : 'Nacht'}: 5 bis 720 Minuten in 5er-Schritten.`
-                                               : `Ungültige Welteinstellung ${key}.`);
-            settingArgs.push(`--${key}`, String(level));
-        }
-        if (input.settings?.mode === 1) settingArgs.push(...parseMatchSettings(input.matchSettings));
+        const mode = input.settings?.mode ?? 1; // (a match of the project, or 0 = a bare ground without rules)
+        if (mode !== 0 && mode !== 1) throw new Error('Ungültiger Spielmodus.');
+        settingArgs.push('--mode', String(mode));
+        if (mode === 1) settingArgs.push(...parseMatchSettings(input.matchSettings));
         const error = checkWorldName(world);
         if (error) throw new Error(error);
         if (existing) throw new Error(`Die Welt "${existing.name}" gibt es schon – oben auswählen oder anderen Namen nehmen.`);
@@ -383,7 +365,7 @@ async function buildLaunch(input, binary) {
     if (seed !== null) args.push('--seed', String(seed), ...settingArgs);
     // Project with the rules of the match (editor, area "Logik"): only for new worlds, empty = the example
     const project = String(input.project ?? '').trim();
-    if (project && seed !== null) {
+    if (project && seed !== null && input.settings?.mode !== 0) {
         if (Buffer.byteLength(project, 'utf8') > 32 || /[\x00-\x1f\x7f/\\:*?"<>|]/.test(project))
             throw new Error('Der Projektname ist zu lang (höchstens 32 Bytes) oder enthält Zeichen, die in Ordnernamen stören.');
         args.push('--project', project);

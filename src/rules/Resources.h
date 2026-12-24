@@ -14,14 +14,14 @@ class World;
 // Gathering spots: where players get items from the world. What kinds there are is data of the project – a template
 // of the base type "gather" (logic/Project.h) says what a spot looks like, which item it gives and how much, whether it
 // is picked up by hand (the key "Use") or mined with a tool (ItemDef::mine; several blows), when it is back, and
-// where the valley from the seed has them. A map places them too (scene asset "gather"). A match without such
+// where a landscape from the seed has them. A map places them too (scene asset "gather"). A match without such
 // templates has none. Server and client know the spots the same – generated from seed, terrain and templates –, only
 // which are currently taken or damaged is transferred (ResourcesMsg, like the forest).
 // The built-in models (models/PropModels appendResourceNode)
 enum class GatherLook : uint8_t { Branches = 0, Stones = 1, Rock = 2, OreVein = 3 };
 constexpr int kGatherLooks = 4;
 const char* gatherLookKey(GatherLook look); // in the files: branches, stones, rock, ore_vein
-// Where the valley from the seed has them (a custom map only has what is placed)
+// Where a landscape from the seed has them (a custom map only has what is placed)
 enum class GatherSpread : uint8_t {
     None = 0,       // nowhere: only where a map places them
     Scattered = 1,  // here and there on flat ground
@@ -42,7 +42,7 @@ struct GatherDef {
     bool         mined = false;        // needs a tool that mines (a blow with it); otherwise picked up by hand
     float        regrow = 300.0f;      // s until it is back
     GatherSpread spread = GatherSpread::None;
-    float        density = 1.0f;       // factor on how many the valley has
+    float        density = 1.0f;       // factor on how many a landscape has
     // Custom model instead of the built-in one: .glb in the project's "models" folder (drawn in the size of the spot,
     // smaller the more has been mined; what blocks stays what the look says). modelIndex is set by the client once
     // it has loaded the file (renderer/ModelData.h; -1 = built-in)
