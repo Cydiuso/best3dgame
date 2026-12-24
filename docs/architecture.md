@@ -928,8 +928,9 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                ModelViewer (main menu "Models", --viewer: figures and banner one by one with the real renderer, in a
                studio - trees only in a world that has some),
                Launcher (the engine's own menu shows no world, Game::launcherShown: FrameData::screenOnly, a backdrop
-               painted once into the image atlas, the pictures of the projects (logic/Project.h projectPicture, else a
-               card in colors made of the name), the start page with the worlds played last and the projects; what a
+               painted once into the image atlas, the pictures of the projects (logic/Project.h projectPicture: their
+               own, the editor's or the cover of an example; else a card in colors made of the name), the start page
+               with the worlds played last and the projects; what a
                world is drawn with is made when the first one comes, while the loading picture stands and before the
                connection - Game::connectPending_),
                ScreenGraph (the screen rune: what a project draws on the screen of a player – the HUD of a game in
@@ -1288,8 +1289,12 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                picture of the project" in the inspector of the scene: preview.png/.jpg/.bmp in the folder of the
                project) or else the view of its scene the editor takes on Ctrl+S, when the project is closed and
                when the editor is left (Editor::wishPicture/updatePicture: a capture of the frame without the
-               interface, cut to the scene; userDataDir()/editor/previews, keyed by the place of the project); they
-               lie in the image atlas from kPreviewStripTop (cells kPreviewW x kPreviewH, 30 of them; the atlas is
+               interface, cut to the scene; userDataDir()/editor/previews, keyed by the place of the project), or else
+               the cover of a built-in example (assets/projects/FOLDER/cover.jpg, taken from the game itself by
+               tools/cover_pictures.py; CMake embeds them as covers.inc beside the project, so no player downloads one
+               and no copy of the example gets it). Any project brings one: the file preview.png, .jpg, .jpeg or .bmp
+               beside its project.txt, best 640 x 360 (cards show 16:9, the middle is cut out). One function for the
+               editor and the menu of the game: logic/Project.h projectPicture. The pictures lie in the image atlas from kPreviewStripTop (cells kPreviewW x kPreviewH, 30 of them; the atlas is
                2048² since). Everything else needs an open project.
                Building blocks of its interface lie in src/editor/ui (theme, icons and their SVG reader, dimensions
                and text helpers, context menus/explanations/key wait, drop-down list); the workspaces and pages that use

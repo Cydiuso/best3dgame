@@ -153,9 +153,7 @@ void Editor::loadProjectPictures() {
     for (ProjectEntry& e : projectList_) {
         e.preview = -1;
         if (cell >= kPreviewCells) continue;
-        const fs::path file = projectPicture(e.name);
-        if (file.empty()) continue;
-        const ImageFile image = loadImageFile(file, 4);
+        const ImageFile image = decodeImageFile(projectPicture(e.name), 4);
         if (!image.valid()) continue;
         std::vector<uint32_t> rgba((size_t)image.width * (size_t)image.height);
         std::memcpy(rgba.data(), image.pixels.data(), rgba.size() * 4);
