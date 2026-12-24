@@ -581,11 +581,11 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
             };
             cameraGraphs_.run(own, frame, camera);
         }
-        cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
         if (options_.freeCamera) { // test view from any spot, rotating on request
             options_.freeCamera->yaw += options_.cameraTurn * dt;
             camera = *options_.freeCamera;
         }
+        cameraAway_ = length(camera.position - firstPerson.position) > 0.6f && !character_.isOpen();
         // A game in 2D (camera view "Only the screen") has no picture of the world: nothing of it is built
         if (!screenView()) appendPlayingScene(camera, firstPerson, eyeHeight, serverTime, wind, bedModel);
         // A Screen camera composes the map itself, including where the ground sits among its other layers.
