@@ -28,6 +28,9 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node
   "What the key does ahead"); the trees of the engine stand in every world with a landscape from a seed.
+- **Details of a landscape** (world/Details.h): they lie within 180 m of the middle and at the shore of the pond, not at
+  that of lakes and rivers (PropModels buildProps goes around the pond only); a map of one's own has none
+  (the editor cannot scatter them yet); the editor shows no fog banks and animals in its scene (as before).
 - **The model viewer** shows figures without equipment (there are no items without a project).
 - **A landscape alone (--alone) runs without a server** (Game::startLocal, Mode::Local, WorldSettings::mode 0). Kept on
   purpose: a test run with --screenshot is reproducible only alone (a server in the game runs in real time), and a

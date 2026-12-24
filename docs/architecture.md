@@ -98,7 +98,8 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                foot; the stream flows out of a source lake in the valley), waterfall (Waterfall: wall on the slope, pot
                in front of it; carveFall keeps the slope behind the wall and digs a niche in front of it – after all
                other waters; curtain Terrain::buildWaterfallMesh + waterfall.vert/.frag, pattern in time-of-flight
-               coordinates; white water in the pot radially via extra4); rocks for it in PropModels addSourceRocks,
+               coordinates; white water in the pot radially via extra4); rocks for it in PropModels addSourceRocks (made of the
+               details of the landscape that say "at the sources of rivers"; without one the source has none),
                large boulders addBoulder (finely subdivided, jagged); river mesh never via WaterSystem::levelAt (bends
                at steps); generated from the largest to the smallest; a course that comes close to a lake
                (kLakeReach) flows into it; a course that reaches an existing river flows into it at an acute angle
@@ -159,6 +160,13 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                WorldSettings::bare – the same flat ground, but drawn: no project, or a landscape the project does not
                have (generated() = neither of both). A map with its own height
                grid computes no heightmap any more (Heightmap flat: that was most of its loading time)),
+               Details.h (what a landscape has besides ground and plants, visuals only: DetailDef - a template of the
+               base type "detail": built-in shape stone, boulder, fern, branch, reed or a model of the project, three
+               colors, size from/to, bends in the wind, pieces per 100 m2 scattered / under plants / on slopes, per
+               10 m of the pond's shore, in groups, at the sources of rivers - and LandscapeLife: fog banks, birds,
+               butterflies, beetles, midges, fireflies, frogs with their colors, values of the landscape template. The
+               landscape names its details in the text "details" ("Stone, Fern 0.5"); Project::detailsOf and lifeOf
+               read both from the templates, on the clients those of the content. Nothing named = nothing there),
                DayCycle (WorldClock: time of day, moon phase, fixed cloud cover/wind strength/rain/mist; the server
                keeps it, sky.txt; weather from the server time: stormy weather rains under dense clouds, weatherRain;
                rain and mist darken and grey the light, SkyLight applyRainAndMist, the mist thickens fogAmount), Wind (strength, direction, gust pattern from server time + seed; the
@@ -296,7 +304,8 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                PhaseKind), runes (graphs with variables and rules, see below) and the map (Project::map = name of a scene, scene/Scene.h; empty = its
                landscape from the seed of the world). The landscape (Project::landscape, project.txt `landscape "NAME"`
                or none) is a template of the base type "landscape": mountains around and in the middle, lakes, rivers,
-               pond, grass, density of plants and which grow, weather, minutes of day and night. A scene made from a
+               pond, grass, density of plants and which grow, details on the ground, weather, minutes of day and night,
+               fog banks and animals (world/Details.h). A scene made from a
                seed names one too (Scene::landscape, `terrain seed SEED NAME`); weather and day come from that of the
                project. A setting of the project (ProjectSetting) may set a value of any template: `setting NAME
                STANDARD "TEXT = NUMBER, ..." sets "TEMPLATE.field"` - Project::ofWorld puts the numbers chosen for a
@@ -539,7 +548,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                place among the recipe templates). Gathering spots (rules/Resources.h, Project::gatherDefsOf ->
                GatherDef, index = number of the template): look, item, amount per pick or blow, mined with a tool or
                picked up by hand, blows it holds, regrowth, and where a landscape from the seed has them (GatherSpread
-               – generateResources; a map places them as the asset "gather" with a template). An older project that
+               – scattered, under plants, rocky patches, veins, at the shore; generateResources; a map places them as the asset "gather" with a template). An older project that
                named the features gathering or crafting gets these templates when loaded (Project.cpp addOldItems,
                addOldGathering, addOldRecipes), and project.txt keeps an empty line "features" that tells a project
                of today from one of then. A match always is in one of its phases: a new match enters the first before
@@ -622,7 +631,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                World -> project: world.txt "project" (WorldStore::project, --project, "New world": project, name, the seed if it makes
                the landscape of the project, and all settings of the project). Clients do not need the
                files (unless the project says "content installed"): everyone loads templates and map from the server
-               when connecting (net/Content,
+               when connecting (net/Content, with the name of the landscape shown: Project::groundLandscape,
                Game::monsterDefs_); the rules stay on the server. Model files of a project also serve gathering
                spots (GatherDef::model) and items held in the hand (ItemDef::model: models/PlayerModel addTool puts
                an instance at the hand, ModelInstance::turn); icons of items and what figures wear are the built-in
@@ -934,7 +943,8 @@ src/game/      Game (main loop, screens), GameUi.cpp (menus, HUD, debug panel), 
                drawMinimap: north up, option "Minimap turns with you"; players, enemies, structures, the own start, enemy spawn point,
                area border from overlay rectangles), GameAudio (events -> sounds; only from data every client knows;
                footsteps by ground: world/GroundSurface surfaceAt – grass, leaves, dirt, scree, rock, snow, mud, water,
-               wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water;
+               wood; atmosphere by time of day: birds by day, at night a cricket loop, owl, frogs at the water - only what
+               lives in the landscape, useLife;
                vehicles: per car an engine loop whose pitch and volume follow its speed and a loop of sliding tires,
                the own one centered, the others from where they are up to 110 m – trackVehicles, fed by
                Game::updateVehicles together with effects/VehicleEffects),
@@ -1628,10 +1638,13 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
                darker when damaged; recolored and reshaped per enemy
                kind via MonsterPose::style = MonsterStyle of the template – bark/moss in shades of the two base colors,
                the eye color wanders in hue per individual; enemies with a custom model: monsterModelInstance, the rigid
-               model bobs, lunges at the blow and sinks at death), PropModels (props: stones, ferns, branches, reeds at
-               the pond – from seed and terrain, one fixed mesh up to 180 m around the start; props.vert with wind +
-               character.frag material plant/stone, stones at the pond wet; shadow maps without wind, not in the
-               ray-tracing scene), ModelKit (shared parts: lofts, tubes along curves, winding and outline hull for
+               model bobs, lunges at the blow and sinks at death), PropModels (props: the details of the
+               landscape, world/Details.h – from seed, terrain and templates, one fixed mesh up to 180 m around the
+               middle; props.vert with wind + character.frag material plant/stone, stones at the pond wet; shadow maps
+               without wind, not in the ray-tracing scene. A model of the project is painted at its corners from its
+               materials (loadDetails) and becomes part of that mesh: no draw of its own. Limits: one piece per cell of
+               3 m, 600 triangles per model file, 900 000 in all - beyond that the mesh is thinned out evenly and the log
+               says so. The preview of the editor: appendDetailPreview), ModelKit (shared parts: lofts, tubes along curves, winding and outline hull for
                culled toon meshes), SproutModel (anime figure after a concept image, only in the model viewer;
                toon.vert/toon.frag: cel shading with outline, FrameData::toonObjects),
                ImportedModels (models from Blender as glTF: source assets/models, CMake copies to models/ next to the
@@ -1702,8 +1715,8 @@ src/models/    PlayerModel/TreeModels (procedural meshes; vehicles: appendVehicl
 src/effects/   TorchFire (flame, sparks and point light of a torch from position + server time; who carries a torch
                stands in the equipment), CombatEffects, TreeEffects, VehicleEffects (smoke from the rear tires of a
                vehicle that slides, dust off the road, sparks of a boost – from the states of all vehicles), GrassTrail (grass gives way to all figures: trail,
-               straightens up in ~3.5 s; FrameLight.grassBenders -> grass.vert), Ambience (fog, leaves, birds, insects,
-               fireflies, rain - streaks in a box around the camera, not under the roofs of Player::obstacles: particles from world cells + server time, therefore the same for everyone without network) –
+               straightens up in ~3.5 s; FrameLight.grassBenders -> grass.vert), Ambience (fog banks, birds, insects and
+               fireflies as the landscape says - LandscapeLife -, falling leaves of the plants that lose them, rain - streaks in a box around the camera, not under the roofs of Player::obstacles: particles from world cells + server time, therefore the same for everyone without network) –
                purely visual, client-side
 src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settings, RendererFrame.cpp flow of a frame,
                RendererLight.cpp FrameLight, RendererViews.cpp shadow maps/probe/mirror, RendererScreenshot.cpp;

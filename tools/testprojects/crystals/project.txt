@@ -1,0 +1,7 @@
+# best3dgame project for tests of details (docs/testing/projects.md): a landscape without a plant or an animal - crystals
+# and bones (models of the project, made by tools/test_model.py) and snowy stones lie in it. Played by its path:
+#   best3dgame --project tools/testprojects/crystals --alone --time 13 --screenshot crystals.bmp
+name "Crystals"
+landscape "Waste"
+area 0
+features

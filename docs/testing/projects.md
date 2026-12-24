@@ -61,7 +61,10 @@ shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets,
 cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
 chops 0|1, mine, light 0|1, from_trees 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
 gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
-none|scattered|under_trees|rocky|veins, density, model; the displayed English
+none|scattered|under_plants|rocky|veins|shore, density, model; detail: look stone|boulder|fern|branch|reed, color,
+second_color, top_color, top_share, model, size_min, size_max, wind, scattered, under_plants, slopes, shore, groups 0|1,
+sources 0|1; landscape: ..., details "Stone, Fern 0.5", fog_banks, birds, bird_color, butterflies, butterfly_color, beetles,
+midges, fireflies, firefly_color, frogs; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` =
 none), `landscape TEMPLATE|none` (the landscape of the project), `setting NAME "TEXT = NUMBER, ..." [STANDARD ["TEMPLATE.field"]]`
 (a setting of its worlds, and the value it sets), `play side|standard` (the project's character "Character" plays jump and run, with the camera "SideCamera"),
@@ -214,6 +217,20 @@ $B/best3dgame_editor --workspace templates --frames 200 --novsync --script 'proj
 $B/best3dgame_editor --new custom --frames 500 --novsync --script 'project Turmprobe; place structure 0 0 Turm;   place structure 14 -4 Nexus; place spawn 6 6; place enemyspawn 90 0; save; workspace logic; map Testkarte; save-project'
 $B/best3dgame --world /tmp/t --match --project Turmprobe --frames 400 --novsync --pos 8 16 --view -20 -8  # "2 structures placed from the map"
 $B/best3dgame --world /tmp/b --match --frames 300 --novsync --debug-match 4 --place Werkbank --pos 10 -55  # "Placing Werkbank at ..."
+```
+
+Details of a landscape (base type `detail`, world/Details.h) and what lives in it: a landscape has only what its template
+names - `details "Stone, Fern 0.5"` (the number is a factor), `birds 1`, `fireflies 2` ... Nothing of it is in the rules or
+the network. The test project `tools/testprojects/crystals` has no plant and no animal but crystals and bones (models,
+made by `python tools/test_model.py FILE.glb --crystal` / `--bone`) and snowy stones; the output must say "0 trees",
+"props N triangles" and only zeros after "Ambience:". The examples get theirs from `tools/plant_templates.py`. In the
+editor a detail has a preview (five pieces from the largest to the smallest), and a changed value is seen in a scene from
+a seed at once.
+```sh
+$B/best3dgame --project tools/testprojects/crystals --alone --frames 60 --novsync --stop-npcs --seed 1337 --time 13 --cam 4 2 -8 180 -12 --screenshot /tmp/c.bmp
+$B/best3dgame --project tools/testprojects/crystals --alone --frames 60 --setting Waste.birds=1 --setting Waste.fireflies=1 --time 23  # animals after all
+$B/best3dgame_editor --project Probe --workspace templates --frames 120 --novsync --script "template Farn" --screenshot /tmp/e.bmp
+$B/best3dgame_editor --project Probe --new seed --frames 200 --novsync --script "workspace scene; property Farn under_plants 11" --screenshot /tmp/e.bmp
 ```
 
 Look of the enemies (template: size, width, antlers, colors, custom model): `--workspace templates` shows the preview of
