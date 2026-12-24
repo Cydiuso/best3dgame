@@ -286,7 +286,7 @@ float Editor::drawProjectColumn(float x, float y, float w) {
             openRune(cardChosen_);
         }
     }
-    return drawPackages(x, drawCommandNames(x, y + rowH + 18 * S, w), w);
+    return drawPackages(x, drawProjectTexts(x, drawCommandNames(x, y + rowH + 18 * S, w), w), w);
 }
 
 // What the list of the keys calls commands of the game in this project (project.txt "key ..."): per command named its
@@ -338,6 +338,70 @@ float Editor::drawCommandNames(float x, float y, float w) {
     return y + 18 * S;
 }
 
+namespace {
+// Texts of a match the game itself says and a project is offered to word (project.txt "text ..." takes any text of the
+// game): defeat, plants and trunks, items, joining. The offer goes on with what the screen runes of the packages draw
+constexpr const char* kMatchTexts[] = {
+    trKey("You were defeated."), trKey("You were defeated by {}."), trKey("You defeated {}!"), trKey("{} defeated {}."),
+    trKey("You came to at your own place."), trKey("You came to at the start."), trKey("You came to in the camp of {}."),
+    trKey("{}: fell ({} blows)"), trKey("1 more blow"), trKey("{} more blows"), trKey("{} (felled)"),
+    trKey("{}: chop up ({} blows)"), trKey("A tool for felling needed"), trKey("Chopped up – {}: pick up the pieces"),
+    trKey("{} felled: +{} {} (now {} in the bag)"), trKey("{} felled – the bag is full, {} {} left behind."),
+    trKey("{}: pick up"), trKey("{}: pick up (+{} {})"), trKey("{}: mine ({} of {})"), trKey("A tool for mining needed"),
+    trKey("+{} {} (now {} in the bag)"), trKey("{} in hand"), trKey("{} cannot be equipped."), trKey("{}: use"),
+    trKey("{} · {}: attack"), trKey("That belongs to someone else."), trKey("Nothing is torn down during the attack."),
+    trKey("You fight for {}."), trKey("New in this world as {} ({}) – the server saves your state."),
+    trKey("Welcome back! Your save state was loaded."),
+};
+} // namespace
+
+// Texts of the game in the project's own words (project.txt "text ..."): per text what the game says, below it the field
+// with what the project says instead - an empty field: nothing
+float Editor::drawProjectTexts(float x, float y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, removeW = 26 * S;
+    overlay_->text(x, y, tr("Texts of the game"), th().accent, S, true, FontStyle::Bold);
+    y += 22 * S;
+    const std::vector<std::string>& drawn = packageTexts();
+    // As it is said without the project: a text of the game, or of a package (it has its own language files)
+    auto said = [&](const std::string& english) { return isEngineText(english) ? tr(english) : typeText(english); };
+    int remove = -1;
+    for (size_t i = 0; i < project_.texts.size(); ++i) {
+        ProjectText& text = project_.texts[i];
+        const bool known = isEngineText(text.english) || std::ranges::find(drawn, text.english) != drawn.end();
+        overlay_->text(x, y, fitText(known ? said(text.english) : trf("The game has no text \"{}\"", text.english), w, S * 0.9f),
+                       known ? th().textDim : th().error, S * 0.9f);
+        y += 16 * S;
+        const std::string before = text.text;
+        ui_->textField("", text.text, 120, x, y, w - removeW - gap, rowH, 0);
+        if (text.text != before) projectChanged();
+        if (ui_->button("x", x + w - removeW, y, removeW, rowH)) remove = (int)i;
+        y += rowH + gap;
+    }
+    if (remove >= 0) {
+        project_.texts.erase(project_.texts.begin() + remove);
+        projectChanged();
+    }
+    std::vector<DropItem> items;
+    auto offer = [&](const std::string& english) {
+        if (std::ranges::find(project_.texts, english, &ProjectText::english) == project_.texts.end())
+            items.push_back({.value = english, .label = said(english)});
+    };
+    for (const char* english : kMatchTexts) offer(english);
+    for (const std::string& english : drawn) offer(english);
+    std::string picked;
+    if (dropRow("project text", "", tr("+ Word a text"), "", std::move(items), x, y, w, rowH, picked) && !picked.empty()) {
+        project_.texts.push_back({.english = picked, .text = said(picked)});
+        projectChanged();
+    }
+    y += rowH + gap;
+    y += wrappedText(*overlay_, x, y, w,
+                     tr("What the game says in a match, in the words of this project; an empty field says nothing. The "
+                        "values stay in their braces: {} in order, or {0}, {1}. Translated like the other texts of the "
+                        "project."),
+                     th().textDim, S * 0.9f);
+    return y + 18 * S;
+}
+
 // The project's own word for an English text in a language (its first `own` texts; "" takes it away)
 void Editor::setTranslation(const std::string& code, const std::string& english, const std::string& text) {
     auto language = std::ranges::find(project_.languages, code, &Project::Language::code);
@@ -372,6 +436,42 @@ bool isColorText(std::string_view text) {
 }
 } // namespace
 
+namespace {
+// The texts the nodes of a screen rune draw: the text pins of nodes "Draw ..." and the text inputs of building blocks
+template <class Add>
+void addDrawnTexts(const Rune& rune, const Add& add) {
+    for (const LogicNode& node : rune.graph.nodes) {
+        const bool draws = node.type.starts_with("screen."), block = node.type == "flow.run_rune";
+        if (!draws && !block) continue;
+        const std::vector<PinDef> pins = rune.graph.inputs(node);
+        for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
+            const std::string& text = node.values[i].text;
+            if (pins[i].type != PinType::Text || text.empty() || (draws && std::string_view(pins[i].key) != "text"))
+                continue;
+            if (std::ranges::none_of(text, [](char c) { return std::isalpha((unsigned char)c); })) continue;
+            if (isColorText(text)) continue;
+            add(text);
+        }
+    }
+}
+} // namespace
+
+const std::vector<std::string>& Editor::packageTexts() {
+    if (packageTextsRevision_ == projectRevision_) return packageTexts_;
+    packageTextsRevision_ = projectRevision_;
+    packageTexts_.clear();
+    std::unordered_set<std::string> known;
+    auto add = [&](const std::string& text) {
+        const bool words = std::ranges::count_if(text, [](char c) { return std::isalpha((unsigned char)c); }) > 1;
+        if (words && known.insert(text).second) packageTexts_.push_back(text);
+    };
+    for (const Rune& rune : project_.packageRunes)
+        if (rune.side() == NodeDomain::Screen) addDrawnTexts(rune, add);
+    if (project_.screenRune.empty()) // (then the package "Standard" draws the screen: Game::loadScreen)
+        for (const Rune& rune : Project::builtinStandard().runes) addDrawnTexts(rune, add);
+    return packageTexts_;
+}
+
 // All texts of the project there are to translate, each once: those its screen runes draw (the text pins of nodes
 // "Draw ..." and the text inputs of building blocks, "Run a rune": an entry of the menu) in the order of the runes, then
 // what its language files name besides (a text a rule sends, an option of a setting). Collected anew after a change of
@@ -395,19 +495,7 @@ const std::vector<std::string>& Editor::translationTexts() {
                                    (text.size() > 1 && std::isupper((unsigned char)text[0]) && std::islower((unsigned char)text[1]));
                 if (words && !isImageFileName(text) && !isColorText(text)) add(text);
             }
-        for (const LogicNode& node : rune.graph.nodes) {
-            const bool draws = node.type.starts_with("screen."), block = node.type == "flow.run_rune";
-            if (!draws && !block) continue;
-            const std::vector<PinDef> pins = rune.graph.inputs(node);
-            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
-                const std::string& text = node.values[i].text;
-                if (pins[i].type != PinType::Text || text.empty() || (draws && std::string_view(pins[i].key) != "text"))
-                    continue;
-                if (std::ranges::none_of(text, [](char c) { return std::isalpha((unsigned char)c); })) continue;
-                if (isColorText(text)) continue;
-                add(text);
-            }
-        }
+        addDrawnTexts(rune, add);
     }
     // Names and texts of the project's own kinds of things, where a screen rune shows them ("Text of the template")
     const bool named = std::ranges::any_of(project_.runes, [](const Rune& rune) {
@@ -426,6 +514,8 @@ const std::vector<std::string>& Editor::translationTexts() {
                 translationExtras_.push_back(text);
     for (const CommandStyle& command : project_.commands)
         if (!command.name.empty()) add(command.name); // (what the list of the keys calls them)
+    for (const ProjectText& text : project_.texts)
+        if (!text.text.empty()) add(text.text); // (what it says instead of texts of the game)
     for (const std::string& text : translationExtras_) add(text); // (also one whose field was just emptied: it stays to be filled)
     if (translationTexts_ != before) translationShownFor_.clear(); // the table is made anew
     return translationTexts_;

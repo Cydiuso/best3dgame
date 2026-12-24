@@ -1590,14 +1590,23 @@ def defeat_rune():
     fallen = node("flow.branch", 40 + COL, 60)
     data(of, "defeated", fallen, "condition")
     flow(start, fallen)
+    # A project may say these texts in its own words or not at all (project.txt "text ..."): without a title the picture
+    # is not darkened and the lines begin where it would stand
+    words = "You have fallen"
+    wide = node("screen.text_width", 40 + COL, 820, text=words)
+    said = node("compare.greater", 40 + COL, 1080, b=0)
+    data(wide, "width", said, "a")
+    titled = node("flow.branch", 40 + 2 * COL, -180)
+    data(said, "result", titled, "condition")
+    flow(fallen, titled, "true")
     ground = node("screen.box", 40 + 2 * COL, 60, x=0, y=0, anchor=7, color="#240604", opacity=0.56)
     data(size, "width", ground, "width")
     data(size, "height", ground, "height")
-    flow(fallen, ground, "true")
+    flow(titled, ground, "true")
     # The title at 36 % of the height, the lines below it (a title of size 3 is 48 high, 10 between)
     third = node("math.mul", 40 + COL, 560, b=0.36)
     data(size, "height", third, "a")
-    title = node("screen.text", 40 + 3 * COL, 60, text="You have fallen", x=0, anchor=8, size=3, font=2,
+    title = node("screen.text", 40 + 3 * COL, 60, text=words, x=0, anchor=8, size=3, font=2,
                  color="#F0D8D0")
     data(third, "result", title, "y")
     flow(ground, title)
@@ -1609,6 +1618,10 @@ def defeat_rune():
     by = node("flow.branch", 40 + 5 * COL, 60)
     data(of, "by", by, "condition")
     flow(first, by)
+    untitled = node("variable.set", 40 + 4 * COL, -180, param="Y")
+    data(third, "result", untitled, "value")
+    flow(titled, untitled, "false")
+    flow(untitled, by)
     killer = node("screen.text", 40 + 6 * COL, -100, text="Defeated by {killer}", x=0, anchor=8, font=1,
                   color="#F2EBDD")
     data(get("Y", 40 + 6 * COL, -340), "value", killer, "y")
@@ -1646,7 +1659,7 @@ def defeat_rune():
         data(get("Y", 40 + 12 * COL, -100 + i * 2 * ROW), "value", line, "y")
         flow(source, line, out)
     frame("While the own figure is defeated: the picture darkened, the title at 36 % of the height, who defeated it "
-          "and where and in how many seconds it comes back", 20, -380, 13 * COL, 1100, 2)
+          "and where and in how many seconds it comes back", 20, -380, 13 * COL, 1700, 2)
     write("standard", "Defeat", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
           "# The death screen, drawn with \"Own defeat\" - a project draws its own instead by not using \"Basics\"\n"

@@ -8,7 +8,10 @@ src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 argument
                language of the system), Text (languages: tr/trf/trn look up the English text in the table of the
                chosen language – assets/lang/CODE.txt, German embedded, further files in lang/ next to the program;
                trKey marks texts in tables; packText/trText/plainText for texts that cross the server or shared
-               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr()),
+               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr(); a
+               project says texts in its own words - ProjectText, project.txt "text "ENGLISH" "OWN"", "" = nothing:
+               they come with the play styles (rules/PlayStyle.h), tr() and the texts of screen runes ask for them
+               first (projectWords), only while its match is played: setProjectTexts, showProjectTexts for the editor)),
                InputCode (everything a command can be bound to as one number: keys = Windows virtual key codes
                1..255 including the mouse buttons, the gamepad from 0x100 – buttons, directional pad, triggers and
                the four directions of each stick; table inputCodes() with the key for files ("w", "space",

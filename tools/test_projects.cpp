@@ -441,6 +441,41 @@ void packages(const fs::path& dir) {
     fs::remove_all(garden);
 }
 
+// Texts of the engine in the words of a project: kept in project.txt, sent with the play styles with what they are
+// called in other languages, and shown wherever the engine shows the text
+void ownWords(const fs::path& dir) {
+    writeProject(dir, "Words");
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    require(project.has_value(), "load the project with words");
+    project->texts = {{.english = "You have fallen", .text = "Out of the \"race\""},
+                      {.english = "Defeated by {}", .text = ""},
+                      {.english = "Revival {} in {} s", .text = "Back in {1} s"},
+                      {.english = "{} defeated {}.", .text = "{5} broken"}};
+    project->languages.push_back({.code = "de", .texts = {{"Out of the \"race\"", "Aus dem Rennen"}}, .own = 1});
+    require(project->save(dir, error), "save the words");
+    const std::optional<Project> again = Project::load(dir, error);
+    require(again && again->texts == project->texts, "the words are there again");
+    const PlayStyles sent = parsePlayStyles(playStylesText(again->playStyles({}, {})));
+    require(sent.texts.size() == 4 && sent.texts[0].names.size() == 1 && sent.texts[1].text.empty(), "the words are sent");
+
+    setLanguage("en");
+    setProjectTexts(sent.texts);
+    require(tr("You have fallen") == "Out of the \"race\"" && tr("Defeated by {}").empty(), "shown in its own words");
+    require(trf("Defeated by {}", "X").empty() && trf("Revival {} in {} s", "there", 3) == "Back in 3 s", "with the values it wants");
+    require(trf("{} defeated {}.", "A", "B") == "A defeated B.", "a wrong placeholder: the words of the engine");
+    require(trText(packText("Revival {} in {} s", "there", 4)) == "Back in 4 s", "also what the server sends");
+    setLanguage("de");
+    require(tr("You have fallen") == "Aus dem Rennen" && tr("Defeated by {}").empty(), "translated by the project");
+    showProjectTexts(false);
+    require(tr("You have fallen") == "Du bist gefallen", "the editor around the game keeps its words");
+    showProjectTexts(true);
+    setProjectTexts({});
+    require(tr("You have fallen") == "Du bist gefallen", "and after the match they are the engine's again");
+    setLanguage("en");
+    require(isEngineText("You have fallen") && !isEngineText("You have fallen over"), "which texts there are");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -459,6 +494,7 @@ int main() {
     details(root / "details");
     grounds(root / "ground");
     packages(root / "packages");
+    ownWords(root / "words");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

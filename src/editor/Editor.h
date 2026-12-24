@@ -889,6 +889,10 @@ private:
     int  screenBuiltinHud(const Rune& rune) const;        // 0 nothing, 1 messages and chat, 2 all of the built-in HUD
     void setScreenBuiltinHud(Rune& rune, int shows);
     float drawCommandNames(float x, float y, float w);
+    float drawProjectTexts(float x, float y, float w);
+    const std::vector<std::string>& packageTexts(); // what the screen runes of the packages draw, each text once
+    std::vector<std::string> packageTexts_;
+    uint64_t                 packageTextsRevision_ = ~0ull; // projectRevision_ they are of
     float drawPackages(float x, float y, float w);        // project page: the packages and their runes
     // --- Tab "Translations" (EditorProjectPage.cpp): the texts of the project in other languages, a table ---
     float drawTranslationsSummary(float x, float y, float w); // project page: how far they are, opens the tab

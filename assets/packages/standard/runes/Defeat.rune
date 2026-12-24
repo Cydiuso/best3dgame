@@ -3,112 +3,124 @@
 # The death screen, drawn with "Own defeat" - a project draws its own instead by not using "Basics"
 rune 2 screen
 variable "Y" number 0
-comment 1 20 -380 3510 1100 2 "While the own figure is defeated: the picture darkened, the title at 36 % of the height, who defeated it and where and in how many seconds it comes back"
+comment 1 20 -380 3510 1700 2 "While the own figure is defeated: the picture darkened, the title at 36 % of the height, who defeated it and where and in how many seconds it comes back"
 node 1 screen.frame 40 60
 node 2 screen.defeat 40 300
 node 3 screen.size 40 560
 node 4 flow.branch 310 60
 data 2 "defeated" 4 "condition"
 flow 1 "out" 4
-node 5 screen.box 580 60
-value 5 "x" 0
-value 5 "y" 0
-value 5 "anchor" 7
-value 5 "color" "#240604"
-value 5 "opacity" 0.56
-data 3 "width" 5 "width"
-data 3 "height" 5 "height"
-flow 4 "true" 5
-node 6 math.mul 310 560
-value 6 "b" 0.36
-data 3 "height" 6 "a"
-node 7 screen.text 850 60
-value 7 "text" "You have fallen"
-value 7 "x" 0
-value 7 "anchor" 8
-value 7 "size" 3
-value 7 "font" 2
-value 7 "color" "#F0D8D0"
-data 6 "result" 7 "y"
-flow 5 "out" 7
-node 8 math.add 580 560
-value 8 "b" 58
-data 6 "result" 8 "a"
-node 9 variable.set 1120 60 "Y"
-data 8 "result" 9 "value"
-flow 7 "out" 9
-node 10 flow.branch 1390 60
-data 2 "by" 10 "condition"
-flow 9 "out" 10
-node 11 screen.text 1660 -100
-value 11 "text" "Defeated by {killer}"
-value 11 "x" 0
-value 11 "anchor" 8
-value 11 "font" 1
-value 11 "color" "#F2EBDD"
-node 12 variable.get 1660 -340 "Y"
-data 12 "value" 11 "y"
-flow 10 "true" 11
-node 13 variable.change 1930 -100 "Y"
-value 13 "by" 22
-flow 11 "out" 13
-node 14 compare.greater 1660 300
-value 14 "b" 0.05
-data 2 "seconds" 14 "a"
-node 15 flow.branch 2200 60
-data 14 "result" 15 "condition"
-flow 13 "out" 15
-flow 10 "false" 15
-node 16 math.ceil 1930 300
-data 2 "seconds" 16 "number"
-node 17 screen.text 2470 360
-value 17 "text" "Revival ..."
-value 17 "x" 0
-value 17 "anchor" 8
-value 17 "font" 1
-value 17 "color" "#B5AA96"
-node 18 variable.get 2470 600 "Y"
-data 18 "value" 17 "y"
-flow 15 "false" 17
-node 19 compare.equal 2200 300
-value 19 "b" 2
-data 2 "where" 19 "a"
-node 20 flow.branch 2470 60
-data 19 "result" 20 "condition"
-flow 15 "true" 20
-node 21 compare.equal 2470 300
-value 21 "b" 1
-data 2 "where" 21 "a"
-node 22 flow.branch 2740 180
-data 21 "result" 22 "condition"
-flow 20 "false" 22
-node 23 screen.text 3010 -100
-value 23 "text" "Revival in the camp of {camp} in {} s"
-value 23 "x" 0
-value 23 "anchor" 8
-value 23 "font" 1
-value 23 "color" "#B5AA96"
-data 16 "result" 23 "number"
-node 24 variable.get 3280 -100 "Y"
-data 24 "value" 23 "y"
-flow 20 "true" 23
-node 25 screen.text 3010 140
-value 25 "text" "Revival at your own place in {} s"
-value 25 "x" 0
-value 25 "anchor" 8
-value 25 "font" 1
-value 25 "color" "#B5AA96"
-data 16 "result" 25 "number"
-node 26 variable.get 3280 140 "Y"
-data 26 "value" 25 "y"
-flow 22 "true" 25
-node 27 screen.text 3010 380
-value 27 "text" "Revival at the start in {} s"
+node 5 screen.text_width 310 820
+value 5 "text" "You have fallen"
+node 6 compare.greater 310 1080
+value 6 "b" 0
+data 5 "width" 6 "a"
+node 7 flow.branch 580 -180
+data 6 "result" 7 "condition"
+flow 4 "true" 7
+node 8 screen.box 580 60
+value 8 "x" 0
+value 8 "y" 0
+value 8 "anchor" 7
+value 8 "color" "#240604"
+value 8 "opacity" 0.56
+data 3 "width" 8 "width"
+data 3 "height" 8 "height"
+flow 7 "true" 8
+node 9 math.mul 310 560
+value 9 "b" 0.36
+data 3 "height" 9 "a"
+node 10 screen.text 850 60
+value 10 "text" "You have fallen"
+value 10 "x" 0
+value 10 "anchor" 8
+value 10 "size" 3
+value 10 "font" 2
+value 10 "color" "#F0D8D0"
+data 9 "result" 10 "y"
+flow 8 "out" 10
+node 11 math.add 580 560
+value 11 "b" 58
+data 9 "result" 11 "a"
+node 12 variable.set 1120 60 "Y"
+data 11 "result" 12 "value"
+flow 10 "out" 12
+node 13 flow.branch 1390 60
+data 2 "by" 13 "condition"
+flow 12 "out" 13
+node 14 variable.set 1120 -180 "Y"
+data 9 "result" 14 "value"
+flow 7 "false" 14
+flow 14 "out" 13
+node 15 screen.text 1660 -100
+value 15 "text" "Defeated by {killer}"
+value 15 "x" 0
+value 15 "anchor" 8
+value 15 "font" 1
+value 15 "color" "#F2EBDD"
+node 16 variable.get 1660 -340 "Y"
+data 16 "value" 15 "y"
+flow 13 "true" 15
+node 17 variable.change 1930 -100 "Y"
+value 17 "by" 22
+flow 15 "out" 17
+node 18 compare.greater 1660 300
+value 18 "b" 0.05
+data 2 "seconds" 18 "a"
+node 19 flow.branch 2200 60
+data 18 "result" 19 "condition"
+flow 17 "out" 19
+flow 13 "false" 19
+node 20 math.ceil 1930 300
+data 2 "seconds" 20 "number"
+node 21 screen.text 2470 360
+value 21 "text" "Revival ..."
+value 21 "x" 0
+value 21 "anchor" 8
+value 21 "font" 1
+value 21 "color" "#B5AA96"
+node 22 variable.get 2470 600 "Y"
+data 22 "value" 21 "y"
+flow 19 "false" 21
+node 23 compare.equal 2200 300
+value 23 "b" 2
+data 2 "where" 23 "a"
+node 24 flow.branch 2470 60
+data 23 "result" 24 "condition"
+flow 19 "true" 24
+node 25 compare.equal 2470 300
+value 25 "b" 1
+data 2 "where" 25 "a"
+node 26 flow.branch 2740 180
+data 25 "result" 26 "condition"
+flow 24 "false" 26
+node 27 screen.text 3010 -100
+value 27 "text" "Revival in the camp of {camp} in {} s"
 value 27 "x" 0
 value 27 "anchor" 8
 value 27 "font" 1
 value 27 "color" "#B5AA96"
-data 16 "result" 27 "number"
-node 28 variable.get 3280 380 "Y"
+data 20 "result" 27 "number"
+node 28 variable.get 3280 -100 "Y"
 data 28 "value" 27 "y"
-flow 22 "false" 27
+flow 24 "true" 27
+node 29 screen.text 3010 140
+value 29 "text" "Revival at your own place in {} s"
+value 29 "x" 0
+value 29 "anchor" 8
+value 29 "font" 1
+value 29 "color" "#B5AA96"
+data 20 "result" 29 "number"
+node 30 variable.get 3280 140 "Y"
+data 30 "value" 29 "y"
+flow 26 "true" 29
+node 31 screen.text 3010 380
+value 31 "text" "Revival at the start in {} s"
+value 31 "x" 0
+value 31 "anchor" 8
+value 31 "font" 1
+value 31 "color" "#B5AA96"
+data 20 "result" 31 "number"
+node 32 variable.get 3280 380 "Y"
+data 32 "value" 31 "y"
+flow 26 "false" 31

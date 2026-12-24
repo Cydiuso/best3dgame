@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/Log.h"
 #include "core/Text.h"
 #include "game/Game.h"
 #include "game/CollisionDebug.h"
@@ -1175,14 +1176,16 @@ ScreenGraph& Game::menuGraph() {
 // A project without a screen rune shows what the game itself draws: the rune "Hud" of the package "Standard" asks
 // for all parts of the built-in HUD (its menu is the plain one of that package, menuGraph)
 void Game::loadScreen(const ScreenStyle& style, const ScreenSprites* sprites) {
-    if (!style.empty()) {
-        screenGraph_.load(style, sprites);
-        if (screenGraph_.active()) return; // (one with errors: the log says so, the standard screen takes its place)
+    if (!style.empty()) screenGraph_.load(style, sprites);
+    if (style.empty() || !screenGraph_.active()) { // (one with errors: the log says so, the standard screen takes its place)
+        const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
+        const Rune* rune = standard.findRune(kStandardHud.substr(kStandardHud.find('/') + 1));
+        if (rune) screenGraph_.load(standard.screenStyle(*rune), sprites); // (the pictures of figures to choose)
+        else screenGraph_.clear();
     }
-    const Project standard = Project::package(kStandardPackage).value_or(Project::builtinStandard());
-    const Rune* rune = standard.findRune(kStandardHud.substr(kStandardHud.find('/') + 1));
-    if (rune) screenGraph_.load(standard.screenStyle(*rune), sprites); // (the pictures of figures to choose)
-    else screenGraph_.clear();
+    for (const ProjectText& text : playStyles_.texts) // (words of the project for a text nobody shows: a slip)
+        if (!isEngineText(text.english) && !screenGraph_.hasText(text.english) && !menuGraph().hasText(text.english))
+            logInfo("Texts of the project: neither the game nor the screen has a text \"{}\"", text.english);
 }
 
 // The menu of the project: its screen rune draws it on top of the picture. Its buttons and settings are widgets of the
@@ -2526,7 +2529,7 @@ void Game::drawChopTarget(float s, const AimTarget& a) {
             }
     }
     if (a.name.empty() && a.hint.empty()) return;
-    if (a.kind == AimTarget::Tree) { // its name, how far it is felled, the blows left
+    if (a.kind == AimTarget::Tree && !a.name.empty()) { // its name, how far it is felled, the blows left
         const float y = cy + 22 * s, w = 110 * s, h = 6 * s;
         o.textCentered(cx, y, a.name, UiColor::kText, s);
         o.rect(cx - w * 0.5f - 1 * s, y + lh + 4 * s - 1 * s, w + 2 * s, h + 2 * s, 0x000000A0);
@@ -2663,25 +2666,30 @@ void Game::fillVitalsFrame(ScreenGraph::Frame& frame, float s) {
 void Game::drawDeathScreen(float s) {
     Overlay& o = overlay_;
     const float W = (float)viewWidth(), H = (float)viewHeight();
-    o.rect(0, 0, W, H, 0x24060490);
     const bool inMatch = !worldSettings_.factions; // (no factions: back at the own place or the start)
     const float left = ownReviveSeconds();
+    // A project may word these lines itself or leave them out (core/Text.h ProjectText): without any the picture stays
+    // as it is
+    const std::string& title = tr("You have fallen");
+    const std::string by = killedBy_.empty() ? std::string() : trf("Defeated by {}", killedBy_);
+    const std::string revival =
+        left <= 0.05f ? tr("Revival ...")
+        : inMatch     ? trf("Revival {} in {} s",
+                            match_.spawnOf(ownId(), structureDefs_) ? tr("at your own place") : tr("at the start"),
+                            (int)std::ceil(left))
+                      : trf("Revival in the camp of {} in {} s", factionDef(ownFaction()).name, (int)std::ceil(left));
+    if (title.empty() && by.empty() && revival.empty()) return;
+    o.rect(0, 0, W, H, 0x24060490);
     float y = H * 0.36f;
-    o.textCentered(W * 0.5f, y, tr("You have fallen"), 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
-    y += Overlay::lineHeight(3 * s) + 10 * s;
-    if (!killedBy_.empty()) {
-        o.textCentered(W * 0.5f, y, trf("Defeated by {}", killedBy_), UiColor::kText, s);
+    if (!title.empty()) {
+        o.textCentered(W * 0.5f, y, title, 0xF0D8D0FF, 3 * s, true, FontStyle::Title);
+        y += Overlay::lineHeight(3 * s) + 10 * s;
+    }
+    if (!by.empty()) {
+        o.textCentered(W * 0.5f, y, by, UiColor::kText, s);
         y += Overlay::lineHeight(s) + 6 * s;
     }
-    o.textCentered(W * 0.5f, y,
-                   left > 0.05f ? (inMatch ? trf("Revival {} in {} s",
-                                                         match_.spawnOf(ownId(), structureDefs_) ? tr("at your own place")
-                                                                                                   : tr("at the start"),
-                                                         (int)std::ceil(left))
-                                           : trf("Revival in the camp of {} in {} s",
-                                                         factionDef(ownFaction()).name, (int)std::ceil(left)))
-                                : std::string(tr("Revival ...")),
-                   UiColor::kTextDim, s);
+    o.textCentered(W * 0.5f, y, revival, UiColor::kTextDim, s);
 }
 
 // Red border after a hit, pale permanent border at low health. A hit whose attacker is known reddens the edge of the

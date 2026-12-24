@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+#include <utility>
 
 #include "core/Log.h"
 #include "core/System.h"
@@ -35,6 +36,12 @@ struct State {
     // middle of a frame still holds some of them until the frame is drawn
     Table                 retiredTable, retiredFallbacks;
     bool                  scanned = false;
+    // Words of the project that is played: as they came, and the text in the current language by the English one of the
+    // engine (empty without such words: tr() asks for them only then). The ones before stay as retiredTable does
+    std::vector<ProjectText> projectTexts;
+    Table                    projectTable, retiredProjectTable;
+    bool                     projectShown = true;
+    uint32_t                 projectRevision = 0;
 };
 
 State& state() {
@@ -192,20 +199,68 @@ std::string unpack(std::string_view packed, bool translate) {
     return fill(translate ? std::string_view(tr(pattern)) : withoutContext(pattern), values);
 }
 
-} // namespace
+void readProjectTexts(State& s) {
+    ++s.projectRevision;
+    s.retiredProjectTable = std::exchange(s.projectTable, {});
+    for (const ProjectText& t : s.projectTexts) {
+        const auto name = std::ranges::find(t.names, s.current, &std::pair<std::string, std::string>::first);
+        s.projectTable[t.english] = name == t.names.end() ? t.text : name->second;
+    }
+}
 
-const std::string& tr(std::string_view english) {
-    static const std::string empty;
-    if (english.empty()) return empty;
-    State& s = state();
+// The text in the language, without what a project says
+const std::string& languageText(State& s, std::string_view english) {
     if (const auto it = s.table.find(english); it != s.table.end()) return it->second;
     if (const auto it = s.fallbacks.find(english); it != s.fallbacks.end()) return it->second;
     return s.fallbacks.emplace(std::string(english), std::string(withoutContext(english))).first->second;
 }
 
+} // namespace
+
+const std::string* projectWords(std::string_view english) {
+    const State& s = state();
+    if (s.projectTable.empty() || !s.projectShown) return nullptr;
+    const auto it = s.projectTable.find(english);
+    return it == s.projectTable.end() ? nullptr : &it->second;
+}
+
+const std::string& tr(std::string_view english) {
+    static const std::string empty;
+    if (english.empty()) return empty;
+    if (const std::string* own = projectWords(english)) return *own;
+    return languageText(state(), english);
+}
+
+void setProjectTexts(std::vector<ProjectText> texts) {
+    State& s = state();
+    if (texts == s.projectTexts) return;
+    s.projectTexts = std::move(texts);
+    readProjectTexts(s);
+}
+
+uint32_t projectTextsRevision() { return state().projectRevision; }
+
+void showProjectTexts(bool shown) { state().projectShown = shown; }
+
+bool isEngineText(std::string_view english) {
+    // (every text of the source stands in the embedded language file: tools/lang.py checks it)
+    static const Table known = [] {
+        Table table;
+        parseLanguage("de", reinterpret_cast<const char*>(kGerman), nullptr, &table);
+        return table;
+    }();
+    return known.contains(english);
+}
+
 std::string text_detail::formatTranslated(std::string_view english, std::format_args args) {
+    if (const std::string* own = projectWords(english)) {
+        try {
+            return std::vformat(*own, args);
+        } catch (const std::format_error&) { // placeholders the text does not have: the engine's own words
+        }
+    }
     try {
-        return std::vformat(tr(english), args);
+        return std::vformat(languageText(state(), english), args);
     } catch (const std::format_error&) {
         // The translated pattern does not fit the values (wrong placeholder in the language file)
         return std::vformat(withoutContext(english), args);
@@ -246,6 +301,7 @@ void setLanguage(std::string_view code) {
         parseLanguage(s.current, s.sources[i], nullptr, &s.table);
         break;
     }
+    readProjectTexts(s);
 }
 
 const std::string& currentLanguage() { return state().current; }

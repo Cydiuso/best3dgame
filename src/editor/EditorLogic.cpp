@@ -509,6 +509,10 @@ bool Editor::runProjectScript(const std::string& step) {
         saveProject();
     } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as in the tab "Translations")
         setTranslation(w[1], w[2], w[3]);
+    } else if (w[0] == "project-text" && w.size() > 2) { // project-text "ENGLISH" "OWN" | - (a text of the game in its own words)
+        std::erase_if(project_.texts, [&](const ProjectText& t) { return t.english == w[1]; });
+        if (w[2] != "-") project_.texts.push_back({.english = w[1], .text = w[2]});
+        projectChanged();
     } else if (w[0] == "translations") { // translations [CODE [all|missing ["SEARCH"]]]: opens the tab, filtered like this
         openTab(Workspace::Translations);
         const std::vector<Language>& all = languages();

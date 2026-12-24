@@ -191,7 +191,9 @@ bool Game::frame(const View& view, FrameData& out) {
         input.swallowFrame();
     }
     bool draw = false;
+    showProjectTexts(true);
     const bool more = frameUpdate(out, draw);
+    showProjectTexts(false); // (the editor around it speaks its own words)
     if (!draw) out = FrameData{.camera = out.camera, .overlay = &overlay_};
     // (connecting to its own server comes first; back in the main menu = the session was left or could not start)
     const bool menu = screen_ == Screen::MainMenu || screen_ == Screen::Worlds || screen_ == Screen::NewWorld;
@@ -2044,6 +2046,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     recipes_.clear();
     gatherDefs_.clear();
     playStyles_ = {}; // characters and cameras only come with the content of a server
+    setProjectTexts({});
     cameraGraphs_.clear();
     characterGraphs_.clear();
     if (nameInput_.empty()) nameInput_ = systemPlayerName();
@@ -2392,6 +2395,7 @@ void Game::leaveSession(std::string message, bool isError) {
     resetChat();
     remotes_.clear();
     notices_.clear();
+    setProjectTexts({});
     character_.reset();
     mode_ = Mode::Local;
     screen_ = Screen::MainMenu;
@@ -2402,6 +2406,7 @@ void Game::leaveSession(std::string message, bool isError) {
 }
 
 void Game::notify(std::string text, uint32_t color) {
+    if (text.empty()) return; // (the project says nothing about it: core/Text.h ProjectText)
     notices_.push_back({std::move(text), time_ + 6.0f, color});
     if (notices_.size() > 6) notices_.erase(notices_.begin());
 }
@@ -2498,6 +2503,7 @@ void Game::updateNetwork(double now) {
             if (map ? !map->flat : !welcome->world.empty) loadGround(templates, pack.landscape, sent);
             if (!map) loadProjectModels(pack, nullptr);
             playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
+            setProjectTexts(playStyles_.texts);
             remotes_.setStyles(&playStyles_); // (the health bars of the others: their characters)
             cameraGraphs_.load(playStyles_);
             std::vector<std::string> report;
