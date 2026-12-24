@@ -4404,6 +4404,12 @@ void Game::runUiScript(int frame) {
             else tap(code);
         }
         if (!known) logInfo("UI script: unknown key \"{}\"", arg);
+    } else if (verb == "key-down" || verb == "key-up") { // held until "key-up": walking, flying ("key-down d; wait 60; key-up d")
+        const InputCode code = inputCodeFromKey(arg);
+        const bool down = verb == "key-down";
+        if (!code || code == input::kMouseRight) logInfo("UI script: unknown key \"{}\"", arg);
+        else if (input::isPad(code)) input.onPadButton(code, down);
+        else input.injectKey(code, down);
     } else if (verb == "server") { // a line for the own server, as with --server: "server variable Wind 0"
         if (host_.isRunning()) host_.consoleLine(arg);
         else logInfo("UI script: \"{}\" - no server of its own is running", step);

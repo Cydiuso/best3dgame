@@ -253,7 +253,7 @@ $B/best3dgame --connect 127.0.0.1 --bot --frames 500
   button drawn by a screen rune (the menu of a project; a label that is not there is logged with those that are) –, `type TEXT` (appends at the end of the field; after a
   caret key – left, right, home, delete, backspace – at the caret), `clear`, `key left|right|up|down|enter|esc|tab|home|
   end|delete|backspace|f2|f3|f8` or anything that can be bound (`key x`, `key mouse-right`, `key pad-a` – a gamepad button:
-  in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `wait N`, `click-at X Y`
+  in menus the directional pad and the left stick are the arrow keys, `pad-a` is Enter, `pad-b` Esc), `key-down K` and `key-up K` (holds a key in between: walking, flying), `wait N`, `click-at X Y`
   (a click at that pixel of the window, e.g. a button of a screen rune), `press-at X Y`, `move-at X Y`, `release-at X Y`
   (split a left click into separate steps for holds and drags), `wheel-at X Y N` (the pointer there and the
   mouse wheel N notches, + = up). At the end all widgets with their value stand in the log (`UI: label = value`), settings are not
