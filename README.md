@@ -11,7 +11,7 @@ are built in:
 
 | Project          | What it is                                                                                     |
 |------------------|------------------------------------------------------------------------------------------------|
-| **Verteidigung** | defend a nexus together against waves of forest creatures: gather, craft, build ([concept](docs/CONCEPT.md)) |
+| **Verteidigung** | defend a nexus together against waves of creatures: gather, craft, build ([concept](docs/CONCEPT.md)) |
 | **Sprunglauf**   | a jump and run seen from the side, in a level of blocks                                         |
 | **Pixelsprung**  | a jump and run in 2D of pixel pictures: a ground with slopes and caves that can be dug away, slimes, crates |
 | **Rennen**       | an arcade race over three laps against five computer players: car or kart, drifting, items     |
@@ -66,7 +66,7 @@ examples come with one).
 
 **New world** asks for the **project** the world plays, a name, a seed if the project makes its landscape from it (empty =
 random; the same seed and settings give the same world), with the settings that project defines – *Verteidigung*, for example, has rounds,
-difficulty, preparation time, the size of the area, the landscape (mountains, lakes, rivers, forest), the weather and
+difficulty, preparation time, the size of the area, the landscape (mountains, lakes, rivers, plants), the weather and
 the length of day and night.
 A world is its own save state (the world, your figure, equipment and bag); it saves every minute and when you leave.
 

@@ -12,7 +12,7 @@
 #include "rules/Faction.h"
 #include "rules/Resources.h"
 #include "world/DayCycle.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/PixelGround.h"
 #include "world/WorldSettings.h"
 #include "rules/Race.h"
@@ -79,7 +79,7 @@ constexpr size_t kMaxWorldNameBytes = 24;
 // A saved world on disk:
 //
 //   <world folder>/world.txt               seed, project, what was chosen for its settings and creation date
-//   <world folder>/forest.txt              felled trees and when they grow back
+//   <world folder>/plants.txt              felled trees and when they grow back
 //   <world folder>/sky.txt                 time of day and moon phase
 //   <world folder>/match.txt             match: phase, variables of the rules, start place, structures
 //   <world folder>/resources.txt           a match: taken gathering spots and when they grow back
@@ -121,10 +121,10 @@ public:
     int                         playerCount() const;
 
     // Felled trees. treeCount makes sure the file fits the world (otherwise it is ignored).
-    std::vector<Forest::FelledTree> loadForest(size_t treeCount) const;
-    bool saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const;
+    std::vector<Felling::FelledTree> loadFelled(size_t treeCount) const;
+    bool saveFelled(const std::vector<Felling::FelledTree>& felled, size_t treeCount, std::string& error) const;
 
-    // A match: taken gathering spots with the remaining time (nodeCount as a check like for the forest)
+    // A match: taken gathering spots with the remaining time (nodeCount as a check like for the felled plants)
     std::vector<ResourceField::Taken> loadResources(size_t nodeCount) const;
     bool saveResources(const std::vector<ResourceField::Taken>& taken, size_t nodeCount, std::string& error) const;
 

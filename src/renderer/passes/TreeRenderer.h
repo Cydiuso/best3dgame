@@ -32,12 +32,12 @@ public:
     static constexpr float kLodDistance = 45.0f;  // m, middle of the transition near -> far
     static constexpr float kLodBand = 8.0f;       // m, width of the transition
     // Shader detail "simple": the full level only up to 28 m. A near tree has 5 000-12 000 triangles, a far one 1 300-2
-    // 500 – the ~37 near trees in the forest were 300 000 of the 500 000 tree triangles
+    // 500 – the ~37 near trees of the dense test view were 300 000 of the 500 000 tree triangles
     static constexpr float kSimpleLodDistance = 28.0f;
     static constexpr float kMaxDistance = 340.0f; // m, real trees this far (faded out from kFarStart before that)
     static constexpr float kFarStart = 300.0f;    // m, from here distant trees as impostors (treefar.vert)
     // Shader detail "simple" (TargetFormat::simpleShading): impostors already from 120 m. On phone GPUs real trees
-    // mainly cost geometry (Adreno 750: ~18 ms up to 300 m in the forest, almost independent of the resolution);
+    // mainly cost geometry (Adreno 750: ~18 ms up to 300 m in the dense test view, almost independent of the resolution);
     // treefar.vert likewise
     static constexpr float kSimpleFarStart = 120.0f;
     static constexpr float kSimpleMaxDistance = 160.0f;

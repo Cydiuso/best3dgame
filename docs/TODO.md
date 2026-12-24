@@ -31,7 +31,7 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
   they take the character "Set computer players" names (the standard one otherwise), never one of several by chance.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
-- **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also ForestMsg and forest.txt
+- **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also FellingMsg and plants.txt
   of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
   fronds or a plant from a model of the project (GLB) would be further ones.
 - **Words of the world**: the hints about plants, firewood and trunks are the engine's unless a rune words them (node

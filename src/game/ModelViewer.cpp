@@ -13,7 +13,7 @@
 #include "platform/Keys.h"
 #include "rules/Faction.h"
 #include "rules/SideScroller.h" // figures of the project
-#include "world/Forest.h" // kChopInterval
+#include "world/Felling.h" // kChopInterval
 #include "net/Protocol.h" // kPlayerColors
 #include "world/World.h"
 

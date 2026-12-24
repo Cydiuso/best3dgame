@@ -6,7 +6,7 @@
 #include <type_traits>
 
 static_assert(std::endian::native == std::endian::little, "the protocol writes little endian directly");
-// Largest messages: full player list with equipment, forest
+// Largest messages: full player list with equipment, felled plants
 // per player: id, color, traits (race, faction, NPC in one byte), name length + name, equipment
 static_assert(5 + 4 + 2 + kMaxCommandsPerPacket * 15 + kMaxPlayerActions * (9 + kMaxFieldLetters) <= kMaxPacketSize);
 static_assert(5 + 1 + 1 + kMaxPlayers * (4 + kMaxNameBytes + 2 * kEquipSlotCount) <= kMaxPacketSize);
@@ -18,8 +18,8 @@ static_assert(kMaxStructures * 20 / kStructureBytesPerMsg < 31);         // (the
 static_assert(5 + 4 + 1 + 1 + kChatLinesPerMsg * (4 + 1 + 1 + kMaxNameBytes + 1 + kMaxChatBytes) <= kMaxPacketSize); // ChatMsg
 static_assert(5 + 4 + 2 * 3 + 2 + kResourcesTakenPerMsg * 2 + 1 + kResourcesDamagedPerMsg * 3 <= kMaxPacketSize);
 static_assert(5 + 4 + 1 + kMonstersPerMsg * (2 + 1 + 12 + 1 + 2 + 2 + 1) <= kMaxPacketSize);
-static_assert(5 + 4 + 2 * 3 + 2 + kForestFelledPerMsg * 2 + 1 + kForestDamagedPerMsg * 3 + 1 + kForestFallsPerMsg * 5 +
-                  1 + kForestBilletsPerMsg * 9 <=
+static_assert(5 + 4 + 2 * 3 + 2 + kFelledPerMsg * 2 + 1 + kDamagedPerMsg * 3 + 1 + kFallsPerMsg * 5 +
+                  1 + kBilletsPerMsg * 9 <=
               kMaxPacketSize);
 
 static_assert(5 + 4 + 2 + kContentChunk <= kMaxPacketSize); // ContentMsg
@@ -523,22 +523,22 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (uint16_t count : m.inventory.counts) w.u16(count);
                 for (uint32_t amount : m.inventory.materials) w.u32(amount);
                 return w.take();
-            } else if constexpr (std::is_same_v<T, ForestMsg>) {
-                Writer w(MessageType::Forest);
+            } else if constexpr (std::is_same_v<T, FellingMsg>) {
+                Writer w(MessageType::Felling);
                 w.u32(m.revision);
                 w.u16(m.treeCount);
                 w.u16(m.first);
                 w.u16(m.end);
-                const size_t felled = std::min<size_t>(m.felled.size(), kForestFelledPerMsg);
+                const size_t felled = std::min<size_t>(m.felled.size(), kFelledPerMsg);
                 w.u16((uint16_t)felled);
                 for (size_t i = 0; i < felled; ++i) w.u16(m.felled[i]);
-                const size_t damaged = std::min<size_t>(m.damaged.size(), kForestDamagedPerMsg);
+                const size_t damaged = std::min<size_t>(m.damaged.size(), kDamagedPerMsg);
                 w.u8((uint8_t)damaged);
                 for (size_t i = 0; i < damaged; ++i) {
                     w.u16(m.damaged[i].tree);
                     w.u8(m.damaged[i].damage);
                 }
-                const size_t falls = std::min<size_t>(m.falls.size(), kForestFallsPerMsg);
+                const size_t falls = std::min<size_t>(m.falls.size(), kFallsPerMsg);
                 w.u8((uint8_t)falls);
                 for (size_t i = 0; i < falls; ++i) {
                     w.u16(m.falls[i].tree);
@@ -546,7 +546,7 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(m.falls[i].age);
                     w.u8(m.falls[i].hang);
                 }
-                const size_t billets = std::min<size_t>(m.billets.size(), kForestBilletsPerMsg);
+                const size_t billets = std::min<size_t>(m.billets.size(), kBilletsPerMsg);
                 w.u8((uint8_t)billets);
                 for (size_t i = 0; i < billets; ++i) {
                     w.u16(m.billets[i].tree);
@@ -927,30 +927,30 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
         for (uint32_t& amount : m.inventory.materials) amount = r.u32();
         return finish<ServerMessage>(r, std::move(m));
     }
-    case MessageType::Forest: {
-        ForestMsg m;
+    case MessageType::Felling: {
+        FellingMsg m;
         m.revision = r.u32();
         m.treeCount = r.u16();
         m.first = r.u16();
         m.end = r.u16();
         const uint16_t felled = r.u16();
-        if (m.first > m.end || m.end > m.treeCount || felled > kForestFelledPerMsg) return std::nullopt;
+        if (m.first > m.end || m.end > m.treeCount || felled > kFelledPerMsg) return std::nullopt;
         m.felled.resize(felled);
         for (uint16_t& tree : m.felled) tree = r.u16();
         m.damaged.resize(r.u8());
-        for (Forest::Damage& d : m.damaged) {
+        for (Felling::Damage& d : m.damaged) {
             d.tree = r.u16();
             d.damage = r.u8();
         }
         m.falls.resize(r.u8());
-        for (Forest::Fall& f : m.falls) {
+        for (Felling::Fall& f : m.falls) {
             f.tree = r.u16();
             f.direction = r.u8();
             f.age = r.u8();
             f.hang = r.u8();
         }
         m.billets.resize(r.u8());
-        for (Forest::BilletPile& b : m.billets) {
+        for (Felling::BilletPile& b : m.billets) {
             b.tree = r.u16();
             b.direction = r.u8();
             b.mask = r.u16();

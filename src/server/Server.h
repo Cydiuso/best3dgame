@@ -486,9 +486,9 @@ private:
     // The player plays with this figure template (FigureCatalog place) - only one its character offers
     bool        setFigure(Client& c, uint8_t pick);
     int         figurePlace(const Client& c) const; // place of its figure among those offered, from 1 (0 = none)
-    void sendForest(double now);
-    void loadForest(double now);
-    bool saveForest(double now);
+    void sendFelling(double now);
+    void loadFelled(double now);
+    bool saveFelled(double now);
     bool saveClock();
     void tick(double now);
     void sendSnapshots(double now);
@@ -660,15 +660,15 @@ private:
     uint32_t            tick_ = 0;
     uint32_t            botWayTick_ = ~0u; // the tick a computer player last planned its way (one per tick)
     bool                playerListDirty_ = false;
-    Forest              forest_;
-    bool                forestDirty_ = true;
+    Felling              felling_;
+    bool                fellingDirty_ = true;
     Random              rng_;
     bool                npcsPaused_ = false; // debug switch: computer players on foot stand still (F9, --stop-npcs)
     WorldClock          clock_;             // time of day and moon phase (saved in sky.txt)
-    std::vector<LogCollider> logs_;          // lying trunks, once per tick from forest_ (plus the rocks)
+    std::vector<LogCollider> logs_;          // lying trunks, once per tick from felling_ (plus the rocks)
     std::vector<LogCollider> rocks_;         // rocks and ore veins (capsules), once per tick
     LogPhysics          logPhysics_;         // physics of felled trunks (Jolt)
-    std::vector<uint16_t> knocked_;          // only cleared: knocked-over trees go out as a fall in the ForestMsg
+    std::vector<uint16_t> knocked_;          // only cleared: knocked-over trees go out as a fall in the FellingMsg
     std::vector<uint16_t> logScratch_;
     std::vector<Vec3>   otherPlayers_;       // buffer for obstaclesFor
     std::vector<VehicleBody> otherVehicles_; // buffer for obstaclesFor: the other vehicles (movement Drive)

@@ -193,7 +193,7 @@ src/platform/  Window (Win32 / SDL3, extra windows, own title bar), Input + game
 src/audio/     Mixer (spatial voices, audio thread), SoundBank + SoundSynth (procedural sounds)
 src/net/       Socket (UDP), Protocol (messages), NetClient, Content (templates, models and map from the server)
 --- shared (b3d_common, also in the server) ---
-src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), Trees, Grass, Forest (felling,
+src/world/     World from the seed: Terrain, Heightmap, Water (lakes, rivers), Trees, Grass, Felling (felled plants,
                LogPhysics with Jolt), PropPhysics (loose objects), Details (what lies on the ground and lives in the air), WorldSettings, DayCycle, Wind
 src/logic/     Visual logic and projects: templates, runes (graphs compiled to bytecode, LogicVm), node catalog
                (LogicNodes), scripts in Luau instead of a graph (Script, docs/scripts.md), Project files; four sides: match (server), character, camera, screen (the HUD or a game in 2D)
@@ -234,7 +234,7 @@ When hosted the server runs in a second thread: server code must not share globa
   server sends the complete state back. No reliability layer.
 - Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
-- The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `ForestMsg`).
+- The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `FellingMsg`).
   Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
   A project with "content installed" (project.txt) sends none of its map and files: every player has the project, the
   server only sends checksums to compare (no download limit then).

@@ -140,7 +140,7 @@ static float terrainSightDistance(const Terrain& terrain, const Vec3& eye, float
 void Game::pickMenuSpot() {
     // Random place in the valley: not in the pond, not on a steep slope, not inside a trunk; view in the direction with
     // the widest free view (of 8 randomly rotated). Whoever sees far is taken, otherwise the best attempt.
-    constexpr float kRange = 600.0f;       // m around the center (forest, meadows and the pond lie there)
+    constexpr float kRange = 600.0f;       // m around the center (the valley of a landscape with its pond lies there)
     constexpr float kGoodSight = 250.0f;   // m, from here on the view is good enough
     const Terrain& terrain = world_->terrain();
     Camera best;
@@ -2412,15 +2412,15 @@ Game::AimTarget Game::aimTarget() const {
     AimTarget a;
     const int enemy = findEnemy();
     const int points = blowPoints(inventory_.view().slots[kSlotTool], player_.race()); // work points of a blow
-    const int target = enemy < 0 && points > 0 ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
+    const int target = enemy < 0 && points > 0 ? felling_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
     a.kind = enemy >= 0 ? AimTarget::Enemy : target >= 0 ? AimTarget::Tree : AimTarget::Nothing;
     a.treeInReach = target >= 0;
 
     // Piece of a trunk in front of you (pick up) or lying trunk (chop up)
     if (enemy < 0) {
         int index = 0;
-        const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
-        if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
+        const int billet = felling_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
+        if (billet >= 0 && now_ - felling_.billetsSince(billet) >= kBilletFlight) {
             a.kind = AimTarget::Thing;
             // (it is called like the item it gives - if it gives none, like the plant)
             const PlantDef& plant = world_->plant(world_->trees()[(size_t)billet]);
@@ -2432,7 +2432,7 @@ Game::AimTarget Game::aimTarget() const {
             a.count = item ? plant.pieceYield : 0;
             return a;
         }
-        const int log = target < 0 ? forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) : -1;
+        const int log = target < 0 ? felling_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) : -1;
         if (log >= 0) {
             a.kind = AimTarget::Thing;
             a.name = trf("{} (felled)", shownName(world_->plant(world_->trees()[(size_t)log]).name));
@@ -2497,7 +2497,7 @@ Game::AimTarget Game::aimTarget() const {
     const PlantDef& plant = world_->plant(t);
     const int toughness = treeToughness(plant, t);
     const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * points : 0;
-    const int damage = std::min(toughness, forest_.damage(target) + pending);
+    const int damage = std::min(toughness, felling_.damage(target) + pending);
     const int left = hitsLeft(plant, t, damage, points);
     a.name = shownName(plant.name); // (that of its template: content of the project)
     a.share = (float)damage / (float)toughness;

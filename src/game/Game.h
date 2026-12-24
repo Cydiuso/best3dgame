@@ -18,7 +18,7 @@
 #include "effects/BulletHoles.h"
 #include "effects/CombatEffects.h"
 #include "rules/Faction.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/LogPhysics.h"
 #include "game/CameraGraph.h"
 #include "game/FlatView.h"
@@ -263,7 +263,7 @@ private:
     std::vector<ModelSpec> projectModelFiles_; // ... their files, in the order of their indices from ModelId::Count
     void finishWorldLoad(Clock& loadClock, const char* label); // shared rest: upload, grass, effects
     // Play locally: with worldDir in this saved world (creates it with seedIfNew/settings if new; loads and saves
-    // forest, clock and the own figure), without it in a world without save state (test runs: the landscape or map of
+    // felled plants, clock and the own figure), without it in a world without save state (test runs: the landscape or map of
     // the project of --project from the seed, or --scene)
     void startLocal(const std::filesystem::path* worldDir = nullptr, uint32_t seedIfNew = 0,
                     const WorldSettings& settings = {});
@@ -391,7 +391,7 @@ private:
     std::string playerName(uint8_t id) const;
     int         humanCount() const; // players without NPCs
     void buildCamps(); // camp banners of the factions (once per world)
-    void onForest(const ForestMsg& msg);
+    void onFelling(const FellingMsg& msg);
     void onLogs(const LogsMsg& msg); // poses of the trunks from the server (physics)
     void updateBillets();
     void yieldNotice(const PlantDef& plant, int added, int yield); // what felling it gave
@@ -940,7 +940,7 @@ private:
     float standingAt(const Vec3& at) const;
     size_t              shadowIndices_ = SIZE_MAX; // this many indices of dynamicObjects_ cast shadows
     // Felling trees
-    Forest              forest_;      // the authority locally, a copy from the server online
+    Felling              felling_;      // the authority locally, a copy from the server online
     LogPhysics          logPhysics_;  // local only: physics of felled trunks (online the server computes)
     float               logPhysicsTime_ = 0; // s, time not yet computed (fixed steps kTickDt)
     TreeEffects         treeFx_;
@@ -957,7 +957,7 @@ private:
     bool                showCollision_ = false;   // debug panel: show collision shapes (game/CollisionDebug)
     int                 waterView_ = 0;           // debug panel "Wasser": view (Renderer::setWaterView)
     int                 postView_ = 0;            // debug panel "Bild": normal / occlusion / bloom (setPostView)
-    uint32_t            forestShown_ = 0; // forest_.revision() treeFx_ was last synchronized with
+    uint32_t            fellingShown_ = 0; // felling_.revision() treeFx_ was last synchronized with
     float               swing_ = -1;  // s since the start of the own axe blow, < 0: none
     float               sideSwing_ = 1000; // s since the own last blow ahead in the side view began
     float               sideHitStop_ = 0;  // s the own blow still stands still: it hit (FlatView::kHitStop)

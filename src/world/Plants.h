@@ -9,7 +9,7 @@
 // Plants: what grows in a world. The engine knows no species – a species is a template of the project with the base
 // type "plant" (logic/Project.cpp Project::plantCatalogOf); it says how the plant grows, what its leaves and its bark
 // look like, and what felling it takes and gives. The engine only has the generic ways to grow (models/TreeModels),
-// the patterns of leaves and bark (shaders/leafpattern.glsl, bark.frag) and what happens to a felled trunk (Forest.h).
+// the patterns of leaves and bark (shaders/leafpattern.glsl, bark.frag) and what happens to a felled trunk (Felling.h).
 //
 // Where they stand: placed on a map (scene asset "plant") or by themselves in a landscape from the seed
 // (WorldSettings::plants, PlantMix). Server and game build the same catalog from the same templates and grow the same
@@ -27,7 +27,7 @@ enum class BarkPattern : uint8_t { Furrows = 0, Bands = 1, Plates = 2, Scales = 
 
 constexpr int kMaxPlantKinds = 32;  // species of a project (a tree keeps its species in a byte, the models take memory)
 constexpr int kMaxPlantShapes = 4;  // different models per species
-constexpr int kMaxPlantPieces = 8;  // pieces a chopped trunk falls into (Forest: one bit each in the network)
+constexpr int kMaxPlantPieces = 8;  // pieces a chopped trunk falls into (Felling: one bit each in the network)
 
 // One species. Lengths in m at size 1, angles in degrees, shares 0..1
 struct PlantDef {
@@ -79,7 +79,7 @@ struct PlantDef {
     float shade = 3.8f;                    // m around the trunk the ground lies in the shade of its crown
     bool  dropsLeaves = true;              // lets a leaf fall now and then
 
-    // --- Felling (Forest.h) ---
+    // --- Felling (Felling.h) ---
     bool        fellable = true;
     int         work = 12;        // points at size 1 until it falls (an item says how many a blow of it does)
     std::string item;             // what it gives (name of an item of the project) ...

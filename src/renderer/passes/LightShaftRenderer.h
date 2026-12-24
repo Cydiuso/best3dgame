@@ -17,7 +17,7 @@ class VulkanContext;
 //    sky is there (depth = sky, times transmittance of the clouds from their image). Behind a tree or a cloud this
 //    light is missing – shafts appear. Only if the sun is in the picture or close to it.
 //    - volumetric (level high): a ray through the air up to the surface (at most kVolumeRange m), per step the shadow
-//    lookup sunVisibility (shadow map, ray tracing or only cloud shadows). Real light shafts in the forest, also
+//    lookup sunVisibility (shadow map, ray tracing or only cloud shadows). Real light shafts between plants, also
 //    sideways and with the sun behind you.
 //    Both only if the sun is not inside a cloud (ray from the camera to the sun through the cloud shape).
 //    What depends on the depth (air in front of the surface, length of the light path) is still missing here – see 3.

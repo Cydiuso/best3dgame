@@ -60,7 +60,7 @@ void main() {
 
 #ifndef SHADOW_CASTER
     // Wind (common.glsl): the whole tree leans in the wind direction and sways, more at the top; leaves flutter
-    // additionally. Local strength including gust at the trunk – when a gust moves through the forest, the trees bend
+    // additionally. Local strength including gust at the trunk – when a gust moves through them, the trees bend
     // one after the other.
     // Frequencies fixed, only the amplitudes grow with the wind (otherwise the phases would jump). A falling tree does
     // not sway.

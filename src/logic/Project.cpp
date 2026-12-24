@@ -3464,7 +3464,7 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
         world.pond = ground->value("pond", 1) != 0;
         world.plants = ground->text("plants");
         if (world.plants.size() > WorldSettings::kMaxPlantsText) // (whole entries only)
-            world.plants.resize(std::string_view(world.plants).substr(0, WorldSettings::kMaxPlantsText + 1).find_last_of(",|") + 1);
+            world.plants.resize(std::string_view(world.plants).substr(0, WorldSettings::kMaxPlantsText).find_last_of(",|") + 1);
     }
     if (ground) world.grass = ground->value("grass", 1) != 0; // (also on a map built by hand: it shows this ground)
     if (const AssetTemplate* sky = own ? own : ground) {

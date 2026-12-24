@@ -420,7 +420,7 @@ void Editor::uploadTerrain(bool finished) {
     if (part && finished && renderer_.shadowMode() == ShadowMode::Ray)
         renderer_.uploadTerrainShadowMesh(world_->buildTerrainShadowMesh());
     else if (part && finished) terrainShadowStale_ = true;
-    // Grass and trees follow the new heights when the change is done: setting the forest up waits for the GPU (one
+    // Grass and trees follow the new heights when the change is done: setting the trees up waits for the GPU (one
     // frame), and grass set up anew several times per second would never be there while painting
     if (finished || !part) {
         grass_.reset(*world_, scene_->seed);
@@ -1022,7 +1022,7 @@ void Editor::updateViewport(float dt) {
             updateGizmoDrag();
         } else {
             gizmoDrag_ = Handle::None;
-            bool trees = false; // the forest is only set up anew if a tree has moved (alone or in a group)
+            bool trees = false; // they are only set up anew if one has moved (alone or in a group)
             for (const Grab& g : grabs_) {
                 const SceneEntity* e = scene_->find(g.id);
                 const AssetDef* def = e ? findAsset(e->asset) : nullptr;

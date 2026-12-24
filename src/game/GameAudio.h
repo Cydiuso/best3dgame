@@ -23,7 +23,7 @@ class World;
 // Sound in the game: translates events into sounds, generates footsteps and ambience (wind, birds, pond).
 // Wind: three loops (noise, howling in a storm, rustling leaves with leafy plants nearby), loud by strength and gust
 // at the listener (Wind.h) – a gust you see moving through the grass is heard when it arrives.
-// Pure acoustics on the client: triggered only from what every client knows anyway (snapshots, ForestMsg, own input) –
+// Pure acoustics on the client: triggered only from what every client knows anyway (snapshots, FellingMsg, own input) –
 // so all players hear the same events without additional network traffic.
 //
 // Own sounds (footsteps, swing, own hits) sound centered, everything else positional from the place of the event.

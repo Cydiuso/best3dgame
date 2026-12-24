@@ -13,7 +13,7 @@ constexpr float kGrassChunkSize = 8.0f; // m, edge length of a chunk (unit for s
 
 // How densely grass grows at (x, z), 0 = bare .. 1 = dense. occlusion = occlusion under crowns (1 = free).
 // Shared mask for grass and ground: the terrain gets it per grid point (Terrain::buildRenderData) and shows earth and
-// forest floor where hardly any grass grows – so bare spots in the grass and in the ground match exactly.
+// ground under crowns where hardly any grass grows – so bare spots in the grass and in the ground match exactly.
 // Two parts: open = patches dense/patchy/bare (noise), light = enough light under the crowns (1 = free); grassCover =
 // open * (0.08 + 0.92 * light)
 struct GrassMask {

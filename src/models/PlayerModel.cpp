@@ -3,7 +3,7 @@
 #include "models/ModelKit.h"
 #include "models/SproutModel.h" // a kart with the sprout at the wheel
 #include "rules/SideScroller.h" // powers a vehicle shows
-#include "world/Forest.h" // timing of the axe blow
+#include "world/Felling.h" // timing of the axe blow
 
 #include <algorithm>
 #include <array>

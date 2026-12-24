@@ -722,7 +722,7 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
         return choosing_ && choosingVehicle() && std::hypot(p.feet.x - stage.x, p.feet.z - stage.z) < kChoiceStage;
     }, &modelInstances_, &muzzles_, &playerRigs_);
     treeFx_.appendChips(dynamicObjects_);
-    treeFx_.appendBillets(dynamicObjects_, forest_, now_, camera.position,
+    treeFx_.appendBillets(dynamicObjects_, felling_, now_, camera.position,
                           [&](int tree, int index) { return actions_.pendingBillet(tree, index); });
     combatFx_.appendBlood(dynamicObjects_);
     if (showCollision_) {
@@ -812,7 +812,7 @@ int Game::end() {
         logInfo("Health {} of {}, stamina {:.1f}, revivals {}, faction {}", ownHealth_, ownMaxHealth(),
                 player_.state().stamina / 10.0f, ownLives_, factionDef(ownFaction()).name);
         std::vector<LogCollider> logs;
-        forest_.logs(*world_, now_, logs);
+        felling_.logs(*world_, now_, logs);
         appendRockColliders(resources_, resourceField_, now_, logs);
         float nearest = 1e9f;
         for (const RemotePlayers::Shown& p : remotes_.shown())
@@ -869,11 +869,11 @@ int Game::end() {
         logInfo("Plants felled: {}{}, currently falling: {}", treesFelled_, given, treeFx_.fallingCount());
         // Lying trunks (physics): lower end, how far from the stump, tilt of the long axis
         std::vector<uint16_t> lying;
-        forest_.lyingLogs(now_, lying);
+        felling_.lyingLogs(now_, lying);
         for (uint16_t tree : lying) {
             LogPose pose;
             const Tree& t = world_->trees()[tree];
-            if (!forest_.logPose(tree, pose)) {
+            if (!felling_.logPose(tree, pose)) {
                 logInfo("  Trunk {}: lying (no pose from the physics yet)", tree);
                 continue;
             }
@@ -883,13 +883,13 @@ int Game::end() {
                     std::hypot(pose.base.x - t.x, pose.base.z - t.z), std::asin(std::clamp(axis.y, -1.0f, 1.0f)) * 180.0f / kPi);
         }
         // Pieces of trunks (physics): where they lie, 8/9 = from the crown
-        std::vector<Forest::BilletPile> piles;
-        forest_.piles(piles);
-        for (const Forest::BilletPile& p : piles)
+        std::vector<Felling::BilletPile> piles;
+        felling_.piles(piles);
+        for (const Felling::BilletPile& p : piles)
             for (int i = 0; i < kMaxBillets; ++i) {
                 if (!(p.mask & (1u << i))) continue;
                 LogPose pose;
-                const bool known = forest_.billetPose(p.tree, i, pose);
+                const bool known = felling_.billetPose(p.tree, i, pose);
                 const float ground = known ? world_->terrain().heightAt(pose.base.x, pose.base.z) : 0.0f;
                 logInfo("  Piece {}/{}: {}", p.tree, i,
                         known ? std::format("at ({:.2f}, {:.2f}, {:.2f}), {:.2f} m above the ground", pose.base.x,
@@ -2149,12 +2149,12 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     character_.reset();
     remotes_.clear();
     notices_.clear();
-    forest_.reset(world_->trees().size());
+    felling_.reset(world_->trees().size());
     if (localStore_) // felled trees keep growing back where they stood last time
-        for (const Forest::FelledTree& f : localStore_->loadForest(world_->trees().size()))
-            forest_.restoreFelled(f.tree, f.regrowIn, now_);
+        for (const Felling::FelledTree& f : localStore_->loadFelled(world_->trees().size()))
+            felling_.restoreFelled(f.tree, f.regrowIn, now_);
     treeFx_.clear();
-    forestShown_ = forest_.revision();
+    fellingShown_ = felling_.revision();
     // Clock: saved time of day and weather of the world; test options (--time ...) apply on top
     if (localStore_) {
         localClock_ = localStore_->loadClock(worldSettings);
@@ -2217,7 +2217,7 @@ void Game::saveLocal() {
     };
     std::string error;
     bool ok = localStore_->savePlayer(playerKey_, record, error);
-    ok = ok && localStore_->saveForest(forest_.felledTrees(now_), world_->trees().size(), error);
+    ok = ok && localStore_->saveFelled(felling_.felledTrees(now_), world_->trees().size(), error);
     ok = ok && localStore_->saveClock(localClock_, error);
     if (!ok) logInfo("ERROR saving the world: {}", error);
     localSavedAt_ = time_;
@@ -2562,9 +2562,9 @@ void Game::updateNetwork(double now) {
             actions_.reset(true);
             inventory_.reset({}); // content comes from the server shortly
             equipApplied_ = false;
-            forest_.reset(world_->trees().size()); // state comes from the server shortly
+            felling_.reset(world_->trees().size()); // state comes from the server shortly
             treeFx_.clear();
-            forestShown_ = forest_.revision();
+            fellingShown_ = felling_.revision();
             swing_ = -1;
             character_.reset();
             remotes_.clear();
@@ -2647,8 +2647,8 @@ void Game::updateNetwork(double now) {
                                        after),
                            UiColor::kOk);
             }
-        } else if (auto* forest = std::get_if<ForestMsg>(&message)) {
-            if (screen_ == Screen::Playing) onForest(*forest);
+        } else if (auto* felling = std::get_if<FellingMsg>(&message)) {
+            if (screen_ == Screen::Playing) onFelling(*felling);
         } else if (auto* logs = std::get_if<LogsMsg>(&message)) {
             if (screen_ == Screen::Playing) onLogs(*logs);
         } else if (auto* state = std::get_if<MatchMsg>(&message)) {
@@ -2784,10 +2784,10 @@ void Game::updatePlaying(float dt, double now) {
     updateChopping(dt);
     updateSideAttack(dt);
     updateBillets();
-    if (mode_ == Mode::Local) forest_.update(now); // regrowth
-    if (forest_.revision() != forestShown_) {
-        treeFx_.sync(forest_);
-        forestShown_ = forest_.revision();
+    if (mode_ == Mode::Local) felling_.update(now); // regrowth
+    if (felling_.revision() != fellingShown_) {
+        treeFx_.sync(felling_);
+        fellingShown_ = felling_.revision();
     }
     // Felled trunks: locally the game computes the physics (fixed 60 Hz steps like the server), online they glide to
     // the pose the server sends (LogsMsg)
@@ -2798,22 +2798,22 @@ void Game::updatePlaying(float dt, double now) {
             appendRockColliders(resources_, resourceField_, now_, rocks);
             while (logPhysicsTime_ >= kTickDt) {
                 logPhysicsTime_ -= kTickDt;
-                logPhysics_.step(*world_, forest_, now_, kTickDt, gridBoxes_, rocks);
+                logPhysics_.step(*world_, felling_, now_, kTickDt, gridBoxes_, rocks);
             }
             // Trees knocked over by trunks fall
             std::vector<uint16_t> knocked;
-            forest_.takeKnocked(knocked);
+            felling_.takeKnocked(knocked);
             for (uint16_t tree : knocked) {
                 float fallYaw = 0, landing = 0;
                 double since = 0;
-                if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
+                if (felling_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
             }
         }
     } else {
-        forest_.approachLogPoses(dt);
+        felling_.approachLogPoses(dt);
     }
     treeFx_.update(dt);
-    treeFx_.attachTrunks(forest_);
+    treeFx_.attachTrunks(felling_);
     for (const TreeEffects::SoundEvent& e : treeFx_.takeSoundEvents()) {
         if (e.kind == TreeEffects::SoundEvent::Kind::Creak) audio_.treeCreak(e.position);
         else audio_.treeCrash(e.position, e.height);
@@ -2860,7 +2860,7 @@ void Game::updatePlaying(float dt, double now) {
         for (const MatchView::Shown& m : match_.shown()) // enemies (as on the server, see obstaclesFor)
             if (m.alive()) others.push_back(m.feet);
         std::vector<LogCollider> logs;
-        forest_.logs(*world_, now_, logs);
+        felling_.logs(*world_, now_, logs);
         appendRockColliders(resources_, resourceField_, now_, logs);
         // Structures that stand free as on the server (the direction already comes rounded over the network)
         std::vector<TurnedBox> beds = furniture_;
@@ -2871,7 +2871,7 @@ void Game::updatePlaying(float dt, double now) {
         updateTracers(dt);
         std::vector<BoxCollider> boxes = gridBoxes_;
         boxes.insert(boxes.end(), live_.boxes.begin(), live_.boxes.end());
-        player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), forest_.felledFlags(),
+        player_.setObstacles(std::move(others), std::move(logs), std::move(boxes), std::move(beds), felling_.felledFlags(),
                              allShapes_, sceneRoads_);
         std::vector<BoxCollider> crateTops; // (a map in 2D: the crates as the own physics has them now)
         props_.standTops(crateTops);
@@ -3695,9 +3695,9 @@ void Game::chooseSwingTarget() {
     }
     if (workPower(inventory_.view().slots[kSlotTool]) <= 0) return; // (a weapon or the fist: only into the air)
     const PlayerState& s = player_.state();
-    swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
+    swingTarget_ = felling_.findTarget(*world_, s.feet, player_.camera().yaw);
     if (swingTarget_ < 0) { // no standing tree: maybe a lying trunk to chop up
-        const int log = forest_.findLog(*world_, s.feet, player_.camera().yaw, now_);
+        const int log = felling_.findLog(*world_, s.feet, player_.camera().yaw, now_);
         if (log >= 0 && (mode_ != Mode::Online || actions_.chop(log))) swingLog_ = log;
         return;
     }
@@ -3775,7 +3775,7 @@ void Game::onChopImpact() {
     if (swingLog_ >= 0) { // lying trunk: chips at the hit spot, chopped up after kLogChops blows
         const int tree = std::exchange(swingLog_, -1);
         LogCollider log;
-        if (!forest_.logCapsule(*world_, tree, now_, log)) return;
+        if (!felling_.logCapsule(*world_, tree, now_, log)) return;
         const Vec3 feet = player_.state().feet;
         const float dx = log.b.x - log.a.x, dz = log.b.z - log.a.z;
         const float k = std::clamp(((feet.x - log.a.x) * dx + (feet.z - log.a.z) * dz) / std::max(dx * dx + dz * dz, 1e-6f),
@@ -3786,7 +3786,7 @@ void Game::onChopImpact() {
         treeFx_.hitLog(tree, at, yaw);
         combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
         audio_.chopWood(at);
-        if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: the server
+        if (mode_ == Mode::Online || !felling_.chopLog(*world_, tree, now_)) return; // online: the server
         notify(trf("Chopped up – {}: pick up the pieces", bindings_.label(Command::Use)), UiColor::kOk);
         return;
     }
@@ -3803,11 +3803,11 @@ void Game::onChopImpact() {
         combatFx_.impact(axeImpactPoint(depth), dir, CombatEffects::Material::Wood, 5);
     }
     audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
-    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, blowPoints(inventory_.view().slots[kSlotTool], player_.race()))) return; // online: the server
+    if (mode_ == Mode::Online || !felling_.chop(*world_, tree, now_, yaw, blowPoints(inventory_.view().slots[kSlotTool], player_.race()))) return; // online: the server
 
     float fallYaw = 0, landing = 0;
     double since = 0;
-    if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
+    if (felling_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
     ++treesFelled_;
     const PlantDef& plant = world_->plant(t);
     const int yield = yieldOf(plant, player_.race());
@@ -3822,18 +3822,18 @@ void Game::updateBillets() {
     const bool test = options_.gather && time_ - lastAutoGather_ > 0.3f;
     if (!key && !test) return;
     int index = 0;
-    const int tree = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
-    if (tree < 0 || now_ - forest_.billetsSince(tree) < kBilletFlight || actions_.pendingBillet(tree, index)) return;
+    const int tree = felling_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
+    if (tree < 0 || now_ - felling_.billetsSince(tree) < kBilletFlight || actions_.pendingBillet(tree, index)) return;
     if (mode_ == Mode::Online) {
         if (!actions_.pickBillet(tree, index)) return;
     } else {
         const PlantDef& plant = world_->plant(world_->trees()[(size_t)tree]);
         inventory_.grant((ItemId)plant.itemId, plant.pieceYield);
     }
-    forest_.takeBillet(tree, index); // gone right away (online the server confirms)
+    felling_.takeBillet(tree, index); // gone right away (online the server confirms)
     billetTaken_ = true;
     lastAutoGather_ = time_;
-    audio_.chopWood(forest_.billetSpotOf(*world_, tree, index).pos, 0.0f);
+    audio_.chopWood(felling_.billetSpotOf(*world_, tree, index).pos, 0.0f);
 }
 
 void Game::yieldNotice(const PlantDef& plant, int added, int yield) {
@@ -3856,7 +3856,7 @@ void Game::onLogs(const LogsMsg& msg) {
         const LogPose pose{Vec3{t.x, t.y, t.z} + Vec3{s.base[0] * 0.01f, s.base[1] * 0.01f, s.base[2] * 0.01f},
                            normalize(Quat{s.turn[0] / 32767.0f, s.turn[1] / 32767.0f, s.turn[2] / 32767.0f,
                                           s.turn[3] / 32767.0f})};
-        forest_.setLogPoseTarget(*world_, s.tree, pose, now_);
+        felling_.setLogPoseTarget(*world_, s.tree, pose, now_);
     }
     for (const BilletState& s : msg.billets) {
         if (s.tree >= trees.size()) continue;
@@ -3864,17 +3864,17 @@ void Game::onLogs(const LogsMsg& msg) {
         const LogPose pose{Vec3{t.x, t.y, t.z} + Vec3{s.base[0] * 0.01f, s.base[1] * 0.01f, s.base[2] * 0.01f},
                            normalize(Quat{s.turn[0] / 32767.0f, s.turn[1] / 32767.0f, s.turn[2] / 32767.0f,
                                           s.turn[3] / 32767.0f})};
-        forest_.setBilletPoseTarget(s.tree, s.index, pose);
+        felling_.setBilletPoseTarget(s.tree, s.index, pose);
     }
 }
 
-void Game::onForest(const ForestMsg& msg) {
-    if (msg.treeCount != forest_.size()) return; // another world (should not happen)
+void Game::onFelling(const FellingMsg& msg) {
+    if (msg.treeCount != felling_.size()) return; // another world (should not happen)
     // Remember newly felled trees (that still stand here), then take over the server state – only afterwards are fall
     // direction, landing angle and age known (also for trunks that fell before joining)
     std::vector<uint16_t> newFalls;
-    for (const Forest::Fall& f : msg.falls)
-        if (forest_.standing(f.tree)) newFalls.push_back(f.tree);
+    for (const Felling::Fall& f : msg.falls)
+        if (felling_.standing(f.tree)) newFalls.push_back(f.tree);
     // Sound: blows of the others (more work points or newly felled). The message arrives at about the wind-up – the
     // sound follows when the axe hits in its animation. Own blows already sound in onChopImpact.
     auto ownChop = [&](int tree) { return tree == lastChopTree_ && now_ - lastChopAt_ < 1.5; };
@@ -3882,16 +3882,16 @@ void Game::onForest(const ForestMsg& msg) {
         const Tree& t = world_->trees()[(size_t)tree];
         audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z}, kChopImpact);
     };
-    for (const Forest::Damage& d : msg.damaged)
-        if (d.damage > forest_.damage(d.tree) && !ownChop(d.tree)) chopSound(d.tree);
+    for (const Felling::Damage& d : msg.damaged)
+        if (d.damage > felling_.damage(d.tree) && !ownChop(d.tree)) chopSound(d.tree);
     for (uint16_t tree : newFalls)
         if (!ownChop(tree)) chopSound(tree);
-    forest_.applyRemote(*world_, now_, msg.first, msg.end, msg.felled, msg.damaged, msg.falls, msg.billets);
+    felling_.applyRemote(*world_, now_, msg.first, msg.end, msg.felled, msg.damaged, msg.falls, msg.billets);
 
     for (uint16_t tree : newFalls) {
         float fallYaw = 0, landing = 0;
         double since = 0;
-        if (!forest_.fallOf(tree, now_, fallYaw, landing, since)) continue;
+        if (!felling_.fallOf(tree, now_, fallYaw, landing, since)) continue;
         // Only let the own tree fall when the axe hits
         float elapsed = (float)since;
         const float impact = kChopImpact * swingDuration_ / kChopInterval;

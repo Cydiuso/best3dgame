@@ -10,13 +10,13 @@
 #include "renderer/MeshData.h"
 #include "renderer/TreeData.h"
 
-class Forest;
+class Felling;
 class World;
 
 // What felling looks like (client only): a hit makes the tree wobble briefly and chips fly, a felled tree tips over
-// around the cut face (fall curve from Forest.h, i.e. exactly where its collision is), lies for kLogSeconds and then
+// around the cut face (fall curve from Felling.h, i.e. exactly where its collision is), lies for kLogSeconds and then
 // disappears – the stump remains. If a tree grows back, it visibly grows out of the ground.
-// What is felled is decided by Forest; sync() aligns the display with it.
+// What is felled is decided by Felling; sync() aligns the display with it.
 class TreeEffects {
 public:
     // For sound: tree starts to fall (creaks) or hits the ground
@@ -33,28 +33,28 @@ public:
 
     // Axe blow hits (fromYaw = view direction of the player)
     void hit(int tree, float fromYaw);
-    // Tree falls in direction fallYaw and hits the ground at landing (Forest::fallOf). elapsed = seconds since felling;
+    // Tree falls in direction fallYaw and hits the ground at landing (Felling::fallOf). elapsed = seconds since felling;
     // negative: only that much later (so it only falls when the own axe hits)
     void fell(int tree, float fallYaw, float landing, float elapsed);
     // Axe blow on the lying trunk at spot at (chips towards the player, view direction fromYaw)
     void hitLog(int tree, const Vec3& at, float fromYaw);
     // Lying trunk was chopped up: it disappears immediately, its pieces fly out and stay briefly
-    void clearLog(int tree, const Forest& forest);
+    void clearLog(int tree, const Felling& felling);
     // Align the display with the state: felled ones without animation (e.g. after joining) immediately as a stump,
     // regrown ones grow
-    void sync(const Forest& forest);
+    void sync(const Felling& felling);
 
     void update(float dt);
 
     // Trees that currently look different (for FrameData::treeMotions)
     const std::vector<TreeMotion>& motions() const { return motions_; }
     // After update: where the trunk lies free (physics or server), draw it there – branches and leaves stay tipped
-    void attachTrunks(const Forest& forest);
+    void attachTrunks(const Felling& felling);
     // Wood chips as small blocks
     void appendChips(MeshData& mesh) const;
-    // Lying pieces of trunks (Forest: which are still there) within 60 m around around; hidden: already picked up
+    // Lying pieces of trunks (Felling: which are still there) within 60 m around around; hidden: already picked up
     // (prediction)
-    void appendBillets(MeshData& mesh, const Forest& forest, double now, const Vec3& around,
+    void appendBillets(MeshData& mesh, const Felling& felling, double now, const Vec3& around,
                        const std::function<bool(int, int)>& hidden) const;
     // Trees currently falling (for tests)
     int fallingCount() const;

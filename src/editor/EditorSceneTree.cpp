@@ -324,7 +324,7 @@ void Editor::drawSceneTree() {
                     }
             if (!marked.erase(target)) marked.insert(target);
             updateTreeFlags();
-            if (overEye && world_) uploadTrees(); // hidden trees leave the forest
+            if (overEye && world_) uploadTrees(); // hidden trees leave the picture
             ui_->focus(-1);
             continue;
         }

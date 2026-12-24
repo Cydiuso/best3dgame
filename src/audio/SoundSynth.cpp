@@ -292,7 +292,7 @@ void addGrains(std::vector<float>& out, Rng& rng, float from, float to, int coun
     }
 }
 
-// Forest floor: dry leaves crackle underfoot, plus soft ground
+// Felling floor: dry leaves crackle underfoot, plus soft ground
 std::vector<float> stepLeaves(Rng& rng) {
     auto out = silence(0.3f);
     addFootfall(out, rng, 0.9f, 500);

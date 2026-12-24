@@ -110,7 +110,7 @@ Server::Server(const ServerConfig& config, WorldStore& store)
                      .hosted = !config.hostName.empty(),
                      .name = config.hostName.empty() ? config.name : config.hostName,
                      .project = store.project()};
-    forest_.reset(world_.trees().size());
+    felling_.reset(world_.trees().size());
 }
 
 void Server::queueConsoleLine(std::string line) {
@@ -148,7 +148,7 @@ int Server::run() {
                   scene_->entities.size(), world_.trees().size(), places.spawns.size(), places.enemySpawns.size(),
                   scene_->structures(world_.terrain()).size());
     }
-    loadForest(simulationSeconds());
+    loadFelled(simulationSeconds());
     const bool newClock = !store_.hasClock();
     clock_ = store_.loadClock(world_.settings());
     if (scene_ && newClock) clock_ = clockAtHours(scene_->hours, clock_.moonPhase, clock_); // new world: time of day of the scene
@@ -197,7 +197,7 @@ int Server::run() {
                   stats.seconds * 1000.0, stats.aborted ? std::format(", {} aborted", stats.aborted) : std::string());
     }
     if (vehicleBumps_) serverLog("Vehicles: {} shoves between vehicles", vehicleBumps_);
-    saveForest(simulationSeconds());
+    saveFelled(simulationSeconds());
     saveClock();
     saveMatch();
     int saved = 0;
@@ -368,7 +368,7 @@ void Server::handleConnect(const NetAddress& from, const NetAddress& local, cons
     structuresDirty_ = true; // (the newcomer gets the structures at once)
     if (!record) savePlayer(c, now); // new player: create right away
     playerListDirty_ = true;
-    forestDirty_ = true; // so the newcomer sees the forest correctly right away
+    fellingDirty_ = true; // so the newcomer sees the felled plants correctly right away
 
     send(c, welcomeFor(c, id));
     fireLogic(LogicEvent::PlayerJoined, {(double)id});
@@ -823,17 +823,17 @@ void Server::handleChop(Client& client, int tree, double now) {
     // Only with a tool in the hand that fells, close enough to a standing tree and not faster than the animation
     const int points = blowPoints(client.inventory.slots[kSlotTool], client.race);
     if (client.life.health <= 0 || points <= 0) return;
-    if (!forest_.standing(tree)) { // lying trunk: chop up
-        if (tree < 0 || tree >= (int)forest_.size() ||
-            forest_.logDistance(world_, tree, client.state.feet, now) > kChopReach + kChopTolerance)
+    if (!felling_.standing(tree)) { // lying trunk: chop up
+        if (tree < 0 || tree >= (int)felling_.size() ||
+            felling_.logDistance(world_, tree, client.state.feet, now) > kChopReach + kChopTolerance)
             return;
         if (client.swingCredit < 1.0f) return;
         client.swingCredit -= 1.0f;
         ++client.chops;
-        forestDirty_ = true;
-        if (forest_.chopLog(world_, tree, now))
+        fellingDirty_ = true;
+        if (felling_.chopLog(world_, tree, now))
             serverLog("{} chopped up a trunk ({} #{}) - {} pieces lie there", client.name,
-                      world_.plant(world_.trees()[(size_t)tree]).name, tree, std::popcount(forest_.billets(tree)));
+                      world_.plant(world_.trees()[(size_t)tree]).name, tree, std::popcount(felling_.billets(tree)));
         return;
     }
     const Tree& t = world_.trees()[(size_t)tree];
@@ -843,11 +843,11 @@ void Server::handleChop(Client& client, int tree, double now) {
     if (client.swingCredit < 1.0f) return;
     client.swingCredit -= 1.0f;
     ++client.chops;
-    forestDirty_ = true;
+    fellingDirty_ = true;
 
     // Fall direction: away from the player
     const float fallYaw = std::atan2(t.x - client.state.feet.x, -(t.z - client.state.feet.z));
-    if (!forest_.chop(world_, tree, now, fallYaw, points)) return;
+    if (!felling_.chop(world_, tree, now, fallYaw, points)) return;
 
     // What it gives says its template (nothing: it only falls)
     const int yield = yieldOf(plant, client.race);
@@ -862,13 +862,13 @@ void Server::handleChop(Client& client, int tree, double now) {
 
 // Pick up a piece of a trunk: is it still there and is the player close enough (a bit more slack because of the delay)?
 void Server::handlePickBillet(Client& client, int tree, int index) {
-    if (client.life.health <= 0 || tree < 0 || tree >= (int)forest_.size() || index < 0 || index >= kMaxBillets) return;
-    if (!(forest_.billets(tree) & (1u << index))) return;
-    const BilletSpot spot = forest_.billetSpotOf(world_, tree, index);
+    if (client.life.health <= 0 || tree < 0 || tree >= (int)felling_.size() || index < 0 || index >= kMaxBillets) return;
+    if (!(felling_.billets(tree) & (1u << index))) return;
+    const BilletSpot spot = felling_.billetSpotOf(world_, tree, index);
     if (std::hypot(spot.pos.x - client.state.feet.x, spot.pos.z - client.state.feet.z) > kBilletReach + kChopTolerance)
         return;
-    forest_.takeBillet(tree, index);
-    forestDirty_ = true;
+    felling_.takeBillet(tree, index);
+    fellingDirty_ = true;
     const PlantDef& plant = world_.plant(world_.trees()[(size_t)tree]);
     if (addItem(client.inventory, (ItemId)plant.itemId, plant.pieceYield) > 0) {
         ++client.inventoryRevision;
@@ -933,7 +933,7 @@ MoveObstacles Server::obstaclesFor(const Client& self) {
     for (const Monster& m : monsters_)
         if (m.life.alive()) otherPlayers_.push_back(m.state.feet);
     const CharacterStyle& character = styles_.character(self.character); // the player's own movement
-    return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(),
+    return {.players = otherPlayers_, .vehicles = otherVehicles_, .hits = &vehicleHits_, .logs = logs_, .boxes = boxes_, .felled = felling_.felledFlags(),
             .furniture = furniture_, .shapes = shapes_, .platforms = crateTops_, .ground = &ground_, .speedFactor = character.speed, .jumpFactor = character.jump, .staminaFactor = character.stamina,
             .vitals = &character.vitals,
             .side = sideOf(self), .drive = character.driveRules(), .roads = roads_, .script = &characterGraphs_};
@@ -1284,15 +1284,15 @@ NpcAction Server::fightAsBot(Client& c, const MoveObstacles& obstacles, double n
     return action;
 }
 
-void Server::loadForest(double now) {
-    const auto felled = store_.loadForest(world_.trees().size());
-    for (const Forest::FelledTree& f : felled) forest_.restoreFelled(f.tree, f.regrowIn, now);
+void Server::loadFelled(double now) {
+    const auto felled = store_.loadFelled(world_.trees().size());
+    for (const Felling::FelledTree& f : felled) felling_.restoreFelled(f.tree, f.regrowIn, now);
     if (!felled.empty()) serverLog("Plants: {} felled ones loaded", felled.size());
 }
 
-bool Server::saveForest(double now) {
+bool Server::saveFelled(double now) {
     std::string error;
-    if (store_.saveForest(forest_.felledTrees(now), world_.trees().size(), error)) return true;
+    if (store_.saveFelled(felling_.felledTrees(now), world_.trees().size(), error)) return true;
     serverLog("ERROR saving the felled plants: {}", error);
     return false;
 }
@@ -1304,29 +1304,29 @@ bool Server::saveClock() {
     return false;
 }
 
-void Server::sendForest(double now) {
-    forestDirty_ = false;
+void Server::sendFelling(double now) {
+    fellingDirty_ = false;
     std::vector<uint16_t> felled;
-    std::vector<Forest::Damage> damaged;
-    std::vector<Forest::Fall> falls;
-    std::vector<Forest::BilletPile> billets;
-    forest_.exportState(now, felled, damaged, falls, billets);
+    std::vector<Felling::Damage> damaged;
+    std::vector<Felling::Fall> falls;
+    std::vector<Felling::BilletPile> billets;
+    felling_.exportState(now, felled, damaged, falls, billets);
 
     // Split into ranges that each fit into one packet (usually one is enough for all trees): extend a range until one
     // of the lists would be full, then start the new one at the next tree
-    const uint16_t count = (uint16_t)forest_.size();
+    const uint16_t count = (uint16_t)felling_.size();
     size_t f = 0, d = 0, l = 0, b = 0;
     uint16_t first = 0;
     while (true) {
-        ForestMsg msg{.revision = forest_.revision(), .treeCount = count, .first = first, .end = count};
+        FellingMsg msg{.revision = felling_.revision(), .treeCount = count, .first = first, .end = count};
         auto take = [&](auto& from, size_t& at, auto& to, size_t limit, auto treeOf) {
             while (at < from.size() && to.size() < limit && treeOf(from[at]) < msg.end) to.push_back(from[at++]);
             if (at < from.size() && to.size() == limit) msg.end = std::min<uint16_t>(msg.end, treeOf(from[at]));
         };
-        take(felled, f, msg.felled, kForestFelledPerMsg, [](uint16_t t) { return t; });
-        take(damaged, d, msg.damaged, kForestDamagedPerMsg, [](const Forest::Damage& x) { return x.tree; });
-        take(falls, l, msg.falls, kForestFallsPerMsg, [](const Forest::Fall& x) { return x.tree; });
-        take(billets, b, msg.billets, kForestBilletsPerMsg, [](const Forest::BilletPile& x) { return x.tree; });
+        take(felled, f, msg.felled, kFelledPerMsg, [](uint16_t t) { return t; });
+        take(damaged, d, msg.damaged, kDamagedPerMsg, [](const Felling::Damage& x) { return x.tree; });
+        take(falls, l, msg.falls, kFallsPerMsg, [](const Felling::Fall& x) { return x.tree; });
+        take(billets, b, msg.billets, kBilletsPerMsg, [](const Felling::BilletPile& x) { return x.tree; });
         // What lies behind the (possibly shortened) end belongs in the next message
         auto trim = [&](auto& list, size_t& at, auto treeOf) {
             while (!list.empty() && treeOf(list.back()) >= msg.end) {
@@ -1335,9 +1335,9 @@ void Server::sendForest(double now) {
             }
         };
         trim(msg.felled, f, [](uint16_t t) { return t; });
-        trim(msg.damaged, d, [](const Forest::Damage& x) { return x.tree; });
-        trim(msg.falls, l, [](const Forest::Fall& x) { return x.tree; });
-        trim(msg.billets, b, [](const Forest::BilletPile& x) { return x.tree; });
+        trim(msg.damaged, d, [](const Felling::Damage& x) { return x.tree; });
+        trim(msg.falls, l, [](const Felling::Fall& x) { return x.tree; });
+        trim(msg.billets, b, [](const Felling::BilletPile& x) { return x.tree; });
         sendToAll(msg);
         if (msg.end >= count) break;
         first = msg.end;
@@ -1353,11 +1353,11 @@ void Server::tick(double now) {
     // Felled trunks: from the impact on Jolt computes (bounce, roll, bump into trees, rocks and structures)
     rocks_.clear();
     appendRockColliders(resources_, resourceField_, now, rocks_); // rocks and ore veins (a match)
-    const uint32_t forestBefore = forest_.revision();
-    logPhysics_.step(world_, forest_, now, kTickDt, boxes_, rocks_);
-    if (forest_.revision() != forestBefore) forestDirty_ = true; // crown broken apart, trees knocked over
-    forest_.takeKnocked(knocked_); // go out with the ForestMsg (fall)
-    forest_.logs(world_, now, logs_);
+    const uint32_t fellingBefore = felling_.revision();
+    logPhysics_.step(world_, felling_, now, kTickDt, boxes_, rocks_);
+    if (felling_.revision() != fellingBefore) fellingDirty_ = true; // crown broken apart, trees knocked over
+    felling_.takeKnocked(knocked_); // go out with the FellingMsg (fall)
+    felling_.logs(world_, now, logs_);
     logs_.insert(logs_.end(), rocks_.begin(), rocks_.end());
 
     if (activeCount() == 0 && botCount() > 0) setBots(0, {}, now); // nobody they could play with: they leave
@@ -1387,7 +1387,7 @@ void Server::tick(double now) {
         updateLife(c, now);
         if (now - c.lastHeard > (c.playing ? kClientTimeout : kLoadingTimeout)) dropClient(c, trKey("Timeout"), true);
     }
-    if (tick_ % kTickRate == 0 && forest_.update(now)) forestDirty_ = true; // regrowth
+    if (tick_ % kTickRate == 0 && felling_.update(now)) fellingDirty_ = true; // regrowth
 
     // Inventory: immediately after changes, otherwise every second to be safe (packets can get lost)
     for (Client& c : clients_)
@@ -1400,13 +1400,13 @@ void Server::tick(double now) {
     updateAi(now);
     if (tick_ % kAutosaveInterval == 0) {
         saveAll(now);
-        saveForest(now);
+        saveFelled(now);
         saveClock();
         saveMatch();
     }
     if (playerListDirty_ || tick_ % kPlayerListInterval == 0) sendPlayerList();
-    // (a world without trees - a game of screens, a map without any - has nothing to tell of a forest)
-    if (forest_.size() > 0 && (forestDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4)) sendForest(now);
+    // (a world without trees - a game of screens, a map without any - has none to tell of)
+    if (felling_.size() > 0 && (fellingDirty_ || tick_ % kPlayerListInterval == kPlayerListInterval / 4)) sendFelling(now);
     sendGround();
     // Trunks: moving ones 20/s, all lying ones 2/s (packets can get lost; a sleeping one does not change)
     if (!logPhysics_.empty()) {
@@ -1461,10 +1461,10 @@ void Server::sendLogs(bool all, double now) {
     logPhysics_.movingBillets(movingBillets);
     std::vector<std::pair<uint16_t, int>> billets;
     if (all) {
-        forest_.lyingLogs(now, logScratch_);
-        std::vector<Forest::BilletPile> piles;
-        forest_.piles(piles);
-        for (const Forest::BilletPile& p : piles)
+        felling_.lyingLogs(now, logScratch_);
+        std::vector<Felling::BilletPile> piles;
+        felling_.piles(piles);
+        for (const Felling::BilletPile& p : piles)
             for (int i = 0; i < kMaxBillets; ++i)
                 if (p.mask & (1u << i)) billets.push_back({p.tree, i});
     } else {
@@ -1490,7 +1490,7 @@ void Server::sendLogs(bool all, double now) {
     };
     for (uint16_t tree : logScratch_) {
         LogPose pose;
-        if (!forest_.logPose(tree, pose)) continue;
+        if (!felling_.logPose(tree, pose)) continue;
         LogState s{.tree = tree};
         pack(tree, pose, s.base, s.turn);
         s.moving = std::binary_search(movingLogs.begin(), movingLogs.end(), tree);
@@ -1499,7 +1499,7 @@ void Server::sendLogs(bool all, double now) {
     }
     for (const auto& [tree, index] : billets) {
         LogPose pose;
-        if (!forest_.billetPose(tree, index, pose)) continue;
+        if (!felling_.billetPose(tree, index, pose)) continue;
         BilletState s{.tree = tree, .index = (uint8_t)index};
         pack(tree, pose, s.base, s.turn);
         s.moving = std::binary_search(movingBillets.begin(), movingBillets.end(), std::pair<uint16_t, int>{tree, index});
@@ -1694,7 +1694,7 @@ void Server::executeConsoleCommands() {
             std::getline(in >> std::ws, folder);
             if (!folder.empty()) writeReport(pathFromUtf8(folder), simulationSeconds());
         } else if (command == "save") {
-            saveForest(simulationSeconds());
+            saveFelled(simulationSeconds());
             int saved = saveAll(simulationSeconds());
             serverLog("{} save states saved in {}", saved, pathToUtf8(store_.dir()));
         } else if (command == "status" || command == "list") {
@@ -1702,7 +1702,7 @@ void Server::executeConsoleCommands() {
                       activeCount(), config_.maxPlayers);
             serverLog("World: {} | created {} | {} players saved | {} of {} plants felled",
                       pathToUtf8(store_.dir()), store_.info().created, store_.playerCount(),
-                      forest_.felledTrees(simulationSeconds()).size(), forest_.size());
+                      felling_.felledTrees(simulationSeconds()).size(), felling_.size());
             double now = simulationSeconds();
             for (size_t i = 0; i < clients_.size(); ++i) {
                 const Client& c = clients_[i];

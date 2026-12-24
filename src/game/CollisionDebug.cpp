@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/World.h"
 
 namespace {

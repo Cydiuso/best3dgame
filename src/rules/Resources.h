@@ -16,7 +16,7 @@ class World;
 // is picked up by hand (the key "Use") or mined with a tool (ItemDef::mine; several blows), when it is back, and
 // where a landscape from the seed has them. A map places them too (scene asset "gather"). A match without such
 // templates has none. Server and client know the spots the same – generated from seed, terrain and templates –, only
-// which are currently taken or damaged is transferred (ResourcesMsg, like the forest).
+// which are currently taken or damaged is transferred (ResourcesMsg, like the felled plants).
 // The built-in models (models/PropModels appendResourceNode)
 enum class GatherLook : uint8_t { Branches = 0, Stones = 1, Rock = 2, OreVein = 3 };
 constexpr int kGatherLooks = 4;

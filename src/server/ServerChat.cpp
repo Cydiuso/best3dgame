@@ -1223,7 +1223,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  "\"weather\":{},\"day_minutes\":{},\"night_minutes\":{},\"trees\":{},\"trees_felled\":{},"
                  "\"players_online\":{},\"players_max\":{},\"world\":{}",
                  s.world_.seed(), jsonString(w.isMatch() ? "match" : "none"), jsonString(name), values,
-                 jsonString(weather[std::min<size_t>(w.weather, weather.size() - 1)].key), w.dayMinutes, w.nightMinutes, s.forest_.size(), s.forest_.felledTrees(now).size(),
+                 jsonString(weather[std::min<size_t>(w.weather, weather.size() - 1)].key), w.dayMinutes, w.nightMinutes, s.felling_.size(), s.felling_.felledTrees(now).size(),
                  s.activeCount(), s.config_.maxPlayers, jsonString(pathToUtf8(s.store_.dir().filename()))));
          }},
         {"plants", "[TEMPLATE [X Z]]",
@@ -1239,7 +1239,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  std::vector<std::pair<int, int>> counts(plants.plants.size()); // standing, felled
                  for (size_t i = 0; i < trees.size(); ++i) {
                      auto& [standing, felled] = counts[trees[i].species];
-                     ++(s.forest_.standing((int)i) ? standing : felled);
+                     ++(s.felling_.standing((int)i) ? standing : felled);
                  }
                  for (size_t k = 0; k < counts.size(); ++k) {
                      const PlantDef& def = plants.plants[k];
@@ -1265,21 +1265,21 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              for (size_t k = 0; k < shown; ++k) {
                  const Tree& t = trees[(size_t)found[k]];
                  list += std::format("{}{{\"tree\":{},\"x\":{:.1f},\"z\":{:.1f},\"size\":{:.2f},\"work_done\":{},\"felled\":{}}}",
-                                     list.empty() ? "" : ",", found[k], t.x, t.z, t.scale, s.forest_.damage(found[k]),
-                                     !s.forest_.standing(found[k]));
+                                     list.empty() ? "" : ",", found[k], t.x, t.z, t.scale, s.felling_.damage(found[k]),
+                                     !s.felling_.standing(found[k]));
              }
              return ok(std::format("\"template\":{},\"count\":{},\"nearest\":[{}]", jsonString(plants.plants[(size_t)species].name),
                                    found.size(), list));
          }},
         {"pieces", "", "Pieces of chopped trunks that still lie around: tree, number, position (x, z in m) and the item they give",
          [](Server& s, std::string&, double) {
-             std::vector<Forest::BilletPile> piles;
-             s.forest_.piles(piles);
+             std::vector<Felling::BilletPile> piles;
+             s.felling_.piles(piles);
              std::string list;
-             for (const Forest::BilletPile& p : piles)
+             for (const Felling::BilletPile& p : piles)
                  for (int i = 0; i < kMaxBillets; ++i) {
                      if (!(p.mask & (1u << i))) continue;
-                     const BilletSpot spot = s.forest_.billetSpotOf(s.world_, p.tree, i);
+                     const BilletSpot spot = s.felling_.billetSpotOf(s.world_, p.tree, i);
                      const PlantDef& plant = s.world_.plant(s.world_.trees()[p.tree]);
                      list += std::format("{}{{\"tree\":{},\"index\":{},\"x\":{:.1f},\"z\":{:.1f},\"item\":{},\"count\":{}}}",
                                          list.empty() ? "" : ",", p.tree, i, spot.pos.x, spot.pos.z,
@@ -1351,7 +1351,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok();
          }},
         {"save", "", "Save world and save states now", [](Server& s, std::string&, double now) {
-             s.saveForest(now);
+             s.saveFelled(now);
              const int saved = s.saveAll(now);
              s.saveClock();
              s.saveMatch();

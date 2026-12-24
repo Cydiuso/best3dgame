@@ -70,23 +70,23 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                What grows by itself: WorldSettings::plants, a text read by PlantMix ("Oak 7, Birch 3 | Spruce 65,
                Pine 35": groves, shares in them), from the line `plants` of project.txt or, without it, every
                plant template alike; "none" or no template = nothing grows. Scene objects "plant" name theirs),
-               Forest (felling plants in work points,
+               Felling (felling plants in work points,
                chopping up a lying trunk with kLogChops blows -> pieces, "billets" in the code (up to 10 per plant: 0..7 from
-               chopping up, 8..9 from the crown; bit mask 16 bits in ForestMsg::billets; start point
-               Forest::billetStart the same everywhere, then physics; picked up with E, action PickBillet; plant
+               chopping up, 8..9 from the crown; bit mask 16 bits in FellingMsg::billets; start point
+               Felling::billetStart the same everywhere, then physics; picked up with E, action PickBillet; plant
                template: what item it gives, how much for felling and per piece),
-               falling physics fallTilt up to the first impact (Forest::impactSeconds); there the crown breaks
+               falling physics fallTilt up to the first impact (Felling::impactSeconds); there the crown breaks
                apart (TreeEffects breakCrown: leaves and bark fly up; 1-2 billets, spawnCrownBillets) and
                world/LogPhysics takes over: the trunk alone as a Jolt body, a chain of tapered capsules along its
                crooked center line (World::trunkPath from the tree skeleton, logLocalPath) – bounces, rolls, bumps
                into trees (just as crooked), stumps, rocks, building pieces; billets are boxes. Trees fell trees:
-               when felling, the authority plans (Forest::planFallHits) the hits of the falling curve on neighbor
+               when felling, the authority plans (Felling::planFallHits) the hits of the falling curve on neighbor
                trunks (up to kTrunkColliderHeight), work points from ½Iω² (kJoulesPerWorkPoint); if it is enough, the
                neighbor tips over too (domino, hitTree), otherwise the trunk gets stuck there (landing angle =
                Fall::hang in the network, the physics takes over); rolling trunks knock things over via a Jolt
                ContactListener from kMinHitSpeed (½mv²). Surroundings per tree: height field 64 m from
                Terrain::heightAt + trees/stumps/rocks/building pieces in it, anew when rolling out. Only the authority
-               computes (server tick, locally Game in 60 Hz steps), poses in Forest (LogPose: center of the cut face or
+               computes (server tick, locally Game in 60 Hz steps), poses in Felling (LogPose: center of the cut face or
                of the billet + rotation); clients get them via LogsMsg (moving ones 20/s, all 2/s; 17 B per trunk, 18 B
                per billet) and glide there; lying trunks -> MoveObstacles (logs(): the same capsule pieces) for
                simulatePlayer),
@@ -789,7 +789,7 @@ src/rules/     Vitals: health, healing, stamina, the bare hand, knockback, the t
                the node "Reset guards" (enemy.reset_guards) puts all back; if all rest, the MonstersMsg goes
                out only 2 times per s; groundProblem: solid, dry, not too steep ground inside the player area),
                Resources (gathering spots of the templates of the project, from seed + terrain or placed by the map:
-               picked up by hand or mined with a tool; ResourceField like Forest, ResourcesMsg, resources.txt; the
+               picked up by hand or mined with a tool; ResourceField like Felling, ResourcesMsg, resources.txt; the
                client only draws nearby spots every frame, appendResourceNode), Crafting (the recipes of the
                project, by hand or near a structure that serves as their station; craftSupply/canCraft/craft),
                Pathing (FlowField: Dijkstra from a goal – a structure under attack – on the 2 m grid, the structures
@@ -1232,7 +1232,7 @@ src/scene/     LiveObjects (what the logic of a match moves, turns, hides: Scene
                not saved: every start of the map begins with the objects as built. At most kMaxLiveObjects (64).)
                Scene (shared, b3d_common): scene/map as in Unreal/Unity – terrain as its own map (HeightGrid,
                world/HeightGrid.h, 2.5 m grid like the fine terrain grid; Terrain/World have their own constructors for
-               it: without mountains around, pond, waters and seed forest) or seed mode (a landscape of the project from a seed), plus placed
+               it: without mountains around, pond, waters and plants) or seed mode (a landscape of the project from a seed), plus placed
                objects in the scene tree (parent, position x/z + rotation relative, height above the ground – the
                heights of grounded parents add up, so lifting a group lifts everything in it; not grounded = fixed height
                above the parent; Scene::setGrounded passes the kind on to everything below the object, which keeps its
@@ -1654,7 +1654,7 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                on the terrain (groundUnderCursor: ray against the triangles of meshes_ by object, sceneParts_, the
                selection left out when dragging it; on a wall the object sits at that height, sticking in it), the marker lies on that
                surface; no ring on the ground under the selection (the outline shows it); dragged
-               trees stand at the new spot via TreeMotion::placed, the forest is only set up anew when releasing – only
+               trees stand at the new spot via TreeMotion::placed, the trees are only set up anew when releasing – only
                the positions: Renderer::updateTreePlacements), viewport with fly camera (RMB + WASD/Q/E; no collision:
                it flies through ground and objects), selection of one or several objects (EditorSelection.cpp: Shift + click
                in the picture adds or removes one, in the list Ctrl + click one and Shift + click a range; selected_ =
@@ -1960,7 +1960,7 @@ When hosted the server runs in a second thread: server code must not share globa
   server sends the complete state back. No reliability layer.
 - Therefore build new game mechanics like this: rules in shared code (`src/rules`, `src/world`, part of `b3d_common`),
   the server executes and distributes, the client predicts (if needed) and shows; the local game uses the same rules.
-- The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `ForestMsg`).
+- The world comes completely from the seed (`World`), only the changing state is transmitted (e.g. `FellingMsg`).
   Exception: worlds with a project – templates and map (scene) the client loads once when connecting (`net/Content`).
   A project with "content installed" (project.txt) sends none of its map and files: every player has the project, the
   server only sends checksums to compare (no download limit then).

@@ -49,7 +49,7 @@ public:
     const PlantCatalog&   plants() const { return plants_ ? *plants_ : noPlants(); }
     const PlantDef&       plant(const Tree& tree) const { return plants_->plants[tree.species]; } // (a tree of this world)
     // Add trees (scene in seed mode: hand-placed ones in addition to those from the seed); height as given, trunk
-    // and darkening are fitted anew. Only while building – the numbers of the trees (Forest, network) depend on it
+    // and darkening are fitted anew. Only while building – the numbers of the trees (Felling, network) depend on it
     void addTrees(std::span<const Tree> trees);
     // Takes away the trees whose trunk stands in one of these rectangles (a map in seed mode: Scene::treeClearings).
     // Only while building, before addTrees - like it, it changes the numbers of the trees
@@ -58,7 +58,7 @@ public:
     static bool inClearing(float x, float z, std::span<const GrassBare> areas);
 
     // Pushes a circle (player) out of obstacles
-    // Push out of tree trunks. felled (per tree 1 = felled, Forest::felledFlags; empty = all standing): only the stump
+    // Push out of tree trunks. felled (per tree 1 = felled, Felling::felledFlags; empty = all standing): only the stump
     // of a felled tree remains – whoever is at most stepUp below it with the feet steps onto it
     void resolveCollision(Vec3& position, float radius, std::span<const uint8_t> felled = {}, float stepUp = 0) const;
     // Top edge of a stump under the feet (to stand on), otherwise -1e9

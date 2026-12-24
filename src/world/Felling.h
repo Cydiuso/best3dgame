@@ -18,7 +18,7 @@ class World;
 // Every tree stands or is felled (then a stump remains, and after PlantDef::regrow seconds it grows back). Every blow
 // takes work points from the tree; it falls as soon as treeToughness() is reached. Whoever deals the last blow gets
 // yieldOf() of the item the plant gives.
-// Online only the server executes the blows (chop) and distributes the state (ForestMsg); the clients keep a copy
+// Online only the server executes the blows (chop) and distributes the state (FellingMsg); the clients keep a copy
 // (applyRemote). In the local game the game itself is the authority.
 // Stumps keep the collision of the trunk (World::resolveCollision).
 //
@@ -112,7 +112,7 @@ BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, fl
 // Distance from the body center to the trunk surface (horizontally)
 float chopDistance(const Tree& tree, const Vec3& feet);
 
-class Forest {
+class Felling {
 public:
     void   reset(size_t treeCount);
     size_t size() const { return trees_.size(); }
@@ -231,7 +231,7 @@ public:
     void approachLogPoses(float dt);
     // Trunks that lie (for LogsMsg and the physics): trees with a fall, after impact, before kLogSeconds
     void lyingLogs(double now, std::vector<uint16_t>& out) const;
-    // Fall direction of a just-felled tree (from exportState/ForestMsg)
+    // Fall direction of a just-felled tree (from exportState/FellingMsg)
     static float fallYawFromByte(uint8_t direction) { return (float)direction * (2.0f * kPi / 256.0f); }
     static uint8_t fallYawToByte(float yaw);
 

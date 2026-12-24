@@ -24,7 +24,7 @@ Surface surfaceAt(const World& world, const Vec3& feet) {
     } else if (slope > 0.45f) {
         return Surface::Rock;
     }
-    // Valley floor and forest: the same grass mask as grass and ground (world/Grass.h)
+    // Level ground, open and under plants: the same grass mask as grass and ground (world/Grass.h)
     const float occlusion = world.occlusion().sample(feet.x, feet.z);
     const GrassMask mask = grassMask(feet.x, feet.z, occlusion, world.seed());
     const float cover = mask.open * (0.08f + 0.92f * mask.light);

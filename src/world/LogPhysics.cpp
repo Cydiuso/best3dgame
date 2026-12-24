@@ -25,7 +25,7 @@
 
 #include "core/Log.h"
 #include "math/Noise.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/World.h"
 
 // --- Register Jolt once per process (game and hosted server share only this immutable type table) ---
@@ -180,7 +180,7 @@ struct LogPhysics::Impl {
     };
     std::unordered_map<uint16_t, Pile> piles;
     std::vector<uint16_t>              lying;
-    std::vector<Forest::BilletPile>    billetPiles;
+    std::vector<Felling::BilletPile>    billetPiles;
     std::vector<TrunkPoint>            path;
 
     Impl() {
@@ -288,7 +288,7 @@ struct LogPhysics::Impl {
         a = {};
     }
 
-    void buildArea(Area& a, const World& world, const Forest& forest, float x, float z, int ownTree,
+    void buildArea(Area& a, const World& world, const Felling& felling, float x, float z, int ownTree,
                    std::span<const BoxCollider> boxes, std::span<const LogCollider> rocks) {
         destroyArea(a);
         a.centerX = x;
@@ -308,7 +308,7 @@ struct LogPhysics::Impl {
         else a.ground = addStatic(shape.Get(), {});
 
         const std::span<const Tree> trees = world.trees();
-        const std::span<const uint8_t> felled = forest.felledFlags();
+        const std::span<const uint8_t> felled = felling.felledFlags();
         for (size_t i = 0; i < trees.size(); ++i) {
             if (!inArea(a, trees[i].trunkX, trees[i].trunkZ, 1.0f)) continue;
             const bool isFelled = i < felled.size() && felled[i];
@@ -320,11 +320,11 @@ struct LogPhysics::Impl {
     }
 
     // Trunk from impact on: take over pose and angular velocity of the fall curve
-    JPH::BodyID addLog(const World& world, const Forest& forest, uint16_t tree, double now) {
+    JPH::BodyID addLog(const World& world, const Felling& felling, uint16_t tree, double now) {
         const Tree& t = world.trees()[tree];
         float yaw = 0, landing = 0;
         double seconds = 0;
-        if (!forest.fallOf(tree, now, yaw, landing, seconds)) return JPH::BodyID();
+        if (!felling.fallOf(tree, now, yaw, landing, seconds)) return JPH::BodyID();
         // Crooked as in the model: chain of capsules from the cut face (origin of the body)
         logLocalPath(world, t, path);
         const JPH::ShapeSettings::ShapeResult result = trunkShape(path, kWoodDensity, 1e9f);
@@ -332,7 +332,7 @@ struct LogPhysics::Impl {
             logInfo("Physics: trunk {} broken: {}", tree, result.GetError().c_str());
             return JPH::BodyID();
         }
-        const float impact = forest.impactSeconds(tree);
+        const float impact = felling.impactSeconds(tree);
         float speed = 0;
         const float tilt = fallTilt(t, landing, std::max(impact - 1.0f / 240.0f, 0.0f), nullptr, &speed);
         const Vec3 pivot = logPivot(t);
@@ -353,10 +353,10 @@ struct LogPhysics::Impl {
         return id;
     }
 
-    // Billet: small box, appears with position and momentum from Forest::billetStart
-    JPH::BodyID addBillet(const World& world, const Forest& forest, uint16_t tree, int index) {
+    // Billet: small box, appears with position and momentum from Felling::billetStart
+    JPH::BodyID addBillet(const World& world, const Felling& felling, uint16_t tree, int index) {
         const Tree& t = world.trees()[tree];
-        const BilletStart start = forest.billetStart(world, tree, index);
+        const BilletStart start = felling.billetStart(world, tree, index);
         JPH::Ref<JPH::BoxShapeSettings> box = new JPH::BoxShapeSettings(toJolt(billetHalf(t)), 0.02f);
         box->SetDensity(kWoodDensity);
         const JPH::ShapeSettings::ShapeResult shape = box->Create();
@@ -424,17 +424,17 @@ void LogPhysics::movingBillets(std::vector<std::pair<uint16_t, int>>& out) const
     std::sort(out.begin(), out.end());
 }
 
-void LogPhysics::step(const World& world, Forest& forest, double now, float dt, std::span<const BoxCollider> boxes,
+void LogPhysics::step(const World& world, Felling& felling, double now, float dt, std::span<const BoxCollider> boxes,
                       std::span<const LogCollider> rocks) {
     Impl& m = *impl_;
-    // Falling trees hit standing ones (times from the fall curve, Forest::planFallHits)
-    forest.applyFallHits(world, now);
+    // Falling trees hit standing ones (times from the fall curve, Felling::planFallHits)
+    felling.applyFallHits(world, now);
     // What is there? Lying trunks and billets; remove everything else
-    forest.lyingLogs(now, m.lying);
-    forest.piles(m.billetPiles);
+    felling.lyingLogs(now, m.lying);
+    felling.piles(m.billetPiles);
     auto lyingHas = [&](uint16_t tree) { return std::binary_search(m.lying.begin(), m.lying.end(), tree); };
     auto billetsOf = [&](uint16_t tree) -> uint16_t {
-        for (const Forest::BilletPile& p : m.billetPiles)
+        for (const Felling::BilletPile& p : m.billetPiles)
             if (p.tree == tree) return p.mask;
         return 0;
     };
@@ -460,35 +460,35 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
         if (!p.log.IsInvalid()) continue;
         if (added) {
             const Vec3 pivot = logPivot(world.trees()[tree]);
-            m.buildArea(p.area, world, forest, pivot.x, pivot.z, tree, boxes, rocks);
-            forest.spawnCrownBillets(world, tree, now);
-            forest.piles(m.billetPiles);
+            m.buildArea(p.area, world, felling, pivot.x, pivot.z, tree, boxes, rocks);
+            felling.spawnCrownBillets(world, tree, now);
+            felling.piles(m.billetPiles);
         }
-        p.log = m.addLog(world, forest, tree, now);
+        p.log = m.addLog(world, felling, tree, now);
     }
-    for (const Forest::BilletPile& bp : m.billetPiles) {
+    for (const Felling::BilletPile& bp : m.billetPiles) {
         auto [it, added] = m.piles.try_emplace(bp.tree);
         Impl::Pile& p = it->second;
         for (int i = 0; i < kMaxBillets; ++i) {
             if (!(bp.mask & (1u << i)) || !p.billets[i].IsInvalid()) continue;
             if (p.area.ground.IsInvalid()) {
-                const BilletStart s = forest.billetStart(world, bp.tree, i);
-                m.buildArea(p.area, world, forest, s.pos.x, s.pos.z, bp.tree, boxes, rocks);
+                const BilletStart s = felling.billetStart(world, bp.tree, i);
+                m.buildArea(p.area, world, felling, s.pos.x, s.pos.z, bp.tree, boxes, rocks);
             }
-            p.billets[i] = m.addBillet(world, forest, bp.tree, i);
+            p.billets[i] = m.addBillet(world, felling, bp.tree, i);
         }
     }
     if (m.piles.empty()) return;
 
     // Keep the surroundings current: trunk (or billet) at the edge -> new field around it; tree next to it felled,
     // building piece built or destroyed
-    const std::span<const uint8_t> felled = forest.felledFlags();
+    const std::span<const uint8_t> felled = felling.felledFlags();
     for (auto& [tree, p] : m.piles) {
         Vec3 center;
         if (!m.pileCenter(p, center)) continue;
         bool changed = false;
         if (!m.inArea(p.area, center.x, center.z, -kAreaMargin)) {
-            m.buildArea(p.area, world, forest, center.x, center.z, tree, boxes, rocks);
+            m.buildArea(p.area, world, felling, center.x, center.z, tree, boxes, rocks);
             changed = true;
         }
         for (size_t k = 0; k < p.area.trees.size(); ++k) {
@@ -517,13 +517,13 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
     // Rolling trunks that hit a standing tree with force: work points by the energy, it may fall
     for (const HitListener::Hit& h : m.listener.hits) {
         auto it = m.piles.find(h.log);
-        if (it == m.piles.end() || forest.fallHits(h.log, h.tree)) continue; // already hit during the fall
+        if (it == m.piles.end() || felling.fallHits(h.log, h.tree)) continue; // already hit during the fall
         std::vector<uint16_t>& hit = it->second.hit;
         if (std::find(hit.begin(), hit.end(), h.tree) != hit.end()) continue;
         hit.push_back(h.tree);
         const int damage = (int)std::lround(h.energy / kJoulesPerWorkPoint);
         const float yaw = std::atan2(h.velocity.x, -h.velocity.z);
-        if (forest.hitTree(world, h.tree, damage, yaw, now))
+        if (felling.hitTree(world, h.tree, damage, yaw, now))
             logInfo("Physics: rolling trunk {} fells tree {} ({:.0f} J)", h.log, h.tree, h.energy);
     }
 
@@ -543,8 +543,8 @@ void LogPhysics::step(const World& world, Forest& forest, double now, float dt, 
     };
     for (auto& [tree, p] : m.piles) {
         const Tree& t = world.trees()[tree];
-        if (!p.log.IsInvalid()) forest.setLogPose(tree, readPose(p.log, logShape(t).bottomRadius + 0.05f));
+        if (!p.log.IsInvalid()) felling.setLogPose(tree, readPose(p.log, logShape(t).bottomRadius + 0.05f));
         for (int i = 0; i < kMaxBillets; ++i)
-            if (!p.billets[i].IsInvalid()) forest.setBilletPose(tree, i, readPose(p.billets[i], billetHalf(t).y + 0.05f));
+            if (!p.billets[i].IsInvalid()) felling.setBilletPose(tree, i, readPose(p.billets[i], billetHalf(t).y + 0.05f));
     }
 }

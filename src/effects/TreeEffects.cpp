@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "math/Noise.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/World.h"
 
 namespace {
@@ -105,31 +105,31 @@ void TreeEffects::emitSound(SoundEvent::Kind kind, int tree) {
     soundEvents_.push_back({.kind = kind, .position = position, .height = height});
 }
 
-void TreeEffects::clearLog(int tree, const Forest& forest) {
+void TreeEffects::clearLog(int tree, const Felling& felling) {
     if (!world_ || tree < 0 || tree >= (int)anims_.size()) return;
     Anim& a = anims_[(size_t)tree];
     if (a.phase != Phase::Lying) return;
     a.timer = std::max(a.timer, (float)kLogSeconds + kFadeSeconds - kClearFadeSeconds); // fade out right away
 
-    // The pieces themselves fall with the physics (Forest::billetStart, world/LogPhysics); here only chips where they
+    // The pieces themselves fall with the physics (Felling::billetStart, world/LogPhysics); here only chips where they
     // jump out of the trunk
     const Tree& t = world_->trees()[(size_t)tree];
     std::uniform_real_distribution<float> u(-1.0f, 1.0f);
     for (int i = 0; i < billetCount(world_->plant(t), t); ++i) {
-        const BilletStart start = forest.billetStart(*world_, tree, i);
+        const BilletStart start = felling.billetStart(*world_, tree, i);
         spawnChips(tree, start.pos, Vec3{u(rng_), 0, u(rng_)}, 3);
     }
     if (chips_.size() > 400) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 400));
 }
 
-void TreeEffects::sync(const Forest& forest) {
-    for (size_t i = 0; i < anims_.size() && i < forest.size(); ++i) {
+void TreeEffects::sync(const Felling& felling) {
+    for (size_t i = 0; i < anims_.size() && i < felling.size(); ++i) {
         Anim& a = anims_[i];
-        const bool felled = !forest.standing((int)i);
+        const bool felled = !felling.standing((int)i);
         float yaw = 0, landing = 0;
         double since = 0;
-        if (felled && a.phase == Phase::Lying && a.timer < (float)kLogSeconds && !forest.fallOf((int)i, 0, yaw, landing, since))
-            clearLog((int)i, forest); // trunk was chopped up (felled, but without a fall)
+        if (felled && a.phase == Phase::Lying && a.timer < (float)kLogSeconds && !felling.fallOf((int)i, 0, yaw, landing, since))
+            clearLog((int)i, felling); // trunk was chopped up (felled, but without a fall)
         const bool shownFelled =
             a.phase == Phase::Waiting || a.phase == Phase::Falling || a.phase == Phase::Lying || a.phase == Phase::Felled;
         if (felled == shownFelled) continue;
@@ -167,7 +167,7 @@ void TreeEffects::update(float dt) {
             }
             [[fallthrough]];
         case Phase::Falling: {
-            // The same curve as for the collision (Forest.h): the trunk lies where you get stuck on it
+            // The same curve as for the collision (Felling.h): the trunk lies where you get stuck on it
             a.timer = std::max(a.timer, 0.0f) + dt;
             bool landed = false, impact = false;
             a.tilt = fallTilt(world_->trees()[(size_t)tree], a.target, a.timer, &landed, nullptr, &impact);
@@ -276,12 +276,12 @@ void TreeEffects::breakCrown(int tree) {
     if (chips_.size() > 400) chips_.erase(chips_.begin(), chips_.begin() + (ptrdiff_t)(chips_.size() - 400));
 }
 
-void TreeEffects::attachTrunks(const Forest& forest) {
+void TreeEffects::attachTrunks(const Felling& felling) {
     for (TreeMotion& m : motions_) {
         const Anim& a = anims_[m.tree];
         if (!m.crown || (a.phase != Phase::Falling && a.phase != Phase::Lying)) continue;
         LogPose pose;
-        if (!forest.logPose((int)m.tree, pose)) continue;
+        if (!felling.logPose((int)m.tree, pose)) continue;
         m.freeTrunk = true;
         m.trunkBase = pose.base;
         m.trunkTurn = pose.turn;
@@ -311,14 +311,14 @@ void TreeEffects::appendChips(MeshData& mesh) const {
     }
 }
 
-void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now, const Vec3& around,
+void TreeEffects::appendBillets(MeshData& mesh, const Felling& felling, double now, const Vec3& around,
                                 const std::function<bool(int, int)>& hidden) const {
     if (!world_) return;
-    std::vector<Forest::BilletPile> piles;
-    forest.piles(piles);
+    std::vector<Felling::BilletPile> piles;
+    felling.piles(piles);
     static const int kFaces[6][4] = {{1, 3, 7, 5}, {0, 4, 6, 2}, {2, 6, 7, 3}, {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 2, 3, 1}};
     static const Vec3 kNormals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    for (const Forest::BilletPile& p : piles) {
+    for (const Felling::BilletPile& p : piles) {
         const Tree& t = world_->trees()[p.tree];
         const PlantDef& plant = world_->plant(t);
         const Vec3 bark = linearColorFromHex(plant.barkColor), wood = linearColorFromHex(plant.woodColor);
@@ -328,8 +328,8 @@ void TreeEffects::appendBillets(MeshData& mesh, const Forest& forest, double now
             if (!(p.mask & (1u << i)) || hidden(p.tree, i)) continue;
             // Where the physics has it (also in flight, rotated); otherwise where it is about to appear
             LogPose pose;
-            if (!forest.billetPose(p.tree, i, pose)) {
-                const BilletStart s = forest.billetStart(*world_, p.tree, i);
+            if (!felling.billetPose(p.tree, i, pose)) {
+                const BilletStart s = felling.billetStart(*world_, p.tree, i);
                 pose = {s.pos, s.turn};
             }
             if (std::hypot(pose.base.x - around.x, pose.base.z - around.z) > 60.0f) continue;

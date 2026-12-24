@@ -193,7 +193,7 @@ struct MoveObstacles {
     std::span<const LogCollider> logs;    // felled trunks: block, low ones can be stepped over,
                                           // you can stand on all of them
     std::span<const BoxCollider> boxes;   // structures in the grid (walls, doors, palisades) and blocks of the map
-    std::span<const uint8_t>     felled;  // per tree 1 = felled (Forest::felledFlags): only the stump blocks
+    std::span<const uint8_t>     felled;  // per tree 1 = felled (Felling::felledFlags): only the stump blocks
     std::span<const TurnedBox>   furniture; // structures that stand free (only for players; enemies walk through, their pathfinder does not know them)
     std::span<const ShapeCollider> shapes;  // shapes of the map with collision (only for players, like the beds)
     // Side view only: tops you land on from above and stand on, but run through from the side (the crates of a map in

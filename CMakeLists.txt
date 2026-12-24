@@ -235,8 +235,8 @@ set(COMMON_SOURCES
   src/rules/Pathing.cpp
   src/rules/DriveAi.h
   src/rules/NpcAi.h
-  src/world/Forest.cpp
-  src/world/Forest.h
+  src/world/Felling.cpp
+  src/world/Felling.h
   src/world/Grass.cpp
   src/world/PixelGround.cpp # ground of pixels of a map in 2D: collision, carving, chunks
   src/world/PixelGround.h

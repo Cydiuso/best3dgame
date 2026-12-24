@@ -5,7 +5,7 @@
 
 #include "core/Log.h"
 #include "models/TreeModels.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "world/Grass.h"
 #include "renderer/TerrainData.h"
 
@@ -125,7 +125,7 @@ void World::buildTreeGrid() {
 }
 
 namespace {
-// Height of the cut face of a stump (m, world) – like TreeEffects/Forest (fall axis)
+// Height of the cut face of a stump (m, world) – like TreeEffects/Felling (fall axis)
 float stumpTop(const Tree& t) { return t.y + kStumpHeight * t.scale; }
 } // namespace
 

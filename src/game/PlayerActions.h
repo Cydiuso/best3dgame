@@ -26,7 +26,7 @@ public:
     uint32_t acknowledged() const { return ack_; }
 
     bool moveItem(int from, int to); // drag an item from one slot to another (the inventory predicts it)
-    // An axe blow against a tree (the result comes back with Inventory/Forest); pendingChops returns how many of them
+    // An axe blow against a tree (the result comes back with Inventory/Felling); pendingChops returns how many of them
     // are still unacknowledged for a tree
     bool chop(int tree);
     int  pendingChops(int tree) const;

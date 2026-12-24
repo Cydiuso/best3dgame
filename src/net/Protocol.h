@@ -18,7 +18,7 @@
 #include "world/GroundStamp.h"
 #include "rules/Equipment.h"
 #include "rules/Faction.h"
-#include "world/Forest.h"
+#include "world/Felling.h"
 #include "rules/PlayerMovement.h"
 #include "rules/Race.h"
 
@@ -29,7 +29,7 @@
 //          (a world without a landscape: Input when keys or actions change, else 4/s; Snapshot 4/s)
 //          Server --PlayerList (1/s and on changes, with worn equipment)--> all clients
 //          Server --Inventory (1/s and after every change)--> only the owner
-//          Server --Forest (1/s and after every change: felled and damaged trees)--> all clients
+//          Server --Felling (1/s and after every change: felled and damaged trees)--> all clients
 //
 // The server is authoritative: it simulates every command with simulatePlayer(). The client predicts its own movement
 // with the same code and reconciles it with every snapshot.
@@ -57,9 +57,9 @@ constexpr int      kMaxNameBytes = 20;          // UTF-8
 constexpr int      kMaxCommandsPerPacket = 32;
 constexpr int      kSnapshotInterval = 2;       // server ticks between snapshots (60/2 = 30 Hz)
 constexpr int      kMaxPlayerActions = 8;    // unacknowledged actions per client
-constexpr int      kMaxForestTrees = 65535;     // tree numbers are uint16
-constexpr int      kForestFelledPerMsg = 340;   // felled trees per ForestMsg (more: spread over several messages)
-constexpr int      kForestDamagedPerMsg = 40, kForestFallsPerMsg = 40, kForestBilletsPerMsg = 40;
+constexpr int      kMaxPlants = 65535;     // tree numbers are uint16
+constexpr int      kFelledPerMsg = 340;   // felled trees per FellingMsg (more: spread over several messages)
+constexpr int      kDamagedPerMsg = 40, kFallsPerMsg = 40, kBilletsPerMsg = 40;
 constexpr int      kLogsPerMsg = 36;            // trunks per LogsMsg (17 B per trunk)
 constexpr int      kBilletsPerMsg = 40;         // billets per LogsMsg (18 B per billet)
 constexpr int      kMonstersPerMsg = 64;        // enemies per MonstersMsg (there are no more anyway, kMaxMonsters)
@@ -89,7 +89,7 @@ enum class MessageType : uint8_t {
     PlayerList = 13,
     ServerDisconnect = 14,
     Inventory = 15,
-    Forest = 16,
+    Felling = 16,
     Match = 17,
     Monsters = 18,
     Resources = 19,
@@ -256,21 +256,20 @@ struct InventoryMsg {
     Inventory inventory;
 };
 
-// State of the forest (the same for everyone)
-// State of the forest for trees first..end-1 (complete: what is not named as felled there is standing). If many trees
-// are felled, the server spreads the forest over several messages with adjoining ranges.
-struct ForestMsg {
+// State of the plants (the same for everyone), for those from first..end-1 (complete: what is not named as felled there is standing). If many trees
+// are felled, the server spreads them over several messages with adjoining ranges.
+struct FellingMsg {
     uint32_t                    revision = 0;
     uint16_t                    treeCount = 0;   // trees of the world (as a check)
     uint16_t                    first = 0, end = 0;
     std::vector<uint16_t>       felled;  // felled trees in the range, ascending
-    std::vector<Forest::Damage> damaged; // damaged trees with number of blows
-    std::vector<Forest::Fall>   falls;   // lying trees with fall direction and age (animation and collision)
-    std::vector<Forest::BilletPile> billets; // chopped trunks with the billets that are still lying around
+    std::vector<Felling::Damage> damaged; // damaged trees with number of blows
+    std::vector<Felling::Fall>   falls;   // lying trees with fall direction and age (animation and collision)
+    std::vector<Felling::BilletPile> billets; // chopped trunks with the billets that are still lying around
 };
 
 // Pose of lying trunks (physics, world/LogPhysics.h): moving ones 20/s, all lying ones 2/s. The client glides there
-// (Forest::approachLogPoses). base = center of the cut face relative to the foot point of the tree in cm, turn =
+// (Felling::approachLogPoses). base = center of the cut face relative to the foot point of the tree in cm, turn =
 // rotation (quaternion x, y, z, w times 32767)
 struct LogState {
     uint16_t tree = 0;
@@ -313,7 +312,7 @@ struct MonstersMsg {
 };
 
 // A match: state of the gathering spots first..end-1 (complete: what is not named as taken there is present). Like the
-// forest – if many are taken, the server spreads the state over several messages
+// felled plants – if many are taken, the server spreads the state over several messages
 struct ResourcesMsg {
     uint32_t                             revision = 0;
     uint16_t                             nodeCount = 0; // as a check (the client generates the same spots)
@@ -481,7 +480,7 @@ struct ContentMsg {
 using ClientMessage = std::variant<ConnectMsg, InputMsg, ClientDisconnectMsg, ChatSendMsg, ContentRequestMsg,
                                    GroundRequestMsg>;
 using ServerMessage = std::variant<WelcomeMsg, RejectMsg, SnapshotMsg, PlayerListMsg, ServerDisconnectMsg, InventoryMsg,
-                                   ForestMsg, MatchMsg, MonstersMsg, ResourcesMsg, ChatMsg, LogsMsg,
+                                   FellingMsg, MatchMsg, MonstersMsg, ResourcesMsg, ChatMsg, LogsMsg,
                                    ContentMsg, SignalMsg, ObjectsMsg, ProjectilesMsg, ScreenMsg, PropsMsg, StructuresMsg,
                                    GroundMsg>;
 

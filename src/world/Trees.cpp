@@ -206,7 +206,7 @@ std::vector<Tree> placeTrees(const Terrain& terrain, uint32_t seed, const PlantC
             trees.push_back(makeTree(terrain, plants, species, x, z, scale, rotation, variant));
         }
     }
-    // Tree numbers are uint16 in the network (kMaxForestTrees): the densest level can give more.
+    // Tree numbers are uint16 in the network (kMaxPlants): the densest level can give more.
     // Then thin out evenly over the valley (by a hash of the place) instead of cutting the list off – otherwise one
     // edge would stay bare.
     // The core stays untouched. Below the limit (all standard worlds) nothing changes.

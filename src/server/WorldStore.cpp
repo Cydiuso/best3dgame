@@ -464,10 +464,10 @@ bool WorldStore::savePlayer(const std::string& key, const PlayerRecord& r, std::
     return writeFileAtomic(playerPath(key), content, error);
 }
 
-std::vector<Forest::FelledTree> WorldStore::loadForest(size_t treeCount) const {
-    std::vector<Forest::FelledTree> felled;
+std::vector<Felling::FelledTree> WorldStore::loadFelled(size_t treeCount) const {
+    std::vector<Felling::FelledTree> felled;
     KeyValues v;
-    const fs::path path = info_.dir / "forest.txt";
+    const fs::path path = info_.dir / "plants.txt";
     if (!readKeyValues(path, v)) return felled;
     size_t count = 0;
     if (!parseNumber(v["trees"], count) || count != treeCount) {
@@ -648,11 +648,11 @@ bool WorldStore::saveGround(const PixelGround& ground, std::string& error) const
     return writeFileAtomic(info_.dir / "ground.txt", out, error);
 }
 
-bool WorldStore::saveForest(const std::vector<Forest::FelledTree>& felled, size_t treeCount, std::string& error) const {
+bool WorldStore::saveFelled(const std::vector<Felling::FelledTree>& felled, size_t treeCount, std::string& error) const {
     std::string list;
-    for (const Forest::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);
-    return writeFileAtomic(info_.dir / "forest.txt",
-                           std::format("# best3dgame forest: felled trees (tree:seconds until regrowth)\n"
+    for (const Felling::FelledTree& f : felled) list += std::format("{}{}:{:.0f}", list.empty() ? "" : " ", f.tree, f.regrowIn);
+    return writeFileAtomic(info_.dir / "plants.txt",
+                           std::format("# best3dgame felled plants (plant:seconds until regrowth)\n"
                                        "trees={}\nfelled={}\n",
                                        treeCount, list),
                            error);

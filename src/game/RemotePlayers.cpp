@@ -7,7 +7,7 @@
 
 #include "core/Text.h"
 #include "rules/Combat.h"
-#include "world/Forest.h" // kChopInterval
+#include "world/Felling.h" // kChopInterval
 #include "models/ModelKit.h"
 #include "models/SproutModel.h"
 #include "rules/SideScroller.h"

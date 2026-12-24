@@ -1,4 +1,4 @@
-#include "world/Forest.h"
+#include "world/Felling.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,13 +172,13 @@ float fallTilt(const Tree& tree, float landing, float seconds, bool* landed, flo
     return tilt;
 }
 
-void Forest::reset(size_t treeCount) {
+void Felling::reset(size_t treeCount) {
     trees_.assign(treeCount, {});
     syncFlags();
     ++revision_;
 }
 
-int Forest::findTarget(const World& world, const Vec3& feet, float yaw) const {
+int Felling::findTarget(const World& world, const Vec3& feet, float yaw) const {
     const std::span<const Tree> trees = world.trees();
     const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)};
     int best = -1;
@@ -202,7 +202,7 @@ int Forest::findTarget(const World& world, const Vec3& feet, float yaw) const {
     return best;
 }
 
-bool Forest::hasLog(int tree, double now) const {
+bool Felling::hasLog(int tree, double now) const {
     if (!valid(tree)) return false;
     const Life& life = trees_[(size_t)tree];
     const double age = now - life.since;
@@ -230,13 +230,13 @@ void logLocalPath(const World& world, const Tree& t, std::vector<TrunkPoint>& ou
     }
 }
 
-LogPose Forest::poseOrCurve(const World& world, int tree) const {
+LogPose Felling::poseOrCurve(const World& world, int tree) const {
     const Life& life = trees_[(size_t)tree];
     // Free: where the physics has it; otherwise (client, before the first pose arrives) at the landing angle
     return life.hasPose ? life.pose : LogPose{logPivot(world.trees()[(size_t)tree]), tiltTurn(life.landing, life.fallYaw)};
 }
 
-bool Forest::logSegments(const World& world, int tree, double now, std::vector<LogCollider>& out) const {
+bool Felling::logSegments(const World& world, int tree, double now, std::vector<LogCollider>& out) const {
     if (!hasLog(tree, now)) return false;
     std::vector<TrunkPoint> path;
     logLocalPath(world, world.trees()[(size_t)tree], path);
@@ -247,7 +247,7 @@ bool Forest::logSegments(const World& world, int tree, double now, std::vector<L
     return true;
 }
 
-bool Forest::logCapsule(const World& world, int tree, double now, LogCollider& out) const {
+bool Felling::logCapsule(const World& world, int tree, double now, LogCollider& out) const {
     std::vector<LogCollider> parts;
     if (!logSegments(world, tree, now, parts) || parts.empty()) return false;
     float radius = 0;
@@ -256,27 +256,27 @@ bool Forest::logCapsule(const World& world, int tree, double now, LogCollider& o
     return true;
 }
 
-LogPose Forest::curvePose(const World& world, int tree, double now) const {
+LogPose Felling::curvePose(const World& world, int tree, double now) const {
     if (!valid(tree)) return {};
     const Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     return {logPivot(t), tiltTurn(fallTilt(t, life.landing, (float)(now - life.since)), life.fallYaw)};
 }
 
-bool Forest::logPose(int tree, LogPose& out) const {
+bool Felling::logPose(int tree, LogPose& out) const {
     if (!valid(tree) || !trees_[(size_t)tree].hasPose) return false;
     out = trees_[(size_t)tree].pose;
     return true;
 }
 
-void Forest::setLogPose(int tree, const LogPose& pose) {
+void Felling::setLogPose(int tree, const LogPose& pose) {
     if (!valid(tree)) return;
     Life& life = trees_[(size_t)tree];
     life.pose = life.target = pose;
     life.hasPose = true;
 }
 
-void Forest::setLogPoseTarget(const World& world, int tree, const LogPose& pose, double now) {
+void Felling::setLogPoseTarget(const World& world, int tree, const LogPose& pose, double now) {
     if (!valid(tree) || !trees_[(size_t)tree].felled || !trees_[(size_t)tree].hasFall) return;
     Life& life = trees_[(size_t)tree];
     // First pose: glide there from where the fall curve currently shows the trunk (no jump)
@@ -285,7 +285,7 @@ void Forest::setLogPoseTarget(const World& world, int tree, const LogPose& pose,
     life.hasPose = true;
 }
 
-void Forest::approachLogPoses(float dt) {
+void Felling::approachLogPoses(float dt) {
     // About 1/12 s behind the server: smooth enough for 20 packets/s without lagging noticeably
     const float k = 1.0f - std::exp(-dt * 12.0f);
     for (Life& life : trees_) {
@@ -302,20 +302,20 @@ void Forest::approachLogPoses(float dt) {
     }
 }
 
-void Forest::lyingLogs(double now, std::vector<uint16_t>& out) const {
+void Felling::lyingLogs(double now, std::vector<uint16_t>& out) const {
     out.clear();
     for (size_t i = 0; i < trees_.size(); ++i)
         if (hasLog((int)i, now)) out.push_back((uint16_t)i);
 }
 
-Vec3 Forest::billetOrigin(const World& world, int tree) const {
+Vec3 Felling::billetOrigin(const World& world, int tree) const {
     const Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     const float x = t.x + life.billetDX, z = t.z + life.billetDZ;
     return {x, world.terrain().heightAt(x, z), z};
 }
 
-BilletSpot Forest::billetSpotOf(const World& world, int tree, int index) const {
+BilletSpot Felling::billetSpotOf(const World& world, int tree, int index) const {
     LogPose pose;
     if (!billetPose(tree, index, pose)) { // no pose yet: where it appears, on the ground below
         const BilletStart s = billetStart(world, tree, index);
@@ -327,7 +327,7 @@ BilletSpot Forest::billetSpotOf(const World& world, int tree, int index) const {
     return {pose.base, std::atan2(along.z, along.x)};
 }
 
-BilletStart Forest::billetStart(const World& world, int tree, int index) const {
+BilletStart Felling::billetStart(const World& world, int tree, int index) const {
     const Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     const Vec3 half = billetHalf(t);
@@ -358,7 +358,7 @@ BilletStart Forest::billetStart(const World& world, int tree, int index) const {
     return {pos, out * (1.0f / dist) * (dist / 0.6f) + up * 2.6f, aroundY(ground.yaw)};
 }
 
-bool Forest::billetPose(int tree, int index, LogPose& out) const {
+bool Felling::billetPose(int tree, int index, LogPose& out) const {
     if (!valid(tree) || index < 0 || index >= kMaxBillets) return false;
     const Life& life = trees_[(size_t)tree];
     if (!(life.billets & life.billetPosed & (1u << index))) return false;
@@ -366,14 +366,14 @@ bool Forest::billetPose(int tree, int index, LogPose& out) const {
     return true;
 }
 
-void Forest::setBilletPose(int tree, int index, const LogPose& pose) {
+void Felling::setBilletPose(int tree, int index, const LogPose& pose) {
     if (!valid(tree) || index < 0 || index >= kMaxBillets) return;
     Life& life = trees_[(size_t)tree];
     life.billetPose[index] = life.billetTarget[index] = pose;
     life.billetPosed = (uint16_t)(life.billetPosed | (1u << index));
 }
 
-void Forest::setBilletPoseTarget(int tree, int index, const LogPose& pose) {
+void Felling::setBilletPoseTarget(int tree, int index, const LogPose& pose) {
     if (!valid(tree) || index < 0 || index >= kMaxBillets) return;
     Life& life = trees_[(size_t)tree];
     if (!(life.billetPosed & (1u << index))) life.billetPose[index] = pose; // first pose: right there
@@ -381,7 +381,7 @@ void Forest::setBilletPoseTarget(int tree, int index, const LogPose& pose) {
     life.billetPosed = (uint16_t)(life.billetPosed | (1u << index));
 }
 
-void Forest::spawnCrownBillets(const World& world, int tree, double now) {
+void Felling::spawnCrownBillets(const World& world, int tree, double now) {
     if (!valid(tree)) return;
     Life& life = trees_[(size_t)tree];
     if (life.billets == 0) {
@@ -394,7 +394,7 @@ void Forest::spawnCrownBillets(const World& world, int tree, double now) {
     ++revision_;
 }
 
-int Forest::findLog(const World& world, const Vec3& feet, float yaw, double now) const {
+int Felling::findLog(const World& world, const Vec3& feet, float yaw, double now) const {
     const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)};
     int best = -1;
     float bestAngle = 1e9f;
@@ -430,7 +430,7 @@ int Forest::findLog(const World& world, const Vec3& feet, float yaw, double now)
     return best;
 }
 
-float Forest::logDistance(const World& world, int tree, const Vec3& feet, double now) const {
+float Felling::logDistance(const World& world, int tree, const Vec3& feet, double now) const {
     std::vector<LogCollider> parts;
     if (!logSegments(world, tree, now, parts)) return 1e9f;
     float best = 1e9f;
@@ -441,7 +441,7 @@ float Forest::logDistance(const World& world, int tree, const Vec3& feet, double
     return best;
 }
 
-bool Forest::chopLog(const World& world, int tree, double now) {
+bool Felling::chopLog(const World& world, int tree, double now) {
     if (!hasLog(tree, now)) return false;
     Life& life = trees_[(size_t)tree];
     ++revision_;
@@ -462,7 +462,7 @@ bool Forest::chopLog(const World& world, int tree, double now) {
     return true;
 }
 
-void Forest::piles(std::vector<BilletPile>& out) const {
+void Felling::piles(std::vector<BilletPile>& out) const {
     out.clear();
     for (size_t i = 0; i < trees_.size(); ++i) {
         const Life& life = trees_[i];
@@ -474,7 +474,7 @@ void Forest::piles(std::vector<BilletPile>& out) const {
     }
 }
 
-int Forest::findBillet(const World& world, const Vec3& feet, float yaw, int& index) const {
+int Felling::findBillet(const World& world, const Vec3& feet, float yaw, int& index) const {
     const Vec3 forward{std::sin(yaw), 0, -std::cos(yaw)};
     int best = -1;
     float bestScore = 1e9f;
@@ -503,7 +503,7 @@ int Forest::findBillet(const World& world, const Vec3& feet, float yaw, int& ind
     return best;
 }
 
-bool Forest::takeBillet(int tree, int index) {
+bool Felling::takeBillet(int tree, int index) {
     if (!valid(tree) || index < 0 || index >= kMaxBillets) return false;
     Life& life = trees_[(size_t)tree];
     if (!(life.billets & (1u << index))) return false;
@@ -513,7 +513,7 @@ bool Forest::takeBillet(int tree, int index) {
     return true;
 }
 
-bool Forest::chop(const World& world, int tree, double now, float fallYaw, int points) {
+bool Felling::chop(const World& world, int tree, double now, float fallYaw, int points) {
     if (!standing(tree) || points <= 0) return false;
     const Tree& t = world.trees()[(size_t)tree];
     if (!world.plant(t).fellable) return false;
@@ -526,7 +526,7 @@ bool Forest::chop(const World& world, int tree, double now, float fallYaw, int p
     return true;
 }
 
-void Forest::fell(const World& world, int tree, float fallYaw, double since) {
+void Felling::fell(const World& world, int tree, float fallYaw, double since) {
     Life& life = trees_[(size_t)tree];
     life.felled = true;
     life.damage = 0;
@@ -537,7 +537,7 @@ void Forest::fell(const World& world, int tree, float fallYaw, double since) {
     planFallHits(world, tree);
 }
 
-bool Forest::hitTree(const World& world, int tree, int damage, float pushYaw, double now) {
+bool Felling::hitTree(const World& world, int tree, int damage, float pushYaw, double now) {
     if (!standing(tree) || damage <= 0) return false;
     const Tree& t = world.trees()[(size_t)tree];
     if (!world.plant(t).fellable) return false;
@@ -552,7 +552,7 @@ bool Forest::hitTree(const World& world, int tree, int damage, float pushYaw, do
     return true;
 }
 
-bool Forest::applyFallHits(const World& world, double now) {
+bool Felling::applyFallHits(const World& world, double now) {
     bool changed = false;
     for (size_t k = 0; k < falling_.size();) {
         Life& life = trees_[falling_[k]];
@@ -570,7 +570,7 @@ bool Forest::applyFallHits(const World& world, double now) {
     return changed;
 }
 
-bool Forest::fallHits(int faller, int tree) const {
+bool Felling::fallHits(int faller, int tree) const {
     if (!valid(faller)) return false;
     const Life& life = trees_[(size_t)faller];
     for (int k = 0; k < life.hitCount; ++k)
@@ -578,7 +578,7 @@ bool Forest::fallHits(int faller, int tree) const {
     return false;
 }
 
-void Forest::planFallHits(const World& world, int tree) {
+void Felling::planFallHits(const World& world, int tree) {
     Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     const Vec3 pivot = logPivot(t);
@@ -666,7 +666,7 @@ void Forest::planFallHits(const World& world, int tree) {
     if (life.hitCount > 0) falling_.push_back((uint16_t)tree);
 }
 
-void Forest::startFall(const World& world, int tree, float fallYaw, double since, uint8_t hang) {
+void Felling::startFall(const World& world, int tree, float fallYaw, double since, uint8_t hang) {
     Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     // Rounded as in the network, so server and clients have the same trunk at the same spot
@@ -680,7 +680,7 @@ void Forest::startFall(const World& world, int tree, float fallYaw, double since
     fallTimes(world, tree);
 }
 
-void Forest::fallTimes(const World& world, int tree) {
+void Felling::fallTimes(const World& world, int tree) {
     Life& life = trees_[(size_t)tree];
     const Tree& t = world.trees()[(size_t)tree];
     // Duration until the first impact (from then on the trunk is free) and until the crown lies: sample the fall curve
@@ -700,7 +700,7 @@ void Forest::fallTimes(const World& world, int tree) {
     if (life.impactSeconds == 0) life.impactSeconds = life.fallSeconds;
 }
 
-bool Forest::fallOf(int tree, double now, float& yaw, float& landing, double& seconds) const {
+bool Felling::fallOf(int tree, double now, float& yaw, float& landing, double& seconds) const {
     if (!valid(tree) || !trees_[(size_t)tree].felled || !trees_[(size_t)tree].hasFall) return false;
     const Life& life = trees_[(size_t)tree];
     yaw = life.fallYaw;
@@ -709,14 +709,14 @@ bool Forest::fallOf(int tree, double now, float& yaw, float& landing, double& se
     return true;
 }
 
-void Forest::logs(const World& world, double now, std::vector<LogCollider>& out) const {
+void Felling::logs(const World& world, double now, std::vector<LogCollider>& out) const {
     out.clear();
     // Only the rigid trunk, as a chain of capsules along its crooked center line (the crown has broken apart)
     for (size_t i = 0; i < trees_.size(); ++i)
         if (trees_[i].felled) logSegments(world, (int)i, now, out);
 }
 
-bool Forest::update(double now) {
+bool Felling::update(double now) {
     bool changed = false;
     for (Life& life : trees_) {
         if (life.billets != 0 && now - life.billetsSince >= kBilletSeconds) {
@@ -736,14 +736,14 @@ bool Forest::update(double now) {
     return changed;
 }
 
-std::vector<Forest::FelledTree> Forest::felledTrees(double now) const {
+std::vector<Felling::FelledTree> Felling::felledTrees(double now) const {
     std::vector<FelledTree> out;
     for (size_t i = 0; i < trees_.size(); ++i)
         if (trees_[i].felled) out.push_back({(int)i, std::max(0.0, trees_[i].regrow - (now - trees_[i].since))});
     return out;
 }
 
-void Forest::restoreFelled(int tree, double regrowIn, double now) {
+void Felling::restoreFelled(int tree, double regrowIn, double now) {
     if (!valid(tree)) return;
     Life& life = trees_[(size_t)tree];
     life = {};
@@ -755,13 +755,13 @@ void Forest::restoreFelled(int tree, double regrowIn, double now) {
     ++revision_;
 }
 
-uint8_t Forest::fallYawToByte(float yaw) {
+uint8_t Felling::fallYawToByte(float yaw) {
     float t = std::fmod(yaw, 2.0f * kPi);
     if (t < 0) t += 2.0f * kPi;
     return (uint8_t)((int)std::lround(t * 256.0f / (2.0f * kPi)) & 0xFF);
 }
 
-void Forest::exportState(double now, std::vector<uint16_t>& felled, std::vector<Damage>& damaged,
+void Felling::exportState(double now, std::vector<uint16_t>& felled, std::vector<Damage>& damaged,
                          std::vector<Fall>& falls, std::vector<BilletPile>& billets) const {
     piles(billets);
     felled.clear();
@@ -780,7 +780,7 @@ void Forest::exportState(double now, std::vector<uint16_t>& felled, std::vector<
     }
 }
 
-void Forest::applyRemote(const World& world, double now, size_t first, size_t end, std::span<const uint16_t> felled,
+void Felling::applyRemote(const World& world, double now, size_t first, size_t end, std::span<const uint16_t> felled,
                          std::span<const Damage> damaged, std::span<const Fall> falls,
                          std::span<const BilletPile> billets) {
     end = std::min(end, trees_.size());

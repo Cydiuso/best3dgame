@@ -38,7 +38,7 @@ WaterWaves waterWaves(vec2 p, vec2 q, float t, float minLength, float footprint)
         vec2 d = cos(kWaveTurn[i]) * along + sin(kWaveTurn[i]) * across;
         float phase = k * dot(d, q) - omega * t + kWavePhase[i];
         // Stronger or weaker in patches (noise ~3 wavelengths large, drifts along): otherwise uniform, long wave bands
-        // would run over the whole pond – a forest pond ripples irregularly
+        // would run over the whole pond – a sheltered pond ripples irregularly
         float spots = latticeNoise(q / (len * 3.0) + vec2(float(i) * 7.3, float(i) * 3.1) - along * (t * 0.15 / len));
         float steep = local * 0.065 * fade * (0.25 + 1.5 * spots * spots); // steepness A·k of this train
         float s = sin(phase), c = cos(phase);

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-#include "world/Forest.h" // kChopInterval: base duration of a blow
+#include "world/Felling.h" // kChopInterval: base duration of a blow
 
 ItemStats equipmentStats(const EquipmentIds& equipment) {
     ItemStats total;

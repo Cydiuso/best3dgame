@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "world/Forest.h" // kStumpHeight
+#include "world/Felling.h" // kStumpHeight
 #include "math/Noise.h"
 #include "math/Random.h"
 

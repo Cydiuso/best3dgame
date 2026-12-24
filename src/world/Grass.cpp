@@ -32,7 +32,7 @@ GrassMask grassMask(float x, float z, float occlusion, uint32_t seed) {
     const float density = 0.65f * valueNoise(x * 0.06f, z * 0.06f, seed + 300) +
                           0.35f * valueNoise(x * 0.25f, z * 0.25f, seed + 301);
     const float open = smoothstep(0.25f, 0.7f, density);
-    // Under dense crowns the light is missing: only scattered tufts there (forest floor). The border frays with noise
+    // Under dense crowns the light is missing: only scattered tufts there (the ground under plants). The border frays with noise
     // (~6 m) instead of following the round shadow of the crown
     const float edge = (valueNoise(x * 0.17f, z * 0.17f, seed + 302) - 0.5f) * 0.18f;
     const float light = smoothstep(0.6f, 0.93f, occlusion + edge);
@@ -41,7 +41,7 @@ GrassMask grassMask(float x, float z, float occlusion, uint32_t seed) {
 
 float grassCover(float x, float z, float occlusion, uint32_t seed) {
     const GrassMask m = grassMask(x, z, occlusion, seed);
-    return m.open * (0.08f + 0.92f * m.light); // a tuft here and there even deep in the forest
+    return m.open * (0.08f + 0.92f * m.light); // a tuft here and there even deep under the crowns
 }
 
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
@@ -78,7 +78,7 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
         const float keep = rng.uniform(), rotation = rng.uniform(), sizeJitter = rng.uniform(), tint = rng.uniform();
         const float roll = rng.uniform();
 
-        // Density by the shared mask (bare spots, forest floor under the crowns); a few tufts stand there too,
+        // Density by the shared mask (bare spots, the ground under crowns); a few tufts stand there too,
         // otherwise the border would look cut out
         const float shade = occlusion.sample(x, z);
         const float cover = grassCover(x, z, shade, seed);
@@ -91,7 +91,7 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
         // No grass grows high on the mountain and on steep slopes (rock, scree)
         if (h > 420.0f || terrain.normalAt(x, z, 1.0f).y < 0.78f) continue;
 
-        // Where the grass is patchy (edge of bare spots, in the forest), no tall tussocks and smaller tufts
+        // Where the grass is patchy (edge of bare spots, under crowns), no tall tussocks and smaller tufts
         GrassKind kind = grassKind(x, z, roll, seed);
         if (kind == GrassKind::Tall && cover < 0.45f) kind = GrassKind::Medium;
         if (kind == GrassKind::Flower && !growth.flowers) kind = GrassKind::Medium;

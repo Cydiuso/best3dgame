@@ -120,7 +120,7 @@ void Server::sendResources(double now) {
     std::vector<uint16_t> taken;
     std::vector<ResourceField::Damage> damaged;
     resourceField_.export_(now, taken, damaged);
-    // Split into ranges that each fit into one packet (as with the forest)
+    // Split into ranges that each fit into one packet (as with the felled plants)
     const uint16_t count = (uint16_t)resources_.size();
     size_t t = 0, d = 0;
     uint16_t first = 0;
@@ -1160,7 +1160,7 @@ void Server::updateMonsters(double now) {
         const Vec3 before = m.state.feet;
         simulatePlayer(m.state, action.command, world_, Race::None,
                        {.players = others, .crowd = crowd, .crowdDistance = 2.0f * def.radius + kMonsterGap,
-                        .logs = logs_, .boxes = boxes_, .felled = forest_.felledFlags(), .throughDoors = false, .roamFree = true,
+                        .logs = logs_, .boxes = boxes_, .felled = felling_.felledFlags(), .throughDoors = false, .roamFree = true,
                         .speedFactor = m.speed * m.speedFactor});
         const float moved = length(Vec3{m.state.feet.x - before.x, 0, m.state.feet.z - before.z});
         m.moving = moved > 0.3f * kTickDt;

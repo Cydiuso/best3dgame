@@ -527,7 +527,7 @@ void Editor::updateGizmoDrag() {
 
 void Editor::buildDragMotions() {
     // Dragged trees (selected objects or the trees of a selected group) stand at their new spot in this frame
-    // without uploading the forest anew (that waits for the GPU and stutters) – only on release
+    // without uploading the trees anew (that waits for the GPU and stutters) – only on release
     treeMotions_.clear();
     if ((gizmoDrag_ == Handle::None && !treesPending_) || !scene_ || !world_) return;
     const Terrain& terrain = world_->terrain();

@@ -287,7 +287,7 @@ float fogAmount(vec3 worldPos) {
     float groundDensity = mix(1.0 / 9000.0, 1.0 / 1800.0, light.windGust.y) * patches;
     float ground = layerDepth(cam, worldPos, groundDensity, 1.0 / 40.0);
     // Mist of the weather (light.windGust.z): one dense layer over the whole land, thinning over a few hundred metres
-    // of height - at 1 the forest fades out after about a hundred metres, the peaks above the valley stay grey shapes
+    // of height - at 1 the plants fade out after about a hundred metres, the peaks above the valley stay grey shapes
     float mist = light.windGust.z;
     float mistDepth = mist > 0.0 ? layerDepth(cam, worldPos, mist * sqrt(mist) / 40.0, 1.0 / 220.0) : 0.0;
     return clamp(1.0 - exp(-haze - min(ground, 3.0) - mistDepth), 0.0, 1.0);
