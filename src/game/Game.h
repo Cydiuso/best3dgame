@@ -589,6 +589,18 @@ private:
     // a landscape alone and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
     std::shared_ptr<const PlantCatalog> plants_; // the species of plants of the project (world/Plants.h): worlds are made with it
+    // What lies on the ground of its landscape and lives in its air (world/Details.h), taken from the templates before the
+    // world is made (useLandscape); shownLand_ = what the world shown was made with
+    struct Land {
+        std::vector<DetailDef> details;
+        LandscapeLife          life;
+        bool operator==(const Land&) const = default;
+    };
+    Land                                land_, shownLand_;
+    std::string                         landProject_; // whose folder has the model files of the details; empty = they
+                                                      // came with the content of the server
+    void useLandscape(std::span<const AssetTemplate> templates, std::string_view landscape, std::string project);
+    struct DetailSet landDetails() const; // with their model files, for buildProps
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
     std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
     std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_

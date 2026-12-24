@@ -367,6 +367,10 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                         templates.back().setText(w[1], w[2]);
                         return true;
                     }
+                    if (w[1] == "spread" && w[2] == "under_trees") { // (its older name)
+                        templates.back().set(w[1], (double)GatherSpread::UnderPlants);
+                        return true;
+                    }
                     if (def.kind == PropertyKind::Choice) // by the key of the option (a number works too)
                         for (size_t option = 0; option < def.options.size(); ++option)
                             if (w[2] == def.options[option].key) {
@@ -846,6 +850,42 @@ std::vector<PropertyDef> plantProperties() {
     number("regrow", trKey("Back after"), d.regrow, 0, 86400, "s", trKey("Until a felled one stands there again; 0 = never"));
     return list;
 }
+
+// The properties of a detail (world/Details.h); the standards are those of a DetailDef
+std::vector<PropertyDef> detailProperties() {
+    const DetailDef d;
+    const auto color = [](const char* key, const char* name, uint32_t value, const char* help) {
+        return PropertyDef{key, name, (double)value, 0, 0xFFFFFF, "", help, PropertyKind::Color, true};
+    };
+    return {
+        {"look", trKey("Look"), 0, 0, kDetailLooks - 1, "", trKey("The built-in shape"), PropertyKind::Choice, true,
+         {{"stone", trKey("Stone")}, {"boulder", trKey("Boulder")}, {"fern", trKey("Fern")}, {"branch", trKey("Branch")},
+          {"reed", trKey("Reed")}}},
+        color("color", trKey("Color"), d.color, trKey("The base of a leaf or stalk, one of the two tones of a stone or a branch")),
+        color("second_color", trKey("Second color"), d.secondColor, trKey("The tip of a leaf or stalk, the other tone of a stone or a branch")),
+        color("top_color", trKey("Color on top"), d.topColor, trKey("Lies on stones and boulders like moss or snow. Reed: its spikes")),
+        {"top_share", trKey("Share with it"), d.topShare, 0, 1, "", trKey("So many of the stones have the color on top (reed: how often spikes stand in it)"),
+         PropertyKind::Number, true},
+        {"model", trKey("Model"), 0, 0, 0, "",
+         trKey("custom model instead of the built-in shape: .glb from Blender in the folder \"models\" of the project. Simple "
+               "ones: it is painted with the colors at its corners"),
+         PropertyKind::Model, true},
+        {"size_min", trKey("Size from"), 0.15, 0.02, 5, "m",
+         trKey("Radius of a stone, length of a fern leaf or a branch, height of a reed, longest side of a model")},
+        {"size_max", trKey("Size to"), 0.5, 0.02, 5, "m", trKey("The largest; most stones are small ones")},
+        {"wind", trKey("Bends in the wind"), d.sway, 0, 3, "", trKey("Fern, reed and models: 1 = as usual, 0 = stiff"),
+         PropertyKind::Number, false, {}, trKey("In the wind")},
+        {"scattered", trKey("Scattered"), 1, 0, 11, "/100 m²",
+         trKey("So many anywhere on open ground, per 100 m². All details of a landscape together come to 11 at most"),
+         PropertyKind::Number, false, {}, trKey("How many and where")},
+        {"under_plants", trKey("Under plants"), 0, 0, 11, "/100 m²", trKey("So many more in the shade of crowns, per 100 m²")},
+        {"slopes", trKey("On slopes"), 0, 0, 11, "/100 m²", trKey("So many more where it is steep, per 100 m²")},
+        {"shore", trKey("At the shore"), 0, 0, 14, "/10 m", trKey("So many per 10 m of the shore of the pond")},
+        {"groups", trKey("In groups"), 0, 0, 1, "", trKey("They stand together in patches with gaps in between"), PropertyKind::Flag},
+        {"sources", trKey("At the sources of rivers"), 0, 0, 1, "",
+         trKey("Stones and boulders: the rocks around a spring, a cave, a waterfall are made of them"), PropertyKind::Flag},
+    };
+}
 } // namespace
 
 std::span<const BaseTypeDef> baseTypes() {
@@ -964,14 +1004,15 @@ std::span<const BaseTypeDef> baseTypes() {
               PropertyKind::Flag},
              {"hits", trKey("Blows"), 1, 1, 255, "", trKey("It holds this many blows (a stronger tool does several at once)")},
              {"regrow", trKey("Back after"), 300, 1, 86400, "s", trKey("until a spot that is used up is there again")},
-             {"spread", trKey("In the landscape"), 0, 0, 4, "",
+             {"spread", trKey("In the landscape"), 0, 0, kGatherSpreads - 1, "",
               trKey("Where a landscape from the seed has them by itself. A map of your own only has the ones you place"),
               PropertyKind::Choice, false,
               {{"none", trKey("Nowhere")},
                {"scattered", trKey("Scattered")},
-               {"under_trees", trKey("Under plants")},
+               {"under_plants", trKey("Under plants")},
                {"rocky", trKey("Rocky patches")},
-               {"veins", trKey("Veins in rocky patches")}}},
+               {"veins", trKey("Veins in rocky patches")},
+               {"shore", trKey("At the shore")}}},
              {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many a landscape has")},
              {"model", trKey("Model"), 0, 0, 0, "",
               trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
@@ -1017,6 +1058,10 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("Which plants grow by themselves: names of templates with their shares, e.g. \"Oak 7, Birch 3\"; groups "
                     "that form groves of their own are divided by |. Empty = none"),
               PropertyKind::Text},
+             {"details", trKey("Details"), 0, 0, 0, "",
+              trKey("What lies on the ground: names of templates of the base type \"Detail\", e.g. \"Stone, Fern 0.5\" - a "
+                    "number is a factor on how many. Empty = nothing"),
+              PropertyKind::Text},
              {"weather", trKey("Weather"), 0, 0, 3, "", trKey("What the sky does by itself (the rules may change it)"),
               PropertyKind::Choice, false,
               {{"changeable", trKey("Changeable")}, {"sunny", trKey("Mostly sunny")}, {"overcast", trKey("Mostly overcast")},
@@ -1025,7 +1070,26 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("From sunrise to sunset, in steps of 5 minutes")},
              {"night_minutes", trKey("Night"), 5, WorldSettings::kMinMinutes, WorldSettings::kMaxMinutes, "min",
               trKey("From sunset to sunrise, in steps of 5 minutes")},
+             // (what lives in it: LandscapeLife, world/Details.h; a new landscape is still and empty)
+             {"fog_banks", trKey("Fog banks"), 0, 0, 3, "",
+              trKey("They drift in the morning and at night, mostly in hollows and at the pond. 0 = none, 1 = as usual"),
+              PropertyKind::Number, false, {}, trKey("Air and animals")},
+             {"birds", trKey("Birds"), 0, 0, 3, "", trKey("Flocks high up by day, with their calls; at night an owl is heard. 0 = none, 1 = as usual")},
+             {"bird_color", trKey("Color of the birds"), LandscapeLife::kBirdColor, 0, 0xFFFFFF, "", trKey("Seen from below against the sky"),
+              PropertyKind::Color},
+             {"butterflies", trKey("Butterflies"), 0, 0, 3, "", trKey("By day just above the ground. 0 = none, 1 = as usual")},
+             {"butterfly_color", trKey("Color of the butterflies"), LandscapeLife::kButterflyMix, 0, 0xFFFFFF, "",
+              trKey("White = a mix of white, yellow and brown ones"), PropertyKind::Color},
+             {"beetles", trKey("Beetles"), 0, 0, 3, "", trKey("They crawl over the ground by day. 0 = none, 1 = as usual")},
+             {"midges", trKey("Midges"), 0, 0, 3, "",
+              trKey("Small swarms by day, most at the pond. Where there are insects crickets chirp at night. 0 = none, 1 = as usual")},
+             {"fireflies", trKey("Fireflies"), 0, 0, 3, "", trKey("They glow at night, most at the pond. 0 = none, 1 = as usual")},
+             {"firefly_color", trKey("Color of the fireflies"), LandscapeLife::kFireflyColor, 0, 0xFFFFFF, "", trKey("Of their light"),
+              PropertyKind::Color},
+             {"frogs", trKey("Frogs"), 0, 0, 3, "", trKey("Only heard: at night at the water. 0 = none, 1 = as usual")},
          }},
+        // A small thing on the ground of a landscape (world/Details.h): only to look at
+        {"detail", trKey("Detail"), detailProperties()},
         // A species of plant (world/Plants.h): grows by itself in a landscape or stands on a map
         {"plant", trKey("Plant"), plantProperties()},
         // A race the players may choose (rules/Race.h): one of the four built-in figure looks with the values of this
@@ -2668,6 +2732,69 @@ std::shared_ptr<const PlantCatalog> Project::plantCatalogOf(std::span<const Asse
     return catalog;
 }
 
+DetailDef Project::detailDefOf(const AssetTemplate& t) {
+    // (the ranges are those of the properties)
+    const BaseTypeDef* type = findBaseType("detail");
+    auto number = [&](const char* key) {
+        const auto def = std::ranges::find(type->properties, key, &PropertyDef::key);
+        return (float)std::clamp(t.value(key, def->value), def->min, def->max);
+    };
+    auto color = [&](const char* key, uint32_t standard) { return (uint32_t)std::clamp(t.value(key, standard), 0.0, 16777215.0); };
+    DetailDef d{.name = t.name, .look = (DetailLook)std::lround(number("look"))};
+    if (isModelFileName(t.text("model"))) d.model = t.text("model");
+    d.color = color("color", d.color), d.secondColor = color("second_color", d.secondColor), d.topColor = color("top_color", d.topColor);
+    d.topShare = number("top_share");
+    d.sizeMin = number("size_min"), d.sizeMax = std::max(d.sizeMin, number("size_max"));
+    d.sway = number("wind");
+    d.scattered = number("scattered"), d.underPlants = number("under_plants"), d.slopes = number("slopes"), d.shore = number("shore");
+    d.groups = number("groups") != 0, d.sources = number("sources") != 0;
+    return d;
+}
+
+std::vector<DetailDef> Project::detailsOf(std::span<const AssetTemplate> templates, std::string_view landscape) {
+    std::vector<DetailDef> details;
+    const auto land = std::ranges::find_if(templates, [&](const AssetTemplate& t) { return t.base == "landscape" && t.name == landscape; });
+    if (land == templates.end()) return details;
+    auto named = [&](std::string_view name) {
+        return std::ranges::find_if(templates, [&](const AssetTemplate& t) { return t.base == "detail" && t.name == name; });
+    };
+    auto trimmed = [](std::string_view s) {
+        while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
+        while (!s.empty() && s.back() == ' ') s.remove_suffix(1);
+        return s;
+    };
+    // "Stone, Fern 0.5": a number at the end is the factor - unless a template itself is called like that ("Stone 2")
+    const std::string text = land->text("details");
+    for (size_t at = 0; at < text.size();) {
+        const size_t comma = std::min(text.find(',', at), text.size());
+        std::string_view name = trimmed(std::string_view(text).substr(at, comma - at));
+        at = comma + 1;
+        auto found = named(name);
+        double factor = 1;
+        if (const size_t space = name.rfind(' '); found == templates.end() && space != std::string_view::npos &&
+                                                  parseNumberText(name.substr(space + 1), factor) && std::isfinite(factor))
+            found = named(trimmed(name.substr(0, space)));
+        if (found == templates.end() || !(factor > 0)) continue; // (a name no template has is left out, as with the plants)
+        DetailDef detail = detailDefOf(*found);
+        for (float* amount : {&detail.scattered, &detail.underPlants, &detail.slopes, &detail.shore}) *amount *= (float)factor;
+        details.push_back(std::move(detail));
+    }
+    return details;
+}
+
+LandscapeLife Project::lifeOf(std::span<const AssetTemplate> templates, std::string_view landscape) {
+    LandscapeLife life;
+    const auto t = std::ranges::find_if(templates, [&](const AssetTemplate& a) { return a.base == "landscape" && a.name == landscape; });
+    if (t == templates.end()) return life;
+    auto amount = [&](const char* key) { return std::clamp((float)t->value(key), 0.0f, 3.0f); };
+    auto color = [&](const char* key, uint32_t standard) { return (uint32_t)std::clamp(t->value(key, standard), 0.0, 16777215.0); };
+    life.fogBanks = amount("fog_banks"), life.birds = amount("birds"), life.butterflies = amount("butterflies");
+    life.beetles = amount("beetles"), life.midges = amount("midges"), life.fireflies = amount("fireflies"), life.frogs = amount("frogs");
+    life.birdColor = color("bird_color", life.birdColor), life.butterflyColor = color("butterfly_color", life.butterflyColor);
+    life.fireflyColor = color("firefly_color", life.fireflyColor);
+    return life;
+}
+
 std::vector<std::string> MaterialDef::images() const {
     std::vector<std::string> files;
     for (const std::string* file : {&color, &normal, &height, &roughness, &occlusion, &metal})
@@ -2718,7 +2845,7 @@ std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> temp
             def.hits = (int)std::clamp(t.value("hits", 1), 1.0, 255.0);
             def.mined = t.value("mined") != 0;
             def.regrow = std::clamp((float)t.value("regrow", 300), 1.0f, 86400.0f);
-            def.spread = (GatherSpread)std::clamp((int)t.value("spread"), 0, 4);
+            def.spread = (GatherSpread)std::clamp((int)t.value("spread"), 0, kGatherSpreads - 1);
             def.density = std::clamp((float)t.value("density", 1), 0.0f, 5.0f);
         }
         defs.push_back(std::move(def)); // (keeps the index of the template)
@@ -2765,7 +2892,7 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     // (a map in 2D or a game on the screen: no landscape)
     const bool fromSeed = !map || map->terrainMode == Scene::TerrainMode::Seed;
     const AssetTemplate* own = findLandscape(landscape);
-    const AssetTemplate* ground = map && !map->landscape.empty() ? findLandscape(map->landscape) : own;
+    const AssetTemplate* ground = findLandscape(groundLandscape(map));
     world.empty = map ? map->flat : !hasWorld();
     world.bare = !world.empty && fromSeed && !ground;
     if (fromSeed && ground) {
@@ -2796,6 +2923,10 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     world.factions = hasFactions(); // camps, and everyone starts at the one of their faction
     world.clamp();
     return world;
+}
+
+std::string Project::groundLandscape(const Scene* map) const {
+    return map && !map->landscape.empty() ? map->landscape : landscape;
 }
 
 std::string Project::firstLandscape() const {
@@ -2855,11 +2986,11 @@ void Project::renameTemplateReferences(std::string_view before, std::string_view
         if (dot == std::string::npos || std::string_view(setting.sets).substr(0, dot) != before) continue;
         setting.sets = after.empty() ? std::string() : std::string(after) + setting.sets.substr(dot);
     }
-    // ... and in the list of what grows in a landscape: "Oak 7, Birch 3 | Pine" (a deleted one is left out as unknown)
+    // ... and in the lists of what grows and lies in a landscape: "Oak 7, Birch 3 | Pine" (a deleted one is left out as unknown)
     if (after.empty()) return;
-    for (AssetTemplate& t : templates) {
+    for (AssetTemplate& t : templates) for (const char* list : {"plants", "details"}) {
         if (t.base != "landscape") continue;
-        const std::string old = t.text("plants");
+        const std::string old = t.text(list);
         std::string text;
         for (size_t at = 0; at < old.size();) {
             const size_t end = std::min(old.find_first_of(",|", at), old.size());
@@ -2872,7 +3003,7 @@ void Project::renameTemplateReferences(std::string_view before, std::string_view
             if (end < old.size()) text += old[end];
             at = end + 1;
         }
-        if (text != old) t.setText("plants", text);
+        if (text != old) t.setText(list, text);
     }
 }
 

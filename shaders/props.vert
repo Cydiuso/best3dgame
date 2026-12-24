@@ -3,8 +3,8 @@
 #include "common.glsl"
 #include "mirrorclip.glsl"
 
-// Small landscape details (stones, ferns, branches, reed; src/models/PropModels.cpp): one fixed mesh in world
-// coordinates, material in the red channel like the figures (character.frag). Plants swing in the wind like the grass:
+// Small things on the ground of a landscape (its details: src/world/Details.h, src/models/PropModels.cpp): one fixed mesh in
+// world coordinates, material in the red channel like the figures (character.frag). Leaves and stalks swing like the grass:
 // the integer part of the green channel holds how far this vertex deflects at full lean (5 cm per level; 0 = fixed,
 // e.g. stones and the blade base). Subtracted here, character.frag gets the pure color – that must happen in the vertex
 // shader, along a blade the value changes, interpolated it would give nonsense.

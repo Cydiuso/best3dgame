@@ -962,6 +962,7 @@ float Editor::drawProjectRunesColumn(float x, float y, float w) {
     else if (ui_->button(tr("+ Material"), x + 2 * (third + gap), y, third, rowH))
         openTab(Workspace::Templates, addTemplate("material"));
     y += rowH + gap;
-    if (ui_->button(tr("+ Landscape"), x, y, w, rowH)) openTab(Workspace::Templates, addTemplate("landscape"));
+    if (ui_->button(tr("+ Landscape"), x, y, third, rowH)) openTab(Workspace::Templates, addTemplate("landscape"));
+    else if (ui_->button(tr("+ Detail"), x + third + gap, y, third, rowH)) openTab(Workspace::Templates, addTemplate("detail"));
     return drawTranslationsSummary(x, y + rowH + 18 * S, w);
 }

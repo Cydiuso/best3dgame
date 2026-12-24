@@ -120,6 +120,8 @@ void Editor::reloadProjectModels(bool force) {
     if (!reuse) {
         sourceFiles_ = files;
         projectMeshes_ = loadProjectModels(projectDirFor(project_.name) / "models", files, &project_, &materials_);
+        detailModelsChanged_ = true; // (those of details are part of one mesh: uploadDetails)
+        previewDetail_ = {};
         modelMaterialNames_.clear();
         for (const ModelData& model : projectMeshes_)
             modelMaterialNames_.insert(modelMaterialNames_.end(), model.materialNames.begin(), model.materialNames.end());
@@ -1742,7 +1744,8 @@ void Editor::drawTemplatesWorkspace() {
         return;
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
-             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Plant"), "plant"}, {tr("+ Race"), "race"},
+             {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Plant"), "plant"}, {tr("+ Detail"), "detail"},
+             {tr("+ Race"), "race"},
              {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}, {tr("+ Landscape"), "landscape"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
@@ -1873,7 +1876,7 @@ void Editor::drawTemplatesWorkspace() {
                 hintY = rowY + rowH + 2 * S;
             }
         };
-        if (def && def->kind == PropertyKind::Color && ownType) {
+        if (def && def->kind == PropertyKind::Color && (ownType || !def->look)) {
             uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
             if (colorField(word(def->name), rgb, x, y, fieldW, rowH, 150)) p.value = rgb, projectChanged();
             hover(y);
@@ -2066,7 +2069,7 @@ void Editor::drawTemplatesWorkspace() {
                                       missing ? th().error : th().textDim, S * 0.9f);
                     overlay_->text(lookX, ly, fitPath(utf8Of(dir), lookW, S * 0.8f), th().text, S * 0.8f);
                     ly += 18 * S + gap;
-                } else if (!p.text.empty())
+                } else if (!p.text.empty() && t.base != "detail")
                     ly += wrappedText(*overlay_, lookX, ly, lookW,
                                       tr("The model moves as a whole (without a skeleton); width, antlers and colors only "
                                          "apply to the built-in looks."), th().textDim, S * 0.9f) + gap;
@@ -2194,6 +2197,27 @@ void Editor::drawTemplatesWorkspace() {
             const Vec3 target{0, 0.5f * previewTall_, 0};
             previewCamera_ = {};
             previewCamera_.position = target + Vec3{std::sin(angle) * distance, 0.1f * distance, -std::cos(angle) * distance};
+            const Vec3 dir = target - previewCamera_.position;
+            previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+            previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+            previewCamera_.fovYDegrees = fov;
+        } else if (t.base == "detail") {
+            // A detail: some pieces side by side, from the smallest to the largest
+            previewMesh_ = {};
+            previewModels_.clear();
+            const DetailDef detail = Project::detailDefOf(t);
+            if (previewDetail_.empty() || previewDetail_.details[0].model != detail.model)
+                previewDetail_ = loadDetails({detail}, projectDirFor(project_.name) / "models", &materials_, &project_);
+            appendDetailPreview(previewMesh_, detail, &previewDetail_.models[0]);
+            float wide = 0.1f, tall = 0.1f; // m from the middle, above the ground
+            for (const Vertex& v : previewMesh_.vertices)
+                wide = std::max(wide, std::abs(v.position.x)), tall = std::max(tall, v.position.y);
+            const float fov = 35.0f, half = std::max(0.7f * tall, 1.1f * wide / (previewW_ / std::max(previewH_, 1.0f)));
+            const float distance = half / std::tan(radians(fov * 0.5f)) + detail.sizeMax;
+            const float angle = 0.35f * std::sin((float)time_ * 0.3f);
+            const Vec3 target{0, 0.45f * tall, 0};
+            previewCamera_ = {};
+            previewCamera_.position = target + Vec3{std::sin(angle) * distance, 0.35f * distance, -std::cos(angle) * distance};
             const Vec3 dir = target - previewCamera_.position;
             previewCamera_.yaw = std::atan2(dir.x, -dir.z);
             previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));

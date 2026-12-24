@@ -17,6 +17,7 @@
 #include "rules/Faction.h"
 #include "rules/Race.h"
 #include "rules/SideScroller.h"
+#include "world/Details.h"
 #include "world/Plants.h"
 #include "world/WorldSettings.h"
 
@@ -350,6 +351,8 @@ struct Project {
     // from a landscape), the player area, camps of factions. `world` brings its mode and what was chosen for the
     // settings (applied to the templates before: applySettings). Server, game and editor all ask here
     WorldSettings              worldSettings(WorldSettings world, const class Scene* map = nullptr) const;
+    // The landscape whose ground a match on this map (nullptr: without a map) shows, by its name; empty = none
+    std::string                groundLandscape(const class Scene* map = nullptr) const;
     // Name of the first landscape template, empty = there is none (what a new scene from a seed takes)
     std::string                firstLandscape() const;
     // The seed of the world makes its landscape (no map, which has its own; not a flat bare ground)
@@ -544,6 +547,12 @@ struct Project {
     static std::shared_ptr<const PlantCatalog> plantCatalogOf(std::span<const AssetTemplate> templates);
     static PlantDef plantDefOf(const AssetTemplate& plant); // (without the number of its item)
     // (which of them grow by themselves in a landscape from the seed says the field "plants" of its template)
+    // What lies on the ground of the landscape template of that name (world/Details.h): the details its field "details"
+    // names, in that order, each with its number there as a factor on how many. None of that name: nothing
+    static std::vector<DetailDef> detailsOf(std::span<const AssetTemplate> templates, std::string_view landscape);
+    static DetailDef              detailDefOf(const AssetTemplate& detail);
+    // ... and what lives in its air (none of that name: nothing)
+    static LandscapeLife          lifeOf(std::span<const AssetTemplate> templates, std::string_view landscape);
     // Gathering spots (rules/Resources.h): one per template, with the same index; GatherDef::gather tells those of the
     // base type "gather"
     static std::vector<GatherDef> gatherDefsOf(std::span<const AssetTemplate> templates);

@@ -22,7 +22,7 @@ import math
 import os
 import random
 
-from plant_templates import ALL, PROJECTS, write_plants
+from plant_templates import ALL, PROJECTS, write_air, write_plants
 
 A, B = 100.0, 50.0      # m: half the length of the eight, and how far each loop reaches across
 ROAD = 14.0             # m wide
@@ -159,3 +159,4 @@ with open(out, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(lines) + "\n")
 print(f"{out}: {len(objects)} objects")
 write_plants(os.path.join(PROJECTS, "rennen", "templates.txt"), ALL)
+write_air(os.path.join(PROJECTS, "rennen", "templates.txt"), "Landschaft")

@@ -15,6 +15,7 @@
 #include "game/RemotePlayers.h"
 #include "platform/AudioDevice.h"
 #include "renderer/Camera.h"
+#include "world/Details.h"
 #include "world/Wind.h"
 
 class World;
@@ -46,6 +47,7 @@ public:
     void trackOwn(const PlayerState& state, bool alive, float dt, std::optional<bool> footfall = {});
     void trackOthers(const std::vector<RemotePlayers::Shown>& others, const World& world, float dt);
     void resetTracking(); // new session: do not derive jumps from old positions
+    void useLife(const LandscapeLife& life) { life_ = life; } // what lives in the landscape: only that is heard
     // Vehicles (movement Drive): each hums by its speed and its tires howl when it slides – the own one centered, the
     // others from where they are. Every frame with all vehicles to hear; one that is missing falls silent
     struct Vehicle {
@@ -124,12 +126,13 @@ private:
     std::vector<Delayed> delayed_;
     Vec3                 listener_;
     // Ambience
+    LandscapeLife        life_; // (useLife)
     Mixer::VoiceId       windVoice_ = 0, stormVoice_ = 0, rustleVoice_ = 0, cricketVoice_ = 0, rainVoice_ = 0;
     bool                 worldSoundsAsked_ = false;
     float                night_ = 0;               // 0 day .. 1 night (from the time of day)
     float                nextOwl_ = 6, nextFrog_ = 1;
     float                windLevel_ = -1;  // smoothed strength at the listener (< 0: none yet)
-    float                foliage_ = 0;     // broadleaf trees around 0..1
+    float                foliage_ = 0;     // leafy plants around 0..1
     float                nextFoliage_ = 0; // s until the next count
     float                nextBird_ = 3, nextWater_ = 0;
     // Footsteps

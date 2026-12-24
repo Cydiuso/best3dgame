@@ -380,9 +380,8 @@ void Editor::loadSceneWorld(bool fresh) {
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed && sceneSettings_.generated() ? buildProps(*world_, scene_->seed,
-                                                                                      !Project::gatherDefsOf(project_.templates).empty())
-                                                                           : MeshData{});
+    sceneDetails_ = Project::detailsOf(project_.templates, project_.groundLandscape(&*scene_));
+    uploadDetails();
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {
         treeData_ = buildTreeData({}, plants_ ? *plants_ : noPlants(), scene_->seed); // models once per seed
@@ -477,6 +476,27 @@ void Editor::uploadTrees() {
         treeModelsUploaded_ = true;
         previewPlant_.reset();
     }
+}
+
+void Editor::uploadDetails() {
+    const bool land = scene_->terrainMode == Scene::TerrainMode::Seed && sceneSettings_.generated();
+    renderer_.uploadProps(land ? buildProps(*world_, scene_->seed, loadDetails(sceneDetails_, projectDirFor(project_.name) / "models", &materials_, &project_),
+                                            Project::gatherDefsOf(project_.templates))
+                               : MeshData{});
+    detailModelsChanged_ = false;
+    detailsRevision_ = projectRevision_;
+}
+
+bool Editor::detailsChanged() {
+    if (detailsRevision_ == projectRevision_ && !detailModelsChanged_) return false;
+    detailsRevision_ = projectRevision_;
+    std::vector<DetailDef> now = Project::detailsOf(project_.templates, project_.groundLandscape(&*scene_));
+    if (now == sceneDetails_ && !(detailModelsChanged_ && std::ranges::any_of(now, [](const DetailDef& d) { return !d.model.empty(); }))) {
+        detailModelsChanged_ = false;
+        return false;
+    }
+    sceneDetails_ = std::move(now);
+    return true;
 }
 
 void Editor::refreshPlants() {
@@ -2007,6 +2027,7 @@ int Editor::run(const EditorOptions& options) {
         if (sceneShown && scene_ && world_ && !thumbnails() && !game_) {
             if (plantsChanged_) loadSceneWorld(false);
             else if (!treeModelsUploaded_) uploadTrees();
+            if (detailsChanged()) uploadDetails();
         }
         if (drawPlantPictures()) renderer_.uploadUiImages(thumbAtlas_);
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};

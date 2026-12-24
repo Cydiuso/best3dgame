@@ -11,7 +11,7 @@ const int kMetal = 2;
 const int kLeather = 3;
 const int kGlossy = 4; // eyes, gems
 const int kHair = 5;
-const int kPlant = 6; // fern, reed: thin, light shines through
+const int kPlant = 6; // leaves, stalks: thin, light shines through
 const int kStone = 7; // stone, wood on the ground: rough; wet close to the water (darker, glossy)
 const int kGlow = 8;  // glows by itself (eyes of the creatures, a crystal): color unlit, only fog
 

@@ -58,7 +58,7 @@ public:
     void uploadToonObjects(const VulkanContext& ctx, int frameSlot, const MeshData& mesh);
     void recordToonObjects(VkCommandBuffer cmd, bool shadow = false) const;
 
-    // Small landscape details (stones, ferns, branches, reed; PropModels.cpp): one fixed mesh, uploaded once when
+    // Small things on the ground of a landscape (its details, PropModels.cpp): one fixed mesh, uploaded once when
     // loading (waits for the GPU); plants swing in the wind (props.vert). The triangles are sorted into cells
     // (kPropCell) when uploading, only the cells in the view frustum frustum are drawn (nullptr = all) – otherwise the
     // whole mesh would go through every pass, also behind the camera and into every shadow cascade (phone GPUs process

@@ -217,3 +217,13 @@ property "bark_color" #594D44
 property "moss" 0
 property "shade" 2.8
 property "fellable" 0
+# The air above the map (project.txt "landscape"): weather, length of the day and what lives there
+template "Landschaft" landscape
+property "weather" changeable
+property "fog_banks" 1
+property "birds" 1
+property "butterflies" 1
+property "beetles" 1
+property "midges" 1
+property "fireflies" 1
+property "frogs" 1

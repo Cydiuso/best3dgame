@@ -1,7 +1,9 @@
 """Writes a small test model as glTF binary (.glb): stone golem made of boxes, foot point at the origin, Y up,
-front = -z. Two materials (stone, glowing eyes), optionally a glass plate covering one eye.
-Usage: python tools/test_model.py TARGET.glb [--glass]"""
+front = -z. Two materials (stone, glowing eyes), optionally a glass plate covering one eye. Or a small thing for the
+ground of a landscape (base type "detail", tools/testprojects/crystals): a group of crystals, a bone.
+Usage: python tools/test_model.py TARGET.glb [--glass | --crystal | --bone]"""
 import json
+import math
 import struct
 import sys
 
@@ -50,6 +52,51 @@ eyes = merge([
     ((0.05, 1.74, -0.26), (0.16, 1.82, -0.23)),
 ])
 
+def spike(foot, tip, radius, sides=6, waist=0.72):
+    """A crystal from foot to tip: straight sides up to the waist (share of its length), then a point."""
+    axis = [t - f for f, t in zip(foot, tip)]
+    length = math.sqrt(sum(a * a for a in axis))
+    axis = [a / length for a in axis]
+    norm = math.hypot(axis[0], axis[1]) or 1.0
+    side = [axis[1] / norm, -axis[0] / norm, 0.0]  # (at right angles to the axis)
+    other = [axis[1] * side[2] - axis[2] * side[1], axis[2] * side[0] - axis[0] * side[2], axis[0] * side[1] - axis[1] * side[0]]
+
+    def ring(along, r):
+        return [tuple(foot[k] + axis[k] * along + (side[k] * math.cos(a) + other[k] * math.sin(a)) * r for k in range(3))
+                for a in (2 * math.pi * i / sides for i in range(sides))]
+
+    low, high = ring(0, radius), ring(length * waist, radius * 0.85)
+    positions, normals, indices = [], [], []
+
+    def triangle(a, b, c):
+        u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        out = sum(n[k] * ((a[k] + b[k] + c[k]) / 3 - foot[k] - axis[k] * sum((a[j] - foot[j]) * axis[j] for j in range(3)))
+                  for k in range(3))
+        if out < 0:
+            b, c, n = c, b, [-x for x in n]
+        size = math.sqrt(sum(x * x for x in n)) or 1.0
+        indices.extend(range(len(positions), len(positions) + 3))
+        positions.extend([a, b, c])
+        normals.extend([tuple(x / size for x in n)] * 3)
+
+    for i in range(sides):
+        j = (i + 1) % sides
+        triangle(low[i], low[j], high[j])
+        triangle(low[i], high[j], high[i])
+        triangle(high[i], high[j], tuple(tip))
+    return positions, normals, indices
+
+
+def join(meshes):
+    positions, normals, indices = [], [], []
+    for p, n, i in meshes:
+        indices += [k + len(positions) for k in i]
+        positions += p
+        normals += n
+    return positions, normals, indices
+
+
 binary = bytearray()
 views, accessors, primitives = [], [], []
 
@@ -67,6 +114,17 @@ if "--glass" in sys.argv[2:]:
     # Put BLEND first in the file to check opaque-first draw and shadow ranges.
     parts.insert(0, ([(-.23, 1.68, -.29), (-.23, 1.89, -.29), (.01, 1.89, -.29), (.01, 1.68, -.29)],
                      [(0, 0, -1)] * 4, [0, 1, 2, 0, 2, 3]))
+
+names, colors = ["Stone", "Eyes"], [[0.32, 0.33, 0.36, 1], [1.0, 0.45, 0.1, 1]]
+if "--crystal" in sys.argv[2:]:
+    names, colors = ["Crystal", "Shards"], [[0.16, 0.42, 0.62, 1], [0.42, 0.68, 0.8, 1]]
+    parts = [spike((0, -0.1, 0), (0.08, 1.0, 0.03), 0.17),
+             join([spike((0.12, -0.1, 0.05), (0.52, 0.62, 0.16), 0.11), spike((-0.1, -0.1, 0.06), (-0.42, 0.5, 0.26), 0.1),
+                   spike((0.0, -0.1, -0.1), (-0.1, 0.42, -0.42), 0.09)])]
+elif "--bone" in sys.argv[2:]:
+    names, colors = ["Shaft", "Ends"], [[0.62, 0.57, 0.46, 1], [0.7, 0.66, 0.55, 1]]
+    ends = [spike((x, 0.05, z), (x * 1.24, 0.09, z * 2.2), 0.075, 6, 0.6) for x in (-0.42, 0.42) for z in (-0.045, 0.045)]
+    parts = [join([spike((0.0, 0.05, 0), (side * 0.52, 0.06, 0), 0.05, 6, 0.85) for side in (-1, 1)]), join(ends)]
 
 for material, (positions, normals, indices) in enumerate(parts):
     lo = [min(p[k] for p in positions) for k in range(3)]
@@ -88,11 +146,11 @@ document = {
     "asset": {"version": "2.0", "generator": "best3dgame test model"},
     "scene": 0,
     "scenes": [{"nodes": [0]}],
-    "nodes": [{"mesh": 0, "name": "Golem"}],
-    "meshes": [{"name": "Golem", "primitives": primitives}],
+    "nodes": [{"mesh": 0, "name": "Model"}],
+    "meshes": [{"name": "Model", "primitives": primitives}],
     "materials": [
-        {"name": "Stone", "pbrMetallicRoughness": {"baseColorFactor": [0.32, 0.33, 0.36, 1], "roughnessFactor": 0.9, "metallicFactor": 0}},
-        {"name": "Eyes", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.45, 0.1, 1], "roughnessFactor": 0.4, "metallicFactor": 0}},
+        {"name": names[0], "pbrMetallicRoughness": {"baseColorFactor": colors[0], "roughnessFactor": 0.9, "metallicFactor": 0}},
+        {"name": names[1], "pbrMetallicRoughness": {"baseColorFactor": colors[1], "roughnessFactor": 0.4, "metallicFactor": 0}},
     ],
     "accessors": accessors,
     "bufferViews": views,

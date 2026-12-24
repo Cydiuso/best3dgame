@@ -159,7 +159,7 @@ $B/best3dgame --frames 20 --novsync --time 13 --viewer sprout --studio --view 15
 # Looking at the ground without grass (ground textures): --no-grass, e.g. forest floor and meadow at the camp
 $B/best3dgame "${L[@]}" --frames 60 --novsync --stop-npcs --time 15 --pos -16 37 --view 0 -25 --no-grass --screenshot /tmp/ground.bmp
 # Atmosphere: the output at the end counts the particles per kind ("Ambience: fog ..., leaves ..."); --no-ambience
-# turns them off (compare performance). Fog in the morning/at night (--time 6), fireflies at night (--time 23)
+# turns them off (compare performance); how much of it there is says the landscape of the project. Fog in the morning/at night (--time 6), fireflies at night (--time 23)
 # Torches and point lights: --equip N equips the item N of the bag (a world of a project with a torch: give it with
 # the server API "give", "items" lists them), --lights N places N test torches in a 7 m grid
 # around the start point (measure performance: 0/16/64/256); the output names "Point lights: N"

@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import sys
 
-from plant_templates import ALL, write_plants
+from plant_templates import ALL, write_details, write_plants
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "assets", "projects", "funkstille")
@@ -449,6 +449,7 @@ def project_files():
         item("Hose", "trousers", "#3A3E46", "#2A2622", "cloth", "worn", 0, 0, "Arbeitshose mit Flicken.")
         item("Stiefel", "boots", "#3A2E24", "#2A2420", "leather", "worn", 0, 0, "Eingelaufen, aber trocken.")
     write_plants(os.path.join(PROJECT, "templates.txt"), ALL)
+    write_details(os.path.join(PROJECT, "templates.txt"), "Tal")
 
 
 # ======================================================================================================================

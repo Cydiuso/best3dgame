@@ -42,7 +42,7 @@
 //   --lights N            N test torches (floating flames) in a 7 m grid around the start point (measure point lights)
 //   --attack              turn to the nearest opponent and keep attacking it (combat tests)
 //   --collision           debug: show collision shapes (trunks, lying trunks, building pieces, figures)
-//   --no-ambience         without ambience (fog, leaves, birds, insects) – for comparing performance
+//   --no-ambience         without ambience (fog banks, falling leaves, birds, insects) – for comparing performance
 //   --water-view N        debug: water shows 0 normal, 1 only Fresnel, 2 normals, 3 only reflection,
 //                         4 SSR confidence (green SSR, red probe/sky)
 //   --no-grass            without grass (check ground textures)

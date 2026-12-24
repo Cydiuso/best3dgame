@@ -9,6 +9,8 @@
 # tools/race_rules.py.
 name "Rennen"
 map "Rennen"
+# The land around the map: weather, length of the day and what lives there (a template of the base type landscape)
+landscape "Landschaft"
 character "Auto"
 camera "Verfolger"
 screen "Hud"
