@@ -179,6 +179,7 @@ void grounds(const fs::path& dir) {
     // A map names a landscape of its own; a material gets another name; all of it saved and loaded again
     const Scene plain = Scene::seedMap("Map", 7, "Plain"), custom = Scene::customMap("Map", 64, 0);
     require(project->groundLandscape(&plain) == "Plain" && project->groundLandscape(&custom) == "Desert", "the landscape of a map");
+    require(project->worldSettings({}, &plain).grass && !project->worldSettings({}, &custom).grass, "no grass on a hand-built map of the desert");
     project->templates[(size_t)project->templateIndex("Sand")].name = "Dunes";
     project->renameTemplateReferences("Sand", "Dunes");
     require(project->save(dir, error), "save the ground");

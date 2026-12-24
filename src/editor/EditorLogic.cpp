@@ -203,6 +203,10 @@ void Editor::reloadGround(bool force) {
     renderer_.setGround(landLook_.look);
     grass_.setGrowth({def.grassDensity, def.flowers});
     if (world_ && !(landLook_.props == before)) uploadSceneProps();
+    if (world_ && scene_->terrainMode == Scene::TerrainMode::Custom && sceneSettings_.grass != def.grass) {
+        sceneSettings_.grass = def.grass; // (a landscape from a seed is made anew instead: followLandscape)
+        setGrassBare();
+    }
 }
 
 const ModelData* Editor::placedMesh(const SceneEntity& e) const {

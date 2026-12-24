@@ -2654,9 +2654,9 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
         world.rivers = level("rivers");
         world.trees = level("plant_density");
         world.pond = ground->value("pond", 1) != 0;
-        world.grass = ground->value("grass", 1) != 0;
         world.plants = ground->text("plants").substr(0, WorldSettings::kMaxPlantsText);
     }
+    if (ground) world.grass = ground->value("grass", 1) != 0; // (also on a map built by hand: it shows this ground)
     if (const AssetTemplate* sky = own ? own : ground) {
         world.weather = (uint8_t)std::lround(sky->value("weather"));
         world.dayMinutes = (uint16_t)std::lround(sky->value("day_minutes", 15));
