@@ -3373,7 +3373,7 @@ void Game::toggleCameraInfo() {
     showCamera_ = !showCamera_;
     const std::string command = worldCommand() + cameraCommand(); // (with the world: the spot in every world)
     if (showCamera_) {
-        window_.setClipboardText(command);
+        if (options_.maxFrames == 0) window_.setClipboardText(command); // (a test run only logs it)
         notify(tr("Camera copied: ") + command, UiColor::kAccent);
     }
     logInfo("Camera: {}", command);
@@ -4252,6 +4252,7 @@ void Game::runUiScript(int frame) {
                                                                 {"esc", VK_ESCAPE},  {"tab", VK_TAB},
                                                                 {"home", VK_HOME},   {"end", VK_END},
                                                                 {"delete", VK_DELETE}, {"backspace", VK_BACK},
+                                                                {"f2", VK_F1 + 1},   {"f3", VK_F1 + 2},
                                                                 {"f8", VK_F1 + 7}};
         bool known = false;
         for (const auto& [name, key] : kKeys)

@@ -851,30 +851,30 @@ std::span<const BaseTypeDef> baseTypes() {
         {"landscape", trKey("Landscape"),
          {
              {"mountains", trKey("Mountains around"), 2, 0, 3, "", trKey("How high the mountains on the horizon are"),
-              PropertyKind::Choice, true,
+              PropertyKind::Choice, false,
               {{"hills", trKey("Hill country")}, {"low", trKey("Low mountains")}, {"range", trKey("Mountain range")},
                {"high", trKey("High mountains")}}},
              {"inner_mountains", trKey("Mountains in the middle"), 0, 0, 3, "",
               trKey("What rises between the start and the mountains around (the first 250 m stay gentle)"),
-              PropertyKind::Choice, true,
+              PropertyKind::Choice, false,
               {{"none", trKey("None")}, {"hills", trKey("Hills")}, {"single", trKey("Single mountains")},
                {"many", trKey("Many mountains")}}},
-             {"lakes", trKey("Lakes"), 0, 0, 3, "", trKey("At least 230 m away from the start"), PropertyKind::Choice, true,
+             {"lakes", trKey("Lakes"), 0, 0, 3, "", trKey("At least 230 m away from the start"), PropertyKind::Choice, false,
               {{"none", trKey("None")}, {"few", trKey("Few")}, {"some", trKey("Some")}, {"many", trKey("Many")}}},
              {"rivers", trKey("Rivers"), 0, 0, 3, "", trKey("They come from the mountains and flow into a lake or out of the land"),
-              PropertyKind::Choice, true,
+              PropertyKind::Choice, false,
               {{"none", trKey("None")}, {"brooks", trKey("Brooks")}, {"rivers", trKey("Brooks, rivers")},
                {"stream", trKey("Large river")}}},
-             {"pond", trKey("Pond"), 1, 0, 1, "", trKey("A small pond near the start"), PropertyKind::Flag, true},
-             {"grass", trKey("Grass"), 1, 0, 1, "", trKey("Grass grows on the ground"), PropertyKind::Flag, true},
+             {"pond", trKey("Pond"), 1, 0, 1, "", trKey("A small pond near the start"), PropertyKind::Flag},
+             {"grass", trKey("Grass"), 1, 0, 1, "", trKey("Grass grows on the ground"), PropertyKind::Flag},
              {"plant_density", trKey("Density of plants"), 1, 0, 3, "", trKey("How close the plants of the landscape stand"),
-              PropertyKind::Choice, true,
+              PropertyKind::Choice, false,
               {{"sparse", trKey("Sparse")}, {"normal", trKey("Normal")}, {"dense", trKey("Dense")},
                {"very_dense", trKey("Very dense")}}},
              {"plants", trKey("Plants"), 0, 0, 0, "",
               trKey("Which plants grow by themselves: names of templates with their shares, e.g. \"Oak 7, Birch 3\"; groups "
                     "that form groves of their own are divided by |. Empty = none"),
-              PropertyKind::Text, true},
+              PropertyKind::Text},
              {"weather", trKey("Weather"), 0, 0, 3, "", trKey("What the sky does by itself (the rules may change it)"),
               PropertyKind::Choice, false,
               {{"changeable", trKey("Changeable")}, {"sunny", trKey("Mostly sunny")}, {"overcast", trKey("Mostly overcast")},
@@ -2097,7 +2097,7 @@ void Project::sortRunes() {
 
 std::string Project::templatesText() const {
     std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, race,\n"
-                       "# faction, material, or a type of the project)\n";
+                       "# faction, material, landscape, or a type of the project)\n";
     for (const TemplateType& type : types) {
         text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
         for (const PropertyDef& def : type->properties) {

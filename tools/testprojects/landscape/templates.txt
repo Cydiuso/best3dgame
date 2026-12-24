@@ -1,0 +1,13 @@
+# The land of the test pictures: mountains around, a pond at the start and nothing else that could change a picture. No
+# plants grow by themselves - those of the pictures stand in the scene
+template "Land" landscape
+property "mountains" range
+property "inner_mountains" none
+property "lakes" none
+property "rivers" none
+property "pond" 1
+property "grass" 1
+property "plant_density" sparse
+property "weather" changeable
+property "day_minutes" 15
+property "night_minutes" 5

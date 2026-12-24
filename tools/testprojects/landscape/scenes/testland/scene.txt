@@ -1,0 +1,24 @@
+# Plants at fixed spots (m). The pond has its middle at (4, -32) and a radius of ~13 m (south shore at z = -19)
+scene 1
+name Testland
+terrain seed 1337 Land
+time 13
+object 1 0 spawn 0 0 0 0 1 0.5 Start
+# Reflections: an oak between the camera point (4, -9) and the pond, its crown at eye height, ends shortly before the shore
+# - it must not be reflected; an oak on the west shore, its crown low over the water - it must be
+object 2 0 tree.oak 6.5 -3.5 -12.5 0 1.3 0.6 Oak in front
+object 3 0 tree.oak -9.5 -2.5 -30 0 1.2 0.7 Oak on the west shore
+# A small tree on the line of sight from (-2, -13), view 9 -4, to the spruce: partly hides it (reflection from the probe)
+object 4 0 tree.oak -1.5 0 -16 0 0.3 0.6 Small oak
+object 5 0 tree.spruce 4 0 -51 0 1.2 0.8 Spruce opposite
+object 6 0 tree.birch -6 0 -49 0 1.1 0.1 Birch
+object 7 0 tree.oak 14 0 -50 0 1.2 0.6 Oak on the north shore
+object 8 0 tree.pine -14 0 -42 0 1 0.2 Pine
+object 9 0 tree.spruce 22 0 -42 0 1.1 0.8 Spruce in the northeast
+# Trees fell trees (--pos 28.8 5 --view 90 5 --chop): the large spruce falls east onto two small pines, they fall too;
+# beside it (--pos 28.8 16 --view 90 5) a birch leans against a thick oak after 2.5 m
+object 10 0 tree.spruce 30 0 5 0 1.25 0.8 Spruce to fell
+object 11 0 tree.pine 37 0 5.3 0 0.75 0.2 Pine in its way
+object 12 0 tree.pine 42 0 4.6 0 0.7 0.25 Pine behind it
+object 13 0 tree.birch 30 0 16 0 0.9 0.15 Birch to fell
+object 14 0 tree.oak 32.5 0 16.2 0 1.4 0.6 Thick oak

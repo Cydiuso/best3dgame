@@ -970,7 +970,7 @@ void Game::drawNewWorldMenu() {
     cy += bh + 6 * s;
     if (ground.fromSeed) {
         create |= ui_.textField(tr("Seed"), newWorldSeed_, 10, x, cy, colW, bh, Overlay::textWidth(tr("Seed"), s) + 14 * s);
-        o.text(x + colW + gap, cy + (bh - lh) * 0.5f, fitText(tr("The landscape comes from it (empty = random)"), colW, s),
+        o.text(x + colW + gap, cy + (bh - lh) * 0.5f, fitText(tr("Makes the landscape (empty = random)"), colW, s),
                UiColor::kTextDim, s);
     } else {
         const std::string from = !ground.map.empty() ? trf("Map \"{}\" from the project", ground.map)

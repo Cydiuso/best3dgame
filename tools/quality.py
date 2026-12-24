@@ -205,7 +205,8 @@ def main():
                 if project:
                     cmd += ['--project', label, '--world', work/name, '--match']
                 else:
-                    cmd += ['--testworld', '--time', '13', '--stop-npcs']
+                    # (plants at fixed spots around a pond, without rules)
+                    cmd += ['--project', ROOT/'tools/testprojects/landscape', '--alone', '--time', '13', '--stop-npcs']
                 if ui:
                     cmd += ['--ui', ui]
                 cmd += display_flags(visual, args.visible_perf)
