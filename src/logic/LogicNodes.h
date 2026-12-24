@@ -301,7 +301,7 @@ enum class LogicFn : uint16_t {
     ScreenFigure,             // place -> exists, in the picture, x, y: a figure to choose
     ScreenMarks,              // -> count, rest: the marks of a match in the picture
     ScreenActions,            // -> gather, craft, build, pouch: the action bar of a match
-    ScreenBuild,              // -> open, problem, cost: the build mode
+    ScreenBuild,              // -> open, problem, cost, back: the build mode
     ScreenActionIcon,         // icon, x, y, size, anchor, faded: an icon of the action bar
     ScreenRecipes,            // -> count, room: the recipes of the match (character view)
     ScreenRecipe,             // place -> exists, item, can, here: a recipe

@@ -1120,15 +1120,22 @@ def build_rune():
         flow(line, then)
     problem = flow(then, node("flow.branch", 40 + 6 * COL, 60), "then1")
     data(of, "problem", problem, "condition")
-    for i, (out, words, color) in enumerate([
-            ("true", "Not possible: {build_problem}", "#E0705E"),
-            ("false", "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: "
-                      "tear down · {key build}: done", "#B5AA96")]):
-        line = flow(problem, node("screen.text", 40 + 7 * COL, -100 + i * 2 * ROW, text=words, x=0, anchor=8, font=1,
-                                  color=color), out)
-        data(second, "result", line, "y")
+    for i, (out, color, words, words_back) in enumerate([
+            ("true", "#E0705E", "Not possible: {build_problem}",
+             "Not possible: {build_problem} · {key build-remove}: tear down ({build_back} back)"),
+            ("false", "#B5AA96", "{key attack}: build · {key build-turn}: turn · {key build-next}: next · "
+                                 "{key build-remove}: tear down · {key build}: done",
+             "{key attack}: build · {key build-turn}: turn · {key build-remove}: tear down ({build_back} back) · "
+             "{key build}: done")]):
+        # (in front of a structure that gives something back when it is torn down: what)
+        back = flow(problem, node("flow.branch", 40 + 7 * COL, -100 + i * 4 * ROW), out)
+        data(of, "back", back, "condition")
+        for k, (way, text) in enumerate([("true", words_back), ("false", words)]):
+            line = flow(back, node("screen.text", 40 + 8 * COL, -100 + (i * 2 + k) * 2 * ROW, text=text, x=0, anchor=8,
+                                   font=1, color=color), way)
+            data(second, "result", line, "y")
     frame("In the build mode: above the quick bar the structure and its cost, below it the keys - or why it cannot "
-          "stand there", 20, -160, 8 * COL, 4 * ROW + 600, 2)
+          "stand there", 20, -160, 9 * COL, 6 * ROW + 600, 2)
     write("standard", "Build", "# best3dgame rune (screen; edit it in the editor: asset browser, tab Runes)\n"
           "# Written by tools/menu_rules.py, part of the built-in package \"Standard\": the rune \"Basics\" uses it.\n"
           "# The panel of the build mode, drawn with \"Build mode\"\n"
@@ -1316,6 +1323,15 @@ def craft_rune():
         data(fit_needs, "result", wraps, "b")
         size = node("math.select", 40 + 11 * COL, 1500 + i * 3 * ROW, if_true=0.65, otherwise=0.85)
         data(wraps, "result", size, "condition")
+        # (still too much for two lines, the list next to the figure at interface size 130 %: smaller again)
+        twice = node("math.mul", 40 + 10 * COL, 1740 + i * 3 * ROW, b=1.8)
+        data(fit_needs, "result", twice, "a")
+        crowded = node("compare.greater", 40 + 11 * COL, 1740 + i * 3 * ROW)
+        data(long, "width", crowded, "a")
+        data(twice, "result", crowded, "b")
+        small = node("math.select", 40 + 12 * COL, 1740 + i * 3 * ROW, if_true=0.5, otherwise=0.65)
+        data(crowded, "result", small, "condition")
+        data(small, "result", size, "if_true")
         data(size, "result", line, "size")
         data(wraps, "result", line, "wrap")
     # The button at the right edge: "Craft" where it can be made
@@ -2349,6 +2365,11 @@ def main():
               "Build: {build_name} ({build_cost})": "Bauen: {build_name} ({build_cost})",
               "Build: {build_name}": "Bauen: {build_name}",
               "Not possible: {build_problem}": "Geht nicht: {build_problem}",
+              "Not possible: {build_problem} · {key build-remove}: tear down ({build_back} back)":
+              "Geht nicht: {build_problem} · {key build-remove}: abreißen ({build_back} zurück)",
+              "{key attack}: build · {key build-turn}: turn · {key build-remove}: tear down ({build_back} back) · "
+              "{key build}: done": "{key attack}: bauen · {key build-turn}: drehen · "
+              "{key build-remove}: abreißen ({build_back} zurück) · {key build}: fertig",
               "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · "
               "{key build}: done": "{key attack}: bauen · {key build-turn}: drehen · {key build-next}: nächstes · "
               "{key build-remove}: abreißen · {key build}: fertig",

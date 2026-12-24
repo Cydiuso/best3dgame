@@ -51,6 +51,8 @@
 "Build: {build_name} ({build_cost})" = "Bauen: {build_name} ({build_cost})"
 "Build: {build_name}" = "Bauen: {build_name}"
 "Not possible: {build_problem}" = "Geht nicht: {build_problem}"
+"Not possible: {build_problem} · {key build-remove}: tear down ({build_back} back)" = "Geht nicht: {build_problem} · {key build-remove}: abreißen ({build_back} zurück)"
+"{key attack}: build · {key build-turn}: turn · {key build-remove}: tear down ({build_back} back) · {key build}: done" = "{key attack}: bauen · {key build-turn}: drehen · {key build-remove}: abreißen ({build_back} zurück) · {key build}: fertig"
 "{key attack}: build · {key build-turn}: turn · {key build-next}: next · {key build-remove}: tear down · {key build}: done" = "{key attack}: bauen · {key build-turn}: drehen · {key build-next}: nächstes · {key build-remove}: abreißen · {key build}: fertig"
 "Attack" = "Angreifen"
 "Strike" = "Zuschlagen"
