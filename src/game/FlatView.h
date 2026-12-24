@@ -10,6 +10,7 @@
 #include "math/Math.h"
 #include "renderer/image/ImageFile.h"
 #include "renderer/overlay/FlatLayer.h"
+#include "rules/Race.h"
 #include "scene/Scene.h"
 
 class Overlay;
@@ -134,10 +135,12 @@ private:
     int                  atlasRows_ = 0;
 };
 
-// The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them
-std::vector<std::pair<std::string, ImageFile>> flatLooks();
-// The built-in picture of a figure look (rules/SideScroller.h) among them: "look:figure.elf"
-std::string flatFigureLook(uint8_t figure);
+// The built-in looks (assets/pixel/looks.txt) as images named "look:NAME" - ScreenSprites::build packs them; with the
+// templates of a project (text) also its figures and races: the built-in figure in their colors
+std::vector<std::pair<std::string, ImageFile>> flatLooks(std::string_view templates = {});
+// The built-in picture of a figure (rules/SideScroller.h kFigurePerson, kFigureSprout) in the colors of this shape
+// among them: "look:figure"
+std::string flatFigureLook(uint8_t figure, const FigureShape& shape = neutralFigure());
 // Pixels of the screen per pixel of a picture: the camera's value, or (0) as many as show about 22 m of height
 float flatPixels(float cameraPixels, float viewHeight);
 
@@ -209,11 +212,11 @@ public:
     // A pickup (AssetDef::sub of "pickup.*") with its foot point; it bobs a little with the time (s). picture: an image
     // of the atlas instead of the built-in look (empty or missing: the look)
     void pickup(const Vec3& feet, uint8_t kind, float time, const std::string& picture = {}) const;
-    // A figure of the side view (PlayerState::figure: 0..4) looking to the right (facing > 0) or left, in the state its
+    // A figure of the side view (figureOf) looking to the right (facing > 0) or left, in the state its
     // motion picks (FlatMotion, updated before; time: the clock, s); tint multiplies. picture: an image of the project
     // instead of the built-in figure. Returns where a torch it carries has its foot (the hand of its cell: line "hand"
     // of the picture), nullopt when nothing is drawn (defeated without a state "defeat")
-    std::optional<Vec3> figure(const Vec3& feet, uint8_t figure, float facing, FlatMotion& motion, float time,
+    std::optional<Vec3> figure(const Vec3& feet, const std::string& look, float facing, FlatMotion& motion, float time,
                                uint32_t tint = 0xFFFFFFFF, const std::string& picture = {}) const;
     // An enemy of this template: its picture or the slime of the engine in its body color, in its state (moving: it
     // walks; motion: kept per enemy as for a figure). hurt: s since a hit (it blinks red for kHurtSeconds), death: s

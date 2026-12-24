@@ -18,8 +18,7 @@
 //                         --setting and --cam every spot of every world can be shown again (F3 copies that command)
 //   --seed N              seed in case the world is created anew (default 1337), also of the landscape of --alone
 //   --name NAME           player name
-//   --race RACE           human, elf, orc, mossling: race for new characters (otherwise the one chosen in the main
-//   menu)
+//   --race NAME           race of the project (its name or its number from 1) for new characters
 //   --faction N           the side wished for in a project with factions: 1 = its first (otherwise the smallest side)
 //   --key HEX32           player key (save state on the server) instead of the saved one
 //
@@ -32,8 +31,8 @@
 //   --host-menu           start with the world selection for hosting
 //   --bot                 the figure walks in a circle by itself and swaps equipment (network tests)
 //   --character           start with the character view open
-//   --viewer [MODEL]      model viewer: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, banner,
-//                         enemy, nexus, bed
+//   --viewer [MODEL]      model viewer: figure, sprout, banner, enemy, nexus, bed; with --project also the name of one
+//                         of its races, figures or plants
 //   --anim NAME           animation in the model viewer: idle, walk, run, jump, strike, hit, die
 //   --studio              model viewer in front of a white background without control panels (only the model)
 //   --zoom F              model viewer: distance (factor, < 1 closer; the anime figure then shows the face);
@@ -289,8 +288,7 @@ int runGame(const std::vector<std::string>& args) {
             if (side >= 1 && side <= kMaxFactions) options.faction = (Faction)(side - 1);
             else logInfo("Unknown faction \"{}\" - allowed: 1 to {} (the factions of the project in their order)", arg(i), kMaxFactions);
         } else if (strcmp(a, "--race") == 0) {
-            options.race = raceFromKey(arg(++i));
-            if (!options.race) logInfo("Unknown race \"{}\" - allowed: human, elf, orc, mossling", arg(i));
+            options.race = arg(++i);
         } else if (strcmp(a, "--hold") == 0 && i + 1 < argc) { // hold keys or gamepad buttons for the whole run (tests)
             // Names as in core/InputCode.h, separated by commas: --hold w,shift  --hold pad-ls-up,pad-a
             const std::string_view list = arg(++i);
@@ -303,7 +301,7 @@ int runGame(const std::vector<std::string>& args) {
         } else if (strcmp(a, "--act") == 0 && i + 1 < argc) { // press action N of the character once per second (tests)
             options.act = atoi(arg(++i));
         } else if (strcmp(a, "--figure") == 0) { // figure choice: choose right away (tests) - a figure of the project
-            options.figure = arg(++i);           // by its name or its look (human, elf, ..., car, kart-elf)
+            options.figure = arg(++i);           // by its name or its look (person, sprout, car, kart ...)
         } else if (strcmp(a, "--connect") == 0) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {

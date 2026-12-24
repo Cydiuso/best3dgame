@@ -18,8 +18,8 @@
 
 namespace {
 // Figures to choose from, in this order
-constexpr uint8_t kFigureChoices[] = {kNoFigure,       kFigureChoice,   0, 1, 2, 3, 4, kFigureCar, kFigureKart + 0,
-                                      kFigureKart + 1, kFigureKart + 2, kFigureKart + 3, kFigureKart + 4};
+constexpr uint8_t kFigureChoices[] = {kNoFigure,  kFigureChoice, kFigurePerson, kFigureSprout,
+                                      kFigureCar, kFigureKart,   kFigureKart + kFigureSprout};
 
 // Name of a key for display: letters and digits as they are, the others translated
 } // namespace
@@ -195,18 +195,23 @@ void Editor::drawStyleWorkspace() {
                              "The view follows the vehicle; a camera from behind fits.")
                         : tr("Walking, sprinting, jumping and swimming freely in 3D; the mouse turns the view."));
         heading(x0, y, tr("Figure"));
-        auto modelName = [](uint8_t figure) {
-            return isKart(figure) ? trf("Kart: {}", tr(figureName(kartDriver(figure))))
-                                  : std::string(tr(figureName(figure)));
-        };
+        // (the templates "Figure" of the project, by their names, then the ones built in)
         std::vector<DropItem> figures;
         for (const uint8_t figure : kFigureChoices)
-            figures.push_back({.value = std::to_string(figure), .label = modelName(figure)});
+            figures.push_back({.value = std::to_string(figure), .label = tr(figureName(figure))});
+        bool known = c.figure != kFigureNamed;
+        for (const AssetTemplate& t : project_.templates) {
+            if (t.base != "figure") continue;
+            figures.push_back({.value = "=" + t.name, .label = trf("Figure \"{}\"", t.name)});
+            known |= t.name == c.figureName;
+        }
+        const std::string now = c.figure == kFigureNamed ? "=" + c.figureName : std::to_string(c.figure);
+        const std::string shown = c.figure != kFigureNamed ? tr(figureName(c.figure))
+                                                           : trf("Figure \"{}\"", c.figureName) + (known ? "" : " ?");
         std::string chosen;
-        if (dropRow("figure", tr("Model"), modelName(c.figure), std::to_string(c.figure), std::move(figures), x0, y, colW,
-                    rowH, chosen) &&
-            chosen != std::to_string(c.figure)) {
-            c.figure = (uint8_t)std::stoi(chosen);
+        if (dropRow("figure", tr("Model"), shown, now, std::move(figures), x0, y, colW, rowH, chosen, !known) && chosen != now) {
+            c.figure = chosen[0] == '=' ? kFigureNamed : (uint8_t)std::stoi(chosen);
+            c.figureName = chosen[0] == '=' ? chosen.substr(1) : std::string();
             projectChanged();
         }
         y += rowH + rowGap;

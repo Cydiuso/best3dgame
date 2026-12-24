@@ -80,7 +80,8 @@ multilingual: the English text stands in the source and is the key, every furthe
    starts at it and can lie in it; (4) items, recipes and gathering spots are templates of the base types "item",
    "recipe" and "gather" (rules/Equipment.h ItemCatalog, rules/Crafting.h, rules/Resources.h) – a match has the items
    of its project and no others; races and factions are templates "race" and "faction" the same way
-   (rules/Race.h: the engine has only the four figure looks, what a race can do is the project's; rules/Faction.h:
+   (rules/Race.h: the engine has one neutral figure and building blocks with neutral names – build, face, hair, clothes,
+   colors –, what a race or a figure looks like and can do is the project's, no peoples in the engine; rules/Faction.h:
    names, colors and camps of the sides are the project's). The engine knows no nexus, bed, wall, workbench, wood or stone axe any more, only
    built-in looks a template may choose. There is no free play any more (it was once the engine, then the built-in
    project "Freies Spiel"; removed on 2026-12-11): a world without a project is a flat bare ground - no

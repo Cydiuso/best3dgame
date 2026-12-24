@@ -21,9 +21,9 @@ public:
 
     // Starts connecting. false if the address is already wrong (error text in error()).
     // playerKey: 32 hex digits under which the server stores the save state
-    // race: requested race in case the player is new in this world (otherwise the saved one applies)
+    // race: name of the race wished for in case the player is new in this world (otherwise the saved one applies)
     // faction: chosen faction (applies on every join)
-    bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, Race race,
+    bool connect(std::string_view address, std::string_view playerName, std::string_view playerKey, std::string_view race,
                  Faction faction, double now);
     // Developer option: requested start point (sent along with the connect)
     void requestSpawn(float x, float z, float yaw, float y = -1e9f); // (y: the feet no lower - a floor of a map)

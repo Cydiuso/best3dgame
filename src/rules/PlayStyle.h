@@ -74,8 +74,9 @@ constexpr int kDriftChargeTicks = 40; // simulation steps of drifting until the 
 // (it fits its model). Everything that asks for the body or the handling of a vehicle asks here – the movement on
 // server and client alike, so both compute the same
 DriveRules vehicleRules(const DriveRules& rules, uint8_t figure);
-// Figure of the character (PlayerState::figure): fixed 0..kSideFigures-1, or one of these
+// Figure of the character (PlayerState::figure): a fixed one (rules/SideScroller.h), or one of these
 constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figure choice; C changes it)
+constexpr uint8_t kFigureNamed = 253;  // the template "figure" of this name (CharacterStyle::figureName)
 // kNoFigure (255): the look of the player's race
 
 // An action of a character: a name the logic knows and the keys that trigger it. Whether it is held goes to the
@@ -130,7 +131,8 @@ bool        parseCommandLine(const std::vector<std::string>& words, CommandStyle
 struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)
     Movement    movement = Movement::Free;
-    uint8_t     figure = kNoFigure;  // kFigureChoice, kNoFigure or a fixed figure
+    uint8_t     figure = kNoFigure;  // kFigureChoice, kFigureNamed, kNoFigure or a fixed figure
+    std::string figureName;          // kFigureNamed: the template "figure" of the project everyone here looks like
     // A map in 2D (game/FlatView.h): an image of the project the figure is drawn as instead of the built-in one of its
     // figure - four frames side by side: standing, two steps of running, in the air (each looks to the right). Empty
     // = the built-in figure
@@ -238,17 +240,18 @@ std::span<const StyleField<CharacterStyle>> characterFields(); // free movement
 std::span<const StyleField<DriveRules>>     driveFields();     // the vehicle ("rule KEY VALUE")
 std::span<const StyleField<CameraStyle>>    cameraFields(CameraView view); // those this view uses
 
-// Keys of the figures in files: "choice", "race", "human", "elf", "orc", "mossling", "sprout", "car", "kart-human",
-// "kart-elf", "kart-orc", "kart-mossling", "kart-sprout"
+// Keys of the figures in files: "choice", "race", "person", "sprout", "car", "kart", "kart-sprout"; any other word is
+// the name of a template "figure" (kFigureNamed)
 std::string_view figureKey(uint8_t figure);
 uint8_t          figureFromKey(std::string_view key);
-const char*      figureName(uint8_t figure);   // displayed (English, translate with tr; a kart: "Kart")
+const char*      figureName(uint8_t figure);   // displayed (English, translate with tr)
 // What a player of this character may choose from at the start (figure choice): places among the figures of the
 // project (FigureDef, PlayerState::pick) - those with a look of a figure, or of a vehicle when it drives; empty = the
 // character prescribes its look (or the project has no figures)
 std::span<const uint8_t> figureChoices(const CharacterStyle& character);
-// The figure a player of this character has before choosing (and if a choice does not fit): a driving character with
-// a choice starts as the first vehicle of the project (it must have one), the others with none (the look of the race)
+// The figure a player of this character has without choosing (and if a choice does not fit): the one the character
+// names; a driving character with a choice starts as the first vehicle of the project (it must have one), the others
+// with none (the look of the race)
 uint8_t                  defaultPick(const CharacterStyle& character);
 uint8_t                  defaultFigure(const CharacterStyle& character); // its look
 std::string_view movementKey(Movement movement); // "free", "side", "drive"

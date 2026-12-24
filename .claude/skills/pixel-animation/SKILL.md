@@ -99,7 +99,7 @@ image hero.png               the pixels are this PNG strip beside it (no rows): 
   (node "Defeat player") is not drawn in its `defeat`: the engine cuts its first cell of `fall` (or `air`, `stand`) into
   five pieces - the top 35 % as the head, then two halves of the body and two legs - that fly and tumble, with blood
   (FlatView::burst): keep the head in the top third of that cell and the body and legs in the halves left and right.
-- **The built-in `figure`** (assets/pixel/looks.txt, recoloured as `figure.human`, `figure.elf` ...): 16 x 16 a
+- **The built-in `figure`** (assets/pixel/looks.txt; the figures and races of a project have it in their colors of hair, skin and trousers): 16 x 16 a
   cell, 17 cells - stand 1 2 (3200 and 140 ms: a blink - no breath, see Standing), run 3-6 (0.6 m each: contact,
   pass, contact with the other leg, pass), rise 7, fall 8, land 9 (110 ms), hurt 10 (250 ms), defeat 11, crouch 12,
   crawl 13 14 (0.35 m each: the feet shuffle), attack 16 15 17 (80, 170, 70 ms: the strike with the torch turned

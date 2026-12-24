@@ -44,7 +44,7 @@ live object, list "Used in runes": like a click on entry N – opens the rune at
 project's own translation, as in the tab "Translations"; "" takes it away - saved to lang/CODE.txt), `translations [CODE [all|missing ["SEARCH"]]]` (opens that tab with this language, filter and search; the log at the
 end says how many texts there are, are missing and are shown, which row has the keyboard and how far it is scrolled),
 `template NAME [BASE_TYPE]` (create or select; base type enemy – without the word –, structure, item, recipe or
-gather; in a template tab: open its tab),
+gather, race, figure ...; in a template tab: open its tab),
 `new-type NAME` (an own type of the project, its key follows from the name, with its first template), `type-field TYPE KEY KIND
 STANDARD MIN MAX UNIT NAME [HELP [OF_TYPE]]` (a new field or a change of one; kinds number, flag, choice, text, image, color, sound, model,
 template - with OF_TYPE only templates of that type),
@@ -144,18 +144,27 @@ world without a project (without --match) has no items at all. What a new player
 wears and carries is the property `start none|worn|quick|bag` of the items (`property "Steinaxt" start worn` in the
 defense: every new player has a stone axe in the hand; API `player 0` shows the bag), `pouch_place N` orders the
 resources in the pouch.
-Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four): each names one of the four figures
-(`look human|elf|orc|mossling`) and its `speed`, `jump`, `stamina_regen`, `chop_power`, `bonus_wood`, `description`.
-The figure a test run plays is `race=KEY` in its settings.txt (or `--race KEY`); the server's line "NAME (...) joined
-... - RACE, new in this world" names the race (the template's name in a project with races, otherwise the figure),
-API `players` its figure ("race":"orc"). Test: a project whose only race is an orc with `speed 1.5`, a client with
-`race=elf` - the server makes it that orc, and `--bot --realtime` reports a prediction correction of 0 m (client and
-server compute with the same speed).
+Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four, at most 8): what a race can do
+(`speed`, `jump`, `stamina_regen`, `work_power`, `extra_yield`, `description`) and what it looks like, put together from
+building blocks: build (`height width depth legs arms hunch eye_height`), head (`head_height head_width head_depth
+eye_size ears ear_size brows nose mouth teeth hair beard horns`), clothes (`clothes underwear|plain|tunic`, `headgear
+none|cap|hat|helmet`) and colors (`skin_colors`, `hair_colors`, `eye_colors`: up to 8 each, a player gets one by their
+number; `trousers_color` ...). What a template does not name is as on the neutral figure, which also is what players
+look like in a project without races. The base type "figure" (figures to choose from, "Choose a figure") has the same
+values with the looks `person` and `kart` (its driver); its other looks are `car`, `sprout`, `kart-sprout`. A
+character rune gives everyone the same one with `figure "NAME"`. The page of the template shows it in motion
+(`best3dgame_editor --project NAME --workspace templates --script "template Ork"`); a look at it alone:
+`best3dgame --project NAME --viewer Ork --studio --anim run`, the face with `--view 20 -3 --zoom 0.33`.
+The race a test run plays is `race=NAME` in its settings.txt (or `--race NAME`, also its number from 1): the server gives
+it to a new player if the project has it, otherwise the first; its line "NAME (...) joined ... - RACE, new in this
+world" and the API `players` name it ("race":"Ork"), and the world saves it by name. Test: a project whose only race has
+`speed 1.5`, and `--bot --realtime` reports a prediction correction of 0 m (client and server compute with the same
+speed).
 Choosing a race or a side in a world (only where the character rune says `choose race`, `choose side` or `choose race
 side` - the editor's checkboxes "Players choose their race / side in a world"; otherwise the nodes offer none and the
 server ignores the action): the nodes "Races to choose" / "Choose a race" and "Sides to choose" / "Choose a
 side" of a screen rune (Verteidigung: page "Race" of its menu - `--connect ... --menu --page pause --ui "click Race;
-click Elf"`, the server logs "NAME plays as Elf now"); the API `race ID human|elf|orc|mossling` and `faction ID N`
+click Elf"`, the server logs "NAME plays as Elf now"); the API `race ID NAME` and `faction ID N`
 do the same. A test project with sides: a copy of Verteidigung with the line `sides factions` (it gets the three
 former factions; a spawn point of its map named "Iron Watch" is then the camp of the second: API `faction 0 2`, `player 0`
 names x, z near it) - a row ("choose", "side", ...) of its menu, the server logs "NAME fights for ... now" and moves the

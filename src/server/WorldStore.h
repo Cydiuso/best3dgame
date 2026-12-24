@@ -21,7 +21,7 @@
 // Saved state of a player in a world
 struct PlayerRecord {
     std::string name;            // last used name (for information only)
-    Race        race = Race::Human; // chosen on the first visit, fixed afterwards
+    Race        race = Race::First; // chosen on the first visit, fixed afterwards
     std::optional<Faction> faction;  // last played faction (older save states: none)
     bool        hasPosition = false;
     Vec3        feet;

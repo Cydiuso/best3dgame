@@ -456,17 +456,20 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                  return fail(std::format("The project has {} factions.", factionCount()));
              return ok(std::format("\"faction\":{}", jsonString(factionDef(s.clients_[(size_t)player].faction).name)));
          }},
-        {"race", "PLAYER_ID LOOK", "The race a player plays with: the race template of the project with this look "
-                                   "(human, elf, orc, mossling)",
+        {"race", "PLAYER_ID NAME", "The race a player plays with: a race template of the project, by its name or number (from 1)",
          [](Server& s, std::string& args, double) {
              int player = -1;
-             if (!number(args, player)) return fail("Specify PLAYER_ID and LOOK.");
+             if (!number(args, player)) return fail("Specify PLAYER_ID and NAME.");
              if (player < 0 || (size_t)player >= s.clients_.size() || !s.clients_[(size_t)player].active)
                  return fail("No such player.");
-             const std::optional<Race> race = raceFromKey(nextWord(args));
-             if (!race) return fail("LOOK is human, elf, orc or mossling.");
-             if (!s.setRace(s.clients_[(size_t)player], *race)) return fail("The project has no race of this look.");
-             return ok(std::format("\"race\":{}", jsonString(raceName(*race))));
+             while (!args.empty() && args.front() == ' ') args.erase(0, 1);
+             const std::optional<Race> race = raceFromName(args);
+             if (!race || !s.setRace(s.clients_[(size_t)player], *race)) {
+                 std::string names;
+                 for (int i = 0; i < raceCount(); ++i) names += (i > 0 ? ", " : "") + raceDef((Race)i).name;
+                 return fail(names.empty() ? "The project has no races." : std::format("The races of the project: {}.", names));
+             }
+             return ok(std::format("\"race\":{}", jsonString(raceDef(*race).name)));
          }},
         {"figure", "PLAYER_ID [NUMBER]", "The figure a player plays with: one of those its character offers (1 = the "
                                           "first figure template it offers); without NUMBER: which one and how many",
@@ -1402,7 +1405,7 @@ std::string Server::playerJson(const Client& c, double now) const {
         "\"z\":{:.1f},\"yaw_deg\":{:.0f},\"on_ground\":{},\"start\":{},\"structures\":{},\"lying\":{},\"equipment\":{{{}}},"
         "\"bag\":[{}],\"resources\":{{{}}}",
         &c - clients_.data(), jsonString(c.name), c.bot ? "true" : "false", jsonString(factionDef(c.faction).name),
-        jsonString(raceDef(c.race).key), c.life.health, maxHealth(c.inventory.equipment()),
+        jsonString(raceDef(c.race).name), c.life.health, maxHealth(c.inventory.equipment()),
         c.life.alive() ? "true" : "false", c.life.alive() ? 0.0 : std::max(0.0, c.life.respawnAt - now),
         now < c.life.protectedUntil ? "true" : "false", c.life.lives, c.state.stamina / 10.0f, c.state.feet.x,
         c.state.feet.y, c.state.feet.z, c.state.yaw * 180.0f / kPi, c.state.onGround ? "true" : "false",

@@ -28,6 +28,8 @@
 #include "core/Text.h"
 #include "models/ImportedModels.h"
 #include "models/MonsterModel.h"
+#include "models/PlayerModel.h"
+#include "models/SproutModel.h"
 #include "models/TreeModels.h"
 #include "platform/Keys.h"
 #include "ui/ItemIcons.h"
@@ -1640,6 +1642,63 @@ void Editor::applyStructurePreset(AssetTemplate& t) {
     projectChanged();
 }
 
+// Preview of a race or a figure: it stands, walks, runs, strikes and jumps in turn, in the shirts of the players one
+// after the other (so all its colors are seen); a vehicle stands with its driver. The camera circles slowly
+void Editor::drawFigurePreview(const AssetTemplate& t) {
+    previewMesh_ = {};
+    previewToon_ = {};
+    previewModels_.clear();
+    const auto figures = t.base == "figure" ? Project::figureCatalogOf({&t, 1}) : nullptr;
+    const auto races = t.base == "race" ? Project::raceCatalogOf({&t, 1}) : nullptr;
+    if (!figures && !races) return;
+    const FigureShape& shape = figures ? figures->figures.front().shape : races->races.front().shape;
+    const uint8_t look = figures ? figures->figures.front().look : kFigurePerson;
+    constexpr float kRound = 11.0f; // s until it begins anew
+    const float at = std::fmod((float)time_, kRound);
+    PlayerPose pose;
+    pose.shape = &shape;
+    pose.look = (uint8_t)((long long)(time_ / kRound) % kPlayerColorCount);
+    pose.shirtColor = kPlayerColors[pose.look];
+    PlayerAnimation& a = pose.animation;
+    a.time = (float)time_;
+    if (at >= 2.0f && at < 7.5f) { // (steps per second as a player walks and runs)
+        const float running = smoothstep(4.8f, 5.2f, at);
+        a.move = std::min(smoothstep(2.0f, 2.3f, at), 1.0f - smoothstep(7.2f, 7.5f, at));
+        a.run = running;
+        a.phase = std::remainder((at - 2.0f) * 13.6f + std::max(0.0f, at - 5.0f) * 3.4f, 2.0f * kPi);
+    } else if (at >= 8.0f && at < 8.0f + kChopInterval)
+        a.chop = at - 8.0f;
+    else if (at >= 9.6f && at < 10.4f)
+        a.air = std::sin((at - 9.6f) / 0.8f * kPi);
+    pose.feet = {0, a.air * 0.45f, 0};
+    float tall = nameTagHeight(shape), wide = 0.75f * tall;
+    const std::string file = t.base == "figure" ? t.text("model") : std::string();
+    if (const int index = file.empty() ? -1 : projectModelIndex(file); index >= 0 && look == kFigurePerson) {
+        MonsterPose still; // (a model of its own: at rest, its joints move in the game)
+        still.style.modelIndex = index;
+        previewModels_.push_back(monsterModelInstance(still));
+    } else if (isVehicleFigure(look)) {
+        CarLook wheels;
+        wheels.steer = 0.35f * std::sin((float)time_ * 0.8f);
+        pose.feet = {};
+        appendVehicleModel(previewMesh_, &previewToon_, look, {}, 0, pose.shirtColor, wheels, pose);
+        tall = 1.6f, wide = look == kFigureCar ? 4.4f : 3.0f;
+    } else if (look == kFigureSprout) {
+        appendSproutFigure(previewToon_, pose.feet, 0, a);
+        tall = 1.7f, wide = 1.3f;
+    } else
+        appendPlayerModel(previewMesh_, pose);
+    const float angle = 0.5f + (float)time_ * 0.25f, half = std::max(0.62f * tall, 0.55f * wide * previewH_ / previewW_);
+    const float distance = half * std::max(1.0f, previewH_ / previewW_ * 0.75f) / std::tan(radians(17.5f)) + 0.2f * wide;
+    const Vec3 target{0, 0.5f * tall, 0};
+    previewCamera_ = {};
+    previewCamera_.position = target + Vec3{std::sin(angle) * distance, 0.12f * distance, -std::cos(angle) * distance};
+    const Vec3 dir = target - previewCamera_.position;
+    previewCamera_.yaw = std::atan2(dir.x, -dir.z);
+    previewCamera_.pitch = std::atan2(dir.y, std::hypot(dir.x, dir.z));
+    previewCamera_.fovYDegrees = 35.0f;
+}
+
 void Editor::drawTemplatesWorkspace() {
     const float S = s(), W = (float)window_->clientWidth();
     const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
@@ -1667,6 +1726,7 @@ void Editor::drawTemplatesWorkspace() {
     const bool twoColumns = !ownType && lookRows > 0 && lookW >= 250 * S;
     previewW_ = previewH_ = 0;
     previewSurfaces_.clear();
+    previewToon_ = {};
     if (twoColumns) {
         previewX_ = std::round(lookX);
         previewY_ = std::round(y0 + 16 * S);
@@ -1743,7 +1803,7 @@ void Editor::drawTemplatesWorkspace() {
     }
     for (const auto& [label, base] : std::initializer_list<std::pair<std::string, const char*>>{
              {tr("+ Item"), "item"}, {tr("+ Recipe"), "recipe"}, {tr("+ Gathering spot"), "gather"}, {tr("+ Plant"), "plant"}, {tr("+ Race"), "race"},
-             {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}, {tr("+ Landscape"), "landscape"}}) {
+             {tr("+ Figure"), "figure"}, {tr("+ Faction"), "faction"}, {tr("+ Material"), "material"}, {tr("+ Landscape"), "landscape"}}) {
         y += rowH + gap;
         if (ui_->button(label, kPad * S, y, listRight - 2 * kPad * S, rowH)) {
             openTab(Workspace::Templates, addTemplate(base));
@@ -1833,16 +1893,48 @@ void Editor::drawTemplatesWorkspace() {
         projectChanged();
         return true;
     };
-    // A value that only counts with one option of a choice (PropertyDef::when, "KEY=OPTION")
+    // A value that only counts with certain options of a choice (PropertyDef::when, "KEY=OPTION|OPTION")
     auto shownNow = [&](const PropertyDef& def) {
         const size_t equals = def.when.find('=');
         if (equals == std::string::npos) return true;
         for (const PropertyDef& choice : type->properties)
             if (choice.key == def.when.substr(0, equals)) {
                 const size_t at = (size_t)std::max(t.value(choice.key), 0.0);
-                return at < choice.options.size() && choice.options[at].key == def.when.substr(equals + 1);
+                return at < choice.options.size() &&
+                       ("|" + def.when.substr(equals + 1) + "|").find("|" + choice.options[at].key + "|") != std::string::npos;
             }
         return true;
+    };
+    // Colors a player may have (PropertyKind::Colors): a text field and behind it the colors read from it
+    auto colorsRow = [&](TemplateProperty& p, const PropertyDef& def, float rx, float ry, float rw, float labelUnits) {
+        const std::string key = t.name + "/" + p.name;
+        const bool editing = editLabel_ == key;
+        const FigureColors colors = figureColorsOf(editing ? editText_ : p.text);
+        const float cell = 16 * S, swatches = 4 * (cell + 3 * S);
+        std::string text = editing ? editText_ : p.text;
+        const std::string shown = text;
+        const bool enter = ui_->textField(word(def.name), text, 90, rx, ry, rw - swatches, rowH, labelUnits * S);
+        if (text != shown) {
+            editLabel_ = key;
+            editText_ = text;
+        }
+        // (taken over with Enter or when leaving the field, written as colors are written everywhere)
+        if (editLabel_ == key && (enter || (!ui_->typing() && editing))) {
+            const std::string typed = figureColorsText(figureColorsOf(std::exchange(editText_, std::string())));
+            editLabel_.clear();
+            if (!typed.empty() && typed != p.text) p.text = typed, projectChanged();
+        }
+        for (int i = 0; i < colors.count; ++i) { // (eight at most: two rows of four)
+            const float size = colors.count > 4 ? (rowH - 3 * S) * 0.5f : cell;
+            const float cx = rx + rw - swatches + 6 * S + (float)(i % 4) * (cell + 3 * S);
+            const float cy = colors.count > 4 ? ry + (float)(i / 4) * (size + 3 * S) : ry + (rowH - cell) * 0.5f;
+            overlay_->rect(cx, cy, cell, size, (colors.colors[(size_t)i] << 8) | 0xFF);
+        }
+        if (in.mouseX() >= rx && in.mouseX() < rx + rw && in.mouseY() >= ry && in.mouseY() < ry + rowH) {
+            hint = &def;
+            hintX = rx;
+            hintY = ry + rowH + 2 * S;
+        }
     };
     std::string heading; // of the next value shown (PropertyDef::section)
     int removeProperty = -1;
@@ -1892,6 +1984,11 @@ void Editor::drawTemplatesWorkspace() {
                 projectChanged();
             }
             hover(y);
+            y += rowH + gap;
+            continue;
+        }
+        if (def && def->kind == PropertyKind::Colors) {
+            colorsRow(p, *def, x, y, fieldW, 150);
             y += rowH + gap;
             continue;
         }
@@ -1999,7 +2096,12 @@ void Editor::drawTemplatesWorkspace() {
         const float labelW = 110 * S, hexW = labelW + 78 * S;
         for (TemplateProperty& p : t.properties) {
             const PropertyDef* def = defOf(p);
-            if (!def || !def->look) continue;
+            if (!def || !def->look || !shownNow(*def)) continue;
+            if (def->kind == PropertyKind::Colors) {
+                colorsRow(p, *def, lookX, ly, std::min(lookW, 420 * S), 110);
+                ly += rowH + gap;
+                continue;
+            }
             if (t.base == "enemy") { // only what the chosen look reads
                 const std::string_view key(def->key);
                 const bool brute = t.value("look", 0.0) > 0.5;
@@ -2230,6 +2332,8 @@ void Editor::drawTemplatesWorkspace() {
             drawItemIcon(*overlay_, Project::itemDefOf(t), std::round(previewX_ + (previewW_ - size) * 0.5f),
                          std::round(previewY_ + (previewH_ - size) * 0.5f), px);
             previewW_ = previewH_ = 0; // (the renderer draws nothing there)
+        } else if (t.base == "race" || t.base == "figure") {
+            drawFigurePreview(t);
         } else if (t.base == "enemy") {
         // Model of the preview: walks a few steps, winds up and strikes – so you see it in motion
         MonsterDef look = Project::monsterDefsOf({&t, 1}).front();

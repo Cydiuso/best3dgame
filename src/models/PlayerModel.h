@@ -49,22 +49,15 @@ struct PlayerRigs {
 constexpr int kPlayerJoints = 15;
 int appendPlayerRig(std::vector<ModelData>& models, size_t source);
 
-// Colors of a figure that is not a player (an enemy with the look "upright figure"): they replace those of its race,
-// and it wears plain clothes - shirtColor above, pants and shoes below (sRGB)
-struct FigureTint {
-    uint32_t skin = 0, hair = 0, eyes = 0, pants = 0, shoes = 0;
-    bool     glowingEyes = false;
-};
-
 // Everything needed for the look of a figure in one frame
 struct PlayerPose {
     Vec3            feet;
     float           yaw = 0, pitch = 0; // body turns with yaw, head follows the gaze (pitch)
     PlayerAnimation animation;
     uint32_t        shirtColor = 0;     // sRGB 0xRRGGBB, player color (shirt without chest piece, otherwise belt)
-    uint8_t         look = 0;           // picks skin, hair and eye color (from the race's palette)
+    uint8_t         look = 0;           // picks skin, hair and eye color (from those of the shape)
     EquipmentIds    equipment{};        // worn pieces (rings are too small to see)
-    Race            race = Race::Human; // build, face, hair, colors
+    const FigureShape* shape = nullptr; // build, face, hair, colors (rules/Race.h; nullptr: the neutral figure)
     // Lies (in bed, PlayerState::lying): on the back, the feet at feet, the head in direction yaw
     bool            lying = false;
     int             rig = -1; // first joint model, -1 draws the built-in figure
@@ -73,7 +66,6 @@ struct PlayerPose {
     bool            seated = false;
     float           seatPitch = 0, seatRoll = 0, steer = 0; // radians
     // What a figure of an enemy does beyond a player's (not for a rig and not seated)
-    const FigureTint* tint = nullptr;
     Vec3            stretch{1, 1, 1}; // factors on the body: width, height, depth
     float           stoop = 0;        // 0 = upright .. 1 = bent forwards, the arms hanging in front
     float           strikeArm = 0;    // radians the right arm is raised forwards (0 hanging, about 2.7 over the head) ...
@@ -131,8 +123,8 @@ void appendCarModel(MeshData& mesh, const Vec3& feet, float yaw, uint32_t color,
 
 // Any vehicle figure (rules/SideScroller.h isVehicleFigure): the car, or a kart (about 2.6 x 1.5 m, open: a frame of
 // tubes, side pods and nose in the color of the player, the engine beside the seat) with its driver at the wheel –
-// one of the figures 0..3 in the look of driver (shirt color, look; race = the figure), or the sprout (cel shading:
-// into toon, models/SproutModel; without toon the human sits there). The driver sits, steers with the front wheels and
+// an upright figure in the look of driver (shirt color, look, shape), or the sprout (cel shading: into toon,
+// models/SproutModel; without toon an upright figure sits there). The driver sits, steers with the front wheels and
 // leans with the kart
 void appendVehicleModel(MeshData& mesh, MeshData* toon, uint8_t figure, const Vec3& feet, float yaw, uint32_t color,
                         const CarLook& look, const PlayerPose& driver = {});
@@ -141,5 +133,5 @@ void appendVehicleModel(MeshData& mesh, MeshData* toon, uint8_t figure, const Ve
 // base = foot point on the terrain, faceYaw = direction the cloth points to
 void appendCampBanner(MeshData& mesh, const Vec3& base, float faceYaw, uint32_t color);
 
-// Height above the feet at which the name tag floats (just above the head, depending on the race)
-inline float nameTagHeight(Race race) { return raceDef(race).eyeHeight + 0.45f; }
+// Height above the feet at which the name tag of a figure floats (just above the head)
+inline float nameTagHeight(const FigureShape& shape) { return shape.eyeHeight + 0.45f; }

@@ -10,9 +10,6 @@
 #include "logic/LogicGraph.h"
 
 namespace {
-constexpr std::string_view kFigureKeys[kSideFigures] = {"human", "elf", "orc", "mossling", "sprout"};
-const char* const kFigureNames[kSideFigures] = {trKey("Human"), trKey("Elf"), trKey("Orc"), trKey("Mossling"), trKey("Sprout")};
-
 bool parseNumber(const std::string& word, float& value, float min, float max) {
     char* end = nullptr; // strtof instead of from_chars: libc++ (Android) cannot do that for floating-point numbers yet
     const float v = std::strtof(word.c_str(), &end);
@@ -127,31 +124,34 @@ std::span<const StyleField<CameraStyle>> cameraFields(CameraView view) {
     return first;
 }
 
+namespace {
+// The figures a character rune or a template may name (tools and files: key; displayed: name)
+struct FigureName {
+    uint8_t          figure;
+    std::string_view key;
+    const char*      name;
+};
+constexpr FigureName kFigureNames[] = {
+    {kNoFigure, "race", trKey("Look of the race")},     {kFigureChoice, "choice", trKey("Chosen by the player")},
+    {kFigurePerson, "person", trKey("Neutral figure")}, {kFigureSprout, "sprout", trKey("Sprout")},
+    {kFigureCar, "car", trKey("Car")},                  {kFigureKart, "kart", trKey("Kart")},
+    {kFigureKart + kFigureSprout, "kart-sprout", trKey("Kart: sprout")},
+};
+} // namespace
+
 std::string_view figureKey(uint8_t figure) {
-    static constexpr std::string_view kKartKeys[kSideFigures] = {"kart-human", "kart-elf", "kart-orc", "kart-mossling",
-                                                                 "kart-sprout"};
-    if (figure == kFigureChoice) return "choice";
-    if (figure == kFigureCar) return "car";
-    if (isKart(figure)) return kKartKeys[kartDriver(figure)];
-    return figure < kSideFigures ? kFigureKeys[figure] : "race";
+    const auto* entry = std::ranges::find(kFigureNames, figure, &FigureName::figure);
+    return entry != std::end(kFigureNames) ? entry->key : kFigureNames[0].key;
 }
 
 uint8_t figureFromKey(std::string_view key) {
-    if (key == "choice") return kFigureChoice;
-    if (key == "car") return kFigureCar;
-    for (uint8_t i = 0; i < kSideFigures; ++i) {
-        if (key == kFigureKeys[i]) return i;
-        if (key.starts_with("kart-") && key.substr(5) == kFigureKeys[i]) return (uint8_t)(kFigureKart + i);
-    }
-    return kNoFigure;
+    const auto* entry = std::ranges::find(kFigureNames, key, &FigureName::key);
+    return entry != std::end(kFigureNames) ? entry->figure : kFigureNamed;
 }
 
 const char* figureName(uint8_t figure) {
-    if (figure == kFigureChoice) return trKey("Chosen by the player");
-    if (figure == kFigureCar) return trKey("Car");
-    if (isKart(figure)) return trKey("Kart");
-    if (figure < kSideFigures) return kFigureNames[figure];
-    return trKey("Look of the race");
+    const auto* entry = std::ranges::find(kFigureNames, figure, &FigureName::figure);
+    return entry != std::end(kFigureNames) ? entry->name : kFigureNames[0].name;
 }
 
 std::span<const uint8_t> figureChoices(const CharacterStyle& character) {
@@ -162,12 +162,17 @@ std::span<const uint8_t> figureChoices(const CharacterStyle& character) {
 }
 
 uint8_t defaultPick(const CharacterStyle& character) {
+    if (character.figure == kFigureNamed && figureCatalog()) {
+        const std::vector<FigureDef>& figures = figureCatalog()->figures;
+        const auto named = std::ranges::find(figures, character.figureName, &FigureDef::name);
+        return named != figures.end() ? (uint8_t)(named - figures.begin()) : kNoPick;
+    }
     const std::span<const uint8_t> offered = figureChoices(character);
     return character.movement == Movement::Drive && !offered.empty() ? offered.front() : kNoPick;
 }
 
 uint8_t defaultFigure(const CharacterStyle& character) {
-    if (character.figure != kFigureChoice) return character.figure;
+    if (character.figure != kFigureChoice && character.figure != kFigureNamed) return character.figure;
     if (const uint8_t pick = defaultPick(character); pick != kNoPick) return figureDef(pick).look;
     return character.movement == Movement::Drive ? kFigureCar : kNoFigure;
 }
@@ -283,7 +288,8 @@ const char* botPressName(BotPress when) { return kBotPresses[(size_t)when].name;
 float       botPressStandard(BotPress when) { return kBotPresses[(size_t)when].standard; }
 
 void appendCharacterText(const CharacterStyle& style, std::string& out) {
-    out += std::format("movement {}\nfigure {}\n", movementKey(style.movement), figureKey(style.figure));
+    out += std::format("movement {}\nfigure {}\n", movementKey(style.movement),
+                       style.figure == kFigureNamed ? quoteText(style.figureName) : std::string(figureKey(style.figure)));
     if (!style.picture.empty()) out += std::format("picture {}\n", quoteText(style.picture));
     if (style.chooseRace || style.chooseSide)
         out += std::format("choose{}{}\n", style.chooseRace ? " race" : "", style.chooseSide ? " side" : "");
@@ -413,6 +419,7 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
     }
     if (w[0] == "figure") {
         style.figure = figureFromKey(w[1]);
+        style.figureName = style.figure == kFigureNamed ? w[1] : std::string();
         return true;
     }
     if (w[0] == "picture") {

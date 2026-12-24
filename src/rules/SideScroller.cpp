@@ -83,7 +83,10 @@ const FigureDef& figureDef(uint8_t pick) {
     return currentFigures && pick < currentFigures->figures.size() ? currentFigures->figures[pick] : neutral;
 }
 
-uint8_t figureOf(uint8_t figure, Race race) { return isFixedFigure(figure) ? figure : (uint8_t)raceFromIndex((int)race); }
+const FigureShape& figureShape(uint8_t figure, uint8_t pick, Race race) {
+    if (isFixedFigure(figure) && currentFigures && pick < currentFigures->figures.size()) return currentFigures->figures[pick].shape;
+    return figure == kFigurePerson ? neutralFigure() : raceDef(race).shape;
+}
 
 bool parsePlayRulesLine(const std::vector<std::string>& w, PlayRules& rules) {
     if (w.size() >= 2 && w[0] == "play") {

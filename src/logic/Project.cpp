@@ -613,29 +613,6 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
     });
 }
 
-// An older project with "figure choice" but no templates of the base type "figure": the engine had five figures of the
-// jump and run and, for driving, a car and five karts - they become its templates (English names; the abilities of
-// the old figures are not taken over: a figure is a look)
-void addOldFigures(Project& p) {
-    if (std::ranges::any_of(p.templates, [](const AssetTemplate& t) { return t.base == "figure"; })) return;
-    bool walks = false, drives = false;
-    for (const Rune& rune : p.runes)
-        if (rune.kind == RuneKind::Character && rune.character.figure == kFigureChoice)
-            (rune.character.movement == Movement::Drive ? drives : walks) = true;
-    static constexpr const char* kNames[] = {"Human", "Elf", "Orc", "Mossling", "Sprout"};
-    auto add = [&](std::string name, int look) {
-        AssetTemplate t{.name = std::move(name), .base = "figure"};
-        t.fillDefaults();
-        t.set("look", look);
-        p.templates.push_back(std::move(t));
-    };
-    for (int i = 0; walks && i < 5; ++i) add(kNames[i], i);
-    if (drives) {
-        add("Car", 5);
-        for (int i = 0; i < 5; ++i) add(std::format("Kart: {}", kNames[i]), 6 + i);
-    }
-}
-
 // An older project with "play side": its rules become the character rune "Character" and the camera rune "SideCamera"
 void migratePlayStyle(Project& p, const PlayRules& legacyPlay) {
     if (!legacyPlay.sideView || !p.characterRune.empty()) return;
@@ -680,7 +657,6 @@ Project parseExample(std::string_view projectText, std::string_view templatesTex
         p.runes.push_back(std::move(rune));
     }
     migratePlayStyle(p, play);
-    addOldFigures(p);
     for (const auto& [code, text] : languageFiles) p.languages.push_back(parseProjectLanguage(code, text));
     p.sortRunes();
     p.finishRunes();
@@ -845,9 +821,157 @@ std::vector<PropertyDef> plantProperties() {
     number("regrow", trKey("Back after"), d.regrow, 0, 86400, "s", trKey("Until a felled one stands there again; 0 = never"));
     return list;
 }
+
+// What an upright figure looks like (rules/Race.h FigureShape; the standards are those of the neutral figure): the
+// properties of the base types "race" and "figure". when: only shown with this option of a choice
+std::vector<PropertyDef> figureProperties(const char* when = "") {
+    std::vector<PropertyDef> list;
+    std::string section;
+    const FigureShape& d = neutralFigure();
+    auto add = [&](PropertyDef def) {
+        def.section = std::exchange(section, std::string());
+        def.when = when;
+        list.push_back(std::move(def));
+    };
+    auto number = [&](const char* key, const char* name, double value, double min, double max, const char* unit, const char* help) {
+        add({key, name, std::round(value * 10000) / 10000, min, max, unit, help});
+    };
+    auto choice = [&](const char* key, const char* name, int value, const char* help, std::vector<PropertyOption> options) {
+        const double last = (double)options.size() - 1;
+        add({key, name, (double)value, 0, last, "", help, PropertyKind::Choice, false, std::move(options)});
+    };
+    auto color = [&](const char* key, const char* name, uint32_t value, const char* help) {
+        add({key, name, (double)value, 0, 0xFFFFFF, "", help, PropertyKind::Color, true});
+    };
+    auto colors = [&](const char* key, const char* name, const FigureColors& value, const char* help) {
+        PropertyDef def{key, name, 0, 0, 0, "", help, PropertyKind::Colors, true};
+        def.standard = figureColorsText(value);
+        add(std::move(def));
+    };
+
+    section = trKey("Build##figure");
+    number("height", trKey("Height"), d.body.y, 0.4, 1.8, "", trKey("Factor on the whole figure; 1 = about 1.80 m"));
+    number("width", trKey("Width"), d.body.x, 0.5, 2, "", trKey("Below 1 slim, above it broad"));
+    number("depth", trKey("Depth"), d.body.z, 0.5, 2, "", trKey("From the chest to the back"));
+    number("legs", trKey("Leg length"), d.legLength, 0.4, 1.4, "", trKey("Thigh and shin; the feet stay"));
+    number("arms", trKey("Arm length"), d.armLength, 0.5, 1.4, "", trKey("Upper and lower arm; the hands stay"));
+    number("hunch", trKey("Stoop"), d.hunch, -0.2, 0.6, "", trKey("0 = upright, more = bent forwards, less than 0 = leaning back a little"));
+    number("eye_height", trKey("Eye height"), 0, 0, 3, "m",
+           trKey("Where the view through its eyes is, above the feet; 0 = where the eyes of this build are"));
+
+    section = trKey("Head");
+    number("head_height", trKey("Height"), d.head.y, 0.5, 2, "", trKey("Factor on the head alone"));
+    number("head_width", trKey("Width"), d.head.x, 0.5, 2, "", trKey("Factor on the head alone"));
+    number("head_depth", trKey("Depth"), d.head.z, 0.5, 2, "", trKey("Factor on the head alone"));
+    number("eye_size", trKey("Eye size"), d.eyeSize, 0.5, 2, "", trKey("Larger eyes look friendlier and can be read from afar"));
+    choice("ears", trKey("Ears"), (int)d.ears, "",
+           {{"none", trKey("None##ears")}, {"round", trKey("Round##ears")}, {"long", trKey("Long with a tip")},
+            {"pointed", trKey("Short with a tip")}, {"flat", trKey("Sticking out")}});
+    number("ear_size", trKey("Ear size"), d.earSize, 0.3, 2.5, "", "");
+    choice("brows", trKey("Brows"), (int)d.brows, trKey("Heavy: a grim ridge above the eyes. Ridge: without hair, in the color of the horns"),
+           {{"none", trKey("None##brows")}, {"straight", trKey("Straight")}, {"fine", trKey("Fine")}, {"heavy", trKey("Heavy")},
+            {"ridge", trKey("Ridge")}});
+    choice("nose", trKey("Nose"), (int)d.nose, "",
+           {{"narrow", trKey("Narrow")}, {"wide", trKey("Wide")}, {"knob", trKey("Knob")}});
+    choice("mouth", trKey("Mouth"), (int)d.mouth, "", {{"straight", trKey("Straight")}, {"smile", trKey("Smile")}, {"pout", trKey("Pout")}});
+    choice("teeth", trKey("Teeth"), (int)d.teeth, trKey("Tusks grow from the lower jaw"),
+           {{"none", trKey("Not to be seen")}, {"tusks", trKey("Tusks")}});
+    choice("hair", trKey("Hair"), (int)d.hair, trKey("A hood has the colors of the hair: of cloth, fur or moss"),
+           {{"none", trKey("None##hair")}, {"short", trKey("Short##hair")}, {"long", trKey("Long##hair")},
+            {"ponytail", trKey("Ponytail")}, {"crest", trKey("Crest with a braid")}, {"hood", trKey("Hood")}, {"thin", trKey("Thin on top")}});
+    choice("beard", trKey("Beard"), (int)d.beard, "",
+           {{"none", trKey("None##beard")}, {"short", trKey("Short##hair")}, {"long", trKey("Long##hair")}});
+    choice("horns", trKey("Horns"), (int)d.horns, trKey("Not under a cap, hat or helmet"),
+           {{"none", trKey("None##horns")}, {"twigs", trKey("Twigs")}, {"horns", trKey("Horns")}});
+
+    section = trKey("Clothes");
+    choice("clothes", trKey("Clothes"), (int)d.clothes,
+           trKey("What it wears where no item covers it; the shirt has the color of the player"),
+           {{"underwear", trKey("Shirt and underpants")}, {"plain", trKey("Shirt, trousers, shoes")}, {"tunic", trKey("Tunic with a belt")}});
+    choice("headgear", trKey("On the head"), (int)d.headgear, trKey("Until it wears an item there"),
+           {{"none", trKey("Nothing")}, {"cap", trKey("Cap")}, {"hat", trKey("Hat")}, {"helmet", trKey("Helmet")}});
+    add({"glowing_eyes", trKey("Glowing eyes"), 0, 0, 1, "", "", PropertyKind::Flag, false});
+
+    colors("skin_colors", trKey("Skin"), d.skin,
+           trKey("One or more colors (at most 8, e.g. #F2CBA8 #6F4A32): which one a player has follows from their number"));
+    colors("hair_colors", trKey("Hair"), d.hairColor, trKey("One or more colors, for hair, brows, beard or hood"));
+    colors("eye_colors", trKey("Eyes"), d.eyes, trKey("One or more colors"));
+    color("lip_color", trKey("Lips"), d.lipColor, "");
+    color("horn_color", trKey("Horns"), d.hornColor, trKey("Horns, twigs and brows without hair"));
+    color("trousers_color", trKey("Trousers"), d.trousers, trKey("Or the underpants"));
+    color("shoes_color", trKey("Shoes"), d.shoes, trKey("And the belt of a tunic"));
+    color("hat_color", trKey("On the head"), d.hatColor, trKey("Cap, hat or helmet"));
+    color("hat_accent_color", trKey("Band, visor"), d.hatAccent, trKey("Of the cap, hat or helmet"));
+    return list;
+}
+// The figure of a template with these properties
+FigureShape figureShapeOf(const AssetTemplate& t) {
+    static const std::vector<PropertyDef> properties = figureProperties();
+    const FigureShape& d = neutralFigure();
+    auto value = [&](const char* key) {
+        for (const PropertyDef& def : properties)
+            if (def.key == key) return std::clamp(t.value(def.key, def.value), def.min, def.max);
+        return 0.0;
+    };
+    auto factor = [&](const char* key) { return (float)value(key); };
+    FigureShape f;
+    f.body = {factor("width"), factor("height"), factor("depth")};
+    f.head = {factor("head_width"), factor("head_height"), factor("head_depth")};
+    f.legLength = factor("legs");
+    f.armLength = factor("arms");
+    f.hunch = factor("hunch");
+    f.eyeSize = factor("eye_size");
+    f.earSize = factor("ear_size");
+    f.ears = (FigureEars)value("ears");
+    f.brows = (FigureBrows)value("brows");
+    f.nose = (FigureNose)value("nose");
+    f.mouth = (FigureMouth)value("mouth");
+    f.teeth = (FigureTeeth)value("teeth");
+    f.hair = (FigureHair)value("hair");
+    f.beard = (FigureBeard)value("beard");
+    f.horns = (FigureHorns)value("horns");
+    f.clothes = (FigureClothes)value("clothes");
+    f.headgear = (FigureHeadgear)value("headgear");
+    f.glowingEyes = value("glowing_eyes") != 0;
+    f.skin = figureColorsOf(t.text("skin_colors"), d.skin);
+    f.hairColor = figureColorsOf(t.text("hair_colors"), d.hairColor);
+    f.eyes = figureColorsOf(t.text("eye_colors"), d.eyes);
+    f.lipColor = (uint32_t)value("lip_color");
+    f.hornColor = (uint32_t)value("horn_color");
+    f.trousers = (uint32_t)value("trousers_color");
+    f.shoes = (uint32_t)value("shoes_color");
+    f.hatColor = (uint32_t)value("hat_color");
+    f.hatAccent = (uint32_t)value("hat_accent_color");
+    f.eyeHeight = factor("eye_height") > 0.2f ? factor("eye_height") : standingEyeHeight(f);
+    return f;
+}
 } // namespace
 
+// Colors as a template names them ("#F2CBA8 #E3B08A"); what is no color is left out, none at all = the standard
+FigureColors figureColorsOf(std::string_view text, const FigureColors& standard) {
+    FigureColors colors{};
+    for (size_t at = text.find_first_not_of(" ,;"); at != std::string_view::npos; at = text.find_first_not_of(" ,;", at)) {
+        const size_t end = std::min(text.find_first_of(" ,;", at), text.size());
+        const std::string word = (text[at] == '#' ? "" : "#") + std::string(text.substr(at, end - at));
+        double value = 0;
+        if (colors.count < colors.colors.size() && word.size() == 7 && parseNumberText(word, value))
+            colors.colors[colors.count++] = (uint32_t)std::clamp(value, 0.0, 16777215.0);
+        at = end;
+    }
+    return colors.count > 0 ? colors : standard;
+}
+std::string figureColorsText(const FigureColors& colors) {
+    std::string text;
+    for (int i = 0; i < colors.count; ++i) text += (i > 0 ? " " : "") + colorText(colors.colors[(size_t)i]);
+    return text;
+}
+
 std::span<const BaseTypeDef> baseTypes() {
+    // (the values of a race, or what a figure is, first; then what it looks like)
+    auto withLook = [](std::vector<PropertyDef> list, const char* when = "") {
+        for (PropertyDef& def : figureProperties(when)) list.push_back(std::move(def));
+        return list;
+    };
     static const std::vector<BaseTypeDef> types = {
         {"enemy", trKey("Enemy"),
          {
@@ -1016,14 +1140,10 @@ std::span<const BaseTypeDef> baseTypes() {
          }},
         // A species of plant (world/Plants.h): grows by itself in a landscape or stands on a map
         {"plant", trKey("Plant"), plantProperties()},
-        // A race the players may choose (rules/Race.h): one of the four built-in figure looks with the values of this
-        // project. A project without races: every figure computes with the neutral values
+        // A race the players may choose (rules/Race.h): its values and its look. At most eight; their order is their
+        // number. A project without races: everyone is the neutral figure with the neutral values
         {"race", trKey("Race"),
-         {
-             {"look", trKey("Look"), 0, 0, 3, "",
-              trKey("The built-in figure this race plays with (also its eye height); one race per look"),
-              PropertyKind::Choice, false,
-              {{"human", trKey("Human")}, {"elf", trKey("Elf")}, {"orc", trKey("Orc")}, {"mossling", trKey("Mossling")}}},
+         withLook({
              {"speed", trKey("Speed"), 1, 0.5, 2, "", trKey("Factor on walking and sprinting speed")},
              {"jump", trKey("Jump"), 1, 0.5, 2, "", trKey("Factor on the take-off speed (the height grows with its square)")},
              {"stamina_regen", trKey("Stamina back"), 2, 0, 20, "",
@@ -1033,17 +1153,17 @@ std::span<const BaseTypeDef> baseTypes() {
              {"extra_yield", trKey("Extra yield"), 0, 0, 20, "", trKey("It gets this much more of what a felled plant gives")},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
               PropertyKind::Text},
-         }},
+         })},
         // A figure the players may choose (rules/SideScroller.h FigureDef): a character with "figure choice" offers
-        // those of the project - in jump and run the ones with the look of a figure, when it drives the vehicles. Only
-        // a look: it plays by the rules of the character. Its place among them is its number (PlayerState::pick)
+        // those of the project - when it drives the vehicles, otherwise the others -, or names one of them. Only a look:
+        // it plays by the rules of the character. Its place among them is its number (PlayerState::pick)
         {"figure", trKey("Figure"),
-         {
-             {"look", trKey("Look"), 0, 0, 10, "", trKey("The built-in figure or vehicle it plays with"),
+         withLook({
+             {"look", trKey("Figure"), 0, 0, 4, "",
+              trKey("What it is: an upright figure of the building blocks below, a vehicle (a kart has it at the wheel), or "
+                    "the sprout, a finished figure in anime style"),
               PropertyKind::Choice, false,
-              {{"human", trKey("Human")}, {"elf", trKey("Elf")}, {"orc", trKey("Orc")}, {"mossling", trKey("Mossling")},
-               {"sprout", trKey("Sprout")}, {"car", trKey("Car")}, {"kart-human", trKey("Kart: human")},
-               {"kart-elf", trKey("Kart: elf")}, {"kart-orc", trKey("Kart: orc")}, {"kart-mossling", trKey("Kart: mossling")},
+              {{"person", trKey("Upright figure")}, {"sprout", trKey("Sprout")}, {"car", trKey("Car")}, {"kart", trKey("Kart")},
                {"kart-sprout", trKey("Kart: sprout")}}},
              {"description", trKey("Description"), 0, 0, 0, "", trKey("What sets it apart, in a few words (shown with its name)"),
               PropertyKind::Text},
@@ -1055,7 +1175,7 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("on a map in 2D: an image of the project (four frames side by side: standing, two steps, in the air). "
                     "Empty = the built-in look"),
               PropertyKind::Text},
-         }},
+         }, "look=person|kart")},
         // A faction (side) of the players (rules/Faction.h): with factions everyone belongs to one, starts at its
         // camp, and the factions can hurt each other. At most four; their order is their number
         {"faction", trKey("Faction"),
@@ -1212,7 +1332,7 @@ void AssetTemplate::fillDefaults() {
     // Properties of the base type first and in its order, then the custom ones
     std::vector<TemplateProperty> ordered;
     for (const PropertyDef& def : type->properties)
-        ordered.push_back({def.key, std::clamp(value(def.key, def.value), def.min, def.max), text(def.key)});
+        ordered.push_back({def.key, std::clamp(value(def.key, def.value), def.min, def.max), find(def.key) ? text(def.key) : def.standard});
     for (const TemplateProperty& p : properties)
         if (std::none_of(type->properties.begin(), type->properties.end(), [&](const PropertyDef& d) { return p.name == d.key; }))
             ordered.push_back(p);
@@ -1225,6 +1345,7 @@ void AssetTemplate::fillDefaults() {
 const char* propertyKindKey(PropertyKind kind) {
     switch (kind) {
     case PropertyKind::Color: return "color";
+    case PropertyKind::Colors: return "colors";
     case PropertyKind::Model: return "model";
     case PropertyKind::Rune: return "rune";
     case PropertyKind::Choice: return "choice";
@@ -1625,7 +1746,6 @@ std::optional<Project> Project::load(const fs::path& dir, std::string& error) {
         p.projectRunes.insert(p.projectRunes.begin(), path);
     }
     migratePlayStyle(p, legacyPlay);
-    addOldFigures(p);
     addOldSettings(p);
     std::erase_if(p.assets, [](const ProjectAsset& a) { return a.key == kPrefabKey && a.data.empty(); }); // file missing
     p.sortRunes();
@@ -2484,34 +2604,33 @@ std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const 
 
 std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetTemplate> templates) {
     auto catalog = std::make_shared<RaceCatalog>();
-    for (int i = 0; i < kRaceCount; ++i) catalog->races[(size_t)i] = raceLook((Race)i);
     for (const AssetTemplate& t : templates) {
-        if (t.base != "race") continue;
-        const size_t look = (size_t)std::clamp((int)t.value("look"), 0, kRaceCount - 1);
-        if (catalog->offered[look]) continue; // (one race per look: the first template counts)
-        catalog->offered[look] = true;
-        RaceDef& def = catalog->races[look];
+        if (t.base != "race" || (int)catalog->races.size() >= kMaxRaces) continue;
+        RaceDef& def = catalog->races.emplace_back();
         def.name = t.name;
         def.advantage = t.text("description");
-        def.translated = false; // (data of the project)
+        def.shape = figureShapeOf(t);
+        def.eyeHeight = def.shape.eyeHeight;
         def.moveSpeed = std::clamp((float)t.value("speed", 1), 0.5f, 2.0f);
         def.jumpSpeed = std::clamp((float)t.value("jump", 1), 0.5f, 2.0f);
         def.staminaRegen = std::clamp((int)t.value("stamina_regen", 2), 0, 20);
         def.workPower = std::clamp((float)t.value("work_power", 1), 0.1f, 10.0f);
         def.extraYield = std::clamp((int)t.value("extra_yield", 0), 0, 20);
     }
-    return catalog->any() ? catalog : nullptr;
+    return catalog->races.empty() ? nullptr : catalog;
 }
 
 std::shared_ptr<const FigureCatalog> Project::figureCatalogOf(std::span<const AssetTemplate> templates) {
     auto catalog = std::make_shared<FigureCatalog>();
     for (const AssetTemplate& t : templates) {
         if (t.base != "figure" || catalog->figures.size() >= (size_t)kMaxFigures) continue;
-        const int look = std::clamp((int)t.value("look"), 0, 10); // (the order of the options above)
+        static constexpr uint8_t kLooks[] = {kFigurePerson, kFigureSprout, kFigureCar, kFigureKart, kFigureKart + kFigureSprout};
+        const size_t look = (size_t)std::clamp((int)t.value("look"), 0, (int)std::size(kLooks) - 1); // (the order of the options above)
         FigureDef def{.name = t.name,
                       .description = t.text("description"),
                       .picture = isImageFileName(t.text("picture")) ? t.text("picture") : std::string(),
-                      .look = (uint8_t)(look < kSideFigures ? look : look == 5 ? kFigureCar : kFigureKart + (look - 6))};
+                      .look = kLooks[look],
+                      .shape = figureShapeOf(t)};
         (isVehicleFigure(def.look) ? catalog->driving : catalog->walking).push_back((uint8_t)catalog->figures.size());
         catalog->figures.push_back(std::move(def));
     }

@@ -224,7 +224,7 @@ std::vector<uint8_t> encode(const ClientMessage& message) {
                 w.f32(m.spawnZ);
                 w.f32(m.spawnY);
                 w.f32(m.spawnYaw);
-                w.u8((uint8_t)m.race);
+                w.str(m.race, 64);
                 w.u8((uint8_t)m.faction);
                 return w.take();
             } else if constexpr (std::is_same_v<T, InputMsg>) {
@@ -325,7 +325,7 @@ std::optional<ClientMessage> decodeClientMessage(std::span<const uint8_t> packet
         m.spawnZ = r.f32();
         m.spawnY = r.f32();
         m.spawnYaw = r.f32();
-        m.race = raceFromIndex(r.u8());
+        m.race = r.str();
         m.faction = (Faction)r.u8(); // (a wish: the server checks it against the factions of its project)
         return finish<ClientMessage>(r, std::move(m));
     }
@@ -500,9 +500,10 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                 for (size_t i = 0; i < count; ++i) {
                     w.u8(m.players[i].id);
                     w.u8(m.players[i].color);
-                    // Traits: bits 0-1 race, 2-3 faction, 4 NPC (saves two bytes per player)
-                    w.u8((uint8_t)((uint8_t)m.players[i].race | (uint8_t)m.players[i].faction << 2 |
-                                   (m.players[i].npc ? 1 << 4 : 0) | (m.players[i].chosen ? 1 << 5 : 0)));
+                    // Traits: bits 0-2 race, 3-4 faction, 5 NPC, 6 figure chosen (saves three bytes per player)
+                    static_assert(kMaxRaces <= 8 && kMaxFactions <= 4);
+                    w.u8((uint8_t)(((uint8_t)m.players[i].race & 7) | (uint8_t)m.players[i].faction << 3 |
+                                   (m.players[i].npc ? 1 << 5 : 0) | (m.players[i].chosen ? 1 << 6 : 0)));
                     w.str(m.players[i].name, kMaxNameBytes);
                     for (ItemId item : m.players[i].equipment) w.u16(item);
                 }
@@ -895,10 +896,10 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             p.id = r.u8();
             p.color = r.u8();
             const uint8_t traits = r.u8();
-            p.race = raceFromIndex(traits & 3);
-            p.faction = factionFromIndex((traits >> 2) & 3);
-            p.npc = (traits & (1 << 4)) != 0;
-            p.chosen = (traits & (1 << 5)) != 0;
+            p.race = raceFromIndex(traits & 7);
+            p.faction = factionFromIndex((traits >> 3) & 3);
+            p.npc = (traits & (1 << 5)) != 0;
+            p.chosen = (traits & (1 << 6)) != 0;
             p.name = r.str();
             for (ItemId& item : p.equipment) item = r.u16();
         }

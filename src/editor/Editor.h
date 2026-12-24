@@ -776,6 +776,7 @@ private:
     void drawNodeValues(LogicGraph& graph, LogicNode& node, float x, float& y, float w, std::span<const int> skip = {});
     void drawLogicStatus(float x, float y, float w, float h);
     void drawTemplatesWorkspace();
+    void drawFigurePreview(const AssetTemplate& t); // a race or a figure, in motion
     void addLogicNode(const NodeDef& def);
     // Several nodes at once (EditorLogicSelect.cpp): logicSelected_ is the node the inspector shows, logicAlso_ the
     // others selected with it. They only count while logicSelected_ is still the node they were selected with
@@ -1301,6 +1302,7 @@ private:
     // Preview of the chosen template (area "Vorlagen"): the model with its look in front of a plain background, drawn
     // by the real renderer in this section of the window (pixels; width 0 = none)
     MeshData                previewMesh_;
+    MeshData                previewToon_;          // the part of it in cel shading (the sprout)
     std::vector<ModelInstance> previewModels_;     // if the template has its own model: this one instead of previewMesh_
     // Materials of the project (templates of the base type "material", models/Materials.h) as the renderer has them,
     // and the surfaces covered with them: the shapes of the scene (anew every frame, like meshes_) and the preview of

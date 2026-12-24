@@ -761,12 +761,16 @@ src/rules/     PlayStyle (how a player plays: CharacterStyle = movement free, ju
                "faction" with name, color, direction and distance of the camp, at most 4 - 2 bits in the network;
                useFactions per thread like the items; campSpot/factionCamp; the server puts a new player on the
                smallest side, setFaction / node "Put player on a side" / API faction move one),
-               Race (the four built-in figure looks human/elf/orc/mossling with their eye height, look in
-               PlayerModel.cpp, stored in the save state by key; at most 4, 2 bits in the network. What a race can
-               do – speed, jump, stamina, chopping, wood – is a RaceCatalog of the project: templates of the base type
-               "race", one per look, Project::raceCatalogOf; used per thread like the items: useRaces, raceDef;
-               none = neutral values; offeredRace: the server gives a player whose figure the project does not
-               offer its first race),
+               Race (what a figure looks like and what a race can do. FigureShape: build, face, hair, beard, horns, clothes,
+               headgear and palettes of colors - building blocks with neutral names from which models/PlayerModel makes
+               the mesh; without a template the neutral figure. The base types "race" and "figure" have them as
+               properties (Project.cpp figureProperties/figureShapeOf, also the drivers of karts), with a preview in the
+               editor (EditorLogic drawFigurePreview); on a map in 2D the built-in picture gets the colors of the
+               shape (FlatView flatLooks). What a race can do – speed, jump, stamina, chopping, wood – stands beside it
+               in the RaceCatalog of the project: templates of the base type "race", Project::raceCatalogOf, at most 8
+               - 3 bits in the network, the index into this list; the save state has its name; used per thread like
+               the items: useRaces, raceDef; none = the neutral figure and values; offeredRace: the race a new
+               player wished for by name, otherwise the first),
                NpcAi (what a computer player on foot does: Server::fightAsBot - it goes for the players it may hurt, around structures by a flow field of Pathing,
                on a map of shapes along a way of the WalkGrid (planned anew every 0.8 s, one per tick); a character with
                the line "bot ACTION RANGE" (CharacterStyle::botAction) fights from afar: aimNpc turns view and pitch onto

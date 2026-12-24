@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 102; // 102: the species of plants are templates of the project (trees, felling)
+constexpr uint16_t kProtocolVersion = 103; // 103: races and figures look as the templates of the project say
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -116,7 +116,7 @@ struct ConnectMsg {
     bool        wantsSpawn = false; // developer option --pos/--view
     float       spawnX = 0, spawnZ = 0, spawnYaw = 0;
     float       spawnY = -1e9f;     // --pos X Z Y: the feet start no lower (a floor of a map)
-    Race        race = Race::Human;     // requested race in case the player is new in this world
+    std::string race; // name of the race wished for in case the player is new in this world (its project may have others)
     Faction     faction = kNoFactionWish; // the side wished for (--faction N; a project with factions: else the smallest)
 };
 
@@ -148,7 +148,7 @@ struct ConnectMsg {
 //   Button: a click on a button of the screen rune - index = the number of its name (screenButtonNames), posX = the
 //           number of the button; the rules get the event "Player pressed a button"
 //   Swing: side view - a blow ahead (SideRules::attackDamage); the server hits the enemies within reach
-//   ChooseRace: to = the race (a look the project has a template "race" for); ChooseSide: to = the faction (a project
+//   ChooseRace: to = the race (place among the templates "race" of the project); ChooseSide: to = the faction (a project
 //           with sides) - a screen rune asks for them (nodes "Choose a race", "Choose a side")
 struct PlayerAction {
     enum class Kind : uint8_t {
@@ -199,7 +199,7 @@ struct WelcomeMsg {
     std::string serverName;
     PlayerState spawn;
     bool        returning = false; // this player's save state was loaded
-    Race        race = Race::Human; // race in this world (when returning the saved one, not the requested one)
+    Race        race = Race::First; // race in this world (when returning the saved one, not the requested one)
     Faction     faction = Faction::First;
     std::string project;            // name of the world's project (logic/Project.h), for display only
     uint32_t    contentSize = 0;    // content (templates, map: net/Content.h) in bytes; 0 = nothing to download
@@ -231,7 +231,7 @@ struct SnapshotMsg {
 struct PlayerInfo {
     uint8_t      id = 0;
     uint8_t      color = 0; // index into kPlayerColors
-    Race         race = Race::Human;
+    Race         race = Race::First;
     Faction      faction = Faction::First;
     bool         npc = false; // computer-controlled enemy (see NpcAi.h)
     bool         chosen = false; // its figure is chosen (by the player, or set by the rules or the server API)
