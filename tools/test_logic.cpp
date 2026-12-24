@@ -106,6 +106,13 @@ void withoutGivingBack() {
     check(run.errors.empty() && run.value("total") == 0, "nothing given back: 0, not what was there before");
 }
 
+void olderNames() {
+    const LogicGraph graph = graphOf("node 1 enemy.place_village 0 0\nnode 2 screen.aim 0 0\nnode 3 flow.branch 0 0\n"
+                                     "data 2 tree 3 condition\n");
+    check(graph.nodes[0].type == "enemy.place_spawn" && graph.nodes[0].values[1].number == 1, "the huts are an input now");
+    check(graph.links.size() == 1, "a plant in reach was a tree");
+}
+
 void parse() {
     const EventValues v = parseEventValues(" x , who:player,big one: bool->hits");
     check(v.error.empty() && v.in.size() == 3 && v.out.size() == 1 && std::string_view(v.in[2].key) == "big one" &&
@@ -720,6 +727,7 @@ int main() {
     values();
     withoutGivingBack();
     parse();
+    olderNames();
     mistakes();
     follow();
     siblings();

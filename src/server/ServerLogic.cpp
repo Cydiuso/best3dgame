@@ -45,6 +45,9 @@ void Server::loadProject() {
                   scene_ && !scene_->landscape.empty() ? scene_->landscape : project_.landscape);
         projectProblems_.push_back(trKey("The project of this world names a landscape it does not have - the match plays on a flat ground."));
     }
+    if (const AssetTemplate* ground = project_.findLandscape(scene_ && !scene_->landscape.empty() ? scene_->landscape : project_.landscape);
+        ground && ground->text("plants").size() > WorldSettings::kMaxPlantsText)
+        projectProblems_.push_back(packText("The list of plants of the landscape \"{}\" is too long - its last ones do not grow.", ground->name));
     // A match always is in one of its phases
     if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", PhaseKind::Attack});
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by

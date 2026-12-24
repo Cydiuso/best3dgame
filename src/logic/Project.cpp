@@ -2765,7 +2765,9 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
         world.trees = level("plant_density");
         world.pond = ground->value("pond", 1) != 0;
         world.grass = ground->value("grass", 1) != 0;
-        world.plants = ground->text("plants").substr(0, WorldSettings::kMaxPlantsText);
+        world.plants = ground->text("plants");
+        if (world.plants.size() > WorldSettings::kMaxPlantsText) // (whole entries only)
+            world.plants.resize(std::string_view(world.plants).substr(0, WorldSettings::kMaxPlantsText + 1).find_last_of(",|") + 1);
     }
     if (const AssetTemplate* sky = own ? own : ground) {
         world.weather = (uint8_t)std::lround(sky->value("weather"));

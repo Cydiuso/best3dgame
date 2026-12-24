@@ -204,6 +204,25 @@ void plants(const fs::path& dir) {
     require(world->trees().size() == 2 && world->plant(world->trees()[0]).name == "Bamboo" &&
                 world->plant(world->trees()[1]).name == "Fern", "plants of a map");
     require(scene->makeWorld()->trees().empty(), "a project without plants shows none");
+
+    // A list of plants that is too long loses whole entries, never a part of one
+    std::string many;
+    for (int i = 0; i < 40; ++i) many += "Fern 12, ";
+    project->templates.back().setText("plants", many);
+    const std::string kept = project->worldSettings({}).plants;
+    require(kept.size() <= WorldSettings::kMaxPlantsText && kept.size() > 180 && kept.ends_with("Fern 12,"), "whole entries");
+}
+
+// What older files call by another name
+void olderNames() {
+    std::string error;
+    const auto scene = Scene::parse("scene 1\nname Old\nterrain seed 1337 2 0 0 0 1 0\nobject 1 0 village 5 0 5 0 1 0.5 V\n", {}, error);
+    require(scene.has_value() && scene->seed == 1337 && scene->landscape.empty(), "the levels of an older landscape");
+    const AssetDef* spawn = findAsset(scene->entities.front().asset);
+    require(spawn && spawn->kind == AssetKind::EnemySpawn, "a spawn point of enemies");
+    const auto named = Scene::parse("scene 1\nname New\nterrain seed 7 High 2\n", {}, error);
+    require(named.has_value() && named->landscape == "High 2", "a landscape by its name");
+
 }
 
 int main() {
@@ -220,6 +239,7 @@ int main() {
     templateTypes(root / "typed");
     landscapes(root / "land");
     plants(root / "plants");
+    olderNames();
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

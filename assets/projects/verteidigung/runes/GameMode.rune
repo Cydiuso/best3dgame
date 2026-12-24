@@ -375,274 +375,278 @@ node 127 variable.change 850 5090 "Zahl"
 data 126 "value" 127 "by"
 flow 125 "loop" 127
 node 128 variable.get 850 5310 "Zahl"
-node 129 player.count 850 5420
-node 130 variable.set 1120 5200 "Bereite"
-data 128 "value" 130 "value"
-flow 125 "done" 130
-node 131 variable.set 1390 5200 "Spieler"
-data 129 "count" 131 "value"
-flow 130 "out" 131
-node 132 compare.greater_equal 1120 5310
-data 128 "value" 132 "a"
-data 129 "count" 132 "b"
-node 133 compare.greater 1120 5420
-value 133 "b" 0
-data 129 "count" 133 "a"
-node 134 compare.and 1390 5310
-data 132 "result" 134 "a"
-data 133 "result" 134 "b"
-node 135 compare.and 1660 5310
-data 134 "result" 135 "a"
-data 86 "result" 135 "b"
-node 136 flow.branch 1660 5200
-data 135 "result" 136 "condition"
-flow 131 "out" 136
-node 137 flow.trigger 1930 5200
-value 137 "name" "Alle bereit"
-flow 136 "true" 137
+node 129 player.count 580 5420
+node 130 match.bots 580 5530
+node 131 math.sub 850 5420
+data 129 "count" 131 "a"
+data 130 "count" 131 "b"
+node 132 variable.set 1120 5200 "Bereite"
+data 128 "value" 132 "value"
+flow 125 "done" 132
+node 133 variable.set 1390 5200 "Spieler"
+data 131 "result" 133 "value"
+flow 132 "out" 133
+node 134 compare.greater_equal 1120 5310
+data 128 "value" 134 "a"
+data 131 "result" 134 "b"
+node 135 compare.greater 1120 5420
+value 135 "b" 0
+data 131 "result" 135 "a"
+node 136 compare.and 1390 5310
+data 134 "result" 136 "a"
+data 135 "result" 136 "b"
+node 137 compare.and 1660 5310
+data 136 "result" 137 "a"
+data 86 "result" 137 "b"
+node 138 flow.branch 1660 5200
+data 137 "result" 138 "condition"
+flow 133 "out" 138
+node 139 flow.trigger 1930 5200
+value 139 "name" "Alle bereit"
+flow 138 "true" 139
 
 # --- Once per second while the vote runs, and when a player joins ---
-node 138 event.timer 40 5640
-value 138 "name" "Bereit"
-node 139 flow.trigger 310 5640
-value 139 "name" "Bereit prüfen"
-flow 138 "out" 139
-node 140 event.player_joined 40 5750
-node 141 flow.branch 310 5750
-data 86 "result" 141 "condition"
+node 140 event.timer 40 5640
+value 140 "name" "Bereit"
+node 141 flow.trigger 310 5640
+value 141 "name" "Bereit prüfen"
 flow 140 "out" 141
-node 142 flow.start_timer 580 5750
-value 142 "name" "Bereit"
-value 142 "seconds" 1
-value 142 "repeat" 1
-flow 141 "true" 142
+node 142 event.player_joined 40 5750
+node 143 flow.branch 310 5750
+data 86 "result" 143 "condition"
+flow 142 "out" 143
+node 144 flow.start_timer 580 5750
+value 144 "name" "Bereit"
+value 144 "seconds" 1
+value 144 "repeat" 1
+flow 143 "true" 144
 
 # --- The nexus: placed at the start place unless the map brought one ("New match begins" triggers this) ---
-node 143 event.custom 40 5970
-value 143 "name" "Nexus aufstellen"
-node 144 structure.health 40 6080
-value 144 "name" "Nexus"
-node 145 flow.branch 310 5970
-data 144 "exists" 145 "condition"
-flow 143 "out" 145
-node 146 match.start_place 310 6080
-node 147 structure.place 580 5970
-value 147 "template" "Nexus"
-value 147 "name" "Nexus"
-data 146 "place" 147 "place"
-flow 145 "false" 147
-node 148 structure.health 580 6080
-value 148 "name" "Nexus"
-node 149 variable.set 850 5970 "Nexus"
-data 148 "health" 149 "value"
-flow 145 "true" 149
-flow 147 "out" 149
-node 150 variable.set 1120 5970 "Versetzt"
-value 150 "value" 0
-node 151 variable.set 1390 5970 "Gewarnt"
-value 151 "value" 0
-flow 149 "out" 150
-flow 150 "out" 151
+node 145 event.custom 40 5970
+value 145 "name" "Nexus aufstellen"
+node 146 structure.health 40 6080
+value 146 "name" "Nexus"
+node 147 flow.branch 310 5970
+data 146 "exists" 147 "condition"
+flow 145 "out" 147
+node 148 match.start_place 310 6080
+node 149 structure.place 580 5970
+value 149 "template" "Nexus"
+value 149 "name" "Nexus"
+data 148 "place" 149 "place"
+flow 147 "false" 149
+node 150 structure.health 580 6080
+value 150 "name" "Nexus"
+node 151 variable.set 850 5970 "Nexus"
+data 150 "health" 151 "value"
+flow 147 "true" 151
+flow 149 "out" 151
+node 152 variable.set 1120 5970 "Versetzt"
+value 152 "value" 0
+node 153 variable.set 1390 5970 "Gewarnt"
+value 153 "value" 0
+flow 151 "out" 152
+flow 152 "out" 153
 
 # --- Every enemy that appears gets the order to attack the nexus (guards of the map keep their spot) ---
-node 152 event.enemy_spawned 40 6300
-node 153 flow.branch 310 6300
-data 152 "guard" 153 "condition"
-flow 152 "out" 153
-node 154 enemy.attack_structure 580 6300
-value 154 "name" "Nexus"
-data 152 "enemy" 154 "enemy"
-flow 153 "false" 154
+node 154 event.enemy_spawned 40 6300
+node 155 flow.branch 310 6300
+data 154 "guard" 155 "condition"
+flow 154 "out" 155
+node 156 enemy.attack_structure 580 6300
+value 156 "name" "Nexus"
+data 154 "enemy" 156 "enemy"
+flow 155 "false" 156
 
 # --- The nexus is hit: its health for the screen rune; badly damaged: a warning, once per match ---
-node 155 event.structure_hit 40 6520
-value 155 "name" "Nexus"
-node 156 variable.set 310 6520 "Nexus"
-data 155 "health" 156 "value"
-flow 155 "out" 156
-node 157 compare.less_equal 310 6630
-value 157 "b" 30
-data 155 "health" 157 "a"
-node 158 compare.equal 310 6740
-value 158 "b" 0
-node 159 variable.get 40 6740 "Gewarnt"
-data 159 "value" 158 "a"
-node 160 compare.and 580 6630
-data 157 "result" 160 "a"
-data 158 "result" 160 "b"
-node 161 flow.branch 580 6520
-data 160 "result" 161 "condition"
-flow 156 "out" 161
-node 162 match.announce 850 6520
-value 162 "text" "Der Nexus ist schwer beschädigt!"
-flow 161 "true" 162
-node 163 variable.set 1120 6520 "Gewarnt"
-value 163 "value" 1
-flow 162 "out" 163
-
-# --- The nexus falls: the screen rune shows 0 (the rule above by hand ends the match) ---
-node 164 event.structure_destroyed 40 6960
-value 164 "name" "Nexus"
-node 165 variable.set 310 6960 "Nexus"
-value 165 "value" 0
+node 157 event.structure_hit 40 6520
+value 157 "name" "Nexus"
+node 158 variable.set 310 6520 "Nexus"
+data 157 "health" 158 "value"
+flow 157 "out" 158
+node 159 compare.less_equal 310 6630
+value 159 "b" 30
+data 157 "health" 159 "a"
+node 160 compare.equal 310 6740
+value 160 "b" 0
+node 161 variable.get 40 6740 "Gewarnt"
+data 161 "value" 160 "a"
+node 162 compare.and 580 6630
+data 159 "result" 162 "a"
+data 160 "result" 162 "b"
+node 163 flow.branch 580 6520
+data 162 "result" 163 "condition"
+flow 158 "out" 163
+node 164 match.announce 850 6520
+value 164 "text" "Der Nexus ist schwer beschädigt!"
+flow 163 "true" 164
+node 165 variable.set 1120 6520 "Gewarnt"
+value 165 "value" 1
 flow 164 "out" 165
 
-# --- A player joins: the health of the nexus for the screen rune as it is now (a match from a save state, the server API) ---
-node 166 event.player_joined 40 7180
-node 167 variable.set 310 7180 "Nexus"
-node 168 structure.health 40 7290
-value 168 "name" "Nexus"
-data 168 "health" 167 "value"
+# --- The nexus falls: the screen rune shows 0 (the rule above by hand ends the match) ---
+node 166 event.structure_destroyed 40 6960
+value 166 "name" "Nexus"
+node 167 variable.set 310 6960 "Nexus"
+value 167 "value" 0
 flow 166 "out" 167
 
+# --- A player joins: the health of the nexus for the screen rune as it is now (a match from a save state, the server API) ---
+node 168 event.player_joined 40 7180
+node 169 variable.set 310 7180 "Nexus"
+node 170 structure.health 40 7290
+value 170 "name" "Nexus"
+data 170 "health" 169 "value"
+flow 168 "out" 169
+
 # --- A player presses the action "Nexus versetzen": 3 m in front of them - only before the first round, once ---
-node 169 event.player_action 40 7510
-value 169 "name" "Nexus versetzen"
-node 170 compare.equal 310 7620
-value 170 "b" 0
-node 171 variable.get 40 7620 "Phase"
-data 171 "value" 170 "a"
-node 172 compare.equal 310 7730
+node 171 event.player_action 40 7510
+value 171 "name" "Nexus versetzen"
+node 172 compare.equal 310 7620
 value 172 "b" 0
-node 173 variable.get 40 7730 "Versetzt"
+node 173 variable.get 40 7620 "Phase"
 data 173 "value" 172 "a"
-node 174 compare.and 580 7620
-data 170 "result" 174 "a"
-data 172 "result" 174 "b"
-node 175 flow.branch 310 7510
-data 174 "result" 175 "condition"
-flow 169 "out" 175
-node 176 player.place 580 7730
-data 169 "player" 176 "player"
-node 177 player.view 580 7840
-data 169 "player" 177 "player"
-node 178 place.offset 850 7730
-value 178 "distance" 3
-data 176 "place" 178 "place"
-data 177 "yaw" 178 "direction"
-node 179 structure.place 850 7510
-value 179 "template" "Nexus"
-value 179 "name" "Nexus"
-data 178 "place" 179 "place"
-flow 175 "true" 179
-node 180 flow.branch 1120 7510
-data 179 "placed" 180 "condition"
-flow 179 "out" 180
-node 181 variable.set 1390 7510 "Versetzt"
-value 181 "value" 1
-flow 180 "true" 181
-node 182 match.set_start 1660 7510
-data 178 "place" 182 "place"
-node 183 match.announce_player 1930 7510
-value 183 "text" "{name} hat den Nexus versetzt - sein Platz steht jetzt fest."
-data 169 "player" 183 "player"
+node 174 compare.equal 310 7730
+value 174 "b" 0
+node 175 variable.get 40 7730 "Versetzt"
+data 175 "value" 174 "a"
+node 176 compare.and 580 7620
+data 172 "result" 176 "a"
+data 174 "result" 176 "b"
+node 177 flow.branch 310 7510
+data 176 "result" 177 "condition"
+flow 171 "out" 177
+node 178 player.place 580 7730
+data 171 "player" 178 "player"
+node 179 player.view 580 7840
+data 171 "player" 179 "player"
+node 180 place.offset 850 7730
+value 180 "distance" 3
+data 178 "place" 180 "place"
+data 179 "yaw" 180 "direction"
+node 181 structure.place 850 7510
+value 181 "template" "Nexus"
+value 181 "name" "Nexus"
+data 180 "place" 181 "place"
+flow 177 "true" 181
+node 182 flow.branch 1120 7510
+data 181 "placed" 182 "condition"
 flow 181 "out" 182
-flow 182 "out" 183
-node 184 match.announce_player 1390 7620
-value 184 "text" "{name}: Hier kann der Nexus nicht stehen."
-data 169 "player" 184 "player"
-flow 180 "false" 184
+node 183 variable.set 1390 7510 "Versetzt"
+value 183 "value" 1
+flow 182 "true" 183
+node 184 match.set_start 1660 7510
+data 180 "place" 184 "place"
+node 185 match.announce_player 1930 7510
+value 185 "text" "{name} hat den Nexus versetzt - sein Platz steht jetzt fest."
+data 171 "player" 185 "player"
+flow 183 "out" 184
+flow 184 "out" 185
+node 186 match.announce_player 1390 7620
+value 186 "text" "{name}: Hier kann der Nexus nicht stehen."
+data 171 "player" 186 "player"
+flow 182 "false" 186
 
 # --- A player presses the action "Bett": their bed in front of them (they have one already: it moves there) ---
-node 185 event.player_action 40 8060
-value 185 "name" "Bett"
-node 186 player.place_structure 310 8060
-value 186 "template" "Bett"
-data 185 "player" 186 "player"
-flow 185 "out" 186
-node 187 flow.branch 580 8060
-data 186 "placed" 187 "condition"
-flow 186 "out" 187
-node 188 match.announce_player 850 8060
-value 188 "text" "{name}: Hier kann kein Bett stehen."
-data 185 "player" 188 "player"
-flow 187 "false" 188
+node 187 event.player_action 40 8060
+value 187 "name" "Bett"
+node 188 player.place_structure 310 8060
+value 188 "template" "Bett"
+data 187 "player" 188 "player"
+flow 187 "out" 188
+node 189 flow.branch 580 8060
+data 188 "placed" 189 "condition"
+flow 188 "out" 189
+node 190 match.announce_player 850 8060
+value 190 "text" "{name}: Hier kann kein Bett stehen."
+data 187 "player" 190 "player"
+flow 189 "false" 190
 
 # --- Whether a player has a bed, for the screen rune (their value "Bett"): when one is placed or torn down, when they join ---
-node 189 event.structure_built 40 8280
-value 189 "template" "Bett"
-node 190 player.structure_count 40 8390
-value 190 "template" "Bett"
-data 189 "player" 190 "player"
-node 191 player.set_value 310 8280
-value 191 "name" "Bett"
-data 189 "player" 191 "player"
-data 190 "count" 191 "value"
-flow 189 "out" 191
-node 192 event.structure_torn_down 40 8500
+node 191 event.structure_built 40 8280
+value 191 "template" "Bett"
+node 192 player.structure_count 40 8390
 value 192 "template" "Bett"
-node 193 player.structure_count 40 8610
-value 193 "template" "Bett"
-data 192 "player" 193 "player"
-node 194 player.set_value 310 8500
-value 194 "name" "Bett"
-data 192 "player" 194 "player"
-data 193 "count" 194 "value"
-flow 192 "out" 194
-node 195 event.player_joined 40 8720
-node 196 player.structure_count 40 8830
-value 196 "template" "Bett"
-data 195 "player" 196 "player"
-node 197 player.set_value 310 8720
-value 197 "name" "Bett"
-data 195 "player" 197 "player"
-data 196 "count" 197 "value"
-flow 195 "out" 197
+data 191 "player" 192 "player"
+node 193 player.set_value 310 8280
+value 193 "name" "Bett"
+data 191 "player" 193 "player"
+data 192 "count" 193 "value"
+flow 191 "out" 193
+node 194 event.structure_torn_down 40 8500
+value 194 "template" "Bett"
+node 195 player.structure_count 40 8610
+value 195 "template" "Bett"
+data 194 "player" 195 "player"
+node 196 player.set_value 310 8500
+value 196 "name" "Bett"
+data 194 "player" 196 "player"
+data 195 "count" 196 "value"
+flow 194 "out" 196
+node 197 event.player_joined 40 8720
+node 198 player.structure_count 40 8830
+value 198 "template" "Bett"
+data 197 "player" 198 "player"
+node 199 player.set_value 310 8720
+value 199 "name" "Bett"
+data 197 "player" 199 "player"
+data 198 "count" 199 "value"
+flow 197 "out" 199
 
 # --- Debug: the buttons "debug" of the debug page of the menu (Menu.rune, page 4) - 1 the phase is over now, 2 all enemies gone, 3 a new match, 4 50 of every resource for the one who pressed ---
-node 198 event.button_pressed 40 8280
-value 198 "name" "debug"
-node 199 match.end_phase 850 8280
-node 200 enemy.remove_all 850 8390
-node 201 match.restart 850 8500
-node 202 player.give 850 8610
-value 202 "item" "Holz"
-value 202 "count" 50
-node 203 player.give 1120 8610
-value 203 "item" "Stein"
-value 203 "count" 50
-node 204 player.give 1390 8610
-value 204 "item" "Eisenerz"
+node 200 event.button_pressed 40 8280
+value 200 "name" "debug"
+node 201 match.end_phase 850 8280
+node 202 enemy.remove_all 850 8390
+node 203 match.restart 850 8500
+node 204 player.give 850 8610
+value 204 "item" "Holz"
 value 204 "count" 50
-node 205 player.give 1660 8610
-value 205 "item" "Gold"
+node 205 player.give 1120 8610
+value 205 "item" "Stein"
 value 205 "count" 50
-data 198 "player" 202 "player"
-data 198 "player" 203 "player"
-data 198 "player" 204 "player"
-data 198 "player" 205 "player"
-flow 202 "out" 203
-flow 203 "out" 204
+node 206 player.give 1390 8610
+value 206 "item" "Eisenerz"
+value 206 "count" 50
+node 207 player.give 1660 8610
+value 207 "item" "Gold"
+value 207 "count" 50
+data 200 "player" 204 "player"
+data 200 "player" 205 "player"
+data 200 "player" 206 "player"
+data 200 "player" 207 "player"
 flow 204 "out" 205
-node 206 compare.equal 310 8320
-value 206 "b" 1
-data 198 "number" 206 "a"
-node 207 flow.branch 580 8280
-data 206 "result" 207 "condition"
-flow 207 "true" 199
-node 208 compare.equal 310 8430
-value 208 "b" 2
-data 198 "number" 208 "a"
-node 209 flow.branch 580 8390
+flow 205 "out" 206
+flow 206 "out" 207
+node 208 compare.equal 310 8320
+value 208 "b" 1
+data 200 "number" 208 "a"
+node 209 flow.branch 580 8280
 data 208 "result" 209 "condition"
-flow 209 "true" 200
-node 210 compare.equal 310 8540
-value 210 "b" 3
-data 198 "number" 210 "a"
-node 211 flow.branch 580 8500
+flow 209 "true" 201
+node 210 compare.equal 310 8430
+value 210 "b" 2
+data 200 "number" 210 "a"
+node 211 flow.branch 580 8390
 data 210 "result" 211 "condition"
-flow 211 "true" 201
-node 212 compare.equal 310 8650
-value 212 "b" 4
-data 198 "number" 212 "a"
-node 213 flow.branch 580 8610
+flow 211 "true" 202
+node 212 compare.equal 310 8540
+value 212 "b" 3
+data 200 "number" 212 "a"
+node 213 flow.branch 580 8500
 data 212 "result" 213 "condition"
-flow 213 "true" 202
-node 214 flow.sequence 310 8170
-flow 198 "out" 214
-flow 214 "then1" 207
-flow 214 "then2" 209
-node 215 flow.sequence 310 8720
-flow 214 "then3" 215
-flow 215 "then1" 211
-flow 215 "then2" 213
+flow 213 "true" 203
+node 214 compare.equal 310 8650
+value 214 "b" 4
+data 200 "number" 214 "a"
+node 215 flow.branch 580 8610
+data 214 "result" 215 "condition"
+flow 215 "true" 204
+node 216 flow.sequence 310 8170
+flow 200 "out" 216
+flow 216 "then1" 209
+flow 216 "then2" 211
+node 217 flow.sequence 310 8720
+flow 216 "then3" 217
+flow 217 "then1" 213
+flow 217 "then2" 215

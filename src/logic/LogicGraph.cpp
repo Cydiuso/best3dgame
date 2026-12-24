@@ -592,6 +592,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
         const uint32_t id = add(oldSetting ? "match.setting" : currentNodeKey(w[2]), (float)x, (float)y, w.size() > 5 ? w[5] : std::string());
         nodes.back().id = (uint32_t)a;
         if (oldSetting) nodes.back().values[0].text = oldSetting;
+        if (w[2] == "enemy.place_village") nodes.back().values[1].number = 1; // (its huts are the input "Camp" now)
         (void)id;
         return true;
     }
@@ -628,6 +629,7 @@ bool LogicGraph::parseLine(const std::vector<std::string>& w, std::string& error
             const int in = pinIndex(inputs(*to), w[4]);
             // (the older nodes of the settings called their output "rounds", "factor", "seconds")
             if (out < 0 && from->type == "match.setting") out = 0;
+            if (out < 0 && from->type == "screen.aim" && w[2] == "tree") out = pinIndex(outputs(*from), "plant");
             if (out < 0) return error = std::format("node {} has no output \"{}\"", a, w[2]), false;
             if (in < 0) return error = std::format("node {} has no input \"{}\"", b, w[4]), false;
             link.fromPin = (uint8_t)out;

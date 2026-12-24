@@ -113,7 +113,8 @@ void rotateYaw(float yaw, float& x, float& z) {
 std::span<const AssetDef> assetCatalog() { return kAssets; }
 
 const AssetDef* findAsset(std::string_view key) {
-    if (key == "model.nexus") key = "model.crystal"; // (its name in older maps)
+    if (key == "model.nexus") key = "model.crystal"; // (their names in older maps)
+    if (key == "village") key = "enemyspawn";
     for (const AssetDef& a : kAssets)
         if (key == a.key) return &a;
     return nullptr;
@@ -1115,6 +1116,8 @@ std::optional<Scene> Scene::parse(std::string_view text, std::span<const uint8_t
                 s.terrainMode = TerrainMode::Seed;
                 ls >> s.seed;
                 std::getline(ls >> std::ws, s.landscape);
+                // (older files: numbers of the mountains, lakes ... - the landscape of the project says them now)
+                if (s.landscape.find_first_not_of("0123456789 .-\r") == std::string::npos) s.landscape.clear();
             }
         } else if (key == "seed") {
             ls >> s.seed;

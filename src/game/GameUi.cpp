@@ -743,7 +743,6 @@ void Game::describeCommands() {
     const bool reads = std::ranges::any_of(character.graph.nodes,
                                            [](const LogicNode& node) { return node.type == "character.input"; });
     const bool sideways = character.movement == Movement::Side, drives = character.movement == Movement::Drive;
-    const bool enemies = std::ranges::any_of(monsterDefs_, [](const MonsterDef& def) { return !def.name.empty(); });
     const bool trees = world_ && !world_->trees().empty();
     const bool items = items_ && !items_->items.empty();
     use.movement = character.movement;
@@ -751,12 +750,10 @@ void Game::describeCommands() {
     const bool seen = ownCamera().view != CameraView::Screen;
     use.walks = seen || reads;
     use.back = use.walks && (!sideways || side.crouchHeight > 0);
-    use.sprints = use.walks && character.movement == Movement::Free;
-    // (side view: only a character with a blow; a vehicle has none)
+    use.sprints = reads || (use.walks && character.movement == Movement::Free);
+    // (side view: only a character with a blow; a vehicle has none; on foot anybody can strike a player of another team)
     use.strikes = seen && !drives &&
-                  (sideways ? side.attackDamage > 0 || side.attackDig > 0
-                            : items || enemies || trees || !resources_.empty() || !structureDefs_.empty() ||
-                                  worldSettings_.factions);
+                  (!sideways || side.attackDamage > 0 || side.attackDig > 0);
     use.uses = seen &&
                (trees || !resources_.empty() ||
                 std::ranges::any_of(live_.objects(), [](const LiveObject& o) { return o.usable; }) ||

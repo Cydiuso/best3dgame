@@ -1107,7 +1107,8 @@ uint16_t Server::pressBotActions(Client& c, const CharacterStyle& style, const M
         // ignores a press that comes too early
         const auto pause = [&] { return sometimes ? action.botValue * rng_.range(0.6f, 1.4f) : rng_.range(1.0f, 2.5f); };
         if (at <= 0) at = now + (sometimes ? pause() : rng_.range(0.3f, 0.9f)); // (the first time: a moment to react)
-        if (now < at - (sometimes && sooner ? kSoonerSeconds : 0.0)) continue;
+        // (at most half the pause sooner: the key has to be let go of between two presses)
+        if (now < at - (sometimes && sooner ? std::min(kSoonerSeconds, 0.5 * (double)action.botValue) : 0.0)) continue;
         if (action.bot == BotPress::Hurt &&
             (float)c.life.health >= action.botValue * (float)maxHealth(c.inventory.equipment()))
             continue;

@@ -111,6 +111,7 @@ void Editor::stopPlayInEditor() {
     reloadMaterials(true);
     reloadProjectModels(true);
     treeModelsUploaded_ = false;
+    previewPlant_.reset();
     if (scene_ && world_) loadSceneWorld(false);
     logInfo("Editor: stopped playing, the scene is back in {:.0f} ms", clock.tick() * 1000.0f);
     say(tr("Back in the editor"));

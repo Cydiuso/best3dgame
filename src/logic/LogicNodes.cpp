@@ -1764,14 +1764,16 @@ const char* oldSettingNode(std::string_view key) {
 std::string currentNodeKey(std::string_view key) {
     if (key == "hud.screen") return "screen.size";
     if (key.starts_with("hud.")) return "screen." + std::string(key.substr(4));
+    if (key == "enemy.place_village") return "enemy.place_spawn";
     return std::string(key);
 }
 
 const NodeDef* findNodeDef(std::string_view key) {
     if (key == "player.all_to_beds") key = "player.all_to_start"; // (its key in older rune files)
     if (oldSettingNode(key)) key = "match.setting";
-    const std::string current = key.starts_with("hud.") ? currentNodeKey(key) : std::string();
-    if (!current.empty()) key = current;
+    const bool older = key.starts_with("hud.") || key == "enemy.place_village";
+    const std::string current = older ? currentNodeKey(key) : std::string();
+    if (older) key = current;
     for (const NodeDef& def : nodeCatalog())
         if (key == def.key) return &def;
     return nullptr;
