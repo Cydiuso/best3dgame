@@ -137,8 +137,9 @@ Ctrl+Z and Ctrl+Y undo and redo everywhere.
 - **Asset browser** – everything the project consists of, in folders of your own: scenes, runes, templates, the
   assets of the engine, prefabs, your own models (`.glb` from Blender) and images (PNG, `.pix`).
 
-**Packages** hold runes for several projects. The built-in package *Standard* brings the menus and the parts of the
-HUD; a project that draws no menu gets the one of *Standard*. The examples are projects like any other – to see how
+**Packages** hold building blocks for several projects: runes, templates and their files. The built-in package
+*Standard* brings the menus and the parts of the HUD (a project that draws no menu gets the one of *Standard*), *Natur*
+brings trees and landscapes. The examples are projects like any other – to see how
 something is made, open one in the editor.
 
 Fellow players do not need the files of a project: whoever connects loads map, templates and images from the server.

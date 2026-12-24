@@ -65,6 +65,12 @@ void Editor::loadProject(const std::string& nameOrPath) {
         project_.problem.clear();
     }
     logInfo("Editor: {}", note);
+    if (std::vector<std::string> missing = project_.missingTemplates(); !missing.empty()) {
+        std::string names;
+        for (const std::string& gone : missing) names += (names.empty() ? "" : ", ") + gone;
+        logInfo("Editor: templates of packages that are not there: {}", names);
+        say(trf("This project uses templates of packages that are not there: {}", names), 10);
+    }
     project_.name = savedName_ = name; // (its folder may be a copy that still names the original, or new)
     folderNamedBy_.clear();
     followProjectName();
@@ -142,10 +148,9 @@ void Editor::reloadProjectModels(bool force) {
 uint64_t Editor::materialFilesStamp() const {
     uint64_t stamp = 0;
     std::error_code ec;
-    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
     for (const MaterialDef& def : materialDefs_)
         for (const std::string& name : def.images()) {
-            const auto written = std::filesystem::last_write_time(dir / std::filesystem::path(std::u8string(name.begin(), name.end())), ec);
+            const auto written = std::filesystem::last_write_time(projectFilePath(project_.name, "images", name), ec);
             if (!ec) stamp = stamp * 1099511628211ull + (uint64_t)written.time_since_epoch().count();
         }
     return stamp;
@@ -377,7 +382,7 @@ void Editor::renameReferences(PinType type, const std::string& before, const std
     if (type == PinType::Template && scene_)
         for (SceneEntity& e : scene_->entities)
             if (!before.empty() && e.templateName == before) {
-                if (e.name == before) e.name = after;
+                if (e.name == shownName(before)) e.name = shownName(after);
                 e.templateName = after;
                 changed_ = true;
             }
@@ -1640,6 +1645,62 @@ void Editor::applyStructurePreset(AssetTemplate& t) {
     projectChanged();
 }
 
+// A template of a package: its values to read, and how to change it. The preview beside it is that of any template
+bool Editor::drawPackageTemplate(const AssetTemplate& t, float x, float& y, float w) {
+    const float S = s(), rowH = kRowH * S, gap = 6 * S, labelW = 170 * S;
+    const std::string name = t.name, package = name.substr(1, name.find('/') - 1);
+    overlay_->text(x, y, fitText(name, w, S), th().text, S, true, FontStyle::Bold);
+    y += 24 * S;
+    y += wrappedText(*overlay_, x, y, w,
+                     trf("It belongs to the package {} and is only shown here. \"Make it my own\" puts one into the project that "
+                         "stands in for it: it says only what you change, and everything that names this one - also in the "
+                         "package - means yours.", package),
+                     th().textDim, S * 0.9f) + gap;
+    if (ui_->button(tr("Make it my own"), x, y, w, rowH)) {
+        if (const std::string own = takePackageTemplate(name); !own.empty()) openTab(Workspace::Templates, own);
+        return true;
+    }
+    y += rowH + gap;
+    const BaseTypeDef* type = t.def();
+    auto word = [&](const std::string& english) { return t.type ? typeText(english) : tr(english); };
+    auto row = [&](const std::string& label, const std::string& value) {
+        overlay_->text(x, y, fitText(label, labelW - gap, S), th().textDim, S);
+        overlay_->text(x + labelW, y, fitText(value, w - labelW, S), th().text, S);
+        y += 20 * S;
+    };
+    std::string heading; // of the next value shown
+    for (const TemplateProperty& p : t.properties) {
+        const PropertyDef* def = nullptr;
+        for (const PropertyDef& d : type ? std::span<const PropertyDef>(type->properties) : std::span<const PropertyDef>())
+            if (d.key == p.name) def = &d;
+        if (def && !def->section.empty()) heading = def->section;
+        if (const size_t equals = def ? def->when.find('=') : std::string::npos; equals != std::string::npos) {
+            // (a value that only counts with one option of a choice)
+            const auto choice = std::ranges::find(type->properties, def->when.substr(0, equals), &PropertyDef::key);
+            if (choice != type->properties.end()) {
+                const size_t at = (size_t)std::max(t.value(choice->key), 0.0);
+                if (at >= choice->options.size() || choice->options[at].key != def->when.substr(equals + 1)) continue;
+            }
+        }
+        if (def && !heading.empty()) {
+            y += gap;
+            overlay_->text(x, y, word(std::exchange(heading, {})), th().text, S, true, FontStyle::Bold);
+            y += 22 * S;
+        }
+        if (!def) row(p.name, numberText(p.value));
+        else if (propertyHasText(def->kind)) row(word(def->name), p.text.empty() ? "-" : p.text);
+        else if (def->kind == PropertyKind::Flag) row(word(def->name), p.value != 0 ? tr("Yes") : tr("No"));
+        else if (def->kind == PropertyKind::Choice && !def->options.empty())
+            row(word(def->name), word(def->options[std::min((size_t)std::max(p.value, 0.0), def->options.size() - 1)].name));
+        else if (def->kind == PropertyKind::Color) {
+            const uint32_t rgb = (uint32_t)std::clamp(p.value, 0.0, 16777215.0);
+            overlay_->rect(x + labelW + 70 * S, y + 2 * S, 34 * S, 14 * S, rgb << 8 | 0xFF);
+            row(word(def->name), colorText(rgb));
+        } else row(word(def->name), numberText(p.value) + (def->unit.empty() ? "" : " " + def->unit));
+    }
+    return false;
+}
+
 void Editor::drawTemplatesWorkspace() {
     const float S = s(), W = (float)window_->clientWidth();
     const float top = contentTop(), H = contentBottom(), rowH = kRowH * S, gap = 6 * S;
@@ -1706,10 +1767,11 @@ void Editor::drawTemplatesWorkspace() {
                          in.mouseY() < y + 22 * S;
         if (selected) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().selection);
         else if (hot) overlay_->rect(2 * S, y, listRight - 4 * S, 22 * S, th().hover);
+        const bool         theirs = project_.templates[i].ofPackage(); // (they stand behind those of the project)
         const BaseTypeDef* itemType = project_.templates[i].def();
         const std::string kind = itemType ? project_.templates[i].type ? typeText(itemType->name) : tr(itemType->name) : "?";
         const float nameW = listRight - 2 * kPad * S - Overlay::textWidth(kind, S * 0.9f) - 6 * S;
-        overlay_->text(kPad * S, y + 3 * S, fitText(project_.templates[i].name, nameW, S), th().text, S);
+        overlay_->text(kPad * S, y + 3 * S, fitText(std::string(shownName(project_.templates[i].name)), nameW, S), theirs ? th().textDim : th().text, S);
         overlay_->text(listRight - kPad * S - Overlay::textWidth(kind, S * 0.9f), y + 4 * S, kind, th().textDim, S * 0.9f);
         if (hot && in.wasMouseClicked()) {
             openTab(Workspace::Templates, project_.templates[i].name);
@@ -1720,12 +1782,12 @@ void Editor::drawTemplatesWorkspace() {
     // Types of the project first: one more of each. One without templates can go again
     for (const TemplateType& own : project_.types) {
         const bool used = std::ranges::any_of(project_.templates, [&](const AssetTemplate& t) { return t.type == own; });
-        const float addW = listRight - 2 * kPad * S - (used ? 0 : rowH + gap);
+        const float addW = listRight - 2 * kPad * S - (used || !own->package.empty() ? 0 : rowH + gap);
         if (ui_->button("+ " + typeText(own->name), kPad * S, y, addW, rowH, true)) {
             openTab(Workspace::Templates, addTemplate(std::string(own->key)));
             return;
         }
-        if (!used && ui_->button("x", kPad * S + addW + gap, y, rowH, rowH)) {
+        if (!used && own->package.empty() && ui_->button("x", kPad * S + addW + gap, y, rowH, rowH)) {
             project_.removeType(std::string(own->key));
             projectChanged();
             return;
@@ -1779,22 +1841,32 @@ void Editor::drawTemplatesWorkspace() {
     } finish{*this, y, valuesTop, templateScroll_, listW, top, valuesEnd - listW - line};
     overlay_->text(x, y, trf("Template ({})", type ? word(type->name) : t.base), th().text, 1.2f * S, true, FontStyle::Bold);
     y += 32 * S;
+    const bool theirs = t.ofPackage(); // (one of a package: only to read)
+    if (theirs && drawPackageTemplate(t, x, y, fieldW)) return;
+    if (!t.replaces.empty())
+        y += wrappedText(*overlay_, x, y, fieldW,
+                         t.theirs ? trf("Stands in for {}: whoever names that one means this template. What is not changed here "
+                                        "stays as in the package.", t.replaces)
+                                  : trf("Stands in for {}, which is missing in the packages of this project.", t.replaces),
+                         t.theirs ? th().textDim : th().error, S * 0.9f) + 2 * gap;
     // (taken over with Enter or when leaving the field; nodes that name it follow along, and its tab)
-    if (std::string name; nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
+    if (std::string name; !theirs && nameField(tr("Name"), t.name, name, x, y, fieldW, rowH, 150 * S)) {
         if (!renameTemplate(t.name, name)) say(trf("\"{}\" does not work as a name: not valid, or taken already", name));
         return;
     }
-    y += rowH + 2 * gap;
-    if (ownType) { // its picture on top, if it has one
+    if (!theirs) y += rowH + 2 * gap;
+    if (ownType && !theirs) { // its picture on top, if it has one
         for (const PropertyDef& d : type->properties)
             if (const std::string image = d.kind == PropertyKind::Image ? t.text(d.key) : std::string(); !image.empty()) {
                 if (const float shown = drawTypeImage(image, x, y, fieldW, 120 * S); shown > 0) y += shown + 2 * gap;
                 break;
             }
     }
-    overlay_->text(x, y, ownType ? tr("Values (read by the runes and scripts of the project)") : tr("Properties of the base type (used by the engine)"),
-                   th().text, S, true, FontStyle::Bold);
-    y += 24 * S;
+    if (!theirs) {
+        overlay_->text(x, y, ownType ? tr("Values (read by the runes and scripts of the project)") : tr("Properties of the base type (used by the engine)"),
+                       th().text, S, true, FontStyle::Bold);
+        y += 24 * S;
+    }
     auto defOf = [&](const TemplateProperty& p) -> const PropertyDef* {
         if (type)
             for (const PropertyDef& d : type->properties)
@@ -1847,7 +1919,7 @@ void Editor::drawTemplatesWorkspace() {
     std::string heading; // of the next value shown (PropertyDef::section)
     int removeProperty = -1;
     bool own = false;
-    for (size_t i = 0; i < t.properties.size(); ++i) {
+    for (size_t i = 0; !theirs && i < t.properties.size(); ++i) {
         TemplateProperty& p = t.properties[i];
         const PropertyDef* def = defOf(p);
         if (def && !def->section.empty()) heading = def->section;
@@ -1967,28 +2039,26 @@ void Editor::drawTemplatesWorkspace() {
         t.properties.erase(t.properties.begin() + removeProperty);
         projectChanged();
     }
-    if (!own) {
+    if (!own && !theirs) {
         y += gap;
         overlay_->text(x, y, tr("Custom properties (read by the logic)"), th().text, S, true,
                       FontStyle::Bold);
         y += 24 * S;
     }
-    ui_->textField(tr("New"), newProperty_, 24, x, y, fieldW - 118 * S, rowH, 150 * S);
-    if (ui_->button(tr("Add"), x + fieldW - 110 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
+    if (!theirs) ui_->textField(tr("New"), newProperty_, 24, x, y, fieldW - 118 * S, rowH, 150 * S);
+    if (!theirs && ui_->button(tr("Add"), x + fieldW - 110 * S, y, 110 * S, rowH) && !newProperty_.empty() && !t.find(newProperty_)) {
         t.set(newProperty_, 0);
         newProperty_.clear();
         projectChanged();
     }
     y += rowH + 3 * gap;
-    if (project_.templates.size() > 1 && ui_->button(tr("Delete template"), x, y, 160 * S, rowH)) {
-        project_.templates.erase(project_.templates.begin() + templateSelected_);
-        templateSelected_ = std::max(0, templateSelected_ - 1);
-        projectChanged(); // nodes that name it now show an error
+    if (!theirs && project_.templates.size() > 1 && ui_->button(tr("Delete template"), x, y, 160 * S, rowH)) {
+        deleteTemplate(std::string(t.name)); // (nodes that name it now show an error)
         return;
     }
 
     // Next to it, for a type of the project: the table of all its templates or its fields
-    if (ownType && lookW >= 200 * S && drawTypePanel(t.base, lookX, y0 + 14 * S, lookW, H - y0 - 40 * S)) return;
+    if (ownType && type->package.empty() && lookW >= 200 * S && drawTypePanel(t.base, lookX, y0 + 14 * S, lookW, H - y0 - 40 * S)) return;
 
     // Next to it: preview (drawn by the renderer, see run) and the properties for the look
     if (twoColumns) {
@@ -1999,7 +2069,7 @@ void Editor::drawTemplatesWorkspace() {
         const float labelW = 110 * S, hexW = labelW + 78 * S;
         for (TemplateProperty& p : t.properties) {
             const PropertyDef* def = defOf(p);
-            if (!def || !def->look) continue;
+            if (!def || !def->look || theirs) continue;
             if (t.base == "enemy") { // only what the chosen look reads
                 const std::string_view key(def->key);
                 const bool brute = t.value("look", 0.0) > 0.5;

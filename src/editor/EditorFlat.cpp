@@ -529,11 +529,10 @@ void Editor::ensureFlatSprites() {
     flatSpritesCheckAt_ = time_ + 1.0;
     ContentPack pack;
     std::string key;
-    const std::filesystem::path dir = projectDirFor(project_.name) / "images";
     std::error_code ec;
     for (const std::string& name : projectImageNames(project_)) { // (its folder, or what a built-in example brings)
         std::vector<uint8_t> bytes = projectImage(project_, name);
-        const std::filesystem::path file = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+        const std::filesystem::path file = projectFilePath(project_.name, "images", name);
         key += std::format("{}:{}:{};", name, bytes.size(), std::filesystem::last_write_time(file, ec).time_since_epoch().count());
         pack.files.push_back({name, std::move(bytes)});
     }

@@ -615,10 +615,10 @@ void Editor::drawTranslationsWorkspace() {
     if (edited) setTranslation(code, english, changed);
 }
 
-// Project page: the packages - collections of runes for several projects (logic/Project.h; a package is no
-// project). Every package there is can be switched on for this project; of those in use the runes are listed: open
-// one (to read it, or to change it if the package is the user's) or make it the project's own. Below: a new package
-// from the runes of a folder of the project
+// Project page: the packages - collections of building blocks for several projects (logic/Project.h; a package is no
+// project). Every package there is can be switched on for this project; of those in use the runes and templates are
+// listed: open one (to read it, or to change a rune if the package is the user's) or make it the project's own. Below:
+// a new package from the runes and templates of a folder of the project
 float Editor::drawPackages(float x, float y, float w) {
     const float S = s(), rowH = kRowH * S, gap = 6 * S;
     overlay_->text(x, y, tr("Packages"), th().accent, S, true, FontStyle::Bold);
@@ -643,7 +643,7 @@ float Editor::drawPackages(float x, float y, float w) {
             else project_.packages.push_back(name);
             project_.loadPackages();
             projectChanged();
-            return y + rowH; // (the runes below have changed)
+            return y + rowH; // (the lists below have changed)
         }
         y += rowH + gap;
         if (!used) continue;
@@ -660,20 +660,32 @@ float Editor::drawPackages(float x, float y, float w) {
             }
             y += rowH + gap;
         }
+        for (const AssetTemplate& t : project_.templates) {
+            if (!t.name.starts_with(prefix)) continue;
+            const std::string path = t.name, shown = std::format("{}  ·  {}", path.substr(prefix.size()), templateKindName(t.base));
+            overlay_->text(x + 14 * S, y + 4 * S, fitText(shown, w - 14 * S - openW - takeW - 2 * gap, S), th().text, S);
+            if (ui_->button(open, x + w - openW - takeW - gap, y, openW, rowH)) openTab(Workspace::Templates, path);
+            if (ui_->button(take, x + w - takeW, y, takeW, rowH)) {
+                if (const std::string own = takePackageTemplate(path); !own.empty()) openTab(Workspace::Templates, own);
+                return y + rowH;
+            }
+            y += rowH + gap;
+        }
     }
     y += wrappedText(*overlay_, x, y, w,
-                     tr("A package is a collection of runes for several projects: building blocks to use (\"Uses the "
-                        "runes\") and to run (\"Run a rune\"), named @PACKAGE/RUNE. It is referenced, not copied - "
-                        "\"Make it my own\" copies one rune into the project to change it."),
+                     tr("A package is a collection of building blocks for several projects: runes to use (\"Uses the "
+                        "runes\") and to run (\"Run a rune\"), templates (plants, landscapes, items ...) and their files, "
+                        "named @PACKAGE/NAME. It is referenced, not copied - \"Make it my own\" puts one into the "
+                        "project to change it."),
                      th().textDim, S * 0.9f) + 2 * gap;
 
-    // A new package from runes of the project
+    // A new package from runes and templates of the project
     ui_->textField(tr("New package"), newPackageName_, 32, x, y, w, rowH, 110 * S);
     y += rowH + gap;
     if (!newPackageFolder_.empty() && std::ranges::find(project_.runeFolders, newPackageFolder_) == project_.runeFolders.end())
         newPackageFolder_.clear();
-    pickName(tr("Runes of"), newPackageFolder_, project_.runeFolders, tr("(all runes of the project)").c_str(), x, y, w, "package folder");
-    if (ui_->button(tr("Make a package of these runes"), x, y, w, rowH)) {
+    pickName(tr("Contents of"), newPackageFolder_, project_.runeFolders, tr("(everything in the project)").c_str(), x, y, w, "package folder");
+    if (ui_->button(tr("Make a package of it"), x, y, w, rowH)) {
         std::string name = newPackageName_;
         name.erase(0, name.find_first_not_of(' '));
         name.erase(name.find_last_not_of(' ') + 1);
@@ -693,15 +705,15 @@ float Editor::drawPackages(float x, float y, float w) {
             projectChanged();
             std::string missing;
             for (const std::string& path : outside) missing += (missing.empty() ? "" : ", ") + path;
-            say(outside.empty() ? trn("{} rune written as the package {}", "{} runes written as the package {}", written, name)
-                                : trf("Package {} written - but its runes need runes that are not in it: {}", name, missing), 8);
+            say(outside.empty() ? trn("{} rune or template written as the package {}", "{} runes and templates written as the package {}", written, name)
+                                : trf("Package {} written - but what is in it needs something that is not: {}", name, missing), 8);
         }
     }
     y += rowH + gap;
     y += wrappedText(*overlay_, x, y, w,
-                     tr("The runes are copied into the folder \"packages\" beside the projects; this project uses the "
-                        "new package at once. The runes here stay - delete them once the project uses those of the "
-                        "package."),
+                     tr("Runes, templates and the files they name are copied into the folder \"packages\" beside the "
+                        "projects; this project uses the new package at once. What is here stays - delete it once the "
+                        "project uses that of the package."),
                      th().textDim, S * 0.9f);
     return y;
 }

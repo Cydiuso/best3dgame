@@ -206,12 +206,14 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     }
     rememberSceneView();
     scene_ = std::move(*loaded);
+    project_.takeStandIns(*scene_);
     select(0);
     loadSceneWorld();
     changed_ = false;
     logInfo("Editor: scene \"{}\" opened ({} objects, {})", scene_->name, scene_->entities.size(),
             scene_->terrainMode == Scene::TerrainMode::Custom ? "custom map" : "seed mode");
     if (adoptProject) adoptProjectFor(scene_->name);
+    project_.takeStandIns(*scene_); // (it may name a template of a package the project made its own since)
     restoreSceneView();
     // Instances of prefabs that changed since the scene was saved follow them now (scene/Prefabs.h)
     if (const int filled = syncScenePrefabs(false); filled > 0)
@@ -841,7 +843,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
         e->templateName = templateName;
         for (const AssetTemplate& t : project_.templates)
             if (e->templateName.empty() && t.base == base) e->templateName = t.name;
-        if (!e->templateName.empty()) e->name = e->templateName;
+        if (!e->templateName.empty()) e->name = shownName(e->templateName);
         if (def->kind == AssetKind::Enemy && scene_->flat) e->yaw = ground.x > 0 ? -90.0f : 90.0f; // (towards x = 0)
         else if (def->kind == AssetKind::Enemy && std::hypot(ground.x, ground.z) > 1.0f)
             e->yaw = std::atan2(-ground.x, ground.z) * 180.0f / kPi;
