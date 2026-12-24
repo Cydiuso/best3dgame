@@ -87,11 +87,45 @@ constexpr uint8_t kFigureChoice = 254; // the player chooses at the start (figur
 // the action.
 constexpr int kMaxCharacterActions = 16;
 constexpr int kActionKeys = 3; // key, alternative key, gamepad
+// When a computer player presses an action of its character (never, unless the project says so: what an action does
+// is its own - "ready" or "heal" alike). botValue: Near = an opponent in sight within so many m; Hurt = health below
+// this share (0..1); Sometimes = about every so many seconds
+enum class BotPress : uint8_t { Never, Near, Hurt, Sometimes };
+const char* botPressKey(BotPress when);  // in files: never, near, hurt, sometimes
+const char* botPressName(BotPress when); // displayed (English)
+float       botPressStandard(BotPress when); // the value a new choice starts with
 struct CharacterAction {
     std::string                        name;
     std::array<InputCode, kActionKeys> keys{(InputCode)'Q', 0, 0};
+    BotPress                           bot = BotPress::Never;
+    float                              botValue = 0;
     bool operator==(const CharacterAction&) const = default;
 };
+
+// The commands of the game the engine brings (game/Bindings.h has them in the order of its enum Command): the key in
+// files and settings, the neutral name (English) and the standard keys. Which of them a match lists follows from what
+// it has; a project may name them itself and give them other standard keys
+struct CommandDef {
+    const char*                        key;
+    const char*                        name;
+    std::array<InputCode, kActionKeys> keys;
+};
+std::span<const CommandDef> commandDefs();
+bool isCommandKey(std::string_view key);
+
+// What a project says about one of them (project.txt and the packed styles: "key COMMAND "NAME" [KEY ALT PAD]")
+struct CommandStyle {
+    std::string                        command;     // CommandDef::key
+    std::string                        name;        // what the project calls it (content of the project; empty = neutral)
+    std::array<InputCode, kActionKeys> keys{};      // its standard keys ...
+    bool                               ownKeys = false; // ... if it gives any
+    // What the name is called in other languages (the language files of the project): language code, text. Packed only
+    std::vector<std::pair<std::string, std::string>> names;
+    bool operator==(const CommandStyle&) const = default;
+};
+// The line of such a command (without the translations), and reading it (false: not a command of this engine)
+std::string commandLine(const CommandStyle& style);
+bool        parseCommandLine(const std::vector<std::string>& words, CommandStyle& style);
 
 struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)
@@ -237,6 +271,7 @@ struct PlayStyles {
     std::vector<CharacterStyle> characters{CharacterStyle{}};
     std::vector<CameraStyle>    cameras{CameraStyle{}};
     ScreenStyle                 screen; // the screen rune of the project
+    std::vector<CommandStyle>   commands; // what the project calls the commands of the game (their keys)
 
     const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
     const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }

@@ -288,6 +288,31 @@ void Editor::drawStyleWorkspace() {
             }
             if (ui_->button("x", x0 + colW - removeW, y, removeW, rowH)) removeAction = (int)i;
             y += rowH + 4 * S;
+            // When its computer players press it (below the keys, the value beside the choice)
+            const float botW = std::floor(colW * 0.68f);
+            std::vector<DropItem> whens;
+            for (int when = 0; when <= (int)BotPress::Sometimes; ++when)
+                whens.push_back({.value = botPressKey((BotPress)when), .label = tr(botPressName((BotPress)when))});
+            std::string picked;
+            if (dropRow(std::format("bot press {} {}", rune->path, i), tr("Computer players"), tr(botPressName(action.bot)),
+                        botPressKey(action.bot), std::move(whens), x0, y, action.bot == BotPress::Never ? colW : botW, rowH,
+                        picked) &&
+                picked != botPressKey(action.bot)) {
+                for (int when = 0; when <= (int)BotPress::Sometimes; ++when)
+                    if (picked == botPressKey((BotPress)when)) action.bot = (BotPress)when;
+                action.botValue = botPressStandard(action.bot);
+                projectChanged();
+            }
+            if (action.bot != BotPress::Never) {
+                const bool hurt = action.bot == BotPress::Hurt; // (shown in percent)
+                float value = hurt ? action.botValue * 100 : action.botValue;
+                if (numberField(hurt ? "%" : action.bot == BotPress::Near ? "m" : "s", value, x0 + botW + keyGap, y,
+                                colW - botW - keyGap, rowH, 24 * S)) {
+                    action.botValue = std::clamp(hurt ? value / 100 : value, hurt ? 0.05f : 0.5f, hurt ? 1.0f : 600.0f);
+                    projectChanged();
+                }
+            }
+            y += rowH + 8 * S;
         }
         if (removeAction >= 0) {
             if (c.botAction == c.actions[(size_t)removeAction].name) c.botAction.clear();

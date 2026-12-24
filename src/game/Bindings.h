@@ -29,6 +29,20 @@ enum class Command : uint8_t {
     Count
 };
 enum class BindSection : uint8_t { Movement, Actions, QuickBar, Build, Character, Count };
+// What the world being played has, as far as it decides which commands the list shows and how movement is called
+// (Game::describeCommands). The standard is everything under neutral names: the main menu, whatever project comes
+struct CommandUse {
+    Movement movement = Movement::Free;
+    bool walks = true;    // a figure the keys steer
+    bool back = true;     // ... that does something with "back" (side view: only one that can crouch)
+    bool sprints = true;
+    bool strikes = true;  // something the primary action does
+    bool uses = true;     // something to use, gather or lie down in
+    bool bag = true;      // items to carry
+    bool figures = false; // no items, but a figure to choose (the key of the character changes it)
+    bool builds = true;   // structures players place
+    bool operator==(const CommandUse&) const = default;
+};
 constexpr int kBindSlots = kActionKeys; // key, alternative key, gamepad
 constexpr int kPadSlot = 2;
 const char* bindSectionName(BindSection section); // displayed (English)
@@ -37,10 +51,11 @@ class Bindings {
 public:
     struct Row {
         std::string key;  // in the settings: "jump", or "action NAME" for an action of a character
-        std::string name; // displayed: English for a command (translate it), as the project wrote it for an action
+        std::string name; // English for a command (translate it: rowName), as the project wrote it for an action
         BindSection section = BindSection::Movement;
         std::array<InputCode, kBindSlots> standard{}, code{};
         bool action = false;
+        bool used = true; // listed: what is played has something it does (CommandUse), or the project names it
     };
 
     explicit Bindings(const Input& input);
@@ -62,6 +77,10 @@ public:
 
     // --- The actions of the character played (rows of the section Character); cheap when nothing changed ---
     void setActions(std::span<const CharacterAction> actions);
+    // --- What is played: the commands it uses and what its project calls them (both cheap when nothing changed) ---
+    void setProject(std::span<const CommandStyle> commands);
+    void setUse(const CommandUse& use);
+    std::string rowName(size_t row) const; // as shown, in the language of the player
 
     // --- Changing (options) ---
     std::span<const Row> rows() const { return rows_; }
@@ -71,9 +90,8 @@ public:
     void resetAll();              // everything back to the standard, also for actions not shown now
     bool allStandard() const { return saved_.empty(); }
     // The same code triggers another command that applies at the same time (shown as a warning)
-    // Whether the key of this place also triggers another row; only rows of the sections marked in `shown` count
-    // (bit per BindSection: a section the project does not use triggers nothing)
-    bool clashes(size_t row, int slot, uint32_t shown = ~0u) const;
+    // Whether the key of this place also triggers another listed row (one that is not used triggers nothing)
+    bool clashes(size_t row, int slot) const;
 
     // --- Settings: lines "bind=KEY1 KEY2 PAD ROWKEY" (keys as inputCodes(), "-" = none) ---
     void        loadLine(std::string_view value); // what follows "bind="
@@ -87,6 +105,8 @@ private:
     const Input*                         input_;
     std::vector<Row>                     rows_;
     std::vector<CharacterAction>         actions_;
+    std::vector<CommandStyle>            commands_;
+    CommandUse                           use_;
     std::map<std::string, std::array<InputCode, kBindSlots>> saved_; // by Row::key: what differs from the standard
     std::array<bool, (size_t)Command::Count> forced_{}, forcedBefore_{}, forcedPressed_{};
 };

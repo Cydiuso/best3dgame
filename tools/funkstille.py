@@ -410,7 +410,7 @@ def project_files():
                 'asset "Wohnhaus" model.file "Wohnhaus.glb"\n'
                 "mode \"Funkstille\"\nfeatures\narea 300\n"
                 "phase \"Suche\" attack\nphase \"Funkspruch\" attack\nphase \"Gerettet\" won\n"
-                "rune \"GameMode\"\nuse \"Standard\"\n")
+                "rune \"GameMode\"\nuse \"Standard\"\nkey attack \"Strike\"\nkey use \"Search, use\"\n")
     with open(os.path.join(PROJECT, "templates.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# best3dgame templates of the example \"Funkstille\" (tools/funkstille.py): the infected - pale, thin, slow\n"
                 "# but hard to stop, and a few fast ones - and what the players carry\n")

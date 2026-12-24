@@ -15,13 +15,15 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Looks of the engine's parts**: the minimap (part 2: a picture of the terrain rendered for it, a rune can only
   place it), the line where the chat is typed (part 12), Game::drawPlayerList and the notices for older runes. Parts 4
   to 11 cannot be placed (only 1 to 3, "Draw a part ...").
-- **Key bindings** (the rune "Keys" of the package "Standard", nodes "Key bindings" ...): inside a section all commands
-  stay ("attack, fell a tree, build" in every project; TicTacToe shows four rows of actions that do nothing there); the engine's own page (page 5 of "Open a page of the game") is still
-  there for older runes.
-- **Computer players** (Server::fightAsBot): on foot they press no actions of their character - what an action means
-  is the project's (in Verteidigung pressing them at random voted "ready" and ended the preparation): a project would
-  have to mark the actions a computer player may press, and when. They strike only a structure that blocks their way
-  to a target (not one a project would want them to aim at); they take the first character of the project.
+- **Key bindings**: what a command needs is worked out from what the client knows (Game::describeCommands) - keys a
+  script of the rules reads in another way are only listed once project.txt names them; the editor sets a name and the
+  first standard key (alternative and gamepad only in the file); a long name is cut off in the page of the keys; the
+  engine's page cuts the last rows of a character with more than 13 actions. The engine's page (page 5 of "Open a page
+  of the game") is still there for older runes.
+- **Computer players** (Server::fightAsBot): they press actions their character marks (never / opponent nearby /
+  health low / now and then) as taps - no holding, no other conditions (ammunition, a cooldown they know of, a thing to
+  use). They strike only a structure that blocks their way to a target (not one a project would want them to aim at);
+  they take the character "Set computer players" names (the standard one otherwise), never one of several by chance.
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
 - **Words of the world**: the hints about trees, firewood and trunks are the engine's unless a rune words them (node

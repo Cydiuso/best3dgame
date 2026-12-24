@@ -206,6 +206,82 @@ const char* cameraViewName(CameraView view) {
     return trKey("First person");
 }
 
+namespace {
+constexpr InputCode kShift = 0x10, kSpace = 0x20, kTab = 0x09, kArrowLeft = 0x25, kArrowUp = 0x26, kArrowRight = 0x27,
+                    kArrowDown = 0x28;
+using namespace input;
+// In the order of enum Command (game/Bindings.h)
+constexpr CommandDef kCommands[] = {
+    {"forward", trKey("Walk forward"), {'W', kArrowUp, kPadLeftStickUp}},
+    {"back", trKey("Walk back"), {'S', kArrowDown, kPadLeftStickDown}},
+    {"left", trKey("Walk left"), {'A', kArrowLeft, kPadLeftStickLeft}},
+    {"right", trKey("Walk right"), {'D', kArrowRight, kPadLeftStickRight}},
+    {"jump", trKey("Jump##command"), {kSpace, 0, kPadA}},
+    {"sprint", trKey("Sprint"), {kShift, 0, kPadLeftStick}},
+    {"attack", trKey("Primary action"), {kMouseLeft, 'J', kPadRT}},
+    {"use", trKey("Use##command"), {'E', 0, kPadX}},
+    {"character", trKey("Character and bag"), {'C', 0, kPadY}},
+    {"players", trKey("Player list (online)"), {kTab, 0, kPadBack}},
+    {"hotbar1", trKey("Slot 1"), {'1', 0, 0}},
+    {"hotbar2", trKey("Slot 2"), {'2', 0, 0}},
+    {"hotbar3", trKey("Slot 3"), {'3', 0, 0}},
+    {"hotbar4", trKey("Slot 4"), {'4', 0, 0}},
+    {"hotbar5", trKey("Slot 5"), {'5', 0, 0}},
+    {"hotbar6", trKey("Slot 6"), {'6', 0, 0}},
+    {"build", trKey("Build mode on / off"), {'G', 0, kPadUp}},
+    {"build-next", trKey("Build mode: next structure"), {kTab, 0, kPadRB}},
+    {"build-turn", trKey("Build mode: turn"), {'R', 0, kPadLB}},
+    {"build-remove", trKey("Build mode: tear down"), {kMouseRight, 0, kPadB}},
+};
+// The keys of a line "... KEY ALT PAD" from words[first] on - each in its place: a gamepad button named as a key would
+// never be offered for change in the options (their third column is the gamepad's)
+void parseKeys(const std::vector<std::string>& w, size_t first, std::array<InputCode, kActionKeys>& keys) {
+    for (size_t i = 0; i < (size_t)kActionKeys && i + first < w.size(); ++i) {
+        const InputCode code = inputCodeFromKey(w[i + first]);
+        if (code && input::isPad(code) == (i == 2)) keys[i] = code;
+    }
+}
+} // namespace
+
+std::span<const CommandDef> commandDefs() { return kCommands; }
+
+bool isCommandKey(std::string_view key) {
+    return std::ranges::any_of(kCommands, [&](const CommandDef& c) { return key == c.key; });
+}
+
+std::string commandLine(const CommandStyle& style) {
+    std::string out = std::format("key {} {}", style.command, quoteText(style.name));
+    if (style.ownKeys)
+        for (const InputCode code : style.keys) out += std::format(" {}", inputCodeKey(code));
+    return out + "\n";
+}
+
+bool parseCommandLine(const std::vector<std::string>& w, CommandStyle& style) {
+    if (w.size() < 3 || w[0] != "key" || !isCommandKey(w[1])) return false;
+    style = {.command = w[1], .name = w[2]};
+    style.ownKeys = w.size() > 3;
+    parseKeys(w, 3, style.keys);
+    return true;
+}
+
+namespace {
+struct BotPressDef {
+    const char* key;
+    const char* name;
+    float       standard, min, max;
+};
+constexpr BotPressDef kBotPresses[] = { // in the order of enum BotPress
+    {"never", trKey("Never##computer"), 0, 0, 0},
+    {"near", trKey("Opponent nearby"), 15, 1, 200},          // m
+    {"hurt", trKey("Health low"), 0.5f, 0.05f, 1},           // share of the full health
+    {"sometimes", trKey("Now and then"), 6, 0.5f, 600},      // s
+};
+} // namespace
+
+const char* botPressKey(BotPress when) { return kBotPresses[(size_t)when].key; }
+const char* botPressName(BotPress when) { return kBotPresses[(size_t)when].name; }
+float       botPressStandard(BotPress when) { return kBotPresses[(size_t)when].standard; }
+
 void appendCharacterText(const CharacterStyle& style, std::string& out) {
     out += std::format("movement {}\nfigure {}\n", movementKey(style.movement), figureKey(style.figure));
     if (!style.picture.empty()) out += std::format("picture {}\n", quoteText(style.picture));
@@ -217,9 +293,12 @@ void appendCharacterText(const CharacterStyle& style, std::string& out) {
         for (const SideField& f : sideFields()) out += std::format("rule {} {}\n", f.key, numberText(style.side.*f.member));
     if (style.movement == Movement::Drive)
         for (const auto& f : driveFields()) out += std::format("rule {} {}\n", f.key, numberText(style.drive.*f.member));
-    for (const CharacterAction& a : style.actions)
-        out += std::format("action {} {} {} {}\n", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
+    for (const CharacterAction& a : style.actions) {
+        out += std::format("action {} {} {} {}", quoteText(a.name), inputCodeKey(a.keys[0]), inputCodeKey(a.keys[1]),
                            inputCodeKey(a.keys[2]));
+        if (a.bot != BotPress::Never) out += std::format(" {} {}", botPressKey(a.bot), numberText(a.botValue));
+        out += '\n';
+    }
     if (!style.botAction.empty()) out += std::format("bot {} {}\n", quoteText(style.botAction), numberText(style.botRange));
     style.graph.appendText(out, false); // (comments stay in the editor)
 }
@@ -364,12 +443,14 @@ bool parseCharacterLine(const std::vector<std::string>& w, CharacterStyle& style
     if (w[0] == "action" && w.size() >= 3) {
         if (style.actions.size() < (size_t)kMaxCharacterActions && style.actionIndex(w[1]) < 0 && !w[1].empty()) {
             CharacterAction action{.name = w[1], .keys = {}};
-            // Key, alternative key, gamepad – each in its place: a gamepad button named as a key would never be
-            // offered for change in the options (their third column is the gamepad's)
-            for (size_t i = 0; i < (size_t)kActionKeys && i + 2 < w.size(); ++i) {
-                const InputCode code = inputCodeFromKey(w[i + 2]);
-                if (code && input::isPad(code) == (i == 2)) action.keys[i] = code;
-            }
+            parseKeys(w, 2, action.keys); // key, alternative key, gamepad
+            // ... and when its computer players press it: "near 15", "hurt 0.5", "sometimes 6"
+            for (size_t when = 1; w.size() > 6 && when < std::size(kBotPresses); ++when)
+                if (const BotPressDef& def = kBotPresses[when]; w[5] == def.key) {
+                    action.bot = (BotPress)when;
+                    action.botValue = def.standard;
+                    parseNumber(w[6], action.botValue, def.min, def.max);
+                }
             style.actions.push_back(std::move(action));
         }
         return true;
@@ -427,6 +508,11 @@ bool PlayStyles::anySide() const {
 
 std::string playStylesText(const PlayStyles& styles) {
     std::string out;
+    for (const CommandStyle& c : styles.commands) { // (in front of the blocks: parsePlayStyles)
+        out += commandLine(c);
+        for (const auto& [language, text] : c.names)
+            out += std::format("keyname {} {} {}\n", c.command, language, quoteText(text));
+    }
     for (const CharacterStyle& c : styles.characters) {
         out += std::format("character {}\n", quoteText(c.name));
         appendCharacterText(c, out);
@@ -453,7 +539,12 @@ PlayStyles parsePlayStyles(std::string_view text, std::shared_ptr<const Template
         const std::vector<std::string> w = splitLine(text.substr(pos, end - pos));
         pos = end + 1;
         if (w.empty()) continue;
-        if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
+        if (CommandStyle command; block == Block::None && parseCommandLine(w, command)) {
+            styles.commands.push_back(std::move(command));
+        } else if (block == Block::None && w[0] == "keyname" && w.size() > 3) {
+            for (CommandStyle& named : styles.commands)
+                if (named.command == w[1]) named.names.emplace_back(w[2], w[3]);
+        } else if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
             styles.characters.push_back({.name = w[1]});
             block = Block::Character;
         } else if (w[0] == "camera" && w.size() > 1 && styles.cameras.size() < 250) {

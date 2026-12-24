@@ -109,7 +109,7 @@ private:
         FlowField   way;                // ... its way there around the structures in the grid (Server::fightAsBot)
         Vec3        wayGoal;
         double      wayAt = -1;         // when the way was built (-1 = not yet / the structures changed)
-        double      botActionAt = 0;    // bot: from then on it presses an action of its character again
+        std::array<double, kMaxCharacterActions> botPressAt{}; // bot: per action of its character, from when on again
         std::vector<Vec3> walk;         // bot on foot: its way over the map (Server::walkGrid_), corner points
         size_t      walkAt = 0;         // ... the next of them
         Vec3        walkGoal;           // ... where it leads
@@ -445,6 +445,10 @@ private:
     void handleAttack(Client& attacker, int target, double now);
     void updateLife(Client& client, double now); // healing and revival
     NpcAction fightAsBot(Client& c, const MoveObstacles& obstacles, double now); // a computer player on foot
+    // The actions its character marks for computer players (CharacterAction::bot) that it presses in this step; one
+    // pressed because an opponent is near turns the command's view to them (a shot flies where one looks)
+    uint16_t pressBotActions(Client& c, const CharacterStyle& style, const MoveObstacles& obstacles, double now,
+                             bool sooner, PlayerCommand& cmd);
     void      senseAsBot(Client& c, const MoveObstacles& obstacles, double now); // whom it sees or hears
     void      newBotLife(Client& c); // its distance and aim for this life (from its traits)
     void      keepOffEdges(const Client& c, PlayerCommand& cmd) const; // no step of a computer player into an abyss

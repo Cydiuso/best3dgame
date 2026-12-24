@@ -276,7 +276,7 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
                 const size_t index = f.keyRows[(size_t)place - 1];
                 const Bindings::Row& row = f.bindings->rows()[index];
                 if (what == "key_name") {
-                    out += row.action ? row.name : std::string(tr(row.name)); // (an action is named by the project)
+                    out += f.bindings->rowName(index);
                 } else {
                     const int slot = what[4] - '1';
                     const InputCode code = row.code[(size_t)slot];
@@ -1024,7 +1024,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         bool clash = false;
         for (const size_t row : f.keyRows)
             for (int slot = 0; slot < kBindSlots && f.bindings; ++slot)
-                if (((int)row != f.keyWaitRow || slot != f.keyWaitSlot) && f.bindings->clashes(row, slot, f.keyShown))
+                if (((int)row != f.keyWaitRow || slot != f.keyWaitSlot) && f.bindings->clashes(row, slot))
                     clash = true;
         out[0] = (double)f.keySections.size();
         out[1] = f.keySections.empty() ? 0 : f.keySection + 1;
@@ -1040,7 +1040,7 @@ void ScreenGraph::logicCall(LogicFn fn, const double* in, double* out, std::span
         for (int slot = 0; slot < kBindSlots; ++slot) {
             const size_t row = there ? f.keyRows[(size_t)in[0] - 1] : 0;
             out[1 + slot] = there && ((int)row != f.keyWaitRow || slot != f.keyWaitSlot) &&
-                            f.bindings->clashes(row, slot, f.keyShown) ? 1 : 0;
+                            f.bindings->clashes(row, slot) ? 1 : 0;
         }
         break;
     }

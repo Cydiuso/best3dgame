@@ -7,37 +7,52 @@
 #include "platform/Input.h"
 
 namespace {
-using namespace input;
-struct CommandDef {
-    const char* key;  // in the settings
-    const char* name; // displayed
-    BindSection section;
-    std::array<InputCode, kBindSlots> standard; // key, alternative key, gamepad
+using input::isPad;
+// Which commands the list shows: a command -> what the world played must have for it (none = always). Their keys and
+// neutral names: rules/PlayStyle.h commandDefs(). A command the project names is listed in any case
+struct CommandRule {
+    const char*  key;
+    BindSection  section;
+    bool CommandUse::*needs;
 };
-constexpr InputCode kShift = 0x10, kSpace = 0x20, kTab = 0x09, kArrowLeft = 0x25, kArrowUp = 0x26, kArrowRight = 0x27,
-                    kArrowDown = 0x28;
 // In the order of enum Command
-constexpr CommandDef kCommands[(size_t)Command::Count] = {
-    {"forward", trKey("Walk forward"), BindSection::Movement, {'W', kArrowUp, kPadLeftStickUp}},
-    {"back", trKey("Walk back"), BindSection::Movement, {'S', kArrowDown, kPadLeftStickDown}},
-    {"left", trKey("Walk left"), BindSection::Movement, {'A', kArrowLeft, kPadLeftStickLeft}},
-    {"right", trKey("Walk right"), BindSection::Movement, {'D', kArrowRight, kPadLeftStickRight}},
-    {"jump", trKey("Jump##command"), BindSection::Movement, {kSpace, 0, kPadA}},
-    {"sprint", trKey("Sprint"), BindSection::Movement, {kShift, 0, kPadLeftStick}},
-    {"attack", trKey("Attack, fell a tree, build"), BindSection::Actions, {kMouseLeft, 'J', kPadRT}},
-    {"use", trKey("Pick up, use, lie down"), BindSection::Actions, {'E', 0, kPadX}},
-    {"character", trKey("Character and bag"), BindSection::Actions, {'C', 0, kPadY}},
-    {"players", trKey("Player list (online)"), BindSection::Actions, {kTab, 0, kPadBack}},
-    {"hotbar1", trKey("Slot 1"), BindSection::QuickBar, {'1', 0, 0}},
-    {"hotbar2", trKey("Slot 2"), BindSection::QuickBar, {'2', 0, 0}},
-    {"hotbar3", trKey("Slot 3"), BindSection::QuickBar, {'3', 0, 0}},
-    {"hotbar4", trKey("Slot 4"), BindSection::QuickBar, {'4', 0, 0}},
-    {"hotbar5", trKey("Slot 5"), BindSection::QuickBar, {'5', 0, 0}},
-    {"hotbar6", trKey("Slot 6"), BindSection::QuickBar, {'6', 0, 0}},
-    {"build", trKey("Build mode on / off"), BindSection::Build, {'G', 0, kPadUp}},
-    {"build-next", trKey("Build mode: next structure"), BindSection::Build, {kTab, 0, kPadRB}},
-    {"build-turn", trKey("Build mode: turn"), BindSection::Build, {'R', 0, kPadLB}},
-    {"build-remove", trKey("Build mode: tear down"), BindSection::Build, {kMouseRight, 0, kPadB}},
+constexpr CommandRule kRules[(size_t)Command::Count] = {
+    {"forward", BindSection::Movement, &CommandUse::walks},
+    {"back", BindSection::Movement, &CommandUse::back},
+    {"left", BindSection::Movement, &CommandUse::walks},
+    {"right", BindSection::Movement, &CommandUse::walks},
+    {"jump", BindSection::Movement, &CommandUse::walks},
+    {"sprint", BindSection::Movement, &CommandUse::sprints},
+    {"attack", BindSection::Actions, &CommandUse::strikes},
+    {"use", BindSection::Actions, &CommandUse::uses},
+    {"character", BindSection::Actions, &CommandUse::bag}, // (or a figure to choose)
+    {"players", BindSection::Actions, nullptr},
+    {"hotbar1", BindSection::QuickBar, &CommandUse::bag},
+    {"hotbar2", BindSection::QuickBar, &CommandUse::bag},
+    {"hotbar3", BindSection::QuickBar, &CommandUse::bag},
+    {"hotbar4", BindSection::QuickBar, &CommandUse::bag},
+    {"hotbar5", BindSection::QuickBar, &CommandUse::bag},
+    {"hotbar6", BindSection::QuickBar, &CommandUse::bag},
+    {"build", BindSection::Build, &CommandUse::builds},
+    {"build-next", BindSection::Build, &CommandUse::builds},
+    {"build-turn", BindSection::Build, &CommandUse::builds},
+    {"build-remove", BindSection::Build, &CommandUse::builds},
+};
+
+// What some commands are called where the movement is not walking
+struct MovementName {
+    Movement    movement;
+    Command     command;
+    const char* name;
+};
+constexpr MovementName kMovementNames[] = {
+    {Movement::Side, Command::Forward, trKey("Jump (second key)")},
+    {Movement::Side, Command::Back, trKey("Crouch")},
+    {Movement::Drive, Command::Forward, trKey("Accelerate")},
+    {Movement::Drive, Command::Back, trKey("Brake / reverse")},
+    {Movement::Drive, Command::Left, trKey("Steer left")},
+    {Movement::Drive, Command::Right, trKey("Steer right")},
+    {Movement::Drive, Command::Jump, trKey("Handbrake")},
 };
 
 // Commands of the build mode only apply in its build mode or between the rounds: a key may serve one of them and one of
@@ -56,14 +71,51 @@ Bindings::Bindings(const Input& input) : input_(&input) { rebuild(); }
 void Bindings::rebuild() {
     rows_.clear();
     auto add = [&](std::string key, std::string name, BindSection section, const std::array<InputCode, kBindSlots>& standard,
-                   bool action) {
+                   bool action, bool used) {
         Row row{.key = std::move(key), .name = std::move(name), .section = section, .standard = standard, .code = standard,
-                .action = action};
+                .action = action, .used = used};
         if (const auto it = saved_.find(row.key); it != saved_.end()) row.code = it->second;
         rows_.push_back(std::move(row));
     };
-    for (const CommandDef& def : kCommands) add(def.key, def.name, def.section, def.standard, false);
-    for (const CharacterAction& action : actions_) add("action " + action.name, action.name, BindSection::Character, action.keys, true);
+    const std::span<const CommandDef> defs = commandDefs();
+    for (size_t i = 0; i < (size_t)Command::Count; ++i) {
+        const CommandRule& rule = kRules[i];
+        const CommandStyle* own = nullptr;
+        for (const CommandStyle& style : commands_)
+            if (style.command == rule.key) own = &style;
+        const char* name = defs[i].name;
+        for (const MovementName& m : kMovementNames)
+            if (m.movement == use_.movement && m.command == (Command)i) name = m.name;
+        bool used = own || !rule.needs || use_.*rule.needs;
+        if ((Command)i == Command::Character && use_.figures && !use_.bag) used = true, name = trKey("Choose figure");
+        add(rule.key, name, rule.section, own && own->ownKeys ? own->keys : defs[i].keys, false, used);
+    }
+    for (const CharacterAction& action : actions_)
+        add("action " + action.name, action.name, BindSection::Character, action.keys, true, true);
+}
+
+void Bindings::setProject(std::span<const CommandStyle> commands) {
+    if (std::ranges::equal(commands, commands_)) return;
+    commands_.assign(commands.begin(), commands.end());
+    rebuild();
+}
+
+void Bindings::setUse(const CommandUse& use) {
+    if (use == use_) return;
+    use_ = use;
+    rebuild();
+}
+
+std::string Bindings::rowName(size_t index) const {
+    const Row& row = rows_[index];
+    if (row.action) return row.name; // (content of the project: not translated)
+    for (const CommandStyle& style : commands_) {
+        if (style.command != row.key || style.name.empty()) continue;
+        for (const auto& [language, text] : style.names)
+            if (language == currentLanguage()) return text;
+        return style.name;
+    }
+    return std::string(tr(row.name));
 }
 
 void Bindings::setActions(std::span<const CharacterAction> actions) {
@@ -137,12 +189,12 @@ void Bindings::resetAll() {
     rebuild();
 }
 
-bool Bindings::clashes(size_t index, int slot, uint32_t shown) const {
+bool Bindings::clashes(size_t index, int slot) const {
     const InputCode code = rows_[index].code[(size_t)slot];
     if (!code) return false;
     for (size_t i = 0; i < rows_.size(); ++i) {
         if (i == index || !sameContext(rows_[i].section, rows_[index].section)) continue;
-        if (!(shown >> (unsigned)rows_[i].section & 1u)) continue;
+        if (!rows_[i].used) continue;
         if (std::ranges::find(rows_[i].code, code) != rows_[i].code.end()) return true;
     }
     return false;
