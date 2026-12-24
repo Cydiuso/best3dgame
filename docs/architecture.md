@@ -217,21 +217,23 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                `front` after the playfield, before the HUD. Both passes share the horizon, waterline,
                camera x in metres, pixels per metre, time and lighting. Optional `wave_drift` is
                accumulated horizontal travel in metres (positive right). Supply it alongside `wind`
-               (−1 to 1) on both passes. Drift controls motion and wind magnitude controls roughness.
-               Both default to zero. The shader intersects view rays with a horizontal plane, adjusts
-               for swell and samples light along the refracted view. The front pass reuses the earlier
+               (−1 to 1) on both passes. The water follows the drift slowly (0.4 of it) and
+               wind magnitude raises the contrast of its shapes. Both default to zero. The sea is meant to be
+               calm: large soft shapes only (`billows` in flat.frag, two layers of smooth noise), nothing but the
+               waterline finer than about 12 pixels, nothing quick. The far pass is a gradient into the haze with a
+               few wide bands. The front pass shows the water from its side: teal below the crest, dark in the
+               depth, a wide pool of light and faint shafts below the sun or moon. It reuses the earlier
                ground mask and material in the translated ground rectangle for submerged rock and
-               distorted island reflections. Foam fades at the sides of each contact and requires
-               solid ground. With no ground the water continues uninterrupted. The physics surface stays
-               under game control. Each screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light the water throws upwards: a
-               moving net on the ground up to 5 m above it and a faint veil (additive, `glow` in flat.frag).
+               the soft reflection of the island. Foam fades at the sides of each contact and requires
+               solid ground. With no ground at the waterline (or more than 260 units beside it) the water
+               continues as open sea without a waterline. The physics surface stays under game control. Each
+               screen supports one pass of water of each kind. `shimmer` (0 to 2) on the front pass is the light
+               the water throws upwards: soft moving patches on the ground up to 5 m above it and a faint veil
+               (additive, `glow` in flat.frag).
                `screen.light` adds a light to the ground of this picture, in world metres (at most 16, more
-               make two neighbours one). The front water copies these lights and draws a broken streak below each,
-               so call it between the ground and that pass. The slopes of the waves (`waves` in flat.frag) are
-               averaged over the metres a pixel covers. What that takes away goes into the mirror as roughness:
-               a wave finer than the pixels would show as hard, flickering dashes. Crests glow because light
-               enters them on the side of the sun and leaves towards the viewer (subsurface scattering:
-               `thin`, `backlit`), and rock mirrored or below the surface is read as a blurred picture (`softBank`).
+               make two neighbours one). The front water copies these lights and draws a soft streak below each,
+               so call it between the ground and that pass. Submerged rock is read at the corners of wide cells
+               and blended (`rockWash`): averaging the painting around each pixel leaves a weave of its grain.
                `screen.scorch` marks a burnt place, before `screen.ground` and in every picture (at most 64).
                FlatGroundLook chars its image there once, when a mark is new or gone, and composes only
                those areas anew; the ground itself and what is solid never change.
