@@ -267,7 +267,7 @@ node 44 screen.box 580 1710
 value 44 "x" 0
 value 44 "y" 0
 value 44 "width" 492
-value 44 "height" 452
+value 44 "height" 531
 value 44 "anchor" 5
 value 44 "color" "#000000"
 value 44 "opacity" 1
@@ -275,7 +275,7 @@ node 45 screen.box 850 1710
 value 45 "x" 0
 value 45 "y" 0
 value 45 "width" 484
-value 45 "height" 444
+value 45 "height" 523
 value 45 "anchor" 5
 value 45 "color" "#B8E05A"
 value 45 "opacity" 1
@@ -284,7 +284,7 @@ node 46 screen.box 1120 1710
 value 46 "x" 0
 value 46 "y" 0
 value 46 "width" 472
-value 46 "height" 432
+value 46 "height" 511
 value 46 "anchor" 5
 value 46 "color" "#1C1838"
 value 46 "opacity" 1
@@ -622,7 +622,7 @@ node 101 screen.box 580 3870
 value 101 "x" 0
 value 101 "y" 0
 value 101 "width" 492
-value 101 "height" 452
+value 101 "height" 531
 value 101 "anchor" 5
 value 101 "color" "#000000"
 value 101 "opacity" 1
@@ -630,7 +630,7 @@ node 102 screen.box 850 3870
 value 102 "x" 0
 value 102 "y" 0
 value 102 "width" 484
-value 102 "height" 444
+value 102 "height" 523
 value 102 "anchor" 5
 value 102 "color" "#B8E05A"
 value 102 "opacity" 1
@@ -639,7 +639,7 @@ node 103 screen.box 1120 3870
 value 103 "x" 0
 value 103 "y" 0
 value 103 "width" 472
-value 103 "height" 432
+value 103 "height" 511
 value 103 "anchor" 5
 value 103 "color" "#1C1838"
 value 103 "opacity" 1

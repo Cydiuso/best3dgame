@@ -216,6 +216,12 @@ def add_menu(x, y, pages, *, colors, button, ground="#000000", dim=0.45, boxes=(
             pages.append(dict(keys_page, number=KEYS_PAGE, title=controls[1],
                               rows=[("setting", "mouse_sensitivity"), ("setting", "mouse_vertical"), ("gap", 4),
                                     ("keys",), ("gap", 8), ("button", back_word, page(number))]))
+            # (a board in the middle made for a page with fewer rows grows with its frame)
+            need = round(LINE * spec.get("title_size", 2.2) + 6 + 8 + 2 * STEP + 4 + KEYS_HEIGHT + 8 + size[1] + gap + 8)
+            boards = [b["height"] for b in spec.get("boxes", ()) if b.get("anchor") == 5 and not b.get("full_height")]
+            if boards and min(boards) < need:
+                pages[-1]["boxes"] = [dict(b, height=b["height"] + need - min(boards)) if b.get("anchor") == 5 else b
+                                      for b in spec["boxes"]]
             break
     starts = [(look, y)]
     block_y = y + 3 * ROW + 80

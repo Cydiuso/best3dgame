@@ -756,7 +756,7 @@ node 122 screen.image 580 4690
 value 122 "image" "titel.jpg"
 value 122 "x" 0
 value 122 "y" 0
-value 122 "height" 0
+value 122 "height" 511
 value 122 "anchor" 5
 data 67 "width" 122 "width"
 node 123 screen.box 850 4690

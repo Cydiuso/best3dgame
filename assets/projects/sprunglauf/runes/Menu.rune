@@ -305,7 +305,7 @@ node 51 screen.box 580 2120
 value 51 "x" 0
 value 51 "y" 0
 value 51 "width" 484
-value 51 "height" 444
+value 51 "height" 515
 value 51 "anchor" 5
 value 51 "color" "#F2C84A"
 value 51 "opacity" 1
@@ -313,7 +313,7 @@ node 52 screen.box 850 2120
 value 52 "x" 0
 value 52 "y" 0
 value 52 "width" 480
-value 52 "height" 440
+value 52 "height" 511
 value 52 "anchor" 5
 value 52 "color" "#102A44"
 value 52 "opacity" 1
@@ -688,7 +688,7 @@ node 115 screen.box 580 4690
 value 115 "x" 0
 value 115 "y" 0
 value 115 "width" 484
-value 115 "height" 444
+value 115 "height" 515
 value 115 "anchor" 5
 value 115 "color" "#F2C84A"
 value 115 "opacity" 1
@@ -696,7 +696,7 @@ node 116 screen.box 850 4690
 value 116 "x" 0
 value 116 "y" 0
 value 116 "width" 480
-value 116 "height" 440
+value 116 "height" 511
 value 116 "anchor" 5
 value 116 "color" "#102A44"
 value 116 "opacity" 1
