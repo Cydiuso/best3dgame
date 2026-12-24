@@ -74,7 +74,7 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     if (!world_) return;
 
     // Time of day: day 0..1 (dawn/dusk soft), fog dense in the morning, looser at night, none at noon
-    const float h = clock.hours();
+    const float h = clock.sunHours();
     const float day = smoothstep(5.5f, 7.0f, h) * (1.0f - smoothstep(19.3f, 20.5f, h));
     const float morningFog = smoothstep(4.0f, 5.5f, h) * (1.0f - smoothstep(8.0f, 10.0f, h));
     const float nightFog = std::max(smoothstep(19.5f, 22.0f, h), 1.0f - smoothstep(4.0f, 5.5f, h)) * 0.5f;

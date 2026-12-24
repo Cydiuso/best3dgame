@@ -60,13 +60,10 @@ struct MatchState {
 // --- Play style side view (rules/SideScroller.h): what the server additionally handles there ---
 // Enemies patrol (back and forth, turning at edges and walls). If a player touches an enemy from above (falling, feet
 // above its center), the enemy is defeated and the player bounces; otherwise the enemy hits them (damage of the
-// template, knockback, briefly invulnerable afterwards). Pickups disappear on touch and come back after kPickupSeconds.
+// template, knockback, briefly invulnerable afterwards) - whether, how high and how long the character says
+// (SideRules::stomp, stompBounce, touchProtect). Pickups disappear on touch and come back after a while (VitalRules).
 // (The goal of a level is a volume of its map: the rules hear "Player enters a volume".)
-constexpr float kPickupSeconds = 20.0f;   // s until a pickup is back (kind 0, the jump spring)
-constexpr float kPickupBoxSeconds = 5.0f; // s until an item box is back (kind 1: many players want one in a row)
 constexpr float kPickupReach = 0.9f;      // m horizontally to the center (plus the body of a vehicle)
-constexpr float kStompBounce = 0.8f;      // share of the jump speed after jumping on an enemy
-constexpr float kTouchProtectSeconds = 1.2f; // s invulnerable after a hit by touch
 
 // --- Enemies ---
 // Enemy kind = number of the template in the project (logic/Project.h, at most 64: 6 bits in the network)

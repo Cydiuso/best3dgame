@@ -13,7 +13,6 @@ namespace {
 constexpr float kRadius      = kPlayerRadius;
 constexpr float kWalkSpeed   = 5.0f;   // m/s
 constexpr float kSprintSpeed = 9.0f;   // m/s
-constexpr float kWaterSlow   = 0.5f;   // factor when wading
 constexpr float kAccel       = 12.0f;  // how fast the target velocity is reached
 constexpr float kGravity     = 20.0f;  // m/s² (a bit more than real, feels snappier)
 constexpr float kJumpSpeed   = 7.0f;   // m/s -> jump height v²/2g ≈ 1.2 m
@@ -29,6 +28,8 @@ constexpr float kFloatRate      = 6.0f;  // 1/s: this fast the height adapts to 
 constexpr float kFlySpeed       = 6.0f;  // m/s, flying (debug); with Shift kFlyFastSpeed
 constexpr float kFlyFastSpeed   = 24.0f; // m/s
 constexpr float kFlyMinY = -500.0f, kFlyMaxY = 3000.0f; // m, you may fly this far down/up
+
+const WalkRules& walkOf(const MoveObstacles& obstacles) { return obstacles.walk ? *obstacles.walk : kPlainWalk; }
 
 // You cannot walk up steep slopes: the uphill share of the step (mx, mz in m) is dropped – along the slope and downhill
 // it continues. Whoever stands on such a slope slowly slides down (the steeper, the faster).
@@ -103,13 +104,14 @@ static bool raisedSpot(const RoadSpot& s) { return std::max(s.piece->raisedA, s.
 // Out of raised roads: rails keep whoever is on the deck on it, the dam below keeps others out – except in the opening
 // above a lower road (the bridge), into which it pushes back if that is the shorter way
 static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float radius) {
+    const float stepUp = walkOf(obstacles).stepUp;
     constexpr float kAround = 10.0f; // m beyond a road's width: so the way back into an opening is known
     RoadSpot spots[kMaxRoadSpots];
     int      count = roadSpots(obstacles.roads, feet, radius + kAround, spots);
     const RoadSpot* deck = nullptr; // the nearest raised pass whose surface carries the figure
     for (int i = 0; i < count; ++i) {
         const RoadSpot& s = spots[i];
-        if (!raisedSpot(s) || feet.y < s.surface - kStepUp - 0.01f || feet.y >= s.surface + 3.0f) continue;
+        if (!raisedSpot(s) || feet.y < s.surface - stepUp - 0.01f || feet.y >= s.surface + 3.0f) continue;
         if (!deck || s.dist < deck->dist) deck = &s;
     }
     if (deck && deck->raised >= kRoadRailFrom && deck->dist > deck->piece->halfWidth - radius &&
@@ -122,7 +124,7 @@ static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float
     for (int i = 0; i < count; ++i) {
         const RoadSpot& s = spots[i];
         const float half = s.piece->halfWidth;
-        if (!raisedSpot(s) || feet.y >= s.surface - kStepUp - 0.01f || s.dist >= half + radius || s.dist < 1e-4f) continue;
+        if (!raisedSpot(s) || feet.y >= s.surface - stepUp - 0.01f || s.dist >= half + radius || s.dist < 1e-4f) continue;
         // Below the deck: is a lower road here (the opening of a bridge)?
         float intoOpening = 1e9f, ox = 0, oz = 0; // the way back into the opening
         for (int j = 0; j < count; ++j) {
@@ -152,9 +154,10 @@ static void resolveRaisedRoads(Vec3& feet, const MoveObstacles& obstacles, float
     }
 }
 
-// Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most kStepUp above the feet
+// Push out of other figures and trunks (horizontally only). Trunks whose top edge lies at most a step above the feet
 // do not block: you step onto them (see groundHeight). radius: of the body pushed out (a vehicle is wider than a figure)
 void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius = kRadius) {
+    const float stepUp = walkOf(obstacles).stepUp;
     if (!obstacles.roads.empty()) resolveRaisedRoads(feet, obstacles, radius);
     for (size_t i = 0; i < obstacles.players.size() + obstacles.crowd.size(); ++i) {
         const bool crowd = i >= obstacles.players.size();
@@ -220,14 +223,14 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
         }
         fromBox(box, lx, lz, feet.x, feet.z);
     }
-    // Shapes of the map: like the furniture, but whoever is at most kStepUp below the top face at the nearest spot
+    // Shapes of the map: like the furniture, but whoever is at most a step below the top face at the nearest spot
     // walks onto it (steps of stairs, ramps); spheres like an upright cylinder up to their surface
     for (const ShapeCollider& shape : obstacles.shapes) {
         if (!nearShape(shape, feet, radius) || feet.y + kBodyHeight <= shape.bottom) continue;
         if (shape.radius > 0) {
             const float dx = feet.x - shape.x, dz = feet.z - shape.z, dist = std::sqrt(dx * dx + dz * dz);
             const float minDist = shape.radius + radius;
-            if (dist >= minDist || feet.y >= sphereTop(shape, dist) - kStepUp) continue;
+            if (dist >= minDist || feet.y >= sphereTop(shape, dist) - stepUp) continue;
             if (dist < 1e-4f) feet.x = shape.x + minDist;
             else {
                 feet.x = shape.x + dx / dist * minDist;
@@ -240,7 +243,7 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
         const float cx = std::clamp(lx, -shape.halfWidth, shape.halfWidth);
         const float cz = std::clamp(lz, -shape.halfLength, shape.halfLength);
         const float dx = lx - cx, dz = lz - cz, distSq = dx * dx + dz * dz;
-        if (distSq >= radius * radius || feet.y >= shapeTopAt(shape, cx, cz) - kStepUp) continue;
+        if (distSq >= radius * radius || feet.y >= shapeTopAt(shape, cx, cz) - stepUp) continue;
         if (distSq > 1e-8f) {
             const float dist = std::sqrt(distSq);
             lx = cx + dx / dist * radius;
@@ -258,7 +261,7 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
         const float minDist = log.radius + radius;
         if (dist >= minDist) continue;
         const float top = p.y + log.radius, bottom = p.y - log.radius;
-        if ((log.walkable && feet.y >= top - kStepUp) || feet.y + kBodyHeight <= bottom) continue; // on top/below
+        if ((log.walkable && feet.y >= top - stepUp) || feet.y + kBodyHeight <= bottom) continue; // on top/below
         Vec3 away{feet.x - p.x, 0, feet.z - p.z};
         if (dist < 1e-4f) away = Vec3{-(log.b.z - log.a.z), 0, log.b.x - log.a.x}; // across the trunk
         away = normalize(away);
@@ -269,7 +272,8 @@ void resolveObstacles(Vec3& feet, const MoveObstacles& obstacles, float radius =
 
 // Height the feet can stand on: terrain or a trunk below (if you are not too far below it)
 float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& obstacles) {
-    float ground = std::max(world.terrain().heightAt(feet.x, feet.z), world.stumpGround(feet, obstacles.felled, kStepUp));
+    const float stepUp = walkOf(obstacles).stepUp;
+    float ground = std::max(world.terrain().heightAt(feet.x, feet.z), world.stumpGround(feet, obstacles.felled, stepUp));
     for (const LogCollider& log : obstacles.logs) {
         if (!log.walkable) continue;
         float dist = 0;
@@ -277,18 +281,18 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
         if (dist >= log.radius) continue;
         // Surface of the round trunk at this spot
         const float top = p.y + std::sqrt(std::max(0.0f, log.radius * log.radius - dist * dist));
-        if (feet.y >= top - kStepUp) ground = std::max(ground, top);
+        if (feet.y >= top - stepUp) ground = std::max(ground, top);
     }
     // Standing on raised roads (ramps, bridges): their surface carries whoever is no more than a step below it
     if (!obstacles.roads.empty()) {
         RoadSpot    spots[kMaxRoadSpots];
         const int   count = roadSpots(obstacles.roads, feet, 0.0f, spots);
         for (int i = 0; i < count; ++i)
-            if (raisedSpot(spots[i]) && feet.y >= spots[i].surface - kStepUp) ground = std::max(ground, spots[i].surface);
+            if (raisedSpot(spots[i]) && feet.y >= spots[i].surface - stepUp) ground = std::max(ground, spots[i].surface);
     }
     // Standing on furniture (jumped up); from the side resolveObstacles pushes out
     for (const TurnedBox& box : obstacles.furniture)
-        if (feet.y >= box.top - kStepUp && overBox(box, feet)) ground = std::max(ground, box.top);
+        if (feet.y >= box.top - stepUp && overBox(box, feet)) ground = std::max(ground, box.top);
     // Standing on shapes: the top face below the feet (slanted on ramps), the surface of a sphere. A box carries the
     // feet a little beyond its edge too (kStandReach): stairs whose steps are shallower than the figure is wide would
     // otherwise stop it - its circle touches the step after the next one (too high, pushed back) before its middle is
@@ -307,7 +311,7 @@ float groundHeight(const World& world, const Vec3& feet, const MoveObstacles& ob
             const float cz = std::clamp(lz, -shape.halfLength, shape.halfLength);
             if ((lx - cx) * (lx - cx) + (lz - cz) * (lz - cz) <= kStandReach * kStandReach) top = shapeTopAt(shape, cx, cz);
         }
-        if (feet.y >= top - kStepUp) ground = std::max(ground, top);
+        if (feet.y >= top - stepUp) ground = std::max(ground, top);
     }
     return ground;
 }
@@ -1022,6 +1026,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     }
     const Terrain& terrain = world.terrain();
     const RaceDef& traits = raceDef(race);
+    const WalkRules& walk = walkOf(obstacles);
 
     // In bed: lie still (view and position stay, stamina comes back) until you walk or jump
     if (s.lying) {
@@ -1057,7 +1062,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     // Swimming: no stamina comes back while moving, fast swimming (Shift) uses it like sprinting
     const bool wantsSprint = (cmd.buttons & kButtonSprint) && moving;
     const float speedFactor = obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
-    const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
+    const float normalSpeed = (swimming ? kSwimSpeed * walk.swim : kWalkSpeed) * traits.moveSpeed * speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
     // (someone whose stamina never reaches that much starts fully rested)
     const int  sprintFrom = std::min((int)std::lround(vitals.sprintFrom * 10.0f), staminaCapacity(vitals));
@@ -1069,9 +1074,9 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     if (sprinting) s.stamina = (uint16_t)std::max(0, (int)s.stamina - sprintCost);
     else if (!(swimming && moving)) refillStamina(s, race, vitals, cmd.sequence);
 
-    float speed = (sprinting ? kSprintSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
-    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * traits.moveSpeed * speedFactor;
-    else if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= kWaterSlow;
+    float speed = (sprinting ? kSprintSpeed * walk.sprint : kWalkSpeed) * traits.moveSpeed * speedFactor;
+    if (swimming) speed = (sprinting ? kSwimFastSpeed : kSwimSpeed) * walk.swim * traits.moveSpeed * speedFactor;
+    else if (s.onGround && terrain.isUnderWater(s.feet.x, s.feet.z)) speed *= walk.wading;
     float len = std::sqrt(fwd * fwd + right * right);
     if (len > 0) {
         fwd = fwd / len * speed;
@@ -1079,7 +1084,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     }
 
     // smooth acceleration/braking
-    float k = 1.0f - std::exp(-kAccel * dt);
+    float k = 1.0f - std::exp(-kAccel * walk.acceleration * dt);
     s.velForward += (fwd - s.velForward) * k;
     s.velRight += (right - s.velRight) * k;
 
@@ -1090,7 +1095,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     if (s.onGround || swimming) limitSlope(terrain, s.feet, mx, mz, dt); // nor up a wall out of the water
     s.feet.x += mx;
     s.feet.z += mz;
-    world.resolveCollision(s.feet, kRadius, obstacles.felled, kStepUp);
+    world.resolveCollision(s.feet, kRadius, obstacles.felled, walk.stepUp);
     resolveObstacles(s.feet, obstacles);
     s.feet.x = std::clamp(s.feet.x, -World::kPlayerLimit, World::kPlayerLimit);
     s.feet.z = std::clamp(s.feet.z, -World::kPlayerLimit, World::kPlayerLimit);
@@ -1110,7 +1115,8 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     }
 
     // Jumping and gravity
-    const float jumpFactor = std::max(obstacles.jumpFactor, 0.0f);
+    // (more gravity: a faster take-off, so the height stays that of the factor on the jump height)
+    const float jumpFactor = std::max(obstacles.jumpFactor, 0.0f) * walk.gravity;
     if (tune.jumpNow > 0) { // the graph of the character: take off now, also in the air (it pays for it itself)
         s.velY = kJumpSpeed * traits.jumpSpeed * std::sqrt(jumpFactor * tune.jumpNow);
         s.onGround = false;
@@ -1119,7 +1125,7 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
         s.onGround = false;
         s.stamina = (uint16_t)(s.stamina - jumpCost);
     }
-    s.velY -= kGravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
+    s.velY -= kGravity * walk.gravity * std::clamp(tune.gravity, 0.0f, 10.0f) * dt;
     s.feet.y += s.velY * dt;
 
     float ground = groundHeight(world, s.feet, obstacles);

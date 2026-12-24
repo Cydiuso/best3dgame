@@ -41,7 +41,7 @@ public:
     void setVolume(float volume); // 0..1
 
     // Every frame: listener (camera), delayed sounds, ambience. world = nullptr: no world loaded
-    // hours: time of day (0..24) for the ambience – birds during the day, crickets, owl and frogs at night
+    // hours: time of day by the sun (WorldClock::sunHours) for the ambience – birds during the day, crickets, owl and frogs at night
     void update(float dt, const Camera& listener, const World* world, const Wind& wind, float hours, float rain = 0);
     // Footsteps, jumps and landings of the own figure or of the others (from movement and ground contact)
     void trackOwn(const PlayerState& state, bool alive, float dt, std::optional<bool> footfall = {});

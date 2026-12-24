@@ -459,6 +459,42 @@ void packages(const fs::path& dir) {
     fs::remove_all(garden);
 }
 
+// Numbers that were fixed in the engine once: what a structure gives back, how many ingredients a recipe has, how far
+// a gathering spot is drawn, when the sun rises. A template that does not say them has the values of then
+void formerlyFixed(const fs::path& dir) {
+    writeProject(dir, "Fixed");
+    std::ofstream(dir / "templates.txt")
+        << "template \"A\" item\ntemplate \"B\" item\ntemplate \"C\" item\ntemplate \"D\" item\ntemplate \"E\" item\n"
+           "template \"F\" item\ntemplate \"G\" item\n"
+           "template \"All\" recipe\nproperty \"result\" \"G\"\nproperty \"needs\" \"A 1, B 2, C 3, D 4, E 5, F 6, G 7\"\n"
+           "template \"Wall\" structure\nproperty \"placeable\" 1\nproperty \"cost\" \"A 5, B 1\"\n"
+           "template \"Tent\" structure\nproperty \"placeable\" 1\nproperty \"cost\" \"A 5\"\nproperty \"refund\" 1\n"
+           "template \"Fire\" structure\nproperty \"placeable\" 1\nproperty \"cost\" \"A 5\"\nproperty \"refund\" 0\n"
+           "template \"Twig\" gather\ntemplate \"Cliff\" gather\nproperty \"look\" rock\n"
+           "template \"Tower\" gather\nproperty \"draw_distance\" 300\n"
+           "template \"North\" landscape\nproperty \"sunrise\" 3.5\nproperty \"sunset\" 23\ntemplate \"Plain\" landscape\n";
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    require(project.has_value(), "load the project of former constants");
+    const std::vector<Recipe> recipes = Project::recipesOf(project->templates);
+    require(recipes.size() == 1 && recipes[0].needs.size() == 6 && recipes[0].needs[5].count == 6, "a recipe of six ingredients");
+    const std::vector<StructureDef> structures = Project::structureDefsOf(project->templates);
+    const auto back = [&](const char* name) {
+        const StructureDef& def = structures[(size_t)project->templateIndex(name)];
+        return def.givesBack(def.cost[0]) * 10 + def.givesBack(def.cost[1]);
+    };
+    require(back("Wall") == 20 && back("Tent") == 50 && back("Fire") == 0, "half, all or nothing comes back");
+    const std::vector<GatherDef> gather = Project::gatherDefsOf(project->templates);
+    const auto seen = [&](const char* name) { return gather[(size_t)project->templateIndex(name)].seenFrom(); };
+    require(seen("Twig") == 60 && seen("Cliff") == 140 && seen("Tower") == 300, "how far a gathering spot is drawn");
+    project->landscape = "North";
+    WorldSettings world = project->worldSettings({});
+    require(world.sunrise == 210 && world.sunset == 1380, "sunrise and sunset of a landscape");
+    project->landscape = "Plain";
+    world = project->worldSettings({});
+    require(world.sunrise == 360 && world.sunset == 1200, "... six and twenty without them");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -477,6 +513,7 @@ int main() {
     details(root / "details");
     grounds(root / "ground");
     packages(root / "packages");
+    formerlyFixed(root / "fixed");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

@@ -1122,7 +1122,7 @@ std::span<const BaseTypeDef> baseTypes() {
              {"result", trKey("Result"), 0, 0, 0, "", trKey("The item that comes out (its name)"), PropertyKind::Text, false, {{"item", {}}}},
              {"count", trKey("Count"), 1, 1, 999, "", trKey("how many of it")},
              {"needs", trKey("Needs"), 0, 0, 0, "",
-              trKey("what it takes from the bag, e.g. \"Holz 3, Stein 2\" (names of items, at most three)"), PropertyKind::Text, false,
+              trKey("what it takes from the bag, e.g. \"Holz 3, Stein 2\" (names of items, at most six)"), PropertyKind::Text, false,
               {{"item", {}}}},
              {"station", trKey("Station"), 0, 0, 0, "",
               trKey("Only near a structure that serves as this station (its property \"Station\"); empty = by hand, anywhere"),
@@ -1152,6 +1152,8 @@ std::span<const BaseTypeDef> baseTypes() {
                {"veins", trKey("Veins in rocky patches")},
                {"shore", trKey("At the shore")}}},
              {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many a landscape has")},
+             {"draw_distance", trKey("Seen from"), 0, 0, 400, "m",
+              trKey("So far away it is still drawn (many spots drawn far cost graphics power). 0 = as its look needs: 60 m, rocks and ore veins 140 m")},
              {"model", trKey("Model"), 0, 0, 0, "",
               trKey("custom model instead of the built-in one: .glb from Blender in the folder \"models\" of the project"),
               PropertyKind::Model, true},
@@ -1237,6 +1239,10 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("From sunrise to sunset, in steps of 5 minutes")},
              {"night_minutes", trKey("Night"), 5, WorldSettings::kMinMinutes, WorldSettings::kMaxMinutes, "min",
               trKey("From sunset to sunrise, in steps of 5 minutes")},
+             {"sunrise", trKey("Sunrise"), 6, 0, 24 - WorldSettings::kMinSunHours, "h",
+              trKey("What the clock shows when the sun rises (6.5 = 06:30)")},
+             {"sunset", trKey("Sunset"), 20, WorldSettings::kMinSunHours, 24, "h",
+              trKey("What the clock shows when the sun sets, at least an hour after the sunrise; the sounds and lights of the night follow it")},
              // (what lives in it: LandscapeLife, world/Details.h; a new landscape is still and empty)
              {"fog_banks", trKey("Fog banks"), 0, 0, 3, "",
               trKey("They drift in the morning and at night, mostly in hollows and at the pond. 0 = none, 1 = as usual"),
@@ -1331,8 +1337,10 @@ std::span<const BaseTypeDef> baseTypes() {
               trKey("It stands in the build mode of the game: players place it in front of themselves and tear it down again"),
               PropertyKind::Flag},
              {"cost", trKey("Cost"), 0, 0, 0, "",
-              trKey("what placing it costs, e.g. \"Holz 4, Stein 3\" (names of items, at most two); half comes back when it is torn down"),
+              trKey("what placing it costs, e.g. \"Holz 4, Stein 3\" (names of items, at most two)"),
               PropertyKind::Text, false, {{"item", {}}}},
+             {"refund", trKey("Given back"), 0.5, 0, 1, "",
+              trKey("Share of the cost who tears it down gets back, in whole pieces: 0 = nothing, 0.5 = half, 1 = all of it")},
              {"limit", trKey("Max. per match"), 0, 0, 640, "", trKey("At most this many in a match; 0 = any number")},
              {"per_player", trKey("Max. per player"), 0, 0, 64, "",
               trKey("At most this many per player; 0 = any number. With a limit it belongs to who placed it, only they tear it down, and one more replaces their oldest")},
@@ -3401,6 +3409,7 @@ std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> temp
             def.regrow = std::clamp((float)t.value("regrow", 300), 1.0f, 86400.0f);
             def.spread = (GatherSpread)std::clamp((int)t.value("spread"), 0, kGatherSpreads - 1);
             def.density = std::clamp((float)t.value("density", 1), 0.0f, 5.0f);
+            def.drawDistance = std::clamp((float)t.value("draw_distance"), 0.0f, 400.0f);
         }
         defs.push_back(std::move(def)); // (keeps the index of the template)
     }
@@ -3475,6 +3484,8 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
         world.weather = (uint8_t)std::min(whole("weather", 0), 255l);
         world.dayMinutes = (uint16_t)whole("day_minutes", 15);
         world.nightMinutes = (uint16_t)whole("night_minutes", 5);
+        world.sunrise = (uint16_t)std::lround(std::clamp(sky->value("sunrise", 6), 0.0, 24.0) * 60);
+        world.sunset = (uint16_t)std::lround(std::clamp(sky->value("sunset", 20), 0.0, 24.0) * 60);
     }
     world.areaMeters = (uint16_t)areaOf(world.match);
     world.factions = hasFactions(); // camps, and everyone starts at the one of their faction
@@ -3693,6 +3704,7 @@ std::vector<StructureDef> Project::structureDefsOf(std::span<const AssetTemplate
         def.placeable = t.value("placeable", 0.0) != 0.0;
         const std::vector<Ingredient> cost = parseIngredients(t.text("cost"), items, def.cost.size());
         std::copy(cost.begin(), cost.end(), def.cost.begin());
+        def.refund = std::clamp((float)t.value("refund", basic.refund), 0.0f, 1.0f);
         def.limit = (int)std::clamp(t.value("limit", 0.0), 0.0, (double)kMaxStructures);
         def.perPlayer = (int)std::clamp(t.value("per_player", 0.0), 0.0, 64.0);
         def.spawn = t.value("spawn", 0.0) != 0.0;

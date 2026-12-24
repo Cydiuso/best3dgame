@@ -1288,16 +1288,17 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
              return ok("\"pieces\":[" + list + "]");
          }},
         {"time", "[HOURS]",
-         "Without a number: time of day, day/night, moon, cloud cover, wind. With a number: set the clock for everyone (0..24)",
+         "Without a number: time of day, sunrise and sunset, day/night, moon, cloud cover, wind. With a number: set the clock for everyone (0..24)",
          [](Server& s, std::string& args, double) {
              if (args.find_first_not_of(' ') == std::string::npos) {
                  const double serverSeconds = (double)s.tick_ / kTickRate;
                  const uint32_t seed = s.world_.seed();
                  return ok(std::format(
-                     "\"clock\":{},\"hours\":{:.2f},\"night\":{},\"moon\":{},\"cloud_cover\":{:.2f},"
+                     "\"clock\":{},\"hours\":{:.2f},\"sunrise\":{:.2f},\"sunset\":{:.2f},\"night\":{},\"moon\":{},\"cloud_cover\":{:.2f},"
                      "\"cirrus\":{:.2f},\"wind\":{:.2f},\"rain\":{:.2f},\"mist\":{:.2f},\"clock_stopped\":{},"
                      "\"weather_fixed\":{}",
-                     jsonString(clockText(s.clock_)), s.clock_.hours(), s.clock_.isNight() ? "true" : "false",
+                     jsonString(clockText(s.clock_)), s.clock_.hours(), s.clock_.sunrise / 60.0, s.clock_.sunset / 60.0,
+                     s.clock_.isNight() ? "true" : "false",
                      jsonString(moonPhaseName(s.clock_.moonPhase)), cloudCover(s.clock_, serverSeconds, seed),
                      cirrusAmount(s.clock_, serverSeconds, seed), windStrength(s.clock_, serverSeconds, seed),
                      rainAmount(s.clock_, serverSeconds, seed), mistAmount(s.clock_),

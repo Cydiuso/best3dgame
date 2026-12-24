@@ -150,10 +150,116 @@ void vitalRules() {
     slow.vitals.sprintCost = 7; // not a whole number of tenths per step
     check(sprint(slow, 10) == 1000 - 70 * 10, "Uneven rates add up");
 }
+
+// What was fixed in the engine once: the touch of enemies in the side view, pickups, how a figure walks in 3D. Without
+// such a line everything is as it was; what differs goes through the lines of the rune (project file and content)
+CharacterStyle readBack(const CharacterStyle& style) {
+    std::string text;
+    appendCharacterText(style, text);
+    CharacterStyle again;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) parseCharacterLine(splitLine(line), again);
+    return again;
+}
+
+void movementRules() {
+    const SideRules side;
+    check(side.stomp == 1 && side.stompBounce == 0.8f && side.touchProtect == 1.2f, "Standard touch of an enemy");
+    check(kPlainVitals.springSeconds == 20 && kPlainVitals.boxSeconds == 5, "Standard pickups");
+    CharacterStyle runner;
+    for (const auto& line : {std::vector<std::string>{"movement", "side"}, {"rule", "stomp", "0"}, {"rule", "stomp_bounce", "1.5"},
+                             {"rule", "touch_protection", "3"}, {"vital", "spring_back", "2"}, {"vital", "box_back", "9"}})
+        check(parseCharacterLine(line, runner), "Side line");
+    const CharacterStyle same = readBack(runner);
+    check(same.side.stomp == 0 && same.side.stompBounce == 1.5f && same.side.touchProtect == 3 && same.vitals.springSeconds == 2 &&
+              same.vitals.boxSeconds == 9, "Side rules round trip");
+    check(!runner.walkRules() && runner.sideRules(), "Only the rules of its movement");
+
+    CharacterStyle standard, light;
+    std::string text;
+    appendCharacterText(standard, text);
+    check(text.find("rule ") == std::string::npos, "A standard character writes no rules");
+    for (const auto& line : {std::vector<std::string>{"movement", "free"}, {"rule", "sprint", "2"}, {"rule", "gravity", "0.25"},
+                             {"rule", "acceleration", "0.1"}, {"rule", "wading", "1"}, {"rule", "swim", "3"}, {"rule", "step_height", "1"}})
+        check(parseCharacterLine(line, light), "Walk line");
+    check(readBack(light).walk == light.walk && light.walk.stepUp == 1 && light.walk.swim == 3, "Walk rules round trip");
+
+    WorldSettings settings;
+    settings.empty = true;
+    World world(42, settings);
+    struct Run {
+        float speed, top;
+        int   airTicks;
+    };
+    // Sprinting for 3 s, then a jump: the speed reached, how high it went and how long it took
+    const std::vector<ShapeCollider> step{{.z = -4, .halfWidth = 3, .halfLength = 1, .top = {0.8f, 0.8f, 0.8f, 0.8f}}};
+    auto obstaclesOf = [](const CharacterStyle& style) { return MoveObstacles{.vitals = &style.vitals, .walk = style.walkRules()}; };
+    auto run = [&](const CharacterStyle& style) {
+        PlayerState s = spawnPlayerState(world, 0, 0, 0);
+        const float ground = s.feet.y;
+        uint32_t    at = 1;
+        for (; at <= 180; ++at) simulatePlayer(s, {.sequence = at, .buttons = kButtonForward | kButtonSprint}, world, Race::None, obstaclesOf(style));
+        Run r{s.horizontalSpeed(), 0, 0};
+        simulatePlayer(s, {.sequence = at++, .buttons = kButtonJump}, world, Race::None, obstaclesOf(style));
+        for (; !s.onGround && r.airTicks < 600; ++r.airTicks) {
+            r.top = std::max(r.top, s.feet.y - ground);
+            simulatePlayer(s, {.sequence = at++}, world, Race::None, obstaclesOf(style));
+        }
+        return r;
+    };
+    CharacterStyle fast = standard, moon = standard;
+    fast.walk.sprint = 2;
+    moon.walk.gravity = 0.25f;
+    const Run plain = run(standard), quick = run(fast), slow = run(moon);
+    check(std::abs(plain.speed - 9.0f) < 0.05f && std::abs(quick.speed - 18.0f) < 0.1f, "Factor on sprinting");
+    check(std::abs(plain.top - 1.2f) < 0.1f && std::abs(slow.top - plain.top) < 0.1f, "Less gravity: a jump as high");
+    check(slow.airTicks > plain.airTicks * 3 / 2, "... that takes longer");
+    // An edge of 0.8 m: a wall for the standard, a step for a character that says so
+    auto over = [&](const CharacterStyle& style) {
+        PlayerState s = spawnPlayerState(world, 0, 0, 0);
+        const float ground = s.feet.y;
+        std::vector<ShapeCollider> shapes = step;
+        shapes[0].bottom = ground;
+        for (float& t : shapes[0].top) t += ground;
+        MoveObstacles obstacles = obstaclesOf(style);
+        obstacles.shapes = shapes;
+        for (uint32_t i = 1; i <= 50; ++i) simulatePlayer(s, {.sequence = i, .buttons = kButtonForward}, world, Race::None, obstacles);
+        return s.feet.y - ground;
+    };
+    CharacterStyle tall = standard;
+    tall.walk.stepUp = 1;
+    check(over(standard) < 0.1f && std::abs(over(tall) - 0.8f) < 0.05f, "Step height");
+}
+
+// Sunrise and sunset by the clock: the welcome carries them, the light of the day stays that of the sun
+void sunHours() {
+    WorldClock clock;
+    check(clockText(clockAtHours(6, 0.5f)) == "06:00" && clockAtHours(20, 0.5f).isNight() && !clockAtHours(19.9f, 0.5f).isNight(), "Standard day");
+    WorldSettings world;
+    world.sunrise = 4 * 60 + 30;
+    world.sunset = 22 * 60;
+    clock.setWorld(world);
+    const WorldClock early = clockAtHours(5, 0.5f, clock), late = clockAtHours(23, 0.5f, clock), noon = clockAtHours(13.25f, 0.5f, clock);
+    check(!early.isNight() && std::abs(early.hours() - 5) < 0.01f && early.sunHours() > 6, "Up at five");
+    check(late.isNight() && std::abs(late.hours() - 23) < 0.01f && late.sunHours() > 20, "Night at eleven");
+    check(std::abs(noon.sunHours() - 13) < 0.01f && std::abs(noon.sunAngle() - kPi * 0.5f) < 0.01f, "The middle of the day");
+    check(std::abs(clockAtHours(2, 0.5f, clock).hours() - 2) < 0.01f, "After midnight");
+    WelcomeMsg welcome;
+    welcome.world = world;
+    const auto got = decodeServerMessage(encode(ServerMessage{welcome}));
+    check(got && std::holds_alternative<WelcomeMsg>(*got), "Welcome packet");
+    const WorldSettings& there = std::get<WelcomeMsg>(*got).world;
+    check(there.sunrise == world.sunrise && there.sunset == world.sunset, "The welcome carries them");
+    world.sunrise = 23 * 60, world.sunset = 60;
+    world.clamp();
+    check(world.sunset == 24 * 60 && world.sunrise == 23 * 60, "The sun is up for an hour at least");
+}
 } // namespace
 
 int main() {
     vitalRules();
+    movementRules();
+    sunHours();
     hudConfirmation();
     shortTaps("tab", 9);
     shortTaps("f5", 0x74);

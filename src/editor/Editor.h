@@ -95,6 +95,7 @@ private:
     void newSeedScene(const std::string& name, uint32_t seed, const std::string& landscape); // (a template of the project)
     Project       shownProject() const; // with the standards of its settings, as a new world has it
     WorldSettings sceneWorldSettings() const;
+    struct WorldClock sceneClock() const; // the time of day of the open scene
     void followLandscape();
     void newFlatScene(const std::string& name); // a map in 2D (Scene::flatMap)
 

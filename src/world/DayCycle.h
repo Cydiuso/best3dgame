@@ -28,14 +28,18 @@ struct WorldClock {
     // How far the wind has carried the clouds (m, horizontally). Run by the server (advanceClouds in Wind.h): the speed
     // depends on the wind strength, and not every client knows a fixed one from the start
     double cloudX = 0, cloudZ = 0;
-    // From the world settings (setWorld): weather type and levels for day and night length
+    // From the world settings (setWorld): weather type, levels for day and night length, sunrise and sunset by the
+    // clock (minutes since midnight)
     uint8_t  weather = 0;
     uint16_t dayMinutes = 15, nightMinutes = 5;
+    uint16_t sunrise = 6 * 60, sunset = 20 * 60;
 
     void setWorld(const WorldSettings& s) {
         weather = s.weather;
         dayMinutes = s.dayMinutes;
         nightMinutes = s.nightMinutes;
+        sunrise = s.sunrise;
+        sunset = s.sunset;
     }
     float daySeconds() const { return (float)dayMinutes * 60.0f; }     // sunrise to sunset
     float nightSeconds() const { return (float)nightMinutes * 60.0f; } // sunset to sunrise
@@ -48,11 +52,16 @@ struct WorldClock {
     // Angle of the sun on its path (radians): 0 = rise in the east, π/2 = noon, π = sunset; the night (π..2π) runs
     // faster than the day because it is shorter
     float sunAngle() const;
-    // Time of day for humans: the day runs from 6 am to 8 pm, the night from 8 pm to 6 am
-    float hours() const;
+    // Time of day for humans: the day runs from the sunrise to the sunset of the landscape
+    float hours() const { return hoursOfDay((float)sunrise / 60.0f, (float)sunset / 60.0f); }
+    // The same on a day with its sunrise at 6 and its sunset at 20: for all that follows the sun and not the clock (the
+    // light and the colors of the sky, ground fog, the animals and sounds of the night)
+    float sunHours() const { return hoursOfDay(6.0f, 20.0f); }
+    float hoursOfDay(float rise, float set) const; // (rise, set: hours of sunrise and sunset)
 };
 
-// Clock at a time of day in hours (0..24, e.g. 22.5 = 22:30), e.g. for --time; day/night length from base
+// Clock at a time of day in hours (0..24, e.g. 22.5 = 22:30), e.g. for --time; day/night length, sunrise and sunset
+// from base
 WorldClock  clockAtHours(float hours, float moonPhase, const WorldClock& base = {});
 std::string clockText(const WorldClock& clock);  // "14:30"
 std::string moonPhaseName(float phase);           // "Vollmond", "zunehmend", ...

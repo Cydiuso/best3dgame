@@ -60,10 +60,10 @@ as the button below the preview; item: look cap|helmet|hat|necklace|tunic|armor|
 shoes|boots|ring|axe|double_axe|torch|stone_axe|pickaxe|logs|stones|ore|nuggets, color, accent_color, surface
 cloth|leather|metal, rarity common|uncommon|rare|epic, stack, resource 0|1, armor, strength, agility, stamina, damage,
 work N, mine, light 0|1, start none|worn|quick|bag, pouch_place, translated 0|1, description, model, size; recipe: result, count, needs "Holz 3, Stein 2", station;
-gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, spread
+gather: look branches|stones|rock|ore_vein, item, amount_min, amount_max, mined 0|1, hits, regrow, draw_distance (m, 0 = by its look), spread
 none|scattered|under_plants|rocky|veins|shore, density, model; detail: look stone|boulder|fern|branch|reed, color,
 second_color, top_color, top_share, model, size_min, size_max, wind, scattered, under_plants, slopes, shore, groups 0|1,
-sources 0|1; landscape: ..., details "Stone, Fern 0.5", fog_banks, birds, bird_color, butterflies, butterfly_color, beetles,
+sources 0|1; landscape: ..., day_minutes, night_minutes, sunrise and sunset (hours of the clock, 6 and 20), details "Stone, Fern 0.5", fog_banks, birds, bird_color, butterflies, butterfly_color, beetles,
 midges, fireflies, firefly_color, frogs; the displayed English
 name works too; colors as `#RRGGBB`, `model FILE.glb` or `-`, a text in quotes, `-` = empty), `map SCENE` (map of the project, `-` =
 none), `landscape TEMPLATE|none` (the landscape of the project), `setting NAME "TEXT = NUMBER, ..." [STANDARD ["TEMPLATE.field"]]`
@@ -206,8 +206,8 @@ health (0 = cannot be hurt), foot radius, height of its health bar; `grid` free 
 direction; in the 2 m grid on a cell or an edge between two, quarter turns); its collision box (box_width, box_depth,
 box_height; in the grid it stops everyone and the paths of the enemies know it, free it only stops players, who can
 stand on it; `door`: players walk through); `placeable` (players place it in the build mode: G, Tab chooses among
-these templates in their order, R turns, left click places, right click tears down – half the cost back) with `cost`
-("Wood 4, Stone 3": English item names, at most two), `limit` (per match) and `per_player` (then it belongs to who
+these templates in their order, R turns, left click places, right click tears down) with `cost`
+("Wood 4, Stone 3": English item names, at most two), `refund` (share of it that comes back when it is torn down, 0.5), `limit` (per match) and `per_player` (then it belongs to who
 placed it, only they tear it down, one more replaces their oldest); `spawn` (its owner starts next to it) and `rest`
 (health per second lying in it, the key "Use"); `station` ("workbench": the recipes that need one work within 4 m);
 the look: `look` = a built-in model (crystal, floor, wood_wall, stone_wall, door, palisade, workbench, bed) or a .glb,

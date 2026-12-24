@@ -634,7 +634,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
     const auto music = playing ? screenGraph_.music() : titleMusic ? titleGraph_.music() : ScreenGraph::AudioCue{};
     audio_.music(music.sound, music.loudness * (float)musicVolume_ / 100.0f, titleMusic);
     // (a world without a landscape has no ambience: no wind, no birds - and none of their sounds is made)
-    audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.hours(),
+    audio_.update(frameSeconds_, camera, worldSettings_.empty ? nullptr : world_.get(), wind, clock_.sunHours(),
                   rainAmount(clock_, serverTime, worldSeed_));
 
     const bool grass = options_.grass && screen_ != Screen::Viewer; // (a studio has no ground)
@@ -701,10 +701,10 @@ void Game::appendPlayingScene(const Camera& camera, const Camera& firstPerson, f
         appendStructure(dynamicObjects_, modelInstances_, structureDef(structureDefs_, spot.kind), spot,
                         &world_->terrain(), {.time = time_, .ghost = true, .ok = buildProblem(spot).empty()});
     }
-    // Gathering spots nearby (small ones up to 60 m, rocks up to 140 m); taken ones are missing
+    // Gathering spots nearby (GatherDef::seenFrom: small ones up to 60 m, rocks up to 140 m); taken ones are missing
     for (size_t i = 0; i < resources_.size(); ++i) {
         const ResourceNode& n = resources_[i];
-        const float range = n.look >= GatherLook::Rock ? 140.0f : 60.0f;
+        const float range = (n.kind < gatherDefs_.size() ? gatherDefs_[n.kind] : GatherDef{.look = n.look}).seenFrom();
         const Vec3 d = n.pos - camera.position;
         if (d.x * d.x + d.z * d.z > range * range || !resourceField_.available((int)i, now_)) continue;
         if (n.kind < gatherDefs_.size() && gatherDefs_[n.kind].modelIndex >= 0) {
@@ -1165,7 +1165,9 @@ void Game::loadTitleWorld() {
     loadScene(*titleMap_, titleWorldSettings_);
     loadSceneMaterials();
     loadSceneModels();
-    localClock_ = clockAtHours(hours, 0.5f);
+    WorldClock day;
+    day.setWorld(titleWorldSettings_);
+    localClock_ = clockAtHours(hours, 0.5f, day);
     applyClockOptions(localClock_);
 }
 
@@ -2107,7 +2109,9 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         loadScene(std::move(*scene), worldSettings);
         loadSceneMaterials();
         loadSceneModels();
-        localClock_ = clockAtHours(hours, 0.5f); // time of day of the scene; --time etc. apply on top
+        WorldClock day;
+        day.setWorld(worldSettings);
+        localClock_ = clockAtHours(hours, 0.5f, day); // time of day of the scene; --time etc. apply on top
         applyClockOptions(localClock_);
     } else {
         // The landscape of the project from the seed: no player area, no sides (those belong to a match)
@@ -2611,7 +2615,11 @@ void Game::updateNetwork(double now) {
                     welcome->spawn.feet.x, welcome->spawn.feet.z);
         } else if (auto* snapshot = std::get_if<SnapshotMsg>(&message)) {
             if (screen_ != Screen::Playing) continue;
-            if (now_ >= clockHoldUntil_) clock_ = snapshot->clock; // the server runs the clock
+            if (now_ >= clockHoldUntil_) { // the server runs the clock
+                clock_ = snapshot->clock;
+                clock_.sunrise = worldSettings_.sunrise;
+                clock_.sunset = worldSettings_.sunset;
+            }
             remotes_.onSnapshot(*snapshot);
             for (const SnapshotPlayer& p : snapshot->players)
                 if (p.id == net_.playerId())

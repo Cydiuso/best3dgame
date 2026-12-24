@@ -21,17 +21,17 @@ float WorldClock::sunAngle() const {
     return kPi + kPi * (time - daySeconds()) / nightSeconds();
 }
 
-float WorldClock::hours() const {
-    constexpr float kDayHours = 14.0f; // 6 am to 8 pm
-    if (!isNight()) return 6.0f + kDayHours * time / daySeconds();
-    return std::fmod(20.0f + (24.0f - kDayHours) * (time - daySeconds()) / nightSeconds(), 24.0f);
+float WorldClock::hoursOfDay(float rise, float set) const {
+    if (!isNight()) return rise + (set - rise) * time / daySeconds();
+    return std::fmod(set + (24.0f - (set - rise)) * (time - daySeconds()) / nightSeconds(), 24.0f);
 }
 
 WorldClock clockAtHours(float hours, float moonPhase, const WorldClock& base) {
     hours = std::fmod(std::fmod(hours, 24.0f) + 24.0f, 24.0f);
     WorldClock clock = base;
-    if (hours >= 6.0f && hours < 20.0f) clock.time = (hours - 6.0f) / 14.0f * clock.daySeconds();
-    else clock.time = clock.daySeconds() + (hours >= 20.0f ? hours - 20.0f : hours + 4.0f) / 10.0f * clock.nightSeconds();
+    const float rise = (float)clock.sunrise / 60.0f, set = (float)clock.sunset / 60.0f;
+    if (hours >= rise && hours < set) clock.time = (hours - rise) / (set - rise) * clock.daySeconds();
+    else clock.time = clock.daySeconds() + (hours >= set ? hours - set : hours + 24.0f - set) / (24.0f - (set - rise)) * clock.nightSeconds();
     clock.moonPhase = moonPhase - std::floor(moonPhase);
     return clock;
 }

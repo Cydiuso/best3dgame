@@ -555,12 +555,13 @@ void Editor::drawFlatScene() {
     const float t = (float)time_;
     // Lit as in the game at the hour of the scene (its lanterns and torches give light, solid things cast shadows); the
     // grid, frames and handles are not
-    view.begin(scene_->hours);
+    const float hours = sceneClock().sunHours();
+    view.begin(hours);
     const Rune* camera = project_.findRune(shown.camera.empty() ? project_.cameraRune : shown.camera);
     const bool screen = !shown.ground.empty() && camera && camera->kind == RuneKind::Camera &&
                         camera->camera.view == CameraView::Screen;
     if (screen) view.screenBackdrop(shown);
-    else view.sky(scene_->hours, shown.backdrops);
+    else view.sky(hours, shown.backdrops);
     // The grid of the blocks: a faint line every 2 m, the bottom of the abyss (y = 0) a little clearer
     if (flatCamera_.pixels >= 2.0f) {
         const float first = std::floor(view.planeX(x0) / kBlockSize) * kBlockSize;

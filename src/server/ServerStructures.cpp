@@ -170,9 +170,9 @@ void Server::handleRemoveStructure(Client& client, int id) {
     if (!s || !defOf(*s).placeable) return;
     if (!s->ownerKey.empty() && s->ownerKey != client.key) return; // (it belongs to someone else)
     if (std::hypot(s->position.x - client.state.feet.x, s->position.z - client.state.feet.z) > kBuildReach + 1.5f) return;
-    // Half of the cost back (rounded down)
+    // The share of the cost its template gives back (rounded down)
     for (const Ingredient& in : defOf(*s).cost)
-        if (in.item != 0 && addItem(client.inventory, in.item, in.count / 2) > 0) {
+        if (const int back = in.item != 0 ? defOf(*s).givesBack(in) : 0; back > 0 && addItem(client.inventory, in.item, back) > 0) {
             ++client.inventoryRevision;
             ++client.inventoryGrants;
         }

@@ -436,6 +436,8 @@ std::vector<uint8_t> encode(const ServerMessage& message) {
                     w.u8(v);
                 w.u16(m.world.dayMinutes);
                 w.u16(m.world.nightMinutes);
+                w.u16(m.world.sunrise);
+                w.u16(m.world.sunset);
                 // (bit 7: no landscape, 6: the players have factions, 5: a bare ground, 4: no pond, 3: no grass)
                 w.u8((uint8_t)(m.world.mode | (m.world.empty ? 0x80 : 0) | (m.world.factions ? 0x40 : 0) |
                                (m.world.bare ? 0x20 : 0) | (m.world.pond ? 0 : 0x10) | (m.world.grass ? 0 : 0x08)));
@@ -819,6 +821,8 @@ std::optional<ServerMessage> decodeServerMessage(std::span<const uint8_t> packet
             *v = r.u8();
         m.world.dayMinutes = r.u16();
         m.world.nightMinutes = r.u16();
+        m.world.sunrise = r.u16();
+        m.world.sunset = r.u16();
         m.world.mode = r.u8();
         m.world.empty = (m.world.mode & 0x80) != 0;
         m.world.factions = (m.world.mode & 0x40) != 0;

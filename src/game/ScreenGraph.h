@@ -293,10 +293,11 @@ public:
             int              doing = 0, count = 0, of = 0; // what its key does there (Game::AimTarget::Doing)
             std::string_view name, hint;
         } aim;
-        // The build mode (node "Build mode"; {build_name}, {build_cost} and {build_problem} of a text): the template
-        // the player places, what it costs and what speaks against the place (empty: it can be built)
+        // The build mode (node "Build mode"; {build_name}, {build_cost}, {build_problem} and {build_back} of a text): the
+        // template the player places, what it costs, what speaks against the place (empty: it can be built) and what
+        // tearing down the structure in front of the player gives back (empty: nothing, or none stands there)
         bool  building = false;
-        std::string_view buildName, buildCost, buildProblem;
+        std::string_view buildName, buildCost, buildProblem, buildBack;
         int  figureShown = 0, figureOwn = 0; // places from 1 (0 = none)
         // The races and sides a player may choose (nodes "Races to choose", "Sides to choose"; {race}, {race_text},
         // {side}, {side_text} of a text): name and a few words, in order; index: the race or faction it stands for

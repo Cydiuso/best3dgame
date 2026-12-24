@@ -65,6 +65,12 @@ std::span<const SideField> sideFields() {
         {"attack_dig", trKey("Blow digs"), &SideRules::attackDig, 0.0f, 4.0f, "m",
          trKey("How far a blow digs into a ground of pixels: ahead a passage as tall as the figure, crouching a shaft "
                "below the feet. 0 = it digs nothing.")},
+        {"stomp", trKey("Jumping on enemies"), &SideRules::stomp, 0.0f, 1.0f, "",
+         trKey("A touch from above defeats an enemy and the figure bounces off. Off: it hurts like every other touch."), true},
+        {"stomp_bounce", trKey("Bounce off enemies"), &SideRules::stompBounce, 0.0f, 3.0f, "x",
+         trKey("Share of the take-off speed of a jump the figure has after jumping on an enemy. 0 = it does not bounce.")},
+        {"touch_protection", trKey("Safe after a touch"), &SideRules::touchProtect, 0.0f, 60.0f, "s",
+         trKey("No hit counts for this long after an enemy has hurt the figure.")},
         {"abyss", trKey("Abyss"), &SideRules::abyss, -100.0f, 100.0f, "m", trKey("Whoever falls deeper has fallen off (event of the logic).")},
     };
     return fields;

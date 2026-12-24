@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -72,9 +73,10 @@ struct StructureDef {
     // who can also stand on it
     float       boxWidth = 0, boxDepth = 0, boxHeight = 0; // m
     bool        door = false;       // players walk through its box, enemies do not
-    // Players place it themselves (build mode): what it costs (half comes back when it is torn down)
+    // Players place it themselves (build mode): what it costs, and which share of it comes back when it is torn down
     bool        placeable = false;
     std::array<Ingredient, 2> cost{};
+    float       refund = 0.5f;      // 0..1
     int         limit = 0;          // at most this many in a match (0 = any number)
     int         perPlayer = 0;      // at most this many per player (0 = any number); one more replaces the oldest
     bool        spawn = false;      // its owner starts at it (new round, revival)
@@ -83,6 +85,7 @@ struct StructureDef {
 
     bool hasBox() const { return boxHeight > 0 && boxWidth > 0 && boxDepth > 0; }
     bool inGrid() const { return grid != StructureGrid::Free; }
+    int  givesBack(const Ingredient& in) const { return (int)std::floor((float)in.count * refund + 0.001f); } // (whole pieces)
 };
 // Key of a built-in look, as in the files (templates: "property look wood_wall")
 const char* structureLookKey(StructureLook look);

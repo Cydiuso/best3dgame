@@ -346,6 +346,8 @@ std::string filled(std::string_view pattern, const double numbers[2], const Scre
             out += f.buildCost;
         } else if (what == "build_problem") {
             out += f.buildProblem;
+        } else if (what == "build_back") {
+            out += f.buildBack;
         } else if (what == "target") {
             out += f.aim.name;
         } else if (what == "target_hint") {

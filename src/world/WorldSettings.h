@@ -58,6 +58,8 @@ struct WorldSettings {
     uint8_t weather = 0;   // weather: changeable, mostly sunny, mostly overcast, stormy
     uint16_t dayMinutes = 15;  // sunrise to sunset
     uint16_t nightMinutes = 5; // sunset to sunrise
+    uint16_t sunrise = 6 * 60, sunset = 20 * 60; // what the clock shows then: minutes since midnight
+    static constexpr int kMinSunHours = 1, kMaxSunHours = 23; // the sun is up at least and at most this long by the clock
     bool     pond = true;      // a pond near the start
     bool     grass = true;     // grass grows on the ground
     LandForm form;             // the shape of the land
@@ -102,6 +104,8 @@ struct WorldSettings {
         if (mode > 1) mode = 1;
         for (uint16_t* m : {&dayMinutes, &nightMinutes}) // round to 5 min steps
             *m = (uint16_t)(std::clamp((*m + kMinuteStep / 2) / kMinuteStep * kMinuteStep, kMinMinutes, kMaxMinutes));
+        sunrise = std::min<uint16_t>(sunrise, (24 - kMinSunHours) * 60);
+        sunset = (uint16_t)std::clamp<int>(sunset, sunrise + kMinSunHours * 60, std::min(sunrise + kMaxSunHours * 60, 24 * 60));
     }
 };
 

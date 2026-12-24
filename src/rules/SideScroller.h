@@ -52,6 +52,10 @@ struct SideRules {
     float attackPush = 0.5f;      // m an enemy a blow hits slides back (it stops patrolling meanwhile); 0 = none
     float attackDig = 0;          // m a blow digs into a ground of pixels: ahead a passage as tall as the figure from
                                   // its front this far, crouching a shaft this deep below the feet; 0 = it digs nothing
+    // Touching an enemy (Server::updateSideGame decides, the prediction follows its state)
+    float stomp = 1;              // 1 = a touch from above defeats it and the figure bounces off; 0 = it hurts like any other
+    float stompBounce = 0.8f;     // share of the take-off speed of a jump after that (key held: as high as it carries)
+    float touchProtect = 1.2f;    // s no hit counts after an enemy has hurt the figure
 
     // Whether the key "attack" strikes: a blow that hurts or digs - crouching only one that digs into a ground
     bool canStrike(bool crouched, bool ground) const {
@@ -76,6 +80,7 @@ struct SideField {
     float             min, max;
     const char*       unit;
     const char*       help;
+    bool              flag = false; // on or off (1 or 0; the editor shows a check box)
 };
 std::span<const SideField> sideFields();
 

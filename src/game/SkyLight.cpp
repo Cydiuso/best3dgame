@@ -49,7 +49,7 @@ Environment environmentAt(const WorldClock& clock) {
     env.horizonColor = mix(base.horizon, kDuskSky.horizon, dusk * 0.85f);
     // Ground fog in the valley: dense in the morning (cold air collects down low at night, like the fog banks in
     // Ambience), medium in the evening and at night, only a trace during the day
-    const float h = clock.hours();
+    const float h = clock.sunHours();
     const float morning = smoothstep(4.0f, 5.5f, h) * (1.0f - smoothstep(8.0f, 10.5f, h));
     const float evening = std::max(smoothstep(18.5f, 21.0f, h), 1.0f - smoothstep(4.0f, 5.5f, h)) * 0.5f;
     env.groundFog = std::max({0.12f, morning, evening});

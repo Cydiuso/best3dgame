@@ -543,7 +543,7 @@ private:
     Structure*  buildStructure(Client& client, const StructureView& spot, std::string& problem);
     Structure&  addStructure(const StructureView& spot, std::string_view name); // (unchecked; full health)
     void        handlePlaceStructure(Client& client, int kind, int posX, int posZ, int direction);
-    void        handleRemoveStructure(Client& client, int id); // tear down: half the cost back
+    void        handleRemoveStructure(Client& client, int id); // tear down: a share of the cost back (StructureDef::refund)
     void        handleLieDown(Client& client, int id);          // lie down in one (getting up: movement, simulatePlayer)
     void        wakeUp(Client& client);          // lies in one: get up (hit, it moved or is gone)
     const Structure* spawnStructure(const Client& client) const; // the one this player starts at (StructureDef::spawn)
