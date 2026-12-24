@@ -199,8 +199,10 @@ vec4 clouds() {
 }
 
 // --- The sea ---
-// A quiet body of water, painted from large soft shapes only: whatever is thin or quick in it reads as restless lines.
-// Nothing but the waterline itself is finer than about 12 pixels.
+// A quiet body of water, painted from few large shapes: whatever is thin, quick or repeated in it reads as restless lines.
+// Beside an island it is soft throughout (`billows`), only the waterline is crisp. The open sea and the far water are seen
+// from above and need form beside sharp paintings: broad strokes with one crisp edge (`strokes`), flat facets of light
+// (`pillar`).
 
 // The waterline: how high (m) it stands above its mean at x (m along the shore). Three slow trains of waves of 24, 13 and
 // 7.5 m against each other, so it lifts and sinks more than it runs. The near and the far pass share it.
@@ -217,6 +219,66 @@ vec2 billows(vec2 p, float t) {
     float wide = softNoise(q);
     float small = softNoise(p * vec2(1.7, 2.0) + vec2(7.3 - t * 0.075, wide * 0.7 - t * 0.060));
     return vec2(smoothstep(0.27, 0.73, 0.66 * wide + 0.34 * small), 1.5 * (wide - softNoise(q - vec2(0.05, 0.42))));
+}
+
+// The open sea in rows, evenly spaced on a logarithm: each swell stands nearer to the next towards the horizon. y: units
+// below the horizon. A row is about a third of its distance from the horizon high
+const float kRow = 0.42, kRowBase = 15.0;
+float rowAt(float y) { return log((y + kRowBase) / kRowBase) / kRow; }
+float rowTop(float row) { return kRowBase * (exp(row * kRow) - 1.0); }
+
+// The swells of the open sea as strokes of a brush, 0 (dark water) .. 1 (the lit edge on top): crisp above, fading softly
+// downwards, and thinning out sideways, so none crosses the picture as a line. They roll slowly towards the viewer; a nearer
+// one covers what lies behind it. across: units from the middle, middle: m along the shore there
+float strokes(float across, float y, float middle, float height, float ppm, float t) {
+    float roll = t * 0.055, v = rowAt(y) - roll;
+    float edge = (1.6 + 0.014 * y) / (kRow * (y + kRowBase)); // (2 to 4 units, in rows)
+    float tone = 0.0;
+    for (int i = -1; i <= 1; ++i) {
+        int row = int(floor(v)) + i;
+        // (the row keeps its own distance over its whole height: no shape is laid aslant)
+        float spread = (height + kRowBase) / (max(rowTop(float(row) + roll), 0.0) + kRowBase);
+        float x = middle + across / ppm * spread;
+        vec3 seed = 6.28319 * vec3(hash12(ivec2(row, 3)), hash12(ivec2(row, 17)), hash12(ivec2(row, 41)));
+        // (a stroke lies only where its swell stands high: every one is an arch, none hangs down)
+        // Rows differ in the length of their swells (30 to 60 m), and along a row long and short ones follow each other
+        float arch = 0.5 + 0.5 * sin(x * (0.105 + 0.017 * seed.y) + seed.x + t * 0.13 + 1.9 * sin(x * 0.061 + seed.z));
+        float crest = float(row) + 0.22 - 0.38 * arch + 0.07 * sin(x * 0.41 + seed.y - t * 0.27);
+        float wide = smoothstep(0.12 + 0.05 * seed.z, 1.0, arch);
+        // (the stroke fades out at its ends rather than running to a point: a tail much shorter there has slanted sides
+        // and hangs like a curtain)
+        float below = v - crest, tail = clamp(1.0 - below / (0.75 + 0.70 * wide), 0.0, 1.0);
+        tone = mix(tone, tail * tail, smoothstep(-edge, edge, below) * wide);
+    }
+    return tone;
+}
+
+// The light of the sun or the moon on the open sea, 0..1: a pillar of about a dozen flat facets, smaller and closer to
+// each other towards the horizon, that slowly swell and shrink. Painted like the swells: crisp above, soft below.
+// away: units beside the light
+float pillar(float away, float y, float t) {
+    const float rise = 0.175, base = 20.0; // (rows of growing height again, about 14 over the water of a title)
+    int row = int(floor(log((y + base) / base) / rise));
+    float middle = base * (exp((float(row) + 0.55) * rise) - 1.0), high = 0.5 * rise * (middle + base);
+    float light = 0.0;
+    for (int i = 0; i < 2; ++i) { // a broad one, and beside some of them a glint
+        vec2 dice = vec2(hash12(ivec2(row, 5 + i)), hash12(ivec2(row, 23 + i)));
+        float size = 0.76 + 0.24 * sin(t * (0.5 + 0.4 * dice.y) + 6.28319 * dice.x);
+        float wide = (16.0 + 0.52 * middle) * (0.50 + 0.50 * dice.y) * size, side = (dice.x - 0.5) * (12.0 + 0.30 * middle);
+        float thick = high * (0.62 + 0.25 * dice.y);
+        if (i == 1) {
+            if (dice.y < 0.45) break;
+            side = ((row & 2) == 0 ? -1.0 : 1.0) * (17.0 + (0.30 + 0.20 * dice.x) * middle);
+            wide *= 0.40;
+            thick *= 0.55;
+        }
+        // Pointed at both ends, more bowed above than below
+        float at = (away - side) / wide, bow = max(1.0 - at * at, 0.0);
+        float down = y - middle - 0.12 * high * sin(at * 2.1 + 6.28319 * dice.y);
+        float top = down + 0.85 * thick * bow, foot = 0.60 * thick * bow - down;
+        light = max(light, smoothstep(-0.4, 1.7 + 0.008 * y, top) * smoothstep(-0.1, max(1.1 * thick, 1.2), foot) * smoothstep(0.0, 0.35, bow));
+    }
+    return light;
 }
 
 // Light that quiet water throws on the rock near it, 0..1: soft patches that swell and fade where they are (a net of
@@ -403,7 +465,7 @@ vec4 ocean(out vec3 glow) {
         float edge = 4.0 * land * (1.0 - land);
         start -= edge * min(0.47 * ppm, 6.0);
     }
-    float coverage = smoothstep(0.0, 9.0, vUv.y);
+    float coverage = smoothstep(0.0, 1.6, vUv.y);
     if (front) coverage *= smoothstep(start, feather, shore);
     // The water throws light upwards: soft patches on the rock close above it, a breath of haze over the rest
     float above = max(-shore, 0.0) / ppm;
@@ -424,9 +486,15 @@ vec4 ocean(out vec3 glow) {
     // (only a little: lines that meet at the horizon would lay every shape aslant)
     float spread = (height + 34.0) / (y + 34.0);
     vec2 place = vec2((vFx.x - drift + vUv.x / ppm * pow(spread, 0.2)) / 17.0, -3.0 * log(spread));
-    vec2 shapes = billows(place, t);
-    float plain = smoothstep(0.05, 0.8, near) * (0.85 + 0.3 * breeze);
-    float form = shapes.x, relief = (form - 0.5) * plain, turned = shapes.y * plain;
+    float form = 0.5, relief = 0.0, turned = 0.0, stroke = 0.0;
+    if (cut > 0.0) {
+        vec2 shapes = billows(place, t);
+        float plain = cut * (0.85 + 0.3 * breeze);
+        form = shapes.x;
+        relief = (form - 0.5) * plain;
+        turned = shapes.y * plain;
+    }
+    if (cut < 1.0) stroke = (1.0 - cut) * strokes(vUv.x, y, vFx.x - drift, height, ppm, t) * smoothstep(0.03, 0.42, near);
 
     // The water itself: teal where light still reaches it, deep below
     vec3 deep = mix(vec3(0.075, 0.075, 0.27), vColor.rgb, day);
@@ -435,11 +503,13 @@ vec4 ocean(out vec3 glow) {
     scatter = mix(scatter, vec3(0.10, 0.27, 0.50), 0.75 * sunset); // (bluer: on teal the red sky would turn grey)
     // (the crests are thin and let more light through)
     float light = exp(-low / mix(70.0, 50.0, cut)) * (1.0 + cut * 1.1 * swell(x, t)) - 0.30 * relief + 0.32 * turned;
+    light -= (1.0 - cut) * (0.30 - 0.55 * stroke);
     vec3 body = mix(deep * vec3(0.42, 0.76, 0.92), mix(deep, scatter, 0.66), clamp(light, 0.0, 1.0));
+    body *= 1.0 + 0.32 * cut * day * (1.0 - sunset);
     // The sky on it, most of all far out where the view grazes the surface. Close by the water colours what it mirrors
     float mirrored = 0.95 * exp(-2.0 * near) + 0.03;
     mirrored += (relief + 0.4 * turned) * (0.32 + 0.09 * sunset * smoothstep(0.7, 1.1, near));
-    mirrored = clamp(mirrored, 0.0, 1.0);
+    mirrored = clamp(mirrored + 0.34 * stroke, 0.0, 1.0);
     if (coast) body = shallows(body, uv, unit, low, ppm, relief * (4.0 + 0.3 * low));
     vec3 sky = mirroredSky(min(0.55 * near, 0.60 - 0.30 * sunset), haze, day, sunset);
     vec3 stained = mix(mix(vec3(0.75, 0.80, 1.05), vec3(0.62, 0.98, 0.94), day), vec3(1.05, 0.80, 0.92), sunset);
@@ -450,11 +520,12 @@ vec4 ocean(out vec3 glow) {
     float high = smoothstep(0.0, 117.0, -layer.sky.y);
     float away = vUv.x - layer.sky.x;
     float wide = 46.0 + 1.05 * y;
-    float pool = exp(-away * away / (wide * wide)) * smoothstep(0.0, 0.5, near) * exp(-low / 85.0);
+    float pool = exp(-away * away / (wide * wide)) * smoothstep(0.0, 0.5, near) * exp(-low / 85.0) * mix(0.42, 1.0, cut);
     float power = high * (1.0 + 0.35 * sunset + 0.35 * (1.0 - day) * (1.0 - sunset));
     // (in it the water itself lights up, and the shapes turned to the light mirror it)
     water += (shine * mix(vec3(0.62, 0.84, 0.92), vec3(0.26, 0.86, 0.66), day) * 0.30
-              + shine * 0.30 * smoothstep(-0.10, 0.50, relief)) * (pool * power);
+              + shine * 0.30 * cut * smoothstep(-0.10, 0.50, relief)) * (pool * power);
+    if (cut < 1.0) water += mix(shine, vec3(1), 0.15) * ((1.0 - cut) * 0.48 * high * pillar(away, y, t));
     if (front) {
         // A few broad shafts fan out from it below the surface
         float angle = away / (low + 210.0);
@@ -462,7 +533,8 @@ vec4 ocean(out vec3 glow) {
         shaft *= shaft * exp(-0.8 * angle * angle) * smoothstep(2.0, 30.0, low) * exp(-low / 60.0);
         water += mix(scatter, shine, 0.35) * (0.13 * cut * shaft * power);
     }
-    water = mix(haze, water, smoothstep(0.0, 0.62, near));
+    // A thin bright haze lies on the horizon, a thinner one over the far water
+    water = mix(haze + 0.07, water, 0.35 * smoothstep(0.5, 5.0, y) + 0.65 * smoothstep(0.0, 0.62, near));
     if (front) {
         // Fires and flashes over the water: a soft streak of their light runs from below them towards the viewer
         float below = shore * pixelsPerUnit;
