@@ -56,7 +56,9 @@ editor starts the games with --hidden --frames 900) (3 frames per step); the out
 (`category` means the same): a folder of the project, else a category of the engine (Geometry: "Plants" - a card per plant template, only
 if the project has any -, "Models",
 "Light", "Jump and run", "Shapes", "Roads", "Physics objects"; Gameplay: "General",
-"Templates", "Jump and run"), else a tab by name; as named or in the chosen language (a project that does not list its
+"Templates", "Jump and run"; and in both, for the types of templates that are not placed from there, one category per type the
+project has templates of - Geometry: landscapes, details, materials, Gameplay: items, recipes, races ... and the project's own
+types), else a tab by name; as named or in the chosen language (a project that does not list its
 assets yet puts its templates into the folder "Templates"). `asset-tab geometry|gameplay|project|favorites` chooses the
 tab, `asset-favorite PATH` adds a card to the favorites or removes it, `asset-favorites [recent]` shows them (or what was
 used last).

@@ -1438,7 +1438,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,
                volume, enemy spawn point, group, pickups, the enemies and the structures go to Gameplay, the rest to Geometry; the category
                "Templates" there shows the templates of the project (a card places an enemy or a structure, by its base type); cards AssetEntry Engine, path "engine:KEY",
-               Editor::engineEntries, in the order of the catalog). "Project" is what the project itself consists of,
+               Editor::engineEntries, in the order of the catalog); below them a category per type of templates that are not
+               placed as an asset (items, recipes, the project's own types: Editor::templateTypes, "type:KEY"). The
+               explanation of a template's card names the first values that differ from a fresh one of its type, the
+               same for every type (Editor::templateFacts). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
                files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
                KEY", "template-folder NAME FOLDER"). Older projects listed the engine's assets there too: loading drops

@@ -971,7 +971,11 @@ private:
     static const char* assetTabKey(AssetTab tab);   // in the settings and the script step asset-tab
     static AssetTab    engineTabOf(const AssetDef& def); // Geometry or Gameplay
     static bool        inEngineTabs(const AssetDef& def); // not the project's own (enemy, model file, road point)
-    std::vector<std::string> engineCategories(AssetTab tab) const; // in the order of the catalog (English keys)
+    // Those of the catalog in its order (English keys), then one per type of templates that are not placed as an asset of
+    // the catalog (items, recipes, the project's own types ...), as far as the project has any: "type:KEY"
+    std::vector<std::string> engineCategories(AssetTab tab) const;
+    std::string              categoryName(const std::string& category) const; // displayed
+    std::vector<const BaseTypeDef*> templateTypes() const; // the project's own, then the engine's base types
     std::vector<AssetEntry>  engineEntries() const; // the cards of the engine tab shown (category, search)
     AssetTab    assetTab_ = AssetTab::Geometry;
     std::string engineCategory_[2];          // [0] Geometry, [1] Gameplay: the category shown (English key, empty = all)
@@ -1043,6 +1047,10 @@ private:
     std::vector<std::string> fieldChoices(const PropertyDef& def, const std::string& own);
     void        findModelChoices();
     std::string typeText(const std::string& english) const; // a name of a type of the project, in its own translation
+    // The first values that tell a template from a fresh one of its type, a line each ("Health: 260"), for its card
+    std::vector<std::string> templateFacts(const AssetTemplate& t) const;
+    // Whether a value of a template counts with what its choices say now (PropertyDef::when)
+    static bool fieldShown(const AssetTemplate& t, const PropertyDef& def);
     std::string templateKindName(std::string_view base) const; // "Enemy template", "Item template" ... (translated)
     // Linked prefabs (EditorPrefabs.cpp, scene/Prefabs.h): a prefab is placed as an instance – a group that names it,
     // its objects below. Instances follow the prefab when it changes
