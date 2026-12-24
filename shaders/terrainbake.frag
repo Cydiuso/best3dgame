@@ -158,7 +158,7 @@ vec4 dirt(vec2 uv) {
     return vec4(col, clamp(h, 0.0, 1.0));
 }
 
-vec4 forestFloor(vec2 uv) {
+vec4 leafLitter(vec2 uv) {
     float base = fbm(uv, 8, 4, 21u);
     vec3 col = mix(vec3(0.055, 0.04, 0.025), vec3(0.10, 0.075, 0.045), base);
     float h = 0.2 + 0.2 * base;
@@ -256,7 +256,7 @@ vec4 material(int layer, vec2 uv) {
     uv = fract(uv);
     if (layer == kFlatGround) return meadow(uv);
     if (layer == kBareGround) return dirt(uv);
-    if (layer == kPlantGround) return forestFloor(uv);
+    if (layer == kPlantGround) return leafLitter(uv);
     if (layer == kSteepGround) return rock(uv);
     if (layer == kLooseGround) return scree(uv);
     if (layer == kHighGround) return snow(uv);

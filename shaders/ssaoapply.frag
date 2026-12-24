@@ -16,7 +16,7 @@ layout(set = 2, binding = 0) uniform sampler2D uOcclusion;
 layout(set = 2, binding = 1) uniform sampler2D uSceneDepth;
 layout(set = 2, binding = 2) uniform sampler2D uSceneColor;
 
-const float kStrength = 0.6; // grass and leaves form small corners everywhere: stronger, it would darken the whole forest
+const float kStrength = 0.6; // grass and leaves form small corners everywhere: stronger, it would darken all plants
 
 float viewDepth(float d) {
     float n = scene.fogColor.a, f = scene.zenithColor.a;

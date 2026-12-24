@@ -87,7 +87,7 @@ float bayerJitter(ivec2 p) {
 // through the cloud layer, with the same shape as the visible clouds (cloudDensity, without fine erosion). Without sun
 // there are neither shafts in the picture nor shafts in the air.
 // Formerly the cloud image at the position of the sun applied – but if a tree stood in front, the lookup fell back to
-// the coarse weather map, and in the forest shafts glowed out of the crowns although the sun was behind a cloud.
+// the coarse weather map, and shafts glowed out of the crowns although the sun was behind a cloud.
 // The same for every pixel (depends only on camera and sun); 32 steps, one 3D noise value each.
 float sunThroughClouds(vec3 cam) {
     if (light.clouds.x <= 0.01) return 1.0;

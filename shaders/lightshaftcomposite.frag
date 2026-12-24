@@ -34,8 +34,8 @@ void main() {
     vec3 overlap = clamp(vec3(distance) - kVolumeSplit.xyz, vec3(0.0), kVolumeSplit.yzw - kVolumeSplit.xyz);
     float litMeters = dot(shafts.gba, overlap);
     // This is the share of lit air times the path length, where the path length only counts up to 30 m (dividing by at
-    // least 30 m). Otherwise the short rays in the forest (the next trunk is close) would give hardly any light and the
-    // open field a lot of haze – the other way round than you see it: in the dark forest the bright shafts stand out,
+    // least 30 m). Otherwise the short rays among trees (the next trunk is close) would give hardly any light and the
+    // open field a lot of haze – the other way round than you see it: under dark crowns the bright shafts stand out,
     // over the field only a trace
     float volume = litMeters / max(min(distance, kVolumeSplit.w), 30.0);
     // In front of open sky only a part: you hardly see shafts there (nothing casts shadows into it), only an even glow,

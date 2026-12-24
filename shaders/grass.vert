@@ -118,7 +118,7 @@ void main() {
     vec3 albedo = grassAlbedo(inPosition.xz) * mix(0.8, 1.2, tint);
     if (kind == 0) albedo = mix(albedo, light.ground.grassShort.rgb, 0.2);
     if (kind == 2) albedo = mix(albedo, light.ground.grassTall.rgb, 0.45);
-    // Hue per tuft, subtle: yellowish, dark forest green or desaturated (otherwise one single green mass)
+    // Hue per tuft, subtle: yellowish, dark green or desaturated (otherwise one single green mass)
     float hue = fract(tuftHash * 31.3);
     vec3 shifted = hue < 0.33 ? light.ground.grassStraw.rgb : hue < 0.66 ? light.ground.grassDeep.rgb
                                                        : vec3(dot(albedo, vec3(0.3, 0.59, 0.11)));

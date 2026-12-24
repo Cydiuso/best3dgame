@@ -402,7 +402,7 @@ private:
     float  uiScale() const;
     float  hudScale() const; // smaller than uiScale: HUD while playing
     Camera menuCamera() const;
-    void   pickMenuSpot();   // random place in the valley for the menu background
+    void   pickMenuSpot();   // random place in the world behind the title of a project
     void   updateMenuSpot(); // changes the place from time to time, with a fade
     // Main menu as usual in games: bar on the left (title, main items), the chosen page on the right
     MenuArea drawMenuFrame(MenuCommand& command);
@@ -664,7 +664,7 @@ private:
     // The title screen of the project the game was started with alone (--project NAME and nothing to play; event
     // "Draw the title screen" of its screen rune): the main menu shows it instead of the pages of the engine, and
     // leaving a match leads back to it. Without a world of the project (bareTitle) nothing of a world is shown
-    // behind it and the valley of the engine's menu is never loaded
+    // behind it
     ScreenGraph               titleGraph_;
     ScreenSprites             titleSprites_; // its images, read from the folder of the project (loadTitle)
     std::string               titleProject_;

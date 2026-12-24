@@ -139,9 +139,9 @@ static float terrainSightDistance(const Terrain& terrain, const Vec3& eye, float
 }
 
 void Game::pickMenuSpot() {
-    // Random place in the valley: not in the pond, not on a steep slope, not inside a trunk; view in the direction with
+    // Random place in the world: not in the pond, not on a steep slope, not inside a trunk; view in the direction with
     // the widest free view (of 8 randomly rotated). Whoever sees far is taken, otherwise the best attempt.
-    constexpr float kRange = 600.0f;       // m around the center (the valley of a landscape with its pond lies there)
+    constexpr float kRange = 600.0f;       // m around the center (what a landscape does not raise to mountains lies there)
     constexpr float kGoodSight = 250.0f;   // m, from here on the view is good enough
     const Terrain& terrain = world_->terrain();
     Camera best;

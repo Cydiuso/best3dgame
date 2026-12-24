@@ -1972,7 +1972,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     const uint32_t seed = worldSeed_;
     wind_.reset(seed);
     // A world without a landscape is never drawn (FrameData::screenOnly): no ground is built for the renderer and
-    // nothing is uploaded - what it holds (the valley of the menu, the scene of the editor) stays unseen until the
+    // nothing is uploaded - what it holds (the world behind a title, the scene of the editor) stays unseen until the
     // next world with a landscape replaces it. The game keeps the flat World for the rules (heights, positions)
     const bool drawn = !worldSettings_.empty;
     TerrainData terrain = drawn ? world_->buildTerrainData() : TerrainData{};

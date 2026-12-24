@@ -11,8 +11,8 @@
 // Terrain (terrain.vert). The shader knows seven places by where they lie (terrainmaterials.glsl): in the valley flat
 // open ground, ground under plants, bare soil and the shore; on the mountains plants up to the tree line, open ground
 // above it, loose slopes, steep rock and high ground. What lies there is the landscape's: its pictures are the layers of
-// the textures, its colors stand in GROUND (common.glsl). The standard is a temperate valley: meadow, earth, forest
-// floor, rock, scree, snow, mud.
+// the textures, its colors stand in GROUND (common.glsl). The standard is a temperate valley: meadow, earth, leaf
+// litter, rock, scree, snow, mud.
 //
 // Two levels:
 // - Large-scale (computed here): which place lies where and its base color – patches of the open ground, tree line, rock
@@ -443,7 +443,7 @@ void main() {
     plantsColor *= mix(1.1, 0.7, moisture);                    // darker when moist
     plantsColor = mix(plantsColor, GROUND.plantsTrunk.rgb, trunkNear * 0.6); // humus at the trunk
     // Lighter and greener towards the edge (litter with remains of grass and moss): only the core under dense crowns is
-    // dark, so the forest floor fades out instead of breaking off as a dark patch
+    // dark, so the ground under plants fades out instead of breaking off as a dark patch
     float core = smoothstep(0.55, 1.0, canopy);
     plantsColor = mix(mix(baseColor[kFlatGround], GROUND.plantsEdge.rgb, 0.55), plantsColor, core);
     over(kPlantGround, canopy, plantsColor);
@@ -635,7 +635,7 @@ void main() {
     // the ground between the tufts, far the grass sward that shades itself – hence the same at every distance
     // (otherwise the meadow would suddenly get lighter where the grass thins out).
     // - Trunk foot: less sky light (trunkFootOcclusion), only near
-    // Both only darken the indirect light or the sun a little – the forest should not get darker.
+    // Both only darken the indirect light or the sun a little – the ground under plants should not get darker.
     float indirect = 1.0 - 0.3 * sward;
     sunVisible *= 1.0 - 0.15 * sward;
     // - Near additionally under every tuft (GrassContact): the blades stand dense there, the ground in between gets
