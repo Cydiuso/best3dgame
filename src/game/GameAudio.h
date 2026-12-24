@@ -111,6 +111,8 @@ private:
     std::map<uint32_t, VehicleVoices> vehicles_;
     using Sounds = std::map<std::string, std::shared_ptr<const SoundBuffer>, std::less<>>;
     Sounds projectSounds_, titleSounds_; // names without ".wav"
+    // The sound of this name; a script of a package names its own without the mark ("beep" for "@Pack/beep")
+    static Sounds::const_iterator find(const Sounds& sounds, std::string_view name);
     // Keep a last reference while the mixer releases old voices. Free large samples on the game thread.
     std::vector<std::shared_ptr<const SoundBuffer>> retiredSounds_;
     Mixer::VoiceId musicVoice_ = 0;

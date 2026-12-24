@@ -137,6 +137,7 @@ float Editor::drawTypeImage(const std::string& file, float x, float y, float w, 
         }
         if (key != typeImagesKey_ || flatSpritesFresh_ || !screenImagesKey_.empty()) {
             ContentPack pack;
+            pack.templates = project_.matchTemplatesText(); // (figures and races in 2D have the colors of theirs)
             for (const std::string& name : names)
                 if (std::vector<uint8_t> bytes = projectImage(project_, name); !bytes.empty()) pack.files.push_back({name, std::move(bytes)});
             screenSprites_.build(pack, true, {}, renderer_.imageLimit());

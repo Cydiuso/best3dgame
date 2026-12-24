@@ -379,9 +379,13 @@ void packages(const fs::path& dir) {
 
     // One of the project stands in: it says only what differs, and everybody who names the one of the package means it
     std::ofstream(dir / "templates.txt") << "template \"Giant fern\" plant\nreplaces \"@Garden/Fern\"\nproperty \"shade\" 6\n"
-                                            "template \"Hut\" structure\nproperty \"cost\" \"@Garden/Cane 5\"\n";
+                                            "template \"Hut\" structure\nproperty \"cost\" \"@Garden/Cane 5\"\n"
+                                            "template \"Hemp rope\" item\nreplaces \"@Garden/Rope\"\n";
     project = Project::load(dir, error);
     require(project && project->problem.empty(), "loads with a stand-in");
+    const auto items = Project::itemCatalogOf(project->templates);
+    require(items->named("@Garden/Rope") > 0 && items->named("@Garden/Rope") == items->named("Hemp rope") && items->named("Rope") == 0,
+            "a bag saved with the one of the package keeps it");
     const int giant = project->templateIndex("@Garden/Fern");
     require(giant >= 0 && project->templates[(size_t)giant].name == "Giant fern", "found by the name of the package's");
     require(project->templates[(size_t)giant].value("shade") == 6 && project->templates[(size_t)giant].value("fellable") == 1 &&

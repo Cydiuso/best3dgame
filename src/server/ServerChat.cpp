@@ -1211,7 +1211,7 @@ const std::vector<Server::AdminCommand>& Server::adminCommands() {
                      for (const PropertyDef& def : landscape->def()->properties) {
                          const double value = landscape->value(def.key);
                          values += std::format("{}{}:{}", values.empty() ? "" : ",", jsonString(def.key),
-                                               def.kind == PropertyKind::Text     ? jsonString(landscape->text(def.key))
+                                               propertyHasText(def.kind)         ? jsonString(landscape->text(def.key))
                                                : def.kind == PropertyKind::Choice ? jsonString(def.options[(size_t)value].key)
                                                                                   : std::format("{}", value));
                      }

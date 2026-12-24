@@ -284,7 +284,7 @@ float Heightmap::formula(float x, float z) const {
     // Valley rim: where the mountains begin, varies around it (sometimes a bay, sometimes a protruding ridge)
     if (foot_ <= 0.0f) return foothills + valley; // (none around)
     const float edge = mountainsFrom_ + 500.0f * (valueNoise(x / 900.0f, z / 900.0f, seed_ + 502) - 0.5f);
-    const float mountains = smoothstep(edge - 150.0f, edge + 1100.0f, r);
+    const float mountains = smoothstep(std::max(edge - 150.0f, kCoreRadius), edge + 1100.0f, r);
     if (mountains <= 0.0f) return foothills + valley;
 
     // Mountain land: chains from ridge noise, eroded noise on top for gullies and valleys; on a large scale sometimes

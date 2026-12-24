@@ -204,9 +204,7 @@ void Editor::reloadGround(bool force) {
     }
     if (!force && groundRevision_ == projectRevision_) return;
     groundRevision_ = projectRevision_;
-    Project shown = project_; // (with the standards of the settings, as sceneWorldSettings)
-    shown.applySettings({});
-    const GroundDef def = Project::groundDefOf(shown.templates, landscape);
+    const GroundDef def = Project::groundDefOf(shownProject().templates, landscape);
     if (!force && def == landLook_.def) return;
     landLook_ = loadGround(def, [&](const std::string& name) { return projectImage(project_, name); }, &landLook_, !force);
     renderer_.setGround(landLook_.look);

@@ -100,6 +100,8 @@ bool shinesAhead(ItemId tool) {
 ItemId ItemCatalog::named(std::string_view name) const {
     for (const ItemDef& def : items)
         if (def.name == name) return def.id;
+    for (const ItemDef& def : items)
+        if (!name.empty() && def.replaces == name) return def.id;
     return 0;
 }
 

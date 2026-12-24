@@ -70,6 +70,7 @@ struct ItemStats {
 struct ItemDef {
     ItemId       id = 0;
     std::string  name;         // as its project names it (see translated)
+    std::string  replaces;     // the one of a package it stands in for (a world saved before may name that one)
     ItemKind     kind = ItemKind::Material;
     Rarity       rarity = Rarity::Common;
     // Custom model for the item held in the hand instead of the built-in one: .glb in the project's "models" folder

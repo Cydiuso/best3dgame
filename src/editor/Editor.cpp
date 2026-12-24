@@ -206,7 +206,7 @@ bool Editor::openScene(const std::string& name, bool adoptProject) {
     }
     rememberSceneView();
     scene_ = std::move(*loaded);
-    project_.takeStandIns(*scene_);
+    if (!adoptProject) project_.takeStandIns(*scene_); // (otherwise below: those of its own project)
     select(0);
     loadSceneWorld();
     changed_ = false;
@@ -340,12 +340,14 @@ void Editor::useEngineModels() {
     if (!projectModelFiles_.empty()) reloadProjectModels(true);
 }
 
-// What the landscape of the project makes of the open scene - with the standards of the settings, as a new world has it
-WorldSettings Editor::sceneWorldSettings() const {
+Project Editor::shownProject() const {
     Project shown = project_;
     shown.applySettings({});
-    return shown.worldSettings({}, &*scene_);
+    return shown;
 }
+
+// What the landscape of the project makes of the open scene
+WorldSettings Editor::sceneWorldSettings() const { return shownProject().worldSettings({}, &*scene_); }
 
 // A landscape from a seed follows the templates of the project (its landscape changed in another tab, undo)
 void Editor::followLandscape() {
@@ -382,7 +384,7 @@ void Editor::loadSceneWorld(bool fresh) {
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    sceneDetails_ = Project::detailsOf(project_.templates, project_.groundLandscape(&*scene_));
+    sceneDetails_ = Project::detailsOf(shownProject().templates, project_.groundLandscape(&*scene_));
     reloadGround();
     uploadDetails();
     renderer_.uploadBuildings({});
@@ -493,7 +495,7 @@ void Editor::uploadDetails() {
 bool Editor::detailsChanged() {
     if (detailsRevision_ == projectRevision_ && !detailModelsChanged_) return false;
     detailsRevision_ = projectRevision_;
-    std::vector<DetailDef> now = Project::detailsOf(project_.templates, project_.groundLandscape(&*scene_));
+    std::vector<DetailDef> now = Project::detailsOf(shownProject().templates, project_.groundLandscape(&*scene_));
     if (now == sceneDetails_ && !(detailModelsChanged_ && std::ranges::any_of(now, [](const DetailDef& d) { return !d.model.empty(); }))) {
         detailModelsChanged_ = false;
         return false;
@@ -503,7 +505,7 @@ bool Editor::detailsChanged() {
 }
 
 void Editor::refreshPlants() {
-    std::shared_ptr<const PlantCatalog> now = Project::plantCatalogOf(project_.templates);
+    std::shared_ptr<const PlantCatalog> now = Project::plantCatalogOf(shownProject().templates);
     if (now ? plants_ && *now == *plants_ : !plants_) return;
     plants_ = std::move(now);
     hasTreeData_ = false; // (other models)
@@ -2084,7 +2086,8 @@ int Editor::run(const EditorOptions& options) {
             if (!previewSurfaces_.empty()) frame.surfaces = &previewSurfaces_;
             frame.models = previewModels_;
             frame.studioBackground = linearColorFromHex(th().backdrop);
-            frame.studioTrees = previewPlant_.has_value();
+            frame.studioTrees = previewPlant_ && templateSelected_ >= 0 && templateSelected_ < (int)project_.templates.size() &&
+                                project_.templates[(size_t)templateSelected_].base == "plant";
         } else { // nothing of a world to show: only the interface, and the renderer loads nothing a world needs
             renderer_.setSceneRect(0, 0, 0, 0);
             frame.screenOnly = true;

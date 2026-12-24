@@ -1059,7 +1059,9 @@ void simulatePlayer(PlayerState& s, const PlayerCommand& command, const World& w
     const float speedFactor = obstacles.speedFactor * std::clamp(tune.speed, 0.0f, 10.0f);
     const float normalSpeed = (swimming ? kSwimSpeed : kWalkSpeed) * traits.moveSpeed * speedFactor;
     const bool alreadyFast = s.horizontalSpeed() > normalSpeed * 1.05f;
-    const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= (int)std::lround(vitals.sprintFrom * 10.0f));
+    // (someone whose stamina never reaches that much starts fully rested)
+    const int  sprintFrom = std::min((int)std::lround(vitals.sprintFrom * 10.0f), staminaCapacity(vitals));
+    const bool sprinting = wantsSprint && s.stamina > 0 && (alreadyFast || s.stamina >= sprintFrom);
     // What sprinting and jumping cost: the character of the player may make it cheaper or free (staminaFactor)
     const float staminaFactor = std::max(obstacles.staminaFactor, 0.0f);
     const int   sprintCost = tenthsOfStep((double)vitals.sprintCost * staminaFactor * 10.0 / kTickRate, cmd.sequence);

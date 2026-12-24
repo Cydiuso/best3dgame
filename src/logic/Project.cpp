@@ -2418,7 +2418,7 @@ Rune withoutPackageMark(Rune rune, std::string_view package, const Project& proj
         for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
             if (pins[i].type == PinType::Template || pins[i].type == PinType::Item)
                 for (const AssetTemplate& t : project.templates)
-                    if (t.name == node.values[i].text && t.replaces.starts_with(prefix)) node.values[i].text = t.replaces;
+                    if (t.name == node.values[i].text && !t.replaces.empty()) node.values[i].text = t.replaces;
             strip(node.values[i].text);
         }
     }
@@ -3123,6 +3123,7 @@ ItemDef Project::itemDefOf(const AssetTemplate& t) {
         auto whole = [&](const char* key, double most) { return (int)std::clamp(t.value(key), 0.0, most); };
         ItemDef def;
         def.name = t.name;
+        def.replaces = t.replaces;
         def.kind = look.kind;
         def.style = look.style;
         def.rarity = (Rarity)whole("rarity", 3);
@@ -3449,15 +3450,17 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     world.empty = map ? map->flat : !hasWorld();
     world.bare = !world.empty && fromSeed && !ground;
     if (fromSeed && ground) {
-        auto level = [&](const char* key) { return (uint8_t)std::lround(ground->value(key)); };
+        // (within its range: a file written by hand may say anything)
+        auto level = [&](const char* key, double standard = 0) { return (uint8_t)std::clamp(std::lround(ground->value(key, standard)), 0l, 255l); };
+        auto meters = [&](const char* key, double standard) { return (uint16_t)std::clamp(std::lround(ground->value(key, standard)), 0l, 65535l); };
         world.mountains = level("mountains");
         world.innerMountains = level("inner_mountains");
         world.form = {.hills = (LandForm::Hills)level("hills"),
-                      .hillHeight = (uint8_t)std::lround(ground->value("hill_height", 14)),
-                      .hillLength = (uint16_t)std::lround(ground->value("hill_length", 125)),
-                      .stepHeight = (uint8_t)std::lround(ground->value("step_height")),
-                      .mountainsFrom = (uint16_t)std::lround(ground->value("mountains_from", 900)),
-                      .mountainHeight = (uint8_t)std::lround(ground->value("mountain_height", 100))};
+                      .hillHeight = level("hill_height", 14),
+                      .hillLength = meters("hill_length", 125),
+                      .stepHeight = level("step_height"),
+                      .mountainsFrom = meters("mountains_from", 900),
+                      .mountainHeight = level("mountain_height", 100)};
         world.lakes = level("lakes");
         world.rivers = level("rivers");
         world.trees = level("plant_density");
@@ -3468,9 +3471,10 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     }
     if (ground) world.grass = ground->value("grass", 1) != 0; // (also on a map built by hand: it shows this ground)
     if (const AssetTemplate* sky = own ? own : ground) {
-        world.weather = (uint8_t)std::lround(sky->value("weather"));
-        world.dayMinutes = (uint16_t)std::lround(sky->value("day_minutes", 15));
-        world.nightMinutes = (uint16_t)std::lround(sky->value("night_minutes", 5));
+        auto whole = [&](const char* key, double standard) { return std::clamp(std::lround(sky->value(key, standard)), 0l, 65535l); };
+        world.weather = (uint8_t)std::min(whole("weather", 0), 255l);
+        world.dayMinutes = (uint16_t)whole("day_minutes", 15);
+        world.nightMinutes = (uint16_t)whole("night_minutes", 5);
     }
     world.areaMeters = (uint16_t)areaOf(world.match);
     world.factions = hasFactions(); // camps, and everyone starts at the one of their faction

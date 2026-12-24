@@ -390,7 +390,8 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
         const ScreenStyle style = project_.screenStyle(*hud, &screenSources_);
         // Its images, as a server sends them (Server::buildContent): into the renderer when a file changed
         ContentPack pack;
-        std::string imagesKey;
+        pack.templates = project_.matchTemplatesText(); // (figures and races in 2D have the colors of theirs)
+        std::string imagesKey = std::format("{};", std::hash<std::string>{}(pack.templates));
         for (const std::string& name : screenImageNames(style)) {
             if (!isImageFileName(name)) continue;
             const std::filesystem::path file = projectFilePath(project_.name, "images", name);
@@ -429,7 +430,7 @@ void Editor::drawScreenPage(float px0, float py0, float px1, float py1) {
                 const FigureDef& def = catalog.figures[pick];
                 screenFigurePictures_.push_back(!def.picture.empty()      ? def.picture
                                                 : isVehicleFigure(def.look) ? std::string() // (no look in 2D)
-                                                                            : flatFigureLook(def.look));
+                                                                            : flatFigureLook(def.look, def.shape));
             }
             for (size_t i = 0; i < offered.size(); ++i) {
                 const FigureDef& def = catalog.figures[offered[i]];

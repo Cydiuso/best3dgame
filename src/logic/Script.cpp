@@ -89,10 +89,14 @@ double numberOfName(const LogicContext& context, const TemplateTable* templates,
     if (type == PinType::Item) {
         for (const auto& [item, number] : context.items)
             if (item == name) return number;
+        for (const auto& [item, number] : context.items) // (the name players read, as template_text gives it)
+            if (item.starts_with(kPackageMark) && shownName(item) == name) return number;
         return -1;
     }
     const auto& names = type == PinType::Phase ? context.phases : type == PinType::Setting ? context.settings : context.templates;
-    const auto  it = std::ranges::find(names, name);
+    auto        it = std::ranges::find(names, name);
+    if (it == names.end() && type == PinType::Template)
+        it = std::ranges::find_if(names, [&](const std::string& n) { return n.starts_with(kPackageMark) && shownName(n) == name; });
     return it == names.end() ? -1 : (double)(it - names.begin());
 }
 // Whether any template has a property of this name (nothing known about templates: yes)

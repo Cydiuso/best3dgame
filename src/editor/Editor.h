@@ -93,6 +93,7 @@ private:
     // --- Scene ---
     void newCustomScene(const std::string& name, float halfSize);
     void newSeedScene(const std::string& name, uint32_t seed, const std::string& landscape); // (a template of the project)
+    Project       shownProject() const; // with the standards of its settings, as a new world has it
     WorldSettings sceneWorldSettings() const;
     void followLandscape();
     void newFlatScene(const std::string& name); // a map in 2D (Scene::flatMap)

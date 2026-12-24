@@ -417,9 +417,14 @@ void GameAudio::useProjectSounds(const std::vector<std::pair<std::string, std::s
     if (!projectSounds_.empty()) logInfo("Sounds of the project: {}", projectSounds_.size());
 }
 
+GameAudio::Sounds::const_iterator GameAudio::find(const Sounds& sounds, std::string_view name) {
+    if (const auto exact = sounds.find(name); exact != sounds.end() || name.empty()) return exact;
+    return std::ranges::find_if(sounds, [&](const auto& s) { return s.first.starts_with('@') && shownName(s.first) == name; });
+}
+
 void GameAudio::music(std::string_view sound, float gain, bool title) {
     const Sounds& sounds = title ? titleSounds_ : projectSounds_;
-    const auto found = sound.empty() || !ready_ ? sounds.end() : sounds.find(sound);
+    const auto found = sound.empty() || !ready_ ? sounds.end() : find(sounds, sound);
     const SoundBuffer* next = found == sounds.end() ? nullptr : found->second.get();
     if (next != musicBuffer_) {
         mixer_.stop(musicVoice_);
@@ -433,7 +438,7 @@ void GameAudio::music(std::string_view sound, float gain, bool title) {
 
 bool GameAudio::named(std::string_view file, float gain, const Vec3* position) {
     // The server sends a single cue. Each client chooses its own recording at playback time.
-    auto own = projectSounds_.find(file);
+    auto own = find(projectSounds_, file);
     if (own != projectSounds_.end()) {
         const auto variant = projectSounds_.find(own->first + "." + currentLanguage());
         if (variant != projectSounds_.end()) own = variant;

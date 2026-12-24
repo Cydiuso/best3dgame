@@ -735,6 +735,7 @@ void Game::describeCommands() {
     CommandUse use;
     if (screen_ != Screen::Playing) {
         bindings_.setProject({});
+        bindings_.setActions({});
         bindings_.setUse(use);
         return;
     }

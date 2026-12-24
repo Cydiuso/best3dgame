@@ -658,6 +658,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .models = modelInstances_,
         .surfaces = liveSurfaces_.empty() ? nullptr : &liveSurfaces_,
         .studioBackground = screen_ == Screen::Viewer ? std::optional(viewer_.studioBackground()) : std::nullopt,
+        .studioTrees = screen_ == Screen::Viewer && viewer_.subject == ModelViewer::Subject::Tree,
         // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
         // before (the title's, the scene of the editor) and no picture of the world that comes. The engine's own menu
         // has no world at all
@@ -2096,6 +2097,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
             if (!world_) loadBareWorld(); // (the code of the menu counts on there being one)
             return;
         }
+        project.takeStandIns(*scene); // (as a server does)
         worldSettings = project.worldSettings(worldSettings, &*scene); // (its landscape and weather)
         useLandscape(project.templates, project.groundLandscape(&*scene), project.name);
         worldSettings.areaMeters = 0; // (alone: no player area - a map ends where it ends - and no sides)

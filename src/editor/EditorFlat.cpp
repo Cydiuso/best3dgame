@@ -528,7 +528,8 @@ void Editor::ensureFlatSprites() {
     if (flatSpritesFresh_ && time_ < flatSpritesCheckAt_) return;
     flatSpritesCheckAt_ = time_ + 1.0;
     ContentPack pack;
-    std::string key;
+    pack.templates = project_.matchTemplatesText(); // (figures and races in 2D have the colors of theirs)
+    std::string key = std::format("{};", std::hash<std::string>{}(pack.templates));
     std::error_code ec;
     for (const std::string& name : projectImageNames(project_)) { // (its folder, or what a built-in example brings)
         std::vector<uint8_t> bytes = projectImage(project_, name);
