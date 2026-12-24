@@ -8,6 +8,7 @@
 #include <optional>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 #include "core/Log.h"
@@ -275,6 +276,10 @@ const unsigned char kFunkstilleLogbook[] = {
 #include "funkstille-logbook.rune.inc"
 };
 #include "funkstille-images.inc" // kFunkstilleImages: its title picture (CMakeLists.txt)
+// The package "Natur" (assets/packages/natur, tools/plant_templates.py): plants and landscapes
+const unsigned char kNatureTemplates[] = {
+#include "natur-templates.txt.inc"
+};
 constexpr std::string_view kExampleRune = "GameMode"; // path of the rules rune of the examples
 
 fs::path    pathOf(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
@@ -356,8 +361,13 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                 if (own != types.end()) templates.back().type = *own;
                 return true;
             }
+            if (w[0] == "replaces" && w.size() >= 2 && !templates.empty()) {
+                templates.back().replaces = w[1];
+                return true;
+            }
             double value = 0;
             if (w[0] == "property" && w.size() >= 3 && !templates.empty()) {
+                if (!templates.back().replaces.empty()) templates.back().given.push_back(w[1]);
                 // Properties with text (model): the base type says which they are
                 const BaseTypeDef* type = templates.back().def();
                 for (const PropertyDef& def : type->properties) {
@@ -552,6 +562,9 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
         }))
         return false;
     if (!parseTemplateLines(templatesText, p.templates, error, &p.types)) return false;
+    for (const AssetTemplate& t : p.templates)
+        if (t.ofPackage()) // (it would be lost at the next save)
+            return error = std::format("templates.txt: \"{}\" - a name beginning with @ is one of a package", t.name), false;
     // ("landscape valley": its older word, when the engine had one landscape - the first template of the project)
     if (p.landscape == "valley" && !p.findLandscape("valley"))
         for (const AssetTemplate& t : p.templates)
@@ -837,7 +850,7 @@ std::vector<PropertyDef> plantProperties() {
     flag("fellable", trKey("Can be felled"), d.fellable, trKey("With a tool that has work points; its trunk falls and takes others along"));
     number("work", trKey("Work"), d.work, 1, 250, "",
            trKey("Points until it falls, at size 1 (an item says how many one blow of it does)"));
-    add({"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name); empty = nothing"), PropertyKind::Text});
+    add({"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name); empty = nothing"), PropertyKind::Text, false, {{"item", {}}}});
     number("yield", trKey("Amount for felling"), d.yield, 0, 999, "", trKey("So many of the item for who fells it"));
     number("pieces", trKey("Pieces"), d.pieces, 0, kMaxPlantPieces, "",
            trKey("The chopped trunk falls into this many pieces to pick up, at size 1; 0 = it just disappears"));
@@ -941,10 +954,11 @@ std::span<const BaseTypeDef> baseTypes() {
         // A recipe (rules/Crafting.h): what players make of what
         {"recipe", trKey("Recipe"),
          {
-             {"result", trKey("Result"), 0, 0, 0, "", trKey("The item that comes out (its name)"), PropertyKind::Text},
+             {"result", trKey("Result"), 0, 0, 0, "", trKey("The item that comes out (its name)"), PropertyKind::Text, false, {{"item", {}}}},
              {"count", trKey("Count"), 1, 1, 999, "", trKey("how many of it")},
              {"needs", trKey("Needs"), 0, 0, 0, "",
-              trKey("what it takes from the bag, e.g. \"Holz 3, Stein 2\" (names of items, at most three)"), PropertyKind::Text},
+              trKey("what it takes from the bag, e.g. \"Holz 3, Stein 2\" (names of items, at most three)"), PropertyKind::Text, false,
+              {{"item", {}}}},
              {"station", trKey("Station"), 0, 0, 0, "",
               trKey("Only near a structure that serves as this station (its property \"Station\"); empty = by hand, anywhere"),
               PropertyKind::Text},
@@ -955,7 +969,7 @@ std::span<const BaseTypeDef> baseTypes() {
              {"look", trKey("Look"), 0, 0, 3, "", trKey("The built-in model; rocks and ore veins stand in the way and shrink while mined"),
               PropertyKind::Choice, false,
               {{"branches", trKey("Branches")}, {"stones", trKey("Stones")}, {"rock", trKey("Rock")}, {"ore_vein", trKey("Ore vein")}}},
-             {"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name)"), PropertyKind::Text},
+             {"item", trKey("Item"), 0, 0, 0, "", trKey("The item it gives (its name)"), PropertyKind::Text, false, {{"item", {}}}},
              {"amount_min", trKey("Amount from"), 1, 0, 999, "", trKey("per pick or blow at least")},
              {"amount_max", trKey("Amount to"), 1, 0, 999, "", trKey("per pick or blow at most (which amount: fixed per spot)")},
              {"mined", trKey("Needs a tool"), 0, 0, 1, "",
@@ -1004,7 +1018,7 @@ std::span<const BaseTypeDef> baseTypes() {
              {"plants", trKey("Plants"), 0, 0, 0, "",
               trKey("Which plants grow by themselves: names of templates with their shares, e.g. \"Oak 7, Birch 3\"; groups "
                     "that form groves of their own are divided by |. Empty = none"),
-              PropertyKind::Text},
+              PropertyKind::Text, false, {{"plant", {}}}},
              {"weather", trKey("Weather"), 0, 0, 3, "", trKey("What the sky does by itself (the rules may change it)"),
               PropertyKind::Choice, false,
               {{"changeable", trKey("Changeable")}, {"sunny", trKey("Mostly sunny")}, {"overcast", trKey("Mostly overcast")},
@@ -1093,7 +1107,7 @@ std::span<const BaseTypeDef> baseTypes() {
               PropertyKind::Flag},
              {"cost", trKey("Cost"), 0, 0, 0, "",
               trKey("what placing it costs, e.g. \"Holz 4, Stein 3\" (names of items, at most two); half comes back when it is torn down"),
-              PropertyKind::Text},
+              PropertyKind::Text, false, {{"item", {}}}},
              {"limit", trKey("Max. per match"), 0, 0, 640, "", trKey("At most this many in a match; 0 = any number")},
              {"per_player", trKey("Max. per player"), 0, 0, 64, "",
               trKey("At most this many per player; 0 = any number. With a limit it belongs to who placed it, only they tear it down, and one more replaces their oldest")},
@@ -1460,7 +1474,7 @@ Project Project::builtinFunkstille() {
 // of them - what a project without a screen rune gets -, or only messages, chat and the like) and the building
 // blocks menus are made of ("Run a rune":
 // "Entry", "DisplayOptions", "GraphicsOptions", "Connection"). English with a German language file, like the engine
-Project Project::builtinStandard() {
+static Project makeStandard() {
     Project p;
     p.name = std::string(kStandardPackage);
     p.mode.name = p.name;
@@ -1492,6 +1506,25 @@ Project Project::builtinStandard() {
     p.sortRunes();
     p.refreshParts();
     return p;
+}
+// (read once: every project that is loaded uses it)
+const Project& Project::builtinStandard() {
+    static const Project standard = makeStandard();
+    return standard;
+}
+
+// The package "Natur": plants and landscapes, only templates. German names, like the examples that use it
+const Project& Project::builtinNature() {
+    static const Project nature = [] {
+        Project p;
+        p.name = p.mode.name = std::string(kNaturePackage);
+        p.assetsListed = true;
+        std::string error;
+        if (!parseTemplateLines(embedded(kNatureTemplates, sizeof(kNatureTemplates)), p.templates, error, &p.types))
+            fatal("The built-in package Natur is broken: {}", error);
+        return p;
+    }();
+    return nature;
 }
 
 namespace {
@@ -1650,15 +1683,16 @@ static Project::Language parseProjectLanguage(std::string_view code, std::string
     return language;
 }
 
-// A package is no project: it lies in a folder of its own beside the projects (packagesDir()/NAME: runes below
-// "runes", language files below "lang") or is built into the program. It has no game mode, no map and no templates -
-// only runes other projects build with
+// A package is no project: it lies in a folder of its own beside the projects (packagesDir()/NAME: runes below "runes",
+// templates.txt, their files in "images", "models" and "sounds", language files below "lang") or is built into the
+// program. It has no game mode and no map - only building blocks for projects
 std::optional<Project> Project::package(std::string_view name) {
+    if (!packageHasFolder(name))
+        return name == kStandardPackage ? std::optional<Project>(builtinStandard())
+               : name == kNaturePackage ? std::optional<Project>(builtinNature()) : std::nullopt;
     std::error_code ec;
     const fs::path dir = packagesDir() / pathOf(name);
     const fs::path runesDir = dir / "runes";
-    if (name.empty() || name.find_first_of("/\\") != std::string_view::npos || !fs::is_directory(runesDir, ec))
-        return name == kStandardPackage ? std::optional<Project>(builtinStandard()) : std::nullopt;
     Project p;
     p.name = std::string(name);
     p.mode.name = p.name;
@@ -1671,6 +1705,12 @@ std::optional<Project> Project::package(std::string_view name) {
         std::replace(relative.begin(), relative.end(), '\\', '/');
         if (!readRuneFile(relative, readFile(it->path(), ok), p.runes, error))
             logInfo("Package \"{}\": {}", name, error); // (a broken rune is left out, the others work)
+    }
+    if (!parseTemplateLines(readFile(dir / "templates.txt", ok), p.templates, error, &p.types)) {
+        logInfo("Package \"{}\": {}", name, error);
+        p.templates.clear();
+        p.types.clear();
+        p.problem = trKey("The templates of a package this project uses cannot be read - they are not there (see the log).");
     }
     for (fs::directory_iterator it(dir / "lang", ec), end; !ec && it != end; it.increment(ec))
         if (it->path().extension() == ".txt")
@@ -1706,9 +1746,227 @@ void Project::finishRunes() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Templates and files of packages (Project::packages)
+// ---------------------------------------------------------------------------------------------------------------------
+namespace {
+// Whether a property names templates: the kind Template, or a text that says of which types (PropertyDef::options)
+bool namesTemplates(const PropertyDef& def) {
+    return def.kind == PropertyKind::Template || (def.kind == PropertyKind::Text && !def.options.empty());
+}
+const PropertyDef* definitionOf(const AssetTemplate& t, std::string_view key) {
+    const BaseTypeDef* type = t.def();
+    if (!type) return nullptr;
+    const auto def = std::ranges::find(type->properties, key, &PropertyDef::key);
+    return def == type->properties.end() ? nullptr : &*def;
+}
+
+// A new name for a name, nothing = it stays
+using Rename = std::function<std::optional<std::string>(std::string_view)>;
+
+// The names in a text like "Oak 7, Birch 3 | Pine", "Wood 4" or a single one: each through `rename`, first as it stands
+// ("Oak 2" may be a name), then without the number at its end
+std::string withNames(std::string_view list, const Rename& rename) {
+    std::string text;
+    for (size_t at = 0; at < list.size();) {
+        const size_t end = std::min(list.find_first_of(",|", at), list.size());
+        const std::string_view entry = list.substr(at, end - at);
+        const size_t from = std::min(entry.find_first_not_of(' '), entry.size());
+        size_t       to = entry.find_last_not_of(' ') + 1; // (npos + 1 = 0: only spaces)
+        std::optional<std::string> name;
+        if (to > from) {
+            name = rename(entry.substr(from, to - from));
+            const size_t space = entry.substr(0, to).rfind(' ');
+            double count = 0;
+            if (!name && space != std::string_view::npos && space > from &&
+                parseNumberText(entry.substr(space + 1, to - space - 1), count)) {
+                to = entry.find_last_not_of(' ', space) + 1;
+                name = rename(entry.substr(from, to - from));
+            }
+        }
+        text += name ? std::string(entry.substr(0, from)) + *name + std::string(entry.substr(to)) : std::string(entry);
+        if (end < list.size()) text += list[end];
+        at = end + 1;
+    }
+    return text;
+}
+
+// ... in all properties of a template that name others
+void renameIn(AssetTemplate& t, const Rename& rename) {
+    for (TemplateProperty& p : t.properties) {
+        if (p.text.empty()) continue;
+        const PropertyDef* def = definitionOf(t, p.name);
+        if (def && def->kind == PropertyKind::Template) p.text = rename(p.text).value_or(p.text);
+        else if (def && namesTemplates(*def)) p.text = withNames(p.text, rename);
+    }
+}
+// ... and in the nodes of a graph (templates and items)
+void renameIn(LogicGraph& graph, const Rename& rename) {
+    for (LogicNode& node : graph.nodes) {
+        if (std::ranges::all_of(node.values, [](const PinValue& v) { return v.text.empty(); })) continue;
+        const std::vector<PinDef> pins = graph.inputs(node);
+        for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
+            if ((pins[i].type == PinType::Template || pins[i].type == PinType::Item) && !node.values[i].text.empty())
+                node.values[i].text = rename(node.values[i].text).value_or(node.values[i].text);
+    }
+}
+
+// The properties a template that stands in for one of a package says itself: what differs from that one. While the
+// package is missing: what its file said, and what was changed since
+std::vector<std::string> ownValues(const AssetTemplate& t) {
+    std::vector<std::string> names;
+    for (const TemplateProperty& p : t.properties) {
+        bool own = false;
+        if (t.theirs) {
+            const TemplateProperty* theirs = t.theirs->find(p.name);
+            own = !theirs || theirs->value != p.value || theirs->text != p.text;
+        } else {
+            const PropertyDef* def = definitionOf(t, p.name);
+            own = !def || p.value != def->value || !p.text.empty() ||
+                  std::ranges::any_of(t.given, [&](const std::string& given) { return t.keyOf(given) == p.name; });
+        }
+        if (own) names.push_back(p.name);
+    }
+    return names;
+}
+
+// "@PACKAGE/FILE" is there: in its folder, or a built-in package brings it
+bool hasPackageFile(const Project& project, const std::string& file) {
+    if (!project.embeddedModel(file).empty()) return true;
+    if (std::ranges::any_of(project.images, [&](const auto& image) { return image.first == file; })) return true;
+    const char* folder = isImageFileName(file) ? "images" : isModelFileName(file) ? "models" : isSoundFileName(file) ? "sounds" : nullptr;
+    std::error_code ec;
+    return folder && fs::exists(projectFilePath({}, folder, file), ec);
+}
+
+// Takes away what loadPackages brought: the editor loads them again after a change
+void dropPackageThings(Project& p) {
+    for (AssetTemplate& t : p.templates)
+        if (t.theirs) t.given = ownValues(t);
+    std::erase_if(p.templates, [](const AssetTemplate& t) { return t.ofPackage(); });
+    for (TemplateType& type : p.types) { // (a type its own templates have stays: it is the project's then, as in its file)
+        if (type->package.empty() || std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.type == type; })) continue;
+        BaseTypeDef own = *type;
+        own.package.clear();
+        const TemplateType next = std::make_shared<const BaseTypeDef>(std::move(own));
+        for (AssetTemplate& t : p.templates)
+            if (t.type == type) t.type = next;
+        type = next;
+    }
+    std::erase_if(p.types, [](const TemplateType& type) { return !type->package.empty(); });
+    std::erase_if(p.images, [](const auto& image) { return image.first.starts_with(kPackageMark); });
+    std::erase_if(p.embeddedModels, [](const auto& model) { return model.first.starts_with(kPackageMark); });
+    for (Project::Language& language : p.languages) language.texts.resize(std::min(language.own, language.texts.size()));
+    std::erase_if(p.languages, [](const Project::Language& l) { return l.own == 0 && !l.emptied; });
+}
+
+// Templates, types and files of the packages into the project, under their marked names. What a template of a package
+// names is its neighbour there; if the project has a stand-in for that one, it names the stand-in
+void takePackageTemplates(Project& p, std::vector<std::pair<std::string, Project>>& loaded) {
+    std::map<std::string, std::string, std::less<>> standIns; // "@PACKAGE/NAME", name in the project
+    for (AssetTemplate& t : p.templates) {
+        if (t.replaces.empty()) continue;
+        t.theirs = nullptr;
+        standIns.try_emplace(t.replaces, t.name);
+    }
+    std::vector<AssetTemplate> brought;
+    for (auto& [name, package] : loaded) {
+        const std::string prefix = std::format("{}{}/", kPackageMark, name);
+        for (auto& [file, bytes] : package.images) p.images.emplace_back(prefix + file, std::move(bytes));
+        for (const auto& [file, bytes] : package.embeddedModels) p.embeddedModels.emplace_back(prefix + file, bytes);
+        // A type of its own: the one of the project goes before, if that has one with the same key
+        for (const TemplateType& type : package.types) {
+            TemplateType known = p.findType(type->key);
+            if (!known) {
+                BaseTypeDef def = *type;
+                def.package = name;
+                known = p.types.emplace_back(std::make_shared<const BaseTypeDef>(std::move(def)));
+            }
+            for (AssetTemplate& t : package.templates)
+                if (t.type == type) t.type = known, t.fillDefaults();
+        }
+        const Rename marked = [&](std::string_view thing) -> std::optional<std::string> {
+            const bool        own = std::ranges::any_of(package.templates, [&](const AssetTemplate& t) { return t.name == thing; });
+            const std::string full = own ? prefix + std::string(thing) : std::string(thing);
+            const auto        instead = standIns.find(full);
+            return instead != standIns.end() ? std::optional(instead->second) : own ? std::optional(full) : std::nullopt;
+        };
+        for (AssetTemplate& t : package.templates) {
+            renameIn(t, marked);
+            for (TemplateProperty& property : t.properties) { // a rune, an image, a model, a sound of the package
+                if (property.text.empty() || property.text.starts_with(kPackageMark)) continue;
+                const PropertyDef* def = definitionOf(t, property.name);
+                if (def && namesTemplates(*def)) continue;
+                const std::string there = prefix + property.text;
+                if (def && def->kind == PropertyKind::Rune ? p.findRune(there) != nullptr
+                    : def && def->kind == PropertyKind::Sound ? hasPackageFile(p, there + ".wav")
+                                                              : (isImageFileName(there) || isModelFileName(there)) && hasPackageFile(p, there))
+                    property.text = there;
+            }
+        }
+        for (AssetTemplate& t : package.templates) {
+            t.name = prefix + t.name;
+            if (!standIns.contains(t.name)) {
+                brought.push_back(std::move(t));
+                continue;
+            }
+            const auto theirs = std::make_shared<const AssetTemplate>(std::move(t));
+            for (AssetTemplate& own : p.templates) {
+                if (own.replaces != theirs->name || own.base != theirs->base) continue;
+                own.theirs = theirs;
+                for (const TemplateProperty& property : theirs->properties) {
+                    if (std::ranges::any_of(own.given, [&](const std::string& given) { return own.keyOf(given) == property.name; })) continue;
+                    own.set(property.name, property.value);
+                    own.setText(property.name, property.text);
+                }
+            }
+        }
+    }
+    std::ranges::move(brought, std::back_inserter(p.templates));
+}
+
+// The nodes of the runes: those of a package name templates, images and sounds of it without its mark, those of the
+// project may still name a template it has a stand-in for
+void takePackageNames(Project& p) {
+    for (const AssetTemplate& t : p.templates)
+        if (!t.replaces.empty()) p.renameTemplateReferences(t.replaces, t.name);
+    std::string prefix;    // of the package looked at last (they stand one after the other)
+    bool        more = false; // it brings more than runes
+    for (Rune& rune : p.packageRunes) {
+        if (const std::string own = rune.path.substr(0, rune.path.find('/') + 1); own != prefix) {
+            prefix = own;
+            std::error_code ec;
+            const fs::path dir = packagesDir() / pathOf(prefix.substr(1, prefix.size() - 2));
+            auto           begins = [&](std::string_view name) { return name.starts_with(prefix); };
+            more = std::ranges::any_of(p.templates, [&](const AssetTemplate& t) { return begins(t.name) || begins(t.replaces); }) ||
+                   std::ranges::any_of(p.images, [&](const auto& image) { return begins(image.first); }) ||
+                   fs::exists(dir / "images", ec) || fs::exists(dir / "sounds", ec);
+        }
+        if (!more) continue;
+        renameIn(rune.graph, [&](std::string_view name) -> std::optional<std::string> {
+            const int at = p.templateIndex(name.starts_with(kPackageMark) ? std::string(name) : prefix + std::string(name));
+            return at < 0 ? std::nullopt : std::optional(p.templates[(size_t)at].name);
+        });
+        for (LogicNode& node : rune.graph.nodes) {
+            if (std::ranges::all_of(node.values, [](const PinValue& v) { return v.text.empty(); })) continue;
+            const std::vector<PinDef> pins = rune.graph.inputs(node);
+            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
+                std::string& text = node.values[i].text;
+                if (pins[i].type != PinType::Text || text.empty() || text.starts_with(kPackageMark)) continue;
+                const std::string there = prefix + text;
+                if (std::string_view(pins[i].key) == "sound" ? hasPackageFile(p, there + ".wav") : isImageFileName(there) && hasPackageFile(p, there))
+                    text = there;
+            }
+        }
+    }
+}
+} // namespace
+
 void Project::loadPackages() {
     packageRunes.clear();
     packageRuneTexts.clear();
+    dropPackageThings(*this);
+    std::vector<std::pair<std::string, Project>> loaded; // (their templates and files, below)
     for (const std::string& name : packages) {
         if (name == this->name) continue; // (not itself)
         std::optional<Project> package = Project::package(name);
@@ -1716,6 +1974,7 @@ void Project::loadPackages() {
             if (problem.empty()) problem = trKey("A package this project uses is missing - what it brings (e.g. the menu) is not there.");
             continue;
         }
+        if (problem.empty()) problem = package->problem;
         for (Rune& rune : package->runes) {
             // (what a rune of the package uses or runs is a rune of the package too, unless it names another one)
             auto ofPackage = [&](std::string& path) {
@@ -1735,8 +1994,55 @@ void Project::loadPackages() {
                 languages.push_back(std::move(theirs));
             } else mine->texts.insert(mine->texts.end(), theirs.texts.begin(), theirs.texts.end());
         }
+        if (std::ranges::none_of(loaded, [&](const auto& other) { return other.first == name; }))
+            loaded.emplace_back(name, std::move(*package));
     }
+    takePackageTemplates(*this, loaded);
     refreshParts();
+    takePackageNames(*this); // (after refreshParts: only now "Run a rune" knows its pins)
+}
+
+std::vector<std::string> Project::missingTemplates() const {
+    std::vector<std::string> missing;
+    auto check = [&](std::string_view name) {
+        if (!name.starts_with(kPackageMark) || templateIndex(name) >= 0) return;
+        if (std::ranges::find(missing, name) == missing.end()) missing.emplace_back(name);
+    };
+    check(landscape);
+    for (const ProjectSetting& setting : settings) check(std::string_view(setting.sets).substr(0, std::min(setting.sets.rfind('.'), setting.sets.size())));
+    for (const AssetTemplate& t : templates) {
+        if (!t.replaces.empty() && !t.theirs) missing.push_back(t.replaces);
+        const BaseTypeDef* type = t.def();
+        for (const TemplateProperty& p : t.properties)
+            if (!p.text.empty() && type)
+                for (const PropertyDef& def : type->properties)
+                    if (def.key == p.name && namesTemplates(def))
+                        withNames(p.text, [&](std::string_view entry) -> std::optional<std::string> {
+                            if (templateIndex(entry) >= 0) return std::string(entry); // ("Oak 2": the name, not a count)
+                            const size_t space = entry.rfind(' ');
+                            double count = 0;
+                            if (space == std::string_view::npos || !parseNumberText(entry.substr(space + 1), count)) check(entry);
+                            return std::nullopt;
+                        });
+    }
+    for (const Rune& rune : runes)
+        for (const LogicNode& node : rune.graph.nodes) {
+            const std::vector<PinDef> pins = rune.graph.inputs(node);
+            for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i)
+                if (pins[i].type == PinType::Template || pins[i].type == PinType::Item) check(node.values[i].text);
+        }
+    return missing;
+}
+
+void Project::takeStandIns(Scene& scene) const {
+    for (const AssetTemplate& t : templates) {
+        if (t.replaces.empty()) continue;
+        if (scene.landscape == t.replaces) scene.landscape = t.name;
+        for (SceneEntity& e : scene.entities) {
+            if (e.templateName == t.replaces) e.templateName = t.name;
+            if (e.material == t.replaces) e.material = t.name;
+        }
+    }
 }
 
 void Rune::readHead() {
@@ -1853,24 +2159,27 @@ void Project::refreshEvents() {
 }
 
 std::vector<std::string> Project::installedPackages() {
-    std::vector<std::string> names{std::string(kStandardPackage)};
+    std::vector<std::string> names{std::string(kStandardPackage), std::string(kNaturePackage)};
     std::error_code ec;
     for (fs::directory_iterator it(packagesDir(), ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = utf8Of(it->path().filename());
-        if (fs::is_directory(it->path() / "runes", ec) && std::ranges::find(names, name) == names.end()) names.push_back(name);
+        if (packageHasFolder(name) && std::ranges::find(names, name) == names.end()) names.push_back(name);
     }
-    std::sort(names.begin() + 1, names.end());
+    std::sort(names.begin() + 2, names.end());
     return names;
 }
 
 bool Project::packageHasFolder(std::string_view name) {
     std::error_code ec;
-    return !name.empty() && name.find_first_of("/\\") == std::string_view::npos && fs::is_directory(packagesDir() / pathOf(name) / "runes", ec);
+    if (!isRuneName(name)) return false;
+    const fs::path dir = packagesDir() / pathOf(name);
+    return fs::is_directory(dir / "runes", ec) || fs::exists(dir / "templates.txt", ec);
 }
 
 namespace {
-// A rune of a package as its file names it: without the mark and the name of the package, also in what it uses or runs
-Rune withoutPackageMark(Rune rune, std::string_view package) {
+// A rune of a package as its file names it: without the mark and the name of the package, also in what it uses, runs
+// and names (a template: takePackageNames, the project may have one that stands in for it)
+Rune withoutPackageMark(Rune rune, std::string_view package, const Project& project) {
     const std::string prefix = std::format("{}{}/", kPackageMark, package);
     auto strip = [&](std::string& path) {
         if (path.starts_with(prefix)) path.erase(0, prefix.size());
@@ -1879,6 +2188,15 @@ Rune withoutPackageMark(Rune rune, std::string_view package) {
     for (std::string& used : rune.uses) strip(used);
     for (LogicNode& node : rune.graph.nodes)
         if (node.type == "flow.run_rune" || node.type == "flow.call_script") strip(node.param);
+    for (LogicNode& node : rune.graph.nodes) {
+        const std::vector<PinDef> pins = rune.graph.inputs(node);
+        for (size_t i = 0; i < pins.size() && i < node.values.size(); ++i) {
+            if (pins[i].type == PinType::Template || pins[i].type == PinType::Item)
+                for (const AssetTemplate& t : project.templates)
+                    if (t.name == node.values[i].text && t.replaces.starts_with(prefix)) node.values[i].text = t.replaces;
+            strip(node.values[i].text);
+        }
+    }
     return rune;
 }
 } // namespace
@@ -1889,7 +2207,7 @@ bool Project::savePackages(std::string& error) {
         const size_t slash = path.find('/');
         if (slash == std::string::npos) continue;
         const std::string package = path.substr(1, slash - 1);
-        const Rune rune = withoutPackageMark(packageRunes[i], package);
+        const Rune rune = withoutPackageMark(packageRunes[i], package, *this);
         const std::string text = runeFileText(rune);
         if (text == packageRuneTexts[i] || !packageHasFolder(package)) continue;
         const fs::path file = packagesDir() / pathOf(package) / "runes" / pathOf(rune.path + runeFileEnd(rune));
@@ -1931,8 +2249,42 @@ int Project::writePackage(std::string_view name, std::string_view folder, std::v
             for (const PinValue& value : node.values)
                 if (!value.text.empty()) texts.push_back(value.text);
     }
-    if (written == 0) error = "no runes in this folder";
+    // The templates of the folder with everything they say, their types, and the files they and the runes name
+    Project package;
+    for (const AssetTemplate& t : templates) {
+        if (t.ofPackage() || (!folder.empty() && t.folder != folder && !t.folder.starts_with(prefix))) continue;
+        AssetTemplate copy = t;
+        copy.replaces.clear(); // (it stands on its own there)
+        copy.folder.clear();
+        if (t.type && !package.findType(t.base)) package.types.push_back(t.type);
+        package.templates.push_back(std::move(copy));
+        ++written;
+    }
+    auto takeFile = [&](const std::string& file) {
+        const char* kind = isImageFileName(file) ? "images" : isModelFileName(file) ? "models" : isSoundFileName(file) ? "sounds" : nullptr;
+        if (!kind || file.starts_with(kPackageMark)) return;
+        const fs::path from = projectFilePath(this->name, kind, file), to = packagesDir() / pathOf(name) / kind;
+        if (!fs::is_regular_file(from, ec)) return;
+        fs::create_directories(to, ec);
+        fs::copy_file(from, to / pathOf(file), fs::copy_options::overwrite_existing, ec);
+    };
+    for (AssetTemplate& t : package.templates) {
+        renameIn(t, [&](std::string_view named) -> std::optional<std::string> { // (one that stays behind)
+            if (templateIndex(named) >= 0 && !named.starts_with(kPackageMark) && package.templateIndex(named) < 0 &&
+                std::ranges::find(outside, named) == outside.end())
+                outside.emplace_back(named);
+            return std::nullopt;
+        });
+        for (const TemplateProperty& p : t.properties)
+            if (!p.text.empty()) takeFile(p.text), takeFile(p.text + ".wav"); // (a sound is named without its ending)
+    }
+    for (const std::string& text : texts) takeFile(text), takeFile(text + ".wav");
+    if (written == 0) error = "no runes or templates in this folder";
     if (written == 0) return -1;
+    if (!package.templates.empty()) {
+        fs::create_directories(packagesDir() / pathOf(name), ec);
+        if (!writeAtomic(packagesDir() / pathOf(name) / "templates.txt", package.templatesText(), error)) return -1;
+    }
     // The project's own words for the texts of these runes go with them (the package's lang/CODE.txt)
     for (const Language& language : languages) {
         std::string text = "# best3dgame language file of a package: the texts its screen runes draw\n"
@@ -2237,10 +2589,19 @@ void Project::sortRunes() {
     runeFolders = std::move(all);
 }
 
-std::string Project::templatesText() const {
+static std::string templateLines(const Project& p, bool all);
+std::string Project::templatesText() const { return templateLines(*this, false); }
+std::string Project::matchTemplatesText() const { return templateLines(*this, true); }
+
+// Content of templates.txt; all: with what the packages brought, every value written out (what the clients get)
+static std::string templateLines(const Project& p, bool all) {
     std::string text = "# best3dgame templates: assets with properties (base type: enemy, structure, item, recipe, gather, plant, race,\n"
                        "# faction, material, landscape, or a type of the project)\n";
-    for (const TemplateType& type : types) {
+    for (const TemplateType& type : p.types) {
+        // (a type of a package goes into the file too if templates of the project have it: the file is read on its own)
+        if (!all && !type->package.empty() &&
+            std::ranges::none_of(p.templates, [&](const AssetTemplate& t) { return t.type == type && !t.ofPackage(); }))
+            continue;
         text += std::format("type {} {}\n", quoteText(type->key), quoteText(type->name));
         for (const PropertyDef& def : type->properties) {
             text += std::format("field {} {} {} {} {} {} {} {}\n", quoteText(def.key), propertyKindKey(def.kind),
@@ -2250,10 +2611,15 @@ std::string Project::templatesText() const {
                 text += std::format("option {} {}\n", quoteText(option.key), quoteText(option.name));
         }
     }
-    for (const AssetTemplate& t : templates) {
+    for (const AssetTemplate& t : p.templates) {
+        if (!all && t.ofPackage()) continue;
         text += std::format("template {} {}\n", quoteText(t.name), t.type ? quoteText(t.base) : t.base);
         const BaseTypeDef* type = t.def();
+        const bool standIn = !t.replaces.empty();
+        const std::vector<std::string> own = standIn && !all ? ownValues(t) : std::vector<std::string>();
+        if (standIn) text += std::format("replaces {}\n", quoteText(t.replaces));
         for (const TemplateProperty& p : t.properties) {
+            if (standIn && !all && std::ranges::find(own, p.name) == own.end()) continue;
             PropertyKind kind = PropertyKind::Number; // colors of the base type as "#RRGGBB", models as text
             std::string  option;                     // a choice: the key of the option
             if (type)
@@ -2264,7 +2630,7 @@ std::string Project::templatesText() const {
                             option = def.options[(size_t)p.value].key;
                     }
             if (propertyHasText(kind)) {
-                if (!p.text.empty()) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
+                if (!p.text.empty() || (standIn && !all)) text += std::format("property {} {}\n", quoteText(p.name), quoteText(p.text));
                 continue;
             }
             if (kind == PropertyKind::Choice && !option.empty()) {
@@ -2281,7 +2647,7 @@ std::string Project::templatesText() const {
 std::shared_ptr<const TemplateTable> Project::templateTableOf(std::span<const AssetTemplate> templates) {
     auto table = std::make_shared<TemplateTable>();
     for (const AssetTemplate& t : templates) {
-        TemplateTable::Template& row = table->templates.emplace_back(TemplateTable::Template{t.name, t.base, {}});
+        TemplateTable::Template& row = table->templates.emplace_back(TemplateTable::Template{t.name, t.base, t.replaces, {}});
         const BaseTypeDef* type = t.def();
         for (const TemplateProperty& p : t.properties) {
             TemplateTable::Value value{p.name, {}, p.value, p.text};
@@ -2349,7 +2715,7 @@ static std::string projectFileText(const Project& p) {
         projectText += p.playPage > 0 ? std::format("play title {}\n", p.playPage) : std::string("play title\n");
     if (p.playStart == Project::PlayStart::Save) projectText += std::format("play save {}\n", quoteText(p.playSave));
     for (const std::string& rune : p.projectRunes) projectText += std::format("rune {}\n", quoteText(rune));
-    if (!p.packages.empty()) projectText += "# Packages this project uses (collections of runes beside the projects; their runes: \"@NAME/PATH\")\n";
+    if (!p.packages.empty()) projectText += "# Packages this project uses (building blocks beside the projects; their runes and templates: \"@NAME/...\")\n";
     for (const std::string& package : p.packages) projectText += std::format("use {}\n", quoteText(package));
     // The assets of the project in their folders (the folders themselves: directories below runes/)
     projectText += "# Assets of the engine the project uses: asset PATH KEY; folder of a template: template-folder NAME FOLDER\n";
@@ -2413,14 +2779,14 @@ bool Project::save(const fs::path& dir, std::string& error) const {
         written.push_back(file.lexically_normal());
     }
     for (const auto& [name, bytes] : embeddedModels) {
-        if (!isModelFileName(name)) continue;
+        if (!isModelFileName(name) || name.starts_with(kPackageMark)) continue;
         fs::create_directories(dir / "models", ec);
         const fs::path file = dir / "models" / pathOf(name);
         if (!fs::exists(file, ec) && !writeAtomic(file, std::string(bytes), error)) return false;
     }
     // The images it brings (a project made from a built-in example): a file that is there already stays the user's
     for (const auto& [name, bytes] : images) {
-        if (!isImageFileName(name)) continue;
+        if (!isImageFileName(name) || name.starts_with(kPackageMark)) continue;
         fs::create_directories(dir / "images", ec);
         const fs::path file = dir / "images" / pathOf(name);
         if (!fs::exists(file, ec) && !writeAtomic(file, bytes, error)) return false;
@@ -2466,12 +2832,12 @@ std::shared_ptr<const FactionCatalog> Project::factionCatalogOf(std::span<const 
     auto catalog = std::make_shared<FactionCatalog>();
     for (const AssetTemplate& t : templates) {
         if (t.base != "faction" || (int)catalog->factions.size() >= kMaxFactions) continue;
-        catalog->factions.push_back({.name = t.name,
+        catalog->factions.push_back({.name = std::string(shownName(t.name)),
                                      .description = t.text("description"),
                                      .color = (uint32_t)std::clamp(t.value("color", 0x8A8A8A), 0.0, 16777215.0),
                                      .campAngle = (float)(std::clamp(t.value("direction"), 0.0, 360.0) * kPi / 180.0),
                                      .campDistance = (float)std::clamp(t.value("distance", 70), 20.0, 400.0)});
-        if (const SceneEntity* spot = map ? map->spawnNamed(t.name) : nullptr) {
+        if (const SceneEntity* spot = map ? map->spawnNamed(shownName(t.name)) : nullptr) {
             const WorldPlacement at = map->spotOnMap(*spot);
             FactionDef& def = catalog->factions.back();
             def.campOnMap = true;
@@ -2491,7 +2857,7 @@ std::shared_ptr<const RaceCatalog> Project::raceCatalogOf(std::span<const AssetT
         if (catalog->offered[look]) continue; // (one race per look: the first template counts)
         catalog->offered[look] = true;
         RaceDef& def = catalog->races[look];
-        def.name = t.name;
+        def.name = shownName(t.name);
         def.advantage = t.text("description");
         def.translated = false; // (data of the project)
         def.moveSpeed = std::clamp((float)t.value("speed", 1), 0.5f, 2.0f);
@@ -2508,7 +2874,7 @@ std::shared_ptr<const FigureCatalog> Project::figureCatalogOf(std::span<const As
     for (const AssetTemplate& t : templates) {
         if (t.base != "figure" || catalog->figures.size() >= (size_t)kMaxFigures) continue;
         const int look = std::clamp((int)t.value("look"), 0, 10); // (the order of the options above)
-        FigureDef def{.name = t.name,
+        FigureDef def{.name = std::string(shownName(t.name)),
                       .description = t.text("description"),
                       .picture = isImageFileName(t.text("picture")) ? t.text("picture") : std::string(),
                       .look = (uint8_t)(look < kSideFigures ? look : look == 5 ? kFigureCar : kFigureKart + (look - 6))};
@@ -2586,7 +2952,7 @@ std::vector<Recipe> Project::recipesOf(std::span<const AssetTemplate> templates)
     const auto items = itemNamesOf(templates);
     for (const AssetTemplate& t : templates) {
         if (t.base != "recipe") continue;
-        Recipe recipe{.name = t.name, .count = (int)std::clamp(t.value("count", 1), 1.0, 999.0), .station = t.text("station")};
+        Recipe recipe{.name = std::string(shownName(t.name)), .count = (int)std::clamp(t.value("count", 1), 1.0, 999.0), .station = t.text("station")};
         const std::string result = t.text("result");
         for (const auto& [name, id] : items)
             if (name == result) recipe.result = (ItemId)id;
@@ -2745,8 +3111,8 @@ int Project::areaOf(const std::vector<MatchSetting>& chosen) const {
 }
 
 const AssetTemplate* Project::findLandscape(std::string_view templateName) const {
-    const auto it = std::ranges::find_if(templates, [&](const AssetTemplate& t) { return t.base == "landscape" && t.name == templateName; });
-    return it == templates.end() ? nullptr : &*it;
+    const int at = templateIndex(templateName);
+    return at >= 0 && templates[(size_t)at].base == "landscape" ? &templates[(size_t)at] : nullptr;
 }
 
 WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) const {
@@ -2787,9 +3153,10 @@ std::string Project::firstLandscape() const {
 bool Project::findField(std::string_view target, Field& field) {
     const size_t dot = target.rfind('.'); // (a name of a template may have one, the key of a field has none)
     if (dot == std::string_view::npos) return false;
-    const auto owner = std::ranges::find(templates, target.substr(0, dot), &AssetTemplate::name);
-    if (owner == templates.end()) return false;
-    field = {.owner = &*owner, .key = std::string(owner->keyOf(target.substr(dot + 1)))};
+    const int at = meantTemplate(target.substr(0, dot));
+    if (at < 0) return false;
+    AssetTemplate* owner = &templates[(size_t)at];
+    field = {.owner = owner, .key = std::string(owner->keyOf(target.substr(dot + 1)))};
     if (const BaseTypeDef* type = owner->def())
         if (const auto def = std::ranges::find(type->properties, field.key, &PropertyDef::key); def != type->properties.end())
             field.def = &*def;
@@ -2835,25 +3202,13 @@ void Project::renameTemplateReferences(std::string_view before, std::string_view
         if (dot == std::string::npos || std::string_view(setting.sets).substr(0, dot) != before) continue;
         setting.sets = after.empty() ? std::string() : std::string(after) + setting.sets.substr(dot);
     }
-    // ... and in the list of what grows in a landscape: "Oak 7, Birch 3 | Pine" (a deleted one is left out as unknown)
-    if (after.empty()) return;
-    for (AssetTemplate& t : templates) {
-        if (t.base != "landscape") continue;
-        const std::string old = t.text("plants");
-        std::string text;
-        for (size_t at = 0; at < old.size();) {
-            const size_t end = std::min(old.find_first_of(",|", at), old.size());
-            const std::string_view entry = std::string_view(old).substr(at, end - at);
-            const size_t from = std::min(entry.find_first_not_of(' '), entry.size());
-            size_t       to = entry.find_last_not_of(" 0123456789.") + 1; // (without its share)
-            if (to < from) to = entry.size();
-            const bool same = entry.substr(from, to - from) == before;
-            text += same ? std::string(entry.substr(0, from)) + std::string(after) + std::string(entry.substr(to)) : std::string(entry);
-            if (end < old.size()) text += old[end];
-            at = end + 1;
-        }
-        if (text != old) t.setText("plants", text);
-    }
+    // ... and in the lists of other templates (what grows in a landscape, what something costs) and in the nodes. A
+    // deleted one is left out there as unknown
+    if (after.empty() || before.empty()) return;
+    const Rename rename = [&](std::string_view name) { return name == before ? std::optional(std::string(after)) : std::nullopt; };
+    for (AssetTemplate& t : templates)
+        if (!t.ofPackage()) renameIn(t, rename);
+    for (Rune& rune : runes) renameIn(rune.graph, rename);
 }
 
 double ProjectSetting::standardValue() const {
@@ -3108,13 +3463,28 @@ std::vector<std::string> Project::modelFilesOf(std::span<const AssetTemplate> te
     return files;
 }
 
-bool isModelFileName(std::string_view name) {
-    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
+// The name of a file without a path in front of it; one of a package has "@PACKAGE/" there. Its lower-case form (for
+// the extension), empty = not such a name
+static std::string plainFileName(std::string_view name) {
+    if (name.starts_with(kPackageMark)) {
+        const size_t slash = name.find('/');
+        if (slash == std::string_view::npos || !isRuneName(name.substr(1, slash - 1))) return {};
+        name.remove_prefix(slash + 1);
+    }
+    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return {};
     for (char c : name)
-        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
-    std::string end(name.substr(name.size() - 4));
-    for (char& c : end) c = (char)std::tolower((unsigned char)c);
-    return end == ".glb";
+        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return {};
+    std::string lower(name);
+    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+    return lower;
+}
+
+bool isModelFileName(std::string_view name) { return plainFileName(name).ends_with(".glb"); }
+
+fs::path projectFilePath(std::string_view project, const char* folder, std::string_view file) {
+    const size_t slash = file.find('/');
+    if (!file.starts_with(kPackageMark) || slash == std::string_view::npos) return projectDirFor(project) / folder / pathOf(file);
+    return packagesDir() / pathOf(file.substr(1, slash - 1)) / folder / pathOf(file.substr(slash + 1));
 }
 
 std::string normalMapOf(std::string_view picture) {
@@ -3137,70 +3507,70 @@ std::string pixelsImageOf(std::string_view name, std::span<const uint8_t> bytes)
 }
 
 std::vector<uint8_t> projectImage(const Project& project, std::string_view name) {
-    if (!isImageFileName(name)) return {};
-    for (const auto& [file, bytes] : project.images)
-        if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
-    std::ifstream in(projectDirFor(project.name) / "images" / pathOf(name), std::ios::binary);
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return isImageFileName(name) ? projectFile(project, name) : std::vector<uint8_t>();
 }
 
 std::vector<uint8_t> projectFile(const Project& project, std::string_view name) {
-    if (isImageFileName(name)) return projectImage(project, name);
-    const char* folder = isModelFileName(name) ? "models" : isSoundFileName(name) ? "sounds" : nullptr;
+    const char* folder = isImageFileName(name) ? "images" : isModelFileName(name) ? "models" : isSoundFileName(name) ? "sounds" : nullptr;
     if (!folder) return {};
+    for (const auto& [file, bytes] : project.images)
+        if (file == name) return std::vector<uint8_t>(bytes.begin(), bytes.end());
     if (const std::string_view embedded = project.embeddedModel(name); !embedded.empty())
         return std::vector<uint8_t>(embedded.begin(), embedded.end());
-    std::ifstream in(projectDirFor(project.name) / folder / pathOf(name), std::ios::binary);
-    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (std::ifstream in(projectFilePath(project.name, folder, name), std::ios::binary); in)
+        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    // (a script of a package names the files of its package without the mark: they apply where the project has none)
+    if (!name.starts_with(kPackageMark))
+        for (const std::string& package : project.packages) {
+            const std::string there = std::format("{}{}/{}", kPackageMark, package, name);
+            if (hasPackageFile(project, there)) return projectFile(project, there);
+        }
+    return {};
 }
 
-std::vector<std::string> projectImageNames(const Project& project) {
+// The files of a folder of the project ("images", "sounds") and of its packages ("@PACKAGE/FILE"), sorted
+static std::vector<std::string> projectFileNames(const Project& project, const char* folder, bool (*fits)(std::string_view)) {
     std::vector<std::string> names;
-    for (const auto& [file, bytes] : project.images) names.push_back(file);
-    std::error_code ec;
-    for (fs::directory_iterator it(projectDirFor(project.name) / "images", ec), end; !ec && it != end; it.increment(ec)) {
-        std::string name = utf8Of(it->path().filename());
-        if (it->is_regular_file(ec) && isImageFileName(name) && std::ranges::find(names, name) == names.end())
-            names.push_back(std::move(name));
-    }
+    for (const auto& [file, bytes] : project.images)
+        if (fits(file)) names.push_back(file);
+    auto list = [&](const fs::path& dir, const std::string& prefix) {
+        std::error_code ec;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            std::string name = prefix + utf8Of(it->path().filename());
+            if (it->is_regular_file(ec) && fits(name) && std::ranges::find(names, name) == names.end()) names.push_back(std::move(name));
+        }
+    };
+    list(projectDirFor(project.name) / folder, {});
+    for (const std::string& package : project.packages)
+        if (isRuneName(package)) list(packagesDir() / pathOf(package) / folder, std::format("{}{}/", kPackageMark, package));
     std::ranges::sort(names);
     return names;
 }
 
+std::vector<std::string> projectImageNames(const Project& project) { return projectFileNames(project, "images", isImageFileName); }
+
 bool isImageFileName(std::string_view name) {
-    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
-    for (char c : name)
-        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
-    std::string lower(name);
-    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
+    const std::string lower = plainFileName(name);
     return lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".bmp") ||
            lower.ends_with(".pix"); // (a pixel picture: pixel art as text, renderer/image/ImageFile.h)
 }
 
-bool isSoundFileName(std::string_view name) {
-    if (name.size() < 5 || name.size() > 64 || name.front() == '.') return false;
-    for (char c : name)
-        if (std::strchr("/\\:*?\"<>|", c) || (unsigned char)c < 0x20) return false;
-    std::string lower(name);
-    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
-    return lower.ends_with(".wav");
-}
+bool isSoundFileName(std::string_view name) { return plainFileName(name).ends_with(".wav"); }
 
-std::vector<std::string> projectSoundNames(const Project& project) {
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(projectDirFor(project.name) / "sounds", ec)) {
-        const std::u8string file = entry.path().filename().u8string();
-        const std::string name(file.begin(), file.end());
-        if (entry.is_regular_file(ec) && isSoundFileName(name)) names.push_back(name);
-    }
-    std::ranges::sort(names);
-    return names;
-}
+std::vector<std::string> projectSoundNames(const Project& project) { return projectFileNames(project, "sounds", isSoundFileName); }
 
 int Project::templateIndex(std::string_view templateName) const {
     for (size_t i = 0; i < templates.size(); ++i)
         if (templates[i].name == templateName) return (int)i;
+    for (size_t i = 0; templateName.starts_with(kPackageMark) && i < templates.size(); ++i)
+        if (templates[i].replaces == templateName) return (int)i;
+    return -1;
+}
+
+int Project::meantTemplate(std::string_view templateName) const {
+    if (const int at = templateIndex(templateName); at >= 0) return at;
+    for (size_t i = 0; i < templates.size(); ++i)
+        if (templates[i].ofPackage() && shownName(templates[i].name) == templateName) return (int)i;
     return -1;
 }
 

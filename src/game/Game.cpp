@@ -1019,8 +1019,10 @@ void Game::loadTitle(const std::string& name) {
         titleFlat_ = std::move(flat);
     } else if (title_ && !project.map.empty()) { // (read here: the map's text is small, the world is made with the
         std::string error;                       // background)
-        if (std::optional<Scene> map = loadSceneNamed(project.map, error, project.name); map && !map->flat)
+        if (std::optional<Scene> map = loadSceneNamed(project.map, error, project.name); map && !map->flat) {
+            project.takeStandIns(*map);
             titleMap_ = std::move(map);
+        }
     }
     titleSide_.reset();
     if (titleMap_) {
@@ -1291,6 +1293,7 @@ std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& 
     if (pack.map.empty()) return {};
     std::string error;
     map = loadSceneNamed(pack.map, error, project.name);
+    if (map) project.takeStandIns(*map); // (as the server did)
     if (!map) {
         logInfo("Content of the server: the map \"{}\" cannot be loaded: {}", pack.map, error);
         return differs(pack.map);
@@ -1322,8 +1325,9 @@ void Game::loadProjectModels(const ContentPack& pack, const Scene* map) {
     for (const std::string& name : files)
         for (const ContentPack::File& file : pack.files)
             if (file.name == name) {
-                std::ofstream out(dir / std::filesystem::path(std::u8string(name.begin(), name.end())),
-                                  std::ios::binary | std::ios::trunc);
+                const std::filesystem::path place = dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+                std::filesystem::create_directories(place.parent_path(), ec); // (of a package: "@PACKAGE/FILE")
+                std::ofstream out(place, std::ios::binary | std::ios::trunc);
                 out.write(reinterpret_cast<const char*>(file.bytes.data()), (std::streamsize)file.bytes.size());
             }
     auto models = ::loadProjectModels(dir, files, nullptr, &materials_);
@@ -3772,9 +3776,9 @@ void Game::yieldNotice(const PlantDef& plant, int added, int yield) {
     const ItemDef* item = findItem((ItemId)plant.itemId);
     if (!item || yield <= 0) return; // (it gives nothing: it just falls)
     if (added < yield)
-        notify(trf("{} felled – the bag is full, {} {} left behind.", plant.name, yield - added, itemName(*item)), UiColor::kError);
+        notify(trf("{} felled – the bag is full, {} {} left behind.", shownName(plant.name), yield - added, itemName(*item)), UiColor::kError);
     else
-        notify(trf("{} felled: +{} {} (now {} in the bag)", plant.name, added, itemName(*item),
+        notify(trf("{} felled: +{} {} (now {} in the bag)", shownName(plant.name), added, itemName(*item),
                    countItem(inventory_.view(), (ItemId)plant.itemId)),
                UiColor::kOk);
 }

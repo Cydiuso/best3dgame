@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""The plants of the built-in examples: templates of the base type "plant" (src/world/Plants.h, docs/testing/projects.md)
-with the values of four species. The engine knows none of them - a project has those it carries in its templates.txt.
+"""Writes the built-in package "Natur" (assets/packages/natur/templates.txt): plants and landscapes for any project, as
+templates of the base types "plant" (src/world/Plants.h) and "landscape" (docs/testing/projects.md). The engine knows
+none of them - a project has them by the line `use "Natur"` in its project.txt and names them "@Natur/Eiche".
 
-The generators of the examples write them with write_plants(); on its own the script renews them in the projects whose
-templates are not generated:
+What felling gives is a matter of the rules of a project: the plants of the package cannot be felled. A project where
+they can has templates of its own that stand in for them (`replaces "@Natur/Eiche"`) and say only what differs -
+write_stand_ins() writes these for Verteidigung and the test project "landscape":
 
-    python tools/plant_templates.py            # Verteidigung, Rennen, Sprunglauf and the test project "landscape"
+    python tools/plant_templates.py
 """
 import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = os.path.join(HERE, "..", "assets", "projects")
+PACKAGE = os.path.join(HERE, "..", "assets", "packages", "natur")
 
 # What all four have in common
-COMMON = dict(shapes=3, wood_color="#CEAD81", furrow_color="#3C332B", size_min=0.8, size_max=1.35, regrow=900)
+COMMON = dict(shapes=3, wood_color="#CEAD81", furrow_color="#3C332B", size_min=0.8, size_max=1.35, fellable=0, regrow=900)
 
 PLANTS = {
     # A short, strong trunk that soon forks into a wide, gnarled crown
@@ -52,38 +55,52 @@ PLANTS = {
                    moss=0, shade=2.8, work=10, pieces=5),
 }
 
-INTRO = ("# The plants of this project (base type plant): how they grow, what they look like, what felling them takes and "
-         "gives.\n# The values come from tools/plant_templates.py\n")
+ALL = tuple(PLANTS)
+
+LANDSCAPES = {
+    # A valley: mountains around, groves of broadleaf trees and of conifers, a lake and brooks
+    "Tal": dict(mountains="range", inner_mountains="none", lakes="few", rivers="brooks", pond=1, grass=1,
+                plant_density="normal", plants='"Birke 3, Eiche 7 | Kiefer 35, Fichte 65"', weather="changeable",
+                day_minutes=15, night_minutes=5),
+    # Open country: low hills to the horizon, single birches and oaks, more water, mostly sunny
+    "Hügelland": dict(mountains="hills", inner_mountains="hills", lakes="some", rivers="brooks", pond=1, grass=1,
+                      plant_density="sparse", plants='"Birke 2, Eiche"', weather="sunny", day_minutes=15, night_minutes=5),
+}
 
 
-def plant_text(name, item=None):
-    """item: what felling it gives (name of an item of the project)."""
-    values = COMMON | PLANTS[name]
-    if item:
-        values |= {"item": f'"{item}"', "yield": 1, "piece_yield": 1}
-    else:
-        values |= {"fellable": 0}  # (nobody has a tool there, and it would give nothing)
-        for key in ("work", "pieces", "regrow"):
-            values.pop(key)
-    return f'template "{name}" plant\n' + "".join(f'property "{key}" {value}\n' for key, value in values.items())
+def template_text(name, base, values, replaces=None):
+    head = f'template "{name}" {base}\n' + (f'replaces "{replaces}"\n' if replaces else "")
+    return head + "".join(f'property "{key}" {value}\n' for key, value in values.items())
 
 
-def write_plants(templates_file, names, item=None):
-    """Puts these species at the end of a templates.txt, in place of the plants it had."""
+def write_package():
+    os.makedirs(PACKAGE, exist_ok=True)
+    with open(os.path.join(PACKAGE, "templates.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('# The built-in package "Natur": plants (how they grow and what they look like) and landscapes made of them.\n'
+                "# Written by tools/plant_templates.py\n")
+        f.write("".join(template_text(name, "landscape", values) for name, values in LANDSCAPES.items()))
+        f.write("".join(template_text(name, "plant", COMMON | values) for name, values in PLANTS.items()))
+    print("assets/packages/natur/templates.txt:", ", ".join([*LANDSCAPES, *PLANTS]))
+
+
+INTRO = ("# The plants of the package \"Natur\" as they are here: they can be felled and give wood. Everything else is as there\n"
+         "# (tools/plant_templates.py)\n")
+
+
+def write_stand_ins(templates_file, item):
+    """Puts them at the end of a templates.txt, in place of the plants it had. item: what felling gives."""
     with open(templates_file, encoding="utf-8") as f:
         text = f.read()
     text = text.replace(INTRO, "")
     text = re.sub(r'^template "[^"\n]*" plant\n(?:(?!template ).*\n?)*', "", text, flags=re.M)
-    text = text.rstrip("\n") + "\n" + INTRO + "".join(plant_text(name, item) for name in names)
+    text = text.rstrip("\n") + "\n" + INTRO + "".join(
+        template_text(name, "plant", {"fellable": 1, "item": f'"{item}"'}, f"@Natur/{name}") for name in ALL)
     with open(templates_file, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(names)}")
+    print(f"{os.path.relpath(templates_file, os.path.join(HERE, '..'))}: {', '.join(ALL)}")
 
-
-ALL = ("Eiche", "Birke", "Kiefer", "Fichte")
 
 if __name__ == "__main__":
-    write_plants(os.path.join(PROJECTS, "verteidigung", "templates.txt"), ALL, item="Holz")
-    write_plants(os.path.join(PROJECTS, "rennen", "templates.txt"), ALL)
-    write_plants(os.path.join(PROJECTS, "sprunglauf", "templates.txt"), ALL)
-    write_plants(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), ALL, item="Holz")
+    write_package()
+    write_stand_ins(os.path.join(PROJECTS, "verteidigung", "templates.txt"), "Holz")
+    write_stand_ins(os.path.join(HERE, "testprojects", "landscape", "templates.txt"), "Holz")

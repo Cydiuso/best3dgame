@@ -117,6 +117,7 @@ struct TemplateTable {
     };
     struct Template {
         std::string        name, type; // (type = its base type or the type of the project)
+        std::string        replaces;   // the template of a package it stands in for (logic/Project.h AssetTemplate)
         std::vector<Value> values;
         const Value*       find(std::string_view property) const;
     };

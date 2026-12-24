@@ -45,6 +45,10 @@ void Server::loadProject() {
                   scene_ && !scene_->landscape.empty() ? scene_->landscape : project_.landscape);
         projectProblems_.push_back(trKey("The project of this world names a landscape it does not have - the match plays on a flat ground."));
     }
+    if (const std::vector<std::string> missing = project_.missingTemplates(); !missing.empty()) {
+        for (const std::string& name : missing) serverLog("ERROR: the project \"{}\" uses the template \"{}\", which no package of it has", project_.name, name);
+        projectProblems_.push_back(trKey("The project of this world uses templates of a package that are not there (see the server log)."));
+    }
     // A match always is in one of its phases
     if (project_.mode.phases.empty()) project_.mode.phases.push_back({"Match", PhaseKind::Attack});
     // The runes of the match, each compiled with the texts of those before it, so all know a timer or volume name by

@@ -64,7 +64,7 @@ Server::Structure* Server::placeStructure(int kind, float x, float z, std::strin
         return nullptr;
     }
     const StructureDef& def = structureDefs_[(size_t)kind];
-    const std::string wanted(name.empty() ? std::string_view(def.name) : name); // (without a name: that of its template)
+    const std::string wanted(name.empty() ? shownName(def.name) : name); // (without a name: that of its template)
     Structure* existing = structureNamed(wanted);
     StructureView spot;
     spot.kind = (uint8_t)kind;
