@@ -8,22 +8,26 @@
 #include "shadow.glsl"
 
 // Bark of the trees. Color: r = circumference periods K + share of the circumference, g = length along the branch (m),
-// b = 2 * bark kind + occlusion (see src/renderer/TreeData.h). Plus the cut faces of felled trees.
+// b = 2 * bark pattern + occlusion (see src/renderer/TreeData.h). Plus the cut faces of felled trees.
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec3 vColor;
 layout(location = 3) flat in vec3 vInstance;
 layout(location = 4) in float vSun; // from tree.vert, always 1 for bark
+layout(location = 5) flat in vec4 vLookA; // color of the bark (cut face: of the wood), a = height where vLookC begins
+layout(location = 6) flat in vec4 vLookB; // color in its furrows, a = 1: moss on one side of the foot
+layout(location = 7) flat in vec4 vLookC; // color of the bark farther up
 
 layout(location = 0) out vec4 outColor;
 
 // 1: after the depth prepass (treedepth.frag): discard nothing anymore, see leaves.frag
 layout(constant_id = 2) const int kAfterPrepass = 0;
 
-const int kBarkOak = 0;
-const int kBarkBirch = 1;
-const int kBarkPine = 2;
-const int kBarkSpruce = 3;
+// BarkPattern in src/world/Plants.h
+const int kFurrows = 0;
+const int kBands = 1;
+const int kPlates = 2;
+const int kScales = 3;
 const int kBarkCut = 4; // cut face: r = distance from the center (0..1), g = radius (m)
 
 // End grain with growth rings, heartwood and sapwood, a strip of bark outside
@@ -31,12 +35,12 @@ vec3 cutWood(float rel, float radius, vec3 world) {
     float wobble = valueNoise(world.xz * 9.0) * 0.6 + valueNoise(world.xz * 31.0) * 0.25;
     float rings = rel * radius / 0.009 + wobble;               // one ring ≈ 9 mm
     float ring = smoothstep(0.55, 0.95, fract(rings));          // dark latewood at the end of every ring
-    vec3 early = vec3(0.62, 0.42, 0.22), late = vec3(0.40, 0.25, 0.11);
+    vec3 early = vLookA.rgb, late = early * vec3(0.645, 0.595, 0.5);
     vec3 wood = mix(early, late, ring * 0.7);
     wood = mix(wood * vec3(0.85, 0.75, 0.65), wood, smoothstep(0.05, 0.6, rel)); // darker heartwood
     wood = mix(wood, wood * 1.15, smoothstep(0.65, 0.85, rel));                   // light sapwood
     wood *= 0.9 + 0.2 * valueNoise(world.xz * 60.0);                              // saw marks
-    return mix(wood, vec3(0.08, 0.06, 0.045), smoothstep(0.88, 0.93, rel));       // bark
+    return mix(wood, mix(vLookB.rgb, vec3(0.14, 0.105, 0.075), 0.37), smoothstep(0.88, 0.93, rel)); // bark
 }
 
 // Value noise, periodic in x (so the bark is seamless around the branch)
@@ -72,30 +76,30 @@ void main() {
 
     vec3 albedo;
     float relief; // 0 = furrow, 1 = outer bark
-    if (kind == kBarkBirch) {
-        // white with dark crosswise lines (lenticels) and dark, cracked bark at the foot
+    // Farther up the bark may have another color: it changes over the next 60 % of that height
+    vec3 bark = vLookA.rgb;
+    float topFrom = vLookA.a * 51.0 / 0.12; // kBarkTopScale, in furrows like v
+    if (topFrom > 0.0) bark = mix(bark, vLookC.rgb, smoothstep(topFrom, topFrom * 1.6, v));
+    if (kind == kBands) {
+        // smooth with dark crosswise lines (lenticels) and dark, cracked bark at the foot
         float marks = periodicNoise(vec2(u * 2.0, v * 9.0), 2.0 * K);
         float patches = periodicNoise(vec2(u, v * 0.35), K);
         float dark = smoothstep(0.74, 0.8, marks) * 0.85;
         float foot = smoothstep(14.0, 4.0, v + patches * 6.0);
-        albedo = mix(vec3(0.62, 0.60, 0.55), vec3(0.035, 0.03, 0.028), max(dark, foot * smoothstep(0.35, 0.55, periodicNoise(vec2(u, v * 1.5), K))));
+        albedo = mix(bark, vLookB.rgb, max(dark, foot * smoothstep(0.35, 0.55, periodicNoise(vec2(u, v * 1.5), K))));
         relief = 1.0 - dark * 0.5;
     } else {
         // Furrows along the trunk: narrow grooves where the noise crosses the middle (dense across, stretched along),
-        // plus fine structure on the bark. Pine and spruce rather in plates and scales.
-        float stretch = kind == kBarkPine ? 0.9 : kind == kBarkSpruce ? 1.6 : 0.3;
+        // plus fine structure on the bark. The shorter they are along the trunk, the more it looks like plates and scales
+        float stretch = kind == kPlates ? 0.9 : kind == kScales ? 1.6 : 0.3;
         float furrow = abs(periodicNoise(vec2(u * 4.0, v * stretch * 1.5), 4.0 * K) * 2.0 - 1.0);
         float breaks = abs(periodicNoise(vec2(u * 3.0, v * stretch * 4.5), 3.0 * K) * 2.0 - 1.0); // crosswise cracks
         float fine = periodicNoise(vec2(u * 8.0, v * stretch * 6.0), 8.0 * K);
         relief = smoothstep(0.05, 0.3, furrow) * smoothstep(0.0, 0.12, breaks) * (0.7 + 0.3 * fine);
-        vec3 crack = vec3(0.045, 0.033, 0.024);
-        vec3 bark = kind == kBarkSpruce ? vec3(0.10, 0.075, 0.058) : vec3(0.14, 0.105, 0.075);
-        if (kind == kBarkPine) // pine: gray-brown at the bottom, reddish orange and smoother at the top
-            bark = mix(vec3(0.12, 0.085, 0.06), vec3(0.36, 0.14, 0.05), smoothstep(50.0, 80.0, v));
-        albedo = mix(crack, bark, relief);
+        albedo = mix(vLookB.rgb, bark, relief);
         // some moss and lichen on the north side at the bottom
         float moss = smoothstep(0.2, -0.6, vNormal.z) * smoothstep(25.0, 2.0, v);
-        if (kind == kBarkOak) albedo = mix(albedo, vec3(0.05, 0.075, 0.025), moss * 0.35 * relief);
+        albedo = mix(albedo, vec3(0.05, 0.075, 0.025), moss * 0.35 * relief * vLookB.a);
     }
     albedo *= 0.85 + 0.3 * periodicNoise(vec2(u, v * 0.08), K); // large-scale brightness differences
 

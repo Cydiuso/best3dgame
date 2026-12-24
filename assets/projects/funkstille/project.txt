@@ -9,6 +9,8 @@ character "Überlebender"
 camera "Schulter"
 screen "Hud"
 asset "Wohnhaus" model.file "Wohnhaus.glb"
+# What grows in the valley: groves of broadleaf trees and groves of conifers with their shares
+plants "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"
 mode "Funkstille"
 features
 area 300

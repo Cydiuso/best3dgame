@@ -140,6 +140,7 @@ struct FrameData {
     // Studio (model viewer): only the figures in front of this color (linear) – without sky, terrain, trees, grass,
     // water, clouds and particles. Light and shadows of the figures stay
     std::optional<Vec3> studioBackground;
+    bool             studioTrees = false; // ... and the uploaded trees too (preview of a plant in the editor)
     // A game in 2D (camera view "Only the HUD"): no scene at all – the image is cleared and only the overlay drawn
     // (no shadows, no post-processing: almost nothing for the GPU)
     bool             screenOnly = false;

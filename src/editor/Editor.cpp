@@ -145,11 +145,9 @@ void Editor::entityBounds(const SceneEntity& e, const WorldPlacement& p, Vec3& c
         height = size.y;
         radius = 0.5f * length(size);
     } else if (def && def->kind == AssetKind::Tree) {
-        Tree t;
-        t.type = def->treeType;
-        t.scale = p.scale;
-        t.variant = def->variantMin + (def->variantMax - def->variantMin) * variant;
-        height = treeHeight(t);
+        const int species = plants_ ? plants_->meant(e.templateName) : -1;
+        const size_t model = species >= 0 ? (size_t)plants_->modelOf(species, variant) : treeData_.models.size();
+        if (model < treeData_.models.size()) height = treeData_.models[model].height * p.scale;
         radius = std::max(1.2f, height * 0.22f);
     } else if (def && (def->kind == AssetKind::Nexus || def->kind == AssetKind::Structure)) {
         height = 4.0f * p.scale;
@@ -352,10 +350,15 @@ void Editor::loadSceneWorld(bool fresh) {
         lockedAll_.clear();
         treeSearch_.clear();
     }
-    if (scene_->terrainMode == Scene::TerrainMode::Custom)
-        world_ = std::make_unique<World>(scene_->seed, scene_->worldGrid(), std::span<const Tree>{});
-    else
-        world_ = std::make_unique<World>(scene_->seed, scene_->settings);
+    refreshPlants();
+    plantsChanged_ = false;
+    if (scene_->terrainMode == Scene::TerrainMode::Custom) {
+        world_ = std::make_unique<World>(scene_->seed, scene_->worldGrid(), std::span<const Tree>{}, WorldSettings{}, plants_);
+    } else {
+        WorldSettings settings = scene_->settings;
+        settings.plants = plantsGrowing_; // (what grows is said by the project, as in a match)
+        world_ = std::make_unique<World>(scene_->seed, settings, plants_);
+    }
     wind_.reset(scene_->seed);
     std::vector<WaterSurface> surfaces;
     const MeshData water = world_->buildWaterMesh(surfaces);
@@ -371,7 +374,7 @@ void Editor::loadSceneWorld(bool fresh) {
                                                                            : MeshData{});
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {
-        treeData_ = buildTreeData({}, scene_->seed); // models once per seed
+        treeData_ = buildTreeData({}, plants_ ? *plants_ : noPlants(), scene_->seed); // models once per seed
         treeSeed_ = scene_->seed;
         hasTreeData_ = true;
         treeModelsUploaded_ = false;
@@ -409,7 +412,7 @@ void Editor::uploadTerrain(bool finished) {
     if (finished || !part) {
         grass_.reset(*world_, scene_->seed);
         setGrassBare();
-        if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset.starts_with("tree."); }) || !part)
+        if (std::ranges::any_of(scene_->entities, [](const SceneEntity& e) { return e.asset == "plant"; }) || !part)
             uploadTrees();
     }
     if (!part) terrainShadowStale_ = false; // (the whole terrain went up with its shadow mesh)
@@ -452,11 +455,8 @@ void Editor::uploadTrees() {
     for (const Tree& t : world_->trees())
         if (!World::inClearing(t.x, t.z, treeClearings_)) trees.push_back(t);
     valleyTrees_ = (uint32_t)trees.size();
-    for (const Tree& t : shownScene().trees(terrain)) // (without what the list of the objects hides)
-    {
-        trees.push_back(makeTree(terrain, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
-        trees.back().y = t.y; // height from the scene (above the ground or free in the air)
-    }
+    const std::vector<Tree> placed = shownScene().trees(terrain, world_->plants()); // (without what the list hides)
+    trees.insert(trees.end(), placed.begin(), placed.end());
     setTreePlacements(treeData_, trees, scene_->seed);
     // Models only once per seed; afterwards only the placements change (much faster, no new mesh)
     if (treeModelsUploaded_) {
@@ -464,7 +464,21 @@ void Editor::uploadTrees() {
     } else {
         renderer_.uploadTrees(treeData_);
         treeModelsUploaded_ = true;
+        previewPlant_.reset();
     }
+}
+
+void Editor::refreshPlants() {
+    std::shared_ptr<const PlantCatalog> now = Project::plantCatalogOf(project_.templates);
+    std::string growing = project_.plantsText();
+    if (now ? plants_ && *now == *plants_ : !plants_) {
+        plantsChanged_ |= growing != plantsGrowing_;
+    } else {
+        plants_ = std::move(now);
+        hasTreeData_ = false; // (other models)
+        plantsChanged_ = true;
+    }
+    plantsGrowing_ = std::move(growing);
 }
 
 void Editor::markChanged(bool trees) {
@@ -789,7 +803,7 @@ void Editor::placeAsset(const std::string& key, const Vec3& ground, const std::s
     SceneEntity* e = scene_->find(id);
     // Named like the asset in the project, otherwise in the language of the user (the scene itself knows only English)
     if (placed) e->name = !placingName_.empty() && placing_ == key ? placingName_ : tr(placed->name);
-    // Trees: growth different per spot (otherwise the same tree would stand everywhere)
+    // Plants: growth different per spot (otherwise the same one would stand everywhere)
     if (const AssetDef* def = findAsset(key); def && def->kind == AssetKind::Tree) {
         e->variant = std::fmod(std::abs(ground.x * 0.37f + ground.z * 0.61f), 1.0f);
         e->yaw = std::fmod(std::abs(ground.x * 13.1f + ground.z * 7.7f), 360.0f);
@@ -1185,7 +1199,7 @@ void Editor::buildOutline() {
     uint32_t tree = valleyTrees_; // scene trees follow those of the world (uploadTrees)
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def || def->kind != AssetKind::Tree) continue;
+        if (!def || def->kind != AssetKind::Tree || !plants_) continue;
         if (chosen(e.id)) outlineTrees_.push_back(tree);
         ++tree;
     }
@@ -1208,6 +1222,7 @@ std::vector<MonsterDef> Editor::sceneEnemyDefs() const {
 //                            Y in the plane, a block into the cell there)
 //   place enemy X Z TEMPLATE enemy of this template of the project (without a name: the first)
 //   place structure X Z TEMPLATE  structure of this template (base type "structure"; the rules know it by its name)
+//   place plant X Z TEMPLATE plant of this species (base type "plant"; without a name: the first)
 //   sculpt BRUSH X Z RADIUS SECONDS   hold the brush raise|lower|smooth|flatten at (X, Z) this long
 //   parent ID PARENT         hang object ID under PARENT (0 = top level)
 //   rotate ID DEG, scale ID FACTOR, height ID M, ground ID 0|1, save, open NAME, play (like F5)
@@ -1982,6 +1997,12 @@ int Editor::run(const EditorOptions& options) {
         const bool sceneShown = optionsOpen_ ? optionsWidth_ > 0
                                              : page_ == Page::Editor && workspace_ == Workspace::Scene && scene_ && world_ &&
                                                    !scenesOpen_;
+        // The plants of the project have changed, or the preview of a template took the place of the scene's
+        if (sceneShown && scene_ && world_ && !thumbnails() && !game_) {
+            if (plantsChanged_) loadSceneWorld(false);
+            else if (!treeModelsUploaded_) uploadTrees();
+        }
+        if (drawPlantPictures()) renderer_.uploadUiImages(thumbAtlas_);
         FrameData frame{.overlay = overlay_, .windowOverlays = windowOverlays_};
         const bool flatShown = sceneShown && !thumbnails() && !optionsOpen_ && flatScene();
         if (game_ && gameFrameReady_ && !optionsOpen_) { // the picture of the game, in its section
@@ -2031,6 +2052,7 @@ int Editor::run(const EditorOptions& options) {
             if (!previewSurfaces_.empty()) frame.surfaces = &previewSurfaces_;
             frame.models = previewModels_;
             frame.studioBackground = linearColorFromHex(th().backdrop);
+            frame.studioTrees = previewPlant_.has_value();
         } else { // nothing of a world to show: only the interface, and the renderer loads nothing a world needs
             renderer_.setSceneRect(0, 0, 0, 0);
             frame.screenOnly = true;

@@ -73,9 +73,10 @@ private:
 
     const World*                  world_ = nullptr;
     std::vector<float>            treeHeights_;
+    bool                          alive_ = false; // plants grow here: morning fog, leaves, birds, insects (rain falls anywhere)
     std::vector<ParticleInstance> particles_;
     std::vector<uint8_t>          treeMoving_; // per tree: currently in TreeMotion (no leaves)
-    std::vector<Vec3>             nearTrees_;  // trees near the camera (x, z; y = 1 broadleaf, 0.4 conifer)
+    std::vector<Vec3>             nearTrees_;  // trees near the camera (x, z; y = 1 loses leaves, 0.4 does not)
     Vec3                          windDir_{0.85f, 0.0f, 0.53f}; // wind of this frame (without the short sway)
     std::unordered_map<int64_t, float> roofs_; // rain: roofAt per cell, forgotten once a second (doors, new walls)
     double                        roofsTime_ = -1.0;

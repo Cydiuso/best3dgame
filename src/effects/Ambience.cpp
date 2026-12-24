@@ -46,6 +46,7 @@ float distanceXZ(float x, float z, const Vec3& p) { return std::hypot(x - p.x, z
 void Ambience::reset(const World& world, std::vector<float> treeHeights) {
     world_ = &world;
     treeHeights_ = std::move(treeHeights);
+    alive_ = !world.trees().empty();
     particles_.clear();
 }
 
@@ -82,14 +83,16 @@ void Ambience::build(const Vec3& camera, const WorldClock& clock, double time, c
     // blows it away
     windDir_ = windDirection(time, wind.seed(), true);
     const float blowAway = 1.0f - 0.85f * smoothstep(0.35f, 0.75f, windStrength(clock, time, wind.seed()));
-    addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
-    addLeaves(camera, clock, time, wind, motions);
-    addWhirls(camera, clock, time, wind);
-    // birds, fireflies and insects keep out of the rain
-    const float dry = 1.0f - smoothstep(0.05f, 0.4f, rain);
-    addBirds(camera, day * dry, time);
-    addFireflies(camera, dark * dry, time);
-    addInsects(camera, h, day * dry, dry, time);
+    if (alive_) { // (where nothing grows there is no mist of the morning, no leaf and no animal)
+        addFog(camera, std::max(morningFog, nightFog) * blowAway, time);
+        addLeaves(camera, clock, time, wind, motions);
+        addWhirls(camera, clock, time, wind);
+        // birds, fireflies and insects keep out of the rain
+        const float dry = 1.0f - smoothstep(0.05f, 0.4f, rain);
+        addBirds(camera, day * dry, time);
+        addFireflies(camera, dark * dry, time);
+        addInsects(camera, h, day * dry, dry, time);
+    }
     addRain(camera, rain, windStrength(clock, time, wind.seed()), time, shelter);
 
     // Back to front: translucent particles overlap correctly this way
@@ -161,7 +164,7 @@ void Ambience::addFog(const Vec3& camera, float strength, double time) {
 }
 
 // ---------------------------------------------------------------------------
-// Leaves: every broadleaf tree within 40 m has 3-4 "spots"; each lets a leaf fall from the crown every 9-20 s. The leaf
+// Leaves: every plant that loses leaves (PlantDef::dropsLeaves) within 40 m has 3-4 "spots"; each lets a leaf fall from the crown every 9-20 s. The leaf
 // sinks at 0.6-0.95 m/s, sways sideways and drifts with the wind, tumbles; on the ground it stays for a few more
 // seconds.
 // Wind: direction and strength from the start of the fall (if the wind changes, the leaf calmly flies on). From a fresh
@@ -182,11 +185,11 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
         const Tree& tree = trees[i];
         if (treeMoving_[i] || i >= treeHeights_.size()) continue;
         if (distanceXZ(tree.x, tree.z, camera) > kRange) continue;
-        const bool broadleaf = tree.type == TreeType::Broadleaf;
-        nearTrees_.push_back({tree.x, broadleaf ? 1.0f : 0.4f, tree.z}); // for addWhirls
-        if (!broadleaf) continue;
+        const PlantDef& plant = world_->plant(tree);
+        nearTrees_.push_back({tree.x, plant.dropsLeaves ? 1.0f : 0.4f, tree.z}); // for addWhirls
+        if (!plant.dropsLeaves) continue;
         const float height = treeHeights_[i];
-        const bool birch = tree.variant < 0.3f; // as in TreeModels.cpp
+        const Vec3 leafColor = linearColorFromHex(plant.leafColor);
         const int slots = height > 9.0f ? 4 : 3;
         for (int k = 0; k < slots + kWindSlots; ++k) {
             const bool windSlot = k >= slots;
@@ -217,12 +220,12 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
                        Vec3{0.0f, -speed * t + 0.08f * std::sin(t * 3.8f + swing), 0.0f};
             };
 
-            // Color: green like the tree, a third already yellow or brown
-            Vec3 color = birch ? Vec3{0.095f, 0.20f, 0.035f} : Vec3{0.055f, 0.15f, 0.026f};
+            // Color: like the leaves of the plant, a third already yellow or brown
+            Vec3 color = leafColor;
             const float autumn = rnd(id, n, 206);
             if (autumn < 0.2f) color = {0.32f, 0.25f, 0.04f};
             else if (autumn < 0.33f) color = {0.17f, 0.08f, 0.025f};
-            const float size = birch ? 0.05f : 0.065f;
+            const float size = plant.leaf == LeafShape::Broad ? 0.065f : 0.05f;
             const float seed = rnd(id, n, 207);
 
             if (tau < fallTime) {
@@ -244,8 +247,8 @@ void Ambience::addLeaves(const Vec3& camera, const WorldClock& clock, double tim
 // ---------------------------------------------------------------------------
 // Whirled-up leaves: 7 m cells up to 30 m around the camera, each with its own cycle (8-11 s). If a strong gust blows
 // at the cell at the start of a cycle (strength including gust, Wind.h), it lifts 3-8 leaves off the ground: they rise
-// circling (the stronger, the higher, up to a good 3 m), drift with the wind and fall again. Frequent under broadleaf
-// trees, rarer under conifers, on open meadows only now and then (dry stalks and leaves).
+// circling (the stronger, the higher, up to a good 3 m), drift with the wind and fall again. Frequent under
+// plants that lose leaves, rarer under others, on open meadows only now and then (dry stalks and leaves).
 // The same for everyone: cell, cycle and the wind at its start determine everything.
 // ---------------------------------------------------------------------------
 void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double time, const WindModel& wind) {
@@ -266,7 +269,7 @@ void Ambience::addWhirls(const Vec3& camera, const WorldClock& clock, double tim
         if (distanceXZ(cx, cz, camera) > kRadius) return;
         if (terrain.heightAt(cx, cz) < water + 0.05f) return; // no leaves lie in the pond
 
-        // Leaves on the ground: trees nearby (broadleaf counts fully, conifer less)
+        // Leaves on the ground: plants nearby (one that loses leaves counts fully, others less)
         float litter = 0.15f;
         for (const Vec3& t : nearTrees_)
             if (distanceXZ(t.x, t.z, Vec3{cx, 0, cz}) < 11.0f) litter += 0.3f * t.y;

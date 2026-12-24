@@ -55,7 +55,7 @@ float segmentDistanceSq(const Vec3& p1, const Vec3& q1, const Vec3& p2, const Ve
 // Time since felling until the fall curve (before impact) reaches the tilt tilt, and the angular velocity there – the
 // same steps as fallTilt
 float curveTimeAt(const Tree& tree, float tilt, float& speedOut) {
-    const float L = std::max(treeHeight(tree), 2.0f);
+    const float L = std::max(tree.height, 2.0f);
     float at = 0.02f, speed = 0.08f, seconds = 0;
     while (at < tilt && seconds < 10.0f) {
         speed += 1.5f * kGravity / L * std::sin(std::max(at, 0.01f)) * kFallStep;
@@ -67,27 +67,31 @@ float curveTimeAt(const Tree& tree, float tilt, float& speedOut) {
 }
 } // namespace
 
-int hitsToFell(const Tree& tree) {
-    // Broadleaf trees have thicker trunks (see trunkRadius in Trees.cpp)
-    const float size = tree.scale * (tree.type == TreeType::Broadleaf ? 1.15f : 1.0f);
-    return std::clamp((int)std::lround(size * 6.0f - 1.0f), 4, 9);
+int blowPoints(ItemId tool, Race race) {
+    const int work = workPower(tool);
+    return work > 0 ? std::max(1, (int)std::lround((float)work * raceDef(race).workPower)) : 0;
 }
 
-int treeToughness(const Tree& tree) { return hitsToFell(tree) * kChopPowerNormal; }
-
-int hitsLeft(const Tree& tree, int damage, Race race) {
-    const int power = raceDef(race).chopPower;
-    return std::max(0, (treeToughness(tree) - damage + power - 1) / power); // rounded up
+int treeToughness(const PlantDef& plant, const Tree& tree) {
+    return std::clamp((int)std::lround((float)plant.work * tree.scale), 1, 250); // (a byte in the network)
 }
 
-int woodFromTree(const Tree&, Race race) { return 1 + raceDef(race).bonusWood; }
-
-int billetCount(const Tree& tree) {
-    const float size = tree.scale * (tree.type == TreeType::Broadleaf ? 1.15f : 1.0f);
-    return std::clamp((int)std::lround(size * 6.0f - 1.0f), 4, kMaxChopBillets);
+int hitsLeft(const PlantDef& plant, const Tree& tree, int damage, int points) {
+    points = std::max(points, 1);
+    return std::max(0, (treeToughness(plant, tree) - damage + points - 1) / points); // rounded up
 }
 
-int crownBilletCount(const Tree& tree) { return tree.scale * (tree.type == TreeType::Broadleaf ? 1.15f : 1.0f) > 1.05f ? 2 : 1; }
+int yieldOf(const PlantDef& plant, Race race) { return plant.yield > 0 ? plant.yield + raceDef(race).extraYield : 0; }
+
+int billetCount(const PlantDef& plant, const Tree& tree) {
+    if (plant.pieces <= 0) return 0;
+    return std::clamp((int)std::lround((float)plant.pieces * tree.scale), 1, kMaxChopBillets);
+}
+
+int crownBilletCount(const PlantDef& plant, const Tree& tree) {
+    const int pieces = billetCount(plant, tree); // (a large plant breaks into more)
+    return pieces >= 6 ? 2 : pieces > 0 ? 1 : 0;
+}
 
 Vec3 billetHalf(const Tree& t) {
     const float thick = std::clamp(t.trunkRadius * 0.5f, 0.08f, 0.14f);
@@ -96,9 +100,9 @@ Vec3 billetHalf(const Tree& t) {
 
 BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, float originZ, int index) {
     const Tree& t = world.trees()[(size_t)tree];
-    const int count = billetCount(t);
+    const int count = std::max(billetCount(world.plant(t), t), 1);
     // Evenly along the (lying) rigid trunk, somewhat scattered, on both sides next to it
-    const float length = kLogLength * treeHeight(t);
+    const float length = kLogLength * t.height;
     const float along = length * (0.12f + 0.8f * ((float)index + 0.5f + 0.6f * (hashToUnit(tree, index, 911) - 0.5f)) /
                                               (float)count);
     const float side = (index % 2 == 0 ? 1.0f : -1.0f) * (0.5f + 0.9f * hashToUnit(tree, index, 912));
@@ -109,7 +113,7 @@ BilletSpot billetSpot(const World& world, int tree, float yaw, float originX, fl
 
 LogShape logShape(const Tree& t) {
     const float bottom = t.trunkRadius * 0.95f;
-    return {kLogLength * treeHeight(t), bottom, std::max(bottom * 0.4f, 0.05f)};
+    return {kLogLength * t.height, bottom, std::max(bottom * 0.4f, 0.05f)};
 }
 
 Vec3 logPivot(const Tree& t) { return {t.x, t.y + kStumpHeight * t.scale, t.z}; }
@@ -126,7 +130,7 @@ float chopDistance(const Tree& tree, const Vec3& feet) {
 }
 
 float landingTilt(const World& world, const Tree& t, float yaw) {
-    const float H = treeHeight(t);
+    const float H = t.height;
     const Vec3 dir{std::sin(yaw), 0, -std::cos(yaw)};
     const Vec3 pivot{t.x, t.y + kStumpHeight * t.scale, t.z};
     // First angle at which trunk or crown touch the ground (the crown props it up a little)
@@ -146,7 +150,7 @@ float landingTilt(const World& world, const Tree& t, float yaw) {
 float fallTilt(const Tree& tree, float landing, float seconds, bool* landed, float* speedOut, bool* impact) {
     // Rigid rod tipping about its foot: θ'' = 3g / (2L) · sin θ. Fixed time step from felling, so everyone using the
     // same time gets exactly the same tilt.
-    const float L = std::max(treeHeight(tree), 2.0f);
+    const float L = std::max(tree.height, 2.0f);
     float tilt = 0.02f, speed = 0.08f;
     int bounces = 0;
     if (impact) *impact = false;
@@ -182,6 +186,7 @@ int Forest::findTarget(const World& world, const Vec3& feet, float yaw) const {
     for (size_t i = 0; i < trees.size() && i < trees_.size(); ++i) {
         const Tree& t = trees[i];
         if (trees_[i].felled || std::abs(t.x - feet.x) > 3.0f || std::abs(t.z - feet.z) > 3.0f) continue;
+        if (!world.plant(t).fellable) continue;
         const float dist = chopDistance(t, feet);
         if (dist > kChopReach) continue;
         const Vec3 to{t.x - feet.x, 0, t.z - feet.z};
@@ -331,7 +336,7 @@ BilletStart Forest::billetStart(const World& world, int tree, int index) const {
     if (index >= kCrownBilletFirst) {
         // From the crown: where it lies at impact (landing angle), somewhat offset, fall onto the ground
         const int k = index - kCrownBilletFirst;
-        const float H = treeHeight(t);
+        const float H = t.height;
         const Vec3 across{std::cos(life.fallYaw), 0, std::sin(life.fallYaw)};
         const float side = k == 0 ? 0.5f : -0.5f;
         const Vec3 pos = logPivot(t) + rotate(tiltTurn(life.landing, life.fallYaw), {0, H * (0.68f + 0.12f * (float)k), 0}) +
@@ -383,7 +388,8 @@ void Forest::spawnCrownBillets(const World& world, int tree, double now) {
         life.billetsSince = now;
         life.billetYaw = fallYawFromByte(fallYawToByte(life.fallYaw));
     }
-    for (int k = 0; k < crownBilletCount(world.trees()[(size_t)tree]); ++k)
+    const Tree& t = world.trees()[(size_t)tree];
+    for (int k = 0; k < crownBilletCount(world.plant(t), t); ++k)
         life.billets = (uint16_t)(life.billets | (1u << (kCrownBilletFirst + k)));
     ++revision_;
 }
@@ -451,7 +457,7 @@ bool Forest::chopLog(const World& world, int tree, double now) {
     life.hasFall = false; // chopped: no lying trunk anymore, the stump stays until regrowth
     life.hasPose = false;
     life.logChops = 0;
-    life.billets = (uint16_t)(life.billets | ((1u << billetCount(world.trees()[(size_t)tree])) - 1u)); // crown stays
+    life.billets = (uint16_t)(life.billets | ((1u << billetCount(world.plant(t), t)) - 1u)); // crown stays
     life.billetsSince = now;
     return true;
 }
@@ -507,14 +513,15 @@ bool Forest::takeBillet(int tree, int index) {
     return true;
 }
 
-bool Forest::chop(const World& world, int tree, double now, float fallYaw, Race race) {
-    if (!standing(tree)) return false;
+bool Forest::chop(const World& world, int tree, double now, float fallYaw, int points) {
+    if (!standing(tree) || points <= 0) return false;
     const Tree& t = world.trees()[(size_t)tree];
+    if (!world.plant(t).fellable) return false;
     Life& life = trees_[(size_t)tree];
-    life.damage += raceDef(race).chopPower;
+    life.damage += points;
     life.since = now;
     ++revision_;
-    if (life.damage < treeToughness(t)) return false;
+    if (life.damage < treeToughness(world.plant(t), t)) return false;
     fell(world, tree, fallYaw, now);
     return true;
 }
@@ -523,6 +530,8 @@ void Forest::fell(const World& world, int tree, float fallYaw, double since) {
     Life& life = trees_[(size_t)tree];
     life.felled = true;
     life.damage = 0;
+    const float regrow = world.plant(world.trees()[(size_t)tree]).regrow;
+    life.regrow = regrow > 0 ? (double)regrow : kNeverRegrows;
     felledFlags_[(size_t)tree] = 1;
     startFall(world, tree, fallYaw, since);
     planFallHits(world, tree);
@@ -530,11 +539,13 @@ void Forest::fell(const World& world, int tree, float fallYaw, double since) {
 
 bool Forest::hitTree(const World& world, int tree, int damage, float pushYaw, double now) {
     if (!standing(tree) || damage <= 0) return false;
+    const Tree& t = world.trees()[(size_t)tree];
+    if (!world.plant(t).fellable) return false;
     Life& life = trees_[(size_t)tree];
     life.damage = std::min(life.damage + damage, 255);
     life.since = now;
     ++revision_;
-    if (life.damage < treeToughness(world.trees()[(size_t)tree])) return false;
+    if (life.damage < treeToughness(world.plant(t), t)) return false;
     // Knocked over: starts with some momentum (a bit into its fall curve), not from standstill
     fell(world, tree, pushYaw, now - kKnockHeadStart);
     knocked_.push_back((uint16_t)tree);
@@ -637,12 +648,13 @@ void Forest::planFallHits(const World& world, int tree) {
         if (life.hitCount >= kMaxFallHits) break;
         float speed = 0;
         const float at = curveTimeAt(t, c.tilt, speed);
-        const int damage = (int)std::lround(0.5f * inertia * speed * speed / kJoulesPerChopPoint);
-        const bool fells = trees_[(size_t)c.tree].damage + damage >= treeToughness(trees[(size_t)c.tree]);
+        const int damage = (int)std::lround(0.5f * inertia * speed * speed / kJoulesPerWorkPoint);
+        const Tree& hit = trees[(size_t)c.tree];
+        const bool fells = world.plant(hit).fellable && trees_[(size_t)c.tree].damage + damage >= treeToughness(world.plant(hit), hit);
         // Hit from the side: pushed aside a little
         const float push = std::clamp(0.8f * std::atan2(c.side, std::max(c.along, 0.5f)), -0.5f, 0.5f);
         life.hits[life.hitCount++] = {(uint16_t)c.tree, at, damage, life.fallYaw + push};
-        logInfo("Tree {} hits tree {} while falling after {:.2f} s ({:.0f} J, {} chop points): {}", tree, c.tree, at,
+        logInfo("Tree {} hits tree {} while falling after {:.2f} s ({:.0f} J, {} work points): {}", tree, c.tree, at,
                 0.5f * inertia * speed * speed, damage, fells ? "falls too" : "gets stuck");
         if (!fells) {
             life.hang = (uint8_t)std::clamp((int)(c.tilt / kHangStep), 1, 255);
@@ -712,7 +724,7 @@ bool Forest::update(double now) {
             life.billetPosed = 0;
             changed = true;
         }
-        if (life.felled ? now - life.since >= kRegrowSeconds : life.damage > 0 && now - life.since >= kHitMemorySeconds) {
+        if (life.felled ? now - life.since >= life.regrow : life.damage > 0 && now - life.since >= kHitMemorySeconds) {
             life = {};
             changed = true;
         }
@@ -727,7 +739,7 @@ bool Forest::update(double now) {
 std::vector<Forest::FelledTree> Forest::felledTrees(double now) const {
     std::vector<FelledTree> out;
     for (size_t i = 0; i < trees_.size(); ++i)
-        if (trees_[i].felled) out.push_back({(int)i, std::max(0.0, kRegrowSeconds - (now - trees_[i].since))});
+        if (trees_[i].felled) out.push_back({(int)i, std::max(0.0, trees_[i].regrow - (now - trees_[i].since))});
     return out;
 }
 
@@ -738,7 +750,8 @@ void Forest::restoreFelled(int tree, double regrowIn, double now) {
     life.felled = true;
     felledFlags_[(size_t)tree] = 1;
     // felled so long ago that it regrows in regrowIn; long enough ago that it no longer falls
-    life.since = now - (kRegrowSeconds - std::clamp(regrowIn, 0.0, kRegrowSeconds)) - kRecentFallSeconds;
+    life.since = now - kRecentFallSeconds;
+    life.regrow = std::clamp(regrowIn, 0.0, kNeverRegrows) + kRecentFallSeconds;
     ++revision_;
 }
 

@@ -316,36 +316,36 @@ object 310 8 block.stone -5 8 0 0 1 0.5 Plattform
 object 311 8 block.stone -3 8 0 0 1 0.5 Plattform
 object 312 8 block.stone 55 10 0 0 1 0.5 Hindernis
 object 313 0 group 0 0 0 0 1 0.5 Bäume
-object 314 313 tree.birch -78.7 6 -1.4 320 0.8 0.3 Baum
-object 315 313 tree.oak -42.7 6 -1.4 266 0.8 0.7 Baum
-object 316 313 tree.birch -22.7 10 -1.4 276 0.8 0.6 Baum
-object 317 313 tree.pine 5.3 8 -1.4 74 0.8 0.4 Baum
-object 318 313 tree.oak 25.3 12 -1.4 84 0.8 0.5 Baum
-object 319 313 tree.birch 45.3 10 -1.4 94 0.8 0.8 Baum
-object 320 313 tree.pine 67.3 6 -1.4 141 0.8 0.7 Baum
-object 321 313 tree.oak 81.3 6 -1.4 40 0.8 0.3 Baum
-object 322 313 tree.spruce -102 0 -30 0 1.5 0 Wald
-object 323 313 tree.birch -88.6 0 -39 53 2 0.9 Wald
-object 324 313 tree.pine -80.2 0 -48 106 1.9 0.8 Wald
-object 325 313 tree.oak -71.8 0 -57 159 1.8 0.7 Wald
-object 326 313 tree.spruce -63.4 0 -66 212 1.7 0.6 Wald
-object 327 313 tree.birch -55 0 -35 265 1.6 0.5 Wald
-object 328 313 tree.pine -41.6 0 -44 318 1.5 0.4 Wald
-object 329 313 tree.oak -33.2 0 -53 11 2 0.3 Wald
-object 330 313 tree.spruce -24.8 0 -62 64 1.9 0.2 Wald
-object 331 313 tree.birch -16.4 0 -31 117 1.8 0.1 Wald
-object 332 313 tree.pine -8 0 -40 170 1.7 0 Wald
-object 333 313 tree.oak 5.4 0 -49 223 1.6 0.9 Wald
-object 334 313 tree.spruce 13.8 0 -58 276 1.5 0.8 Wald
-object 335 313 tree.birch 22.2 0 -67 329 2 0.7 Wald
-object 336 313 tree.pine 30.6 0 -36 22 1.9 0.6 Wald
-object 337 313 tree.oak 39 0 -45 75 1.8 0.5 Wald
-object 338 313 tree.spruce 52.4 0 -54 128 1.7 0.4 Wald
-object 339 313 tree.birch 60.8 0 -63 181 1.6 0.3 Wald
-object 340 313 tree.pine 69.2 0 -32 234 1.5 0.2 Wald
-object 341 313 tree.oak 77.6 0 -41 287 2 0.1 Wald
-object 342 313 tree.spruce 86 0 -50 340 1.9 0 Wald
-object 343 313 tree.birch 99.4 0 -59 33 1.8 0.9 Wald
+object 314 313 plant -78.7 6 -1.4 320 0.8 0.3 Baum
+object 315 313 plant -42.7 6 -1.4 266 0.8 0.7 Baum
+object 316 313 plant -22.7 10 -1.4 276 0.8 0.6 Baum
+object 317 313 plant 5.3 8 -1.4 74 0.8 0.4 Baum
+object 318 313 plant 25.3 12 -1.4 84 0.8 0.5 Baum
+object 319 313 plant 45.3 10 -1.4 94 0.8 0.8 Baum
+object 320 313 plant 67.3 6 -1.4 141 0.8 0.7 Baum
+object 321 313 plant 81.3 6 -1.4 40 0.8 0.3 Baum
+object 322 313 plant -102 0 -30 0 1.5 0 Wald
+object 323 313 plant -88.6 0 -39 53 2 0.9 Wald
+object 324 313 plant -80.2 0 -48 106 1.9 0.8 Wald
+object 325 313 plant -71.8 0 -57 159 1.8 0.7 Wald
+object 326 313 plant -63.4 0 -66 212 1.7 0.6 Wald
+object 327 313 plant -55 0 -35 265 1.6 0.5 Wald
+object 328 313 plant -41.6 0 -44 318 1.5 0.4 Wald
+object 329 313 plant -33.2 0 -53 11 2 0.3 Wald
+object 330 313 plant -24.8 0 -62 64 1.9 0.2 Wald
+object 331 313 plant -16.4 0 -31 117 1.8 0.1 Wald
+object 332 313 plant -8 0 -40 170 1.7 0 Wald
+object 333 313 plant 5.4 0 -49 223 1.6 0.9 Wald
+object 334 313 plant 13.8 0 -58 276 1.5 0.8 Wald
+object 335 313 plant 22.2 0 -67 329 2 0.7 Wald
+object 336 313 plant 30.6 0 -36 22 1.9 0.6 Wald
+object 337 313 plant 39 0 -45 75 1.8 0.5 Wald
+object 338 313 plant 52.4 0 -54 128 1.7 0.4 Wald
+object 339 313 plant 60.8 0 -63 181 1.6 0.3 Wald
+object 340 313 plant 69.2 0 -32 234 1.5 0.2 Wald
+object 341 313 plant 77.6 0 -41 287 2 0.1 Wald
+object 342 313 plant 86 0 -50 340 1.9 0 Wald
+object 343 313 plant 99.4 0 -59 33 1.8 0.9 Wald
 floating 314
 floating 315
 floating 316
@@ -358,3 +358,33 @@ box 3 4 6 4
 template 4 Wurzelwicht
 template 5 Wurzelwicht
 template 6 Wurzelwicht
+template 314 Birke
+template 315 Eiche
+template 316 Birke
+template 317 Kiefer
+template 318 Eiche
+template 319 Birke
+template 320 Kiefer
+template 321 Eiche
+template 322 Fichte
+template 323 Birke
+template 324 Kiefer
+template 325 Eiche
+template 326 Fichte
+template 327 Birke
+template 328 Kiefer
+template 329 Eiche
+template 330 Fichte
+template 331 Birke
+template 332 Kiefer
+template 333 Eiche
+template 334 Fichte
+template 335 Birke
+template 336 Kiefer
+template 337 Eiche
+template 338 Fichte
+template 339 Birke
+template 340 Kiefer
+template 341 Eiche
+template 342 Fichte
+template 343 Birke

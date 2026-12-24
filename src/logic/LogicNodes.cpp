@@ -1634,7 +1634,7 @@ std::vector<NodeDef> buildCatalog() {
         value("screen.pouch", "Pouch of resources", "Screen", LogicFn::ScreenPouch, {},
               {{"count", "Count", T::Number}, {"x", "x", T::Number}, {"y", "y", T::Number}, {"width", "Width", T::Number},
                {"height", "Height", T::Number}},
-              "The resources of the match the player carries (wood, stone ...; during a match all of them, else those "
+              "The resources of the match the player carries (during a match all of them, else those "
               "there are of): how many rows and the box around them (units from the top left), at the bottom right. A "
               "rune that reads this node draws the pouch itself: the game leaves out its own (part 3), its action bar "
               "stays left of it."),
@@ -1646,19 +1646,19 @@ std::vector<NodeDef> buildCatalog() {
               "2, units from the top left) and where its amount is written."),
         value("screen.aim", "Target ahead", "Screen", LogicFn::ScreenAim, {},
               {{"shown", "Shown", T::Bool}, {"kind", "Kind", T::Number}, {"share", "Share", T::Number},
-               {"problem", "Missing", T::Bool}, {"hit", "Hit", T::Bool}, {"tree", "Tree in reach", T::Bool}},
+               {"problem", "Missing", T::Bool}, {"hit", "Hit", T::Bool}, {"plant", "Plant in reach", T::Bool}},
               "What the cross in the middle of the picture aims at. Shown: there is a cross now (a world in 3D, the own "
-              "figure lives). Kind: 0 nothing, 1 a thing to gather or pick up, 2 an enemy, 3 a tree to fell (Share: how "
+              "figure lives). Kind: 0 nothing, 1 a thing to gather or pick up, 2 an enemy, 3 a plant to fell (Share: how "
               "far it is felled). {target} in a text names it, {target_hint} says what the player can do with it; "
-              "Missing: the hint says what is missing (a tool). Hit: the own blow hit just now (a quarter of a second). Tree in "
-              "reach: the axe in the hand reaches a tree (also when firewood or a gathering spot in front of it is "
+              "Missing: the hint says what is missing (a tool). Hit: the own blow hit just now (a quarter of a second). Plant "
+              "in reach: the tool in the hand reaches one it can fell (also when a piece or a gathering spot in front of it is "
               "named). A rune that reads this node draws the cross itself: the game leaves its own out (part 11 keeps the names "
               "and damage numbers)."),
         value("screen.aim_doing", "What the key does ahead", "Screen", LogicFn::ScreenAimDoing, {},
               {{"doing", "Doing", T::Number}, {"count", "Count", T::Number}, {"of", "Of", T::Number}},
               "What a key of the player does at the target of the cross, to word the hint of \"Target ahead\" oneself "
               "({key use}, {key attack} name the keys): 0 nothing, 1 pick up (Count: how much it gives), 2 chop a "
-              "trunk into firewood (Count: blows), 3 mine (Count of Of: blows done), 4 attack, 5 fell a tree (Count: "
+              "felled trunk into pieces (Count: blows), 3 mine (Count of Of: blows done), 4 attack, 5 fell a plant (Count: "
               "blows left), 6 use an object of the map (its hint in the inspector)."),
         value("screen.build", "Build mode", "Screen", LogicFn::ScreenBuild, {},
               {{"open", "On", T::Bool}, {"problem", "Not possible", T::Bool}, {"cost", "Costs", T::Bool}},

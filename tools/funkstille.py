@@ -23,6 +23,8 @@ import shutil
 import subprocess
 import sys
 
+from plant_templates import ALL, write_plants
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PROJECT = os.path.join(ROOT, "assets", "projects", "funkstille")
 SCENE = os.path.join(ROOT, "assets", "scenes", "funkstille")
@@ -408,6 +410,8 @@ def project_files():
                 "# reloads from the reserve, boxes of ammunition lie in the houses; its lamp lights where one looks.\n"
                 "name \"Funkstille\"\nmap \"Funkstille\"\ncharacter \"Überlebender\"\ncamera \"Schulter\"\nscreen \"Hud\"\n"
                 'asset "Wohnhaus" model.file "Wohnhaus.glb"\n'
+                "# What grows in the valley: groves of broadleaf trees and groves of conifers with their shares\n"
+                "plants \"Birke 3, Eiche 7 | Kiefer 35, Fichte 65\"\n"
                 "mode \"Funkstille\"\nfeatures\narea 300\n"
                 "phase \"Suche\" attack\nphase \"Funkspruch\" attack\nphase \"Gerettet\" won\n"
                 "rune \"GameMode\"\nuse \"Standard\"\n")
@@ -439,6 +443,7 @@ def project_files():
         item("Mütze", "cap", "#2A2C2E", "#3A3C3E", "cloth", "worn", 0, 0, "Hält den Regen aus den Augen.")
         item("Hose", "trousers", "#3A3E46", "#2A2622", "cloth", "worn", 0, 0, "Arbeitshose mit Flicken.")
         item("Stiefel", "boots", "#3A2E24", "#2A2420", "leather", "worn", 0, 0, "Eingelaufen, aber trocken.")
+    write_plants(os.path.join(PROJECT, "templates.txt"), ALL)
 
 
 # ======================================================================================================================

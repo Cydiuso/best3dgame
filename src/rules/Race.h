@@ -11,7 +11,7 @@
 //
 // The engine only knows four built-in figure looks (Race: human, elf, orc, mossling), each with its eye height. What a
 // race can do is the data of a project: its templates of the base type "race" (logic/Project.cpp) each name the look
-// they apply to and its values (speed, jump, stamina, chopping, wood). A project without such templates has no races:
+// they apply to and its values (speed, jump, stamina, work, yield). A project without such templates has no races:
 // every figure computes with the neutral values, the look is only a look.
 //
 // The race is chosen in the main menu and stored in the save state of a world (like a character); after that it is
@@ -21,18 +21,14 @@
 enum class Race : uint8_t { Human = 0, Elf = 1, Orc = 2, Moosling = 3 };
 constexpr int kRaceCount = 4;
 
-// A normal axe blow counts 2 chop points – so a blow with 3 points can be worth "one and a half blows" without
-// fractions, and different races may chop at one tree together.
-constexpr int kChopPowerNormal = 2;
-
 struct RaceDef {
     std::string name;      // for the UI: the name of the look (translated) or of the project's template (data)
     const char* key = "";  // the look in files and on the command line
     std::string advantage; // what sets it apart, in a few words (a look alone: what it looks like)
     float       moveSpeed = 1.0f;              // factor on walking and sprinting speed
     float       jumpSpeed = 1.0f;              // factor on the take-off speed (jump height grows with the square)
-    int         chopPower = kChopPowerNormal;  // chop points per axe blow (see treeToughness)
-    int         bonusWood = 0;                 // additional wood per felled tree
+    float       workPower = 1.0f;              // factor on the work points of a blow with a tool (blowPoints)
+    int         extraYield = 0;                // so much more of what a felled plant gives
     int         staminaRegen = 2;              // stamina regeneration in tenths of a point per tick (kStaminaRegenPerTick)
     float       eyeHeight = 1.7f;              // m above the feet: first-person camera (matching the model, PlayerModel.cpp)
     bool        translated = true;             // name and advantage are English texts of the engine (tr), not data

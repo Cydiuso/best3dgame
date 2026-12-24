@@ -534,7 +534,7 @@ void Editor::buildDragMotions() {
     uint32_t index = valleyTrees_; // scene trees follow those of the world (uploadTrees)
     for (const SceneEntity& e : scene_->entities) {
         const AssetDef* def = findAsset(e.asset);
-        if (!def || def->kind != AssetKind::Tree) continue;
+        if (!def || def->kind != AssetKind::Tree || !plants_) continue; // (without plants none is uploaded)
         if (selectionCovers(e.id)) {
             const WorldPlacement p = scene_->placement(e, terrain);
             TreeMotion m;

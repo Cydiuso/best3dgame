@@ -87,7 +87,8 @@ public:
 private:
     struct FarTree { // must match the inputs of treefar.vert
         float x, y, z, height;
-        float halfWidth, species, tint, unused;
+        float halfWidth, pointed, tint; // pointed: 1 = outline of a cone, 0 = round
+        uint32_t leaf, through, bark;    // PlantLook
     };
     struct Cell {
         uint32_t first = 0, count = 0; // trees cellTrees_[first .. first+count)

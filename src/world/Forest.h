@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "rules/Equipment.h" // ItemId
 #include "rules/PlayerMovement.h" // LogCollider
 #include "rules/Race.h"
 #include "world/Trees.h"
@@ -11,11 +12,12 @@
 
 class World;
 
-// Felling trees: rules and state of the trees – shared by server and game.
+// Felling plants: rules and state of the trees – shared by server and game. What a plant takes and gives says its
+// template (world/Plants.h), what a blow does says the item in the hand (blowPoints).
 //
-// Every tree stands or is felled (then a stump remains, and after kRegrowSeconds it grows back). Every axe blow takes
-// chop points from the tree (depending on the race, see RaceDef::chopPower); it falls as soon as treeToughness() is
-// reached – for humans and elves after hitsToFell() blows. Whoever deals the last blow gets woodFromTree() wood.
+// Every tree stands or is felled (then a stump remains, and after PlantDef::regrow seconds it grows back). Every blow
+// takes work points from the tree; it falls as soon as treeToughness() is reached. Whoever deals the last blow gets
+// yieldOf() of the item the plant gives.
 // Online only the server executes the blows (chop) and distributes the state (ForestMsg); the clients keep a copy
 // (applyRemote). In the local game the game itself is the authority.
 // Stumps keep the collision of the trunk (World::resolveCollision).
@@ -29,31 +31,30 @@ class World;
 // LogsMsg and glide there (approachLogPoses). The lying trunk is an obstacle for movement (logs() -> MoveObstacles) and
 // stays for kLogSeconds.
 
-constexpr float  kChopReach = 2.0f;       // m from the body center to the trunk surface (the axe reaches this far in the picture)
+constexpr float  kChopReach = 2.0f;       // m from the body center to the trunk surface (the tool reaches this far in the picture)
 constexpr float  kChopAim = 0.6f;         // radians: the trunk may lie this far beside the view direction
 constexpr float  kChopInterval = 0.7f;    // s per axe blow (duration of the animation)
 constexpr float  kChopImpact = 0.34f;     // s after the start of the blow the axe hits
-constexpr double kRegrowSeconds = 15 * 60; // s until a tree stands at a stump again
+constexpr double kNeverRegrows = 1e9;     // s, for a plant that does not grow back (PlantDef::regrow 0)
 constexpr double kHitMemorySeconds = 60;  // s without a blow, then the tree is "whole" again
 constexpr float  kStumpHeight = 0.45f;    // m at tree size 1, height of the cut face above the foot point
 constexpr double kLogSeconds = 60;        // s, a felled trunk lies this long (obstacle), then it disappears
-constexpr int    kLogChops = 3;           // blows until a lying trunk is chopped up (disappears immediately, billets fall)
-// Firewood billets: when chopping, billetCount() billets fall next to the trunk and stay for kBilletSeconds. You pick
-// them up one by one (E) – they give most of the tree's wood, the felling itself only a little. Where a billet lies
+constexpr int    kLogChops = 3;           // blows until a lying trunk is chopped up (disappears immediately, its pieces fall)
+// Billets (the pieces of a trunk): when chopping, billetCount() of them fall next to the trunk and stay for
+// kBilletSeconds. You pick them up one by one (E), each gives PlantDef::pieceYield. Where a billet lies
 // follows from tree, fall direction and number (billetSpot): per trunk only which ones are still there goes over the
 // network (8 bits)
-constexpr int    kMaxChopBillets = 8;        // billets 0..7: from chopping the trunk
+constexpr int    kMaxChopBillets = kMaxPlantPieces; // billets 0..7: from chopping the trunk
 constexpr int    kCrownBilletFirst = 8;      // billets 8..9: from the crown, which breaks apart at impact
 constexpr int    kMaxBillets = 10;
-constexpr int    kWoodPerBillet = 1;
 constexpr double kBilletSeconds = 5 * 60;  // s, then billets left lying disappear
 constexpr float  kBilletFlight = 0.9f;     // s the billets fly out of the trunk before they lie
 constexpr float  kBilletReach = 2.4f;      // m from the feet to the billet (like gathering by hand)
-// Trees hit trees: a falling trunk (fall curve) or a rolling one (physics) gives a standing tree chop points according
+// Trees hit trees: a falling trunk (fall curve) or a rolling one (physics) gives a standing tree work points according
 // to the force of the impact (kinetic energy in J). If that is enough, it falls along in the direction of the push
 // (domino); otherwise the falling trunk gets stuck on it
 constexpr float  kTrunkColliderHeight = 8.0f; // m: a standing trunk has collision up to this height (no trunk hits above it)
-constexpr float  kJoulesPerChopPoint = 350.0f; // J of impact energy per chop point (one axe blow = kChopPowerNormal points)
+constexpr float  kJoulesPerWorkPoint = 350.0f; // J of impact energy per work point
 constexpr float  kMinHitSpeed = 1.5f;        // m/s: trunks rolling slower do no damage
 constexpr float  kKnockHeadStart = 0.6f;     // s: a knocked-over tree starts this far into its fall curve (momentum)
 constexpr int    kMaxFallHits = 4;           // a falling trunk hits at most this many trees
@@ -85,13 +86,15 @@ void logLocalPath(const World& world, const Tree& tree, std::vector<TrunkPoint>&
 // Rotation for tipping by tilt (radians) in direction yaw (like a view angle)
 Quat tiltTurn(float tilt, float yaw);
 
-int hitsToFell(const Tree& tree);    // 4..9 normal blows, by size and species
-int treeToughness(const Tree& tree); // chop points until falling (hitsToFell * kChopPowerNormal)
-// Blows a player of this race still needs if the tree has already taken damage chop points
-int hitsLeft(const Tree& tree, int damage, Race race);
-int woodFromTree(const Tree& tree, Race race); // for felling: 1, humans one more (the billets give most)
-int billetCount(const Tree& tree);             // 4..8 billets per chopped trunk, by size
-int crownBilletCount(const Tree& tree);        // 1..2 billets from the crown, by size
+// Work points one blow does with this item in the hand by a player of this race (ItemDef::work times
+// RaceDef::workPower, at least 1); 0 = it cannot fell anything
+int blowPoints(ItemId tool, Race race);
+int treeToughness(const PlantDef& plant, const Tree& tree); // work points until it falls (PlantDef::work by its size)
+// Blows of that many points a tree still needs if it has already taken damage points
+int hitsLeft(const PlantDef& plant, const Tree& tree, int damage, int points);
+int yieldOf(const PlantDef& plant, Race race); // for felling it: PlantDef::yield and what the race gets on top
+int billetCount(const PlantDef& plant, const Tree& tree);      // pieces of the chopped trunk, by size (at most 8)
+int crownBilletCount(const PlantDef& plant, const Tree& tree); // 0..2 from the crown, by size
 Vec3 billetHalf(const Tree& tree);             // half edge lengths of a billet (m; x = length)
 // Where a billet appears (the physics takes over from there): position of its center, velocity (m/s), rotation
 struct BilletStart {
@@ -117,7 +120,7 @@ public:
     // Per tree 1 = felled (for MoveObstacles::felled: only the stump of a felled one remains as an obstacle)
     std::span<const uint8_t> felledFlags() const { return felledFlags_; }
     bool  standing(int tree) const { return valid(tree) && !trees_[(size_t)tree].felled; }
-    int   damage(int tree) const { return valid(tree) ? trees_[(size_t)tree].damage : 0; } // chop points
+    int   damage(int tree) const { return valid(tree) ? trees_[(size_t)tree].damage : 0; } // work points
     // Counter that increases with every change
     uint32_t revision() const { return revision_; }
 
@@ -136,10 +139,10 @@ public:
     bool logSegments(const World& world, int tree, double now, std::vector<LogCollider>& out) const;
 
     // --- Authority (server or local game) ---
-    // An axe blow of a player of this race on a standing tree. Returns true if it falls from it; fallYaw = fall
+    // A blow of that many points (blowPoints) on a standing tree. Returns true if it falls from it; fallYaw = fall
     // direction (like the view direction of the player, i.e. away from the player).
-    bool chop(const World& world, int tree, double now, float fallYaw, Race race);
-    // An impact (falling or rolling trunk) on a standing tree: damage chop points; if it falls from it, it tips in
+    bool chop(const World& world, int tree, double now, float fallYaw, int points);
+    // An impact (falling or rolling trunk) on a standing tree: damage in work points; if it falls from it, it tips in
     // direction pushYaw (with momentum, kKnockHeadStart). Returns true if it falls from it
     bool hitTree(const World& world, int tree, int damage, float pushYaw, double now);
     // Execute planned hits of falling trunks whose time has come (per tick); true if something changed
@@ -152,7 +155,7 @@ public:
     // billetCount() billets lie next to it)
     bool chopLog(const World& world, int tree, double now);
 
-    // --- Firewood billets ---
+    // --- Billets ---
     struct BilletPile {
         uint16_t tree;
         uint8_t  direction;    // direction of the trunk when chopped, like Fall::direction (the spots follow from it)
@@ -193,7 +196,7 @@ public:
     // --- Synchronization over the network ---
     struct Damage {
         uint16_t tree;
-        uint8_t  damage; // chop points
+        uint8_t  damage; // work points
     };
     struct Fall {
         uint16_t tree;
@@ -235,8 +238,9 @@ public:
 private:
     struct Life {
         bool   felled = false;
-        int    damage = 0;  // chop points since the last felling
+        int    damage = 0;  // work points since the last felling
         double since = 0;   // time of the last blow or of felling
+        double regrow = kNeverRegrows; // s from felling until it stands again (authority)
         float  fallYaw = 0;
         float  landing = 0; // landing angle (radians)
         float  fallSeconds = 0; // duration of the fall until lying
@@ -253,7 +257,7 @@ private:
         uint16_t billetPosed = 0; // bit i: pose of billet i known
         LogPose billetPose[kMaxBillets];
         LogPose billetTarget[kMaxBillets];
-        // Authority: trees this falling trunk hits (time since felling, chop points, push direction)
+        // Authority: trees this falling trunk hits (time since felling, work points, push direction)
         struct FallHit {
             uint16_t tree;
             float    at;

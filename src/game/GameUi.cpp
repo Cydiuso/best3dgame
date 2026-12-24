@@ -430,7 +430,7 @@ void Game::drawViewer() {
         break;
     case ModelViewer::Subject::Tree: {
         const auto& species = v.treeSpecies();
-        if (ui_.choice(tr("Species"), species.empty() ? tr("none") : tr(species[(size_t)v.speciesIndex()]), x, cy, w, bh))
+        if (ui_.choice(tr("Species"), species.empty() ? tr("none") : species[(size_t)v.speciesIndex()], x, cy, w, bh))
             v.nextSpecies();
         cy += row;
         if (ui_.button(tr("Next tree of this species"), x, cy, w, bh)) v.nextTree();
@@ -2115,8 +2115,7 @@ void Game::drawPerformance() {
     std::string line2 = (mode_ == Mode::Online
                              ? trn("Online · {} player · {} ms", "Online · {} players · {} ms", humanCount(), net_.pingMs())
                              : std::string(tr("Local"))) +
-                        (worldIsTest_ ? std::string(tr(" · test world"))
-                                      : tr(" · world ") + worldCode(worldSeed_, worldSettings_));
+                        tr(" · world ") + worldCode(worldSeed_, worldSettings_);
     // The performance is the engine's to show in every game. Weather, connection and world code are facts of the
     // game: the bare valley (a world without a project: older worlds, test runs) shows them here, a project shows what
     // it wants itself (screen rune: "Time and weather", "Session") – there only the camera line remains, which the
@@ -2130,7 +2129,7 @@ void Game::drawPerformance() {
         lines.push_back({line1, UiColor::kText});
         lines.push_back({line2, mode_ == Mode::Online ? UiColor::kOk : UiColor::kTextDim});
     }
-    if (showCamera_) lines.push_back({cameraCommand() + (worldIsTest_ ? tr("  (test world)") : ""), UiColor::kAccent});
+    if (showCamera_) lines.push_back({cameraCommand(), UiColor::kAccent});
     const float lh = Overlay::lineHeight(s);
     float bw = 0;
     for (const Line& line : lines) bw = std::max(bw, Overlay::textWidth(line.text, s));
@@ -2451,40 +2450,42 @@ void Game::drawHud(const Camera& camera) {
     if (screenGraph_.part(Part::Players) && mode_ == Mode::Online && bindings_.held(Command::Players) && !buildMode_) drawPlayerList();
 }
 
-// Crosshair; if it aims at an opponent within reach: red with the name, at a tree (with the lumberjack axe): species
-// and how many blows are still missing. After an own hit a hit marker flashes briefly.
+// Crosshair; if it aims at an opponent within reach: red with the name, at a plant (with a tool that fells it): its
+// name and how many blows are still missing. After an own hit a hit marker flashes briefly.
 // What the cross in the middle of the picture aims at, and what a hint below it says (Game::drawChopTarget, node
 // "Target ahead" of a screen rune): the game finds it and words it, the one or the other draws it
 Game::AimTarget Game::aimTarget() const {
     AimTarget a;
     const int enemy = findEnemy();
-    const bool axe = canChop(inventory_.view().slots[kSlotTool]);
-    const int target = enemy < 0 && axe ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
+    const int points = blowPoints(inventory_.view().slots[kSlotTool], player_.race()); // work points of a blow
+    const int target = enemy < 0 && points > 0 ? forest_.findTarget(*world_, player_.state().feet, player_.camera().yaw) : -1;
     a.kind = enemy >= 0 ? AimTarget::Enemy : target >= 0 ? AimTarget::Tree : AimTarget::Nothing;
     a.treeInReach = target >= 0;
 
-    // Billet in front of you (pick up) or lying trunk (chop up)
+    // Piece of a trunk in front of you (pick up) or lying trunk (chop up)
     if (enemy < 0) {
         int index = 0;
         const int billet = forest_.findBillet(*world_, player_.state().feet, player_.camera().yaw, index);
         if (billet >= 0 && now_ - forest_.billetsSince(billet) >= kBilletFlight) {
             a.kind = AimTarget::Thing;
-            a.name = tr("Firewood");
-            // (what a billet gives is the item of the project that comes from trees: its name, none without one)
-            const ItemDef* wood = items().wood != 0 ? findItem(items().wood) : nullptr;
-            a.hint = wood ? trf("{}: pick up (+{} {})", bindings_.label(Command::Use), kWoodPerBillet, itemName(*wood))
+            // (it is called like the item it gives - if it gives none, like the plant)
+            const PlantDef& plant = world_->plant(world_->trees()[(size_t)billet]);
+            const ItemDef* item = plant.pieceYield > 0 ? findItem((ItemId)plant.itemId) : nullptr;
+            a.name = item ? itemName(*item) : plant.name;
+            a.hint = item ? trf("{}: pick up (+{} {})", bindings_.label(Command::Use), plant.pieceYield, itemName(*item))
                           : trf("{}: pick up", bindings_.label(Command::Use));
             a.doing = AimTarget::PickUp;
-            a.count = wood ? kWoodPerBillet : 0;
+            a.count = item ? plant.pieceYield : 0;
             return a;
         }
-        if (target < 0 && forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) >= 0) {
+        const int log = target < 0 ? forest_.findLog(*world_, player_.state().feet, player_.camera().yaw, now_) : -1;
+        if (log >= 0) {
             a.kind = AimTarget::Thing;
-            a.name = tr("Fallen trunk");
-            a.hint = axe ? trf("{}: chop into firewood ({} blows)", bindings_.label(Command::Attack), kLogChops)
-                         : std::string(tr("Axe needed"));
-            a.problem = !axe;
-            a.doing = axe ? AimTarget::ChopTrunk : AimTarget::None;
+            a.name = trf("{} (felled)", world_->plant(world_->trees()[(size_t)log]).name);
+            a.hint = points > 0 ? trf("{}: chop up ({} blows)", bindings_.label(Command::Attack), kLogChops)
+                                : std::string(tr("A tool for felling needed"));
+            a.problem = points <= 0;
+            a.doing = points > 0 ? AimTarget::ChopTrunk : AimTarget::None;
             a.count = kLogChops;
             return a;
         }
@@ -2537,14 +2538,14 @@ Game::AimTarget Game::aimTarget() const {
     }
     if (target < 0) return a;
 
-    // Compute in chop points (orcs hit harder), but show the player their own blows
+    // Compute in work points (tools and races do different amounts), but show the player their own blows
     const Tree& t = world_->trees()[(size_t)target];
-    const Race race = player_.race();
-    const int toughness = treeToughness(t);
-    const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * raceDef(race).chopPower : 0;
+    const PlantDef& plant = world_->plant(t);
+    const int toughness = treeToughness(plant, t);
+    const int pending = mode_ == Mode::Online ? actions_.pendingChops(target) * points : 0;
     const int damage = std::min(toughness, forest_.damage(target) + pending);
-    const int left = hitsLeft(t, damage, race);
-    a.name = tr(treeSpeciesName(t));
+    const int left = hitsLeft(plant, t, damage, points);
+    a.name = plant.name; // (that of its template: content of the project)
     a.share = (float)damage / (float)toughness;
     a.doing = AimTarget::Fell;
     a.count = left;

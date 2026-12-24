@@ -3,8 +3,8 @@
 #include "common.glsl"
 
 // Shadow of a distant tree as a simple shape (treefarshadow.vert): the ray through this point of the quad in the sun
-// direction hits the tree or not. The shapes match the outline of the distant trees (treefar.frag): conifer = cone from
-// 12 % height, broadleaf tree = ellipsoid around 62 % height; plus the trunk. Computed exactly instead of as a flat
+// direction hits the tree or not. The shapes match the outline of the distant trees (treefar.frag): pointed = cone from
+// 12 % height, round = ellipsoid around 62 % height; plus the trunk. Computed exactly instead of as a flat
 // image: so the shadow is right at every sun position (round under the tree at noon, long in the evening).
 // Writes only depth (that of the quad in the middle of the tree: leaves on the sun side stay bright).
 layout(location = 0) in vec3 vLocal;
@@ -53,10 +53,10 @@ const float kCrownScaleY = 0.25;  // vertical radius / height
 void main() {
     vec3 d = scene.sunDir.xyz;
     float height = vShape.x, halfWidth = vShape.y;
-    bool conifer = vShape.z > 1.5;
+    bool pointed = vShape.z > 0.5;
     float trunkRadius = max(0.07 * halfWidth, 0.2);
     bool hit;
-    if (conifer)
+    if (pointed)
         hit = hitCone(vLocal, d, height, 0.12 * height, kConeScale * 0.88 * halfWidth) ||
               hitTrunk(vLocal, d, trunkRadius, 0.15 * height);
     else

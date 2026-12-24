@@ -23,7 +23,7 @@ constexpr float kKeyTurnSpeed = 1.6f;    // rad/s with A/D
 constexpr float kDragTurn = 0.006f;      // rad per pixel of mouse travel
 constexpr float kMinPitch = -1.2f, kMaxPitch = 0.35f;
 
-// Comparing in lowercase is enough: the keys are ASCII ("oak", "mossling")
+// Comparing in lowercase is enough: the keys are ASCII ("mossling"; the names of plants count as they are written)
 bool sameKey(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
                return std::tolower((unsigned char)x) == std::tolower((unsigned char)y);
@@ -40,7 +40,7 @@ const char* ModelViewer::animationName(Animation a) {
     case Animation::Walk: return trKey("Walk##animation");
     case Animation::Run: return trKey("Run");
     case Animation::Jump: return trKey("Jump");
-    case Animation::Chop: return trKey("Axe blow");
+    case Animation::Chop: return trKey("Blow##animation");
     case Animation::Hurt: return trKey("Hit");
     case Animation::Death: return trKey("Die");
     }
@@ -51,7 +51,7 @@ const char* ModelViewer::subjectName(Subject s) {
     switch (s) {
     case Subject::Figure: return trKey("Player figure");
     case Subject::Sprout: return trKey("Sprout (anime)");
-    case Subject::Tree: return trKey("Tree");
+    case Subject::Tree: return trKey("Plant");
     case Subject::Banner: return trKey("Camp banner");
     case Subject::Monster: return trKey("Forest creature");
     case Subject::Nexus: return trKey("Nexus");
@@ -85,7 +85,7 @@ void ModelViewer::open(const World& world) {
     stage_ = ground_;
     species_.clear();
     for (const Tree& tree : world.trees()) {
-        const std::string name = treeSpeciesName(tree);
+        const std::string& name = world.plant(tree).name;
         if (std::find(species_.begin(), species_.end(), name) == species_.end()) species_.push_back(name);
     }
     std::sort(species_.begin(), species_.end());
@@ -120,11 +120,8 @@ bool ModelViewer::select(std::string_view key) {
         subject = Subject::Bed;
         return true;
     }
-    std::string lower(key);
-    for (char& c : lower) c = (char)std::tolower((unsigned char)c);
-    const char* speciesName = treeSpeciesNameForKey(lower);
-    for (size_t i = 0; i < species_.size() && speciesName; ++i) {
-        if (species_[i] == speciesName) {
+    for (size_t i = 0; i < species_.size(); ++i) {
+        if (sameKey(key, species_[i])) {
             subject = Subject::Tree;
             speciesIndex_ = (int)i;
             treeOrdinal_ = 0;
@@ -185,7 +182,7 @@ void ModelViewer::rankTrees() {
         const float d = flatDistance(trees[(size_t)i]);
         if (d > kSearch) continue;
         nearby.push_back(i);
-        if (wanted == treeSpeciesName(trees[(size_t)i])) candidates.push_back(i);
+        if (wanted == world_->plant(trees[(size_t)i]).name) candidates.push_back(i);
     }
     const size_t count = std::min(kCandidates, candidates.size());
     std::partial_sort(candidates.begin(), candidates.begin() + (ptrdiff_t)count, candidates.end(),
@@ -200,7 +197,7 @@ void ModelViewer::rankTrees() {
     std::vector<Scored> scored;
     for (int i : candidates) {
         const Tree& t = trees[(size_t)i];
-        const float radius = treeHeight(t) * 1.2f;
+        const float radius = t.height * 1.2f;
         int crowd = 0;
         for (int j : nearby)
             if (j != i && std::hypot(trees[(size_t)j].x - t.x, trees[(size_t)j].z - t.z) < radius) ++crowd;
@@ -220,14 +217,14 @@ const Tree* ModelViewer::shownTree() const {
 std::string ModelViewer::treeDescription() const {
     const Tree* tree = shownTree();
     if (!tree) return tr("none nearby");
-    return trf("{:.1f} m tall, size {:.2f}, variant {:.2f}", treeHeight(*tree), tree->scale, tree->variant);
+    return trf("{:.1f} m tall, size {:.2f}, variant {:.2f}", tree->height, tree->scale, tree->variant);
 }
 
 ModelViewer::Orbit ModelViewer::orbit() const {
     switch (subject) {
     case Subject::Tree:
         if (const Tree* tree = shownTree()) {
-            const float h = treeHeight(*tree);
+            const float h = tree->height;
             return {{tree->x, tree->y + h * 0.45f, tree->z}, h * 1.25f};
         }
         break;

@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 98; // 98: the plants of a landscape travel in the welcome
+constexpr uint16_t kProtocolVersion = 99; // 99: the species of plants are templates of the project (trees, felling)
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter
@@ -252,7 +252,7 @@ struct ServerDisconnectMsg {
 struct InventoryMsg {
     uint32_t  ackAction = 0; // last processed PlayerAction (rejected ones count too)
     uint32_t  revision = 0;  // counts every change on the server
-    uint32_t  grants = 0;    // counts changes that did not come from the player (e.g. wood) – not predictable
+    uint32_t  grants = 0;    // counts changes that did not come from the player (what a felled plant gave) – not predictable
     Inventory inventory;
 };
 

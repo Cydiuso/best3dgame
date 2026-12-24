@@ -9,6 +9,8 @@ name "Verteidigung"
 # Game mode: name and phases (kind: setup, prepare, attack, won, lost); the runes every match runs
 # No map: the match plays in the valley the engine makes from the seed of the world
 landscape valley
+# What grows in it: groves of broadleaf trees and groves of conifers, the numbers are their shares in a grove
+plants "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"
 mode "Verteidigung"
 # (older versions of the engine brought systems a project named here; everything is templates now: templates.txt has
 # the items, the recipes, the gathering spots and what players build)

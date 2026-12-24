@@ -89,18 +89,19 @@ void Renderer::recordShadowMaps(VkCommandBuffer cmd, const FrameData& frame, con
         // Set 0: the leaves read their leaf pattern from the leaf atlas (treeshadow.frag)
         VkDescriptorSet light = lightSlots_[frameIndex_].set;
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, casterLayout_, 0, 1, &light, 0, nullptr);
-        const bool studio = frame.studioBackground.has_value(); // there are no trees there
+        const bool studio = frame.studioBackground.has_value(); // there are no props there, trees only if asked for
+        const bool trees = !studio || frame.studioTrees;
         // On "low" the middle cascade (35-130 m) too with simple tree shapes instead of real trees with leaves – the
         // leaves are mainly geometry, on phone GPUs the largest part of this cascade
         const bool treeShapes = c == ShadowMaps::kCascades - 1 || (shadowMaps_.lowDetail() && c == 2);
         if (c == ShadowMaps::kCascades - 1) {
-            if (!studio && drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd); // far view: trees only as simple shapes
+            if (trees && drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd); // far view: trees only as simple shapes
         } else {
             // Detail level by the game camera, so the shadow matches the visible tree
             // --skip applies here too: this way the section "Schatten" shows what each object kind costs in it
-            if (!studio && treeShapes) {
+            if (trees && treeShapes) {
                 if (drawn(kSkipFarTrees)) trees_.recordFarShadow(cmd);
-            } else if (!studio && drawn(kSkipTrees)) {
+            } else if (trees && drawn(kSkipTrees)) {
                 trees_.record(ctx_, cmd, frameIndex_, caster.viewProj, frame.camera.position, treeMotions_,
                               (TreePass)((int)TreePass::Shadow0 + c));
             }

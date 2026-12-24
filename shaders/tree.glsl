@@ -12,6 +12,13 @@ bool lodKeep(vec3 instance) {
 }
 #endif
 
+// A color of a plant template as it comes with the instance (PlantLook in src/renderer/TreeData.h): sRGB bytes to
+// linear, the fourth byte as it is. (Polynomial instead of pow: this runs per vertex)
+vec4 plantColor(uint packed) {
+    vec4 c = unpackUnorm4x8(packed);
+    return vec4(c.rgb * (c.rgb * (c.rgb * 0.305306011 + 0.682171111) + 0.012522878), c.a);
+}
+
 // Random values 0..1 for a cell
 vec4 hash4(ivec2 cell, uint salt) {
     uint h1 = hashU(uvec2(cell) + uvec2(salt * 7919u, salt * 104729u));

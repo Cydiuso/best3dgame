@@ -100,7 +100,6 @@
 //   --test-size W H       request a window size for frame-limited tests (default 1280 720)
 //   --hidden              test runs: no window on the screen (rendering and --screenshot work as usual)
 //   --sound               output sound in test mode too (test runs are otherwise silent)
-//   --testworld           locally: trees at fixed spots around the pond (placeTestTrees in Trees.cpp)
 //   --cam X Y Z YAW PITCH picture from this camera instead of from the figure (world coordinates in m, angles in
 //   degrees)
 //   --cam-fov DEG         vertical field of view of --cam in degrees (e.g. 24 for a portrait)
@@ -312,8 +311,6 @@ int runGame(const std::vector<std::string>& args) {
             options.connectAddress = arg(++i);
         } else if (strcmp(a, "--name") == 0) {
             options.playerName = arg(++i);
-        } else if (strcmp(a, "--testworld") == 0) {
-            options.testWorld = true;
         } else if (strcmp(a, "--sound") == 0) {
             options.sound = true;
         } else if (strcmp(a, "--audio-out") == 0) {

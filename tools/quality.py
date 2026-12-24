@@ -199,13 +199,16 @@ def main():
             def play(name, scenario, visual):
                 frames = int(scenario.get('frames', 180 if visual else 600))
                 ui = scenario.get('ui', '')
+                if not project: # (plants at fixed spots around the pond of a landscape from the seed)
+                    shutil.copytree(ROOT/'tools/testprojects/landscape', work/'best3dgame/projects/Testlandschaft',
+                                    dirs_exist_ok=True)
                 cmd = [build/('best3dgame'+EXE), '--frames', str(frames), '--seed', '1337',
                        '--lang', scenario.get('lang', 'en'), '--novsync', '--render-scale', '100',
                        '--shading', '1', '--shadows', '2']
                 if project:
                     cmd += ['--project', label, '--world', work/name, '--match']
                 else:
-                    cmd += ['--testworld', '--time', '13', '--stop-npcs']
+                    cmd += ['--project', 'Testlandschaft', '--scene', 'Testwelt', '--time', '13', '--stop-npcs']
                 if ui:
                     cmd += ['--ui', ui]
                 cmd += display_flags(visual, args.visible_perf)

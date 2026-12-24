@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -30,14 +31,14 @@ class World {
 public:
     static constexpr float kPlayerLimit = 1200.0f; // the player stays within -1200..1200 m (in the fine terrain grid)
 
-    // testLayout: trees at fixed spots instead of from the seed (test world, only in the local game – a server does not
-    // know it)
-    explicit World(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    // plants: the species of the project (world/Plants.h; nullptr = none – then no plant can stand in this world);
+    // which of them grow by themselves say the settings (WorldSettings::plants)
+    explicit World(uint32_t seed, const WorldSettings& settings = {}, std::shared_ptr<const PlantCatalog> plants = nullptr);
     // Custom map (scene): terrain from grid, trees as placed (species, position x/z, size, rotation, variant – World
     // recomputes height and dimensions). seed only picks tree models and grass anymore
     // settings: only the settings of the match (game mode, rounds, area, ...) – the landscape comes from grid
     World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees,
-          const WorldSettings& settings = {});
+          const WorldSettings& settings = {}, std::shared_ptr<const PlantCatalog> plants = nullptr);
     const WorldSettings& settings() const { return settings_; }
     const MapPlaces&     places() const { return places_; }
     void                 setPlaces(MapPlaces places) { places_ = std::move(places); }
@@ -45,13 +46,15 @@ public:
 
     const Terrain&        terrain() const { return terrain_; }
     std::span<const Tree> trees() const { return trees_; }
-    // Add trees (scene in seed mode: hand-placed ones in addition to the forest from the seed); height as given, trunk
+    const PlantCatalog&   plants() const { return plants_ ? *plants_ : noPlants(); }
+    const PlantDef&       plant(const Tree& tree) const { return plants_->plants[tree.species]; } // (a tree of this world)
+    // Add trees (scene in seed mode: hand-placed ones in addition to those from the seed); height as given, trunk
     // and darkening are fitted anew. Only while building – the numbers of the trees (Forest, network) depend on it
     void addTrees(std::span<const Tree> trees);
     // Takes away the trees whose trunk stands in one of these rectangles (a map in seed mode: Scene::treeClearings).
     // Only while building, before addTrees - like it, it changes the numbers of the trees
     void clearTrees(std::span<const GrassBare> areas);
-    // Whether a trunk at (x, z) stands in one of the rectangles (the editor shows the same forest)
+    // Whether a trunk at (x, z) stands in one of the rectangles (the editor shows the same plants)
     static bool inClearing(float x, float z, std::span<const GrassBare> areas);
 
     // Pushes a circle (player) out of obstacles
@@ -93,5 +96,6 @@ private:
     int                   gridSide_ = 0;
     std::vector<uint32_t> gridStart_; // cell i: trees gridTrees_[gridStart_[i] .. gridStart_[i+1])
     std::vector<uint32_t> gridTrees_;
-    std::vector<std::vector<TrunkPoint>> trunkPaths_; // per tree model (treeTrunkPaths)
+    std::shared_ptr<const PlantCatalog>  plants_;
+    std::vector<PlantShape>              shapes_; // per model (growPlantShapes)
 };

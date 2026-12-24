@@ -21,7 +21,7 @@ property "Gold" 2
 # The races the players choose from (page "Race" of the menu, rules/Race.h): one per built-in figure, each with a small advantage
 template "Mensch" race
 property "look" human
-property "bonus_wood" 1
+property "extra_yield" 1
 property "description" "+1 Holz je Baum"
 template "Elf" race
 property "look" elf
@@ -30,7 +30,7 @@ property "jump" 1.1
 property "description" "schneller, springt höher"
 template "Ork" race
 property "look" orc
-property "chop_power" 3
+property "work_power" 1.5
 property "description" "fällt Bäume mit weniger Hieben"
 template "Moosling" race
 property "look" mossling
@@ -133,8 +133,8 @@ property "spawn" 1
 property "rest" 10
 property "look" bed
 # The items of this project (base type item; their number in a match = their place among them): the look decides
-# where an item is worn, "resource" puts it into the pouch at the bottom right instead of the bag, "from_trees" makes
-# felling trees give it. First the four resources, then the tools, then what the workbench makes
+# where an item is worn, "resource" puts it into the pouch at the bottom right instead of the bag. What
+# felling a plant gives stands in its template (at the end of this file). First the four resources, then the tools, then what the workbench makes
 template "Holz" item
 property "look" logs
 property "color" #6E4A2C
@@ -148,10 +148,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 1
 property "description" "Frisch geschlagen, riecht nach Harz."
 template "Stein" item
 property "look" stones
@@ -166,10 +165,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Schwer, kalt, verlässlich."
 template "Eisenerz" item
 property "look" ore
@@ -184,10 +182,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Rostrote Adern im grauen Stein."
 template "Gold" item
 property "look" nuggets
@@ -202,10 +199,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Die Waldwesen tragen es tief in ihren Wurzeln."
 template "Steinaxt" item
 property "look" stone_axe
@@ -220,10 +216,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 8
-property "chops" 1
+property "work" 2
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Ein scharfer Stein, fest an einen Stiel gebunden."
 template "Steinspitzhacke" item
 property "look" pickaxe
@@ -238,10 +233,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 7
-property "chops" 0
+property "work" 0
 property "mine" 1
 property "light" 0
-property "from_trees" 0
 property "description" "Spaltet Fels, wenn man geduldig ist."
 template "Fackel" item
 property "look" torch
@@ -256,10 +250,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 6
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 1
-property "from_trees" 0
 property "description" "Pech und Leinen, brennt die ganze Nacht."
 template "Holzfälleraxt" item
 property "look" axe
@@ -274,10 +267,9 @@ property "strength" 1
 property "agility" 0
 property "stamina" 0
 property "damage" 12
-property "chops" 1
+property "work" 2
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Scharf genug für jeden Stamm."
 template "Eisenspitzhacke" item
 property "look" pickaxe
@@ -292,10 +284,9 @@ property "strength" 1
 property "agility" 0
 property "stamina" 0
 property "damage" 10
-property "chops" 0
+property "work" 0
 property "mine" 2
 property "light" 0
-property "from_trees" 0
 property "description" "Frisst sich durch jeden Stein."
 template "Streitaxt" item
 property "look" double_axe
@@ -310,10 +301,9 @@ property "strength" 3
 property "agility" 0
 property "stamina" 0
 property "damage" 18
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Für Bäume viel zu schade."
 template "Eisenhelm" item
 property "look" helmet
@@ -328,10 +318,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Schwer, aber verlässlich."
 template "Kettenhemd" item
 property "look" armor
@@ -346,10 +335,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Tausende kleiner Eisenringe."
 template "Eiserne Beinschienen" item
 property "look" plated_trousers
@@ -364,10 +352,9 @@ property "strength" 1
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Klirren bei jedem Schritt."
 template "Eisenstiefel" item
 property "look" boots
@@ -382,10 +369,9 @@ property "strength" 0
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Man hört dich kommen."
 template "Panzerhandschuhe" item
 property "look" gloves
@@ -400,10 +386,9 @@ property "strength" 2
 property "agility" 0
 property "stamina" 0
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Eisenplatten auf festem Leder."
 template "Goldhelm der Könige" item
 property "look" helmet
@@ -418,10 +403,9 @@ property "strength" 3
 property "agility" 0
 property "stamina" 3
 property "damage" 0
-property "chops" 0
+property "work" 0
 property "mine" 0
 property "light" 0
-property "from_trees" 0
 property "description" "Einst von Herrschern getragen."
 # Gathering spots (base type gather): what a spot gives and how much per pick or blow, whether it is picked up by hand
 # or mined with a tool ("mined"; "hits" = blows it holds), when it is back ("regrow", s), and where the valley from
@@ -526,3 +510,203 @@ property "result" "Goldhelm der Könige"
 property "count" 1
 property "needs" "Gold 12, Eisenerz 4"
 property "station" "Werkbank"
+# The plants of this project (base type plant): how they grow, what they look like, what felling them takes and gives.
+# The values come from tools/plant_templates.py
+template "Eiche" plant
+property "shapes" 3
+property "wood_color" #CEAD81
+property "furrow_color" #3C332B
+property "size_min" 0.8
+property "size_max" 1.35
+property "regrow" 900
+property "growth" forking
+property "shape_seed" 0
+property "trunk_min" 3.96
+property "trunk_max" 5.06
+property "trunk_radius" 0.32
+property "trunk_tip" 0.35
+property "lean" 2.29
+property "crooked" 0.06
+property "crown_start" 0.5
+property "branches" 5
+property "branch_angle" 48.7
+property "branch_angle_top" 48.7
+property "branch_length" 0.75
+property "taper" 0.4
+property "branch_thickness" 0.65
+property "gnarl" 0.2
+property "rise" 0.06
+property "droop" 0.25
+property "side_branches" 4
+property "side_angle" 42.97
+property "side_length" 0.6
+property "side_start" 0.3
+property "twigs" 3
+property "twig_angle" 40.11
+property "twig_length" 0.55
+property "twig_start" 0.35
+property "leaf" broad
+property "leaf_color" #426C2D
+property "through_color" #739538
+property "leaf_size" 1.15
+property "leaf_cards" 7
+property "leaf_top" 0
+property "drops_leaves" 1
+property "bark" furrows
+property "bark_color" #695B4D
+property "moss" 1
+property "shade" 3.8
+property "work" 12
+property "pieces" 6
+property "item" "Holz"
+property "yield" 1
+property "piece_yield" 1
+template "Birke" plant
+property "shapes" 2
+property "wood_color" #CEAD81
+property "furrow_color" #35302F
+property "size_min" 0.8
+property "size_max" 1.35
+property "regrow" 900
+property "growth" forking
+property "shape_seed" 3
+property "trunk_min" 9.9
+property "trunk_max" 12.1
+property "trunk_radius" 0.18
+property "trunk_tip" 0.2
+property "lean" 4.0
+property "crooked" 0.03
+property "crown_start" 0.35
+property "branches" 10
+property "branch_angle" 42.97
+property "branch_angle_top" 42.97
+property "branch_length" 0.32
+property "taper" 0.75
+property "branch_thickness" 0.55
+property "gnarl" 0.2
+property "rise" 0.05
+property "droop" 0.6
+property "side_branches" 3
+property "side_angle" 34.38
+property "side_length" 0.55
+property "side_start" 0.25
+property "twigs" 2
+property "twig_angle" 28.65
+property "twig_length" 0.6
+property "twig_start" 0.3
+property "leaf" small
+property "leaf_color" #577C35
+property "through_color" #739538
+property "leaf_size" 0.85
+property "leaf_cards" 7
+property "leaf_top" 1
+property "drops_leaves" 1
+property "bark" bands
+property "bark_color" #CECBC4
+property "moss" 0
+property "shade" 3.8
+property "work" 12
+property "pieces" 6
+property "item" "Holz"
+property "yield" 1
+property "piece_yield" 1
+template "Kiefer" plant
+property "shapes" 2
+property "wood_color" #CEAD81
+property "furrow_color" #3C332B
+property "size_min" 0.8
+property "size_max" 1.35
+property "regrow" 900
+property "growth" tiers
+property "shape_seed" 8
+property "trunk_min" 13.5
+property "trunk_max" 16.5
+property "trunk_radius" 0.28
+property "trunk_tip" 0
+property "lean" 1.72
+property "crooked" 0.3
+property "crown_start" 0.5
+property "crown_spread" 0.1
+property "tier_spacing" 0.8
+property "even_tiers" 0
+property "branches" 3
+property "branch_angle" 71.62
+property "branch_angle_top" 34.38
+property "branch_length" 0.22667
+property "taper" 0.765
+property "crown_curve" 0.7
+property "branch_thickness" 0.32
+property "gnarl" 0.25
+property "rise" 0.08
+property "droop" 0
+property "tips_up" 0
+property "stubs" 6
+property "side_branches" 2
+property "side_angle" 40.11
+property "side_length" 0.45
+property "side_start" 0.4
+property "leaf" tufts
+property "leaf_color" #425F35
+property "through_color" #4B6530
+property "leaf_size" 1.2
+property "leaf_cards" 7
+property "leaf_top" 1
+property "drops_leaves" 0
+property "bark" plates
+property "bark_color" #615245
+property "bark_top_color" #A2693F
+property "bark_top_from" 6
+property "moss" 0
+property "shade" 2.8
+property "work" 10
+property "pieces" 5
+property "item" "Holz"
+property "yield" 1
+property "piece_yield" 1
+template "Fichte" plant
+property "shapes" 3
+property "wood_color" #CEAD81
+property "furrow_color" #3C332B
+property "size_min" 0.8
+property "size_max" 1.35
+property "regrow" 900
+property "growth" tiers
+property "shape_seed" 5
+property "trunk_min" 11.7
+property "trunk_max" 14.3
+property "trunk_radius" 0.26
+property "trunk_tip" 0
+property "lean" 1.72
+property "crooked" 0.05
+property "crown_start" 0.0923
+property "crown_spread" 0.0231
+property "tier_spacing" 0.32
+property "even_tiers" 1
+property "branches" 5
+property "branch_angle" 101.3
+property "branch_angle_top" 75.96
+property "branch_length" 0.25
+property "taper" 0.8923
+property "crown_curve" 0.9
+property "branch_thickness" 0.16154
+property "gnarl" 0.06
+property "rise" -0.0175
+property "droop" 0.14
+property "tips_up" 0.25
+property "stubs" 0
+property "side_branches" 0
+property "leaf" twigs
+property "leaf_color" #34543D
+property "through_color" #4B6530
+property "leaf_size" 1
+property "leaf_top" 1
+property "drops_leaves" 0
+property "bark" scales
+property "bark_color" #594D44
+property "moss" 0
+property "shade" 2.8
+property "work" 10
+property "pieces" 5
+property "item" "Holz"
+property "yield" 1
+property "piece_yield" 1

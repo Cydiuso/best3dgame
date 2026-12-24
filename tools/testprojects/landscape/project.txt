@@ -1,0 +1,11 @@
+# best3dgame project for test pictures (docs/testing/game.md): plants at fixed spots around the pond of the landscape from
+# seed 1337, nothing grows by itself. No rules. Copy the folder to the projects of the test data and play its map:
+#   best3dgame --project Testlandschaft --cam 3 2.5 -7 10 -12 --screenshot pond.bmp
+name "Testlandschaft"
+map "Testwelt"
+mode "Testlandschaft"
+features
+# (no template is called like that: nothing grows by itself, only what the map names)
+plants "none"
+area 0
+phase "Test" attack

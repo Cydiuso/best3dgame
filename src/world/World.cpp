@@ -25,29 +25,34 @@ std::shared_ptr<const HeightGrid> flatGround() {
 }
 } // namespace
 
-World::World(uint32_t seed, const WorldSettings& settings, bool testLayout)
+World::World(uint32_t seed, const WorldSettings& settings, std::shared_ptr<const PlantCatalog> plants)
     : seed_(seed),
       settings_(settings),
       terrain_(settings.empty ? Terrain(seed, flatGround()) : Terrain(seed, settings)),
-      trees_(settings.empty ? std::vector<Tree>{} : testLayout ? placeTestTrees(terrain_) : placeTrees(terrain_, seed, settings.trees)),
-      occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_)) {
+      trees_(settings.empty || !plants
+                 ? std::vector<Tree>{}
+                 : placeTrees(terrain_, seed, *plants, PlantMix::parse(settings.plants, *plants), settings.trees)),
+      occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_)),
+      plants_(std::move(plants)) {
     fitTrunks();
     buildTreeGrid();
 }
 
 World::World(uint32_t seed, std::shared_ptr<const HeightGrid> grid, std::span<const Tree> trees,
-             const WorldSettings& settings)
+             const WorldSettings& settings, std::shared_ptr<const PlantCatalog> plants)
     : seed_(seed),
       settings_(settings),
       terrain_(seed, std::move(grid)),
-      occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}) {
+      occlusion_(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, {}),
+      plants_(std::move(plants)) {
     addTrees(trees);
 }
 
 void World::addTrees(std::span<const Tree> trees) {
     trees_.reserve(trees_.size() + trees.size());
     for (const Tree& t : trees) { // height as given (scene: also free in the air)
-        trees_.push_back(makeTree(terrain_, t.type, t.x, t.z, t.scale, t.rotation, t.variant));
+        if (t.species >= this->plants().plants.size()) continue; // (no such plant in this world)
+        trees_.push_back(makeTree(terrain_, this->plants(), t.species, t.x, t.z, t.scale, t.rotation, t.variant));
         trees_.back().y = t.y;
     }
     occlusion_ = OcclusionMap(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_));
@@ -72,7 +77,7 @@ void World::clearTrees(std::span<const GrassBare> areas) {
     const size_t before = trees_.size();
     std::erase_if(trees_, [&](const Tree& t) { return inClearing(t.x, t.z, areas); });
     if (trees_.size() == before) return;
-    logInfo("World: {} trees of the valley give way to the map", before - trees_.size());
+    logInfo("World: {} plants of the landscape give way to the map", before - trees_.size());
     occlusion_ = OcclusionMap(Terrain::kDetailHalfSize, Terrain::kDetailSpacing, crownsOf(trees_));
     buildTreeGrid();
 }
@@ -80,21 +85,22 @@ void World::clearTrees(std::span<const GrassBare> areas) {
 // Collision at the real trunk of the model (center and thickness including the root flare, rotated and scaled as in the
 // shader tree.vert); branches and crown have none
 void World::fitTrunks() {
-    trunkPaths_ = treeTrunkPaths(seed_);
-    const std::vector<TrunkShape> shapes = treeTrunkShapes(seed_);
+    if (trees_.empty()) return;
+    if (shapes_.empty()) shapes_ = growPlantShapes(plants(), seed_); // (once: they follow from species and seed alone)
     for (Tree& t : trees_) {
-        const TrunkShape& s = shapes[std::min<size_t>(treeModelIndex(t), shapes.size() - 1)];
+        const PlantShape& s = shapes_[t.model];
         const float c = std::cos(t.rotation), sn = std::sin(t.rotation);
         t.trunkX = t.x + (c * s.x - sn * s.z) * t.scale;
         t.trunkZ = t.z + (sn * s.x + c * s.z) * t.scale;
         t.trunkRadius = s.radius * t.scale;
+        t.height = s.height * t.scale;
     }
 }
 
 void World::trunkPath(const Tree& t, std::vector<TrunkPoint>& out) const {
     out.clear();
-    if (trunkPaths_.empty()) return;
-    const std::vector<TrunkPoint>& path = trunkPaths_[std::min<size_t>(treeModelIndex(t), trunkPaths_.size() - 1)];
+    if (t.model >= shapes_.size()) return;
+    const std::vector<TrunkPoint>& path = shapes_[t.model].path;
     const float c = std::cos(t.rotation), sn = std::sin(t.rotation);
     for (const TrunkPoint& p : path) {
         const Vec3 q = p.pos * t.scale;

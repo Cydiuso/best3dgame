@@ -75,9 +75,9 @@ bool validSlot(int slot) { return slot >= 0 && slot < kInventorySlotCount; }
 
 } // namespace
 
-bool canChop(ItemId tool) {
+int workPower(ItemId tool) {
     const ItemDef* def = findItem(tool);
-    return def && def->chops;
+    return def ? def->work : 0;
 }
 int minePower(ItemId tool) {
     const ItemDef* def = findItem(tool);
@@ -112,7 +112,6 @@ ItemId ItemCatalog::like(const ItemDef& other) const {
 
 void ItemCatalog::finish() {
     pouch = {};
-    wood = 0;
     // The resources take the places of the pouch: those that name one first, in that order, then the others as listed
     std::vector<size_t> resources;
     for (size_t i = 0; i < items.size(); ++i) {
@@ -120,7 +119,6 @@ void ItemCatalog::finish() {
         def.id = (ItemId)(i + 1);
         def.pouch = -1;
         if (def.resource) resources.push_back(i);
-        if (def.fromTrees && wood == 0) wood = def.id;
     }
     std::stable_sort(resources.begin(), resources.end(), [&](size_t a, size_t b) {
         const int placeA = items[a].pouchPlace ? items[a].pouchPlace : 255, placeB = items[b].pouchPlace ? items[b].pouchPlace : 255;

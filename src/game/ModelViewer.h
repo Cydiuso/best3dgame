@@ -41,7 +41,7 @@ public:
 
     // Set up on the clearing of the world (ground height, collect the tree species of the world)
     void open(const World& world);
-    // Command line: "human", "elf", "orc", "mossling", "sprout", tree species ("oak", "birch", "spruce", "pine"),
+    // Command line: "human", "elf", "orc", "mossling", "sprout", name of a plant of the world,
     // "banner", "creature", "nexus" or "bed"
     bool select(std::string_view key);
     bool setAnimation(std::string_view key); // "idle", "walk", "run", "jump", "strike", "hit", "die"
@@ -69,7 +69,7 @@ public:
     Background  background = Background::World;
     bool        showUi = true;    // H hides the control panels (only the model in the picture)
 
-    // Tree species in the world (name as treeSpeciesName) and which one is shown
+    // Species of the plants in the world (names of their templates) and which one is shown
     const std::vector<std::string>& treeSpecies() const { return species_; }
     int  speciesIndex() const { return speciesIndex_; }
     void nextSpecies();

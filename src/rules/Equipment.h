@@ -87,14 +87,13 @@ struct ItemDef {
     uint16_t     maxStack = 1; // > 1: stackable, this many in one slot
     uint8_t      damage = 0;   // weapons (tool slot): damage per hit before strength and armor (Combat.h)
     // What it can do in the hand (tool slot)
-    bool         chops = false; // fells trees
+    uint8_t      work = 0;      // fells plants: work points per blow (0 = it cannot; PlantDef::work)
     uint8_t      mine = 0;      // mines gathering spots that need a tool: yield per blow (0 = it cannot)
     bool         light = false; // burns: a point light (a torch)
     // A resource: it does not lie in the bag but in the pouch without a limit (at most kPouchSlots items of a
     // catalog; ItemCatalog::finish gives them their places in the order of the items)
     bool         resource = false;
     int8_t       pouch = -1;    // its place in the pouch, -1 = it lies in the bag
-    bool         fromTrees = false; // felling trees and picking up their billets gives it (the first such item)
     uint8_t      pouchPlace = 0;    // a resource: its place in the pouch from 1, 0 = behind those that name one
     ItemStart    start = ItemStart::None; // what a new player has of it (starterInventory)
     // Name and description are English texts shown in the language of the player where a language file knows them
@@ -110,13 +109,12 @@ constexpr int kPouchSlots = 6;
 struct ItemCatalog {
     std::vector<ItemDef>            items;
     std::array<ItemId, kPouchSlots> pouch{}; // the resources in the order of the pouch (0 = place unused)
-    ItemId                          wood = 0; // what felling trees gives (0 = nothing)
 
     const ItemDef* find(ItemId id) const { return id == 0 || id > items.size() ? nullptr : &items[id - 1]; }
     ItemId         named(std::string_view name) const; // 0 = no such item
     // The item that looks like this one of another catalog (kind, shape, colors): the bag of an older save state
     ItemId         like(const ItemDef& other) const;
-    void           finish(); // after filling `items`: their ids, the places in the pouch, what trees give
+    void           finish(); // after filling `items`: their ids and the places in the pouch
 };
 // The catalog this thread computes with – every function below reads it. The server sets the one of its project when
 // it loads it, the game the one from the content of its server (Project::itemCatalogOf); nullptr = none.
@@ -173,7 +171,7 @@ struct Ingredient {
 bool     isEquipSlot(int slot);
 bool     isEquipable(ItemKind kind); // belongs on an equipment slot (wood e.g. does not)
 bool     isBagSlot(int slot);
-bool     canChop(ItemId tool); // fells trees (ItemDef::chops)
+int      workPower(ItemId tool); // fells plants: 0 = not possible, otherwise work points per blow (ItemDef::work)
 int      minePower(ItemId tool); // mines rocks and ore: 0 = not possible, otherwise yield per blow (ItemDef::mine)
 bool     givesLight(ItemId tool); // burns or shines in the hand (ItemDef::light)
 bool     shinesAhead(ItemId tool); // gives light as a lamp along the gaze (flashlight, gun with a lamp), not as a flame

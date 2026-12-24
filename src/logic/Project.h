@@ -17,6 +17,7 @@
 #include "rules/Faction.h"
 #include "rules/Race.h"
 #include "rules/SideScroller.h"
+#include "world/Plants.h"
 
 // Project: what is developed in the editor without C++ – templates (assets with properties), the phases of the game
 // mode and runes: graphs of visual logic (LogicGraph.h) with variables and rules. Shared code: editor, game and server
@@ -76,6 +77,8 @@ struct PropertyDef {
     PropertyKind kind = PropertyKind::Number;
     bool         look = false; // belongs to the look (the editor shows these next to the preview)
     std::vector<PropertyOption> options; // PropertyKind::Choice
+    std::string  section = {}; // heading the editor shows above it: a group of values begins here
+    std::string  when = {};    // "KEY=OPTION": only means something (and is only shown) with this option of a choice
 };
 struct BaseTypeDef {
     std::string              key;  // in the file
@@ -253,7 +256,7 @@ struct Rune {
 //   object that shows this model (SceneEntity::model)
 struct ProjectAsset {
     std::string path; // "folder/name" like Rune::path
-    std::string key;  // AssetDef::key, e.g. "tree.oak"
+    std::string key;  // AssetDef::key, e.g. "shape.box"
     std::string data; // see above; empty for the assets of the engine
 };
 inline constexpr std::string_view kPrefabKey = "prefab", kModelFileKey = "model.file";
@@ -496,6 +499,14 @@ struct Project {
     static AssetTemplate itemTemplate(const ItemDef& item, std::string_view name);
     // The recipes: its templates of the base type "recipe", in their order (the number of a recipe in the network)
     static std::vector<Recipe> recipesOf(std::span<const AssetTemplate> templates);
+    // Its plants: templates of the base type "plant", in their order, at most kMaxPlantKinds (world/Plants.h; none:
+    // nullptr) - what grows in its worlds (World) and stands on its maps
+    static std::shared_ptr<const PlantCatalog> plantCatalogOf(std::span<const AssetTemplate> templates);
+    static PlantDef plantDefOf(const AssetTemplate& plant); // (without the number of its item)
+    // Which of them grow by themselves in a landscape from the seed (WorldSettings::plants): "Oak 7, Birch 3 | Pine".
+    // project.txt "plants TEXT"; empty = all of them with equal shares
+    std::string                plants;
+    std::string                plantsText() const;
     // Gathering spots (rules/Resources.h): one per template, with the same index; GatherDef::gather tells those of the
     // base type "gather"
     static std::vector<GatherDef> gatherDefsOf(std::span<const AssetTemplate> templates);

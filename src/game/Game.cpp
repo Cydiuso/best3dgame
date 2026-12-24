@@ -29,7 +29,7 @@
 #include "models/ImportedModels.h"
 #include "models/PropModels.h"
 #include "rules/Crafting.h"
-#include "models/TreeModels.h" // also treeSpeciesName
+#include "models/TreeModels.h"
 #include "platform/Clock.h"
 #include "renderer/ColorGrading.h"
 #include "ui/ItemIcons.h"
@@ -243,7 +243,7 @@ bool Game::begin(const GameOptions& options) {
             preloadImportedModels();
             // The valley behind the menus (most of a second of computing) when the game starts into its main menu
             if (options.project.empty() && !options.host && options.hostWorld.empty() && options.sceneName.empty() && !options.viewer)
-                prepareWorld(kLocalSeed, {}, options.testWorld);
+                prepareWorld(kLocalSeed, {});
         }
         // Open on the monitor and in the display mode of last time (test runs in a window, as the system wants).
         // Under Wayland/KDE the fullscreen is taken back shortly after the start – Window checks and requests it again
@@ -318,7 +318,11 @@ bool Game::begin(const GameOptions& options) {
         else if (background.empty) renderer_.uploadModels(std::vector<ModelData>((size_t)ModelId::Count));
         else useEngineModels();
         if (titleMap_ && !background.empty) loadMenuWorld();
-        else loadWorld(kLocalSeed, background, options.testWorld);
+        else {
+            if (title_ && !background.empty) background = titleWorldSettings_;
+            else if (options.viewer) background.plants = usePlantsOf(options.project); // (--viewer NAME of a plant)
+            loadWorld(kLocalSeed, background);
+        }
     } else if (embedded_) {
         engineModels_ = true; // the editor's renderer has them: reading the files again would cost most of a second
     } else {
@@ -379,8 +383,8 @@ bool Game::begin(const GameOptions& options) {
     else if (options.viewer) {
         openViewer();
         if (!options.viewer->empty() && !viewer_.select(*options.viewer))
-            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, oak, birch, spruce, pine, "
-                    "banner, creature, nexus, bed", *options.viewer);
+            logInfo("Unknown model \"{}\" - allowed: human, elf, orc, mossling, sprout, banner, creature, nexus, "
+                    "bed or the name of a plant of the project (--project)", *options.viewer);
         if (options.zoom > 0) viewer_.distanceScale = options.zoom;
         // --view: view angle on the model (0 = from the front, degrees), otherwise the camera circles
         if (options.yawDegrees != 0 || options.pitchDegrees != 0)
@@ -843,8 +847,15 @@ int Game::end() {
                 logInfo("  {} {}: health {} of {} at ({:.1f}, {:.1f}), {:.1f} m away", monsterDefOf(m.kind).name, m.id,
                         m.health, m.maxHealth, m.feet.x, m.feet.z, length(m.feet - player_.state().feet));
         }
-        logInfo("Trees felled: {}, wood in the bag: {}, currently falling: {}", treesFelled_,
-                countItem(inventory_.view(), items().wood), treeFx_.fallingCount());
+        // Plants: what was felled, and what the bag holds of the items they give
+        std::string given;
+        for (size_t i = 0; i < world_->plants().plants.size(); ++i) {
+            const PlantDef& plant = world_->plants().plants[i];
+            const auto first = std::ranges::find(world_->plants().plants, plant.itemId, &PlantDef::itemId);
+            if (plant.itemId && first - world_->plants().plants.begin() == (ptrdiff_t)i)
+                given += std::format(", {} in the bag: {}", plant.item, countItem(inventory_.view(), (ItemId)plant.itemId));
+        }
+        logInfo("Plants felled: {}{}, currently falling: {}", treesFelled_, given, treeFx_.fallingCount());
         // Lying trunks (physics): lower end, how far from the stump, tilt of the long axis
         std::vector<uint16_t> lying;
         forest_.lyingLogs(now_, lying);
@@ -860,7 +871,7 @@ int Game::end() {
                     "above horizontal", tree, pose.base.x, pose.base.y, pose.base.z,
                     std::hypot(pose.base.x - t.x, pose.base.z - t.z), std::asin(std::clamp(axis.y, -1.0f, 1.0f)) * 180.0f / kPi);
         }
-        // Firewood billets (physics): where they lie, 8/9 = from the crown
+        // Pieces of trunks (physics): where they lie, 8/9 = from the crown
         std::vector<Forest::BilletPile> piles;
         forest_.piles(piles);
         for (const Forest::BilletPile& p : piles)
@@ -869,7 +880,7 @@ int Game::end() {
                 LogPose pose;
                 const bool known = forest_.billetPose(p.tree, i, pose);
                 const float ground = known ? world_->terrain().heightAt(pose.base.x, pose.base.z) : 0.0f;
-                logInfo("  Billet {}/{}: {}", p.tree, i,
+                logInfo("  Piece {}/{}: {}", p.tree, i,
                         known ? std::format("at ({:.2f}, {:.2f}, {:.2f}), {:.2f} m above the ground", pose.base.x,
                                             pose.base.y, pose.base.z, pose.base.y - ground)
                               : std::string("no pose yet"));
@@ -975,6 +986,8 @@ void Game::loadTitle(const std::string& name) {
     titleProject_ = project.name;
     titleRaces_ = Project::raceCatalogOf(project.templates);
     titleWorld_ = project.hasWorld();
+    titleWorldSettings_ = {.plants = project.plantsText()}; // (the landscape behind it)
+    plants_ = Project::plantCatalogOf(project.templates);
     titleMap_.reset();
     titleFlat_.reset();
     titleFlatWorld_.reset();
@@ -1106,13 +1119,14 @@ void Game::deleteTitleSave(const std::string& name) {
 
 void Game::loadMenuWorld() {
     if (!titleMap_) {
-        loadWorld(kLocalSeed, {}, options_.testWorld);
+        loadWorld(kLocalSeed, title_ ? titleWorldSettings_ : WorldSettings{});
         return;
     }
     // As --scene plays a map alone: its weather, no player area, its time of day (a still picture at its start)
     WorldSettings alone;
     if (titleMap_->terrainMode == Scene::TerrainMode::Seed) alone.weather = titleMap_->settings.weather;
     alone.areaMeters = 0;
+    alone.plants = titleWorldSettings_.plants;
     const float hours = titleMap_->hours;
     loadScene(*titleMap_, alone);
     loadSceneMaterials();
@@ -1127,21 +1141,31 @@ void Game::useEngineModels() {
     renderer_.uploadModels(loadImportedModels());
 }
 
-void Game::prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+std::string Game::usePlantsOf(const std::string& projectName) {
+    plants_.reset();
+    if (projectName.empty()) return {};
+    std::string note;
+    const Project project = Project::forName(projectName, note);
+    plants_ = Project::plantCatalogOf(project.templates);
+    return project.plantsText();
+}
+
+void Game::prepareWorld(uint32_t seed, const WorldSettings& settings) {
     if (preparedWorld_.valid()) return;
     preparedSeed_ = seed;
     preparedSettings_ = settings;
-    preparedTest_ = testLayout;
-    preparedWorld_ = std::async(std::launch::async, [=] { return std::make_unique<World>(seed, settings, testLayout); });
+    preparedWorld_ = std::async(std::launch::async,
+                                [seed, settings, plants = plants_] { return std::make_unique<World>(seed, settings, plants); });
 }
 
-void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayout) {
+void Game::loadWorld(uint32_t seed, const WorldSettings& settings) {
     if (!settings.empty) useEngineModels();
     projectiles_.clear();
     tracers_.clear();
     seenShots_.clear();
     bulletHoles_ = {};
-    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && worldIsTest_ == testLayout) return;
+    const PlantCatalog& plants = plants_ ? *plants_ : noPlants();
+    if (world_ && !scene_ && worldSeed_ == seed && worldSettings_ == settings && world_->plants() == plants) return;
     Clock loadClock;
     if (scene_) { // objects of the scene played last
         renderer_.uploadBuildings({});
@@ -1169,21 +1193,19 @@ void Game::loadWorld(uint32_t seed, const WorldSettings& settings, bool testLayo
     std::unique_ptr<World> made;
     if (preparedWorld_.valid()) {
         made = preparedWorld_.get();
-        if (preparedSeed_ != seed || !(preparedSettings_ == settings) || preparedTest_ != testLayout) made.reset();
+        if (preparedSeed_ != seed || !(preparedSettings_ == settings) || !(made->plants() == plants)) made.reset();
     }
-    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings, testLayout);
+    world_ = made ? std::move(made) : std::make_unique<World>(seed, settings, plants_);
     worldSeed_ = seed;
     worldSettings_ = settings;
-    worldIsTest_ = testLayout;
-    finishWorldLoad(loadClock, testLayout ? "Test world" : "World");
+    finishWorldLoad(loadClock, "World");
 }
 
 void Game::loadScene(Scene scene, const WorldSettings& match, const ContentPack* pack) {
     Clock loadClock;
-    world_ = scene.makeWorld(match); // the same world as on the server (trees, places)
+    world_ = scene.makeWorld(match, plants_); // the same world as on the server (trees, places)
     worldSeed_ = scene.seed;
     worldSettings_ = world_->settings();
-    worldIsTest_ = false;
     sceneMatch_ = match.isMatch();
     scene_ = std::move(scene);
     // Live objects of a match (what the logic moves): found first, the fixed parts below then leave them out
@@ -1911,7 +1933,7 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     TerrainData terrain = drawn ? world_->buildTerrainData() : TerrainData{};
     MeshData terrainShadow = drawn ? world_->buildTerrainShadowMesh() : MeshData{};
     // (no world: not even the models of the trees are grown - nothing would ever stand there)
-    TreeData trees = worldSettings_.empty ? TreeData{} : buildTreeData(world_->trees(), seed);
+    TreeData trees = worldSettings_.empty ? TreeData{} : buildTreeData(world_->trees(), world_->plants(), seed);
     std::vector<float> heights;
     for (const TreePlacement& t : trees.trees) heights.push_back(trees.models[t.model].height * t.scale);
     ambience_.reset(*world_, heights);
@@ -2009,6 +2031,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
     }
     loadScreen({}, nullptr); // (from here on it is the bare valley alone: the screen of the package "Standard"; a
                              // match gets its own from its server)
+    // --project: what grows in its landscape and stands on its maps, without its rules (test pictures)
+    const std::string growing = usePlantsOf(worldDir ? std::string() : options_.project);
     std::optional<Scene> scene;
     if (!worldDir && !options_.sceneName.empty()) { // --scene: from the editor
         std::string error;
@@ -2017,13 +2041,14 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
             menuMessage_ = trf("The scene \"{}\" cannot be opened: {}", options_.sceneName, trText(error));
             menuMessageIsError_ = true;
             logInfo("{}", menuMessage_);
-            if (!world_) loadWorld(kLocalSeed, {}, options_.testWorld); // the menu needs a background
+            if (!world_) loadWorld(kLocalSeed, {}); // the menu needs a background
             return;
         }
         worldSettings = scene->terrainMode == Scene::TerrainMode::Seed ? scene->settings : WorldSettings{};
         const float hours = scene->hours;
         WorldSettings alone{.weather = worldSettings.weather}; // alone: the weather of the scene ...
         alone.areaMeters = 0;                                  // ... and no player area (a map ends where it ends)
+        alone.plants = growing;
         loadScene(std::move(*scene), alone);
         loadSceneMaterials();
         loadSceneModels();
@@ -2034,7 +2059,8 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         // project says; a server does the same: makeWorld)
         worldSettings.areaMeters = 0;
         worldSettings.factions = false;
-        loadWorld(seed, worldSettings, options_.testWorld);
+        worldSettings.plants = growing;
+        loadWorld(seed, worldSettings);
     }
 
     // Start point: --pos, otherwise the saved position (with the same faction, as online), otherwise the start place
@@ -2356,6 +2382,7 @@ void Game::updateNetwork(double now) {
             // and a server without content have none: an empty project gets nothing of another one)
             items_ = net_.content().empty() ? nullptr : Project::itemCatalogOf(templates);
             useItems(items_);
+            plants_ = Project::plantCatalogOf(templates); // (before the world: it grows from them)
             races_ = Project::raceCatalogOf(templates);
             useRaces(races_);
             figures_ = Project::figureCatalogOf(templates);
@@ -2848,8 +2875,8 @@ void Game::updateChopping(float dt) {
         swing_ = -1;
         return;
     }
-    const bool hasAxe = canChop(inventory_.view().slots[kSlotTool]);
-    const bool wantsSwing = chopHeld_ || (options_.autoChop && hasAxe) ||
+    const bool fells = workPower(inventory_.view().slots[kSlotTool]) > 0;
+    const bool wantsSwing = chopHeld_ || (options_.autoChop && fells) ||
                             (options_.autoAttack && (findEnemy() >= 0 || findMonster() >= 0));
     if (swing_ < 0 && wantsSwing) startSwing();
 }
@@ -3362,9 +3389,7 @@ void Game::toggleDebugPanel() {
 void Game::toggleCameraInfo() {
     showCamera_ = !showCamera_;
     // with the world, so the spot can be reproduced in every world
-    const std::string command = (worldIsTest_ ? std::string("--testworld ")
-                                              : "--world-code " + worldCode(worldSeed_, worldSettings_) + " ") +
-                                cameraCommand();
+    const std::string command = "--world-code " + worldCode(worldSeed_, worldSettings_) + " " + cameraCommand();
     if (showCamera_) {
         window_.setClipboardText(command);
         notify(tr("Camera copied: ") + command, UiColor::kAccent);
@@ -3575,7 +3600,7 @@ void Game::chooseSwingTarget() {
         if (node >= 0 && actions_.gather((uint16_t)node, true)) swingResource_ = node;
         return;
     }
-    if (!canChop(inventory_.view().slots[kSlotTool])) return; // battle axe or fist: only into the air
+    if (workPower(inventory_.view().slots[kSlotTool]) <= 0) return; // (a weapon or the fist: only into the air)
     const PlayerState& s = player_.state();
     swingTarget_ = forest_.findTarget(*world_, s.feet, player_.camera().yaw);
     if (swingTarget_ < 0) { // no standing tree: maybe a lying trunk to chop up
@@ -3664,11 +3689,11 @@ void Game::onChopImpact() {
         const Vec3 at = log.a + (log.b - log.a) * k + Vec3{0, log.radius * 0.8f, 0};
         const float yaw = std::atan2(at.x - feet.x, -(at.z - feet.z));
         connectSwing(0.05f, 0.6f);
-        treeFx_.hitLog(at, yaw);
+        treeFx_.hitLog(tree, at, yaw);
         combatFx_.impact(at, Vec3{std::sin(yaw), 0, -std::cos(yaw)}, CombatEffects::Material::Wood, 5);
         audio_.chopWood(at);
         if (mode_ == Mode::Online || !forest_.chopLog(*world_, tree, now_)) return; // online: the server
-        notify(trf("Trunk chopped up – {}: pick up the firewood", bindings_.label(Command::Use)), UiColor::kOk);
+        notify(trf("Chopped up – {}: pick up the pieces", bindings_.label(Command::Use)), UiColor::kOk);
         return;
     }
     if (swingTarget_ < 0) return; // into empty air
@@ -3684,17 +3709,18 @@ void Game::onChopImpact() {
         combatFx_.impact(axeImpactPoint(depth), dir, CombatEffects::Material::Wood, 5);
     }
     audio_.chopWood(Vec3{t.x, t.y + 1.2f, t.z});
-    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, player_.race())) return; // online: the server
+    if (mode_ == Mode::Online || !forest_.chop(*world_, tree, now_, yaw, blowPoints(inventory_.view().slots[kSlotTool], player_.race()))) return; // online: the server
 
     float fallYaw = 0, landing = 0;
     double since = 0;
     if (forest_.fallOf(tree, now_, fallYaw, landing, since)) treeFx_.fell(tree, fallYaw, landing, (float)since);
     ++treesFelled_;
-    const int wood = woodFromTree(t, player_.race());
-    woodNotice(t, inventory_.grant(items().wood, wood), wood);
+    const PlantDef& plant = world_->plant(t);
+    const int yield = yieldOf(plant, player_.race());
+    yieldNotice(plant, inventory_.grant((ItemId)plant.itemId, yield), yield);
 }
 
-// E: pick up a billet in front of you (both play styles); --gather picks up all within reach
+// E: pick up a piece of a trunk in front of you (both play styles); --gather picks up all within reach
 void Game::updateBillets() {
     billetTaken_ = false;
     const Input& input = window_.input();
@@ -3707,7 +3733,8 @@ void Game::updateBillets() {
     if (mode_ == Mode::Online) {
         if (!actions_.pickBillet(tree, index)) return;
     } else {
-        inventory_.grant(items().wood, kWoodPerBillet);
+        const PlantDef& plant = world_->plant(world_->trees()[(size_t)tree]);
+        inventory_.grant((ItemId)plant.itemId, plant.pieceYield);
     }
     forest_.takeBillet(tree, index); // gone right away (online the server confirms)
     billetTaken_ = true;
@@ -3715,15 +3742,14 @@ void Game::updateBillets() {
     audio_.chopWood(forest_.billetSpotOf(*world_, tree, index).pos, 0.0f);
 }
 
-void Game::woodNotice(const Tree& tree, int added, int wood) {
-    if (items().wood == 0) return; // (no item of the match comes from trees: the tree just falls)
-    if (added < wood)
-        notify(added > 0 ? trf("{} felled – the bag is full, {} wood stays on the ground.", tr(treeSpeciesName(tree)), wood - added)
-                         : trf("{} felled – the bag is full, the wood stays on the ground.", tr(treeSpeciesName(tree))),
-               UiColor::kError);
+void Game::yieldNotice(const PlantDef& plant, int added, int yield) {
+    const ItemDef* item = findItem((ItemId)plant.itemId);
+    if (!item || yield <= 0) return; // (it gives nothing: it just falls)
+    if (added < yield)
+        notify(trf("{} felled – the bag is full, {} {} left behind.", plant.name, yield - added, itemName(*item)), UiColor::kError);
     else
-        notify(trf("{} felled: +{} wood (now {} in the bag)", tr(treeSpeciesName(tree)), added,
-                           countItem(inventory_.view(), items().wood)),
+        notify(trf("{} felled: +{} {} (now {} in the bag)", plant.name, added, itemName(*item),
+                   countItem(inventory_.view(), (ItemId)plant.itemId)),
                UiColor::kOk);
 }
 
@@ -3755,7 +3781,7 @@ void Game::onForest(const ForestMsg& msg) {
     std::vector<uint16_t> newFalls;
     for (const Forest::Fall& f : msg.falls)
         if (forest_.standing(f.tree)) newFalls.push_back(f.tree);
-    // Sound: blows of the others (more chop points or newly felled). The message arrives at about the wind-up – the
+    // Sound: blows of the others (more work points or newly felled). The message arrives at about the wind-up – the
     // sound follows when the axe hits in its animation. Own blows already sound in onChopImpact.
     auto ownChop = [&](int tree) { return tree == lastChopTree_ && now_ - lastChopAt_ < 1.5; };
     auto chopSound = [&](int tree) {
@@ -3779,10 +3805,10 @@ void Game::onForest(const ForestMsg& msg) {
         treeFx_.fell(tree, fallYaw, landing, elapsed);
         if (tree == lastChopTree_ && now_ - lastChopAt_ < 3.0) { // we felled that one
             ++treesFelled_;
-            const Tree& t = world_->trees()[tree];
+            const PlantDef& plant = world_->plant(world_->trees()[tree]);
             Inventory test = inventory_.view();
-            const int wood = woodFromTree(t, player_.race()), fits = addItem(test, items().wood, wood);
-            if (fits < wood) woodNotice(t, fits, wood); // otherwise the inventory reports "+N wood"
+            const int yield = yieldOf(plant, player_.race()), fits = addItem(test, (ItemId)plant.itemId, yield);
+            if (fits < yield) yieldNotice(plant, fits, yield); // otherwise the inventory reports what came
         }
     }
 }

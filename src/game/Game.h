@@ -144,7 +144,6 @@ struct GameOptions {
     std::optional<Faction> faction; // --faction N: the side wished for (1st, 2nd ... faction of the project)
     bool        sound = false;      // --sound: output sound in test mode too (otherwise silent)
     std::string audioOut;           // --audio-out: do not output sound but record it as a WAV file (tests)
-    bool        testWorld = false;  // --testworld: locally trees at fixed spots (placeTestTrees) instead of a random forest
     std::optional<Camera> freeCamera; // --cam: in the game draw from here instead of from the figure's view (tests)
     float       cameraTurn = 0;    // --cam-turn: the free camera rotates this fast (radians per s)
     float       timeHours = -1;    // --time: start locally at this time of day (hours, e.g. 22.5)
@@ -235,8 +234,7 @@ private:
     };
 
     // Sessions
-    // testLayout: test world (local only, --testworld)
-    void loadWorld(uint32_t seed, const WorldSettings& settings = {}, bool testLayout = false);
+    void loadWorld(uint32_t seed, const WorldSettings& settings = {}); // (with the species of plants_)
     // Scene from the editor (--scene): terrain (custom map or seed valley), trees, objects in it
     // match: settings of the match if the scene is the map of a world on the server (otherwise played alone)
     void loadScene(Scene scene, const WorldSettings& match = {}, const struct ContentPack* pack = nullptr);
@@ -286,7 +284,7 @@ private:
     void closeCharacter();
     void updateBotInventory();
     // Left click (held: again and again) swings the weapon: against an opponent within reach, otherwise against a tree
-    // (only with the lumberjack axe)
+    // (only with a tool that has work points)
     void updateChopping(float dt);
     void updateSideAttack(float dt); // side view: a blow ahead with the key "attack" (SideRules::attackDamage)
     // A blow of a figure (feet, facing, crouched) of this character into the ground of pixels: what it meets shows
@@ -382,7 +380,7 @@ private:
     void onForest(const ForestMsg& msg);
     void onLogs(const LogsMsg& msg); // poses of the trunks from the server (physics)
     void updateBillets();
-    void woodNotice(const Tree& tree, int added, int wood);
+    void yieldNotice(const PlantDef& plant, int added, int yield); // what felling it gave
     uint8_t  ownColorIndex() const; // index into kPlayerColors
 
     // UI (GameUi.cpp)
@@ -452,12 +450,12 @@ private:
         int         kind = Nothing;
         std::string name, hint; // its name and what the player can do with it (empty: no hint)
         bool        problem = false; // the hint says what is missing (a tool)
-        float       share = 0;       // a tree: how far it is felled (0..1)
-        bool        treeInReach = false; // a tree the axe in the hand reaches (the cross is bright; the words may
-                                         // be of firewood or a gathering spot in front of it)
+        float       share = 0;       // a plant: how far it is felled (0..1)
+        bool        treeInReach = false; // a plant the tool in the hand can fell from here (the cross is bright; the
+                                         // words may be of a piece or a gathering spot in front of it)
         // What its key does there, for a rune that words the hint itself: 0 nothing, 1 pick up (key use), 2 chop a
-        // trunk into firewood, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
-        // (a trunk), blows left (a tree), what one picks up (firewood); 6 use an object of the map (key use)
+        // trunk into pieces, 3 mine, 4 attack, 5 fell (key attack); count / of: blows done of all (mine), blows
+        // (a trunk), blows left (a plant), how much one picks up; 6 use an object of the map (key use)
         enum Doing { None = 0, PickUp = 1, ChopTrunk = 2, Mine = 3, Attack = 4, Fell = 5, Use = 6 };
         int         doing = None, count = 0, of = 0;
     };
@@ -567,15 +565,16 @@ private:
     std::unique_ptr<World> world_;
     // A world computed on another thread beside the start of the program (the valley of the main menu: most of a
     // second), taken by loadWorld if it asks for exactly this one
-    void prepareWorld(uint32_t seed, const WorldSettings& settings, bool testLayout);
+    // Takes over the species of plants of this project (none: no plants); returns which grow by themselves
+    // (WorldSettings::plants)
+    std::string usePlantsOf(const std::string& projectName);
+    void prepareWorld(uint32_t seed, const WorldSettings& settings);
     std::future<std::unique_ptr<World>> preparedWorld_;
     uint32_t      preparedSeed_ = 0;
     WorldSettings preparedSettings_;
-    bool          preparedTest_ = false;
     uint32_t               worldSeed_ = 0;
     WorldSettings          worldSettings_;
     WindModel              wind_;      // wind from server time and seed (Wind.h)
-    bool                   worldIsTest_ = false;
     // Play style of the world's project (comes with the content from the server): side view = jump-and-run with its own
     // movement (rules/SideScroller.h), camera from the side, own figure in the picture, different HUD
     // Characters and cameras of the match (rules/PlayStyle.h, from the content of the server); the own state names
@@ -585,6 +584,7 @@ private:
     // server): its items – the catalog the game computes with while it plays there (rules/Equipment.h useItems;
     // the bare valley and the menus: none) –, its recipes and its kinds of gathering spots
     std::shared_ptr<const ItemCatalog> items_;
+    std::shared_ptr<const PlantCatalog> plants_; // the species of plants of the project (world/Plants.h): worlds are made with it
     std::shared_ptr<const RaceCatalog> races_; // the races of the project (rules/Race.h useRaces), like items_
     std::shared_ptr<const FigureCatalog> figures_; // its figures to choose (rules/SideScroller.h useFigures), like items_
     std::shared_ptr<const FactionCatalog> factions_; // its factions (rules/Faction.h useFactions), like items_
@@ -667,6 +667,7 @@ private:
     // A map in 2D is no world behind it (bareTitle): it is drawn as its level of pictures without a figure (titleFlat_
     // with its world for the heights, and where its view stands: the first start point, or "Camera of the title")
     std::optional<Scene> titleMap_, titleFlat_;
+    WorldSettings        titleWorldSettings_; // without a map: its landscape behind the title (what grows there)
     std::unique_ptr<World> titleFlatWorld_;
     // ... with its pickups and its enemies standing at their places (their looks from the templates, as in a match)
     struct TitleEnemy {
