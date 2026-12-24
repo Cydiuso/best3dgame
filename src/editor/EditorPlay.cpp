@@ -56,6 +56,8 @@ void Editor::startPlayInEditor(bool project) {
     if (!game_->begin(options)) {
         game_.reset();
         materials_ = {}; // (it may have uploaded those of its match before it gave up)
+        landLook_ = {};
+        groundOf_.clear();
         reloadMaterials(true);
         LogicWatch::end();
         Project::setInMemory(std::nullopt);
@@ -107,6 +109,8 @@ void Editor::stopPlayInEditor() {
     // before the models, which take the images of the materials their files name)
     renderer_.uploadSurfaces({});
     materials_ = {};
+    landLook_ = {};     // (the renderer shows that of the match)
+    groundOf_.clear();
     modelMaterialNames_.clear(); // (the models are loaded right below, not by reloadMaterials)
     reloadMaterials(true);
     reloadProjectModels(true);

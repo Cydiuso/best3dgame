@@ -1123,6 +1123,14 @@ void Game::drawBackdrop(std::string_view project) {
 }
 
 void Game::loadTitleWorld() {
+    if (title_) {
+        std::string note;
+        const Project project = Project::ofWorld(titleProject_, options_.settings, note);
+        loadGround(project.templates, project.groundLandscape(titleMap_ ? &*titleMap_ : nullptr),
+                   [&](const std::string& name) { return projectImage(project, name); });
+    } else {
+        loadGround();
+    }
     if (!titleMap_) {
         loadWorld(kLocalSeed, title_ ? titleWorldSettings_ : WorldSettings{});
         return;
@@ -1249,6 +1257,11 @@ void Game::loadMaterials(std::span<const AssetTemplate> templates, std::span<con
     materials_ = ::loadMaterials(defs, image, &materials_);
     renderer_.uploadMaterials(materials_.textures);
     materials_.dropPixels();
+}
+
+void Game::loadGround(std::span<const AssetTemplate> templates, std::string_view landscape, const ImageSource& image) {
+    landLook_ = ::loadGround(Project::groundDefOf(templates, landscape), image, &landLook_);
+    renderer_.setGround(landLook_.look);
 }
 
 std::string Game::takeInstalledContent(ContentPack& pack, std::optional<Scene>& map) {
@@ -1950,9 +1963,10 @@ void Game::finishWorldLoad(Clock& loadClock, const char* label) {
     }
     // Small details from seed and terrain (custom maps get none: only what is placed stands there)
     const bool customMap = scene_ && scene_->terrainMode == Scene::TerrainMode::Custom;
-    const MeshData props = customMap || !worldSettings_.generated() ? MeshData{} : buildProps(*world_, seed, !resources_.empty());
+    const MeshData props = customMap || !worldSettings_.generated() ? MeshData{} : buildProps(*world_, seed, !resources_.empty(), landLook_.props);
     if (drawn) renderer_.uploadProps(props);
     grassField_.reset(*world_, seed);
+    grassField_.setGrowth({landLook_.def.grassDensity, landLook_.def.flowers});
     // (no landscape, a bare one, one without grass or a map without a ground: no blade anywhere)
     if (!worldSettings_.generated() || !worldSettings_.grass || (scene_ && scene_->noGround))
         grassField_.setBare({GrassBare{.halfWidth = Terrain::kHalfSize, .halfLength = Terrain::kHalfSize}});
@@ -2016,6 +2030,9 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
                              // match gets its own from its server)
     std::optional<Scene> scene;
     const std::string sceneName = worldDir || !options_.sceneName.empty() ? (worldDir ? std::string() : options_.sceneName) : project.map;
+    auto showGround = [&](const Scene* map) {
+        loadGround(project.templates, project.groundLandscape(map), [&](const std::string& name) { return projectImage(project, name); });
+    };
     if (!sceneName.empty()) { // --scene: from the editor, or the map of the project
         std::string error;
         scene = loadSceneNamed(sceneName, error, options_.project); // (--project: its scenes first)
@@ -2030,6 +2047,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         worldSettings.areaMeters = 0; // (alone: no player area - a map ends where it ends - and no sides)
         worldSettings.factions = false;
         const float hours = scene->hours;
+        showGround(&*scene);
         loadScene(std::move(*scene), worldSettings);
         loadSceneMaterials();
         loadSceneModels();
@@ -2040,6 +2058,7 @@ void Game::startLocal(const std::filesystem::path* worldDir, uint32_t seedIfNew,
         worldSettings = project.worldSettings(worldSettings);
         worldSettings.areaMeters = 0;
         worldSettings.factions = false;
+        showGround(nullptr);
         loadWorld(seed, worldSettings);
     }
 
@@ -2413,11 +2432,13 @@ void Game::updateNetwork(double now) {
                 if (isModelFileName(file.name))
                     for (std::string& name : gltfMaterialNames({(const char*)file.bytes.data(), file.bytes.size()}))
                         if (std::ranges::find(named, name) == named.end()) named.push_back(std::move(name));
-            loadMaterials(templates, named, [&](const std::string& name) {
+            const ImageSource sent = [&](const std::string& name) {
                 for (const ContentPack::File& file : pack.files)
                     if (file.name == name) return file.bytes;
                 return std::vector<uint8_t>();
-            });
+            };
+            loadMaterials(templates, named, sent);
+            if (map ? !map->flat : !welcome->world.empty) loadGround(templates, pack.landscape, sent);
             if (!map) loadProjectModels(pack, nullptr);
             playStyles_ = parsePlayStyles(pack.rules, Project::templateTableOf(templates)); // characters and cameras of the match (rules/PlayStyle.h)
             cameraGraphs_.load(playStyles_);

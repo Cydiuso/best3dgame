@@ -32,9 +32,17 @@ struct GrassBare {
     bool operator==(const GrassBare&) const = default;
 };
 
+// How the grass of the landscape grows (GroundDef: a project says it)
+struct GrassGrowth {
+    float density = 1;    // factor on the number of tufts
+    bool  flowers = true; // some tufts bear flowers
+    bool operator==(const GrassGrowth&) const = default;
+};
+
 // Grass tufts of a chunk (corner at cx * kGrassChunkSize, cz * kGrassChunkSize). Depends only on the coordinates, the
 // seed and the covered ground – so every chunk can be generated independently when the camera comes close
 // (game/GrassField). Sparser and denser spots; no grass in the water, on the shore mud, on steep slopes, high on the
 // mountain and under objects of the map that lie on the ground (bare)
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
-                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare = {});
+                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare = {},
+                        const GrassGrowth& growth = {});

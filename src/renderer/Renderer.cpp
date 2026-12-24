@@ -137,8 +137,8 @@ void Renderer::createScene(const char* why) {
     createPipelines();
     // The places of models that were asked for before there was a scene (uploadModels)
     if (emptyModelSlots_ > 0) uploadModels(std::vector<ModelData>(emptyModelSlots_));
-    // Ground textures and cloud noise: files and 0.3 s of computing, unless precomputeWorld() did it beside the start
-    terrain_.prepareWorld(ctx_);
+    // Cloud noise: 0.3 s of computing, unless precomputeWorld() did it beside the start. (The ground textures are filled
+    // right before the first picture, drawFrame: by then it is known what the landscape brings)
     clouds_.prepareWorld(ctx_);
     logInfo("Renderer: everything a world is drawn with made in {:.0f} ms (first asked by {})",
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), why);
@@ -835,6 +835,12 @@ void Renderer::recordOverlayWindows(VkCommandBuffer cmd) {
     }
 }
 
+void Renderer::setGround(const GroundLook& look) {
+    ground_ = look.palette;
+    terrain_.setPictures(look.pictures);
+    probe_.invalidate();
+}
+
 void Renderer::precomputeWorld() {
     CloudRenderer::precompute();
     TerrainTextures::precompute();
@@ -846,7 +852,10 @@ void Renderer::drawFrame(const FrameData& frame) {
         swapchainDirty_ = false;
     }
     // Everything a world is drawn with is made before the first picture of one - a game of screens never has it
-    if (!frame.screenOnly) createScene();
+    if (!frame.screenOnly) {
+        createScene();
+        terrain_.prepareWorld(ctx_); // (the first time, and when the landscape brought other pictures: setGround)
+    }
     // Further windows that were resized (or had no area yet): their swapchain anew, before anything is acquired
     for (const FrameData::WindowOverlay& shown : frame.windowOverlays)
         if (shown.window >= 0 && shown.window < kMaxOverlayWindows && overlayWindows_[(size_t)shown.window])

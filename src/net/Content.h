@@ -26,6 +26,7 @@ struct ContentPack {
         std::vector<uint8_t> bytes;
     };
     std::vector<File>    files;
+    std::string          landscape; // the landscape template whose ground is shown (its look: Project::groundDefOf)
     std::string          rules;     // characters and cameras of the match (rules/PlayStyle.h playStylesText)
     // A project the players have (see above): its name (empty = everything is in this block), its map, and what the
     // server has of the map (kMapCheck: Scene::text, kHeightsCheck: its heights) and of every file it would send

@@ -878,6 +878,35 @@ std::span<const BaseTypeDef> baseTypes() {
                {"stream", trKey("Large river")}}},
              {"pond", trKey("Pond"), 1, 0, 1, "", trKey("A small pond near the start"), PropertyKind::Flag},
              {"grass", trKey("Grass"), 1, 0, 1, "", trKey("Grass grows on the ground"), PropertyKind::Flag},
+             // (what it looks like: GroundDef. A color left at its standard keeps all shades of the engine)
+             {"grass_color", trKey("Color of the grass"), GroundDef::kGrassColor, 0, 0xFFFFFF, "",
+              trKey("Also of the ground it grows on, if that is the standard one"), PropertyKind::Color},
+             {"grass_length", trKey("Length of the grass"), 1, 0.3, 2, "", trKey("Factor on the height of its blades")},
+             {"grass_density", trKey("Density of the grass"), 1, 0.1, 1.5, "",
+              trKey("Factor on the number of tufts (more cost graphics power)")},
+             {"flowers", trKey("Flowers"), 1, 0, 1, "", trKey("Some stand in the grass"), PropertyKind::Flag},
+             {"ground_flat", trKey("Flat ground"), 0, 0, 0, "", trKey("Open and level, where the grass grows, also above the tree line. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_bare", trKey("Bare soil"), 0, 0, 0, "", trKey("Open spots in the grass and the slopes near the valley. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_plants", trKey("Ground under plants"), 0, 0, 0, "", trKey("Around their trunks and under their crowns. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_steep", trKey("Steep rock"), 0, 0, 0, "", trKey("Walls, ledges and ridges of the mountains. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_loose", trKey("Loose slopes"), 0, 0, 0, "", trKey("At the foot of the rock and in gullies. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_high", trKey("High ground"), 0, 0, 0, "", trKey("On the heights, from the height below on. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"ground_shore", trKey("Shore"), 0, 0, 0, "", trKey("Around ponds, lakes and rivers. A material of the project; empty = the standard ground"),
+              PropertyKind::Template, false, {{"material", "material"}}},
+             {"high_ground", trKey("High ground from"), 1150, 0, 10000, "m",
+              trKey("Height above the valley; higher than the mountains (10000) = there is none")},
+             {"far_plants", trKey("Plants on far slopes"), 1, 0, 1, "",
+              trKey("The mountains show patches in the color of plants up to the tree line"), PropertyKind::Flag},
+             {"far_plants_color", trKey("Color of the far plants"), GroundDef::kFarPlantsColor, 0, 0xFFFFFF, "",
+              trKey("As dark as crowns look from afar"), PropertyKind::Color},
+             {"water_color", trKey("Color of the water"), GroundDef::kWaterColor, 0, 0xFFFFFF, "",
+              trKey("Of ponds, lakes and rivers where they are deep"), PropertyKind::Color},
              {"plant_density", trKey("Density of plants"), 1, 0, 3, "", trKey("How close the plants of the landscape stand"),
               PropertyKind::Choice, false,
               {{"sparse", trKey("Sparse")}, {"normal", trKey("Normal")}, {"dense", trKey("Dense")},
@@ -2511,6 +2540,45 @@ std::vector<MaterialDef> Project::materialDefsOf(std::span<const AssetTemplate> 
     return defs;
 }
 
+const char* groundZoneKey(GroundZone place) {
+    static constexpr const char* kKeys[kGroundZones] = {"ground_flat", "ground_bare", "ground_plants", "ground_steep",
+                                                         "ground_loose", "ground_high", "ground_shore"};
+    return kKeys[std::min((size_t)place, kGroundZones - 1)];
+}
+
+std::vector<std::string> GroundDef::images() const {
+    std::vector<std::string> files;
+    for (const MaterialDef& material : places)
+        for (const std::string* file : {&material.color, &material.normal, &material.height}) // (the ground shows no more)
+            if (!file->empty() && std::ranges::find(files, *file) == files.end()) files.push_back(*file);
+    return files;
+}
+
+GroundDef Project::groundDefOf(std::span<const AssetTemplate> templates, std::string_view landscape) {
+    GroundDef def;
+    const auto t = std::ranges::find_if(templates, [&](const AssetTemplate& a) { return a.base == "landscape" && a.name == landscape; });
+    if (t == templates.end()) return def;
+    const std::vector<MaterialDef> materials = materialDefsOf(templates);
+    for (size_t i = 0; i < kGroundZones; ++i) {
+        const std::string name = t->text(groundZoneKey((GroundZone)i));
+        if (const auto material = std::ranges::find(materials, name, &MaterialDef::name); material != materials.end())
+            def.places[i] = *material;
+        else if (!name.empty())
+            logInfo("Landscape {}: the material \"{}\" ({}) does not exist - the standard ground", landscape, name, groundZoneKey((GroundZone)i));
+    }
+    auto color = [&](const char* key, uint32_t standard) { return (uint32_t)std::clamp(t->value(key, standard), 0.0, 16777215.0); };
+    def.highFrom = std::clamp((float)t->value("high_ground", 1150), 0.0f, 10000.0f);
+    def.grass = t->value("grass", 1) != 0;
+    def.flowers = t->value("flowers", 1) != 0;
+    def.grassColor = color("grass_color", GroundDef::kGrassColor);
+    def.grassLength = std::clamp((float)t->value("grass_length", 1), 0.3f, 2.0f);
+    def.grassDensity = std::clamp((float)t->value("grass_density", 1), 0.1f, 1.5f);
+    def.farPlants = t->value("far_plants", 1) != 0;
+    def.farPlantsColor = color("far_plants_color", GroundDef::kFarPlantsColor);
+    def.waterColor = color("water_color", GroundDef::kWaterColor);
+    return def;
+}
+
 std::vector<GatherDef> Project::gatherDefsOf(std::span<const AssetTemplate> templates) {
     std::vector<GatherDef> defs;
     const auto items = itemNamesOf(templates);
@@ -2575,7 +2643,7 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     // (a map in 2D or a game on the screen: no landscape)
     const bool fromSeed = !map || map->terrainMode == Scene::TerrainMode::Seed;
     const AssetTemplate* own = findLandscape(landscape);
-    const AssetTemplate* ground = map && !map->landscape.empty() ? findLandscape(map->landscape) : own;
+    const AssetTemplate* ground = findLandscape(groundLandscape(map));
     world.empty = map ? map->flat : !hasWorld();
     world.bare = !world.empty && fromSeed && !ground;
     if (fromSeed && ground) {
@@ -2598,6 +2666,10 @@ WorldSettings Project::worldSettings(WorldSettings world, const Scene* map) cons
     world.factions = hasFactions(); // camps, and everyone starts at the one of their faction
     world.clamp();
     return world;
+}
+
+std::string Project::groundLandscape(const Scene* map) const {
+    return map && !map->landscape.empty() ? map->landscape : landscape;
 }
 
 std::string Project::firstLandscape() const {
@@ -2652,6 +2724,10 @@ std::vector<std::string> Project::applySettings(const std::vector<MatchSetting>&
 
 void Project::renameTemplateReferences(std::string_view before, std::string_view after) {
     if (landscape == before) landscape = after;
+    for (AssetTemplate& t : templates)
+        if (t.base == "landscape") // (the materials of its ground)
+            for (TemplateProperty& p : t.properties)
+                if (!p.text.empty() && p.name.starts_with("ground_") && p.text == before) p.text = after;
     for (ProjectSetting& setting : settings) {
         const size_t dot = setting.sets.rfind('.');
         if (dot == std::string::npos || std::string_view(setting.sets).substr(0, dot) != before) continue;

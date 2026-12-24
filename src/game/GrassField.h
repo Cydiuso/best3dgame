@@ -23,6 +23,7 @@ public:
     // Ground covered by objects of the map (Scene::grassBare): no grass there. Another set than before generates the
     // chunks anew
     void setBare(std::vector<GrassBare> bare);
+    void setGrowth(const GrassGrowth& growth); // how dense, with flowers or not (likewise)
 
     // Stream chunks around the camera; true if the tufts changed (then pass data() again)
     bool update(const Vec3& camera);
@@ -34,6 +35,7 @@ private:
     const World*                                              world_ = nullptr;
     uint32_t                                                  seed_ = 0;
     std::vector<GrassBare>                                    bare_;
+    GrassGrowth                                               growth_;
     std::unordered_map<int64_t, std::vector<GrassInstance>>   cache_; // key: chunk coordinates
     std::vector<int64_t>                                      shown_; // chunks in data_, sorted
     GrassData                                                 data_;

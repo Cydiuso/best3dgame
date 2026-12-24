@@ -380,9 +380,8 @@ void Editor::loadSceneWorld(bool fresh) {
     if (scene_->terrainMode != Scene::TerrainMode::Custom) terrainData_ = {};
     terrainRectValid_ = false;
     renderer_.uploadWaterfalls(world_->buildWaterfallMesh());
-    renderer_.uploadProps(scene_->terrainMode == Scene::TerrainMode::Seed && sceneSettings_.generated() ? buildProps(*world_, scene_->seed,
-                                                                                      !Project::gatherDefsOf(project_.templates).empty())
-                                                                           : MeshData{});
+    reloadGround();
+    uploadSceneProps();
     renderer_.uploadBuildings({});
     if (!hasTreeData_ || treeSeed_ != scene_->seed) {
         treeData_ = buildTreeData({}, scene_->seed); // models once per seed
@@ -395,6 +394,12 @@ void Editor::loadSceneWorld(bool fresh) {
     setGrassBare();
     terrainDirty_ = false;
     logInfo("Editor: world built in {:.0f} ms", clock.tick() * 1000.0f);
+}
+
+void Editor::uploadSceneProps() {
+    const bool made = scene_->terrainMode == Scene::TerrainMode::Seed && sceneSettings_.generated();
+    const bool collectibles = !Project::gatherDefsOf(project_.templates).empty();
+    renderer_.uploadProps(made ? buildProps(*world_, scene_->seed, collectibles, landLook_.props) : MeshData{});
 }
 
 // After the heights of a custom map have changed (brush, undo). Only the rectangle that changed (terrainRect_) is
@@ -1928,6 +1933,7 @@ int Editor::run(const EditorOptions& options) {
         figuresColor_ = 0;
         previewW_ = previewH_ = 0;
         reloadMaterials(); // (only if the materials of the project or their image files changed)
+        reloadGround();    // (likewise the ground of the landscape)
         if (thumbnails()) buildSceneMeshes(); // objects of the asset in front of the camera
         optionsWidth_ = 0;
         const bool gameAlone = game_ && gameFullscreen_ && !optionsOpen_ && page_ == Page::Editor;

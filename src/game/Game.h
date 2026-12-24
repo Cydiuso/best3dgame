@@ -246,6 +246,9 @@ private:
     // The materials of the project into the renderer: its templates of the base type "material", their images by
     // name (from the content of the server, or the folder of the project). Before the map is built
     void loadMaterials(std::span<const AssetTemplate> templates, std::span<const std::string> named, const ImageSource& image);
+    // The ground of the landscape of that name (models/Materials.h loadGround), before its world is loaded; without
+    // arguments the standard one
+    void loadGround(std::span<const AssetTemplate> templates = {}, std::string_view landscape = {}, const ImageSource& image = {});
     void loadSceneMaterials(); // a scene played alone: those of the project it belongs to (after loadScene)
     // Load the custom models of the templates from the server's content (.glb) and assign them to the enemy kinds
     // (MonsterStyle::modelIndex)
@@ -819,6 +822,7 @@ private:
     // The materials of the project the shapes of the map are covered with (models/Materials.h; in the renderer under
     // the same numbers), and the surfaces of this frame: the shapes of live objects with a material
     MaterialSet            materials_;
+    GroundSet              landLook_;  // of the landscape shown (loadGround)
     SurfaceMesh            liveSurfaces_;
     Player                 player_;
     PlayerActions          actions_;   // what the player does, sent to the server until acknowledged

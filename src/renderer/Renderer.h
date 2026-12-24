@@ -183,6 +183,9 @@ public:
     // Whether the terrain is drawn (false: a map without a ground, Scene::noGround; every uploadWorld
     // shows it again)
     void showGround(bool shown) { groundVisible_ = shown; }
+    // What the ground of the landscape looks like (the standard until it is called): colors from the next frame on; new
+    // pictures are loaded before it (waits for the GPU then). Stays until the next call, whatever world is uploaded
+    void setGround(const GroundLook& look);
     // Heights of a part have changed (editor: the brush; World::updateTerrainData): load only its rows anew. The mesh
     // for ray-traced shadows is not touched – uploadTerrainShadowMesh when the change is done
     void updateTerrain(const TerrainData& terrain, const TerrainRows& rows);
@@ -507,6 +510,7 @@ private:
     TerrainRenderer  terrain_;
     CloudRenderer    clouds_;
     bool             sceneReady_ = false;  // createScene() ran: everything a world is drawn with exists
+    GroundPalette    ground_;               // setGround
     bool             groundVisible_ = true; // uploadWorld: the terrain is drawn (not on a map with a hidden ground)
     size_t           emptyModelSlots_ = 0; // places of models asked for before that (uploadModels)
     LightShaftRenderer lightShafts_;

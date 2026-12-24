@@ -46,7 +46,7 @@
 // deaths and winners from the state, without reliable events.
 
 constexpr uint32_t kProtocolMagic = 0x47443342; // "B3DG"
-constexpr uint16_t kProtocolVersion = 101; // 101: pond, grass and bare ground of a landscape travel in the welcome
+constexpr uint16_t kProtocolVersion = 102; // 102: the content names the landscape whose ground is shown; 101: pond, grass and bare ground of a landscape travel in the welcome
 constexpr int      kMaxPacketSize = 1400;       // below the usual MTU
 constexpr int      kMaxPlayers = 32;
 constexpr int      kMaxFieldLetters = 32;      // short editable lines in the HUD, one Latin-1 code per letter

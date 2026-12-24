@@ -61,9 +61,14 @@ void addRibbon(MeshData& mesh, std::span<const Vec3> path, std::span<const float
     }
 }
 
+// Tone t (0..1) of a stone between two standard greys, or between a lighter and a darker one of the landscape's rock
+Vec3 stoneTone(const PropLook& look, uint32_t light, uint32_t dark, float t) {
+    return look.stone ? *look.stone * (1.1f - 0.4f * t) : mixColor(light, dark, t);
+}
+
 // Stone: angular (flat faces, as if hewn – fits the painted style), partly sunk into the ground. Sometimes moss on top.
 // size = radius (m), squash = height relative to the width
-void addStone(MeshData& mesh, const Vec3& ground, float size, float squash, Random& rng) {
+void addStone(MeshData& mesh, const Vec3& ground, float size, float squash, Random& rng, const PropLook& look = {}) {
     constexpr int kAround = 7, kRings = 4;
     const float turn = rng.uniform() * 2.0f * kPi;
     const bool mossy = rng.uniform() < 0.55f;
@@ -91,8 +96,8 @@ void addStone(MeshData& mesh, const Vec3& ground, float size, float squash, Rand
         Vec3 n = normalize(cross(b - a, c - a));
         if (dot(n, (a + b + c) * (1.0f / 3.0f) - center) < 0.0f) n = n * -1.0f;
         const float moss = mossy ? smoothstep(0.45f, 0.8f, n.y) : 0.0f;
-        const Vec3 rock = mixColor(0x77736A, 0x5E5A52, rng.uniform()) * tone;
-        const Vec3 color = encode(rock + (linearColorFromHex(0x4C5A26) - rock) * moss, kStone, 0.0f);
+        const Vec3 rock = stoneTone(look, 0x77736A, 0x5E5A52, rng.uniform()) * tone;
+        const Vec3 color = encode(rock + (look.onTop.value_or(linearColorFromHex(0x4C5A26)) - rock) * moss, kStone, 0.0f);
         const uint32_t base = (uint32_t)mesh.vertices.size();
         mesh.vertices.push_back({a, n, color});
         mesh.vertices.push_back({b, n, color});
@@ -115,7 +120,8 @@ void addStone(MeshData& mesh, const Vec3& ground, float size, float squash, Rand
 // and stretched per axis (stretch: width, height, depth relative to size), the surface jagged by noise and with
 // horizontal edges like layered rock. Flat shaded like the stones. yaw: rotation about the vertical axis (radians), the
 // width then lies along (cos yaw, sin yaw). ground: bottom center (a third sticks in the ground)
-void addBoulder(MeshData& mesh, const Vec3& ground, float size, const Vec3& stretch, float yaw, Random& rng) {
+void addBoulder(MeshData& mesh, const Vec3& ground, float size, const Vec3& stretch, float yaw, Random& rng,
+                const PropLook& look = {}) {
     constexpr int kAround = 16, kRings = 9;
     const float tone = rng.range(0.8f, 1.1f);
     const bool mossy = rng.uniform() < 0.6f;
@@ -150,8 +156,8 @@ void addBoulder(MeshData& mesh, const Vec3& ground, float size, const Vec3& stre
         Vec3 n = normalize(cross(b - a, c - a));
         if (dot(n, (a + b + c) * (1.0f / 3.0f) - center) < 0.0f) n = n * -1.0f;
         const float moss = mossy ? smoothstep(0.55f, 0.85f, n.y) : 0.0f;
-        const Vec3 rock = mixColor(0x7A756B, 0x5A564E, rng.uniform() * 0.7f + 0.3f * smoothstep(0.3f, -0.3f, n.y)) * tone;
-        const Vec3 color = encode(rock + (linearColorFromHex(0x4C5A26) - rock) * moss, kStone, 0.0f);
+        const Vec3 rock = stoneTone(look, 0x7A756B, 0x5A564E, rng.uniform() * 0.7f + 0.3f * smoothstep(0.3f, -0.3f, n.y)) * tone;
+        const Vec3 color = encode(rock + (look.onTop.value_or(linearColorFromHex(0x4C5A26)) - rock) * moss, kStone, 0.0f);
         const uint32_t base = (uint32_t)mesh.vertices.size();
         mesh.vertices.push_back({a, n, color});
         mesh.vertices.push_back({b, n, color});
@@ -303,7 +309,7 @@ void addReeds(MeshData& mesh, const Terrain& terrain, float x, float z, Random& 
 // spring with a gate of large blocks in the slope behind it (dark opening the water comes out of), mountain lake with a
 // few blocks at the shore. Without them the beginning of a river would look as if it started in the middle of the
 // meadow
-void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, Random& rng) {
+void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, Random& rng, const PropLook& look) {
     const Vec3 forward{river.sourceDirX, 0.0f, river.sourceDirZ}; // flow direction out of the pool
     const Vec3 side{-forward.z, 0.0f, forward.x};
     const Vec3 center{river.sourceX, 0.0f, river.sourceZ};
@@ -318,7 +324,7 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
             const float r = radius * rng.range(1.0f, 1.35f) + 0.3f; // at the shore, not sunk into the pool
             const Vec3 dir = forward * std::cos(a) + side * std::sin(a);
             addStone(mesh, onGround(center + dir * r, 0.1f), rng.range(0.45f, 0.8f + radius * 0.1f),
-                     rng.range(0.6f, 0.9f), rng);
+                     rng.range(0.6f, 0.9f), rng, look);
         }
         break;
     }
@@ -340,12 +346,12 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
         for (float s : {-1.0f, 1.0f}) {
             const Vec3 p = gate + side * (s * (opening * 0.5f + pillar * 0.75f));
             addBoulder(mesh, {p.x, std::min(floorY, terrain.heightAt(p.x, p.z)) - 0.5f, p.z}, pillar,
-                       {1.0f, height / pillar * 0.75f, 1.1f}, gateYaw + rng.range(-0.3f, 0.3f), rng);
+                       {1.0f, height / pillar * 0.75f, 1.1f}, gateYaw + rng.range(-0.3f, 0.3f), rng, look);
         }
         for (float s : {-0.5f, 0.5f}) { // lintel
             const Vec3 p = gate + side * (s * opening * 0.6f) - forward * 0.3f;
             addBoulder(mesh, {p.x, floorY + height - 0.3f, p.z}, opening * 0.42f + 0.3f, {1.3f, 0.5f, 1.0f},
-                       gateYaw + rng.range(-0.2f, 0.2f), rng);
+                       gateYaw + rng.range(-0.2f, 0.2f), rng, look);
         }
         // Cave: dark surface somewhat behind the gate, facing the opening (base 0 = almost black, stone material)
         {
@@ -370,7 +376,7 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
                 const float y = std::max(terrain.heightAt(p.x, p.z) - 0.6f, floorY + (float)row * height * 0.55f);
                 addBoulder(mesh, {p.x, y, p.z}, block * 1.2f,
                            {rng.range(1.0f, 1.4f), rng.range(0.6f, 0.95f), rng.range(0.8f, 1.1f)},
-                           gateYaw + rng.range(-0.4f, 0.4f), rng);
+                           gateYaw + rng.range(-0.4f, 0.4f), rng, look);
             }
         break;
     }
@@ -389,12 +395,12 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
                 // behind the edge on the slope (the wall drops off until 1 m in front of it)
                 const Vec3 p = lip + across * (s * (fall->width * 0.5f + 0.5f + 1.1f * (float)i)) - dir * rng.range(1.0f, 1.8f);
                 addStone(mesh, {p.x, std::max(fall->top, terrain.heightAt(p.x, p.z)) - 0.5f, p.z},
-                         rng.range(0.7f, 1.2f), rng.range(0.6f, 0.9f), rng);
+                         rng.range(0.7f, 1.2f), rng.range(0.6f, 0.9f), rng, look);
             }
         for (int i = 0; i < 3; ++i) { // behind it, a bit higher: it wells up there
             const Vec3 p = lip - dir * rng.range(1.8f, 2.8f) + across * rng.range(-fall->width, fall->width);
             addStone(mesh, {p.x, std::max(fall->top, terrain.heightAt(p.x, p.z)) - 0.3f, p.z}, rng.range(0.9f, 1.4f),
-                     rng.range(0.7f, 1.0f), rng);
+                     rng.range(0.7f, 1.0f), rng, look);
         }
         // The wall itself: large blocks on top of each other left and right of the curtain, from the pool to the edge.
         // The terrain grid (2.5 m) only draws the wall as a steep ramp – only the blocks make it a rock wall
@@ -410,19 +416,19 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
                     const Vec3 p = lip + across * (s * (t + rng.range(-0.4f, 0.4f))) + dir * rng.range(-2.0f, -0.8f);
                     addBoulder(mesh, {p.x, fall->bottom + y, p.z}, rng.range(2.0f, 2.8f),
                                {rng.range(1.0f, 1.4f), rng.range(0.6f, 0.95f), rng.range(0.8f, 1.1f)},
-                               wallYaw + rng.range(-0.3f, 0.3f), rng);
+                               wallYaw + rng.range(-0.3f, 0.3f), rng, look);
                 }
             }
         // A dark block behind the curtain: there you see rock instead of earth through the water
         {
             const Vec3 p = lip - dir * 1.2f;
             addBoulder(mesh, {p.x, fall->bottom - 0.5f, p.z}, fall->width * 0.5f + 1.0f,
-                       {1.0f, height / (fall->width * 0.5f + 1.0f) * 0.75f, 0.7f}, wallYaw, rng);
+                       {1.0f, height / (fall->width * 0.5f + 1.0f) * 0.75f, 0.7f}, wallYaw, rng, look);
         }
         for (int i = 0; i < 4; ++i) { // foot of the wall, beside the impact
             const float s = rng.uniform() < 0.5f ? -1.0f : 1.0f;
             const Vec3 p = lip + dir * rng.range(0.8f, 2.5f) + across * (s * rng.range(fall->width * 0.6f + 0.6f, fall->halfWidth));
-            addStone(mesh, onGround(p, 0.3f), rng.range(0.4f, 0.9f), rng.range(0.6f, 0.9f), rng);
+            addStone(mesh, onGround(p, 0.3f), rng.range(0.4f, 0.9f), rng.range(0.6f, 0.9f), rng, look);
         }
         break;
     }
@@ -433,7 +439,7 @@ void addSourceRocks(MeshData& mesh, const Terrain& terrain, const River& river, 
             if (std::cos(a) > 0.7f) continue; // not into the outflow
             const Vec3 dir = forward * std::cos(a) + side * std::sin(a);
             addStone(mesh, onGround(center + dir * (radius * rng.range(1.0f, 1.2f)), 0.2f), rng.range(0.4f, 1.4f),
-                     rng.range(0.5f, 0.8f), rng);
+                     rng.range(0.5f, 0.8f), rng, look);
         }
         break;
     }
@@ -527,7 +533,7 @@ private:
 
 } // namespace
 
-MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
+MeshData buildProps(const World& world, uint32_t seed, bool collectibles, const PropLook& look) {
     MeshData mesh;
     const Terrain& terrain = world.terrain();
     const Pond& pond = terrain.pond();
@@ -547,7 +553,7 @@ MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
     // stones and no branches
     constexpr float kMinMatchStone = 0.45f; // m; collectible stones are at most ~0.32 m
     auto decoStone = [&](const Vec3& ground, float size, float squash) {
-        if (!collectibles || size >= kMinMatchStone) addStone(mesh, ground, size, squash, rng);
+        if (!collectibles || size >= kMinMatchStone) addStone(mesh, ground, size, squash, rng, look);
     };
     auto decoBranch = [&](float x, float z) {
         if (!collectibles) addBranch(mesh, terrain, x, z, rng);
@@ -568,7 +574,7 @@ MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
             const float forest = 1.0f - smoothstep(0.8f, 0.98f, occlusion.sample(x, z)); // under crowns (groups: more)
             // Ferns grow in groups (moist, shady spots), not evenly scattered
             const float fernPatch = smoothstep(0.4f, 0.7f, valueNoise(x * 0.07f, z * 0.07f, seed + 700));
-            const float fern = forest * fernPatch * 0.55f;
+            const float fern = look.plants ? forest * fernPatch * 0.55f : 0.0f;
             const float branch = forest * 0.07f;
             const float stone = 0.008f + 0.12f * steep + 0.02f * forest;
             const Vec3 ground{x, h, z};
@@ -597,7 +603,7 @@ MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
             const float roll = rng.uniform();
             if (roll < reedBelt * 0.8f) {
                 const Vec3 p = at(shore + rng.range(-1.1f, 0.1f)); // in shallow water up to the line
-                if (!nearCamp(p.x, p.z)) addReeds(mesh, terrain, p.x, p.z, rng);
+                if (look.plants && !nearCamp(p.x, p.z)) addReeds(mesh, terrain, p.x, p.z, rng);
             } else if (roll < reedBelt * 0.8f + 0.12f) {
                 const Vec3 p = at(shore + rng.range(-0.4f, 1.6f));
                 const float stoneSize = rng.range(0.12f, 0.45f);
@@ -611,7 +617,7 @@ MeshData buildProps(const World& world, uint32_t seed, bool collectibles) {
     // Sources of the rivers (far out in the valley, hence not in the loop above)
     for (size_t r = 0; r < terrain.water().rivers().size(); ++r) {
         Random sourceRng(((uint64_t)seed << 24) ^ (0x51E7ull + r * 7919ull));
-        addSourceRocks(mesh, terrain, terrain.water().rivers()[r], sourceRng);
+        addSourceRocks(mesh, terrain, terrain.water().rivers()[r], sourceRng, look);
     }
     return mesh;
 }

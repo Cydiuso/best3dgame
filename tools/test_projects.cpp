@@ -154,6 +154,40 @@ void landscapes(const fs::path& dir) {
     setOpenProject({}, {});
 }
 
+// What the ground of a landscape looks like: materials of the project per place, colors, the grass (GroundDef)
+void grounds(const fs::path& dir) {
+    fs::create_directories(dir);
+    std::ofstream(dir / "project.txt") << "name \"Ground\"\nlandscape \"Desert\"\n";
+    std::ofstream(dir / "templates.txt") << "template \"Sand\" material\nproperty \"color_map\" \"sand.jpg\"\nproperty \"height_map\" \"sand_h.jpg\"\n"
+                                            "template \"Desert\" landscape\nproperty \"grass\" 0\nproperty \"ground_flat\" \"Sand\"\n"
+                                            "property \"ground_shore\" \"Sand\"\nproperty \"ground_steep\" \"Missing\"\nproperty \"high_ground\" 10000\n"
+                                            "property \"far_plants\" 0\nproperty \"water_color\" 1193046\n"
+                                            "template \"Plain\" landscape\n";
+    std::string error;
+    std::optional<Project> project = Project::load(dir, error);
+    require(project.has_value(), "a project with a ground of its own");
+    require(Project::groundDefOf(project->templates, "Plain") == GroundDef{}, "nothing said: the standard ground");
+    require(Project::groundDefOf(project->templates, "Nowhere") == GroundDef{}, "no such landscape: the standard ground");
+    const GroundDef desert = Project::groundDefOf(project->templates, project->groundLandscape());
+    require(desert.places[(size_t)GroundZone::Flat].name == "Sand" && desert.places[(size_t)GroundZone::Shore].name == "Sand", "a material per place");
+    require(desert.places[(size_t)GroundZone::Steep].name.empty() && desert.places[(size_t)GroundZone::High].name.empty(),
+            "a missing material and an empty place: the standard one");
+    require(!desert.grass && !desert.farPlants && desert.highFrom == 10000 && desert.waterColor == 0x123456 &&
+                desert.grassColor == GroundDef::kGrassColor, "colors and heights");
+    require(desert.images().size() == 2, "each image once, also when two places share a material");
+
+    // A map names a landscape of its own; a material gets another name; all of it saved and loaded again
+    const Scene plain = Scene::seedMap("Map", 7, "Plain"), custom = Scene::customMap("Map", 64, 0);
+    require(project->groundLandscape(&plain) == "Plain" && project->groundLandscape(&custom) == "Desert", "the landscape of a map");
+    project->templates[(size_t)project->templateIndex("Sand")].name = "Dunes";
+    project->renameTemplateReferences("Sand", "Dunes");
+    require(project->save(dir, error), "save the ground");
+    const std::optional<Project> again = Project::load(dir, error);
+    const GroundDef renamed = again ? Project::groundDefOf(again->templates, "Desert") : GroundDef{};
+    require(renamed.places[(size_t)GroundZone::Flat].name == "Dunes" && renamed.places[(size_t)GroundZone::Shore].name == "Dunes" &&
+                renamed.waterColor == 0x123456, "the ground follows the new name");
+}
+
 int main() {
     const fs::path root = fs::temp_directory_path() / "b3d-test-projects";
     fs::remove_all(root);
@@ -167,6 +201,7 @@ int main() {
     require(standardProjectsDir().string().starts_with(root.string()), "the test stays in its own data folder");
     templateTypes(root / "typed");
     landscapes(root / "land");
+    grounds(root / "ground");
     writeProject(standardProjectsDir() / "Inside", "Inside");
     writeProject(elsewhere, "Far Away");
     writeProject(other, "Other");

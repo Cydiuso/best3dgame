@@ -40,7 +40,7 @@ void main() {
     // black
     vec3 albedo = vAlbedo * mix(0.8, 1.12, vUV.y) * mix(0.8, 1.15, bladeHash);
     float dryTip = step(0.7, bladeHash) * smoothstep(0.5, 0.95, vUV.y);
-    albedo = mix(albedo, vec3(0.30, 0.26, 0.10), dryTip * 0.55);
+    albedo = mix(albedo, light.ground.grassTip.rgb, dryTip * 0.55);
     // Flower in front of the blade (the coverage decides what you see); heads stand at the top, so hardly covered
     albedo = mix(albedo, flowerColor(vTuft), step(0.5, bloom));
     float sun = vSun;

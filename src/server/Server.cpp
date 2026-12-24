@@ -568,6 +568,10 @@ void Server::buildContent() {
             for (const std::string& file : def->images()) add(file);
         }
     }
+    // ... and those of the ground of its landscape
+    pack.landscape = project_.groundLandscape(scene_ ? &*scene_ : nullptr);
+    if (world_.settings().generated() || (scene_ && !scene_->flat))
+        for (const std::string& file : Project::groundDefOf(project_.templates, pack.landscape).images()) add(file);
     for (const auto& [name, count] : modelMaterials_)
         if (const auto def = std::ranges::find(materials, name, &MaterialDef::name); def != materials.end())
             for (const std::string& file : def->images()) add(file);

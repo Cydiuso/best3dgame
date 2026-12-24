@@ -54,7 +54,7 @@ void main() {
     // instead of sparse
     float scale = mix(0.6, 1.4, inParams.y) * clamp((keep - rank) / kRankFade, 0.0, 1.0) * (1.0 + 0.4 * (1.0 - keep));
     float tuftHash = fract(sin(dot(inPosition.xz, vec2(27.17, 63.41))) * 9831.7);
-    float height = kHeight * scale * kKindHeight[kind];
+    float height = kHeight * scale * kKindHeight[kind] * light.ground.grassLush.w;
 
     // Rotation from rank and place: the rank alone would mean that in the distance only similarly rotated tufts remain
     float angle = fract(inParams.x * 17.0 + tuftHash) * 6.2831853 + float(sprite) * 1.0471976;
@@ -116,11 +116,11 @@ void main() {
     // The same color as the ground below; short grass somewhat drier, tall tussocks gray-green (like fescue and tufted
     // hair-grass, which stand in meadows as dense, bluish-gray tussocks)
     vec3 albedo = grassAlbedo(inPosition.xz) * mix(0.8, 1.2, tint);
-    if (kind == 0) albedo = mix(albedo, vec3(0.20, 0.20, 0.07), 0.2);
-    if (kind == 2) albedo = mix(albedo, vec3(0.085, 0.15, 0.085), 0.45);
+    if (kind == 0) albedo = mix(albedo, light.ground.grassShort.rgb, 0.2);
+    if (kind == 2) albedo = mix(albedo, light.ground.grassTall.rgb, 0.45);
     // Hue per tuft, subtle: yellowish, dark forest green or desaturated (otherwise one single green mass)
     float hue = fract(tuftHash * 31.3);
-    vec3 shifted = hue < 0.33 ? vec3(0.21, 0.20, 0.07) : hue < 0.66 ? vec3(0.045, 0.10, 0.045)
+    vec3 shifted = hue < 0.33 ? light.ground.grassStraw.rgb : hue < 0.66 ? light.ground.grassDeep.rgb
                                                        : vec3(dot(albedo, vec3(0.3, 0.59, 0.11)));
     albedo = mix(albedo, shifted, 0.12 + 0.2 * fract(tuftHash * 5.7));
     // In the shadow of the crowns it grows darker and more blue-green

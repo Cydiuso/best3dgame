@@ -45,14 +45,15 @@ float grassCover(float x, float z, float occlusion, uint32_t seed) {
 }
 
 void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, int cx, int cz, uint32_t seed,
-                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare) {
+                        std::vector<GrassInstance>& out, std::span<const GrassBare> bare,
+                        const GrassGrowth& growth) {
     // Own random value per chunk (from the coordinates): independent of which chunks were generated before
     Random rng(((uint64_t)(uint32_t)cx << 32 | (uint32_t)cz) ^ ((uint64_t)seed << 17) ^ 0x6A55u);
     const Pond& pond = terrain.pond();
     const float minX = (float)cx * kGrassChunkSize, minZ = (float)cz * kGrassChunkSize;
     const bool nearPond = pond.distanceTo(minX + kGrassChunkSize * 0.5f, minZ + kGrassChunkSize * 0.5f) <
                           pond.maxRadius() + kGrassChunkSize;
-    const int candidates = (int)(kGrassChunkSize * kGrassChunkSize * kDensity);
+    const int candidates = (int)(kGrassChunkSize * kGrassChunkSize * kDensity * growth.density);
     // Covered ground that reaches into this chunk (a circle around each rectangle as the quick test), a little larger
     // than the object so no blade pokes through its edge
     constexpr float kBareMargin = 0.25f; // m
@@ -93,6 +94,7 @@ void generateGrassChunk(const Terrain& terrain, const OcclusionMap& occlusion, i
         // Where the grass is patchy (edge of bare spots, in the forest), no tall tussocks and smaller tufts
         GrassKind kind = grassKind(x, z, roll, seed);
         if (kind == GrassKind::Tall && cover < 0.45f) kind = GrassKind::Medium;
+        if (kind == GrassKind::Flower && !growth.flowers) kind = GrassKind::Medium;
         const float size = (0.25f + 0.55f * valueNoise(x * 0.1f, z * 0.1f, seed + 400) + 0.3f * sizeJitter) *
                            (0.7f + 0.3f * std::min(cover * 2.0f, 1.0f));
         out.push_back({

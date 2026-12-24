@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -10,6 +11,7 @@
 
 #include "logic/LogicGraph.h"
 #include "logic/LogicProgram.h"
+#include "renderer/GroundLook.h" // GroundZone
 #include "rules/Crafting.h"
 #include "rules/Match.h"
 #include "rules/Resources.h"
@@ -145,6 +147,27 @@ struct MaterialDef {
     std::vector<std::string> images() const; // the files it names (each once)
     bool operator==(const MaterialDef&) const = default;
 };
+
+// What the ground of a landscape looks like (properties of a template of the base type "landscape"): per place - by where
+// it lies, GroundZone - a material of the project, or the standard picture and colors of the engine, a temperate valley;
+// then the grass and the water. Only to look at: the clients read it from the templates they get, the server only sends
+// the images. models/Materials.h loadGround makes it for the renderer
+struct GroundDef {
+    // Standards of the colors (linear in renderer/GroundLook.h): a color left at them keeps all shades of the standard
+    static constexpr uint32_t kGrassColor = 0x54793C, kFarPlantsColor = 0x304835, kWaterColor = 0x3A4A3E;
+    std::array<MaterialDef, kGroundZones> places; // without a name = the standard of the place
+    float    highFrom = 1150;                      // m above the valley: the high ground begins
+    bool     grass = true;                         // it grows here (a landscape without: its flat ground all over)
+    bool     flowers = true;                       // some stand in it
+    uint32_t grassColor = kGrassColor;
+    float    grassLength = 1, grassDensity = 1;    // factors
+    bool     farPlants = true;                     // the slopes of the mountains show patches in the color of plants
+    uint32_t farPlantsColor = kFarPlantsColor;
+    uint32_t waterColor = kWaterColor;
+    std::vector<std::string> images() const;       // the image files of its materials (each once)
+    bool operator==(const GroundDef&) const = default;
+};
+const char* groundZoneKey(GroundZone place); // the property that names its material: "ground_flat" ...
 
 // --- Game mode ---
 // Phase of a match. The kind determines what the engine allows in it (PhaseKind: setup and prepare; attack = no
@@ -347,6 +370,8 @@ struct Project {
     // from a landscape), the player area, camps of factions. `world` brings its mode and what was chosen for the
     // settings (applied to the templates before: applySettings). Server, game and editor all ask here
     WorldSettings              worldSettings(WorldSettings world, const class Scene* map = nullptr) const;
+    // The landscape whose ground a match on this map (nullptr: without a map) shows, by its name; empty = none
+    std::string                groundLandscape(const Scene* map = nullptr) const;
     // Name of the first landscape template, empty = there is none (what a new scene from a seed takes)
     std::string                firstLandscape() const;
     // The seed of the world makes its landscape (no map, which has its own; not a flat bare ground)
@@ -542,6 +567,8 @@ struct Project {
     // The materials of the project (its templates of the base type "material", in their order): what shapes of a
     // map name by name
     static std::vector<MaterialDef> materialDefsOf(std::span<const AssetTemplate> templates);
+    // The ground of the landscape template of that name (none: the standard)
+    static GroundDef           groundDefOf(std::span<const AssetTemplate> templates, std::string_view landscape);
     // Enemy kinds: one per template (index = MonsterKind = value of a template pin; a template of another base type
     // gives the values of a template without any)
     std::vector<MonsterDef> monsterDefs() const { return monsterDefsOf(templates); }
