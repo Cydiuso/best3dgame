@@ -690,11 +690,21 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
             c->lastNoiseAt = logicNow_; // (computer players near it hear the shot)
             const size_t before = projectiles_.size();
             const float sy = std::sin(c->state.yaw), cy = std::cos(c->state.yaw), sp = std::sin(c->state.pitch), cp = std::cos(c->state.pitch);
-            const Vec3 direction{sy * cp, sp, -cy * cp};
+            Vec3 direction{sy * cp, sp, -cy * cp};
+            // Spread: by chance anywhere in a cone around the view (in[6]: its half angle in degrees), every
+            // direction of the cone as likely as the next
+            const float spread = (float)finite(in[6], 0.0, 45.0) * 3.14159265f / 180.0f;
+            float turn = 0; // radians: what a vehicle's shot is off (it stays on the ground)
+            if (spread > 0) {
+                const float off = spread * std::sqrt(rng_.uniform()), around = rng_.uniform() * 6.2831853f;
+                const Vec3 right{cy, 0, sy}, up{-sy * sp, cp, cy * sp};
+                direction = direction * std::cos(off) + (right * std::cos(around) + up * std::sin(around)) * std::sin(off);
+                turn = off * std::cos(around);
+            }
             if (const DriveRules* driving = styles_.character(c->character).driveRules()) {
                 // From a vehicle: out of its front, along the ground (it has no eyes and does not look up or down)
                 const DriveRules drive = vehicleRules(*driving, c->state.figure);
-                const Vec3 ahead{sy, 0, -cy};
+                const Vec3 ahead{std::sin(c->state.yaw + turn), 0, -std::cos(c->state.yaw + turn)};
                 const float nose = std::max(drive.bodyLength * 0.5f, drive.bodyRadius); // m from its middle
                 shoot(c->state.feet + Vec3{0, kVehicleShotHeight, 0} + ahead * (nose + 0.6f), ahead,
                       finite(in[2], 1.0, kMaxProjectileSpeed), (int)finite(in[3], 0.0, 100000.0), finite(in[4], 1.0, 300.0), (int)in[0], (int)in[1]);
@@ -779,6 +789,9 @@ void Server::logicCallMore(LogicFn fn, const double* in, double* out, std::span<
                 out[2] = spot.dist;
             }
         }
+        break;
+    case LogicFn::PlayerOnGround:
+        if (const Client* c = player(in[0])) out[0] = c->state.onGround ? 1 : 0;
         break;
     case LogicFn::PlayerSpeed:
         out[0] = out[1] = 0;

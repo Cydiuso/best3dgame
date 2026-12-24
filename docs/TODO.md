@@ -183,10 +183,8 @@ pipeline cache on disk brought nothing here (worth a look on phones).
   **Next for qmatch (asked by the user): the computer players are still too good.** The pistol shall spread: the
   faster one shoots one after the other the more (a spread that grows per shot and falls back over time), more while
   moving and still more while jumping or falling - for humans and computer players alike, as rules of the rune
-  "Pistole". Missing building blocks for it: "Shoot projectile" has no spread (an input in degrees by which its
-  direction is off at random - the server picks it, so every client sees the same shot), and a rune of the match
-  cannot ask whether a player is on the ground ("Speed of the player" exists; "On the ground" only in character and
-  camera runes). Then make the computer players weaker: about 20 % worse (rune "Bots") - but check first how much the
+  "Pistole". The building blocks are there ("Shoot projectile" input "Spread",
+  "Player is on the ground"). Then make the computer players weaker: about 20 % worse (rune "Bots") - but check first how much the
   spread alone already does (they move and shoot at once too), and tune after it.
 - **Content of a project**: "content installed" or everything sent - nothing in between yet: no cache of what a client
   downloaded once (it loads everything again on every join), no download of only the files a client lacks, no

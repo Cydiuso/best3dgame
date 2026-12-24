@@ -557,6 +557,8 @@ std::vector<NodeDef> buildCatalog() {
         value("player.speed", "Speed of the player", "Players", LogicFn::PlayerSpeed, {{"player", "Player", T::Player}},
               {{"speed", "Speed", T::Number}, {"sideways", "Sideways", T::Number}},
               "How fast the player moves forward (negative: backwards) and sideways, in m/s."),
+        value("player.on_ground", "Player is on the ground", "Players", LogicFn::PlayerOnGround, {{"player", "Player", T::Player}},
+              {{"on_ground", "On the ground", T::Bool}}, "Whether the player stands on something (not jumping or falling)."),
         action("player.hurt", "Hurt player", "Players", LogicFn::HurtPlayer,
                {{"player", "Player", T::Player}, {"damage", "Damage", T::Number, 10}}, {},
                "Takes health from the player (armor does not count); at 0 they are defeated."),
@@ -776,12 +778,13 @@ std::vector<NodeDef> buildCatalog() {
                "Removes this many if the player has them (a price, a potion that is used up). Taken tells whether."),
         action("player.shoot", "Shoot projectile", "Players", LogicFn::ShootProjectile,
                {{"player", "Player", T::Player}, {"name", "Name", T::Text}, {"speed", "Speed", T::Number, 25},
-                {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}, {"look", "Look", T::Number, 0}},
+                {"damage", "Damage", T::Number, 20}, {"range", "Range", T::Number, 40}, {"look", "Look", T::Number, 0}, {"spread", "Spread", T::Number, 0}},
                {},
                "A projectile flies from the eyes of the player along their view (speed in m/s up to 1000, range in m). It "
                "hurts the first enemy it meets; where it ends, \"Projectile lands\" runs with this name. From a "
                "vehicle it starts at its front and follows the ground and the roads. Look: 0 = a ball of fire that "
-               "lights its surroundings, 1 = a bullet with a thin streak."),
+               "lights its surroundings, 1 = a bullet with a thin streak. Spread: up to so many degrees off the view, by "
+               "chance (the server picks, every player sees the same shot)."),
         value("player.nearest", "Nearest player", "Players", LogicFn::NearestPlayer,
               {{"place", "Place", T::Place}, {"radius", "Radius", T::Number, 20}},
               {{"player", "Player", T::Player}, {"found", "Found", T::Bool}}, "The living player nearest to the place within the radius (m)."),
