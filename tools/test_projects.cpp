@@ -218,7 +218,7 @@ void details(const fs::path& dir) {
                                             "template \"Bone 2\" detail\nproperty \"look\" branch\n"
                                             "template \"Oak\" plant\n"
                                             "template \"Shell\" gather\nproperty \"spread\" shore\n"
-                                            "template \"Nut\" gather\nproperty \"spread\" under_plants\nproperty \"density\" 0\n"
+                                            "template \"Nut\" gather\nproperty \"spread\" under_trees\nproperty \"density\" 0\n"
                                             "template \"Ice\" landscape\nproperty \"details\" \"Bone 2, Shard 0.5, Oak, Nothing 3, Shard 0\"\n"
                                             "property \"fireflies\" 9\nproperty \"firefly_color\" \"#FF0000\"\n"
                                             "template \"Plain\" landscape\n";

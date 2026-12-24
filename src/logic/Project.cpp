@@ -366,6 +366,10 @@ bool parseTemplateLines(std::string_view text, std::vector<AssetTemplate>& templ
                         templates.back().setText(w[1], w[2]);
                         return true;
                     }
+                    if (w[1] == "spread" && w[2] == "under_trees") { // (its older name)
+                        templates.back().set(w[1], (double)GatherSpread::UnderPlants);
+                        return true;
+                    }
                     if (def.kind == PropertyKind::Choice) // by the key of the option (a number works too)
                         for (size_t option = 0; option < def.options.size(); ++option)
                             if (w[2] == def.options[option].key) {
