@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/InputCode.h"
+#include "core/Text.h"
 #include "logic/LogicGraph.h"
 #include "logic/Script.h"
 #include "rules/Combat.h"
@@ -129,6 +130,9 @@ struct CommandStyle {
 // The line of such a command (without the translations), and reading it (false: not a command of this engine)
 std::string commandLine(const CommandStyle& style);
 bool        parseCommandLine(const std::vector<std::string>& words, CommandStyle& style);
+// The same for a text of the engine the project says in its own words: text "ENGLISH" "OWN" (core/Text.h ProjectText)
+std::string projectTextLine(const ProjectText& text);
+bool        parseProjectTextLine(const std::vector<std::string>& words, ProjectText& text);
 
 struct CharacterStyle {
     std::string name;                // path of the rune (the logic names it so)
@@ -282,6 +286,7 @@ struct PlayStyles {
     std::vector<CameraStyle>    cameras{CameraStyle{}};
     ScreenStyle                 screen; // the screen rune of the project
     std::vector<CommandStyle>   commands; // what the project calls the commands of the game (their keys)
+    std::vector<ProjectText>    texts;    // ... and what it says instead of texts of the engine (core/Text.h)
 
     const CharacterStyle& character(uint8_t index) const { return index < characters.size() ? characters[index] : characters[0]; }
     const CameraStyle&    camera(uint8_t index) const { return index < cameras.size() ? cameras[index] : cameras[0]; }

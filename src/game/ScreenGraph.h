@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -458,6 +459,7 @@ public:
     void showMenuPage(int page) { menuPage_ = page; }
     const LogicVm::Stats& stats() const { return vm_.stats(); }
     std::string projectText(const std::string& english) const;
+    bool hasText(std::string_view text) const { return std::ranges::find(vm_.program().texts, text) != vm_.program().texts.end(); }
     int drawn() const { return drawn_; } // texts, bars and boxes of the last frame
     // Route Enter only if the visible HUD has a default button. Deliver it once on the next draw.
     struct Submission {
@@ -541,6 +543,7 @@ private:
     std::vector<ScreenStyle::Translation> translations_;
     std::vector<std::string>   shown_;
     std::string                shownLanguage_ = "?";
+    uint32_t                 shownWords_ = 0; // projectTextsRevision() they are of
     void translate(std::span<const std::string> texts);
     std::vector<Press>         presses_;
     bool                       acceptsEnter_ = false, confirmPending_ = false;

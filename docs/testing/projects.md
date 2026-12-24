@@ -353,8 +353,16 @@ The built-in package "Standard" brings the menus: a project with `use "Standard"
 with `use "@Standard/Menu"` shows the plain one (`--menu --page pause`), `--lang de` its German texts from the
 language file of the package (a project brings its own in `lang/de.txt`: lines `"English" = "Deutsch"` for the texts
 its screen rune draws; they come before those of its packages, and saving the project writes only its own - the
-example Verteidigung has one for its debug page: `new-project Probe defense; save` gives `projects/Probe/lang/de.txt`
+example Verteidigung has one for its debug page: `new-project Probe Verteidigung; save` gives `projects/Probe/lang/de.txt`
 with those four lines). The log of a run counts the nodes of the merged graph ("Screen rune ...: graph with N nodes").
+A project says texts of the game in its own words, or not at all, with lines `text "ENGLISH" "OWN"` in project.txt (project
+page "Texts of the game", script step `project-text "ENGLISH" "OWN"`, `-` takes it away): what the engine says (the English
+text as in the source, with its values: `text "{} defeated {}." "{0} knocks {1} out"`) and what the screen runes of a package
+draw (`text "You have fallen" "Out"`, `text "Defeated by {killer}" ""`). `""` = say nothing: a message does not come, a line
+of the death screen is left out, without its title the picture is not darkened either. They apply while the project is played,
+for every client (sent with the content), are translated by `lang/CODE.txt` (`"Out" = "Raus"`), and the editor around a match
+played in it keeps its own words. The log names a text nobody has once ("Texts of the project: neither the game nor the
+screen has a text ..."). To look at the death screen: `--match --project NAME --ui "wait 60; server hurt 0 1000; wait 30"`.
 What the game itself draws into the picture are parts a screen rune shows: nodes `screen.show_part` (`value N
 "part" 1` .. 11: 1 health and quick bar, 2 map, 3 resources, 4 marks of a match, 5 death screen, 6 list of the
 players, 7 messages, 8 chat, 9 build mode and recipes, 10 nothing any more - the choice of a figure is the rune "FigureChoice" -, 11 crosshair and

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Texts the player sees, in the chosen language.
@@ -87,6 +89,30 @@ constexpr std::string_view shownName(std::string_view name) {
     const size_t slash = name.find('/');
     return name.starts_with(kPackageMark) && slash != std::string_view::npos ? name.substr(slash + 1) : name;
 }
+
+// --- Words of a project ---
+// A project may say a text of the engine, or of the screen runes of a package it uses, in its own words while it is
+// played, in every place the text is shown (project.txt: text "You have fallen" "Out of the race"); "" = say nothing:
+// whoever shows it leaves its place out. A text with values keeps their placeholders ("{1} s left"). They come before
+// the language; what they are called in other languages the project says itself (its lang/CODE.txt)
+struct ProjectText {
+    std::string english;                                    // the text as it is, with its context after "##"
+    std::string text;                                       // what the project says instead
+    std::vector<std::pair<std::string, std::string>> names; // ... in other languages: code, text (packed styles only)
+    bool operator==(const ProjectText&) const = default;
+};
+// Those of the project played from now on (none: {})
+void setProjectTexts(std::vector<ProjectText> texts);
+// What the project says instead of this text, in the current language (nullptr: nothing of its own). tr() asks this
+// itself; for texts that do not go through it (those of a screen rune)
+const std::string* projectWords(std::string_view english);
+// Counts up when other words apply: whoever keeps translated texts makes them anew
+uint32_t projectTextsRevision();
+// A match played inside the editor: only the picture of the game speaks the words of the project, not the editor
+void showProjectTexts(bool shown);
+// Whether the engine has this text (it stands in the embedded language file). Not per frame: a lookup in a table
+// that is read once
+bool isEngineText(std::string_view english);
 
 // --- Languages ---
 struct Language {

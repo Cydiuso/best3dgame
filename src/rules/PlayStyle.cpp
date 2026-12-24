@@ -336,6 +336,16 @@ bool parseCommandLine(const std::vector<std::string>& w, CommandStyle& style) {
     return true;
 }
 
+std::string projectTextLine(const ProjectText& text) {
+    return std::format("text {} {}\n", quoteText(text.english), quoteText(text.text));
+}
+
+bool parseProjectTextLine(const std::vector<std::string>& w, ProjectText& text) {
+    if (w.size() < 3 || w[0] != "text" || w[1].empty()) return false;
+    text = {.english = w[1], .text = w[2]};
+    return true;
+}
+
 namespace {
 struct BotPressDef {
     const char* key;
@@ -603,6 +613,10 @@ std::string playStylesText(const PlayStyles& styles) {
         for (const auto& [language, text] : c.names)
             out += std::format("keyname {} {} {}\n", c.command, language, quoteText(text));
     }
+    for (const ProjectText& t : styles.texts) {
+        out += projectTextLine(t);
+        for (const auto& [language, text] : t.names) out += std::format("textname {} {}\n", language, quoteText(text));
+    }
     for (const CharacterStyle& c : styles.characters) {
         out += std::format("character {}\n", quoteText(c.name));
         appendCharacterText(c, out);
@@ -634,6 +648,10 @@ PlayStyles parsePlayStyles(std::string_view text, std::shared_ptr<const Template
         } else if (block == Block::None && w[0] == "keyname" && w.size() > 3) {
             for (CommandStyle& named : styles.commands)
                 if (named.command == w[1]) named.names.emplace_back(w[2], w[3]);
+        } else if (ProjectText own; block == Block::None && parseProjectTextLine(w, own)) {
+            styles.texts.push_back(std::move(own));
+        } else if (block == Block::None && w[0] == "textname" && w.size() > 2 && !styles.texts.empty()) {
+            styles.texts.back().names.emplace_back(w[1], w[2]); // (of the text above it)
         } else if (w[0] == "character" && w.size() > 1 && styles.characters.size() < 250) {
             styles.characters.push_back({.name = w[1]});
             block = Block::Character;

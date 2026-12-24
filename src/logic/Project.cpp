@@ -545,6 +545,9 @@ bool parseProject(std::string_view projectText, std::string_view templatesText, 
             else if (w[0] == "key") {
                 if (CommandStyle command; parseCommandLine(w, command)) p.commands.push_back(std::move(command));
             }
+            else if (w[0] == "text") {
+                if (ProjectText text; parseProjectTextLine(w, text)) p.texts.push_back(std::move(text));
+            }
             else if (w[0] == "use" && w.size() > 1) p.packages.push_back(w[1]); // a project whose runes this one uses
             else if (w[0] == "character" && w.size() > 1) p.characterRune = w[1];
             else if (w[0] == "camera" && w.size() > 1) p.cameraRune = w[1];
@@ -1788,6 +1791,22 @@ void Project::setInMemory(std::optional<Project> project) {
     inMemory = std::move(project);
 }
 
+std::optional<Project> Project::builtin(std::string_view name) {
+    struct Example {
+        std::string_view name;
+        Project (*make)();
+    };
+    static constexpr Example kExamples[] = {
+        {kDefaultProject, builtinDefense}, {kSideProject, builtinSideScroller}, {kRunesProject, builtinRunes},
+        {kRaceProject, builtinRace},       {kTicTacToeProject, builtinTicTacToe}, {kPixelProject, builtinPixelJump},
+        {kFunkstilleProject, builtinFunkstille},
+    };
+    static_assert(std::size(kExamples) == std::size(kBuiltinProjects));
+    for (const Example& example : kExamples)
+        if (example.name == name) return example.make();
+    return std::nullopt;
+}
+
 Project Project::forName(std::string_view name, std::string& note) {
     {
         const std::lock_guard lock(inMemoryMutex);
@@ -1812,27 +1831,9 @@ Project Project::forName(std::string_view name, std::string& note) {
         }
         note = std::format("ERROR: the project \"{}\" cannot be loaded ({}) - the match runs without its rules", name, error);
         return instead(trKey("The project of this world cannot be loaded - the match runs without its rules."));
-    } else if (name == kSideProject) {
-        note = "Project \"Sprunglauf\" (built-in)";
-        return builtinSideScroller();
-    } else if (name == kRunesProject) {
-        note = "Project \"Runen\" (built-in)";
-        return builtinRunes();
-    } else if (name == kRaceProject) {
-        note = "Project \"Rennen\" (built-in)";
-        return builtinRace();
-    } else if (name == kTicTacToeProject) {
-        note = "Project \"TicTacToe\" (built-in)";
-        return builtinTicTacToe();
-    } else if (name == kPixelProject) {
-        note = "Project \"Pixelsprung\" (built-in)";
-        return builtinPixelJump();
-    } else if (name == kFunkstilleProject) {
-        note = "Project \"Funkstille\" (built-in)";
-        return builtinFunkstille();
-    } else if (name == kDefaultProject) {
-        note = "Project \"Verteidigung\" (built-in)";
-        return builtinDefense();
+    } else if (std::optional<Project> example = builtin(name)) {
+        note = std::format("Project \"{}\" (built-in)", name);
+        return std::move(*example);
     } else if (name.empty()) { // a world without a project
         note = "No project: a flat bare ground";
         return none();
@@ -2713,15 +2714,18 @@ PlayStyles Project::playStyles(std::string_view mapCharacter, std::string_view m
     styles.characters.clear();
     styles.cameras.clear();
     styles.commands = commands; // (with what the language files call their names)
-    for (CommandStyle& command : styles.commands) {
-        command.names.clear();
+    const auto named = [&](const std::string& own, std::vector<std::pair<std::string, std::string>>& names) {
+        names.clear();
         for (const Language& language : languages)
             for (const auto& [english, text] : language.texts)
-                if (english == command.name) {
-                    command.names.emplace_back(language.code, text);
+                if (english == own) {
+                    names.emplace_back(language.code, text);
                     break;
                 }
-    }
+    };
+    for (CommandStyle& command : styles.commands) named(command.name, command.names);
+    styles.texts = texts;
+    for (ProjectText& text : styles.texts) named(text.text, text.names);
     auto rune = [&](std::string_view path, RuneKind kind) -> const Rune* {
         const Rune* r = findRune(path);
         return r && r->kind == kind ? r : nullptr;
@@ -2930,6 +2934,9 @@ static std::string projectFileText(const Project& p) {
     if (!p.commands.empty())
         projectText += "# Keys of the game: what this project calls them, and their standard keys (key alternative gamepad)\n";
     for (const CommandStyle& command : p.commands) projectText += commandLine(command);
+    if (!p.texts.empty())
+        projectText += "# Texts of the game in the words of this project: text \"ENGLISH\" \"OWN\" (\"\" = say nothing)\n";
+    for (const ProjectText& text : p.texts) projectText += projectTextLine(text);
     if (!p.characterRune.empty()) projectText += std::format("character {}\n", quoteText(p.characterRune));
     if (!p.cameraRune.empty()) projectText += std::format("camera {}\n", quoteText(p.cameraRune));
     if (!p.screenRune.empty()) projectText += std::format("screen {}\n", quoteText(p.screenRune));

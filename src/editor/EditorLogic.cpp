@@ -507,6 +507,10 @@ bool Editor::runProjectScript(const std::string& step) {
         saveProject();
     } else if (w[0] == "translate" && w.size() > 3) { // translate CODE "ENGLISH" "TEXT" (as in the tab "Translations")
         setTranslation(w[1], w[2], w[3]);
+    } else if (w[0] == "project-text" && w.size() > 2) { // project-text "ENGLISH" "OWN" | - (a text of the game in its own words)
+        std::erase_if(project_.texts, [&](const ProjectText& t) { return t.english == w[1]; });
+        if (w[2] != "-") project_.texts.push_back({.english = w[1], .text = w[2]});
+        projectChanged();
     } else if (w[0] == "translations") { // translations [CODE [all|missing ["SEARCH"]]]: opens the tab, filtered like this
         openTab(Workspace::Translations);
         const std::vector<Language>& all = languages();
@@ -1699,14 +1703,7 @@ bool Editor::drawPackageTemplate(const AssetTemplate& t, float x, float& y, floa
         for (const PropertyDef& d : type ? std::span<const PropertyDef>(type->properties) : std::span<const PropertyDef>())
             if (d.key == p.name) def = &d;
         if (def && !def->section.empty()) heading = def->section;
-        if (const size_t equals = def ? def->when.find('=') : std::string::npos; equals != std::string::npos) {
-            // (a value that only counts with one option of a choice)
-            const auto choice = std::ranges::find(type->properties, def->when.substr(0, equals), &PropertyDef::key);
-            if (choice != type->properties.end()) {
-                const size_t at = (size_t)std::max(t.value(choice->key), 0.0);
-                if (at >= choice->options.size() || choice->options[at].key != def->when.substr(equals + 1)) continue;
-            }
-        }
+        if (def && !fieldShown(t, *def)) continue;
         if (def && !heading.empty()) {
             y += gap;
             overlay_->text(x, y, word(std::exchange(heading, {})), th().text, S, true, FontStyle::Bold);
@@ -1993,18 +1990,6 @@ void Editor::drawTemplatesWorkspace() {
         projectChanged();
         return true;
     };
-    // A value that only counts with certain options of a choice (PropertyDef::when, "KEY=OPTION|OPTION")
-    auto shownNow = [&](const PropertyDef& def) {
-        const size_t equals = def.when.find('=');
-        if (equals == std::string::npos) return true;
-        for (const PropertyDef& choice : type->properties)
-            if (choice.key == def.when.substr(0, equals)) {
-                const size_t at = (size_t)std::max(t.value(choice.key), 0.0);
-                return at < choice.options.size() &&
-                       ("|" + def.when.substr(equals + 1) + "|").find("|" + choice.options[at].key + "|") != std::string::npos;
-            }
-        return true;
-    };
     // Colors a player may have (PropertyKind::Colors): a text field and behind it the colors read from it
     auto colorsRow = [&](TemplateProperty& p, const PropertyDef& def, float rx, float ry, float rw, float labelUnits) {
         const std::string key = t.name + "/" + p.name;
@@ -2044,7 +2029,7 @@ void Editor::drawTemplatesWorkspace() {
         const PropertyDef* def = defOf(p);
         if (def && !def->section.empty()) heading = def->section;
         if (def && def->look && twoColumns) continue; // stands next to the preview
-        if (def && !shownNow(*def)) continue;
+        if (def && !fieldShown(t, *def)) continue;
         if (def && !heading.empty()) {
             y += gap;
             overlay_->text(x, y, word(heading), th().textDim, S, true, FontStyle::Bold);
@@ -2195,7 +2180,7 @@ void Editor::drawTemplatesWorkspace() {
         const float labelW = 110 * S, hexW = labelW + 78 * S;
         for (TemplateProperty& p : t.properties) {
             const PropertyDef* def = defOf(p);
-            if (!def || !def->look || theirs || !shownNow(*def)) continue;
+            if (!def || !def->look || theirs || !fieldShown(t, *def)) continue;
             if (def->kind == PropertyKind::Colors) {
                 colorsRow(p, *def, lookX, ly, std::min(lookW, 420 * S), 110);
                 ly += rowH + gap;

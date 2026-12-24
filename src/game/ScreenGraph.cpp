@@ -507,12 +507,16 @@ std::string ScreenGraph::projectText(const std::string& english) const {
 
 void ScreenGraph::translate(std::span<const std::string> texts) {
     shownLanguage_ = currentLanguage();
+    shownWords_ = projectTextsRevision();
     shown_.assign(texts.begin(), texts.end());
     for (const ScreenStyle::Translation& t : translations_) {
         if (t.language != shownLanguage_) continue;
         for (size_t i = 0; i < texts.size(); ++i)
             if (texts[i] == t.english) shown_[i] = t.text;
     }
+    // What the project says in its own words, also where a rune of a package draws it
+    for (size_t i = 0; i < texts.size(); ++i)
+        if (const std::string* own = projectWords(texts[i])) shown_[i] = *own;
 }
 
 void ScreenGraph::signal(std::string_view name, float value) {
@@ -529,7 +533,7 @@ void ScreenGraph::draw(const Frame& frame, Overlay& overlay) {
     pointerHidden_ = false;
     music_ = {};
     if (!active()) return;
-    if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
+    if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
     overlay_ = &overlay;
     drawn_ = 0;
     parts_ = placed_ = usual_ = 0;
@@ -789,7 +793,7 @@ std::string& ScreenGraph::field(std::string_view name) {
 }
 
 void ScreenGraph::runMenu(LogicEvent event, const Frame& frame, Overlay& overlay, Ui& ui, double third, double fourth) {
-    if (shownLanguage_ != currentLanguage()) translate(vm_.program().texts);
+    if (shownLanguage_ != currentLanguage() || shownWords_ != projectTextsRevision()) translate(vm_.program().texts);
     drawn_ = 0; // (its own share of kMaxDraws, after that of the screen)
     const UiTheme before = ui.theme();
     overlay_ = &overlay;

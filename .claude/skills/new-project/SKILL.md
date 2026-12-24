@@ -32,7 +32,7 @@ docs/TODO.md first (open work in that direction) and add what the new project le
   Then copy the folder to where the project lives. It has: project.txt (`landscape none`, `screen "Screen"`, one
   phase, `use "Standard"`), runes/GameMode.rune (empty logic), runes/Screen.rune (`use "@Standard/Menu"`), an empty
   templates.txt.
-- **From an example**: `new-project "NAME" BASE` (bases: see docs/testing/editor.md, e.g. `survival` = Funkstille).
+- **From an example**: `new-project "NAME" EXAMPLE` (the name of a built-in example, e.g. `Funkstille`).
 - Folder name = `name` in project.txt; keep them equal.
 
 ## 3. The files (all text; the editor reads and rewrites them)
@@ -56,7 +56,8 @@ use "Standard"            # the built-in package: menu, HUD parts
 use "Natur"               # built in too: plants and landscapes, named "@Natur/Eiche", landscape "@Natur/Tal"
 assets 1
 ```
-Optional: `content installed` (every player has the project: nothing is downloaded - large models; else the server
+Optional: `text "You have fallen" "Out of the race"` (a text of the game or of a package's screen runes in the project's
+own words, `""` = say nothing), `content installed` (every player has the project: nothing is downloaded - large models; else the server
 sends map and files within 6 MB per model, 16 MB in all), `setting NAME STANDARD "TEXT = NUMBER, ..."`, `sides
 factions`.
 

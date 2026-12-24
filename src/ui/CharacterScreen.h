@@ -14,7 +14,9 @@ class PlayerInventory;
 class World;
 
 // Character view: the camera swings in front of the own figure, left and right of it are the equipment slots, next to
-// them the bag (which cannot be seen on the figure) and the stats.
+// them the bag (which cannot be seen on the figure) and the stats. Only what the items of the project (items()) need is
+// there: without anything to wear no slots of the body and no stats, without a tool no slot of the hand, and no bag
+// where everything there is goes into the pouch.
 //
 // Controls: drag an item and release it on a slot, or click it and then click the destination. Right-click equips or
 // unequips. Dragging next to the slots turns the figure.
@@ -24,6 +26,7 @@ public:
         std::string name;
         uint32_t    color = 0; // sRGB 0xRRGGBB, player color
         std::string subtitle;  // e.g. server
+        std::string closeKey;  // the key that opens and closes this view, as the settings have it
     };
 
     void open();
@@ -50,14 +53,9 @@ public:
     // the slots needs (the recipes) - the two columns move closer to the figure, as far as they can, to leave it
     bool draw(Overlay& overlay, const Input& input, PlayerInventory& inventory, const Info& info, float scale,
               float width, float height, float time, float leftRoom = 0.0f);
-    // Left edge of the equipment slots left of the figure (after draw; pixels) – there is room left of it, e.g. for
-    // crafting
-    float leftEdge() const {
-        float x = 1e9f;
-        for (const SlotRect& r : slots_)
-            if (r.slot < kFirstBagSlot) x = std::min(x, r.x);
-        return x < 1e8f ? x : 0.0f;
-    }
+    // Left edge of the column left of the figure (after draw; pixels, also where the project needs no slots there) –
+    // there is room left of it, e.g. for crafting
+    float leftEdge() const { return leftEdge_; }
 
 private:
     struct SlotRect {
@@ -79,6 +77,7 @@ private:
     float screenX_ = 0.37f;  // where the figure stands horizontally on the screen (0..1)
 
     std::vector<SlotRect> slots_;
+    float                 leftEdge_ = 0;
     float                 panelX_ = 0, panelY_ = 0, panelW_ = 0, panelH_ = 0;
     int                   held_ = -1;       // slot of the held item
     bool                  dragging_ = false; // button still pressed since picking up

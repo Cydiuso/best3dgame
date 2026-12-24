@@ -100,12 +100,36 @@ Editor::AssetTab Editor::engineTabOf(const AssetDef& def) {
 // templates of the project: its category shows one card per template)
 bool Editor::inEngineTabs(const AssetDef& def) { return def.kind != AssetKind::ModelFile && def.kind != AssetKind::RoadPoint; }
 
+std::vector<const BaseTypeDef*> Editor::templateTypes() const {
+    std::vector<const BaseTypeDef*> types;
+    for (const TemplateType& type : project_.types) types.push_back(type.get());
+    for (const BaseTypeDef& type : baseTypes()) types.push_back(&type);
+    return types;
+}
+
+namespace {
+constexpr std::string_view kTypeCategory = "type:"; // a category of the browser: the templates of one type
+// Templates of these types say what the land and its surfaces are made of, all others what a match is played with
+bool buildsWorld(const BaseTypeDef& type) { return type.key == "landscape" || type.key == "detail" || type.key == "material"; }
+} // namespace
+
+std::string Editor::categoryName(const std::string& category) const {
+    if (!category.starts_with(kTypeCategory)) return tr(category);
+    for (const BaseTypeDef* type : templateTypes())
+        if (type->key == category.substr(kTypeCategory.size())) return findBaseType(type->key) ? tr(type->name) : typeText(type->name);
+    return category;
+}
+
 std::vector<std::string> Editor::engineCategories(AssetTab tab) const {
     std::vector<std::string> categories;
     for (const AssetDef& def : assetCatalog())
         if (inEngineTabs(def) && engineTabOf(def) == tab && std::ranges::find(categories, def.category) == categories.end() &&
             (def.kind != AssetKind::Tree || plants_)) // (a project without plants has no such category)
             categories.push_back(def.category);
+    for (const BaseTypeDef* type : templateTypes())
+        if (!*placedAs(type->key) && buildsWorld(*type) == (tab == AssetTab::Geometry) &&
+            std::ranges::find(project_.templates, type->key, &AssetTemplate::base) != project_.templates.end())
+            categories.push_back(std::string(kTypeCategory) + type->key);
     return categories;
 }
 
@@ -132,6 +156,13 @@ std::vector<Editor::AssetEntry> Editor::engineEntries() const {
         } else if (fits(tr(def.name))) {
             entries.push_back({EntryKind::Engine, std::string(kEnginePrefix) + def.key, i});
         }
+    }
+    for (const BaseTypeDef* type : templateTypes()) { // the templates that are not placed, by their type
+        if (*placedAs(type->key) || buildsWorld(*type) != (assetTab_ == AssetTab::Geometry)) continue;
+        if (wanted.empty() && !category.empty() && category != std::string(kTypeCategory) + type->key) continue;
+        for (size_t t = 0; t < project_.templates.size(); ++t)
+            if (project_.templates[t].base == type->key && fits(project_.templates[t].name))
+                entries.push_back({EntryKind::Template, runePath(project_.templates[t].folder, project_.templates[t].name), t});
     }
     return entries;
 }
@@ -316,9 +347,16 @@ void Editor::sortEntries(std::vector<AssetEntry>& entries) const {
         }
         return key;
     };
+    // (by kind: the templates of one type together, in the order of the types)
+    const std::vector<const BaseTypeDef*> types = templateTypes();
+    auto typeRank = [&](const AssetEntry& e) {
+        if (e.kind != EntryKind::Template || assetSort_ != AssetSort::Kind) return (ptrdiff_t)0;
+        return std::ranges::find(types, project_.templates[e.index].base, &BaseTypeDef::key) - types.begin();
+    };
     const bool down = assetSort_ == AssetSort::NameDown;
     std::stable_sort(entries.begin(), entries.end(), [&](const AssetEntry& a, const AssetEntry& b) {
         if (const int ra = rank(a), rb = rank(b); ra != rb) return ra < rb;
+        if (const ptrdiff_t ta = typeRank(a), tb = typeRank(b); ta != tb) return ta < tb;
         const std::string an = lower(pathName(a.path)), bn = lower(pathName(b.path));
         if (an != bn) return down ? an > bn : an < bn; // (case does not count: "baum" next to "Baum")
         return a.path < b.path;
@@ -522,6 +560,49 @@ bool Editor::deleteTemplate(const std::string& name) {
     if (placingTemplate_ == gone) placing_.clear();
     projectChanged(); // nodes that name it now show an error
     return true;
+}
+
+bool Editor::fieldShown(const AssetTemplate& t, const PropertyDef& def) {
+    const size_t equals = def.when.find('=');
+    const BaseTypeDef* type = t.def();
+    if (equals == std::string::npos || !type) return true;
+    for (const PropertyDef& choice : type->properties)
+        if (choice.key == def.when.substr(0, equals)) {
+            const size_t at = (size_t)std::max(t.value(choice.key), 0.0);
+            return at < choice.options.size() &&
+                   ("|" + def.when.substr(equals + 1) + "|").find("|" + choice.options[at].key + "|") != std::string::npos;
+        }
+    return true;
+}
+
+std::vector<std::string> Editor::templateFacts(const AssetTemplate& t) const {
+    constexpr size_t kMost = 6;     // lines
+    constexpr size_t kLongest = 60; // bytes of a text
+    std::vector<std::string> facts;
+    const BaseTypeDef* type = t.def();
+    if (!type) return facts;
+    auto word = [&](const std::string& english) { return t.type ? typeText(english) : tr(english); };
+    for (const PropertyDef& def : type->properties) {
+        if (facts.size() == kMost) break;
+        if (def.look || !fieldShown(t, def)) continue; // (the picture of the card shows the look)
+        std::string shown;
+        if (def.kind == PropertyKind::Number || def.kind == PropertyKind::Choice) {
+            const double value = t.value(def.key, def.value);
+            if (value == def.value) continue;
+            if (def.kind == PropertyKind::Number) shown = numberText(value) + (def.unit.empty() ? "" : " " + def.unit);
+            else if (value >= 0 && value < (double)def.options.size()) shown = word(def.options[(size_t)value].name);
+        } else if (def.kind == PropertyKind::Text || def.kind == PropertyKind::Template || def.kind == PropertyKind::Model ||
+                   def.kind == PropertyKind::Rune) {
+            if (const std::string text = t.text(def.key); text != def.standard) shown = text;
+            if (shown.size() > kLongest) {
+                size_t end = kLongest;
+                while (end > 0 && ((unsigned char)shown[end] & 0xC0) == 0x80) --end; // (not in the middle of a letter)
+                shown = shown.substr(0, end) + " ...";
+            }
+        }
+        if (!shown.empty()) facts.push_back(trf("{}: {}", word(def.name), shown));
+    }
+    return facts;
 }
 
 std::string Editor::templateKindName(std::string_view base) const {
@@ -907,25 +988,10 @@ void Editor::entryTip(const AssetEntry& entry) {
     }
     case EntryKind::Template: {
         const AssetTemplate& tmpl = project_.templates[entry.index];
-        const BaseTypeDef* base = tmpl.def();
         add(templateKindName(tmpl.base));
         if (tmpl.ofPackage()) add(tr("Of a package: \"Make it my own\" to change it"), th().textDim);
         if (!tmpl.replaces.empty()) add(trf("Stands in for {}", tmpl.replaces), th().textDim);
-        // The values a level designer compares them by
-        for (const char* key : {"health", "damage", "speed", "armor", "stack", "count", "hits", "regrow"})
-            for (const PropertyDef& def : base && !tmpl.type ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
-                if (std::string_view(def.key) == key)
-                    add(trf("{}: {}", tr(def.name), numberText(tmpl.value(def.key, def.value))));
-        if (const std::string model = tmpl.text("model"); !model.empty()) add(trf("Model file: {}", model));
-        if (const std::string rune = tmpl.text("behavior"); !rune.empty()) add(trf("Behavior: {}", rune));
-        for (const char* key : {"result", "needs", "station", "item", "cost"}) // (what it makes, takes, gives)
-            for (const PropertyDef& def : base ? std::span<const PropertyDef>(base->properties) : std::span<const PropertyDef>())
-                if (std::string_view(def.key) == key && !tmpl.text(key).empty())
-                    add(trf("{}: {}", tr(def.name), tmpl.text(key)));
-        if (tmpl.type) // (a type of the project: its first numbers)
-            for (size_t i = 0, shown = 0; i < base->properties.size() && shown < 4; ++i)
-                if (const PropertyDef& def = base->properties[i]; def.kind == PropertyKind::Number)
-                    add(trf("{}: {}", typeText(def.name), numberText(tmpl.value(def.key))) + (def.unit.empty() ? "" : " " + def.unit)), ++shown;
+        for (std::string& fact : templateFacts(tmpl)) add(std::move(fact));
         break;
     }
     case EntryKind::Asset: {
@@ -1260,7 +1326,7 @@ void Editor::drawAssets() {
         }
     } else {
         crumbs.push_back({inFavorites ? tr("Favorites") : tr("All"), {}});
-        if (!category.empty()) crumbs.push_back({inFavorites ? tr("Recently used") : tr(category), category});
+        if (!category.empty()) crumbs.push_back({inFavorites ? tr("Recently used") : categoryName(category), category});
     }
     auto crumbWidth = [&](const Crumb& c) { return Overlay::textWidth(c.label, S, FontStyle::Bold) + 10 * S; };
     const float sepW = Overlay::textWidth("/", S) + 4 * S, room = toolsLeft - x - pad;
@@ -1601,7 +1667,7 @@ bool Editor::drawAssetTree(float x, float y, float w, float h,
         rows.push_back({"recent", tr("Recently used"), 0, false});
     } else {
         rows.push_back({std::string(), tr("All"), 0, false});
-        for (const std::string& c : engineCategories(assetTab_)) rows.push_back({c, tr(c), 1, false});
+        for (const std::string& c : engineCategories(assetTab_)) rows.push_back({c, categoryName(c), 1, false});
     }
 
     const float top = y + 4 * S, bottom = y + h - 4 * S;
@@ -1831,7 +1897,7 @@ bool Editor::runAssetScript(const std::vector<std::string>& w) {
         const auto known = [&](const std::string& f) { return std::ranges::find(project_.runeFolders, f) != project_.runeFolders.end(); };
         const auto categoryIn = [&](AssetTab tab) {
             for (const std::string& c : engineCategories(tab))
-                if (folder == c || folder == tr(c)) {
+                if (folder == c || folder == categoryName(c)) {
                     assetTab_ = tab;
                     engineCategory_[tab == AssetTab::Gameplay] = c;
                     return true;

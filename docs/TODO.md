@@ -43,8 +43,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Kinds of phases** (Match.h): Setup, Prepare, Attack, Won, Lost. A draw or a finish has no kind of its own: a project shows it by its
   own runes (TicTacToe stays in one phase), or by a phase of the kind "Won" with another name (not tried).
 - **Looks of shapes on a map** (EditorScenePanels.cpp: stone, wood, grass, sand ...) are a fixed list beside the materials of a project.
-- **Words of the world**: the hints about plants, firewood and trunks are the engine's unless a rune words them (node
-  "What the key does ahead").
+- **Words of a project** (project.txt "text ..."): they apply while its match is played, not on its title screen before
+  it; a text the project words the same in every place it is used.
+- **Character page** (ui/CharacterScreen): the slots of the body come all together as soon as one thing can be worn, also
+  a necklace or rings no item is for; the quick bar of the HUD in 3D is there without items too.
 - **Details of a landscape** (world/Details.h): they lie within 180 m of the middle and at the shore of the pond, not at
   that of lakes and rivers (PropModels buildProps goes around the pond only); a map of one's own has none
   (the editor cannot scatter them yet); the editor shows no fog banks and animals in its scene (as before).

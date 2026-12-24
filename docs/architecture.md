@@ -8,7 +8,10 @@ src/core/      Log (logInfo/fatal with std::format), CommandLine (UTF-8 argument
                language of the system), Text (languages: tr/trf/trn look up the English text in the table of the
                chosen language – assets/lang/CODE.txt, German embedded, further files in lang/ next to the program;
                trKey marks texts in tables; packText/trText/plainText for texts that cross the server or shared
-               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr()),
+               code; chooseStartLanguage: --lang, test runs English, saved, system. Only the client calls tr(); a
+               project says texts in its own words - ProjectText, project.txt "text "ENGLISH" "OWN"", "" = nothing:
+               they come with the play styles (rules/PlayStyle.h), tr() and the texts of screen runes ask for them
+               first (projectWords), only while its match is played: setProjectTexts, showProjectTexts for the editor)),
                InputCode (everything a command can be bound to as one number: keys = Windows virtual key codes
                1..255 including the mouse buttons, the gamepad from 0x100 – buttons, directional pad, triggers and
                the four directions of each stick; table inputCodes() with the key for files ("w", "space",
@@ -1225,7 +1228,8 @@ src/ui/        Ui (immediate mode widgets, UiColor; focus(-1) = nothing selected
                long text scrolls with the caret – state of the one field with the keyboard in Ui: textOwner_ and text_;
                focusNextText for renaming in place), TextEdit (the editing of one line itself: caret, selection,
                clipboard, mouse, scrolling, drawing – Ui::textField uses it, and so does a field that must read the
-               keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen, ItemIcons
+               keys before the widgets, e.g. the search of the editor's drop-down list), CharacterScreen (shows what the items of the
+               project need: slots of the body, of the hand, the bag, the stats), ItemIcons
 src/scene/     LiveObjects (what the logic of a match moves, turns, hides: SceneEntity::live/usable/rune, scene lines
                "live ID", "usable ID", "hint ID TEXT" (what using it does, at the cross: GameUi aimTarget, Doing::Use),
                "logic ID PATH"; an object takes everything below it in the tree along. Shared:
@@ -1446,7 +1450,10 @@ src/editor/    Editor (program best3dgame_editor), one class in several files. I
                stored in it – in the fixed categories of the catalog (AssetDef::category; Editor::engineTabOf: spawn,
                volume, enemy spawn point, group, pickups, the enemies and the structures go to Gameplay, the rest to Geometry; the category
                "Templates" there shows the templates of the project (a card places an enemy or a structure, by its base type); cards AssetEntry Engine, path "engine:KEY",
-               Editor::engineEntries, in the order of the catalog). "Project" is what the project itself consists of,
+               Editor::engineEntries, in the order of the catalog); below them a category per type of templates that are not
+               placed as an asset (items, recipes, the project's own types: Editor::templateTypes, "type:KEY"). The
+               explanation of a template's card names the first values that differ from a fresh one of its type, the
+               same for every type (Editor::templateFacts). "Project" is what the project itself consists of,
                in its folders (Project::runeFolders): runes, templates (AssetTemplate::folder), scenes, prefabs and model
                files (Project::assets = ProjectAsset: path in the project + key; project.txt "assets 1", "asset PATH
                KEY", "template-folder NAME FOLDER"). Older projects listed the engine's assets there too: loading drops

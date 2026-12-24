@@ -327,6 +327,9 @@ struct Project {
     // What the project calls commands of the game in the list of the keys, and their standard keys (rules/PlayStyle.h;
     // project.txt "key COMMAND "NAME" [KEY ALT PAD]"). A command named here is listed in any case
     std::vector<CommandStyle>  commands;
+    // Texts of the engine the project says in its own words while it is played, or not at all (core/Text.h ProjectText;
+    // project.txt "text "ENGLISH" "OWN""): what a match says of deaths, plants, items ...
+    std::vector<ProjectText>   texts;
     // Not saved: why this is not the project that was asked for (forName: missing, cannot be loaded) – English text
     // without values (core/Text.h trKey), empty = all is well. The server tells the players
     std::string                problem;
@@ -543,6 +546,8 @@ struct Project {
     // survival in the rain - a village of shapes in a landscape from a seed, infected that roam it, a pistol with a
     // lamp and a magazine the rules count, batteries to find and a radio tower to hold; a picture as the title screen
     static Project builtinFunkstille();
+    // The one of this name (kBuiltinProjects), as it comes with the program; nullopt = no example is called so
+    static std::optional<Project> builtin(std::string_view name);
     // What a world without a project plays (a server or a test run without one): a flat bare ground and nothing else -
     // no rules, no items, no sides; menu and HUD those of the package "Standard"
     static Project none();
