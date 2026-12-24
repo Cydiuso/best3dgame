@@ -17,6 +17,6 @@ layout(location = 0) out vec4 outColor;
 void main() {
     float outline;
     Leaf leaf = leafNear(vKind, vUV * 2.0 - 1.0, kLeafRampUv, outline);
-    vec2 extra = vKind == kTwigs ? vec2(outline, 0.5) : leaf.tilt + 0.5;
+    vec2 extra = isFeather(vKind) ? vec2(outline, 0.5) : leaf.tilt + 0.5;
     outColor = vec4(leaf.coverage, leaf.shade * 0.5, extra);
 }

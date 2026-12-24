@@ -211,6 +211,7 @@ struct LogPhysics::Impl {
     // of being pushed out
     JPH::BodyID treeBody(const World& world, int i, bool felled, int ownTree) {
         const Tree& t = world.trees()[(size_t)i];
+        if (!t.blocks) return JPH::BodyID();
         const float r = std::max(t.trunkRadius, 0.05f);
         if (!felled) {
             world.trunkPath(t, path);

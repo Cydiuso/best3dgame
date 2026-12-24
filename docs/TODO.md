@@ -32,8 +32,10 @@ screen, action bar, build mode, recipes, vitals, pouch, cross, figure choice, ra
 - **Factions**: a spawn point named like a faction is its camp (the editor's row "Camp of" sets that name); renaming
   the faction loses the link.
 - **Plants**: the code still says tree, `Forest` and "billet" where any plant is meant (also FellingMsg and plants.txt
-  of a save state): only names, nothing of it is shown. Two ways to grow (forking, tiers): bushes, palms with
-  fronds or a plant from a model of the project (GLB) would be further ones.
+  of a save state): only names, nothing of it is shown. A plant from a model of the project (GLB, like the `model`
+  of a detail) is missing: it needs its own two detail levels, a trunk for the collision and the cut, and an outline
+  for the distance. A felled bush lies as one thin trunk (the physics knows only the stem in the middle), and a fallen
+  one can be bumped into although `blocks` is off.
 - **Words of the world**: the hints about plants, firewood and trunks are the engine's unless a rune words them (node
   "What the key does ahead").
 - **Details of a landscape** (world/Details.h): they lie within 180 m of the middle and at the shore of the pond, not at

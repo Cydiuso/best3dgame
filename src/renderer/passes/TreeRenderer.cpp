@@ -265,7 +265,7 @@ void TreeRenderer::setPlacements(const VulkanContext& ctx, std::span<const TreeP
     farList.reserve(trees_.size());
     for (const TreePlacement& t : trees_) {
         const TreeModelRanges& m = models_[t.model];
-        farList.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, m.pointed ? 1.0f : 0.0f, t.tint,
+        farList.push_back({t.x, t.y, t.z, m.height * t.scale, m.crownRadius * t.scale, (float)m.outline + m.farTrunk, t.tint,
                            m.look.leaf, m.look.through, m.look.bark});
     }
     if (!farList.empty())
@@ -367,7 +367,7 @@ void TreeRenderer::record(const VulkanContext& ctx, VkCommandBuffer cmd, int fra
         }
         if (motion->stump) add(kStumpOnly, {}, {}, 1.0f);
     };
-    if (pass == TreePass::Outline) { // only the chosen ones, wherever they stand
+    if (pass == TreePass::Outline || !only.empty()) { // only the chosen ones, wherever they stand
         for (uint32_t tree : only)
             if (tree < trees_.size()) visit(tree);
     } else {

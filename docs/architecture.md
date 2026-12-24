@@ -65,11 +65,12 @@ src/world/     World/Terrain/Trees/Grass (generated from the seed), OcclusionMap
                Project::plantCatalogOf from its templates "plant" – the same on server and client –, at most
                kMaxPlantKinds with up to kMaxPlantShapes models each. A PlantDef says how it grows (PlantGrowth:
                Forking = the trunk forks into branches, side branches, twigs; Tiers = a straight trunk with tiers of
-               branches; the rest is numbers), leaf shape, bark pattern, colors, size, shade and what felling takes
-               and gives. World holds the catalog; a Tree has species, variant (0..1: which model) and model.
+               branches; the rest is numbers), leaf shape (Fronds = a rosette of long feather leaves, None = bare), bark
+               pattern (Ribs = a fleshy stem), how many stems come out of the ground (stems: collision, felling and
+               physics know only the one in the middle), whether one bumps into it (blocks, Tree::blocks), colors, size,
+               shade and what felling takes and gives. World holds the catalog; a Tree has species, variant (0..1: which model) and model.
                What grows by itself: WorldSettings::plants, a text read by PlantMix ("Oak 7, Birch 3 | Spruce 65,
-               Pine 35": groves, shares in them), from the line `plants` of project.txt or, without it, every
-               plant template alike; "none" or no template = nothing grows. Scene objects "plant" name theirs),
+               Pine 35": groves, shares in them), from the field `plants` of the landscape; empty = nothing grows. Scene objects "plant" name theirs),
                Felling (felling plants in work points,
                chopping up a lying trunk with kLogChops blows -> pieces, "billets" in the code (up to 10 per plant: 0..7 from
                chopping up, 8..9 from the crown; bit mask 16 bits in FellingMsg::billets; start point
@@ -444,7 +445,7 @@ src/logic/     Visual logic and projects – what is developed in the editor wit
                neighbours). A new empty project uses "Standard" and has a screen rune that uses its menu. A package is no project and a project
                never uses another project: a package has its own place (packagesDir(): the folder "packages"
                beside the projects, NAME/runes, templates.txt, images, models, sounds, lang) or is built in - "Natur"
-               (assets/packages/natur, tools/plant_templates.py, Project::builtinNature: four trees that cannot be felled
+               (assets/packages/natur, tools/plant_templates.py, Project::builtinNature: four trees and a bush that cannot be felled
                - that and what it gives is a rule of a project, see the stand-ins of Verteidigung - and the
                landscapes "Tal" and "Hügelland"; the examples share them) and "Standard"
                (assets/packages/standard, Project::builtinStandard): the plain menu and
@@ -1850,14 +1851,16 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                editor asks every frame whether it changed (Editor::reloadGround), so values and images show at once.
                PatternAtlas: leaf patterns of the leaf cards (leafpattern.glsl) and blade patterns of the grass tufts
                (grasspattern.glsl), both procedural, baked into texture arrays once at startup (atlasbake.vert +
-               leafbake.frag: 4 leaf shapes x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
+               leafbake.frag: 5 leaf shapes x 1024², set 0 binding 4; grassbake.frag: 4 tuft kinds x 8 variants x
                256², binding 6; RGBA8 with mipmaps, edges as a ramp like a distance field, therefore sharp up close
                too); leaves.frag, treeshadow.frag, treedepth.frag, grass.frag and the shadow ray only read the texture
                (computing the pattern per pixel cost ~6 of 15 ms on a Radeon 890M). Shadow casters bind set 0 for it
                (casterLayout_). Trees in the picture without MSAA with a depth prepass (treedepth.frag writes only
                depth, then leaves and bark with depth test "equal" and without discard: GraphicsPipelineDesc::
                depthEqual, kAfterPrepass; --prepass 0 turns it off for measuring). Far tree level (from 45 m): branches
-               with half as many rings, the thin twigs of plants in tiers gone completely (Skeleton::farTwigRadius). In the picture
+               with half as many rings, the thin twigs of plants in tiers gone completely (Skeleton::farTwigRadius); a plant without
+               leaves keeps every second twig as a plain stick - nothing hides them. Fronds are strips along their rib
+               (emitFrond), no cards; ribs are modelled in the near level, painted and lit in both (bark.frag). In the picture
                the trees are drawn from front to back (near crowns already hide the ones behind in the depth test).
                NoiseLattice: random values of the value noise as a texture (2048² R8, set 0 binding 5); latticeNoise()
                / latticeFbm() in common.glsl read the four corners of a cell with one textureGather – the same pattern
@@ -1866,7 +1869,8 @@ src/renderer/  Renderer (2 frames in flight; split up: Renderer.cpp setup/settin
                TreeRenderer: the colors of a species travel with every instance (PlantLook in TreeInstance, tree.glsl), so
                species cost no draw calls or bindings of their own; search in a 64 m grid, parts stump/trunk/branches/leaves (TreeModelRanges; felled: per
                part rotation + offset around the cut face, TreeInstance turn/shift), from 300 m trees only as an image
-               (treefar.*, all trees fixed in GPU memory). CloudRenderer: volumetric clouds after Nubis (Guerrilla):
+               (treefar.*, all trees fixed in GPU memory; five outlines, FarOutline: round, pointed, bare, fronds, bush - the shadow
+               shapes in treefarshadow.frag match them). CloudRenderer: volumetric clouds after Nubis (Guerrilla):
                cumulus 900–3800 m (mountains reach into them, more above the mountains), Perlin-Worley base shape
                with erosion, adaptive steps; up to half overcast loose, white fair-weather clouds, only with a lot of
                cover high, dark towers (cloudHeaviness); rays in 1/4 resolution (at most 480 wide), temporally upscaled

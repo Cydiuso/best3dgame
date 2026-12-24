@@ -202,6 +202,33 @@ def stones(colors, top=None, boulders=0.12):
     return text
 
 
+def plant(name, **values):
+    """A species (base type plant); a text in quotes, a color as "#RRGGBB"."""
+    return f'template "{name}" plant\n' + "".join(f'property "{key}" {value}\n' for key, value in values.items())
+
+
+# What grows in the desert - three plants that are no trees (docs/testing/projects.md "Plants")
+DESERT_PLANTS = [
+    # A tall ribbed column with a few arms that turn upwards like a candelabra
+    plant("Cactus", shapes=4, shape_seed=2, trunk_min=3.2, trunk_max=5, trunk_radius=0.27, trunk_tip=0.86, lean=2, crooked=0.008,
+          roots=0, round_tips=1, crown_start=0.36, branches=3, branch_angle=74, branch_angle_top=66, branch_length=0.46,
+          taper=0.5, branch_thickness=0.74, branch_tip=0.92, gnarl=0.01, rise=0, droop=0, turn_up=1, side_branches=0,
+          leaf="none", bark="ribs", bark_color="#7F8A4C", furrow_color="#3D4A2B", spines=1, moss=0, wood_color="#B9B98A",
+          size_min=0.6, size_max=1.3, shade=0.8, fellable=0),
+    # A knee-high tangle of bare, sun-bleached twigs
+    plant("Dry bush", shapes=3, shape_seed=1, trunk_min=0.4, trunk_max=0.6, trunk_radius=0.045, trunk_tip=0.5, lean=6, crooked=0.12,
+          roots=0.5, stems=5, stem_spread=54, blocks=0, crown_start=0.45, branches=3, branch_angle=34, branch_angle_top=30,
+          branch_length=0.75, taper=0.3, branch_thickness=0.8, gnarl=0.16, rise=0.03, droop=0, side_branches=3, side_angle=36,
+          side_length=0.65, side_start=0.25, twigs=2, twig_angle=34, twig_length=0.6, leaf="none", bark="furrows",
+          bark_color="#BD9C70", furrow_color="#84643F", moss=0, size_min=0.7, size_max=1.6, shade=0.9, fellable=0),
+    # A slender leaning trunk under a rosette of long arching fronds
+    plant("Palm", shapes=3, shape_seed=4, trunk_min=5.5, trunk_max=8, trunk_radius=0.2, trunk_tip=0.68, lean=9, crooked=0.05,
+          roots=1.1, rise=0.03, branches=0, leaf="fronds", leaf_size=3.1, leaf_cards=10, droop=0.42, leaf_color="#55752F",
+          through_color="#8C9A38", drops_leaves=0, bark="bands", bark_color="#8C6F4E", furrow_color="#4C3826", moss=0,
+          size_min=0.8, size_max=1.25, shade=2.4, fellable=0),
+]
+
+
 def project(folder, name, about, landscape, materials, images):
     path = HERE / folder
     path.mkdir(exist_ok=True)
@@ -224,8 +251,9 @@ def main():
              ("grass", 0), ("plant_density", "sparse"), ("weather", "sunny"),
              ("ground_flat", '"Sand"'), ("ground_bare", '"Clay"'), ("ground_plants", '"Dry ground"'),
              ("ground_steep", '"Red rock"'), ("ground_loose", '"Rubble"'), ("ground_shore", '"Wet clay"'),
-             ("high_ground", 10000), ("far_plants", 0), ("water_color", "#2F6F66"), ("details", '"Stone 0.5, Boulder"')],
-            [stones((0xB4703F, 0x7E4424)),
+             ("high_ground", 10000), ("far_plants", 0), ("water_color", "#2F6F66"), ("details", '"Stone 0.5, Boulder"'),
+             ("plants", '"Dry bush 5, Cactus 2 | Cactus 3, Dry bush | Palm 4, Dry bush | Dry bush 4, Cactus | Dry bush"')],
+            [stones((0xB4703F, 0x7E4424)), *DESERT_PLANTS,
              material("Sand", "sand", 3.2, relief=70),
              material("Clay", "clay", 3.0, relief=50),
              material("Dry ground", "clay", 2.4, 0xD9C2A6, relief=40),

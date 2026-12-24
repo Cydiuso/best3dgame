@@ -8,11 +8,11 @@
 // a point on it really casts a shadow is decided by treefarshadow.frag with the shape of the tree (cone or ellipsoid).
 // Inputs as in treefar.vert (the same data, TreeRenderer::FarTree).
 layout(location = 0) in vec4 inPosHeight; // xyz = foot point (m), w = height (m)
-layout(location = 1) in vec3 inParams;    // x = half width (m), y = outline (1 pointed, 0 round)
+layout(location = 1) in vec3 inParams;    // x = half width (m), y = outline (FarOutline + half width of the trunk 0..1)
 layout(location = 2) in uint inHidden;    // 1 = do not draw right now (felled, falling, growing back)
 
 layout(location = 0) out vec3 vLocal;      // point on the quad relative to the foot point (m)
-layout(location = 1) flat out vec3 vShape; // x = height (m), y = half width (m), z = outline (1 pointed)
+layout(location = 1) flat out vec3 vShape; // x = height (m), y = half width (m), z = outline (as in inParams)
 
 const vec2 kCorners[6] = vec2[6](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 

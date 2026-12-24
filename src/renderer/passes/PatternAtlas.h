@@ -17,12 +17,12 @@ class VulkanContext;
 // cost a good 6 of 15 ms per frame on a Radeon 890M, the grass alone ~9 ms on an Adreno 750.
 //
 // RGBA8 with mipmaps; the edges are stored as a ramp (like a distance field) and so stay sharp even when strongly
-// magnified. Memory: leaves 4 x 1024² ≈ 22 MB, grass 32 x 256² ≈ 11 MB. Baking: a few ms.
+// magnified. Memory: leaves 5 x 1024² ≈ 28 MB, grass 32 x 256² ≈ 11 MB. Baking: a few ms.
 class PatternAtlas {
 public:
     enum class Kind { Leaves, Grass };
     static constexpr uint32_t kLeafSize = 1024;  // pixels per edge (leafpattern.glsl kLeafTexelUv)
-    static constexpr uint32_t kLeafLayers = 4;   // leaf kinds
+    static constexpr uint32_t kLeafLayers = 5;   // leaf kinds (LeafShape in world/Plants.h, without None)
     static constexpr uint32_t kGrassSize = 256;  // pixels per edge (grasspattern.glsl kGrassTexel)
     static constexpr uint32_t kGrassLayers = 32; // 4 tuft kinds x 8 varieties (grasspattern.glsl)
 

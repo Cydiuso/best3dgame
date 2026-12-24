@@ -658,6 +658,7 @@ bool Game::frameUpdate(FrameData& out, bool& draw) {
         .models = modelInstances_,
         .surfaces = liveSurfaces_.empty() ? nullptr : &liveSurfaces_,
         .studioBackground = screen_ == Screen::Viewer ? std::optional(viewer_.studioBackground()) : std::nullopt,
+        .studioOnly = screen_ == Screen::Viewer ? viewer_.shownTrees() : std::span<const uint32_t>(),
         // A game in 2D: only the HUD. While connecting too: the world in the renderer is the one played or shown
         // before (the title's, the scene of the editor) and no picture of the world that comes. The engine's own menu
         // has no world at all

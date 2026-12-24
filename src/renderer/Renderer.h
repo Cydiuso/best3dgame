@@ -141,6 +141,7 @@ struct FrameData {
     // water, clouds and particles. Light and shadows of the figures stay
     std::optional<Vec3> studioBackground;
     bool             studioTrees = false; // ... and the uploaded trees too (preview of a plant in the editor)
+    std::span<const uint32_t> studioOnly; // ... or of them only these (a plant of the world in the model viewer)
     // A game in 2D (camera view "Only the HUD"): no scene at all – the image is cleared and only the overlay drawn
     // (no shadows, no post-processing: almost nothing for the GPU)
     bool             screenOnly = false;

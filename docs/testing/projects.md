@@ -152,12 +152,19 @@ tree. `growth forking|tiers` is the way it grows: a trunk that forks into `branc
 straight trunk with tiers of branches (`tier_spacing`, `even_tiers`, `crown_curve`, `tips_up`, `stubs`: spruce and pine
 of the examples are both of these); the page shows only the fields of the way chosen, and the preview grows anew with
 every change. `leaf`, `bark` and the colors are its look, `size_min`/`size_max` how large it is where it grows by
-itself. Felling: `fellable`, `work` (points at size 1), `item`, `yield`, `pieces`, `piece_yield`, `regrow` (s). Which of
-them grow by themselves in the landscape says the line `plants "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"` of project.txt
-(groups divided by | are groves of their own, the numbers shares in them; without the line all plant templates alike,
-`plants "none"` nothing); on a map `place plant X Z TEMPLATE`. The four trees of the examples are
+itself. Not only trees: `leaf none` is a bare plant (dead wood, a cactus), `stems 1..8` with `stem_spread` (degrees they
+lean outwards) a bush or a clump - it stays one plant with the stem in the middle as its trunk -, `blocks 0` lets
+players and vehicles through, `bark ribs` with `spines`, `round_tips 1`, `roots 0` (no wider foot), `branch_tip` (how
+thick the branches still are at their end) and `turn_up` (they turn upwards soon after the trunk, like a candelabra)
+make a fleshy one, and `leaf fronds` a rosette of long feather leaves (`leaf_size` = their length, `leaf_cards` = pairs
+of them, `droop` = how much they arch) at the end of every branch or, with `branches 0`, of the trunk: palms, tree
+ferns. All standards are those of a tree. Examples: Cactus, Dry bush and Palm of tools/testprojects/desert (written by
+grounds.py), "@Natur/Busch". Felling: `fellable`, `work` (points at size 1), `item`, `yield`, `pieces`, `piece_yield`, `regrow` (s). Which of
+them grow by themselves says the field `plants` of the landscape: `property "plants" "Birke 3, Eiche 7 | Kiefer 35, Fichte 65"`
+(groups divided by | are groves of their own, the numbers shares in them; empty = nothing); on a map `place plant X Z TEMPLATE`. The four trees of the examples are
 those of the package "Natur" (tools/plant_templates.py: change them there and run it). Test: the
-server API `plants [NAME [X Z]]`, `--viewer NAME --project PROJECT`; tests in tools/test_projects.cpp (`plants`).
+server API `plants [NAME [X Z]]`, `--viewer NAME --project PROJECT` (without --alone; only this plant in front of a plain
+background, with --studio without the panels); tests in tools/test_projects.cpp (`plants`, `otherPlants`).
 Races (templates of the base type "race", rules/Race.h; "Verteidigung" has four, at most 8): what a race can do
 (`speed`, `jump`, `stamina_regen`, `work_power`, `extra_yield`, `description`) and what it looks like, put together from
 building blocks: build (`height width depth legs arms hunch eye_height`), head (`head_height head_width head_depth
@@ -373,7 +380,7 @@ property "item" "Holz"
 ```
 
 Whoever names "@Natur/Eiche" (also the landscape of the package) means it then. The built-in package "Natur"
-(`python tools/plant_templates.py`, rebuild afterwards) has the plants Eiche, Birke, Fichte and Kiefer, what lies
+(`python tools/plant_templates.py`, rebuild afterwards) has the plants Eiche, Birke, Fichte, Kiefer and Busch (none of its landscapes names the bush), what lies
 between them (Farn, Schilf, Uferstein, Zweig, Feldstein, Quellfels) and the landscapes Tal, Hügelland and Wiese. Cases for all of it (references, stand-in, what is missing, files, types): `packages()` in
 tools/test_projects.cpp. A new project with a landscape from it, in the editor:
 

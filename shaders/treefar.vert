@@ -9,12 +9,12 @@
 // All trees lie fixed in memory; near ones (the real tree stands there), felled ones and ones too far away are
 // discarded here.
 layout(location = 0) in vec4 inPosHeight; // xyz = foot point (m), w = height (m)
-layout(location = 1) in vec3 inParams;    // x = half width (m), y = outline (1 pointed, 0 round), z = color variation
+layout(location = 1) in vec3 inParams;    // x = half width (m), y = outline (FarOutline + half width of the trunk 0..1), z = color variation
 layout(location = 2) in uint inHidden;    // 1 = do not draw right now (felled, falling, growing back)
 layout(location = 3) in uvec3 inLook;     // colors of the plant (PlantLook): leaf, light through the leaf, bark
 
 layout(location = 0) out vec2 vUV;          // x -1..1 across, y 0..1 from the foot to the tip
-layout(location = 1) flat out int vPointed;
+layout(location = 1) flat out int vOutline;  // FarOutline in src/renderer/TreeData.h
 layout(location = 2) out vec3 vLight;       // light (without base color), already prepared with side shading
 layout(location = 3) flat out vec3 vAlbedo;
 layout(location = 4) out float vFog;
@@ -23,6 +23,7 @@ layout(location = 6) out float vSunSide;    // -1..1: on which side of the pictu
 layout(location = 7) out vec3 vTransmit;   // backlight through the crown (already with color)
 layout(location = 8) out vec3 vFogColor;   // haze in the view direction (fogColorToward)
 layout(location = 9) flat out vec3 vBark;
+layout(location = 10) flat out float vTrunk; // half width of the trunk (1 = that of the plant)
 
 // Must match TreeRenderer::kFarStart/kMaxDistance or (shader detail "simple") kSimpleFarStart/kSimpleMaxDistance
 // Variant (GraphicsPipelineDesc::shaderVariant): 1 = lean path for phone GPUs, impostors already from 70 m
@@ -53,7 +54,8 @@ void main() {
     albedo *= mix(vec3(0.8, 0.85, 0.9), vec3(1.25, 1.12, 0.7), inParams.z);
 
     vUV = c * vec2(1.0, 1.0);
-    vPointed = int(inParams.y + 0.5);
+    vOutline = int(floor(inParams.y));
+    vTrunk = fract(inParams.y);
     vBark = plantColor(inLook.z).rgb * 0.65; // (with its dark furrows)
     // Crowns are lit from above and by the sun; shadows only of the mountains (the shadow maps do not reach this far),
     // queried at half the height of the crown

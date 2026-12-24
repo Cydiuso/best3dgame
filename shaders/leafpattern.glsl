@@ -22,6 +22,10 @@ const int kBroad = 0; // large leaves
 const int kSmall = 1; // small leaves
 const int kTwigs = 2; // flat twigs with needles or leaflets on both sides
 const int kTufts = 3; // long needles radiating from a middle
+const int kFronds = 4; // a long feather leaf: leaflets on both sides of a rib (a strip along the frond instead of a card)
+bool isFeather(int kind) { return kind == kTwigs || kind == kFronds; } // (these have an outline of the whole, no tilt)
+
+const float kFrondRows = 17.0, kFrondSlant = 3.8; // leaflets along the frond, by how many of them one runs forwards
 
 struct Leaf {
     float coverage; // 0..1 share of the pixel
@@ -121,9 +125,33 @@ Leaf needleTuft(vec2 uv, float pixelUv) {
     return Leaf(cov, shade, vec2(0.0));
 }
 
+// Frond: x runs from the stem (-1) to the tip (1): a bare stalk, then leaflets that slant forwards on both sides of the
+// rib, the longest in the first half, each a little different and slender towards its end
+float frondReach(float root) { // length of the leaflet that grows at this place of the rib (0..1)
+    return smoothstep(0.07, 0.3, root) * mix(1.0, 0.1, smoothstep(0.35, 1.0, root));
+}
+Leaf frond(vec2 uv, float pixelUv, out float outline) {
+    float along = uv.x * 0.5 + 0.5, side = abs(uv.y);
+    float s = along * kFrondRows - side * kFrondSlant;
+    float id = floor(s);
+    vec4 r = hash4(ivec2(int(id) + 64, uv.y > 0.0 ? 1 : 2), 31u);
+    outline = edgeCoverage(frondReach(max(s / kFrondRows, 0.0)) * 0.95 - side, pixelUv);
+
+    float reach = frondReach(max((id + 0.5) / kFrondRows, 0.0)) * mix(0.8, 1.0, r.x);
+    float q = side / max(reach, 0.02);
+    float halfWidth = 0.42 * (1.0 - 0.8 * q * q); // in rows
+    float across = abs(fract(s) - 0.5 + (r.y - 0.5) * 0.16);
+    float gradient = length(vec2(kFrondRows * 0.5, kFrondSlant));
+    float leaflet = edgeCoverage(min((halfWidth - across) / gradient, reach - side), pixelUv);
+    float rib = edgeCoverage(mix(0.075, 0.02, along) - side, pixelUv);
+    float shade = mix(0.74, 1.14, r.z) * (1.0 - 0.15 * smoothstep(0.1, 0.0, across)); // a fold along every leaflet
+    return Leaf(max(leaflet, rib), rib > leaflet ? 1.2 : shade, vec2(0.0));
+}
+
 // Pattern of a leaf kind from close by, with edges of width pixelUv
 Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
     outline = 0.0;
+    if (kind == kFronds) return frond(uv, pixelUv, outline);
     if (kind == kTwigs) return flatTwig(uv, pixelUv, outline);
     if (kind == kTufts) return needleTuft(uv, pixelUv);
     if (kind == kSmall) return broadLeaves(uv, 9.0, 0.6, pixelUv);
@@ -132,7 +160,7 @@ Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
 #else
 // ---- In the game: the baked pattern from the atlas ----
 // One layer per leaf kind: r = coverage as a ramp around the edge (0.5 = edge), g = brightness / 2, ba = tilt of the
-// leaf + 0.5 – for twigs b holds the outline of the twig instead (tilt 0 there)
+// leaf + 0.5 – for twigs and fronds b holds the outline of the whole instead (tilt 0 there)
 layout(set = 0, binding = 4) uniform sampler2DArray uLeafAtlas;
 
 Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
@@ -142,7 +170,7 @@ Leaf leafNear(int kind, vec2 uv, float pixelUv, out float outline) {
     // it is
     float coverage = clamp((t.r - 0.5) * max(kLeafRampUv / pixelUv, 1.0) + 0.5, 0.0, 1.0);
     outline = t.b;
-    return Leaf(coverage, t.g * 2.0, kind == kTwigs ? vec2(0.0) : t.ba - 0.5);
+    return Leaf(coverage, t.g * 2.0, isFeather(kind) ? vec2(0.0) : t.ba - 0.5);
 }
 #endif
 
@@ -153,6 +181,9 @@ Leaf leafFar(Leaf leaf, int kind, vec2 uv, float pixelUv, float outline) {
     if (kind == kTwigs) {
         far = smoothstep(0.25, 0.6, length(vec2(11.0, 6.0)) * pixelUv); // needle rows per pixel (flatTwig)
         density = outline * 0.85;
+    } else if (kind == kFronds) {
+        far = smoothstep(0.25, 0.6, length(vec2(kFrondRows * 0.5, kFrondSlant)) * pixelUv); // leaflets per pixel
+        density = outline * 0.8;
     } else if (kind == kTufts) {
         far = smoothstep(0.03, 0.08, pixelUv);
         density = 0.8 * smoothstep(1.0, 0.3, length(uv));

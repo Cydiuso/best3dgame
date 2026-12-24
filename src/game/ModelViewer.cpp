@@ -225,12 +225,17 @@ void ModelViewer::rankTrees() {
     std::sort(scored.begin(), scored.end(), [](const Scored& a, const Scored& b) {
         return a.crowd != b.crowd ? a.crowd < b.crowd : a.distance < b.distance;
     });
-    for (const Scored& s : scored) rankedTrees_.push_back(s.index);
+    for (const Scored& s : scored) rankedTrees_.push_back((uint32_t)s.index);
 }
 
 const Tree* ModelViewer::shownTree() const {
     if (!world_ || rankedTrees_.empty()) return nullptr;
     return &world_->trees()[(size_t)rankedTrees_[(size_t)treeOrdinal_ % rankedTrees_.size()]];
+}
+
+std::span<const uint32_t> ModelViewer::shownTrees() const {
+    if (subject != Subject::Tree || !shownTree()) return {};
+    return {&rankedTrees_[(size_t)treeOrdinal_ % rankedTrees_.size()], 1};
 }
 
 std::string ModelViewer::treeDescription() const {
@@ -244,7 +249,7 @@ ModelViewer::Orbit ModelViewer::orbit() const {
     case Subject::Tree:
         if (const Tree* tree = shownTree()) {
             const float h = tree->height;
-            return {{tree->x, tree->y + h * 0.45f, tree->z}, h * 1.25f};
+            return {{tree->x, tree->y + h * 0.5f, tree->z}, std::max(h * 1.25f, h + 2.5f)}; // (low ones are wide)
         }
         break;
     case Subject::Banner: return {stage_ + Vec3{0, 1.9f, 0}, 5.5f};

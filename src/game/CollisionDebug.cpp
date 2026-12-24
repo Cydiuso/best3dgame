@@ -109,7 +109,7 @@ void appendCollisionDebug(MeshData& mesh, const World& world, const Vec3& around
     for (size_t i = 0; i < trees.size(); ++i) {
         const Tree& t = trees[i];
         const Vec3 foot{t.trunkX, t.y + 0.1f, t.trunkZ};
-        if (!near(foot, around)) continue;
+        if (!t.blocks || !near(foot, around)) continue;
         const bool felled = i < obstacles.felled.size() && obstacles.felled[i];
         cylinder(mesh, foot, t.trunkRadius, felled ? kStumpHeight * t.scale - 0.1f : 2.0f, trunkColor);
     }

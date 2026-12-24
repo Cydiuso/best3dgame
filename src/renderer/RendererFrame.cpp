@@ -331,9 +331,11 @@ void Renderer::recordCommands(VkCommandBuffer cmd, uint32_t imageIndex, const Fr
 
     // Order: what hides a lot first (trees, grass) – then hidden pixels of terrain and bark drop out before the
     // fragment shader; this mainly saves the shadow rays there. The sky last (see below)
-    if (!studio || frame.studioTrees) {
-        if (drawn(kSkipTrees)) trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_);
-        if (drawn(kSkipFarTrees)) trees_.recordFar(cmd);
+    if (!studio || frame.studioTrees || !frame.studioOnly.empty()) {
+        if (drawn(kSkipTrees))
+            trees_.record(ctx_, cmd, frameIndex_, scene.viewProj, frame.camera.position, treeMotions_, TreePass::Main,
+                          TreeRenderer::kMaxDistance, frame.studioOnly);
+        if (drawn(kSkipFarTrees) && frame.studioOnly.empty()) trees_.recordFar(cmd);
     }
     if (!studio && drawn(kSkipProps)) {
         const Frustum propFrustum(scene.viewProj);

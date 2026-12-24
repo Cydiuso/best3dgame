@@ -3,12 +3,14 @@
 // Also what templates.txt holds: types, landscapes, plants and the templates of packages.
 // Works in a data folder of its own below the temporary folder of the system
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
 #include "logic/Project.h"
+#include "models/TreeModels.h"
 #include "net/Content.h"
 #include "rules/Resources.h"
 #include "scene/Scene.h"
@@ -222,6 +224,67 @@ void plants(const fs::path& dir) {
     std::ranges::find(project->templates, "Marsh", &AssetTemplate::name)->setText("plants", many);
     const std::string kept = project->worldSettings({}).plants;
     require(kept.size() <= WorldSettings::kMaxPlantsText && kept.size() > 235 && kept.ends_with("Fern 12,"), "whole entries");
+}
+
+// Plants that are no trees: bare ones, bushes of several stems, fleshy stems, fronds
+void otherPlants(const fs::path& dir) {
+    writeProject(dir, "Other plants");
+    std::ofstream(dir / "templates.txt")
+        << "template \"Oak\" plant\nproperty \"shapes\" 1\n"
+           "template \"Same oak\" plant\nproperty \"shapes\" 1\nproperty \"stems\" 1\nproperty \"stem_spread\" 70\n"
+           "property \"branch_tip\" 0.25\nproperty \"roots\" 1\nproperty \"turn_up\" 0\n"
+           "template \"Cactus\" plant\nproperty \"shapes\" 1\nproperty \"leaf\" none\nproperty \"bark\" ribs\nproperty \"spines\" 1\n"
+           "property \"round_tips\" 1\nproperty \"roots\" 0\nproperty \"turn_up\" 1\nproperty \"branch_angle\" 85\nproperty \"gnarl\" 0\n"
+           "property \"side_branches\" 0\nproperty \"droop\" 0\nproperty \"rise\" 0\n"
+           "template \"Bush\" plant\nproperty \"shapes\" 1\nproperty \"stems\" 6\nproperty \"stem_spread\" 50\nproperty \"blocks\" 0\n"
+           "property \"trunk_min\" 0.5\nproperty \"trunk_max\" 0.8\nproperty \"trunk_radius\" 0.06\n"
+           "template \"Palm\" plant\nproperty \"shapes\" 1\nproperty \"branches\" 0\nproperty \"leaf\" fronds\nproperty \"leaf_size\" 3\n"
+           "template \"Tall fern\" plant\nproperty \"shapes\" 1\nproperty \"growth\" tiers\nproperty \"branches\" 0\nproperty \"leaf\" fronds\n"
+           "property \"trunk_min\" 0.1\nproperty \"trunk_max\" 0.1\nproperty \"stems\" 3\n";
+    std::string error;
+    const auto project = Project::load(dir, error);
+    require(project.has_value(), "loads");
+    const auto catalog = Project::plantCatalogOf(project->templates);
+    const std::vector<PlantDef>& defs = catalog->plants;
+    require(defs[2].leaf == LeafShape::None && defs[2].bark == BarkPattern::Ribs && defs[2].spines && !defs[2].dropsLeaves &&
+                defs[4].leaf == LeafShape::Fronds && !defs[3].blocks && defs[0].blocks, "their values");
+
+    const TreeData grown = buildTreeData({}, *catalog, 7);
+    const std::vector<PlantShape> shapes = growPlantShapes(*catalog, 7);
+    const auto& models = grown.models;
+    require(models[0].leaves[0].indexCount == models[1].leaves[0].indexCount && models[0].height == models[1].height &&
+                shapes[0].radius == shapes[1].radius, "the standards of the new values change nothing");
+    require(models[2].leaves[0].indexCount == 0 && models[2].leaves[1].indexCount == 0 && models[2].bark[1].indexCount > 0,
+            "a bare plant has no leaves, also in the distance");
+    require(models[4].leaves[0].indexCount > 0 && models[5].leaves[1].indexCount > 0, "fronds without branches");
+    for (size_t i = 0; i < models.size(); ++i) {
+        require(models[i].height > 0 && std::isfinite(models[i].height) && std::isfinite(models[i].boundRadius) && shapes[i].height > 0 &&
+                    models[i].farTrunk >= 0 && models[i].farTrunk < 1, "a size");
+        for (int lod = 0; lod < kTreeLodCount; ++lod)
+            require(models[i].stump[lod].indexCount + models[i].trunk[lod].indexCount + models[i].branches[lod].indexCount ==
+                        models[i].bark[lod].indexCount, "the parts of the bark");
+    }
+    for (const Vertex& v : grown.mesh.vertices)
+        require(std::isfinite(v.position.x + v.position.y + v.position.z + v.normal.x + v.normal.y + v.normal.z), "no broken points");
+    // Of several stems the one in the middle counts: thin, near the foot of the plant
+    require(shapes[3].radius < 0.25f && std::hypot(shapes[3].x, shapes[3].z) < 0.2f && !shapes[3].path.empty(), "one trunk");
+    require(models[3].crownRadius > shapes[3].radius * 4, "the others lean out");
+
+    // Without "blocks" one walks through it; server and prediction ask the same place
+    fs::create_directories(dir / "map");
+    std::ofstream(dir / "map" / "scene.txt") << "scene 1\nname Map\nterrain custom 32 flat 0\nseed 7\n"
+                                                "object 1 0 plant 5 0 5 0 1 0.5 One\nobject 2 0 plant -5 0 5 0 1 0.5 Two\n"
+                                                "template 1 Oak\ntemplate 2 Bush\n";
+    const auto scene = Scene::load(dir / "map", error);
+    require(scene.has_value(), "the map loads");
+    const auto world = scene->makeWorld({}, catalog);
+    const auto pushed = [&](const Tree& t) {
+        Vec3 at{t.trunkX + 0.05f, t.y, t.trunkZ};
+        const Vec3 before = at;
+        world->resolveCollision(at, 0.35f);
+        return length(at - before) > 0.01f;
+    };
+    require(world->trees().size() == 2 && pushed(world->trees()[0]) && !pushed(world->trees()[1]), "a bush is not in the way");
 }
 
 // What older files call by another name
@@ -455,6 +518,7 @@ int main() {
     templateTypes(root / "typed");
     landscapes(root / "land");
     plants(root / "plants");
+    otherPlants(root / "otherPlants");
     olderNames();
     details(root / "details");
     grounds(root / "ground");
