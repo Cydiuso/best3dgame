@@ -236,7 +236,7 @@ std::string structureSpotProblem(const World& world, std::span<const StructureVi
             if (edge) (candidate.dir == 0 ? sample.x : sample.z) += t;
             Vec3 pushed = sample;
             world.resolveCollision(pushed, edge ? 0.3f : 0.7f); // pushes out of a trunk
-            if (std::hypot(pushed.x - sample.x, pushed.z - sample.z) > 0.01f) return trKey("a tree is in the way");
+            if (std::hypot(pushed.x - sample.x, pushed.z - sample.z) > 0.01f) return trKey("a plant is in the way");
         }
     } else if (std::string ground = groundProblem(world, c.x, c.z); !ground.empty()) {
         return ground;

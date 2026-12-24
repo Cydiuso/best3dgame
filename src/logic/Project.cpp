@@ -803,7 +803,7 @@ std::vector<PropertyDef> plantProperties() {
          {{"broad", trKey("Broad leaves")}, {"small", trKey("Small leaves")}, {"twigs", trKey("Flat needle twigs")},
           {"tufts", trKey("Needle tufts")}}});
     color("leaf_color", trKey("Leaf color"), d.leafColor, trKey("Every leaf varies a little around it"));
-    color("through_color", trKey("Light through leaves"), d.throughColor, trKey("The color of the sun that shines through a leaf from behind"));
+    color("through_color", trKey("Lit from behind"), d.throughColor, trKey("The color of the sun that shines through a leaf from behind"));
     number("leaf_size", trKey("Size of a cluster"), d.leafSize, 0.1, 4, "m",
            trKey("Leaves sit in clusters at the ends of the twigs (flat needle twigs: a factor on their width)"));
     number("leaf_cards", trKey("Density of a cluster"), d.leafCards, 1, 12, "", trKey("So many painted cards make up one; more = denser and slower to draw"));
@@ -953,7 +953,7 @@ std::span<const BaseTypeDef> baseTypes() {
               PropertyKind::Choice, false,
               {{"none", trKey("Nowhere")},
                {"scattered", trKey("Scattered")},
-               {"under_trees", trKey("Under trees")},
+               {"under_trees", trKey("Under plants")},
                {"rocky", trKey("Rocky patches")},
                {"veins", trKey("Veins in rocky patches")}}},
              {"density", trKey("Density"), 1, 0, 5, "", trKey("Factor on how many the valley has")},

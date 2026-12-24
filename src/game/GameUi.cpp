@@ -433,11 +433,11 @@ void Game::drawViewer() {
         if (ui_.choice(tr("Species"), species.empty() ? tr("none") : species[(size_t)v.speciesIndex()], x, cy, w, bh))
             v.nextSpecies();
         cy += row;
-        if (ui_.button(tr("Next tree of this species"), x, cy, w, bh)) v.nextTree();
+        if (ui_.button(tr("Next plant of this species"), x, cy, w, bh)) v.nextTree();
         cy += row;
         o.text(x, cy, fitText(v.treeDescription(), w, s), UiColor::kTextDim, s);
         cy += lh + 8 * s;
-        cy += wrappedText(o, x, cy, w, tr("Shown are real trees of the world, free-standing ones first."), UiColor::kTextDim, s);
+        cy += wrappedText(o, x, cy, w, tr("Shown are real plants of the world, free-standing ones first."), UiColor::kTextDim, s);
         break;
     }
     case ModelViewer::Subject::Banner: {

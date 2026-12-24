@@ -74,6 +74,7 @@ const VkVertexInputAttributeDescription kAttributes[] = {
     {.location = 7, .binding = 1, .format = VK_FORMAT_R32G32B32A32_UINT, .offset = (uint32_t)offsetof(TreeInstance, look)},
     {.location = 8, .binding = 1, .format = VK_FORMAT_R32G32_UINT, .offset = (uint32_t)offsetof(TreeInstance, look.barkTop)},
 };
+constexpr size_t kShapeAttributes = 7, kFarShapeAttributes = 3; // the first ones: a shadow needs no colors
 
 // Parts of a tree drawn separately. After the impact the crown has broken apart: only the trunk left
 enum Part { kWhole, kUpper, kStumpOnly, kTrunk, kPartCount };
@@ -167,7 +168,7 @@ void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layou
         .fragmentSpirv = kShadowFragSpv,
         .layout = layout,
         .target = {.depth = depthFormat},
-        .vertexInput = {kBindings, kAttributes},
+        .vertexInput = {kBindings, std::span(kAttributes).first(kShapeAttributes)},
         .depthTest = true,
         .depthWrite = true,
         .depthBiasConstant = 1.5f,
@@ -182,7 +183,7 @@ void TreeRenderer::createShadowPipelines(VkDevice device, VkPipelineLayout layou
         .fragmentSpirv = kFarShadowFragSpv,
         .layout = layout,
         .target = {.depth = depthFormat},
-        .vertexInput = {kFarBindings, kFarAttributes},
+        .vertexInput = {kFarBindings, std::span(kFarAttributes).first(kFarShapeAttributes)},
         .depthTest = true,
         .depthWrite = true,
         .depthBiasConstant = 1.5f,
