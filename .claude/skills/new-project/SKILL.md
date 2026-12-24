@@ -74,7 +74,7 @@ player starts with in the hand: `property "start" worn`. Gun looks: `pistol`, `r
 
 **Runes** - `runes/PATH.rune`, first line after comments `rune 1 KIND` (logic) / `rune 1 character` / `rune 1 camera`
 / `rune 2 screen`:
-- character: `movement free|side|drive`, `figure race|choice|...`, `speed`, `jump`, `stamina` (0 = endless),
+- character: `movement free|side|drive`, `figure race|choice|person|"NAME"|...` (NAME: a template "figure"), `speed`, `jump`, `stamina` (0 = endless),
   `no fly` (F4 off), `action "NAME" KEY ALT PAD` (keys as in core/InputCode.cpp: `mouse-left`, `r`, `pad-rt`, `-`),
   `bot "ACTION" RANGE` (its computer players attack from afar with that action instead of a blow).
 - camera: `view first|third|side|screen`, `distance`, `height`, `shoulder`, `fov 0` (= the player's option).
